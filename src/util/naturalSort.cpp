@@ -16,6 +16,48 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Compares significant decimal digits, advancing both positions.
+	 * Run length takes precedence over the first differing digit.
+	 */
+	int compareSignificantDigits(std::string_view a, std::string_view b,
+	                                    std::size_t& i, std::size_t& j) {
+
+		const std::size_t size_a = a.size(), size_b = b.size();
+		int digit_cmp = 0;
+		while (i < size_a && j < size_b &&
+		       isDecimalDigit(a[i]) && isDecimalDigit(b[j])) {
+			if (digit_cmp == 0 && a[i] != b[j])
+			    digit_cmp = a[i] < b[j] ? -1 : 1;
+			++i;
+			++j;
+		}
+		if (i < size_a && isDecimalDigit(a[i])) return 1;
+		if (j < size_b && isDecimalDigit(b[j])) return -1;
+		return digit_cmp;
+
+	}
+
+	/**
+	 * @brief Compares paired decimal runs, using leading zeros as a tie-break.
+	 * On equality, both positions advance past their complete decimal runs.
+	 */
+	int compareDecimalRuns(std::string_view a, std::string_view b,
+	                               std::size_t& i, std::size_t& j) {
+
+		const std::size_t size_a = a.size(), size_b = b.size();
+		const std::size_t begin_a = i, begin_b = j;
+		while (i < size_a && a[i] == '0') ++i;
+		while (j < size_b && b[j] == '0') ++j;
+		const std::size_t zeros_a = i - begin_a, zeros_b = j - begin_b;
+
+		const int digit_cmp = compareSignificantDigits(a, b, i, j);
+		if (digit_cmp != 0) return digit_cmp;
+		if (zeros_a != zeros_b) return zeros_a < zeros_b ? -1 : 1;
+		return 0;
+
+	}
+
 } // namespace
 
 /**
@@ -34,25 +76,8 @@ int naturalCompare(std::string_view a, std::string_view b) {
 	while (i < size_a && j < size_b) {
 		const char ca = a[i], cb = b[j];
 		if (isDecimalDigit(ca) && isDecimalDigit(cb)) {
-			const std::size_t begin_a = i, begin_b = j;
-			while (i < size_a && a[i] == '0') ++i;
-			while (j < size_b && b[j] == '0') ++j;
-			const std::size_t zeros_a = i - begin_a, zeros_b = j - begin_b;
-
-			// Scan both significant runs together, recording the first differing
-			// digit. Run length takes precedence over that difference.
-			int digit_cmp = 0;
-			while (i < size_a && j < size_b &&
-			       isDecimalDigit(a[i]) && isDecimalDigit(b[j])) {
-				if (digit_cmp == 0 && a[i] != b[j])
-				    digit_cmp = a[i] < b[j] ? -1 : 1;
-				++i;
-				++j;
-			}
-			if (i < size_a && isDecimalDigit(a[i])) return 1;
-			if (j < size_b && isDecimalDigit(b[j])) return -1;
-			if (digit_cmp != 0) return digit_cmp;
-			if (zeros_a != zeros_b) return zeros_a < zeros_b ? -1 : 1;
+			const int cmp = compareDecimalRuns(a, b, i, j);
+			if (cmp != 0) return cmp;
 		} else {
 			if (ca != cb) {
 				const char folded_a = static_cast<char>(std::tolower(static_cast<unsigned char>(ca)));
