@@ -150,12 +150,7 @@ static bool convertSingleThreaded(chd_file* rawChd, const std::string& isoPath, 
                                   std::uint32_t userDataOffset, std::uint32_t totalHunks,
                                   std::atomic<std::size_t>* completedBytes) {
 
-	// The buffer must outlive the stream, and pubsetbuf() must be called
-	// before open() for it to take effect on libstdc++.
-	std::vector<char> writeBuf(1024 * 1024);
-	std::ofstream isoFile;
-	isoFile.rdbuf()->pubsetbuf(writeBuf.data(), static_cast<std::streamsize>(writeBuf.size()));
-	isoFile.open(isoPath, std::ios::binary | std::ios::trunc);
+	std::ofstream isoFile(isoPath, std::ios::binary | std::ios::trunc);
 	if (!isoFile.is_open()) return false;
 
 	std::vector<std::uint8_t> hunkBuffer(hunkSize);

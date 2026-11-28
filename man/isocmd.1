@@ -1,6 +1,6 @@
 .if n .if \n[LL]>80n .nr LL 80n
 .if n .if \n[LT]>80n .nr LT 80n
-.TH ISOCMD 1 "November 2026" "Iso Commander 8.0.41" "Iso-Commander Manual"
+.TH ISOCMD 1 "November 2026" "Iso Commander 8.0.42" "Iso-Commander Manual"
 .ad l
 .nh
 .SH NAME
@@ -219,6 +219,9 @@ Return from the current prompt or list, as applicable.
 .TP
 .B Ctrl+U
 Delete input from the beginning of the line to the cursor.
+.TP
+.B Ctrl+K
+Delete input from the cursor to the end of the line.
 .SH USB WRITING
 .B Warning:
 USB writing destroys existing data on the selected devices.

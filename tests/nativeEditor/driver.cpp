@@ -189,7 +189,7 @@ namespace {
 			readExpected("HISTORY-MULTIPLE> ", "draft", before);
 			check(editorHistoryList() == std::vector<std::string>{"first edit", "second edit"}, "multiple history edits and draft restoration");
 			check(!editorKeySequenceHandler("\022"), "Ctrl+R unbound");
-			for (std::string_view key : {"\001", "\002", "\005", "\006", "\007", "\013", "\016", "\020", "\031", "\027", "\037", "\024", "\032",
+			for (std::string_view key : {"\001", "\002", "\005", "\006", "\007", "\016", "\020", "\031", "\027", "\037", "\024", "\032",
 			                            "\033b", "\033f", "\033d", "\033\177", "\033[1;5D", "\033[1;5C",
 			                            "\033[1;2D", "\033[1;2C", "\033[1;2H", "\033[1;2F", "\033[1;6D", "\033[1;6C"})
 				check(!editorKeySequenceHandler(key), "removed editing command unbound");
@@ -201,6 +201,12 @@ namespace {
 			readExpected("CTRL-U-END> ", "", before);
 			readExpected("CTRL-U-UTF8> ", "Ωz", before);
 			readExpected("CTRL-U-HOME> ", "abcd", before);
+			check(editorKeySequenceHandler("\013") != nullptr, "Ctrl+K bound");
+			readExpected("CTRL-K-MIDDLE> ", "abX", before);
+			readExpected("CTRL-K-HOME> ", "", before);
+			readExpected("CTRL-K-UTF8> ", "é界X", before);
+			readExpected("CTRL-K-END> ", "abcd", before);
+			readExpected("CTRL-K-EMPTY> ", "", before);
 			readExpected("DELETE> ", "acd", before);
 			readExpected("CTRL-D-DELETE> ", "acd", before);
 			editorStartupHook = prefill;
@@ -324,11 +330,16 @@ int main() {
 		p.step("HISTORY-DIRECT> ", "\033[A\033[A\025replacement\n");
 		p.step("HISTORY-REVISIT> ", "\033[A\033[A\025temporary\033[B\033[A\n");
 		p.step("HISTORY-MULTIPLE> ", "draft\033[Asecond edit\033[A\025first edit\033[B\033[B\n");
-		p.step("UNBOUND> ", "abcd\033[D\033[D\001\002\005\006\007\013\016\020\022\031\027\037\024\033b\033f\033d\033\177\033[1;5D\033[1;2C\033[1;6DX\n");
+		p.step("UNBOUND> ", "abcd\033[D\033[D\001\002\005\006\007\016\020\022\031\027\037\024\033b\033f\033d\033\177\033[1;5D\033[1;2C\033[1;6DX\n");
 		p.step("CTRL-U-MIDDLE> ", "abcd\033[D\033[D\025X\n");
 		p.step("CTRL-U-END> ", "abcd\025\n");
 		p.step("CTRL-U-UTF8> ", "é界Ωz\033[D\033[D\025\n");
 		p.step("CTRL-U-HOME> ", "abcd\033[H\025\n");
+		p.step("CTRL-K-MIDDLE> ", "abcd\033[D\033[D\013X\n");
+		p.step("CTRL-K-HOME> ", "abcd\033[H\013\n");
+		p.step("CTRL-K-UTF8> ", "é界Ωz\033[D\033[D\013X\n");
+		p.step("CTRL-K-END> ", "abcd\013\n");
+		p.step("CTRL-K-EMPTY> ", "\013\n");
 		p.step("DELETE> ", "abcd\033[H\033[C\033[3~\n");
 		p.step("CTRL-D-DELETE> ", "abcd\033[H\033[C\004\n");
 		p.step("PREFILL> ", "!\n");
@@ -355,7 +366,7 @@ int main() {
 		check(waitpid(p.pid, &status, 0) == p.pid, "waitpid");
 		p.pid = -1;
 		check(WIFEXITED(status) && WEXITSTATUS(status) == 0, "child result");
-		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+U, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven resize, callbacks, EOF and terminal restoration\n";
+		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven resize, callbacks, EOF and terminal restoration\n";
 		return 0;
 	} catch (const std::exception& e) { std::cerr << e.what() << "\n" << p.output.substr(p.output.size() > 2000 ? p.output.size() - 2000:0) << '\n';
 	return 1;

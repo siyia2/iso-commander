@@ -18,7 +18,8 @@ contracts and pointer-identity tests remain applicable.
   dispositions and cancellation policy. The editor does not install its own
   signal handlers.
 - ASCII and UTF-8 code-point insertion, Backspace/Delete, Left/Right, Home/End,
-  history navigation and Ctrl+U (delete from the start to the cursor).
+  history navigation, Ctrl+U (delete from the start to the cursor), and
+  Ctrl+K (delete from the cursor to the end).
   Ctrl+D returns EOF on empty input and deletes forward otherwise.
   Editing or clearing a recalled history entry and navigating away retains the
   change when the prompt is submitted; the existing history writer omits cleared
@@ -44,7 +45,7 @@ contracts and pointer-identity tests remain applicable.
 
 This targets ISO Commander's prompt behavior rather than general-purpose shell editing.
 Emacs-style movement/history aliases, word movement/deletion, text selection,
-Ctrl+K, undo, yank, character transposition, Vi editing mode, keyboard macros,
+undo, yank, character transposition, Vi editing mode, keyboard macros,
 custom user keymaps and complete terminal-emulator compatibility are not provided.
 Completion uses the application’s fixed semicolon separator; output goes to
 stdout. UTF-8 movement is code-point-based rather than a full Unicode grapheme-cluster editor. The

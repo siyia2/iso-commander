@@ -282,6 +282,14 @@ namespace native_editor {
 
 	}
 
+	/// Deletes text from the cursor to the buffer end.
+	int killEnd(int, int) {
+
+		erase(editorCursor, editorBufferEnd);
+		return 0;
+
+	}
+
 	/// Consumes a key without modifying editor state.
 	int noAction(int, int) {
 
@@ -337,6 +345,7 @@ namespace native_editor {
 			k[static_cast<unsigned char>('\010')] = k[static_cast<unsigned char>('\177')] = backspace;
 			k[static_cast<unsigned char>('\004')] = eofOrDelete;
 			k[static_cast<unsigned char>('\025')] = killStart;
+			k[static_cast<unsigned char>('\013')] = killEnd;
 			k[static_cast<unsigned char>('\033')] = noAction;
 			return true;
 		}();
