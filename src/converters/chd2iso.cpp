@@ -27,14 +27,15 @@ namespace {
 		std::uint32_t startHunk;                    ///< Inclusive starting hunk index for the worker.
 		std::uint32_t endHunk;                      ///< Exclusive ending hunk index for the worker.
 		HunkExtractConfig config;              ///< Sector layout and hunk extraction configuration.
+		std::uint64_t totalUserData;           ///< Exact output size, excluding trailing padding.
 		std::atomic<std::size_t>* completedBytes = nullptr; ///< Optional atomic counter of bytes written.
 		std::atomic<bool>& errorOccurred;      ///< Shared flag signaling read, open, or cancel failure.
 	};
 
-	/// Conversion parameters describing CHD layout, hunk count, and total output size.
+	/// Conversion parameters describing CHD layout, output hunk count, and exact output size.
 	struct HunkConvertParams {
 		HunkExtractConfig extract; ///< Sector layout and hunk extraction configuration.
-		std::uint32_t totalHunks;       ///< Total number of hunks in the CHD image.
+		std::uint32_t totalHunks;       ///< Number of hunks containing output sectors.
 		std::uint64_t totalUserData;    ///< Total extracted user data size in bytes.
 	};
 
@@ -90,6 +91,102 @@ namespace fs = std::filesystem;
 static constexpr std::uint32_t kUserDataSize = 2048;
 
 /**
+ * @brief Removes CD track-alignment padding for an unambiguous single-track image.
+ *
+ * CHD CD tracks are rounded up to four frames. Only trust text metadata when
+ * exactly one track is present, it has no declared gaps, and its rounded frame
+ * count matches the logical sector count. Other layouts keep their logical data.
+ */
+static std::uint64_t chdTrackSectors(chd_file* chd, std::uint64_t logicalSectors) {
+
+	char metadata[256]{};
+	std::uint32_t length = 0;
+	std::uint32_t tag = CDROM_TRACK_METADATA2_TAG;
+	chd_error status = chd_get_metadata(chd, tag, 0, metadata, sizeof(metadata) - 1,
+	                                   &length, nullptr, nullptr);
+	if (status == CHDERR_METADATA_NOT_FOUND) {
+		tag = CDROM_TRACK_METADATA_TAG;
+		status = chd_get_metadata(chd, tag, 0, metadata, sizeof(metadata) - 1,
+		                          &length, nullptr, nullptr);
+	}
+	if (status != CHDERR_NONE || length >= sizeof(metadata)) return logicalSectors;
+	const std::uint32_t otherTag = tag == CDROM_TRACK_METADATA2_TAG ?
+	    CDROM_TRACK_METADATA_TAG : CDROM_TRACK_METADATA2_TAG;
+	char probe[1];
+	if (chd_get_metadata(chd, tag, 1, probe, sizeof(probe), nullptr, nullptr, nullptr) != CHDERR_METADATA_NOT_FOUND ||
+	    chd_get_metadata(chd, otherTag, 0, probe, sizeof(probe), nullptr, nullptr, nullptr) != CHDERR_METADATA_NOT_FOUND ||
+	    chd_get_metadata(chd, CDROM_OLD_METADATA_TAG, 0, probe, sizeof(probe), nullptr, nullptr, nullptr) != CHDERR_METADATA_NOT_FOUND ||
+	    chd_get_metadata(chd, GDROM_TRACK_METADATA_TAG, 0, probe, sizeof(probe), nullptr, nullptr, nullptr) != CHDERR_METADATA_NOT_FOUND ||
+	    chd_get_metadata(chd, GDROM_OLD_METADATA_TAG, 0, probe, sizeof(probe), nullptr, nullptr, nullptr) != CHDERR_METADATA_NOT_FOUND) {
+		return logicalSectors;
+	}
+
+	const std::string_view text(metadata);
+	if (!text.starts_with("TRACK:1 ")) return logicalSectors;
+	const auto field = [text](std::string_view key) -> std::string_view {
+		const auto pos = text.find(key);
+		if (pos == std::string_view::npos) return {};
+		const auto value = text.substr(pos + key.size());
+		return value.substr(0, value.find(' '));
+	};
+	if (tag == CDROM_TRACK_METADATA2_TAG &&
+	    (field(" PREGAP:") != "0" || field(" POSTGAP:") != "0")) return logicalSectors;
+
+	const auto frameText = field(" FRAMES:");
+	if (frameText.empty()) return logicalSectors;
+	std::uint64_t frames = 0;
+	const auto [end, error] = std::from_chars(frameText.data(), frameText.data() + frameText.size(), frames);
+	if (error != std::errc{} || end != frameText.data() + frameText.size() ||
+	    frames == 0 || frames > logicalSectors || logicalSectors - frames > 3 || logicalSectors % 4 != 0) {
+		return logicalSectors;
+	}
+	return frames;
+
+}
+
+/**
+ * @brief Computes the common conversion and progress geometry from the CHD header.
+ *
+ * Complete sectors must fit within logicalbytes, not merely the allocated hunks.
+ * Retain the existing sector-layout detection order for legacy compatibility.
+ */
+static std::optional<HunkConvertParams> chdConversionParams(chd_file* chd) {
+
+	const chd_header* header = chd_get_header(chd);
+	if (!header || header->hunkbytes == 0) return std::nullopt;
+	const std::uint32_t hunkSize = header->hunkbytes;
+	std::uint32_t rawSectorSize = 0;
+	if (hunkSize % 2448 == 0)      rawSectorSize = 2448;
+	else if (hunkSize % 2352 == 0) rawSectorSize = 2352;
+	else if (hunkSize % 2048 == 0) rawSectorSize = 2048;
+	else return std::nullopt;
+
+	const std::uint32_t sectorsPerHunk = hunkSize / rawSectorSize;
+	if (header->logicalbytes > static_cast<std::uint64_t>(header->totalhunks) * hunkSize) return std::nullopt;
+	const std::uint64_t totalSectors = chdTrackSectors(chd, header->logicalbytes / rawSectorSize);
+	if (totalSectors == 0) return std::nullopt;
+	const auto totalHunks = static_cast<std::uint32_t>(totalSectors / sectorsPerHunk + (totalSectors % sectorsPerHunk != 0));
+	return HunkConvertParams{
+		HunkExtractConfig{hunkSize, rawSectorSize, sectorsPerHunk, 0},
+		totalHunks,
+		totalSectors * kUserDataSize,
+	};
+
+}
+
+/** @brief Returns the exact output size used by conversion progress accounting. */
+std::size_t estimateChdBytes(const std::string& file) {
+
+	chd_file* rawChd = nullptr;
+	if (chd_open(file.c_str(), CHD_OPEN_READ, nullptr, &rawChd) != CHDERR_NONE || !rawChd) return 0;
+	ChdFilePtr chd(rawChd);
+	const auto params = chdConversionParams(chd.get());
+	return params ? params->totalUserData : 0;
+
+}
+
+
+/**
  * @brief Detects the correct user data offset within a CD-ROM sector layout.
  *
  * Reads logical sector 16 (the ISO9660 Primary Volume Descriptor) and searches
@@ -140,7 +237,8 @@ static std::uint32_t detectUserDataOffset(chd_file* chd, std::uint32_t hunkSize,
  * @param hunkSize       Size of each hunk in bytes.
  * @param rawSectorSize  Size of each raw sector in bytes.
  * @param userDataOffset Offset of user data within each sector.
- * @param totalHunks     Total number of hunks in the CHD file.
+ * @param totalHunks     Number of hunks containing output sectors.
+ * @param totalUserData  Exact output byte count, excluding trailing padding.
  * @param completedBytes Optional atomic counter updated with bytes written.
  *
  * @return true if conversion completed successfully, false on error or user cancellation.
@@ -148,7 +246,7 @@ static std::uint32_t detectUserDataOffset(chd_file* chd, std::uint32_t hunkSize,
 static bool convertSingleThreaded(chd_file* rawChd, const std::string& isoPath, std::uint32_t hunkSize,
                                   std::uint32_t rawSectorSize, std::uint32_t sectorsPerHunk,
                                   std::uint32_t userDataOffset, std::uint32_t totalHunks,
-                                  std::atomic<std::size_t>* completedBytes) {
+                                  std::uint64_t totalUserData, std::atomic<std::size_t>* completedBytes) {
 
 	std::ofstream isoFile(isoPath, std::ios::binary | std::ios::trunc);
 	if (!isoFile.is_open()) return false;
@@ -169,20 +267,22 @@ static bool convertSingleThreaded(chd_file* rawChd, const std::string& isoPath, 
 			return false;
 		}
 
+		const std::uint64_t offset = static_cast<std::uint64_t>(hunk) * userDataPerHunk;
+		const auto bytes = static_cast<std::uint32_t>(std::min<std::uint64_t>(userDataPerHunk, totalUserData - offset));
 		std::uint8_t* dest = hunkUserData.data();
-		for (std::uint32_t s = 0; s < sectorsPerHunk; ++s) {
+		for (std::uint32_t s = 0; s < bytes / kUserDataSize; ++s) {
 			const std::uint8_t* src = hunkBuffer.data() + (s * rawSectorSize);
 			std::memcpy(dest, src + userDataOffset, kUserDataSize);
 			dest += kUserDataSize;
 		}
-		isoFile.write(reinterpret_cast<const char*>(hunkUserData.data()), userDataPerHunk);
+		isoFile.write(reinterpret_cast<const char*>(hunkUserData.data()), bytes);
 		if (!isoFile) {
 			isoFile.close();
 			fs::remove(isoPath);
 			return false;
 		}
 		if (completedBytes)
-		    completedBytes->fetch_add(userDataPerHunk, std::memory_order_relaxed);
+		    completedBytes->fetch_add(bytes, std::memory_order_relaxed);
 	}
 
 	// close() flushes the remaining buffered data; a failure here (e.g. full
@@ -223,7 +323,7 @@ static bool reserveFileSpace(int fd, std::uint64_t size) {
  * @param hunkBuffer     Source buffer containing one decompressed raw hunk.
  * @param userDataBuffer Destination buffer sized to hold all user data sectors in the hunk.
  * @param rawSectorSize  Byte stride between consecutive raw sectors within the hunk.
- * @param sectorsPerHunk Number of sectors contained in a single hunk.
+ * @param sectorsPerHunk Number of valid sectors to extract from this hunk.
  * @param userDataOffset Byte offset of user data within each raw sector.
  */
 static void extractHunkUserData(const std::uint8_t* hunkBuffer, std::uint8_t* userDataBuffer,
@@ -269,16 +369,15 @@ static void processHunkRangeWorker(const HunkWorkerContext& ctx) {
 			return;
 		}
 
-		extractHunkUserData(hunkBuffer.data(), userDataBuffer.data(),
-		                    ctx.config.rawSectorSize, ctx.config.sectorsPerHunk,
-		                    ctx.config.userDataOffset);
-
 		const std::uint64_t offset = static_cast<std::uint64_t>(hunk) * userDataPerHunk;
-		std::memcpy(static_cast<char*>(ctx.mapped) + offset, userDataBuffer.data(),
-		            userDataPerHunk);
+		const auto bytes = static_cast<std::uint32_t>(std::min<std::uint64_t>(userDataPerHunk, ctx.totalUserData - offset));
+		extractHunkUserData(hunkBuffer.data(), userDataBuffer.data(),
+		                    ctx.config.rawSectorSize, bytes / kUserDataSize,
+		                    ctx.config.userDataOffset);
+		std::memcpy(static_cast<char*>(ctx.mapped) + offset, userDataBuffer.data(), bytes);
 
 		if (ctx.completedBytes) {
-			ctx.completedBytes->fetch_add(userDataPerHunk, std::memory_order_relaxed);
+			ctx.completedBytes->fetch_add(bytes, std::memory_order_relaxed);
 		}
 	}
 
@@ -364,6 +463,7 @@ static bool convertMultiThreaded(const std::string& chdPath, const std::string& 
 			start,
 			end,
 			params.extract,
+			params.totalUserData,
 			completedBytes,
 			errorOccurred,
 		};
@@ -404,6 +504,9 @@ static bool convertMultiThreaded(const std::string& chdPath, const std::string& 
  * data offset for this specific image. This unified approach works for both
  * legacy CHDs (created with older tools) and modern CHDs (e.g., from chdman).
  *
+ * Extraction stops at the CHD logical sector count, excluding confirmed trailing
+ * track-alignment padding for single-track images.
+ *
  * Conversion strategy is chosen based on the output ISO size:
  * - For files ≤ 1 GiB: a single-threaded, buffered write is used (low overhead).
  * - For files > 1 GiB: two threads decompress hunks in parallel, writing directly
@@ -435,33 +538,19 @@ bool convertChdToIso(const std::string& chdPath, const std::string& isoPath,
 	if (chd_open(chdPath.c_str(), CHD_OPEN_READ, nullptr, &rawChd) != CHDERR_NONE)
 	    return false;
 	ChdFilePtr chd(rawChd);
-	const chd_header* header = chd_get_header(chd.get());
-	if (!header) return false;
-
-	std::uint32_t hunkSize = header->hunkbytes;
-	std::uint32_t rawSectorSize = 0;
-	if (hunkSize % 2448 == 0)      rawSectorSize = 2448;
-	else if (hunkSize % 2352 == 0) rawSectorSize = 2352;
-	else if (hunkSize % 2048 == 0) rawSectorSize = 2048;
-	else return false;
-
-	std::uint32_t sectorsPerHunk = hunkSize / rawSectorSize;
-	const std::uint64_t totalUserData = static_cast<std::uint64_t>(header->totalhunks) * sectorsPerHunk * kUserDataSize;
-
-	std::uint32_t userDataOffset = detectUserDataOffset(chd.get(), hunkSize, rawSectorSize, sectorsPerHunk);
+	auto params = chdConversionParams(chd.get());
+	if (!params) return false;
+	auto& layout = params->extract;
+	layout.userDataOffset = detectUserDataOffset(chd.get(), layout.hunkSize,
+	                                            layout.rawSectorSize, layout.sectorsPerHunk);
 
 	const std::uint64_t ONE_GB = 1ULL << 30;
-	if (totalUserData <= ONE_GB) {
-		return convertSingleThreaded(chd.get(), isoPath, hunkSize, rawSectorSize,
-		                             sectorsPerHunk, userDataOffset, header->totalhunks, completedBytes);
+	if (params->totalUserData <= ONE_GB) {
+		return convertSingleThreaded(chd.get(), isoPath, layout.hunkSize, layout.rawSectorSize,
+		                             layout.sectorsPerHunk, layout.userDataOffset, params->totalHunks,
+		                             params->totalUserData, completedBytes);
 	}
 
-	const HunkConvertParams params{
-		HunkExtractConfig{hunkSize, rawSectorSize, sectorsPerHunk, userDataOffset},
-		header->totalhunks,
-		totalUserData,
-	};
-
-	return convertMultiThreaded(chdPath, isoPath, params, completedBytes);
+	return convertMultiThreaded(chdPath, isoPath, *params, completedBytes);
 
 }

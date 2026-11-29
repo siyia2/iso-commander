@@ -32,7 +32,8 @@
 #    make clean cache             discard only the persistent standard-library cache
 #    make clean all               discard build output and the persistent standard-library cache
 #    make nocache                 build without the persistent std cache; rebuild std each time
-#    make test-unit                   safe unit and CLI regression tests
+#    make test-unit              safe unit and CLI regression tests
+#    make test-converters        image converter regression tests only
 #    make test-integration       unprivileged filesystem, cancellation, USB, import and PTY tests
 #    make test-privileged        build as user, run loop-device, mount and CLI tests via sudo
 #    make test-unit SANITIZE=1         run unit/CLI tests with AddressSanitizer
@@ -45,7 +46,7 @@
 
 # Reject sudo test builds before included dependency makefiles can be rebuilt.
 # Only the privileged runner, never the compiler or cache recipes, needs root.
-ifneq ($(filter test-unit test-integration test-privileged,$(MAKECMDGOALS)),)
+ifneq ($(filter test-unit test-converters test-integration test-privileged,$(MAKECMDGOALS)),)
 ifeq ($(shell id -u),0)
     $(error Run test targets as a regular user; make test-privileged invokes sudo only for the runner)
 endif
@@ -482,7 +483,7 @@ endif
 # ---------- Targets ----------
 .DEFAULT_GOAL := all
 .DELETE_ON_ERROR:
-.PHONY: all nocache install uninstall help test-unit test-integration test-privileged
+.PHONY: all nocache install uninstall help test-unit test-converters test-integration test-privileged
 # Read the generated priority order before expanding the link prerequisites.
 # Do not regenerate the project dependency graph just to delete it.
 ifeq ($(strip $(MAKECMDGOALS)),)
@@ -542,6 +543,7 @@ TEST_UNIT_SRCS := tests/main.cpp $(sort $(wildcard tests/unit/*.cpp))
 TEST_INTEGRATION_SRCS := $(sort $(wildcard tests/integration/*.cpp))
 TEST_PRIVILEGED_SRCS := $(sort $(wildcard tests/privileged/*.cpp))
 TEST_UNIT_OBJS := $(TEST_UNIT_SRCS:%.cpp=$(OBJ_DIR)/%.o)
+TEST_CONVERTER_OBJS := $(OBJ_DIR)/tests/converters/main.o $(OBJ_DIR)/tests/unit/converters.o
 TEST_INTEGRATION_OBJS := $(TEST_INTEGRATION_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_PRIVILEGED_OBJS := $(TEST_PRIVILEGED_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_SYNC_OBJ := $(OBJ_DIR)/tests/common/terminalSync.o
@@ -549,8 +551,9 @@ TEST_SYNC_WRAP := -Wl,--wrap=ppoll
 TEST_EDITOR_OBJ := $(OBJ_DIR)/tests/lineEditor.o
 TEST_FAULT_OBJ := $(OBJ_DIR)/tests/common/ioFaults.o
 TEST_FAULT_WRAP := -Wl,--wrap=read,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=sync_file_range,--wrap=posix_fallocate,--wrap=ftruncate,--wrap=close
-TEST_OBJS := $(TEST_UNIT_OBJS) $(TEST_INTEGRATION_OBJS) $(TEST_PRIVILEGED_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ)
+TEST_OBJS := $(sort $(TEST_UNIT_OBJS) $(TEST_CONVERTER_OBJS)) $(TEST_INTEGRATION_OBJS) $(TEST_PRIVILEGED_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ)
 TEST_BIN := $(OBJ_DIR)/tests/isocmd-tests
+TEST_CONVERTER_BIN := $(OBJ_DIR)/tests/isocmd-converter-tests
 TEST_INTEGRATION_BIN := $(OBJ_DIR)/tests/isocmd-integration-tests
 TEST_MENU_OBJ := $(OBJ_DIR)/tests/menuApp.o
 TEST_MENU_BIN := $(OBJ_DIR)/tests/isocmd-menu-test
@@ -577,17 +580,21 @@ $(TEST_EDITOR_OBJ): src/input/editor/lineEditor.cpp tests/common/terminalSync.h 
 	$(publish_depfile)
 
 $(TEST_BIN): $(TEST_UNIT_OBJS) $(TEST_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
+$(TEST_CONVERTER_BIN): $(TEST_CONVERTER_OBJS) $(TEST_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
 $(TEST_INTEGRATION_BIN): $(TEST_INTEGRATION_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ) $(TEST_SYNC_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
 $(TEST_PRIVILEGED_BIN): $(TEST_PRIVILEGED_OBJS) $(TEST_FAULT_OBJ) $(TEST_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
 # The unity stamp also forces relinking when the production object list changes.
 # forkpty is in libc on modern glibc; -lutil also supports older glibc.
 # Only the integration executable needs it.
-$(TEST_BIN) $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN):
+$(TEST_BIN) $(TEST_CONVERTER_BIN) $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN):
 	@echo "  TEST LD  $@"
 	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(if $(filter $(TEST_INTEGRATION_BIN),$@),$(TEST_SYNC_LIB_OBJS),$(TEST_LIB_OBJS)) $(filter $(TEST_OBJS),$^) -o $@ $(LIBS) $(if $(filter $(TEST_INTEGRATION_BIN),$@),-lutil $(TEST_SYNC_WRAP)) $(if $(filter $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN),$@),$(TEST_FAULT_WRAP))
 
 test-unit: $(TARGET) $(TEST_BIN)
 	$(Q)sh tests/run.sh "$(TEST_BIN)" "$(TARGET)"
+
+test-converters: $(TEST_CONVERTER_BIN)
+	$(Q)sh tests/converters/run.sh "$(TEST_CONVERTER_BIN)"
 
 $(TEST_MENU_OBJ): src/app/main.cpp Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
 	@echo "  TEST CXX $< (private menu lock)"
@@ -630,6 +637,7 @@ help:
 	@echo ""
 	@echo "Testing:"
 	@echo "  make test-unit             Unit and CLI regression tests"
+	@echo "  make test-converters       Image converter regression tests only"
 	@echo "  make test-integration      Filesystem, cancellation, USB, import and PTY tests"
 	@echo "  make test-privileged       Build as user, run loop-device, mount and CLI tests via sudo"
 	@echo ""

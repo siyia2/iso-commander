@@ -2,9 +2,7 @@
 
 #include <fcntl.h>
 #include <sys/stat.h>
-
 #include <stdio.h>
-#include <chd.h>
 
 import std;
 import isocmd.converters.ccd2iso;
@@ -14,6 +12,7 @@ import isocmd.write2usb.ui.write2usbUI;
 
 // Declarations used only by this file (moved out of the module interface).
 std::size_t getTotalFileSize(const std::vector<std::string>& files);
+std::size_t estimateChdBytes(const std::string& file);
 
 //=============================================================================
 // Write2Usb Section
@@ -174,43 +173,6 @@ std::size_t getTotalFileSize(const std::vector<std::string>& files) {
 }
 
 void toLowerInPlace(std::string& str);
-
-/**
- * @brief Estimates the uncompressed ISO size for a Compressed Hunks Data (CHD) image file.
- *
- * Opens the CHD header via libchdr, detects the sector geometry (2448, 2352, or 2048 bytes),
- * and computes the total sector count multiplied by the standard 2048-byte user data size.
- *
- * @param file Absolute path to the CHD file.
- * @return Estimated size in bytes of the resulting ISO, or 0 if opening/parsing fails.
- */
-static std::size_t estimateChdBytes(const std::string& file) {
-
-	chd_file* rawChd = nullptr;
-	if (chd_open(file.c_str(), CHD_OPEN_READ, nullptr, &rawChd) != CHDERR_NONE || !rawChd) {
-		return 0;
-	}
-
-	std::size_t bytes = 0;
-	if (const chd_header* header = chd_get_header(rawChd)) {
-		std::uint32_t hunkSize = header->hunkbytes;
-		std::uint32_t rawSectorSize = 0;
-		if      (hunkSize % 2448 == 0) rawSectorSize = 2448;
-		else if (hunkSize % 2352 == 0) rawSectorSize = 2352;
-		else if (hunkSize % 2048 == 0) rawSectorSize = 2048;
-
-		if (rawSectorSize != 0) {
-			constexpr std::uint32_t userDataSize = 2048;
-			std::uint32_t sectorsPerHunk = hunkSize / rawSectorSize;
-			std::uint64_t totalSectors =
-			    static_cast<std::uint64_t>(header->totalhunks) * sectorsPerHunk;
-			bytes = totalSectors * userDataSize;
-		}
-	}
-	chd_close(rawChd);
-	return bytes;
-
-}
 
 /**
  * @brief Estimates the output ISO size for a Nero Burning ROM (NRG) image file.
@@ -423,8 +385,7 @@ static std::size_t estimateFileBytes(
  * Iterates over the provided file list and estimates the size of the resulting ISO for each file
  * based on the active conversion mode. Each format is handled according to its sector geometry:
  *
- * - **CHD**: Opens the CHD header via libchdr, detects sector size (2448/2352/2048 bytes),
- *   and computes total sectors × 2048 bytes user data, mirroring convertChdToIso().
+ * - **CHD**: Uses the same logical-sector and track-padding limits as convertChdToIso().
  * - **NRG**: Raw file size minus a fixed 300 KB header/footer offset.
  * - **MDF**: Detects sector geometry via MdfTypeInfo, computes sectors × sector_data,
  *   mirroring convertMdfToIso().

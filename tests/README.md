@@ -1,6 +1,6 @@
 # ISO Commander regression tests
 
-The tests use production C++ modules and object files. The unit and integration
+The tests use production C++ modules and object files. The unit, converter and integration
 executables exclude the application's `main.cpp`; the menu test builds a separate
 copy of that entry point with a private sandbox lock instead of `/tmp/isocmd.lock`.
 No Python or external C++ test framework is required. Normal builds do not
@@ -10,6 +10,7 @@ compile test sources. The usual GCC 15+ and project dependencies apply.
 
 ```sh
 make test-unit             # unit tests and CLI behavioral tests
+make test-converters       # converter backend tests only
 make test-integration      # unprivileged filesystem, cancellation, writer, import and PTY tests
 make test-unit SANITIZE=1       # AddressSanitizer
 make test-unit SANITIZE=2       # ThreadSanitizer
@@ -24,6 +25,17 @@ Linux terminal/process APIs (`forkpty`, `poll`, `ioctl`, `waitpid`). The
 integration executable links the system `libutil` for PTY support. Runners
 use GNU coreutils `timeout`, `realpath` and `mktemp`. Do not run separate make
 invocations concurrently in the same build variant.
+
+### Image converters
+
+`make test-converters` runs the same byte-exact converter regression tests as
+`make test-unit`, but skips all unrelated unit and CLI tests. It reuses the
+production objects, test harness and converter fixture source, links a separate
+test executable and runs it in a private sandbox. CCD, MDF, NRG, CHD, DAA and GBI
+fixtures are generated at runtime. No external image files or root privileges
+are required. The CHD fixtures are uncompressed. The target accepts the same
+build options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `FAST=1`
+and `STATIC=1`.
 
 ### Native line editor
 
@@ -232,6 +244,9 @@ tests/
 │   ├── usbBusy.cpp
 │   ├── scopeGuards.cpp
 │   └── usbUtilities.cpp
+├── converters/
+│   ├── main.cpp           # standalone converter test registry
+│   └── run.sh             # isolated converter test runner
 ├── integration/
 │   ├── main.cpp
 │   ├── filesystem.cpp
@@ -272,7 +287,7 @@ tests/
 | Unit: pagination commands | PageUp/PageDown at boundaries, direct jumps, invalid/overflow jumps, shrinking and disabled pagination |
 | Unit: write telemetry | Raw and Windows EMA, 1 s sample floor, exact 60/300 s stall thresholds, recovery, counter regression, 99% cap, speed formatting |
 | Unit: USB mappings | Multiple targets per ISO, duplicate canonical paths, malformed and missing mappings, permissions, non-USB rejection and capacity checks |
-| Unit: converters | CCD Mode 1/2 and NRG payload bytes, counters, invalid input and pre-cancellation |
+| Unit / dedicated converters | Byte-exact CCD, MDF, NRG, CHD, DAA and GBI output, sector layouts, CHD padding, DAA chunk types, counters and pre-cancellation |
 | Unit: database | Persistence, duplicate rejection, overlapping concurrent writers, stale-entry removal |
 | Unit: thread pool | Exactly-once execution, 1–16 workers, concurrent producers, move-only values, inline/heap callable lifetime and ownership, throwing-move fallback, futures, exceptions, nested tasks and shutdown |
 | Unit: USB utilities | ISO 9660/UDF and Windows signature detection, CRC-64 reference vector and readback, latched cancellation, progress moves and aligned buffers |
@@ -357,7 +372,7 @@ and exact final truncation. NTFS retains best-effort preallocation; FAT32 initia
 one chunk at a time and drains any dirty final page after truncation.
 In both modes, the final syncfs covers filesystem metadata and device-cache flushing before successful completion.
 The suite does not yet simulate all cleanup syscalls (e.g. unmount/rmdir),
-full Windows filesystem syncfs/remount fault injection, Windows end-to-end CLI or corruption/cancellation cases on real FAT32/NTFS volumes, all converters, successful physical-device flashing through either CLI or UI, every interactive operation or all possible thread
+full Windows filesystem syncfs/remount fault injection, Windows end-to-end CLI or corruption/cancellation cases on real FAT32/NTFS volumes, all converter edge cases, successful physical-device flashing through either CLI or UI, every interactive operation or all possible thread
 interleavings. The unprivileged Windows copy-engine tests use regular filesystem paths; the optional privileged Windows tests exercise actual FAT32/NTFS volumes. The privileged raw writer fixture has a synthetic
 ISO signature, not a bootable image. Passing sanitizers do not prove the absence
 of all races or undefined behavior.

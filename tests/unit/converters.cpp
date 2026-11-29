@@ -2,15 +2,222 @@
 
 /**
  * @file
- * @brief Checks CCD and NRG conversion output, counters and failure paths.
+ * @brief Checks all conversion backends for byte-exact output, counters and failure paths.
  */
 
 #include "../common/testHarness.h"
 
 import isocmd.ops.convert;
 import isocmd.core.cancellation;
+import isocmd.proc.process;
 
 namespace isocmd_tests {
+
+	/** @brief Creates a small uncompressed CHD v5 fixture with deliberately nonzero padding. */
+	static void checkChdFixture(const fs::path& input, const fs::path& output,
+	                            std::size_t sectorSize, std::size_t offset,
+	                            std::size_t logicalSectors, std::size_t expectedSectors,
+	                            std::string_view metadataTag = {}, std::string_view metadata = {}) {
+
+		constexpr std::size_t sectorsPerHunk = 8, hunks = 3, payloadSize = 2048;
+		const std::size_t hunkSize = sectorsPerHunk * sectorSize;
+		std::string fixture((hunks + 1) * hunkSize, '\0');
+		const auto bigEndian = [&](std::size_t pos, std::uint64_t value, std::size_t bytes) {
+			for (std::size_t i = 0; i < bytes; ++i) {
+				fixture[pos + bytes - i - 1] = static_cast<char>(value & 0xff);
+				value >>= 8;
+			}
+		};
+		fixture.replace(0, 8, "MComprHD");
+		bigEndian(8, 124, 4); // Header size.
+		bigEndian(12, 5, 4);  // CHD version.
+		bigEndian(32, logicalSectors * sectorSize, 8);
+		bigEndian(40, 124, 8); // Uncompressed hunk map offset.
+		bigEndian(56, hunkSize, 4);
+		bigEndian(60, sectorSize, 4);
+		for (std::size_t h = 0; h < hunks; ++h) bigEndian(124 + h * 4, h + 1, 4);
+
+		std::string expected;
+		for (std::size_t sector = 0; sector < hunks * sectorsPerHunk; ++sector) {
+			std::string payload(payloadSize, static_cast<char>('A' + sector));
+			if (sector == 16) payload.replace(1, 5, "CD001");
+			fixture.replace(hunkSize + sector * sectorSize + offset, payloadSize, payload);
+			if (sector < expectedSectors) expected += payload;
+		}
+		if (!metadata.empty()) {
+			const auto pos = fixture.size();
+			bigEndian(48, pos, 8);
+			fixture.resize(pos + 16, '\0');
+			fixture.replace(pos, 4, metadataTag);
+			bigEndian(pos + 4, metadata.size() + 1, 4);
+			fixture.append(metadata);
+			fixture.push_back('\0');
+		}
+		writeFile(input, fixture);
+		std::atomic<std::size_t> completed{0};
+		CHECK(calculateTotalBytesForConversions({input.string()}, false, false, true, false) == expected.size());
+		CHECK(convertChdToIso(input.string(), output.string(), &completed));
+		std::ifstream in(output, std::ios::binary);
+		CHECK(in.good());
+		const std::string actual(std::istreambuf_iterator<char>(in), {});
+		CHECK(actual == expected && completed.load() == expected.size());
+
+	}
+
+	/** @brief Produces a deterministic payload that includes binary and nonuniform data. */
+	static std::string repeatPayload(std::string_view pattern, std::size_t size) {
+
+		std::string payload;
+		payload.reserve(size);
+		while (payload.size() < size) payload.append(pattern.substr(0, size - payload.size()));
+		return payload;
+
+	}
+
+	/** @brief Exercises the three MDF sector layouts using independent expected payloads. */
+	static void checkMdfFixtures(const fs::path& input, const fs::path& output) {
+
+		constexpr std::string_view sync("\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00", 12);
+		for (const auto& [sectorSize, offset, dataSize] : std::array<std::array<std::size_t, 3>, 3>{{
+			{2352, 16, 2048}, {2448, 16, 2048}, {2448, 0, 2352},
+		}}) {
+			std::string fixture, expected;
+			for (std::size_t i = 0; i < 20; ++i) {
+				std::string sector(sectorSize, static_cast<char>(0xa5));
+				std::string payload = repeatPayload(std::string("MDF\0\xff", 5) + std::to_string(i), dataSize);
+				if (offset != 0) sector.replace(0, sync.size(), sync);
+				sector.replace(offset, dataSize, payload);
+				fixture += sector;
+				expected += payload;
+			}
+			writeFile(input, fixture);
+			std::atomic<std::size_t> completed{0};
+			CHECK(convertMdfToIso(input.string(), output.string(), &completed));
+			CHECK(readFile(output) == expected && completed.load() == expected.size());
+		}
+		fs::remove(output);
+		std::atomic<std::size_t> completed{0};
+		GlobalState::g_operationCancelled = true;
+		const bool cancelled = convertMdfToIso(input.string(), output.string(), &completed);
+		GlobalState::g_operationCancelled = false;
+		CHECK(!cancelled && completed.load() == 0 && !fs::exists(output));
+		CHECK(!convertMdfToIso(input.string() + ".missing", output.string(), nullptr));
+		writeFile(input, "short MDF");
+		CHECK(!convertMdfToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
+
+	}
+
+	/** @brief Decodes embedded independent compressed test vectors. */
+	static std::string fixtureHex(std::string_view hex) {
+
+		const auto digit = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
+		std::string bytes;
+		for (std::size_t i = 0; i < hex.size(); i += 2)
+			bytes.push_back(static_cast<char>(digit(hex[i]) * 16 + digit(hex[i + 1])));
+		return bytes;
+
+	}
+
+	/** @brief Writes little-endian fixture fields without relying on packed production structs. */
+	static void fixtureLE(std::string& bytes, std::size_t offset, std::uint64_t value, std::size_t width) {
+
+		for (std::size_t i = 0; i < width; ++i) {
+			bytes[offset + i] = static_cast<char>(value & 0xff);
+			value >>= 8;
+		}
+
+	}
+
+	/** @brief Builds a single-volume DAA/GBI fixture with version-specific chunk indexes. */
+	static std::string makeDaaFixture(bool modern, bool gbi,
+	                                 const std::vector<std::pair<std::string, unsigned>>& chunks,
+	                                 std::size_t isoSize) {
+
+		constexpr std::size_t headerSize = 76, chunkSize = 16384;
+		const std::size_t indexSize = chunks.size() * (modern ? 2 : 3);
+		std::string fixture(headerSize + indexSize, '\0');
+		fixture.replace(0, 3, gbi ? "GBI" : "DAA");
+		fixtureLE(fixture, 16, headerSize, 4);
+		fixtureLE(fixture, 20, modern ? 0x110 : 0x100, 4);
+		fixtureLE(fixture, 24, fixture.size(), 4);
+		fixtureLE(fixture, 28, 1, 4);
+		fixtureLE(fixture, 36, modern ? 0x100001 : chunkSize, 4);
+		fixtureLE(fixture, 40, isoSize, 8);
+		if (modern) {
+			fixture[61] = (4 << 3) | 2; // 14 length bits + 2 type bits.
+			fixture.replace(63, 5, "\x5d\x00\x00\x01\x00", 5); // LZMA1, 64 KiB dictionary.
+		}
+		for (std::size_t i = 0; i < chunks.size(); ++i) {
+			const auto& [data, type] = chunks[i];
+			const auto pos = headerSize + i * (modern ? 2 : 3);
+			if (modern) {
+				CHECK(data.size() >= 5 && data.size() - 5 < (1u << 14));
+				fixtureLE(fixture, pos, (data.size() - 5) | (type << 14), 2);
+			} else {
+				fixture[pos] = static_cast<char>(data.size() >> 16);
+				fixtureLE(fixture, pos + 1, data.size(), 2);
+			}
+			fixture += data;
+		}
+		fixtureLE(fixture, 48, fixture.size(), 8);
+		// CRC-32 of the 72-byte header, independently of converter implementation.
+		std::uint32_t crc = 0xffffffffu;
+		for (std::size_t i = 0; i < 72; ++i) {
+			crc ^= static_cast<unsigned char>(fixture[i]);
+			for (int bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
+		}
+		crc ^= 0xffffffffu;
+		fixtureLE(fixture, 72, crc, 4);
+		if (gbi) {
+			for (std::size_t i = headerSize; i < headerSize + indexSize; ++i)
+				fixture[i] = static_cast<char>((static_cast<unsigned char>(fixture[i]) ^ (indexSize >> 2)) + (crc & 0xff));
+		}
+		return fixture;
+
+	}
+
+	/** @brief Checks DAA v1.00/v1.10 and GBI decoding against independent known payloads. */
+	static void checkDaaFixtures(const fs::path& input, const fs::path& output) {
+
+		constexpr std::size_t chunkSize = 16384;
+		const auto raw = repeatPayload(std::string_view("raw\0\xff", 5), chunkSize);
+		const auto dynamic = repeatPayload(std::string_view("ISO regression payload\0\xff", 24), chunkSize);
+		const auto lzma = repeatPayload(std::string_view("LZMA regression payload\0\xff", 25), chunkSize);
+		const auto tail = repeatPayload(std::string_view("final-sector\0\xff", 14), 518);
+		// A final stored DEFLATE block is five bytes larger than its decoded data.
+		// DAA 1.00 must still inflate it rather than misclassify it as raw.
+		std::string stored("\x01\x00\x40\xff\xbf", 5);
+		stored += raw;
+		// Independent vectors produced with Python zlib (raw DEFLATE) and lzma (raw LZMA1).
+		const auto dynamicDeflate = fixtureHex(
+		    "edc8b10d80200000304fe11d26062e20911013230626aec72f9cdab131a7306a1b75ceab3fe12debeee53c76f4de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7beffd6fff01");
+		const auto fixedDeflate = fixtureHex("4bcbcc4bccd12d4e4d2ec92f62f89f36ca1b913c00");
+		const auto lzmaStream = fixtureHex(
+		    "00261685bc45f128cb99fc39e5a7deecbcdefa44ffee3d1fea411f2f85b7c86e26b0aac6f99d8c9ce81af49806b4a73503d950fe6b870ab0fc06dd452616a6f5176743b3575032289b847454b58567d978ffffc0c68000");
+		const auto check = [&](bool modern, bool gbi,
+		                       const std::vector<std::pair<std::string, unsigned>>& chunks,
+		                       const std::string& expected) {
+			writeFile(input, makeDaaFixture(modern, gbi, chunks, expected.size()));
+			std::atomic<std::size_t> completed{0};
+			CHECK(convertDaaToIso(input.string(), output.string(), &completed));
+			CHECK(readFile(output) == expected && completed.load() == expected.size());
+		};
+		check(false, false, {{stored, 1}, {dynamicDeflate, 1}, {fixedDeflate, 1}}, raw + dynamic + tail);
+		check(false, true, {{stored, 1}, {dynamicDeflate, 1}, {fixedDeflate, 1}}, raw + dynamic + tail);
+		check(true, false, {{raw, 1}, {lzmaStream, 0}, {fixedDeflate, 1}}, raw + lzma + tail);
+		// The final decoded chunk may contain padding beyond the declared ISO size.
+		check(true, false, {{raw, 1}, {raw, 1}}, raw + raw.substr(0, 517));
+		fs::remove(output);
+		std::atomic<std::size_t> completed{0};
+		GlobalState::g_operationCancelled = true;
+		const bool cancelled = convertDaaToIso(input.string(), output.string(), &completed);
+		GlobalState::g_operationCancelled = false;
+		CHECK(!cancelled && completed.load() == 0 && !fs::exists(output));
+		CHECK(!convertDaaToIso(input.string() + ".missing", output.string(), nullptr));
+		writeFile(input, std::string(76, '\0'));
+		CHECK(!convertDaaToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
+
+	}
 
 	void conversion() {
 
@@ -32,13 +239,20 @@ namespace isocmd_tests {
 		};
 		std::string raw(2352 * 2, '\0');
 		raw[15] = 1; raw[2352 + 15] = 2;
-		std::string first(2048, 'A'), second(2048, 'B');
+		const auto first = repeatPayload(std::string_view("CCD mode 1\0\xff", 12), 2048);
+		const auto second = repeatPayload(std::string_view("CCD mode 2\0\xff", 12), 2048);
 		raw.replace(16, 2048, first);
 		raw.replace(2352 + 24, 2048, second);
 		write(raw);
 		std::atomic<std::size_t> completed{0};
 		CHECK(convertCcdToIso(input, output, &completed));
 		CHECK(read() == first + second && completed.load() == 4096);
+		// The end marker stops conversion without writing subsequent sectors.
+		std::string endMarker(2352, static_cast<char>(0xa5));
+		endMarker[15] = static_cast<char>(0xe2);
+		write(raw.substr(0, 2352) + endMarker + raw.substr(2352)); completed = 0;
+		CHECK(convertCcdToIso(input, output, &completed));
+		CHECK(read() == first && completed.load() == first.size());
 		raw[15] = 3; write(raw); completed = 0;
 		CHECK(!convertCcdToIso(input, output, &completed));
 		CHECK(completed.load() == 0);
@@ -48,16 +262,53 @@ namespace isocmd_tests {
 		GlobalState::g_operationCancelled = false;
 		CHECK(!cancelled && !fs::exists(output));
 		CHECK(!convertCcdToIso(input + ".missing", output, nullptr));
-		std::string header(307200, '\0');
-		const std::string payload(1024 * 1024 + 13, 'N');
+		std::string header(307200, static_cast<char>(0xa5));
+		const auto payload = repeatPayload(std::string_view("NRG payload\0\xff", 13), 1024 * 1024 + 13);
 		write(header + payload); completed = 0;
 		CHECK(convertNrgToIso(input, output, &completed));
 		CHECK(read() == payload && completed.load() == payload.size());
 		fs::remove(output);
+		completed = 0;
+		GlobalState::g_operationCancelled = true;
+		const bool nrgCancelled = convertNrgToIso(input, output, &completed);
+		GlobalState::g_operationCancelled = false;
+		CHECK(!nrgCancelled && completed.load() == 0 && !fs::exists(output));
+		CHECK(!convertNrgToIso(input + ".missing", output, nullptr));
 		header.replace(32768, 8, "\001CD001\001\000", 8);
 		write(header + payload);
 		CHECK(!convertNrgToIso(input, output, nullptr));
 		CHECK(!fs::exists(output));
+
+		checkMdfFixtures(tmp.path / "image.mdf", output);
+		checkDaaFixtures(tmp.path / "image.daa", output);
+
+		const auto chd = tmp.path / "image.chd";
+		// Check each supported extraction offset, including a partial final hunk.
+		for (const auto& [sectorSize, offset] : std::array<std::pair<std::size_t, std::size_t>, 6>{{
+			{2048, 0}, {2352, 16}, {2352, 24}, {2448, 0}, {2448, 16}, {2448, 24},
+		}}) {
+			checkChdFixture(chd, output, sectorSize, offset, 24, 24);
+			checkChdFixture(chd, output, sectorSize, offset, 20, 20);
+		}
+		// CHD CD tracks can have up to three alignment sectors inside logicalbytes.
+		checkChdFixture(chd, output, 2448, 0, 20, 19, "CHT2",
+		    "TRACK:1 TYPE:MODE1 SUBTYPE:NONE FRAMES:19 PREGAP:0 PGTYPE:MODE1 PGSUB:NONE POSTGAP:0");
+		checkChdFixture(chd, output, 2448, 16, 20, 17, "CHTR",
+		    "TRACK:1 TYPE:MODE1_RAW SUBTYPE:NONE FRAMES:17");
+		// Do not truncate ambiguous or inconsistent track metadata.
+		checkChdFixture(chd, output, 2448, 0, 20, 20, "CHT2",
+		    "TRACK:1 TYPE:MODE1 SUBTYPE:NONE FRAMES:19 PREGAP:1 PGTYPE:MODE1 PGSUB:NONE POSTGAP:0");
+		checkChdFixture(chd, output, 2448, 0, 20, 20, "CHTR",
+		    "TRACK:1 TYPE:MODE1 SUBTYPE:NONE FRAMES:16");
+		fs::remove(output);
+		completed = 0;
+		GlobalState::g_operationCancelled = true;
+		const bool chdCancelled = convertChdToIso(chd.string(), output, &completed);
+		GlobalState::g_operationCancelled = false;
+		CHECK(!chdCancelled && completed.load() == 0 && !fs::exists(output));
+		writeFile(chd, "not a CHD");
+		CHECK(!convertChdToIso(chd.string(), output, &completed));
+		CHECK(completed.load() == 0 && !fs::exists(output));
 
 	}
 
