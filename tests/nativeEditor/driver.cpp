@@ -100,6 +100,219 @@ namespace {
 		terminalMatches(before);
 	}
 
+	/// Checks default bindings, completion matching and idle callbacks.
+	void testDefaultBindings(const posix::termios& before) {
+
+		editorEventHook = hook;
+		// The first lookup must initialize default bindings without an explicit setup call.
+		check(editorKeySequenceHandler("A") == editorInsertKey, "lazy default printable binding");
+		check(editorKeySequenceHandler("\t") == editorComplete, "lazy default Tab binding");
+		check(editorKeySequenceHandler("\033OA") == editorPreviousHistory, "SS3 alias");
+		check(editorKeySequenceHandler("\033[1~") == editorKeySequenceHandler("\033[H"), "Home alias");
+		check(editorBindKey(-1, hotkey) == -1 && editorBindKey(256, hotkey) == -1, "byte range");
+		check(editorCompletionMatches({}).empty(), "empty matches");
+		check(editorCompletionMatches({"beta", "beta"}) == std::vector<std::string>{"beta"}, "deduplicate match");
+		check(editorCompletionMatches({"alpine", "alpha", "alpha"}) == std::vector<std::string>{"alp", "alpha", "alpine"}, "sorted common prefix");
+		check(editorCompletionMatches({"é", "ê"}).front().empty(), "UTF-8 prefix boundary");
+		readExpected("EDIT> ", "abXcdef", before);
+		editorEventHook = nullptr;
+
+	}
+
+	/// Checks polling and event-driven resize callbacks.
+	void testResizeCallbacks(const posix::termios& before) {
+
+		// With no background hook or fallback polling, the resize hook must
+		// still wake the editor while stdin remains idle.
+		const int savedCatch = editorCatchSigwinch;
+		editorCatchSigwinch = 0;
+		editorResizeHook = resizeHook;
+		readExpected("RESIZE> ", "kept", before);
+		check(resizeTicks >= 3, "independent resize hook");
+		editorResizeHook = nullptr;
+		int wake[2];
+		check(posix::pipe2(wake, posix::kO_NONBLOCK | posix::kO_CLOEXEC) == 0, "resize pipe");
+		resizeWriteFd = wake[1];
+		posix::SignalAction action{}, previous{};
+		posix::signalHandler(action) = notifyResize;
+		posix::sigemptyset(&action.sa_mask);
+		action.sa_flags = posix::kSA_RESTART;
+		check(posix::sigaction(posix::kSIGWINCH, &action, &previous) == 0, "resize signal installation");
+		editorResizeHook = eventResizeHook;
+		editorResizeWakeFd = wake[0];
+		readExpected("EVENT-RESIZE> ", "abXc", before);
+		check(eventResizeTicks == 1, "resize hook runs only when notified");
+		check(posix::sigaction(posix::kSIGWINCH, &previous, nullptr) == 0, "resize signal restoration");
+		editorResizeHook = nullptr;
+		editorResizeWakeFd = -1;
+		resizeWriteFd = -1;
+		posix::close(wake[0]);
+		posix::close(wake[1]);
+		editorCatchSigwinch = savedCatch;
+
+	}
+
+	/// Checks ordinary prompt resizing, blocked signals and restoration.
+	void testOrdinaryResize(const posix::termios& before) {
+
+		// Default prompts must use their own wake pipe, not a periodic hook,
+		// and forward SIGWINCH to the previously installed handler.
+		posix::SignalAction ordinaryAction{}, oldOrdinary{}, afterOrdinary{};
+		posix::signalHandler(ordinaryAction) = previousWinch;
+		posix::sigemptyset(&ordinaryAction.sa_mask);
+		check(posix::sigaction(posix::kSIGWINCH, &ordinaryAction, &oldOrdinary) == 0, "install previous resize handler");
+		editorStartupHook = checkOrdinaryResizeSetup;
+		readExpected("ORDINARY-RESIZE> ", "abXc", before);
+		check(ordinaryWinchSeen, "previous resize handler forwarded");
+		check(!editorResizeHook && editorResizeWakeFd == -1, "ordinary resize hook restoration");
+		check(posix::sigaction(posix::kSIGWINCH, nullptr, &afterOrdinary) == 0 &&
+		      posix::signalHandler(afterOrdinary) == previousWinch, "ordinary signal restoration");
+		// Inherited signal masks must not disable idle resizing or be changed
+		// by the editor. The next unblocked prompt must use its wake pipe again.
+		posix::sigset_t blocked{}, savedMask{}, afterMask{};
+		posix::sigemptyset(&blocked);
+		posix::sigaddset(&blocked, posix::kSIGWINCH);
+		check(posix::sigprocmask(posix::kSIG_BLOCK, &blocked, &savedMask) == 0, "block resize signal");
+		ordinaryWinchSeen = 0;
+		readExpected("BLOCKED-RESIZE> ", "abXc", before);
+		check(posix::sigprocmask(posix::kSIG_SETMASK, nullptr, &afterMask) == 0 &&
+		      posix::sigismember(&afterMask, posix::kSIGWINCH) == 1, "blocked signal mask preserved");
+		check(!ordinaryWinchSeen, "blocked resize signal not delivered");
+		check(!editorResizeHook && editorResizeWakeFd == -1, "blocked resize hook restoration");
+		check(posix::sigaction(posix::kSIGWINCH, nullptr, &afterOrdinary) == 0 &&
+		      posix::signalHandler(afterOrdinary) == previousWinch, "blocked signal handler preserved");
+		check(posix::sigprocmask(posix::kSIG_SETMASK, &savedMask, nullptr) == 0, "restore signal mask");
+		editorStartupHook = checkOrdinaryResizeSetup;
+		readExpected("RESUMED-RESIZE> ", "abXc", before);
+		check(!editorResizeHook && editorResizeWakeFd == -1, "resumed resize hook restoration");
+		check(posix::sigaction(posix::kSIGWINCH, &oldOrdinary, nullptr) == 0, "restore previous resize handler");
+
+	}
+
+	/// Checks UTF-8 input, custom byte bindings and bracketed paste.
+	void testBasicEditing(const posix::termios& before) {
+
+		readExpected("UTF8> ", "aΩz", before);
+		readExpected("EMPTY> ", "", before);
+		editorBindKey('X', hotkey);
+		readExpected("BYTE-HOTKEY> ", "page-command", before);
+		check(editorKeySequenceHandler("X") == hotkey, "session entry preserves custom binding");
+		editorBindKey('X', editorInsertKey);
+		readExpected("BYTE-RESTORE> ", "X", before);
+		readExpected("PASTE> ", "a\nP?R/\n"+std::string(5000, 'b'), before);
+
+	}
+
+	/// Checks history navigation, edits and draft restoration.
+	void testHistory(const posix::termios& before) {
+
+		editorAddHistory("one");
+		editorAddHistory("two");
+		check(editorHistoryList().size() == 2 && std::string_view(editorHistoryList()[0]) == "one", "history storage");
+		readExpected("HISTORY> ", "draft", before);
+		readExpected("OLDER> ", "one", before);
+		readExpected("NEWER> ", "two", before);
+		// Editing a recalled entry, then navigating away, updates history.
+		readExpected("HISTORY-DELETE> ", "valid", before);
+		check(editorHistoryList() == std::vector<std::string>{"one", ""}, "cleared history entry retained for persistence");
+		readExpected("HISTORY-EDIT> ", "valid", before);
+		check(editorHistoryList() == std::vector<std::string>{"edited", ""}, "edited older history entry retained");
+		// Submitting a recalled entry directly must preserve its original value.
+		readExpected("HISTORY-DIRECT> ", "replacement", before);
+		check(editorHistoryList() == std::vector<std::string>{"edited", ""}, "direct submission does not overwrite history");
+		readExpected("HISTORY-REVISIT> ", "temporary", before);
+		check(editorHistoryList() == std::vector<std::string>{"edited", ""}, "revisited submitted entry preserves original");
+		readExpected("HISTORY-MULTIPLE> ", "draft", before);
+		check(editorHistoryList() == std::vector<std::string>{"first edit", "second edit"}, "multiple history edits and draft restoration");
+
+	}
+
+	/// Checks supported and removed editing commands.
+	void testEditingCommands(const posix::termios& before) {
+
+		check(!editorKeySequenceHandler("\022"), "Ctrl+R unbound");
+		for (std::string_view key : {"\001", "\002", "\005", "\006", "\007", "\016", "\020", "\031", "\027", "\037", "\024", "\032",
+		                            "\033b", "\033f", "\033d", "\033\177", "\033[1;5D", "\033[1;5C",
+		                            "\033[1;2D", "\033[1;2C", "\033[1;2H", "\033[1;2F", "\033[1;6D", "\033[1;6C"})
+			check(!editorKeySequenceHandler(key), "removed editing command unbound");
+		readExpected("UNBOUND> ", "abXcd", before);
+		check(!editorKeySequenceHandler(std::string_view("\0", 1)), "Ctrl+Space unbound");
+		check(editorBindKeySequence("\033[1;5D", hotkey) == -1 &&
+		      !editorKeySequenceHandler("\033[1;5D"), "unsupported sequence cannot be added");
+		readExpected("CTRL-U-MIDDLE> ", "Xcd", before);
+		readExpected("CTRL-U-END> ", "", before);
+		readExpected("CTRL-U-UTF8> ", "Ωz", before);
+		readExpected("CTRL-U-HOME> ", "abcd", before);
+		check(editorKeySequenceHandler("\013") != nullptr, "Ctrl+K bound");
+		readExpected("CTRL-K-MIDDLE> ", "abX", before);
+		readExpected("CTRL-K-HOME> ", "", before);
+		readExpected("CTRL-K-UTF8> ", "é界X", before);
+		readExpected("CTRL-K-END> ", "abcd", before);
+		readExpected("CTRL-K-EMPTY> ", "", before);
+		readExpected("DELETE> ", "acd", before);
+		readExpected("CTRL-D-DELETE> ", "acd", before);
+
+	}
+
+	/// Checks prefilled input and custom escape sequence bindings.
+	void testCustomBindings(const posix::termios& before) {
+
+		editorStartupHook = prefill;
+		readExpected("PREFILL> ", "prefill!", before);
+		editorBindKeySequence("\033[5~", hotkey);
+		check(editorKeySequenceHandler("\033[5~") == hotkey, "key lookup");
+		readExpected("HOTKEY> ", "page-command", before);
+		editorBindKeySequence("\033", hotkey);
+		readExpected("ESC> ", "page-command", before);
+
+	}
+
+	/// Checks custom and filesystem completion.
+	void testCompletion(const posix::termios& before) {
+
+		editorCompletionHook = complete;
+		editorCompletionDisplayHook = listing;
+		editorBindKey('\t', tab);
+		readExpected("COMPLETE> ", "alpha ", before);
+		check(listings == 1, "listing count");
+		editorCompletionHook = nullptr;
+		editorCompletionDisplayHook = nullptr;
+		editorBindKey('\t', editorComplete);
+		readExpected("FILE> ", "folder name/", before);
+		readExpected("REGULAR> ", "regular.txt ", before);
+		readExpected("SEMICOLON> ", "first;regular.txt ", before);
+		readExpected("HIDDEN> ", ".hidden ", before);
+		readExpected("PARENT> ", "../", before);
+		readExpected("NESTED-PARENT> ", "folder name/../", before);
+		readExpected("HOME-PARENT> ", "~/../", before);
+		readExpected("SYMLINK> ", "linked folder/", before);
+		readExpected("AMBIGUOUS> ", "shared-", before);
+		readExpected("MISSING> ", "missing/path", before);
+		readExpected("HOME> ", "~/folder name/", before);
+
+	}
+
+	/// Checks custom input, EOF, exception cleanup and history clearing.
+	void testSessionCleanup(const posix::termios& before) {
+
+		editorInputReader = customGetc;
+		readExpected("CUSTOM> ", "ok", before);
+		editorInputReader = editorReadByte;
+		Line eof = editLine("EOF> ");
+		check(!eof, "Ctrl+D");
+		terminalMatches(before);
+		editorStartupHook = throwHook;
+		bool caught = false;
+		try { Line unused = editLine("THROW> "); } catch (const std::runtime_error&) { caught = true; }
+		check(caught && !editorLineBuffer, "exception cleanup");
+		check(!editorResizeHook && editorResizeWakeFd == -1, "exception resize restoration");
+		terminalMatches(before);
+		editorStartupHook = nullptr;
+		editorClearHistory();
+		check(editorHistoryList().empty(), "clear history");
+
+	}
+
 	/**
 	 * @brief Checks editing results and terminal restoration inside the PTY child.
 	 */
@@ -113,147 +326,15 @@ namespace {
 			check(std::mbrtowc(&glyph, "↵", 3, &state) == 3 && posix::wcwidth(glyph) == 1, "UTF-8 prompt character width");
 			posix::termios before{};
 			check(posix::tcgetattr(0, &before) == 0, "tcgetattr before");
-			editorEventHook = hook;
-			// The first lookup must initialize default bindings without an explicit setup call.
-			check(editorKeySequenceHandler("A") == editorInsertKey, "lazy default printable binding");
-			check(editorKeySequenceHandler("\t") == editorComplete, "lazy default Tab binding");
-			check(editorKeySequenceHandler("\033OA") == editorPreviousHistory, "SS3 alias");
-			check(editorKeySequenceHandler("\033[1~") == editorKeySequenceHandler("\033[H"), "Home alias");
-			check(editorBindKey(-1, hotkey) == -1 && editorBindKey(256, hotkey) == -1, "byte range");
-			check(editorCompletionMatches({}).empty(), "empty matches");
-			check(editorCompletionMatches({"beta", "beta"}) == std::vector<std::string>{"beta"}, "deduplicate match");
-			check(editorCompletionMatches({"alpine", "alpha", "alpha"}) == std::vector<std::string>{"alp", "alpha", "alpine"}, "sorted common prefix");
-			check(editorCompletionMatches({"é", "ê"}).front().empty(), "UTF-8 prefix boundary");
-			readExpected("EDIT> ", "abXcdef", before);
-			editorEventHook = nullptr;
-			// With no background hook or fallback polling, the resize hook must
-			// still wake the editor while stdin remains idle.
-			const int savedCatch = editorCatchSigwinch;
-			editorCatchSigwinch = 0;
-			editorResizeHook = resizeHook;
-			readExpected("RESIZE> ", "kept", before);
-			check(resizeTicks >= 3, "independent resize hook");
-			editorResizeHook = nullptr;
-			int wake[2];
-			check(posix::pipe2(wake, posix::kO_NONBLOCK | posix::kO_CLOEXEC) == 0, "resize pipe");
-			resizeWriteFd = wake[1];
-			posix::SignalAction action{}, previous{};
-			posix::signalHandler(action) = notifyResize;
-			posix::sigemptyset(&action.sa_mask);
-			action.sa_flags = posix::kSA_RESTART;
-			check(posix::sigaction(posix::kSIGWINCH, &action, &previous) == 0, "resize signal installation");
-			editorResizeHook = eventResizeHook;
-			editorResizeWakeFd = wake[0];
-			readExpected("EVENT-RESIZE> ", "abXc", before);
-			check(eventResizeTicks == 1, "resize hook runs only when notified");
-			check(posix::sigaction(posix::kSIGWINCH, &previous, nullptr) == 0, "resize signal restoration");
-			editorResizeHook = nullptr;
-			editorResizeWakeFd = -1;
-			resizeWriteFd = -1;
-			posix::close(wake[0]);
-			posix::close(wake[1]);
-			editorCatchSigwinch = savedCatch;
-			// Default prompts must use their own wake pipe, not a periodic hook,
-			// and forward SIGWINCH to the previously installed handler.
-			posix::SignalAction ordinaryAction{}, oldOrdinary{}, afterOrdinary{};
-			posix::signalHandler(ordinaryAction) = previousWinch;
-			posix::sigemptyset(&ordinaryAction.sa_mask);
-			check(posix::sigaction(posix::kSIGWINCH, &ordinaryAction, &oldOrdinary) == 0, "install previous resize handler");
-			editorStartupHook = checkOrdinaryResizeSetup;
-			readExpected("ORDINARY-RESIZE> ", "abXc", before);
-			check(ordinaryWinchSeen, "previous resize handler forwarded");
-			check(!editorResizeHook && editorResizeWakeFd == -1, "ordinary resize hook restoration");
-			check(posix::sigaction(posix::kSIGWINCH, nullptr, &afterOrdinary) == 0 &&
-			      posix::signalHandler(afterOrdinary) == previousWinch, "ordinary signal restoration");
-			check(posix::sigaction(posix::kSIGWINCH, &oldOrdinary, nullptr) == 0, "restore previous resize handler");
-			readExpected("UTF8> ", "aΩz", before);
-			readExpected("EMPTY> ", "", before);
-			editorBindKey('X', hotkey);
-			readExpected("BYTE-HOTKEY> ", "page-command", before);
-			check(editorKeySequenceHandler("X") == hotkey, "session entry preserves custom binding");
-			editorBindKey('X', editorInsertKey);
-			readExpected("BYTE-RESTORE> ", "X", before);
-			readExpected("PASTE> ", "a\nP?R/\n"+std::string(5000, 'b'), before);
-			editorAddHistory("one");
-			editorAddHistory("two");
-			check(editorHistoryList().size() == 2 && std::string_view(editorHistoryList()[0]) == "one", "history storage");
-			readExpected("HISTORY> ", "draft", before);
-			readExpected("OLDER> ", "one", before);
-			readExpected("NEWER> ", "two", before);
-			// Editing a recalled entry, then navigating away, updates history.
-			readExpected("HISTORY-DELETE> ", "valid", before);
-			check(editorHistoryList() == std::vector<std::string>{"one", ""}, "cleared history entry retained for persistence");
-			readExpected("HISTORY-EDIT> ", "valid", before);
-			check(editorHistoryList() == std::vector<std::string>{"edited", ""}, "edited older history entry retained");
-			// Submitting a recalled entry directly must preserve its original value.
-			readExpected("HISTORY-DIRECT> ", "replacement", before);
-			check(editorHistoryList() == std::vector<std::string>{"edited", ""}, "direct submission does not overwrite history");
-			readExpected("HISTORY-REVISIT> ", "temporary", before);
-			check(editorHistoryList() == std::vector<std::string>{"edited", ""}, "revisited submitted entry preserves original");
-			readExpected("HISTORY-MULTIPLE> ", "draft", before);
-			check(editorHistoryList() == std::vector<std::string>{"first edit", "second edit"}, "multiple history edits and draft restoration");
-			check(!editorKeySequenceHandler("\022"), "Ctrl+R unbound");
-			for (std::string_view key : {"\001", "\002", "\005", "\006", "\007", "\016", "\020", "\031", "\027", "\037", "\024", "\032",
-			                            "\033b", "\033f", "\033d", "\033\177", "\033[1;5D", "\033[1;5C",
-			                            "\033[1;2D", "\033[1;2C", "\033[1;2H", "\033[1;2F", "\033[1;6D", "\033[1;6C"})
-				check(!editorKeySequenceHandler(key), "removed editing command unbound");
-			readExpected("UNBOUND> ", "abXcd", before);
-			check(!editorKeySequenceHandler(std::string_view("\0", 1)), "Ctrl+Space unbound");
-			check(editorBindKeySequence("\033[1;5D", hotkey) == -1 &&
-			      !editorKeySequenceHandler("\033[1;5D"), "unsupported sequence cannot be added");
-			readExpected("CTRL-U-MIDDLE> ", "Xcd", before);
-			readExpected("CTRL-U-END> ", "", before);
-			readExpected("CTRL-U-UTF8> ", "Ωz", before);
-			readExpected("CTRL-U-HOME> ", "abcd", before);
-			check(editorKeySequenceHandler("\013") != nullptr, "Ctrl+K bound");
-			readExpected("CTRL-K-MIDDLE> ", "abX", before);
-			readExpected("CTRL-K-HOME> ", "", before);
-			readExpected("CTRL-K-UTF8> ", "é界X", before);
-			readExpected("CTRL-K-END> ", "abcd", before);
-			readExpected("CTRL-K-EMPTY> ", "", before);
-			readExpected("DELETE> ", "acd", before);
-			readExpected("CTRL-D-DELETE> ", "acd", before);
-			editorStartupHook = prefill;
-			readExpected("PREFILL> ", "prefill!", before);
-			editorBindKeySequence("\033[5~", hotkey);
-			check(editorKeySequenceHandler("\033[5~") == hotkey, "key lookup");
-			readExpected("HOTKEY> ", "page-command", before);
-			editorBindKeySequence("\033", hotkey);
-			readExpected("ESC> ", "page-command", before);
-			editorCompletionHook = complete;
-			editorCompletionDisplayHook = listing;
-			editorBindKey('\t', tab);
-			readExpected("COMPLETE> ", "alpha ", before);
-			check(listings == 1, "listing count");
-			editorCompletionHook = nullptr;
-			editorCompletionDisplayHook = nullptr;
-			editorBindKey('\t', editorComplete);
-			readExpected("FILE> ", "folder name/", before);
-			readExpected("REGULAR> ", "regular.txt ", before);
-			readExpected("SEMICOLON> ", "first;regular.txt ", before);
-			readExpected("HIDDEN> ", ".hidden ", before);
-			readExpected("PARENT> ", "../", before);
-			readExpected("NESTED-PARENT> ", "folder name/../", before);
-			readExpected("HOME-PARENT> ", "~/../", before);
-			readExpected("SYMLINK> ", "linked folder/", before);
-			readExpected("AMBIGUOUS> ", "shared-", before);
-			readExpected("MISSING> ", "missing/path", before);
-			readExpected("HOME> ", "~/folder name/", before);
-			editorInputReader = customGetc;
-			readExpected("CUSTOM> ", "ok", before);
-			editorInputReader = editorReadByte;
-			Line eof = editLine("EOF> ");
-			check(!eof, "Ctrl+D");
-			terminalMatches(before);
-			editorStartupHook = throwHook;
-			bool caught = false;
-			try { Line unused = editLine("THROW> "); } catch (const std::runtime_error&) { caught = true; }
-			check(caught && !editorLineBuffer, "exception cleanup");
-			check(!editorResizeHook && editorResizeWakeFd == -1, "exception resize restoration");
-			terminalMatches(before);
-			editorStartupHook = nullptr;
-			editorClearHistory();
-			check(editorHistoryList().empty(), "clear history");
+			testDefaultBindings(before);
+			testResizeCallbacks(before);
+			testOrdinaryResize(before);
+			testBasicEditing(before);
+			testHistory(before);
+			testEditingCommands(before);
+			testCustomBindings(before);
+			testCompletion(before);
+			testSessionCleanup(before);
 			std::puts("NATIVE-EDITOR-PASS");
 			return 0;
 		} catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n';
@@ -322,16 +403,19 @@ int main() {
 		p.wait("EVENT-RESIZE-HOOK");
 		posix::poll(nullptr, 0, 150);
 		p.send("X\n");
-		p.step("ORDINARY-RESIZE> ", "abc\033[D");
-		p.wait("abc\033[K\033[1D");
-		for (unsigned short cols : {40, 100}) {
-			posix::winsize size{};
-			size.ws_row = 24;
-			size.ws_col = cols;
-			check(posix::ioctl(p.fd, posix::kTIOCSWINSZ, &size) == 0, "ordinary PTY resize");
-			p.wait("ORDINARY-RESIZE> abc\033[K\033[1D");
+		// Resize twice while the cursor is inside the buffer and stdin is idle.
+		for (std::string_view prompt : {"ORDINARY-RESIZE> ", "BLOCKED-RESIZE> ", "RESUMED-RESIZE> "}) {
+			p.step(prompt, "abc\033[D");
+			p.wait("abc\033[K\033[1D");
+			for (unsigned short cols : {40, 100}) {
+				posix::winsize size{};
+				size.ws_row = 24;
+				size.ws_col = cols;
+				check(posix::ioctl(p.fd, posix::kTIOCSWINSZ, &size) == 0, "ordinary PTY resize");
+				p.wait(std::string(prompt) + "abc\033[K\033[1D");
+			}
+			p.send("X\n");
 		}
-		p.send("X\n");
 		p.step("UTF8> ", "aéΩz\033[D\033[D\177\n");
 		p.step("EMPTY> ", "\n");
 		p.step("BYTE-HOTKEY> ", "X");
@@ -381,7 +465,7 @@ int main() {
 		check(posix::waitpid(p.pid, &status, 0) == p.pid, "waitpid");
 		p.pid = -1;
 		check(posix::exited(status) && posix::exitStatus(status) == 0, "child result");
-		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven resize, callbacks, EOF and terminal restoration\n";
+		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven and blocked-signal resize, callbacks, EOF and terminal restoration\n";
 		return 0;
 	} catch (const std::exception& e) { std::cerr << e.what() << "\n" << p.output.substr(p.output.size() > 2000 ? p.output.size() - 2000:0) << '\n';
 	return 1;

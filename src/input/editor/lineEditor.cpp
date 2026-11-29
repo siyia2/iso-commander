@@ -436,8 +436,9 @@ namespace native_editor {
 	 * @brief Installs default resize handling only when no specialized watcher
 	 *        or input reader owns the prompt. Restores the previous state on exit.
 	 *
-	 * A failed pipe or signal installation leaves the existing timed resize-hook
-	 * fallback enabled. All repainting runs on the editor thread.
+	 * A blocked SIGWINCH or failed pipe or signal installation leaves the
+	 * existing timed resize-hook fallback enabled. All repainting runs on
+	 * the editor thread.
 	 */
 	struct OrdinaryResizeGuard {
 		EditorRedisplay* savedHook = editorResizeHook;
@@ -453,6 +454,13 @@ namespace native_editor {
 			active = true;
 			editorResizeHook = checkTerminalSize;
 			editorResizeWakeFd = -1;
+
+			// A blocked SIGWINCH cannot reliably wake the editor. Keep the
+			// timed fallback without changing the caller's signal mask.
+			posix::sigset_t mask{};
+			if (posix::sigprocmask(posix::kSIG_SETMASK, nullptr, &mask) != 0 ||
+			    posix::sigismember(&mask, posix::kSIGWINCH) != 0) return;
+
 			if (ordinaryResizeReadFd < 0) {
 				int fds[2];
 				if (posix::pipe2(fds, posix::kO_NONBLOCK | posix::kO_CLOEXEC) != 0) return;
