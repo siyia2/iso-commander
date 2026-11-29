@@ -5,6 +5,7 @@
 
 import std;
 import isocmd.core.cancellation;
+import isocmd.platform.posix;
 
 namespace {
 	/// Layout and buffer size parameters for extracting sector user data from CHD hunks.
@@ -18,8 +19,7 @@ namespace {
 	/// Per-worker execution context for parallel hunk decompression and writing.
 	struct HunkWorkerContext {
 		const std::string& chdPath;            ///< Path to the source CHD file.
-		std::ofstream& output;                 ///< Shared destination stream.
-		std::mutex& outputMutex;               ///< Serializes seek/write pairs.
+		int outputFd;                          ///< Shared descriptor for independent positional writes.
 		std::uint32_t startHunk;                    ///< Inclusive starting hunk index for the worker.
 		std::uint32_t endHunk;                      ///< Exclusive ending hunk index for the worker.
 		HunkExtractConfig config;              ///< Sector layout and hunk extraction configuration.
@@ -342,22 +342,28 @@ static void extractHunkUserData(const std::uint8_t* hunkBuffer, std::uint8_t* us
 
 }
 
-/** @brief Writes a contiguous batch at its designated offset under the stream lock. */
+/** @brief Writes a contiguous batch independently at its designated file offset. */
 static bool writeChdBatch(const HunkWorkerContext& ctx, const std::uint8_t* data,
                           std::size_t bytes, std::uint64_t offset) {
 
-	std::lock_guard lock(ctx.outputMutex);
-	if (ctx.errorOccurred.load(std::memory_order_relaxed) ||
-	    GlobalState::g_operationCancelled.load() ||
-	    !ctx.output.seekp(static_cast<std::streamoff>(offset)) ||
-	    !ctx.output.write(reinterpret_cast<const char*>(data), bytes)) return false;
+	std::size_t done = 0;
+	while (done < bytes) {
+		if (ctx.errorOccurred.load(std::memory_order_relaxed) ||
+		    GlobalState::g_operationCancelled.load()) return false;
+
+		const auto written = posix::pwrite(ctx.outputFd, data + done, bytes - done,
+		    static_cast<posix::off_t>(offset + done));
+		if (written < 0 && posix::error() == posix::kEINTR) continue;
+		if (written <= 0 || static_cast<std::size_t>(written) > bytes - done) return false;
+		done += static_cast<std::size_t>(written);
+	}
 	if (ctx.completedBytes) ctx.completedBytes->fetch_add(bytes, std::memory_order_relaxed);
 	return true;
 
 }
 
 /**
- * @brief Worker routine that decompresses and writes a contiguous hunk range to the output stream.
+ * @brief Worker routine that decompresses and writes a contiguous hunk range to the output file.
  *
  * Opens an independent `chd_file` handle per worker because `libchdr` handles are not
  * thread-safe, then writes extracted user data at its designated file offset.
@@ -409,20 +415,21 @@ static void processHunkRangeWorker(const HunkWorkerContext& ctx) {
 }
 
 /**
- * @brief Decompresses two disjoint hunk ranges in parallel using a shared C++ stream.
+ * @brief Decompresses two disjoint hunk ranges in parallel using positional writes.
  *
- * Each worker owns a libchdr handle and its buffers. A mutex serializes writes
- * and seeks, and jthread guarantees joining even if thread creation fails.
- * Unlike mmap, a full disk is reported through stream failure, not SIGBUS.
+ * Each worker owns a libchdr handle and its buffers, and writes to disjoint
+ * file offsets without sharing a stream position or a write mutex. jthread
+ * guarantees joining even if thread creation fails. Unlike mmap, allocation
+ * failures are reported through the write result rather than SIGBUS.
  */
 static bool convertMultiThreaded(const std::string& chdPath, const std::string& isoPath,
                                  const HunkConvertParams& params,
                                  std::atomic<std::size_t>* completedBytes) {
 
-	if (params.totalUserData > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max())) return false;
-	std::ofstream output(isoPath, std::ios::binary | std::ios::trunc);
-	if (!output) return false;
-	std::mutex outputMutex;
+	if (params.totalUserData > static_cast<std::uint64_t>(std::numeric_limits<posix::off_t>::max())) return false;
+	const int outputFd = posix::open(isoPath.c_str(), posix::kO_WRONLY | posix::kO_CREAT |
+	    posix::kO_TRUNC | posix::kO_CLOEXEC, 0666);
+	if (outputFd < 0) return false;
 	std::atomic<bool> errorOccurred{false};
 
 	{
@@ -434,7 +441,7 @@ static bool convertMultiThreaded(const std::string& chdPath, const std::string& 
 				const auto start = t == 0 ? 0u : midpoint;
 				const auto end = t == 0 ? midpoint : params.totalHunks;
 				if (start >= end) continue;
-				const HunkWorkerContext ctx{chdPath, output, outputMutex, start, end,
+				const HunkWorkerContext ctx{chdPath, outputFd, start, end,
 				    params.extract, params.totalUserData, completedBytes, errorOccurred};
 				threads[t] = std::jthread([ctx] {
 					try {
@@ -449,9 +456,12 @@ static bool convertMultiThreaded(const std::string& chdPath, const std::string& 
 		}
 	} // Join both workers before closing or removing the output.
 
-	output.close();
-	if (output.fail() || errorOccurred.load() || GlobalState::g_operationCancelled.load())
-	    return discardChdOutput(output, isoPath);
+	const bool closeFailed = posix::close(outputFd) != 0;
+	if (closeFailed || errorOccurred.load() || GlobalState::g_operationCancelled.load()) {
+		std::error_code ec;
+		fs::remove(isoPath, ec);
+		return false;
+	}
 	return true;
 
 }
@@ -474,8 +484,8 @@ static bool convertMultiThreaded(const std::string& chdPath, const std::string& 
  *
  * Conversion strategy is chosen based on the output ISO size:
  * - For files ≤ 1 GiB: a single-threaded, buffered write is used (low overhead).
- * - For files > 1 GiB: two threads decompress hunks in parallel, writing through
- *   a shared, synchronized C++ output stream.
+ * - For files > 1 GiB: two threads decompress hunks in parallel, writing independently
+ *   to disjoint output offsets using positional I/O.
  *
  * @param chdPath        Path to the source CHD file.
  * @param isoPath        Path where the output ISO file will be written.
