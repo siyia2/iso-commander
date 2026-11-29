@@ -50,6 +50,7 @@ void updateDatabaseAfterOperations(
 /**
 - Renders a visual progress bar based on byte count and task completion.
 - An optional skipped-task counter advances progress without adding successes.
+- An optional cancelled-task counter excludes cancelled failures from final task progress.
  */
 void displayProgressBarWithSize(
     std::atomic<std::size_t>* completedBytes,
@@ -61,7 +62,8 @@ void displayProgressBarWithSize(
     bool* verbose,
     const std::string& operation,
     const std::string& header = "",
-    std::atomic<std::size_t>* skippedTasks = nullptr
+    std::atomic<std::size_t>* skippedTasks = nullptr,
+    std::atomic<std::size_t>* cancelledTasks = nullptr
 );
 
 /**
@@ -81,7 +83,8 @@ std::thread launchProgressBar(
     bool* verbose,
     const std::string& operation,
     const std::string& header,
-    std::atomic<std::size_t>* skippedTasks = nullptr
+    std::atomic<std::size_t>* skippedTasks = nullptr,
+    std::atomic<std::size_t>* cancelledTasks = nullptr
 );
 
 // --- Metadata & Calculation Helpers ---

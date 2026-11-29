@@ -36,7 +36,7 @@ namespace isocmd_tests {
 
 			GlobalState::g_operationCancelled = false;
 			setupSignalHandlerCancellations();
-			std::atomic<std::size_t> completed{3}, failed{2}, skipped{1}, bytes{200};
+			std::atomic<std::size_t> completed{3}, failed{2}, skipped{1}, bytes{200}, cancelled{0};
 			std::atomic<bool> done{false};
 			bool verbose = true;
 			std::jthread worker([&](std::stop_token stop) {
@@ -46,6 +46,7 @@ namespace isocmd_tests {
 				if (stop.stop_requested()) return;
 				completed = 4;
 				failed = 4;
+				cancelled = 2;
 				skipped = 2;
 				bytes = 900;
 				// Allow several redraws before cleanup finishes.
@@ -56,7 +57,7 @@ namespace isocmd_tests {
 			const std::string header = "\nProcessing " + operation + "\n";
 			std::cout << header << std::flush;
 			displayProgressBarWithSize(trackBytes ? &bytes : nullptr, trackBytes ? 1000 : 0,
-			                           &completed, &failed, 10, &done, &verbose, operation, header, &skipped);
+			                           &completed, &failed, 10, &done, &verbose, operation, header, &skipped, trackBytes ? nullptr : &cancelled);
 			worker.join();
 			CHECK(!verbose && GlobalState::g_operationCancelled);
 			CHECK(completed == 4 && failed == 4 && skipped == 2 && bytes == 900);
@@ -68,13 +69,29 @@ namespace isocmd_tests {
 
 			GlobalState::g_operationCancelled = cancelled;
 			setupSignalHandlerCancellations();
-			std::atomic<std::size_t> completed{cancelled ? 2u : 10u}, failed{cancelled ? 8u : 0u};
+			std::atomic<std::size_t> completed{cancelled ? 2u : 10u}, failed{cancelled ? 8u : 0u}, cancelledTasks{cancelled ? 8u : 0u};
 			std::atomic<bool> done{true};
 			bool verbose = true;
 			const std::string header = "\nProcessing umount\n";
 			std::cout << header << std::flush;
 			displayProgressBarWithSize(nullptr, 0, &completed, &failed, 10,
-			                           &done, &verbose, "umount", header);
+			                           &done, &verbose, "umount", header, nullptr, &cancelledTasks);
+			CHECK(!verbose);
+
+		}
+
+		/// A late SIGINT must not turn real outcomes into cancellations.
+		void lateSignalProgress(std::size_t successes, std::size_t failures, std::size_t skips) {
+
+			GlobalState::g_operationCancelled = true;
+			setupSignalHandlerCancellations();
+			std::atomic<std::size_t> completed{successes}, failed{failures}, skipped{skips}, cancelled{0}, bytes{10};
+			std::atomic<bool> done{true};
+			bool verbose = true;
+			const std::string header = "\nProcessing mount\n";
+			std::cout << header << std::flush;
+			displayProgressBarWithSize(&bytes, 10, &completed, &failed, 10,
+			                           &done, &verbose, "mount", header, &skipped, &cancelled);
 			CHECK(!verbose);
 
 		}
@@ -124,8 +141,12 @@ namespace isocmd_tests {
 			interruptedProgress(true);
 			immediateProgress(true);
 			immediateProgress(false);
+			lateSignalProgress(10, 0, 0);
+			lateSignalProgress(4, 3, 3);
+			lateSignalProgress(0, 10, 0);
+			lateSignalProgress(0, 0, 10);
 			skippedProgressWithoutResizeSignals();
-			CHECK(verbosePromptChecks == 5);
+			CHECK(verbosePromptChecks == 9);
 			CHECK(editorEventHook == backgroundHook && editorCatchSigwinch == savedCatch);
 			CHECK(!editorResizeHook && editorResizeWakeFd == -1);
 			CHECK(editorResizeSafetyCheck == savedSafetyCheck);

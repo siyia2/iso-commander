@@ -25,7 +25,8 @@ static void runUnmountWorkers(const std::vector<std::string>& paths,
                               std::atomic<std::size_t>& completedBytes,
                               std::atomic<std::size_t>& completedTasks,
                               std::atomic<std::size_t>& failedTasks,
-                              std::atomic<std::size_t>& nextTask) {
+                              std::atomic<std::size_t>& nextTask,
+                              std::atomic<std::size_t>& cancelledTasks) {
 
 	ThreadPool& pool = getStaticThreadPool();
 	const std::size_t poolSize = pool.threadCount();
@@ -41,11 +42,11 @@ static void runUnmountWorkers(const std::vector<std::string>& paths,
 	for (std::size_t t = 0; t < numThreads; ++t) {
 		futures.emplace_back(pool.enqueue(
 		    [&paths, &nextTask,
-		     &completedBytes, &completedTasks, &failedTasks,
+		     &completedBytes, &completedTasks, &failedTasks, &cancelledTasks,
 		     silentMode]() {
 
 				// Stop claiming new items on Ctrl+C so the bar ends at once;
-				// unclaimed items are marked as cancelled after the bar.
+				// unclaimed items are marked as cancelled before final reporting.
 				while (!GlobalState::g_operationCancelled.load()) {
 					const std::size_t i = nextTask.fetch_add(1);
 
@@ -54,7 +55,7 @@ static void runUnmountWorkers(const std::vector<std::string>& paths,
 
 					unmountISO(std::vector<std::string>{paths[i]},
 					           &completedTasks, &failedTasks,
-					           silentMode);
+					           silentMode, &cancelledTasks);
 
 					completedBytes.fetch_add(1);
 				}
@@ -257,7 +258,8 @@ static std::thread startProgressThread(
     std::atomic<std::size_t>& completedTasks,
     std::atomic<std::size_t>& failedTasks,
     std::atomic<bool>& isComplete,
-    bool& showVerbose
+    bool& showVerbose,
+    std::atomic<std::size_t>& cancelledTasks
 ) {
 
 	std::ostringstream hdr;
@@ -275,7 +277,7 @@ static std::thread startProgressThread(
 	    &completedBytes, totalTasks,
 	    &completedTasks, &failedTasks, totalTasks,
 	    &isComplete, &showVerbose,
-	    coloredProcess, header);
+	    coloredProcess, header, nullptr, &cancelledTasks);
 
 }
 
@@ -292,6 +294,7 @@ static void handleCancelledRemainder(
     const std::atomic<std::size_t>& nextTask,
     std::atomic<std::size_t>& completedTasks,
     std::atomic<std::size_t>& failedTasks,
+    std::atomic<std::size_t>& cancelledTasks,
     bool silentMode
 ) {
 
@@ -299,7 +302,7 @@ static void handleCancelledRemainder(
 	if (first < paths.size()) {
 		unmountISO(
 		    std::vector<std::string>(paths.begin() + first, paths.end()),
-		    &completedTasks, &failedTasks, silentMode);
+		    &completedTasks, &failedTasks, silentMode, &cancelledTasks);
 	}
 
 }
@@ -393,7 +396,7 @@ static int executeUnmounts(const std::unordered_set<std::string>& mountPoints,
 	            .append(mountPoints.size() == 1 ? "" : "s")
 	            .append("; Attempting to unmount...\n"));
 
-	std::atomic<std::size_t> completedBytes{0}, completedTasks{0}, failedTasks{0};
+	std::atomic<std::size_t> completedBytes{0}, completedTasks{0}, failedTasks{0}, cancelledTasks{0};
 	std::atomic<bool> isComplete{false};
 	bool showVerbose = false;
 
@@ -411,21 +414,20 @@ static int executeUnmounts(const std::unordered_set<std::string>& mountPoints,
 		barThread = startProgressThread(
 		    totalTasks, coloredProcess,
 		    completedBytes, completedTasks, failedTasks,
-		    isComplete, showVerbose);
+		    isComplete, showVerbose, cancelledTasks);
 	}
 
 	std::atomic<std::size_t> nextTask{0};
-	runUnmountWorkers(paths, args.silentMode, completedBytes, completedTasks, failedTasks, nextTask);
+	runUnmountWorkers(paths, args.silentMode, completedBytes, completedTasks, failedTasks, nextTask, cancelledTasks);
 
+	// Finalize unclaimed mount points before the final progress report.
+	if (GlobalState::g_operationCancelled.load()) {
+		handleCancelledRemainder(paths, nextTask, completedTasks, failedTasks, cancelledTasks, args.silentMode);
+	}
 	isComplete.store(true, std::memory_order_release);
 
 	if (barThread.joinable())
 	    barThread.join();
-
-	// After a cancel, mark the mount points no worker claimed as cancelled.
-	if (GlobalState::g_operationCancelled.load()) {
-		handleCancelledRemainder(paths, nextTask, completedTasks, failedTasks, args.silentMode);
-	}
 
 	// Clean up the parent directory after all unmount workers finish.
 	{

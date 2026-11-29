@@ -244,7 +244,8 @@ static std::size_t runMountThreadPool(const std::vector<std::string>& files,
                                  std::atomic<std::size_t>& completedBytes,
                                  std::atomic<std::size_t>& completedTasks,
                                  std::atomic<std::size_t>& failedTasks,
-                                 std::atomic<std::size_t>& skippedTasks) {
+                                 std::atomic<std::size_t>& skippedTasks,
+                                 std::atomic<std::size_t>& cancelledTasks) {
 
 	ThreadPool& pool = getStaticThreadPool();
 	const std::size_t poolSize = pool.threadCount();
@@ -261,7 +262,7 @@ static std::size_t runMountThreadPool(const std::vector<std::string>& files,
 	for (std::size_t t = 0; t < numThreads; ++t) {
 		futures.emplace_back(pool.enqueue(
 		    [&files, &nextTask,
-		     &completedBytes, &completedTasks, &failedTasks, &skippedTasks,
+		     &completedBytes, &completedTasks, &failedTasks, &skippedTasks, &cancelledTasks,
 		     silentMode]() {
 
 				while (!GlobalState::g_operationCancelled.load()) {
@@ -272,7 +273,7 @@ static std::size_t runMountThreadPool(const std::vector<std::string>& files,
 
 					mountIsoFiles(std::vector<std::string>{files[i]},
 					              &completedTasks, &failedTasks, &skippedTasks,
-					              silentMode);
+					              silentMode, &cancelledTasks);
 
 					completedBytes.fetch_add(1);
 				}
@@ -290,7 +291,7 @@ static std::size_t runMountThreadPool(const std::vector<std::string>& files,
 /**
  * @brief Processes any remaining unclaimed ISO files if the operation was cancelled mid-execution.
  *
- * Ensures cleanup handling for leftover tasks after the main worker pool and progress bar terminate.
+ * Ensures cleanup handling for leftover tasks after the main worker pool terminates and before final progress reporting.
  *
  * @param files Sorted list of all target ISO file paths.
  * @param nextTaskVal The task index up to which workers successfully claimed tasks.
@@ -304,6 +305,7 @@ static void handleCancelledLeftovers(const std::vector<std::string>& files,
                                      std::atomic<std::size_t>& completedTasks,
                                      std::atomic<std::size_t>& failedTasks,
                                      std::atomic<std::size_t>& skippedTasks,
+                                     std::atomic<std::size_t>& cancelledTasks,
                                      bool silentMode) {
 
 	if (GlobalState::g_operationCancelled.load()) {
@@ -311,7 +313,7 @@ static void handleCancelledLeftovers(const std::vector<std::string>& files,
 		if (first < files.size())
 		    mountIsoFiles(
 		        std::vector<std::string>(files.begin() + first, files.end()),
-		        &completedTasks, &failedTasks, &skippedTasks, silentMode);
+		        &completedTasks, &failedTasks, &skippedTasks, silentMode, &cancelledTasks);
 	}
 
 }
@@ -428,7 +430,7 @@ int handleMount(const ParsedArgs& args) {
 	            .append(isoFiles.size() == 1 ? "" : "s")
 	            .append("; Attempting to mount...\n"));
 
-	std::atomic<std::size_t> completedBytes{0}, completedTasks{0}, failedTasks{0}, skippedTasks{0};
+	std::atomic<std::size_t> completedBytes{0}, completedTasks{0}, failedTasks{0}, skippedTasks{0}, cancelledTasks{0};
 	std::atomic<bool> isComplete{false};
 	bool showVerbose = false;
 
@@ -458,17 +460,16 @@ int handleMount(const ParsedArgs& args) {
 		    &completedBytes, totalTasks,
 		    &completedTasks, &failedTasks, totalTasks,
 		    &isComplete, &showVerbose,
-		    coloredProcess, header, &skippedTasks);
+		    coloredProcess, header, &skippedTasks, &cancelledTasks);
 	}
 
-	std::size_t nextTaskVal = runMountThreadPool(files, args.silentMode, completedBytes, completedTasks, failedTasks, skippedTasks);
+	std::size_t nextTaskVal = runMountThreadPool(files, args.silentMode, completedBytes, completedTasks, failedTasks, skippedTasks, cancelledTasks);
 
+	handleCancelledLeftovers(files, nextTaskVal, completedTasks, failedTasks, skippedTasks, cancelledTasks, args.silentMode);
 	isComplete.store(true, std::memory_order_release);
 
 	if (barThread.joinable())
 	    barThread.join();
-
-	handleCancelledLeftovers(files, nextTaskVal, completedTasks, failedTasks, skippedTasks, args.silentMode);
 
 	showMountSummary(args.silentMode, showVerbose, completedTasks, failedTasks, skippedTasks);
 

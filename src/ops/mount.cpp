@@ -912,11 +912,12 @@ namespace {
 		           std::atomic<std::size_t>* completed,
 		           std::atomic<std::size_t>* failed,
 		           std::atomic<std::size_t>* skipped,
-		           bool silent)
+		           bool silent, std::atomic<std::size_t>* cancelled)
 		    : ctx_(context),
 		      completedTasks_(completed),
 		      failedTasks_(failed),
 		      skippedTasks_(skipped),
+		      cancelledTasks_(cancelled),
 		      silentMode_(silent),
 		      mountPointCache_(buildMountPointCache()),
 		      mountedInodes_(buildMountedInodeCache()) {
@@ -927,6 +928,12 @@ namespace {
 
 		/// Mounts one image (or records why it was skipped / failed).
 		void process(const std::string& isoFile) {
+
+			if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) {
+				if (cancelledTasks_) cancelledTasks_->fetch_add(1, std::memory_order_relaxed);
+				recordFail(isoFile, "cxl");
+				return;
+			}
 
 			posix::Stat isoStat{};
 			ImageInfo imgInfo;
@@ -976,11 +983,10 @@ namespace {
 	private:
 		static constexpr std::size_t kBatchSize = 50;
 
-		// Cancellation, existence (single stat() also feeds the inode cache),
+		// Existence (single stat() also feeds the inode cache),
 		// regular-file check and image detection. Returns an error code, or nullptr.
 		const char* precheck(const std::string& isoFile, posix::Stat& isoStat, ImageInfo& imgInfo) const {
 
-			if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) return "cxl";
 			if (posix::stat(isoFile.c_str(), &isoStat) != 0) return "missingISO";
 			if (!posix::isRegular(isoStat.st_mode)) return "badFS";
 
@@ -1075,6 +1081,7 @@ namespace {
 		std::atomic<std::size_t>*           completedTasks_;
 		std::atomic<std::size_t>*           failedTasks_;
 		std::atomic<std::size_t>*           skippedTasks_;
+		std::atomic<std::size_t>*       cancelledTasks_;
 		const bool                     silentMode_;
 		std::unordered_set<std::string> mountPointCache_;
 		std::unordered_set<std::uint64_t>   mountedInodes_;
@@ -1122,6 +1129,7 @@ namespace {
  * @param skippedTasks  Atomic counter for already-mounted images.
  * @param failedTasks   Atomic counter for any failures (e.g., missing root, I/O errors).
  * @param silentMode    If true, suppresses all log generation; only updates atomics.
+ * @param cancelledTasks Optional counter for cancelled entries (also counted as failures).
  *
  * @warning Requires root privileges (geteuid() == 0). If invoked without root, all
  * operations will immediately fail with a "needsRoot" error.
@@ -1133,7 +1141,8 @@ void mountIsoFiles(
     std::atomic<std::size_t>* completedTasks,
     std::atomic<std::size_t>* failedTasks,
     std::atomic<std::size_t>* skippedTasks,
-    bool silentMode)
+    bool silentMode,
+    std::atomic<std::size_t>* cancelledTasks)
 {
 
 	if (posix::geteuid() != 0) {
@@ -1155,7 +1164,7 @@ void mountIsoFiles(
 		fs::create_directories("/mnt/ISOs", baseEc);
 	}
 
-	MountBatch batch(ctx, completedTasks, failedTasks, skippedTasks, silentMode);
+	MountBatch batch(ctx, completedTasks, failedTasks, skippedTasks, silentMode, cancelledTasks);
 
 	for (const auto& isoFile : isoFiles) {
 		batch.process(isoFile);

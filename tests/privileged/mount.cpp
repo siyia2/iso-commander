@@ -8,6 +8,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.platform.posix;
+import isocmd.core.cancellation;
 import isocmd.ops.mount;
 import isocmd.ops.umount;
 
@@ -32,6 +33,26 @@ namespace isocmd_tests {
 	}
 
 	/**
+	 * @brief Checks cancelled mount/unmount accounting and subsequent recovery.
+	 */
+	static void checkMountCancellation(
+	    const fs::path& iso, const fs::path& mountPoint,
+	    std::atomic<std::size_t>& done, std::atomic<std::size_t>& failed,
+	    std::atomic<std::size_t>& skipped) {
+
+		std::atomic<std::size_t> cancelled{0};
+		GlobalState::g_operationCancelled = true;
+		mountIsoFiles({iso.string()}, &done, &failed, &skipped, true, &cancelled);
+		CHECK(done == 1 && failed == 1 && skipped == 1 && cancelled == 1);
+		unmountISO({mountPoint.string()}, &done, &failed, true, &cancelled);
+		CHECK(done == 1 && failed == 2 && cancelled == 2 && fs::exists(mountPoint));
+		GlobalState::g_operationCancelled = false;
+		unmountISO({mountPoint.string()}, &done, &failed, true, &cancelled);
+		CHECK(done == 2 && failed == 2 && skipped == 1 && cancelled == 2 && !fs::exists(mountPoint));
+
+	}
+
+	/**
 	 * @brief Checks mounting, duplicate-mount skipping, reading and unmounting.
 	 */
 	static void checkMountLifecycle(const fs::path& sandbox) {
@@ -48,8 +69,7 @@ namespace isocmd_tests {
 		CHECK(mounts.size() == 1 && fs::is_directory(mounts[0]));
 		// Rock Ridge preserves the lowercase filename from the generated fixture.
 		CHECK(readFile(mounts[0]/"marker.txt") == "isocmd mount test\n");
-		unmountISO({mounts[0].string()}, &done, &failed, true);
-		CHECK(done == 2 && failed == 0 && skipped == 1 && !fs::exists(mounts[0]));
+		checkMountCancellation(iso, mounts[0], done, failed, skipped);
 
 	}
 

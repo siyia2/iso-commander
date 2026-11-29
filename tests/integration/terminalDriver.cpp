@@ -1435,7 +1435,7 @@ namespace isocmd_tests {
 	static void checkInterruptedProgress(TerminalSession& term, std::size_t& start, bool trackBytes) {
 
 		constexpr std::string_view progress = "] 60% (3/10)";
-		constexpr std::string_view finalProgress = "] 60% (4/10)";
+		const std::string_view finalProgress = trackBytes ? "] 60% (4/10)" : "] 80% (4/10)";
 		auto frame = screenFrame(term, start, progress);
 		CHECK(!has(frame, "Skipped:"));
 		if (trackBytes) CHECK(has(frame, "Processed: 200.00 B/1000.00 B"));
@@ -1482,13 +1482,22 @@ namespace isocmd_tests {
 				checkInterruptedProgress(term, start, false);
 				checkInterruptedProgress(term, start, true);
 				auto frame = screenFrame(term, start, "INTERRUPTED");
-				CHECK(has(frame, "] 0% (2/10)"));
+				CHECK(has(frame, "] 20% (2/10)"));
 				start = waitForNewInput(term, start);
 				checkVerboseHistoryDisabled(term, start);
 				frame = screenFrame(term, start, "COMPLETED");
 				CHECK(has(frame, "] 100% (10/10)"));
 				start = waitForNewInput(term, start);
 				term.send("n\n");
+				for (const auto& [status, progress] : std::array<std::pair<std::string_view, std::string_view>, 4>{{
+					{"COMPLETED", "] 100% (10/10)"}, {"PARTIAL", "] 100% (4/10)"},
+					{"FAILED", "] 100% (0/10)"}, {"SKIPPED", "] 100% (0/10)"}
+				}}) {
+					frame = screenFrame(term, start, status);
+					CHECK(has(frame, progress) && !has(frame, "INTERRUPTED"));
+					start = waitForNewInput(term, start);
+					term.send("n\n");
+				}
 				frame = screenFrame(term, start, "SKIPPED");
 				CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
 				CHECK(has(frame, "Processed: 0.00 B/1000.00 B"));
@@ -1515,7 +1524,7 @@ namespace isocmd_tests {
 				term.waitFor("TEST-SHARED-PROGRESS-PASS", start);
 				term.waitForExit();
 			} catch (...) { printOutput(term.output); throw; }
-			std::cout << "PASS: shared progress cancellation snapshots, final successful counts, final report resizing (including missed signals) and disabled confirmation history\n";
+			std::cout << "PASS: shared progress cancellation snapshots, actual task outcomes, late signals, final report resizing (including missed signals) and disabled confirmation history\n";
 			return 0;
 		} catch (const std::exception& e) { std::cerr << "FAIL: shared progress: " << e.what() << '\n'; return 1; }
 

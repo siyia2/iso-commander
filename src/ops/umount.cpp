@@ -120,36 +120,51 @@ static std::string formatDirForDisplay(const std::string& isoDir, VerboseMessage
 }
 
 /**
+ * @brief Attempts to unmount one ISO and remove its mount point directory.
+ * @return True on successful unmount or if the directory is already empty.
+ */
+static bool tryUnmountISO(const std::string& isoDir) {
+
+	// Allocate an isolated libmount context for this mount point.
+	libmnt_context* ctx = mnt_new_context();
+	if (!ctx) return false;
+
+	mnt_context_set_target(ctx, isoDir.c_str());
+	mnt_context_enable_lazy(ctx, 1);    // Matches MNT_DETACH
+	mnt_context_enable_loopdel(ctx, 1); // Cleans up /dev/loopX
+
+	const int result = mnt_context_umount(ctx);
+	mnt_free_context(ctx);
+
+	if (result == 0 || isDirectoryEmpty(isoDir)) {
+		posix::rmdir(isoDir.c_str());
+		return true;
+	}
+	return false;
+
+}
+
+/**
  * @brief Performs unmount operations on a list of ISO mount points.
  *
- * Allocates a single libmount context (@c mnt_new_context) and reuses it
- * across all entries via @c mnt_reset_context, avoiding per-iteration
- * allocation overhead.  The context is managed by a RAII CtxGuard that
- * guarantees @c mnt_free_context on any exit path.
- *
- * Each mount point is unmounted with lazy detach (@c MNT_DETACH) and
- * automatic loop device cleanup (@c /dev/loopX).  Empty mount point
- * directories are removed after a successful unmount.
- *
- * Results are written directly to the global verboseSets:
- *   - verboseSets.operationCompleted  Success messages.
- *   - verboseSets.operationFailed     Failure messages (root_error, cancel, error).
+ * Each mount point uses an isolated libmount context, lazy detach and
+ * automatic loop device cleanup. Verbose records are published in batches.
  *
  * @param isoDirs        Vector of mount point directories to unmount.
  * @param completedTasks Atomic counter incremented for each successful unmount.
  * @param failedTasks    Atomic counter incremented for each failure
  *                       (including cancellation and context allocation failure).
  * @param silentMode     Suppresses all message generation; only counters are updated.
+ * @param cancelledTasks Optional counter incremented for each cancelled unmount.
  *
  * @warning Requires root (geteuid() == 0). Without it every entry gets "root_error".
- *          If the initial context allocation fails, all entries are marked failed
- *          immediately.
  */
 void unmountISO(
     const std::vector<std::string>& isoDirs,
     std::atomic<std::size_t>* completedTasks,
     std::atomic<std::size_t>* failedTasks,
-    bool silentMode)
+    bool silentMode,
+    std::atomic<std::size_t>* cancelledTasks)
 {
 
 	const bool hasRoot = (posix::geteuid() == 0);
@@ -190,32 +205,13 @@ void unmountISO(
 	for (const auto& isoDir : isoDirs) {
 		if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) {
 			record(isoDir, "cancel", false);
+			if (cancelledTasks) cancelledTasks->fetch_add(1, std::memory_order_relaxed);
 			failedTasks->fetch_add(1, std::memory_order_relaxed);
 			maybeFlush();
 			continue;
 		}
 
-		// Allocate isolated libmount context
-		libmnt_context* ctx = mnt_new_context();
-		if (!ctx) {
-			failedTasks->fetch_add(1, std::memory_order_relaxed);
-			record(isoDir, "error", false);
-			maybeFlush();
-			continue;
-		}
-
-		// Configure target, lazy unmount (MNT_DETACH), and loop cleanup
-		mnt_context_set_target(ctx, isoDir.c_str());
-		mnt_context_enable_lazy(ctx, 1);    // Matches MNT_DETACH
-		mnt_context_enable_loopdel(ctx, 1); // Cleans up /dev/loopX
-
-		// Execute the unmount operation
-		const int result = mnt_context_umount(ctx);
-		mnt_free_context(ctx);
-
-		// Handle results and directory removal verbose output
-		if (result == 0 || isDirectoryEmpty(isoDir)) {
-			posix::rmdir(isoDir.c_str());
+		if (tryUnmountISO(isoDir)) {
 			completedTasks->fetch_add(1, std::memory_order_relaxed);
 			record(isoDir, "success", true);
 		} else {

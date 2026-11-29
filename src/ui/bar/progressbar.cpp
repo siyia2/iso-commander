@@ -264,13 +264,15 @@ namespace {
 		    bool* verbose,
 		    const std::string& operation,
 		    const std::string& header,
-		    std::atomic<std::size_t>* skippedTasks)
+		    std::atomic<std::size_t>* skippedTasks,
+		    std::atomic<std::size_t>* cancelledTasks)
 		    : pc_(resolveProgressTheme()),
 		      completedBytes_(completedBytes),
 		      totalBytes_(totalBytes),
 		      completedTasks_(completedTasks),
 		      failedTasks_(failedTasks),
 		      skippedTasks_(skippedTasks),
+		      cancelledTasks_(cancelledTasks),
 		      totalTasks_(totalTasks),
 		      isComplete_(isComplete),
 		      verbose_(verbose),
@@ -693,16 +695,28 @@ namespace {
 			        std::chrono::high_resolution_clock::now() - startTime_
 			    ).count() / 1000.0;
 
-			finalCancelled_ =
-			    GlobalState::g_operationCancelled.load(std::memory_order_acquire);
-
-			// Workers have finished. Always report their actual successful count,
-			// including tasks that completed during cancellation cleanup. Keep the
-			// last live counters for interrupted percentage and byte/speed reporting
-			// so cancelled tasks do not inflate the displayed progress.
+			// Worker results are final; a signal alone does not establish that any
+			// work was interrupted. Task-only operations can distinguish cancelled
+			// entries from ordinary failures without relying on the last repaint.
 			const Counters finalCounters = readCounters();
 			finalCompletedTasks_ = finalCounters.completed;
-			if (!finalCancelled_) visibleCounters_ = finalCounters;
+			if (cancelledTasks_) {
+				const auto cancelled = cancelledTasks_->load(std::memory_order_acquire);
+				finalCancelled_ = cancelled != 0;
+				visibleCounters_ = finalCounters;
+				visibleCounters_.failed -= std::min(cancelled, finalCounters.failed);
+				// CLI mount/umount use a synthetic byte counter (one unit per task).
+				if (finalCancelled_ && bytesTrackingEnabled_) {
+					visibleCounters_.bytes = visibleCounters_.completed +
+					    visibleCounters_.failed + visibleCounters_.skipped;
+				}
+			} else {
+				finalCancelled_ = GlobalState::g_operationCancelled.load(std::memory_order_acquire) &&
+				    finalCounters.completed + finalCounters.skipped < totalTasks_;
+				// Byte-based operations retain the last live percentage and byte/speed
+				// counters during cancellation, but always show the final success count.
+				if (!finalCancelled_) visibleCounters_ = finalCounters;
+			}
 
 			finalSnapTo100_ = (!finalCancelled_ && visibleCounters_.failed == 0);
 
@@ -979,6 +993,7 @@ namespace {
 		std::atomic<std::size_t>* completedTasks_;
 		std::atomic<std::size_t>* failedTasks_;
 		std::atomic<std::size_t>* skippedTasks_;
+		std::atomic<std::size_t>* cancelledTasks_;
 		std::size_t totalTasks_;
 
 		std::atomic<bool>* isComplete_;
@@ -1062,14 +1077,14 @@ namespace {
  * final byte and speed lines use the recorded byte counter.
  * An all-skipped batch reports SKIPPED; mixed success and skips report COMPLETED.
  * With failures, PARTIAL requires at least one successful or skipped task;
- * otherwise the status is FAILED. Cancellation always takes priority.
+ * otherwise the status is FAILED. Actual cancellation takes priority.
  *
  * @par Cancellation
- * The last visible counters are retained for percentage and byte/speed reporting
- * when cancellation is observed, including cancellation before the first frame.
- * Cancellation cleanup cannot inflate or reduce the percentage. Once workers
- * finish, the displayed successful-task count reflects their actual final count,
- * matching verbose output even when additional tasks succeed during cleanup.
+ * Without a cancelled-task counter, the last visible percentage and byte/speed
+ * counters are retained during cancellation. Once workers finish, the displayed
+ * successful-task count reflects their actual final count. With a cancelled-task
+ * counter, final task progress instead excludes exactly those cancelled entries;
+ * a late signal without cancelled entries does not change the final status.
  * Elapsed time still includes cleanup.
  *
  * @par Resize at the verbose prompt
@@ -1096,6 +1111,8 @@ namespace {
  * @param failedTasks    Atomic counter for failed tasks.
  * @param skippedTasks   Optional atomic counter for skipped tasks.
  *                       Skips advance progress but not the successful count.
+ * @param cancelledTasks Optional subset of failed tasks that were cancelled.
+ *                       Enables exact final task-only cancellation accounting.
  * @param isComplete     Atomic boolean signaling operation completion.
  * @param verbose        Pointer to boolean to store user preference for
  *                       verbose output.
@@ -1115,7 +1132,8 @@ void displayProgressBarWithSize(
     bool* verbose,
     const std::string& operation,
     const std::string& header,
-    std::atomic<std::size_t>* skippedTasks) {
+    std::atomic<std::size_t>* skippedTasks,
+    std::atomic<std::size_t>* cancelledTasks) {
 
 	ProgressBarSession session(
 	    completedBytes,
@@ -1126,7 +1144,7 @@ void displayProgressBarWithSize(
 	    isComplete,
 	    verbose,
 	    operation,
-	    header, skippedTasks);
+	    header, skippedTasks, cancelledTasks);
 
 	session.run();
 
@@ -1143,11 +1161,12 @@ std::thread launchProgressBar(
     bool* verbose,
     const std::string& operation,
     const std::string& header,
-    std::atomic<std::size_t>* skippedTasks) {
+    std::atomic<std::size_t>* skippedTasks,
+    std::atomic<std::size_t>* cancelledTasks) {
 
 	return std::thread(displayProgressBarWithSize,
 	                   completedBytes, totalBytes,
 	                   completedTasks, failedTasks, totalTasks,
-	                   isComplete, verbose, operation, header, skippedTasks);
+	                   isComplete, verbose, operation, header, skippedTasks, cancelledTasks);
 
 }
