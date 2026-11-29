@@ -344,31 +344,37 @@ ISO mount-point directory.
 Advisory lock file for the interactive application.
 .SH CREDITS
 .TP
+.TP
 .B ccd2iso
 Danny Kurniawan and Kerry Harris (GPL-2.0-or-later).
-Converts CloneCD raw sector images (BIN, IMG and CCD).
+Converts raw CD images (BIN, IMG and CCD) by extracting 2048-byte
+data payloads from 2352-byte Mode 1 and Mode 2 sectors.
 .TP
 .B mdf2iso
 Salvatore Santagati (GPL-2.0-or-later).
-Converts Alcohol 120% MDF images.
+Converts Alcohol 120% MDF images. Supports 2352-byte and 2448-byte
+data sectors, as well as 2448-byte audio sector extraction.
 .TP
 .B nrg2iso
 Grégory Kokanosky (GPL-3.0-or-later).
 Converts single-track cooked data NRG images using NERO/NER5 metadata
-to exclude container headers and trailers. Raw and multitrack layouts are
-not supported. Footerless legacy images require an ISO signature at the
-traditional 300 KiB data offset.
+to exclude container headers and trailers. Raw and multitrack layouts
+are not supported. Footerless legacy images require an ISO signature
+at the traditional 300 KiB data offset.
 .TP
 .B daa2iso
 Luigi Auriemma (GPL-2.0-or-later).
-Converts PowerISO DAA and gBurner GBI images.
+Converts PowerISO DAA and gBurner GBI images. Supports format versions
+1.00 and 1.10, DEFLATE and LZMA compression, uncompressed chunks
+and multipart images.
 Encryption support has been intentionally omitted.
 .TP
 .B uif2iso
 Luigi Auriemma (GPL-2.0-or-later).
-Converts MagicISO UIF images containing plain ISO data. Supports DEFLATE
-and LZMA, including x86 BCJ filtering. Multipart and non-ISO containers
-are not supported. Encryption support has been intentionally omitted.
+Converts MagicISO UIF images containing plain ISO data. Supports
+uncompressed and zero-filled blocks, DEFLATE and LZMA compression,
+including x86 BCJ filtering. Non-ISO containers are not supported.
+Encryption support has been intentionally omitted.
 .SH AUTHOR
 Written by Eutychios Dimtsas (Siyia).
 .SH BUGS
