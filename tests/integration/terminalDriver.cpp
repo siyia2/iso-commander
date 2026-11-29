@@ -1431,25 +1431,26 @@ namespace isocmd_tests {
 
 	}
 
-	/// Checks that cancellation and subsequent resizes retain the last live values.
+	/// Checks frozen progress and the actual final successful count, including after resize.
 	static void checkInterruptedProgress(TerminalSession& term, std::size_t& start, bool trackBytes) {
 
 		constexpr std::string_view progress = "] 60% (3/10)";
+		constexpr std::string_view finalProgress = "] 60% (4/10)";
 		auto frame = screenFrame(term, start, progress);
 		CHECK(!has(frame, "Skipped:"));
 		if (trackBytes) CHECK(has(frame, "Processed: 200.00 B/1000.00 B"));
 		const auto cancelStart = start;
 		term.send("\x03");
 		frame = screenFrame(term, start, "INTERRUPTED");
-		CHECK(has(frame, progress) && !has(frame, "Skipped:"));
+		CHECK(has(frame, finalProgress) && !has(frame, "Skipped:"));
 		if (trackBytes) CHECK(has(frame, "Processed: 200.00 B/1000.00 B"));
 		const auto prompt = waitForNewInput(term, start);
 		const auto output = plain(std::string_view(term.output).substr(cancelStart, prompt-cancelStart));
-		CHECK(!has(output, "100%") && !has(output, "(4/10)") && !has(output, "Skipped:"));
+		CHECK(!has(output, "100%") && has(output, finalProgress) && !has(output, "Skipped:"));
 		start = term.output.size();
 		term.resize(24, trackBytes ? 120 : 100);
 		frame = screenFrame(term, start, "INTERRUPTED");
-		CHECK(has(frame, progress) && !has(frame, "Skipped:"));
+		CHECK(has(frame, finalProgress) && !has(frame, "Skipped:"));
 		if (trackBytes) CHECK(has(frame, "Processed: 200.00 B/1000.00 B"));
 		term.send("n\n");
 
@@ -1481,7 +1482,7 @@ namespace isocmd_tests {
 				checkInterruptedProgress(term, start, false);
 				checkInterruptedProgress(term, start, true);
 				auto frame = screenFrame(term, start, "INTERRUPTED");
-				CHECK(has(frame, "] 0% (0/10)"));
+				CHECK(has(frame, "] 0% (2/10)"));
 				start = waitForNewInput(term, start);
 				checkVerboseHistoryDisabled(term, start);
 				frame = screenFrame(term, start, "COMPLETED");
@@ -1514,7 +1515,7 @@ namespace isocmd_tests {
 				term.waitFor("TEST-SHARED-PROGRESS-PASS", start);
 				term.waitForExit();
 			} catch (...) { printOutput(term.output); throw; }
-			std::cout << "PASS: shared progress cancellation snapshots, final report resizing (including missed signals) and disabled confirmation history\n";
+			std::cout << "PASS: shared progress cancellation snapshots, final successful counts, final report resizing (including missed signals) and disabled confirmation history\n";
 			return 0;
 		} catch (const std::exception& e) { std::cerr << "FAIL: shared progress: " << e.what() << '\n'; return 1; }
 

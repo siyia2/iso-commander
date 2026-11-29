@@ -626,7 +626,7 @@ namespace {
 
 			LineContext ctx;
 
-			ctx.completedTasks = c.completed;
+			ctx.completedTasks = useFinalLayout ? finalCompletedTasks_ : c.completed;
 			ctx.elapsed = elapsed;
 			ctx.timeStr = formatFixed(elapsed, 1);
 			ctx.pctStr = formatFixed(overall * 100.0, 0);
@@ -696,10 +696,13 @@ namespace {
 			finalCancelled_ =
 			    GlobalState::g_operationCancelled.load(std::memory_order_acquire);
 
-			// Successful/failed batches report their actual final counters. An
-			// interrupted batch retains the last painted progress, even if workers
-			// recorded additional successes or failures while winding down.
-			if (!finalCancelled_) visibleCounters_ = readCounters();
+			// Workers have finished. Always report their actual successful count,
+			// including tasks that completed during cancellation cleanup. Keep the
+			// last live counters for interrupted percentage and byte/speed reporting
+			// so cancelled tasks do not inflate the displayed progress.
+			const Counters finalCounters = readCounters();
+			finalCompletedTasks_ = finalCounters.completed;
+			if (!finalCancelled_) visibleCounters_ = finalCounters;
 
 			finalSnapTo100_ = (!finalCancelled_ && visibleCounters_.failed == 0);
 
@@ -1011,6 +1014,7 @@ namespace {
 		double frozenElapsedSeconds_ = -1.0;
 
 		Counters visibleCounters_{};
+		std::size_t finalCompletedTasks_ = 0;
 
 		bool finalCancelled_ = false;
 		bool finalSnapTo100_ = false;
@@ -1061,12 +1065,12 @@ namespace {
  * otherwise the status is FAILED. Cancellation always takes priority.
  *
  * @par Cancellation
- * The last visible task and byte counters are retained when cancellation is
- * observed, including cancellation before the first frame (zero counters).
- * The interrupted report uses the same progress metric as the live bar;
- * cancellation cleanup cannot inflate or reduce its percentage. Elapsed time
- * still includes cleanup. Actual worker results remain available in verbose
- * output and are not changed by the renderer.
+ * The last visible counters are retained for percentage and byte/speed reporting
+ * when cancellation is observed, including cancellation before the first frame.
+ * Cancellation cleanup cannot inflate or reduce the percentage. Once workers
+ * finish, the displayed successful-task count reflects their actual final count,
+ * matching verbose output even when additional tasks succeed during cleanup.
+ * Elapsed time still includes cleanup.
  *
  * @par Resize at the verbose prompt
  * The watcher keeps running while the "Display verbose output?" prompt waits.

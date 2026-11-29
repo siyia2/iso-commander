@@ -87,8 +87,9 @@ No external dependencies or production code changes are required.
 
 An isolated PTY fixture sends Ctrl+C during task-only and byte-tracked
 operations, changes worker counters during cancellation cleanup, and checks
-that live, interrupted and resized reports preserve the last visible progress.
-It also covers cancellation before the first frame and normal completion.
+that interrupted and resized reports preserve the last visible percentage and
+bytes while displaying the actual final successful-task count. It also covers
+late successes when cancellation precedes the first frame and normal completion.
 The fixture does not mount devices or modify files.
 
 ### Asynchronous USB cancellation regression coverage

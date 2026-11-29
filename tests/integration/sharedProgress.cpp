@@ -68,7 +68,7 @@ namespace isocmd_tests {
 
 			GlobalState::g_operationCancelled = cancelled;
 			setupSignalHandlerCancellations();
-			std::atomic<std::size_t> completed{cancelled ? 0u : 10u}, failed{cancelled ? 10u : 0u};
+			std::atomic<std::size_t> completed{cancelled ? 2u : 10u}, failed{cancelled ? 8u : 0u};
 			std::atomic<bool> done{true};
 			bool verbose = true;
 			const std::string header = "\nProcessing umount\n";
