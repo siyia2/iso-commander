@@ -2,8 +2,6 @@
 
 // Copies files to prepared Windows USB filesystems using buffered or direct I/O.
 
-#include <cstddef>
-
 import std;
 import isocmd.platform.posix;
 import isocmd.write2usb.windows.windowsWriterEngine;
@@ -42,9 +40,9 @@ namespace windowsWriter_engine::copy {
 			};
 
 			static_assert(sizeof(StatxDio) == 256);
-			static_assert(offsetof(StatxDio, mask) == 0);
-			static_assert(offsetof(StatxDio, memAlign) == 152);
-			static_assert(offsetof(StatxDio, offsetAlign) == 156);
+			static_assert(__builtin_offsetof(StatxDio, mask) == 0);
+			static_assert(__builtin_offsetof(StatxDio, memAlign) == 152);
+			static_assert(__builtin_offsetof(StatxDio, offsetAlign) == 156);
 
 			StatxDio info{};
 			if (posix::syscall(posix::kSYS_statx, fd, "", posix::kAT_EMPTY_PATH | posix::kAT_STATX_DONT_SYNC,
