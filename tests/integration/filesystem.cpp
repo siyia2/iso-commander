@@ -36,6 +36,36 @@ namespace isocmd_tests {
 
 	}
 
+	static void checkCompactTransferErrors() {
+
+		std::unordered_set<std::string> successes, errors; std::mutex mutex;
+		BatchReporter reporter(successes, errors, mutex);
+		std::atomic<std::size_t> done{0}, failed{0}; std::atomic<bool> ok{true};
+		OperationContext ctx{reporter, &done, &failed, ok, {}, nullptr};
+		const std::pair<std::errc, std::string_view> cases[] = {
+			{std::errc::permission_denied, "NoAccess"},
+			{std::errc::no_such_file_or_directory, "MissingFile"},
+			{std::errc::no_space_on_device, "NoSpace"},
+			{std::errc::io_error, "Failed"}
+		};
+		const auto colors = getCpMvRmColors();
+		const auto themes = getConversionThemeStrings();
+		for (const auto& [code, status] : cases) {
+			logOperationResult(ctx, false, false, std::make_error_code(code),
+			                   "test", "source.iso", "test/", "dest.iso");
+			reporter.flush();
+			const auto suffix = std::string(colors.success_label) + ": " +
+			    std::string(status == "MissingFile" ? themes.missingLabel : colors.error_label) +
+			    std::string(status) + std::string(UI::Palette::BoldReset);
+			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& msg) {
+				return msg.ends_with(suffix) && !msg.contains('\n');
+			}));
+		}
+		CHECK(successes.empty() && errors.size() == std::size(cases) &&
+		      done == 0 && failed == std::size(cases) && !ok);
+
+	}
+
 	void filesystemOperations() {
 
 		TempDir tmp;
@@ -54,8 +84,9 @@ namespace isocmd_tests {
 		checkMoveAndDelete(ctx, dst, moved, payload, done, failed, bytes, ok);
 		reporter.flush(); CHECK(successes.size() == 3 && errors.size() == 1 && ownershipCalls == 2);
 		CHECK(errors.begin()->contains(std::string(resolveVerboseTheme().label) + ": " +
-			      std::string(getCpMvRmColors().error_label) + "File not found") && !errors.begin()->contains('\n'));
+			      std::string(getConversionThemeStrings().missingLabel) + "MissingFile") && !errors.begin()->contains('\n'));
 		checkCopyFailures(tmp.path, src, dst, payload, bytes);
+		checkCompactTransferErrors();
 
 	}
 

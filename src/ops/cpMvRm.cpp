@@ -30,8 +30,7 @@ void reportErrorCpMvRm(
     std::string_view srcDir,
     std::string_view srcFile,
     std::string_view destDir,
-    std::string_view errorDetail,
-    std::string_view operation
+    std::string_view errorDetail
 );
 
 namespace fs = std::filesystem;
@@ -501,8 +500,7 @@ void reportErrorCpMvRm(
     std::string_view srcDir,
     std::string_view srcFile,
     std::string_view destDir,
-    std::string_view errorDetail,
-    std::string_view operation
+    std::string_view errorDetail
 )
 {
 
@@ -516,25 +514,24 @@ void reportErrorCpMvRm(
 	errorMsg.append(vt.red).append("✗ ");
 	if (errorType == "same_file") {
 		errorMsg.append(vt.yellow).append(srcDir).append("/").append(srcFile)
-		        .append(label).append(": ").append(vt.red).append("Cannot ").append(operation).append(" file to itself");
+		        .append(label).append(": ").append(vt.red).append("SameFile");
 	} else if (errorType == "source_missing") {
 		errorMsg.append(vt.yellow).append(displaySrc)
-		        .append(label).append(": ").append(vt.red).append("Source file no longer exists");
+		        .append(label).append(": ").append(vt.purple).append("MissingFile");
 	} else if (errorType == "overwrite_failed") {
 		errorMsg.append(vt.yellow).append(destDir).append(srcFile)
-		        .append(label).append(": ").append(vt.red).append("Failed to overwrite: ").append(errorDetail);
+		        .append(label).append(": ").append(vt.red).append("OverwriteFailed");
 	} else if (errorType == "file_exists") {
 		errorMsg.append(vt.yellow).append(displaySrc)
 		        .append(label).append(" → ")
 		        .append(vt.yellow).append(destDir).append(srcFile)
-		        .append(label).append(": ").append(vt.red).append("File exists (overwrite with -o)");
+		        .append(label).append(": ").append(vt.red).append("ISOalrExists (-o)");
 	} else if (errorType == "remove_after_move") {
 		errorMsg.append(vt.yellow).append(displaySrc)
-		        .append(label).append(": ").append(vt.red).append("Move completed but failed to remove source file: ")
-		        .append(errorDetail);
+		        .append(label).append(": ").append(vt.red).append("RemoveSrcFailed");
 	} else if (errorType == "missing_file") {
 		errorMsg.append(vt.yellow).append(displaySrc)
-		        .append(label).append(": ").append(vt.purple).append("Missing");
+		        .append(label).append(": ").append(vt.purple).append("MissingFile");
 	} else {
 		errorMsg.append(errorDetail);
 	}
@@ -571,8 +568,10 @@ void logOperationResult(
 	const std::string displaySrc = buildDisplaySrc(srcDir, srcFile);
 
 	if (!success || ec) {
-		const std::string errorDetail =
-		    cancelled ? "Cancelled" : ec.message();
+		const std::string_view errorDetail = cancelled ? "Cancelled" :
+		    (ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? "NoAccess" :
+		    (ec == std::errc::no_such_file_or_directory) ? "MissingFile" :
+		    (ec == std::errc::no_space_on_device) ? "NoSpace" : "Failed";
 
 		std::string msg;
 		msg.reserve(
@@ -585,7 +584,9 @@ void logOperationResult(
 		   .append(colors.error_path).append(displaySrc)
 		   .append(colors.success_label).append(" → ")
 		   .append(colors.error_path).append(destDirProcessed).append(destFile)
-		   .append(colors.success_label).append(": ").append(colors.error_label).append(errorDetail)
+		   .append(colors.success_label).append(": ")
+		   .append(errorDetail == "MissingFile" ? getConversionThemeStrings().missingLabel : colors.error_label)
+		   .append(errorDetail)
 		   .append(UI::Palette::BoldReset);
 
 		ctx.reporter.addError(std::move(msg));
@@ -664,13 +665,10 @@ namespace {
 		const TransferPaths& paths = params.paths;
 
 		if (fs::absolute(paths.srcPath) == fs::absolute(paths.destPath)) {
-			const std::string_view opName =
-			    (params.op == TransferOp::Move) ? "move" : "copy";
-
 			reportErrorCpMvRm(
 			    ctx, "same_file",
 			    paths.srcDir, paths.srcFile,
-			    "", "", opName
+			    "", ""
 			);
 
 			return false;
@@ -682,7 +680,7 @@ namespace {
 			reportErrorCpMvRm(
 			    ctx, "source_missing",
 			    paths.srcDir, paths.srcFile,
-			    "", "", ""
+			    "", ""
 			);
 
 			return false;
@@ -693,13 +691,10 @@ namespace {
 		}
 
 		if (!params.overwriteExisting) {
-			const std::string_view opName =
-			    (params.op == TransferOp::Copy) ? "copying" : "moving";
-
 			reportErrorCpMvRm(
 			    ctx, "file_exists",
 			    paths.srcDir, paths.srcFile,
-			    paths.destDirProcessed, "", opName
+			    paths.destDirProcessed, ""
 			);
 
 			return false;
@@ -782,8 +777,7 @@ namespace {
 			    srcDir,
 			    srcFile,
 			    "",
-			    deleteEc.message(),
-			    ""
+			    deleteEc.message()
 			);
 		}
 
@@ -866,7 +860,7 @@ void handleIsoFileOperation(
 			reportErrorCpMvRm(
 			    ctx, "missing_file",
 			    isoDir, isoFile,
-			    "", "", ""
+			    "", ""
 			);
 
 			continue;

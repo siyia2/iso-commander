@@ -89,13 +89,12 @@ bool performMoveOperation(
 			    buildDisplaySrc(paths.srcDir, paths.srcFile);
 
 			std::string msg;
-			msg.reserve(160 + displaySrc.size() + deleteEc.message().size());
+			msg.reserve(160 + displaySrc.size());
 
 			msg.append(errLabel).append("✗ ")
 			   .append(errPath).append(displaySrc)
 			   .append(resolveVerboseTheme().label).append(": ").append(errLabel)
-			   .append("Move completed but failed to remove source file: ")
-			   .append(deleteEc.message())
+			   .append("RemoveSrcFailed")
 			   .append(UI::Palette::BoldReset);
 
 			ctx.reporter.addError(std::move(msg));

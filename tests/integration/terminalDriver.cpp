@@ -688,7 +688,7 @@ namespace isocmd_tests {
 			workflowStep(term, "1\n", inputPrompt);
 			const auto begin = term.output.size(); term.send("y\n"); waitForNewInput(term, begin);
 			auto frame = workflowStep(term, "Y\n", pausePrompt);
-			CHECK(has(frame, "✓ rm: ") && has(frame, "groupalpha1.iso") && !has(frame, "✓ cp: "));
+			CHECK(has(frame, "✓ rm: ") && has(frame, "groupalpha1.iso: Deleted") && !has(frame, "✓ cp: "));
 			frame = workflowStep(term, "\x1b", selectPrompt);
 			CHECK(!has(frame, "✓ rm: ") && !fs::exists(source/"groupalpha1.iso"));
 			CHECK(fs::exists(source/"groupalpha2.iso"));

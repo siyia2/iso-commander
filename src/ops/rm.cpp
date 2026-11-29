@@ -184,6 +184,7 @@ void performDeleteOperation(
 		);
 
 		msg.append(colors.success_path).append("✓ ").append(displaySrc)
+		   .append(colors.success_label).append(": Deleted")
 		   .append(UI::Palette::BoldReset);
 
 		ctx.reporter.addSuccess(std::move(msg));
@@ -192,16 +193,18 @@ void performDeleteOperation(
 			ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
 		}
 	} else {
+		const std::string_view errorDetail =
+		    (!ec || ec == std::errc::no_such_file_or_directory) ? "MissingFile" :
+		    (ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? "NoAccess" : "Failed";
+
 		std::string msg;
-		msg.reserve(
-		    128 + displaySrc.size() +
-		    (ec ? ec.message().size() : 20)
-		);
+		msg.reserve(128 + displaySrc.size() + errorDetail.size());
 
 		msg.append(colors.error_label).append("✗ ")
 		   .append(colors.error_path).append(displaySrc)
-		   .append(colors.success_label).append(": ").append(colors.error_label)
-		   .append(ec ? ec.message() : "File not found")
+		   .append(colors.success_label).append(": ")
+		   .append(errorDetail == "MissingFile" ? getConversionThemeStrings().missingLabel : colors.error_label)
+		   .append(errorDetail)
 		   .append(UI::Palette::BoldReset);
 
 		ctx.reporter.addError(std::move(msg));
