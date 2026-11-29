@@ -10,11 +10,15 @@
 namespace isocmd_tests {
 
 	void conversion();
+	void conversionSizeEstimation();
 }
 
 int main() {
 
 	using namespace isocmd_tests;
-	return runTests("converter", {{"image converter regression tests", conversion}});
+	return runTests("converter", {
+		{"image converter regression tests", conversion},
+		{"conversion size estimation", conversionSizeEstimation},
+	});
 
 }

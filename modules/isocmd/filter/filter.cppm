@@ -32,7 +32,6 @@ struct QueryToken {
 struct FilteringState {
 	std::vector<std::size_t> originalIndices;
 	std::string query;
-	bool isFiltered = false;
 	bool namesOnly = false;
 };
 
@@ -62,9 +61,6 @@ struct FilterContext {
 
 /// Translates a local filtered-list index into its global list index.
 std::size_t resolveGlobalIndex(std::size_t localIdx);
-
-/// Extracts the basename-based unmount key from a mounted ISO path.
-std::string extractUnmountKey(const std::string& path);
 
 /// Borrows the searchable path, basename, or unmount key from the input.
 std::string_view filterTargetView(std::string_view path, bool namesOnly, bool unmountKey = false);

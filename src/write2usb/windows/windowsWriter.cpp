@@ -27,9 +27,6 @@ import isocmd.write2usb.windows.windowsWriter;
 import isocmd.write2usb.windows.windowsWriterEngine;
 import isocmd.write2usb.util.writeTypes;
 
-// Declarations used only by this file (moved out of the module interface).
-bool isWindowsIso(const std::string& isoPath);
-
 namespace fs = std::filesystem;
 
 namespace {
@@ -965,36 +962,6 @@ namespace {
 // ---------------------------------------------------------------------------
 // Global scope: public entry points
 // ---------------------------------------------------------------------------
-
-/// Detects whether an ISO image is Windows installation media.
-bool isWindowsIso(const std::string& isoPath) {
-
-	char tmpDir[] = "/tmp/iso_probe_XXXXXX";
-	if (!mkdtemp(tmpDir)) return false;
-
-	auto cleanup = [&]() {
-
-		mnt::safeUmount(tmpDir);
-		rmdir(tmpDir);
-
-	};
-
-	if (mnt::libMount(isoPath.c_str(), tmpDir, "ro,loop") != 0) {
-		rmdir(tmpDir);
-		return false;
-	}
-
-	const bool hasBootWim =
-	    fs::exists(std::string(tmpDir) + "/sources/boot.wim");
-
-	const bool hasBootMgr =
-	    fs::exists(std::string(tmpDir) + "/bootmgr") ||
-	    fs::exists(std::string(tmpDir) + "/bootmgr.efi");
-
-	cleanup();
-	return hasBootWim && hasBootMgr;
-
-}
 
 /**
  * @brief Copy Windows ISO contents to prepared filesystems and optionally

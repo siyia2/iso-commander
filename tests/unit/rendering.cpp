@@ -107,7 +107,7 @@ namespace isocmd_tests {
 	static void checkFilteredList(const auto& render, const auto& has, const std::vector<std::string>& files, PrintListContext& context) {
 
 		const std::vector<std::size_t> indices{1, 2};
-		filteringStack.push_back(FilteringState{{1, 2}, "test", true, false});
+		filteringStack.push_back(FilteringState{{1, 2}, "test", false});
 		auto filtered = render(StringListView(files, indices));
 		CHECK(!has(filtered, "alpha.iso") && has(filtered, "beta.iso") && has(filtered, "2^") && has(filtered, "(1-2)^ 3^"));
 		context.showPendingIndices = false; context.showSourceIndices = false;

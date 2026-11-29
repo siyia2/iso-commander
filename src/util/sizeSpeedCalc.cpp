@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <sys/stat.h>
-
 import std;
 import isocmd.converters.ccd2iso;
 import isocmd.converters.daa2iso;
 import isocmd.converters.mdf2iso;
 import isocmd.write2usb.ui.write2usbUI;
 
-// Declarations used only by this file (moved out of the module interface).
-std::size_t getTotalFileSize(const std::vector<std::string>& files);
+// Declaration used only by this file (moved out of the module interface).
 std::size_t estimateChdBytes(const std::string& file);
 
 //=============================================================================
@@ -142,28 +139,6 @@ static std::uint64_t getDaaIsoSize(const std::string& path) {
 
 }
 
-/**
- * @brief Sums the physical file sizes of a given list of file paths.
- *
- * Uses stat() on each path and accumulates the on-disk sizes; paths that
- * cannot be stat()ed are silently skipped.
- *
- * @param files Vector of file paths.
- * @return Total size in bytes.
- */
-std::size_t getTotalFileSize(const std::vector<std::string>& files) {
-
-	std::size_t totalSize = 0;
-	for (const auto& file : files) {
-		struct stat st;
-		if (stat(file.c_str(), &st) == 0) {
-			totalSize += st.st_size;
-		}
-	}
-	return totalSize;
-
-}
-
 void toLowerInPlace(std::string& str);
 
 /**
@@ -189,9 +164,9 @@ static std::size_t estimateNrgBytes(const std::string& file) {
 /**
  * @brief Estimates the output ISO size for a Media Descriptor Image (MDF/MDS) file.
  *
- * Retrieves the MDF file size using std::filesystem, detects sector geometry
- * using @c MdfTypeInfo, and calculates the output ISO size by multiplying
- * the total sector count by the corresponding sector data payload size.
+ * Detects sector geometry using @c MdfTypeInfo, determines the file size
+ * by seeking to the end of the same input stream, and calculates the output
+ * ISO size by multiplying the sector count by the sector data payload size.
  *
  * @param file Absolute path to the MDF file.
  * @return Estimated size in bytes of the resulting ISO, or 0 if file access
@@ -199,18 +174,19 @@ static std::size_t estimateNrgBytes(const std::string& file) {
  */
 static std::size_t estimateMdfBytes(const std::string& file) {
 
-	std::error_code ec;
-	const auto size = std::filesystem::file_size(file, ec);
-	if (ec || size == 0) return 0;
-
 	std::ifstream mdf(file, std::ios::binary);
 	if (!mdf) return 0;
 
 	MdfTypeInfo info;
 	if (!info.determineMdfType(mdf)) return 0;
 
-	return (static_cast<std::size_t>(size) / info.sector_size)
-	       * info.sector_data;
+	mdf.seekg(0, std::ios::end);
+	std::streampos pos = mdf.tellg();
+	if (pos < 0) return 0;
+
+	std::size_t fileSize = static_cast<std::size_t>(pos);
+	std::size_t sectors = fileSize / info.sector_size;
+	return sectors * info.sector_data;
 
 }
 

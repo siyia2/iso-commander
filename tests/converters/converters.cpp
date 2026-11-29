@@ -2,7 +2,7 @@
 
 /**
  * @file
- * @brief Checks all conversion backends for byte-exact output, counters and failure paths.
+ * @brief Checks conversion backends for estimated sizes, byte-exact output, counters and failure paths.
  */
 
 #include "../common/testHarness.h"
@@ -92,8 +92,13 @@ namespace isocmd_tests {
 			}
 			writeFile(input, fixture);
 			std::atomic<std::size_t> completed{0};
+			CHECK(calculateTotalBytesForConversions({input.string()}, true, false, false, false) == expected.size());
 			CHECK(convertMdfToIso(input.string(), output.string(), &completed));
 			CHECK(readFile(output) == expected && completed.load() == expected.size());
+			// Ignore an incomplete trailing sector when estimating the total.
+			const auto trailing = input.parent_path() / "trailing.mdf";
+			writeFile(trailing, fixture + std::string(13, '\0'));
+			CHECK(calculateTotalBytesForConversions({trailing.string()}, true, false, false, false) == expected.size());
 		}
 		fs::remove(output);
 		std::atomic<std::size_t> completed{0};
@@ -103,6 +108,11 @@ namespace isocmd_tests {
 		CHECK(!cancelled && completed.load() == 0 && !fs::exists(output));
 		CHECK(!convertMdfToIso(input.string() + ".missing", output.string(), nullptr));
 		writeFile(input, "short MDF");
+		CHECK(calculateTotalBytesForConversions({input.string()}, true, false, false, false) == 0);
+		// A sync header without the second required sync-pattern read is invalid.
+		const auto truncated = input.parent_path() / "truncated.mdf";
+		writeFile(truncated, sync);
+		CHECK(calculateTotalBytesForConversions({truncated.string()}, true, false, false, false) == 0);
 		CHECK(!convertMdfToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
 
 	}
@@ -209,6 +219,7 @@ namespace isocmd_tests {
 			const auto second = directory / names[1];
 			const auto third = directory / names[2];
 			writeFile(first, fixture.substr(0, firstEnd));
+			CHECK(calculateTotalBytesForConversions({first.string()}, false, false, false, true) == expected.size());
 			writeFile(second, volumeHeader + fixture.substr(firstEnd, secondEnd - firstEnd));
 			writeFile(third, volumeHeader + fixture.substr(secondEnd));
 			std::atomic<std::size_t> completed{0};
@@ -244,9 +255,11 @@ namespace isocmd_tests {
 		const auto check = [&](bool modern, bool gbi,
 		                       const std::vector<std::pair<std::string, unsigned>>& chunks,
 		                       const std::string& expected) {
-			writeFile(input, makeDaaFixture(modern, gbi, chunks, expected.size()));
+			const auto archive = gbi ? input.parent_path() / "image.gbi" : input;
+			writeFile(archive, makeDaaFixture(modern, gbi, chunks, expected.size()));
 			std::atomic<std::size_t> completed{0};
-			CHECK(convertDaaToIso(input.string(), output.string(), &completed));
+			CHECK(calculateTotalBytesForConversions({archive.string()}, false, false, false, true) == expected.size());
+			CHECK(convertDaaToIso(archive.string(), output.string(), &completed));
 			CHECK(readFile(output) == expected && completed.load() == expected.size());
 		};
 		check(false, false, {{stored, 1}, {dynamicDeflate, 1}, {fixedDeflate, 1}}, raw + dynamic + tail);
@@ -264,6 +277,7 @@ namespace isocmd_tests {
 		CHECK(!cancelled && completed.load() == 0 && !fs::exists(output));
 		CHECK(!convertDaaToIso(input.string() + ".missing", output.string(), nullptr));
 		writeFile(input, std::string(76, '\0'));
+		CHECK(calculateTotalBytesForConversions({input.string()}, false, false, false, true) == 0);
 		CHECK(!convertDaaToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
 
 		// These errors occur after allocating the index table. ASan/LSan must
@@ -318,6 +332,7 @@ namespace isocmd_tests {
 		raw.replace(2352 + 24, 2048, second);
 		write(raw);
 		std::atomic<std::size_t> completed{0};
+		CHECK(calculateTotalBytesForConversions({input}, false, false, false, false) == first.size() + second.size());
 		CHECK(convertCcdToIso(input, output, &completed));
 		CHECK(read() == first + second && completed.load() == 4096);
 		// The end marker stops conversion without writing subsequent sectors.
@@ -338,6 +353,9 @@ namespace isocmd_tests {
 		std::string header(307200, static_cast<char>(0xa5));
 		const auto payload = repeatPayload(std::string_view("NRG payload\0\xff", 13), 1024 * 1024 + 13);
 		write(header + payload); completed = 0;
+		const auto nrg = tmp.path / "image.nrg";
+		writeFile(nrg, header + payload);
+		CHECK(calculateTotalBytesForConversions({nrg.string()}, false, true, false, false) == payload.size());
 		CHECK(convertNrgToIso(input, output, &completed));
 		CHECK(read() == payload && completed.load() == payload.size());
 		fs::remove(output);
@@ -380,8 +398,72 @@ namespace isocmd_tests {
 		GlobalState::g_operationCancelled = false;
 		CHECK(!chdCancelled && completed.load() == 0 && !fs::exists(output));
 		writeFile(chd, "not a CHD");
+		CHECK(calculateTotalBytesForConversions({chd.string()}, false, false, true, false) == 0);
 		CHECK(!convertChdToIso(chd.string(), output, &completed));
 		CHECK(completed.load() == 0 && !fs::exists(output));
+
+	}
+
+	/** @brief Checks estimator dispatch, sector rounding, and batch totals. */
+	void conversionSizeEstimation() {
+
+		TempDir tmp;
+		const auto bin = (tmp.path / "raw.BIN").string();
+		const auto img = (tmp.path / "raw.img").string();
+		const auto ccd = (tmp.path / "raw.CcD").string();
+		const auto nrg = (tmp.path / "image.NRG").string();
+		const auto mdf = (tmp.path / "image.MDF").string();
+		const auto daa = (tmp.path / "image.DAA").string();
+		const auto gbi = (tmp.path / "image.GBI").string();
+		const auto chd = (tmp.path / "missing.chd").string();
+		const auto unknown = (tmp.path / "image.iso").string();
+		const auto noExtension = (tmp.path / "image").string();
+
+		writeFile(bin, std::string(2352 * 2 + 17, '\0'));
+		writeFile(img, std::string(2352, '\0'));
+		writeFile(ccd, std::string(2352 * 3, '\0'));
+		writeFile(nrg, std::string(307200 + 12345, '\0'));
+		// No CD sync pattern: 2448-byte sectors with 2352-byte payloads.
+		writeFile(mdf, std::string(2448 * 2 + 17, '\0'));
+		// Header-only estimates intentionally use the declared uncompressed size.
+		writeFile(daa, makeDaaFixture(false, false, {}, 65536));
+		writeFile(gbi, makeDaaFixture(true, true, {}, 32768));
+		writeFile(unknown, std::string(2352, '\0'));
+		writeFile(noExtension, std::string(2352, '\0'));
+
+		const std::vector<std::string> files{bin, img, ccd, nrg, mdf, daa, gbi, chd, unknown, noExtension};
+		CHECK(calculateTotalBytesForConversions({bin}, false, false, false, false) == 4096);
+		CHECK(calculateTotalBytesForConversions({img}, false, false, false, false) == 2048);
+		CHECK(calculateTotalBytesForConversions({ccd}, false, false, false, false) == 6144);
+		CHECK(calculateTotalBytesForConversions(files, false, false, false, false) == 12288);
+		CHECK(calculateTotalBytesForConversions(files, true, false, false, false) == 4704);
+		CHECK(calculateTotalBytesForConversions(files, false, true, false, false) == 12345);
+		CHECK(calculateTotalBytesForConversions(files, false, false, true, false) == 0);
+		CHECK(calculateTotalBytesForConversions(files, false, false, false, true) == 98304);
+		CHECK(calculateTotalBytesForConversions(files, true, true, true, true) == 4704 + 12345 + 98304);
+		CHECK(calculateTotalBytesForConversions({}, true, true, true, true) == 0);
+		CHECK(calculateTotalBytesForConversions({unknown, noExtension}, false, false, false, false) == 0);
+
+		// Missing files with supported extensions must contribute nothing.
+		for (const auto& extension : {"bin", "img", "ccd", "nrg", "mdf", "daa", "gbi", "chd"}) {
+			const auto missing = (tmp.path / (std::string("missing.") + extension)).string();
+			CHECK(calculateTotalBytesForConversions({missing}, false, false, false, false) == 0);
+			CHECK(calculateTotalBytesForConversions({missing}, true, true, true, true) == 0);
+		}
+
+		// Boundary sizes must not underflow or count incomplete raw sectors.
+		for (const std::size_t size : {0, 307199, 307200}) {
+			writeFile(nrg, std::string(size, '\0'));
+			CHECK(calculateTotalBytesForConversions({nrg}, false, true, false, false) == 0);
+		}
+		writeFile(nrg, std::string(307201, '\0'));
+		CHECK(calculateTotalBytesForConversions({nrg}, false, true, false, false) == 1);
+		for (const std::size_t size : {0, 2351}) {
+			writeFile(bin, std::string(size, '\0'));
+			CHECK(calculateTotalBytesForConversions({bin}, false, false, false, false) == 0);
+		}
+		writeFile(daa, "short DAA");
+		CHECK(calculateTotalBytesForConversions({daa}, false, false, false, true) == 0);
 
 	}
 

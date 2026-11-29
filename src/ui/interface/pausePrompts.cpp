@@ -16,7 +16,6 @@ import isocmd.ui.cli.termSize;
 import isocmd.ui.display.themes;
 
 // Declarations used only by this file (moved out of the module interface).
-void pressEnterTo(const std::string& prompt);
 void pressEnterToWithRepaint(const std::string& prompt,
                              const std::function<void()>& repaint);
 
@@ -310,20 +309,7 @@ namespace {
 } // namespace
 
 /**
- * @brief Waits for Enter, Esc or Ctrl+D after showing "\n<prompt>".
- *
- * On resize the screen is cleared and just the prompt is redrawn.
- *
- * @param prompt Text to show after the leading newline.
- */
-void pressEnterTo(const std::string& prompt) {
-
-	pressEnterToImpl(prompt, nullptr);
-
-}
-
-/**
- * @brief Like pressEnterTo(), but @p repaint redraws the caller's content
+ * @brief Waits for Enter, Esc or Ctrl+D, redrawing the caller's content
  *        on resize.
  *
  * @param prompt  Text to show after the leading newline.
@@ -336,21 +322,21 @@ void pressEnterToWithRepaint(const std::string& prompt,
 
 }
 
-/// Repaint-aware variant of pressEnterToTry().
+/// Shows a retry prompt and repaints caller content on resize.
 void pressEnterToTryWithRepaint(const std::function<void()>& repaint) {
 
 	pressEnterToWithRepaint("\u21B5 to try again...", repaint);
 
 }
 
-/// Repaint-aware variant of pressEnterToReturn().
+/// Shows a return prompt and repaints caller content on resize.
 void pressEnterToReturnWithRepaint(const std::function<void()>& repaint) {
 
 	pressEnterToWithRepaint("\u21B5 to return...", repaint);
 
 }
 
-/// Repaint-aware variant of pressEnterToContinue().
+/// Shows a continuation prompt and repaints caller content on resize.
 void pressEnterToContinueWithRepaint(const std::function<void()>& repaint) {
 
 	pressEnterToWithRepaint("\u21B5 to continue...", repaint);

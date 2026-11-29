@@ -77,7 +77,7 @@ namespace isocmd_tests {
 		bool filtered = true, clear = false, history = false;
 		std::size_t page = 2;
 		FilterContext ctx{displayed, filtered, clear, history, page, &source};
-		filteringStack = {FilteringState{{1}, "beta", true, false}};
+		filteringStack = {FilteringState{{1}, "beta", false}};
 		CHECK(!applyFilterCore("unmatched", ctx));
 		CHECK(applyFilterCore("iso", ctx));
 		CHECK(displayed == std::vector<std::string>{source[1]});

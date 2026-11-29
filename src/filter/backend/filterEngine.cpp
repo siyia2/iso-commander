@@ -48,13 +48,6 @@ std::string_view filterTargetView(std::string_view path, bool namesOnly, bool un
 
 }
 
-/// Returns the basename-based unmount key as an owned string.
-std::string extractUnmountKey(const std::string& path) {
-
-	return std::string(filterTargetView(path, false, true));
-
-}
-
 /**
  * @brief Collects matching source indices without copying candidate strings.
  */
@@ -113,7 +106,6 @@ static void commitFilteredResults(
 	newState.originalIndices.reserve(matchedIndices.size());
 	newState.query      = searchString;
 	newState.namesOnly  = useNameOnly;
-	newState.isFiltered = true;
 
 	for (std::size_t idx : matchedIndices)
 	    newState.originalIndices.push_back(resolveGlobalIndex(idx));
