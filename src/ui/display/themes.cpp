@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Defines terminal color palettes and resolves theme-specific UI rendering colors.
+
 import std;
 
 import isocmd.ui.display.themes;
 
 namespace UI::Palette {
+	/// Configured base foreground color name.
 	std::string defaultColor = "white";
+	/// Bold foreground sequence used to restore the configured base color.
 	std::string BoldReset = "\033[1;38;2;222;222;222m";
+	/// Default bold foreground sequence with non-printing prompt markers.
 	std::string PromptBoldAlt = "\001\033[1;38;2;222;222;222m\002";
 }
 
+/// Name of the selected main theme.
 std::string globalTheme = "original";
 
 namespace {
 	// --- THEME DEFINITIONS ---
 
-	// Dummy holder for originalTheme, since the original theme uses a complex combination from original colors above
+	// Dummy holder for originalTheme, since the original theme uses a complex combination from original colors
 	constexpr UI::MainTheme OriginalTheme  = {"","","","","","","",""};
 	// primary, secondary, accent, muted, highlight, background, warning, indexDouble
 	constexpr UI::MainTheme ClassicTheme    =  {  "\033[1;38;2;229;169;61m",  "\033[1;38;2;224;108;117m", "\033[1;38;2;198;120;221m", "\033[1;38;2;140;140;148m", "\033[1;38;2;240;220;120m", "\033[48;2;32;30;28m",   "\033[1;38;2;255;152;72m",  "\033[1;38;2;86;182;194m"  };
@@ -34,6 +40,13 @@ namespace {
 	constexpr UI::MainTheme SakuraTheme     =  {  "\033[1;38;2;240;150;190m", "\033[1;38;2;235;120;105m", "\033[1;38;2;160;145;235m", "\033[1;38;2;160;140;152m", "\033[1;38;2;110;200;150m", "\033[48;2;30;20;35m",   "\033[1;38;2;235;165;70m",  "\033[1;38;2;90;200;220m"  };
 } // namespace
 
+/**
+ * @brief Updates the default bold foreground color and its prompt representation.
+ *
+ * Resolves the configured base color using a sorted lookup table, falling back
+ * to white for an unrecognized name. The prompt variant encloses the ANSI
+ * sequence in non-printing markers for the native line editor.
+ */
 void UI::Palette::updateDefaultColors() {
 
 	using namespace UI::Palette;
@@ -71,6 +84,11 @@ void UI::Palette::updateDefaultColors() {
 
 }
 
+/**
+ * @brief Resolves the configured skin and updates the active skin color.
+ *
+ * @return ANSI color sequence for the selected skin, or Reset if unrecognized.
+ */
 std::string_view getskin() {
 
 	using namespace UI::Palette;
@@ -91,6 +109,11 @@ std::string_view getskin() {
 
 }
 
+/**
+ * @brief Looks up the configured main theme by name.
+ *
+ * @return Pointer to the matching static theme, or OriginalTheme if unrecognized.
+ */
 const UI::MainTheme* getActiveTheme() {
 
 	static constexpr std::pair<std::string_view, const UI::MainTheme*> themeTable[] = {
@@ -120,6 +143,12 @@ const UI::MainTheme* getActiveTheme() {
 //  Interactive Prompts & Input
 // ============================================================
 
+/**
+ * @brief Selects a fixed operation label color independently of the active theme.
+ *
+ * @param operation Operation name or supported alias.
+ * @return ANSI color sequence, or the default bold color for an unmatched name.
+ */
 std::string_view getOperationColor(std::string_view operation) {
 
 	using namespace UI::Palette;
@@ -133,6 +162,15 @@ std::string_view getOperationColor(std::string_view operation) {
 
 }
 
+/**
+ * @brief Resolves colors for interactive input prompts.
+ *
+ * Wraps ANSI sequences in non-printing markers for the native line editor.
+ * The primary color follows the active theme while other roles retain
+ * their fixed palette colors.
+ *
+ * @return Color sequences for interactive prompts.
+ */
 LineEditorAndPromptTheme getPromptTheme() {
 
 	const MainTheme* t = getActiveTheme();
@@ -166,6 +204,13 @@ LineEditorAndPromptTheme getPromptTheme() {
 
 }
 
+/**
+ * @brief Resolves colors for interactive filter prompts.
+ *
+ * @param operationColor Optional highlight override for non-original themes.
+ * @param includeIso Whether to include the ISO label color.
+ * @return Filter prompt colors with non-printing markers where required.
+ */
 LineEditorAndPromptTheme getFilterTheme(const std::string& operationColor, bool includeIso) {
 
 	const MainTheme* t = getActiveTheme();
@@ -199,6 +244,13 @@ LineEditorAndPromptTheme getFilterTheme(const std::string& operationColor, bool 
 
 }
 
+/**
+ * @brief Resolves the native line editor's label, hint and completion colors.
+ *
+ * File entries retain a fixed dim-gray color regardless of the active theme.
+ *
+ * @return ANSI color pointers for the line editor's rendering roles.
+ */
 LineEditorColors resolveLineEditorTheme() {
 
 	const MainTheme* theme = getActiveTheme();
@@ -234,6 +286,11 @@ LineEditorColors resolveLineEditorTheme() {
 //  List & Navigation Display
 // ============================================================
 
+/**
+ * @brief Resolves colors for image lists and navigation elements.
+ *
+ * @return List rendering colors derived from the active theme or original palette.
+ */
 PrintListTheme getListColors() {
 
 	const MainTheme* theme = getActiveTheme();
@@ -259,6 +316,11 @@ PrintListTheme getListColors() {
 //  File Operations
 // ============================================================
 
+/**
+ * @brief Resolves colors for copy, move and delete operations.
+ *
+ * @return Color sequences for paths, status labels and interactive prompts.
+ */
 CpMvRmColors getCpMvRmColors() {
 
 	const MainTheme* theme = getActiveTheme();
@@ -281,6 +343,11 @@ CpMvRmColors getCpMvRmColors() {
 
 }
 
+/**
+ * @brief Resolves colors for image conversion results.
+ *
+ * @return Color sequences for error, missing, successful and skipped results.
+ */
 ConversionThemeStrings getConversionThemeStrings() {
 
 	const MainTheme* theme = getActiveTheme();
@@ -298,6 +365,14 @@ ConversionThemeStrings getConversionThemeStrings() {
 
 }
 
+/**
+ * @brief Resolves colors for the USB writing interface.
+ *
+ * Includes device mapping, progress rows, status messages and editor prompts.
+ * Editor color sequences are wrapped in non-printing markers.
+ *
+ * @return USB writing and prompt color configuration.
+ */
 WriteTheme getWriteTheme() {
 
 	const MainTheme* t  = getActiveTheme();
@@ -367,6 +442,11 @@ WriteTheme getWriteTheme() {
 //  Database Operations
 // ============================================================
 
+/**
+ * @brief Maps database output colors to the active theme.
+ *
+ * @return Database color configuration, including the default reset color.
+ */
 VerboseAndDatabaseTheme getDatabaseTheme() {
 
 	const MainTheme* t = getActiveTheme();
@@ -400,6 +480,11 @@ VerboseAndDatabaseTheme getDatabaseTheme() {
 
 }
 
+/**
+ * @brief Resolves semantic color roles for database output.
+ *
+ * @return Colors for labels, paths, data, highlights and status messages.
+ */
 SemanticUIColors resolveDatabaseTheme() {
 
 	const MainTheme* theme = getActiveTheme();
@@ -435,6 +520,11 @@ SemanticUIColors resolveDatabaseTheme() {
 //  Verbose / Logging Output
 // ============================================================
 
+/**
+ * @brief Maps verbose output colors to the active theme.
+ *
+ * @return Verbose output color configuration, including the default reset color.
+ */
 VerboseAndDatabaseTheme getVerboseTheme() {
 
 	const MainTheme* t = getActiveTheme();
@@ -468,6 +558,13 @@ VerboseAndDatabaseTheme getVerboseTheme() {
 
 }
 
+/**
+ * @brief Resolves semantic color roles for verbose operation results.
+ *
+ * Unused accent, data and string roles are left empty.
+ *
+ * @return Colors for result labels, paths, highlights, warnings and errors.
+ */
 SemanticUIColors resolveVerboseTheme() {
 
 	const MainTheme* theme = getActiveTheme();
@@ -503,6 +600,11 @@ SemanticUIColors resolveVerboseTheme() {
 //  Configuration / Setup UI
 // ============================================================
 
+/**
+ * @brief Resolves semantic colors for the configuration and setup interface.
+ *
+ * @return Colors for settings labels, values, paths and status messages.
+ */
 SemanticUIColors resolveOptionsTheme() {
 
 	const MainTheme* theme = getActiveTheme();
@@ -539,6 +641,11 @@ SemanticUIColors resolveOptionsTheme() {
 //  High-Frequency Rendering
 // ============================================================
 
+/**
+ * @brief Resolves colors for shared progress bar rendering.
+ *
+ * @return ANSI color pointers selected from the original palette or active theme.
+ */
 ProgressBarColors resolveProgressTheme() {
 
 	const MainTheme* theme = getActiveTheme();

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Tracks terminal dimensions for progress bars using SIGWINCH and a self-pipe,
+// with on-demand polling when signal-based notification is unavailable.
+
 import std;
 import isocmd.platform.posix;
 import isocmd.ui.bar.progressBarSizeWatcher;
@@ -20,7 +23,7 @@ namespace rendering_detail {
 		/// Handler installed before ours; forwarded to preserve existing handling.
 		inline posix::SignalAction previousProgressWinch {};
 
-		/// Serializes closeWake() against an in-flight handler write.
+		/// Serializes closeWake() calls; the atomic handler flag tracks pending writes.
 		inline std::mutex progressWinchCloseMutex;
 
 		static_assert(
@@ -32,7 +35,11 @@ namespace rendering_detail {
 		 * @brief SIGWINCH handler.
 		 *
 		 * Marks the terminal size dirty and writes to the non-blocking self-pipe.
-		 * The previous handler is forwarded to after our work is complete.
+		 * Restores errno before forwarding the signal to the previous custom handler.
+		 *
+		 * @param sig Signal number.
+		 * @param info Signal information supplied by sigaction.
+		 * @param ctx Signal context supplied by sigaction.
 		 */
 		inline void onProgressWinch(int sig, posix::siginfo_t* info, void* ctx) {
 
@@ -75,6 +82,12 @@ namespace rendering_detail {
 	} // namespace
 } // namespace rendering_detail
 
+/**
+ * @brief Cache the initial terminal size and install resize notification.
+ *
+ * Uses a non-blocking, close-on-exec self-pipe and a SIGWINCH handler.
+ * Falls back to polling if another watcher is active or setup fails.
+ */
 ProgressBarSizeWatcher::ProgressBarSizeWatcher() {
 
 	update();
@@ -107,12 +120,20 @@ ProgressBarSizeWatcher::ProgressBarSizeWatcher() {
 
 }
 
+/** Restore the previous signal handler and release owned wake descriptors. */
 ProgressBarSizeWatcher::~ProgressBarSizeWatcher() {
 
 	stop();
 
 }
 
+/**
+ * @brief Decode the atomically cached terminal dimensions.
+ *
+ * Columns occupy the upper 32 bits and rows the lower 32 bits.
+ *
+ * @return Cached terminal size.
+ */
 TermSize ProgressBarSizeWatcher::unpack() const {
 
 	const std::uint64_t v = packed_.load(std::memory_order_relaxed);
@@ -124,6 +145,13 @@ TermSize ProgressBarSizeWatcher::unpack() const {
 
 }
 
+/**
+ * @brief Return the current cached terminal size.
+ *
+ * Re-query the terminal when a resize is pending or polling mode is active.
+ *
+ * @return Latest cached dimensions, retained if the query fails.
+ */
 TermSize ProgressBarSizeWatcher::get() {
 
 	if (polling_ ||
@@ -135,6 +163,11 @@ TermSize ProgressBarSizeWatcher::get() {
 
 }
 
+/**
+ * @brief Clear the pending resize flag and query the terminal unconditionally.
+ *
+ * @return Latest cached dimensions, retained if the query fails.
+ */
 TermSize ProgressBarSizeWatcher::refresh() {
 
 	rendering_detail::progressWinchDirty.store(false, std::memory_order_release);
@@ -145,6 +178,12 @@ TermSize ProgressBarSizeWatcher::refresh() {
 
 }
 
+/**
+ * @brief Consume pending wake bytes from the non-blocking self-pipe.
+ *
+ * Does nothing when the read descriptor is unavailable. The resize dirty
+ * flag is managed separately by get() and refresh().
+ */
 void ProgressBarSizeWatcher::drainWake() const {
 
 	if (wake_[0] < 0) {
@@ -158,6 +197,12 @@ void ProgressBarSizeWatcher::drainWake() const {
 
 }
 
+/**
+ * @brief Disable signal-based resize notification and switch to polling.
+ *
+ * Restores the previous SIGWINCH handler and closes the wake pipe if
+ * notification was installed. Repeated calls have no effect.
+ */
 void ProgressBarSizeWatcher::stop() {
 
 	if (!installed_) {
@@ -176,7 +221,13 @@ void ProgressBarSizeWatcher::stop() {
 
 }
 
-/// Queries the terminal and stores a valid size; keeps the old size on failure.
+/**
+ * @brief Query stdout for valid terminal dimensions and update the cache.
+ *
+ * Retains the previous dimensions if ioctl fails or either dimension is zero.
+ *
+ * @return True if the cached dimensions changed; false otherwise.
+ */
 bool ProgressBarSizeWatcher::update() {
 
 	posix::winsize ws {};
@@ -193,7 +244,12 @@ bool ProgressBarSizeWatcher::update() {
 
 }
 
-/// Disarms and closes the self-pipe, waiting for any in-flight handler write.
+/**
+ * @brief Disarm and close the self-pipe.
+ *
+ * Serialize cleanup, invalidate the published write descriptor and wait
+ * while the handler activity flag is set before closing owned descriptors.
+ */
 void ProgressBarSizeWatcher::closeWake() {
 
 	std::lock_guard<std::mutex> lk(rendering_detail::progressWinchCloseMutex);

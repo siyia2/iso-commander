@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Shared selection state, pending index parsing and terminal prompt helpers.
+
 import std;
 import isocmd.core.uiState;
 import isocmd.input.promptCompletion;
 import isocmd.select.selectShared;
 
+/// Shared pending ISO selection state.
 IsoPending g_isoPending;
 
+/** @brief Installs the custom line-editor keybindings used during selection. */
 LineEditorKeybindingGuard::LineEditorKeybindingGuard() {
 
 	setup_custom_keybindingsForSelect();
 
 }
 
+/** @brief Resets selection keybindings and clears retained pending editor text. */
 LineEditorKeybindingGuard::~LineEditorKeybindingGuard() {
 
 	reset_custom_keybindingsForSelect();
@@ -20,12 +25,18 @@ LineEditorKeybindingGuard::~LineEditorKeybindingGuard() {
 
 }
 
+/** @brief Reinstalls the custom selection keybindings after a temporary reset. */
 void LineEditorKeybindingGuard::restore() {
 
 	setup_custom_keybindingsForSelect();
 
 }
 
+/**
+ * @brief Restores the previous ISO-list state unless the unmount check succeeds.
+ *
+ * Always clears the global filtering indicator when leaving the guarded scope.
+ */
 IsoListStateGuard::~IsoListStateGuard() {
 
 	if (!isUnmountCheck_()) {
@@ -40,6 +51,7 @@ namespace select_shared {
 
 	namespace term {
 
+		/** @brief Moves the cursor up one row, returns to column one and clears the row. */
 		void rewindToPromptRow() {
 
 			std::cout << "\033[1A\r\033[K";
@@ -50,6 +62,15 @@ namespace select_shared {
 
 	namespace pending {
 
+		/**
+		 * @brief Parses a strictly positive decimal integer without leading zeros.
+		 *
+		 * Rejects empty input, nondigit characters and values outside the int range.
+		 *
+		 * @param view Input token to parse.
+		 * @param value Receives the parsed integer on success.
+		 * @return True if the entire token is a valid positive integer.
+		 */
 		bool parsePositiveInt(std::string_view view, int &value) {
 
 			if (view.empty() || view.front() == '0') {
@@ -67,6 +88,18 @@ namespace select_shared {
 
 		}
 
+		/**
+		 * @brief Parses a one-based index or inclusive index range.
+		 *
+		 * A trailing caret selects the source list rather than the current view.
+		 * Reversed ranges are normalized; malformed tokens are rejected.
+		 * List bounds are checked separately by the caller.
+		 *
+		 * @param token Selection token (e.g. 3, 2-5 or 2-5^).
+		 * @param out Receives the normalized endpoints and source-list flag;
+		 *            reset to its default state on failure.
+		 * @return True if the token is syntactically valid.
+		 */
 		bool parseIndexToken(std::string_view token, IndexToken &out) {
 
 			out = {};
@@ -114,6 +147,17 @@ namespace select_shared {
 
 		}
 
+		/**
+		 * @brief Resolves pending paths to sorted, unique one-based list indices.
+		 *
+		 * When a path occurs more than once in the source list, its first index wins.
+		 * Unmatched paths are omitted from the result.
+		 *
+		 * @param paths Pending paths to resolve.
+		 * @param source Reference list defining the indices.
+		 * @param prune Remove unmatched paths from paths when true; otherwise leave it unchanged.
+		 * @return Sorted, deduplicated indices of matching paths.
+		 */
 		std::vector<std::size_t> resolveIndices(std::vector<std::string> &paths,
 		                                   const std::vector<std::string> &source, bool prune) {
 
@@ -152,6 +196,12 @@ namespace select_shared {
 
 		}
 
+		/**
+		 * @brief Compresses consecutive indices into inclusive range tokens.
+		 *
+		 * @param idx Indices in ascending order, normally sorted and deduplicated.
+		 * @return Individual indices or range strings (e.g. 1-3, 5).
+		 */
 		std::vector<std::string> compressRuns(const std::vector<std::size_t> &idx) {
 
 			std::vector<std::string> out;
@@ -167,6 +217,12 @@ namespace select_shared {
 
 		}
 
+		/**
+		 * @brief Joins selection tokens using spaces.
+		 *
+		 * @param tokens Selection tokens to append in order.
+		 * @return Joined string; empty if no nonempty tokens are appended.
+		 */
 		std::string joinTokens(const std::vector<std::string> &tokens) {
 
 			std::string s;
@@ -179,6 +235,22 @@ namespace select_shared {
 
 		}
 
+		/**
+		 * @brief Stages valid selections appearing before the first semicolon.
+		 *
+		 * Rejects input without a semicolon or containing a slash. Invalid tokens
+		 * and ranges with out-of-bounds endpoints are ignored. Paths are appended
+		 * in selection order without introducing duplicates into the pending list.
+		 *
+		 * @param inputString Selection input containing a semicolon.
+		 * @param paths Existing pending paths, extended with valid new selections.
+		 * @param hasPendingProcess Set to true when a nonempty pending list remains.
+		 * @param needsClrScrn Set to true when a nonempty pending list remains.
+		 * @param viewList Current visible selection list.
+		 * @param sourceList Source list used for tokens with a trailing caret.
+		 * @return True if staging input is accepted and pending paths remain,
+		 *         even if no new paths were added; false otherwise.
+		 */
 		bool stagePending(const std::string &inputString, std::vector<std::string> &paths,
 		                  bool &hasPendingProcess, bool &needsClrScrn,
 		                  const std::vector<std::string> &viewList,
@@ -226,6 +298,12 @@ namespace select_shared {
 
 	namespace select_common {
 
+		/**
+		 * @brief Identifies a filter command by its leading slash.
+		 *
+		 * @param input User input to inspect.
+		 * @return True if the input is nonempty and begins with a slash.
+		 */
 		bool isFilterCommand(const std::string &input) {
 
 			return !input.empty() && input[0] == '/';
