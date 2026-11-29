@@ -37,8 +37,18 @@ converter suite reuses production objects and the common test harness. CCD,
 MDF, NRG, DAA, GBI and UIF fixtures are generated at runtime. No external image
 files or root privileges are required. MDF fixtures check all three original
 sector signatures, rejection of unknown layouts and the full ISO signature.
-UIF fixtures cover stored and zero-filled blocks, zlib and unfiltered LZMA,
-compressed and raw indexes, partial final sectors, malformed data, pre-cancellation
+NRG fixtures cover NERO and NER5 footers, DAOI/DAOX and ETNF/ETN2 track
+metadata, legacy TINF records, cooked Mode 2 data, variable track offsets,
+footerless legacy ISO detection and offsets beyond 4 GiB using sparse files.
+They verify exact payload extraction, including exclusion of a 156-byte
+metadata trailer and padding before metadata, size estimates, progress counters,
+pre-cancellation and rejection of malformed metadata and audio tracks.
+UIF fixtures cover stored and zero-filled blocks, zlib-framed DEFLATE and
+LZMA (including an independently encoded x86 BCJ-filtered stream), compressed
+and raw indexes, partial final sectors, version-dependent decoder selection,
+reserved encryption-field values, encrypted and non-ISO image rejection,
+sparse sectors, overlapping and unordered writes, a zero-filled block larger
+than 64 MiB, size estimates, progress counters, malformed data, pre-cancellation
 and recursive CLI discovery. Synthetic tests do not establish full real-image
 compatibility.
 Malformed DAA fixtures exercise

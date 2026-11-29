@@ -3,7 +3,9 @@
 // ISO-only C++ port of the unencrypted data-image path in UIF2ISO 0.1.7a.
 // Reference: https://sources.debian.org/src/uif2iso/0.1.7a-1/src/uif2iso.c
 // Uses ISO Commander's existing DAA/GBI compression decoders.
-// No support for encryption, password prompts, non-ISO containers.
+// Supports zlib/DEFLATE and LZMA, including optional x86 BCJ filtering.
+// Encryption support has been intentionally omitted.
+// Non-ISO containers and multipart images are not supported.
 // Distributed without warranty; see LICENSE.
 
 import std;
@@ -19,23 +21,46 @@ constexpr std::uint64_t uifSector = 2048;
 constexpr std::uint64_t uifLimit = std::numeric_limits<std::uint32_t>::max();
 constexpr std::uint64_t uifFooterSize = 64;
 
+/**
+ * @brief Decodes a little-endian UIF integer without packed-structure casts.
+ * @param[in] bytes Field bytes (at most eight).
+ * @return Decoded unsigned integer.
+ */
 std::uint64_t uifLe(std::span<const std::uint8_t> bytes) {
 	std::uint64_t result = 0;
 	for (auto it = bytes.rbegin(); it != bytes.rend(); ++it) result = (result << 8) | *it;
 	return result;
 }
 
+/**
+ * @brief Reads an exact byte range from a seekable UIF input stream.
+ * @param[in,out] input Source binary stream.
+ * @param[in] offset Absolute byte offset in the source image.
+ * @param[out] bytes Destination buffer determining the read length.
+ * @return true if seeking and reading both succeed.
+ */
 bool uifRead(std::ifstream& input, std::uint64_t offset, std::span<std::uint8_t> bytes) {
 	return input.seekg(static_cast<std::streamoff>(offset)) &&
 	       input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
 }
 
+/** @brief Validated BBIS footer fields for a 2048-byte-sector ISO data image. */
 struct UifHeader {
 	std::uint64_t footer, index, sectors, tail;
 	unsigned version;
+	// Declared image extent, excluding padding after the final sector.
 	std::uint64_t outputSize() const { return (sectors - 1) * uifSector + tail; }
 };
 
+/**
+ * @brief Reads the 64-byte BBIS footer and validates the ISO layout.
+ *
+ * Rejects unsupported image types, sector sizes, invalid index offsets and
+ * encryption selectors. A zero tail length denotes a complete final sector.
+ *
+ * @param[in,out] input Source binary stream.
+ * @return Parsed header, or an empty optional on failure.
+ */
 std::optional<UifHeader> readUifHeader(std::ifstream& input) {
 	input.seekg(0, std::ios::end);
 	const auto end = input.tellg();
@@ -55,14 +80,36 @@ std::optional<UifHeader> readUifHeader(std::ifstream& input) {
 	return UifHeader{footer, index, sectors, tail ? tail : uifSector, static_cast<unsigned>(version)};
 }
 
+/**
+ * @brief Decodes a compressed index or data block into its expected size.
+ *
+ * Versions below 3 use zlib-framed DEFLATE; versions 3 and above use LZMA,
+ * optionally with the x86 BCJ filter. The shared decoders are in daa2iso.cpp.
+ *
+ * @param[in] header Parsed UIF header selecting the compression algorithm.
+ * @param[in] input Encoded bytes.
+ * @param[out] output Pre-sized destination buffer for the decoded bytes.
+ * @return true if the shared decoder succeeds.
+ */
 bool uifDecode(const UifHeader& header, const UifBytes& input, UifBytes& output) {
 	return header.version < 3 ? decodeUifDeflate(input, output) : decodeUifLzma(input, output);
 }
 
+/** @brief Decoded 24-byte BLHR entry describing one input/output block. */
 struct UifBlock {
 	std::uint64_t offset, stored, sector, count, type;
 };
 
+/**
+ * @brief Validates a block's source range, sector range and storage type.
+ *
+ * Decoded lengths must fit upstream's unsigned 32-bit representation.
+ * Types 1, 3 and 5 denote stored, zero-filled and compressed blocks.
+ *
+ * @param[in] block Decoded BLHR entry.
+ * @param[in] h Validated UIF header.
+ * @return true if the block meets the supported layout constraints.
+ */
 bool validUifBlock(const UifBlock& block, const UifHeader& h) {
 	if (!block.count || block.sector >= h.sectors || block.count > h.sectors - block.sector ||
 	    block.count * uifSector > uifLimit || block.stored > uifLimit ||
@@ -72,6 +119,12 @@ bool validUifBlock(const UifBlock& block, const UifHeader& h) {
 	return block.type == 5 && block.stored != 0;
 }
 
+/**
+ * @brief Reads the BLHR header and obtains the raw or decompressed index table.
+ * @param[in,out] input Source binary stream.
+ * @param[in] h Validated UIF header containing the index offset.
+ * @return Decoded index bytes, or an empty optional on failure.
+ */
 std::optional<UifBytes> readUifTable(std::ifstream& input, const UifHeader& h) {
 	std::array<std::uint8_t, 16> bytes{};
 	if (!uifRead(input, h.index, bytes)) return {};
@@ -89,6 +142,16 @@ std::optional<UifBytes> readUifTable(std::ifstream& input, const UifHeader& h) {
 	return table;
 }
 
+/**
+ * @brief Parses and validates each 24-byte index entry in its original order.
+ *
+ * Sparse, overlapping and unordered sector ranges are permitted. Keeping the
+ * index order preserves upstream's last-write-wins semantics for overlaps.
+ *
+ * @param[in] table Decoded index table containing complete entries.
+ * @param[in] h Validated UIF header.
+ * @return Validated block list, or an empty optional on failure.
+ */
 std::optional<std::vector<UifBlock>> parseUifBlocks(const UifBytes& table, const UifHeader& h) {
 	std::vector<UifBlock> blocks;
 	blocks.reserve(table.size() / 24);
@@ -102,18 +165,41 @@ std::optional<std::vector<UifBlock>> parseUifBlocks(const UifBytes& table, const
 	return blocks;
 }
 
+/**
+ * @brief Loads and validates the complete UIF block index.
+ * @param[in,out] input Source binary stream.
+ * @param[in] h Validated UIF header.
+ * @return Block descriptors in index order, or an empty optional on failure.
+ */
 std::optional<std::vector<UifBlock>> readUifIndex(std::ifstream& input, const UifHeader& h) {
 	const auto table = readUifTable(input, h);
 	if (!table) return {};
 	return parseUifBlocks(*table, h);
 }
 
+/**
+ * @brief Computes the writable block length, excluding final-sector padding.
+ * @param[in] h Validated UIF header.
+ * @param[in] block Validated block descriptor.
+ * @return Number of bytes to write at the block's output offset.
+ */
 std::uint64_t uifBlockSize(const UifHeader& h, const UifBlock& block) {
 	return std::min(block.count * uifSector, h.outputSize() - block.sector * uifSector);
 }
 
-// Stored and zero-filled blocks need no full-block allocation. Write zeros even
-// over previously written sectors, preserving upstream's last-write-wins order.
+/**
+ * @brief Streams stored or zero-filled blocks using a buffer of at most 1 MiB.
+ *
+ * Stored blocks are zero-padded as needed. Zero-filled blocks overwrite even
+ * previously written sectors, preserving upstream's last-write-wins order.
+ *
+ * @param[in,out] input Source binary stream.
+ * @param[in,out] output Destination stream positioned at the block offset.
+ * @param[in] block Validated stored or zero-filled block descriptor.
+ * @param[in] size Writable length after final-sector padding is excluded.
+ * @param[in,out] cancelled Optional per-operation cancellation latch.
+ * @return true on success, false on I/O failure or cancellation.
+ */
 bool writeUifStored(std::ifstream& input, std::ofstream& output, const UifBlock& block,
                     std::uint64_t size, std::atomic<bool>* cancelled) {
 	UifBytes buffer(static_cast<std::size_t>(std::min<std::uint64_t>(size, 1024 * 1024)));
@@ -130,6 +216,21 @@ bool writeUifStored(std::ifstream& input, std::ofstream& output, const UifBlock&
 	return true;
 }
 
+/**
+ * @brief Reconstructs the ISO by writing validated blocks at their sector offsets.
+ *
+ * Compressed blocks are decoded in memory; stored and zero-filled blocks are
+ * streamed. Index order is preserved and unwritten holes remain zero-filled.
+ * Progress counts logical file growth rather than counting overlaps twice.
+ *
+ * @param[in,out] input Source binary stream.
+ * @param[in,out] output Destination binary stream.
+ * @param[in] h Validated UIF header.
+ * @param[in] blocks Validated block descriptors in original index order.
+ * @param[in,out] completed Optional atomic counter for logical output bytes.
+ * @param[in,out] cancelled Optional per-operation cancellation latch.
+ * @return true on successful extraction, false on I/O, decoding or cancellation failure.
+ */
 bool unpackUif(std::ifstream& input, std::ofstream& output, const UifHeader& h,
                const std::vector<UifBlock>& blocks, std::atomic<std::size_t>* completed,
                std::atomic<bool>* cancelled) {
@@ -157,6 +258,15 @@ bool unpackUif(std::ifstream& input, std::ofstream& output, const UifHeader& h,
 
 } // namespace
 
+/**
+ * @brief Estimates the reconstructed ISO size from the validated block index.
+ *
+ * Uses the highest written byte extent, including sparse holes and excluding
+ * final-sector padding, without decompressing the image's data blocks.
+ *
+ * @param[in] path Filesystem path to the source UIF image.
+ * @return Estimated output size in bytes, or zero on failure.
+ */
 std::size_t estimateUifIsoBytes(const std::string& path) {
 	try {
 		std::ifstream input(path, std::ios::binary);
@@ -174,6 +284,20 @@ std::size_t estimateUifIsoBytes(const std::string& path) {
 	}
 }
 
+/**
+ * @brief Converts an unencrypted ISO-type UIF image into an ISO file.
+ *
+ * Validates the footer and index before opening the destination, rejects
+ * source/destination aliasing, and observes cancellation during extraction.
+ * After successful destination creation, failed or cancelled output is removed.
+ * Existing destinations are truncated; overwrite policy belongs to the caller.
+ *
+ * @param[in] path Filesystem path to the source UIF image.
+ * @param[in] destination Filesystem path to the output ISO.
+ * @param[in,out] completedBytes Optional atomic logical output-byte counter.
+ * @param[in,out] cancelled Optional per-operation cancellation latch.
+ * @return true if extraction and output close succeed without cancellation.
+ */
 bool convertUifToIso(const std::string& path, const std::string& destination,
                      std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
 	if (GlobalState::observeCancellation(cancelled)) return false;
