@@ -36,7 +36,7 @@ namespace native_editor {
 
 	using namespace std::chrono;
 	constexpr auto eventInterval = milliseconds(100);
-	constexpr auto resizeFallbackInterval = milliseconds(16);
+	constexpr auto watcherResizeFallbackInterval = milliseconds(16);
 	constexpr auto resizeSafetyInterval = milliseconds(100);
 	std::vector<std::string> history;
 	std::array<EditorCommand*, 256> byteKeys{};
@@ -430,7 +430,7 @@ namespace native_editor {
 	 *        or input reader owns the prompt. Restores the previous state on exit.
 	 *
 	 * A blocked SIGWINCH, non-default signal disposition or failed pipe or
-	 * signal installation leaves the existing timed resize-hook fallback enabled.
+	 * signal installation leaves the 100 ms timed resize-hook fallback enabled.
 	 * All repainting runs on the editor thread.
 	 */
 	struct OrdinaryResizeGuard {
@@ -505,13 +505,16 @@ namespace native_editor {
 	 *
 	 * Ordinary prompts use a safety check even with a wake pipe: a detached
 	 * PTY or a resize while another job owns the terminal may send no signal.
-	 * Specialized wake-pipe hooks remain strictly event-driven unless opted in.
+	 * Ordinary prompts check every 100 ms with or without a wake pipe.
+	 * Specialized hooks without a wake pipe check every 16 ms; those with
+	 * a wake pipe remain strictly event-driven unless opted in.
 	 */
 	void idle() {
 
 		const auto now = steady_clock::now();
 		if (timedResize() && now >= current->nextResize) {
-			current->nextResize = now + (editorResizeWakeFd < 0 ? resizeFallbackInterval : resizeSafetyInterval);
+			const bool watcherFallback = editorResizeWakeFd < 0 && editorResizeHook != checkTerminalSize;
+			current->nextResize = now + (watcherFallback ? watcherResizeFallbackInterval : resizeSafetyInterval);
 			editorResizeHook();
 		}
 		if (!editorDone && editorEventHook && now >= current->nextHook) {

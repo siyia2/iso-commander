@@ -252,7 +252,8 @@ static bool discardChdOutput(std::ofstream& output, const std::string& path) {
  *
  * Used primarily for smaller files (≤ 1 GiB) to minimize overhead. Decompresses
  * hunks sequentially, extracts user data sectors based on the detected offset,
- * and streams them to disk using a buffered ofstream.
+ * and streams them to disk in batches of whole hunks (up to 1 MiB, or one
+ * hunk if larger). The final batch contains only valid user data.
  *
  * On any failure (cancellation, CHD read error, or write error such as a full
  * disk) the partial output file is removed.
@@ -275,7 +276,10 @@ static bool convertSingleThreaded(chd_file* rawChd, const std::string& isoPath, 
 
 	std::vector<std::uint8_t> hunkBuffer(hunkSize);
 	const std::uint32_t userDataPerHunk = sectorsPerHunk * kUserDataSize;
-	std::vector<std::uint8_t> hunkUserData(userDataPerHunk);
+	constexpr std::uint32_t kBatchBytes = 1024 * 1024;
+	const auto batchHunks = std::min(totalHunks, std::max(1u, kBatchBytes / userDataPerHunk));
+	std::vector<std::uint8_t> batch(static_cast<std::size_t>(batchHunks) * userDataPerHunk);
+	std::size_t batchUsed = 0;
 	std::ofstream isoFile(isoPath, std::ios::binary | std::ios::trunc);
 	if (!isoFile) return false;
 
@@ -289,15 +293,18 @@ static bool convertSingleThreaded(chd_file* rawChd, const std::string& isoPath, 
 
 		const std::uint64_t offset = static_cast<std::uint64_t>(hunk) * userDataPerHunk;
 		const auto bytes = static_cast<std::uint32_t>(std::min<std::uint64_t>(userDataPerHunk, totalUserData - offset));
-		std::uint8_t* dest = hunkUserData.data();
+		std::uint8_t* dest = batch.data() + batchUsed;
 		for (std::uint32_t s = 0; s < bytes / kUserDataSize; ++s) {
 			const std::uint8_t* src = hunkBuffer.data() + (s * rawSectorSize);
 			std::memcpy(dest, src + userDataOffset, kUserDataSize);
 			dest += kUserDataSize;
 		}
-		isoFile.write(reinterpret_cast<const char*>(hunkUserData.data()), bytes);
-		if (!isoFile) {
-			return discardChdOutput(isoFile, isoPath);
+		batchUsed += bytes;
+		if (batchUsed == batch.size() || hunk + 1 == totalHunks) {
+			if (!isoFile.write(reinterpret_cast<const char*>(batch.data()), batchUsed)) {
+				return discardChdOutput(isoFile, isoPath);
+			}
+			batchUsed = 0;
 		}
 		if (completedBytes)
 		    completedBytes->fetch_add(bytes, std::memory_order_relaxed);

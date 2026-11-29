@@ -19,7 +19,8 @@ namespace isocmd_tests {
 	                            std::size_t logicalSectors, std::size_t expectedSectors,
 	                            std::string_view metadataTag = {}, std::string_view metadata = {}) {
 
-		constexpr std::size_t sectorsPerHunk = 8, hunks = 3, payloadSize = 2048;
+		constexpr std::size_t sectorsPerHunk = 8, payloadSize = 2048;
+		const std::size_t hunks = (logicalSectors + sectorsPerHunk - 1) / sectorsPerHunk;
 		const std::size_t hunkSize = sectorsPerHunk * sectorSize;
 		std::string fixture((hunks + 1) * hunkSize, '\0');
 		const auto bigEndian = [&](std::size_t pos, std::uint64_t value, std::size_t bytes) {
@@ -39,7 +40,7 @@ namespace isocmd_tests {
 
 		std::string expected;
 		for (std::size_t sector = 0; sector < hunks * sectorsPerHunk; ++sector) {
-			std::string payload(payloadSize, static_cast<char>('A' + sector));
+			std::string payload(payloadSize, static_cast<char>('A' + sector % 251));
 			if (sector == 16) payload.replace(1, 5, "CD001");
 			fixture.replace(hunkSize + sector * sectorSize + offset, payloadSize, payload);
 			if (sector < expectedSectors) expected += payload;
@@ -533,6 +534,9 @@ namespace isocmd_tests {
 			checkChdFixture(chd, output, sectorSize, offset, 24, 24);
 			checkChdFixture(chd, output, sectorSize, offset, 20, 20);
 		}
+		// Exercise an exact 1 MiB batch and multiple batches with a partial final hunk.
+		checkChdFixture(chd, output, 2048, 0, 512, 512);
+		checkChdFixture(chd, output, 2448, 24, 1029, 1029);
 		// CHD CD tracks can have up to three alignment sectors inside logicalbytes.
 		checkChdFixture(chd, output, 2448, 0, 20, 19, "CHT2",
 		    "TRACK:1 TYPE:MODE1 SUBTYPE:NONE FRAMES:19 PREGAP:0 PGTYPE:MODE1 PGSUB:NONE POSTGAP:0");

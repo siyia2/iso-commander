@@ -14,9 +14,11 @@ contracts and pointer-identity tests remain applicable.
 
 ## Behavior
 
-- POSIX terminal setup/restoration via RAII; the application retains its signal
-  dispositions and cancellation policy. The editor does not install its own
-  signal handlers.
+- POSIX terminal setup/restoration via RAII; the application retains its
+  cancellation policy. Ordinary prompts temporarily install a SIGWINCH self-pipe
+  handler only when the signal has its default disposition and is unblocked.
+  Existing handlers, ignored signals and signal masks are preserved; an installed
+  handler is restored on prompt exit.
 - ASCII and UTF-8 code-point insertion, Backspace/Delete, Left/Right, Home/End,
   history navigation, Ctrl+U (delete from the start to the cursor), and
   Ctrl+K (delete from the cursor to the end).
@@ -38,8 +40,12 @@ contracts and pointer-identity tests remain applicable.
   callbacks return owned vectors; the display contract retains the common prefix
   as the first entry for multiple candidates. Cursor-position reports
   defer ordinary input bytes rather than discarding them.
-- Idle hooks and fallback terminal-size detection use `poll`; confirmation
-  prompts can retain their custom self-pipe-based input hook.
+- Idle hooks and terminal-size detection use `poll`. Ordinary prompts use a
+  100 ms resize safety check, including when the wake pipe is unavailable, to
+  recover from missed SIGWINCH notifications. Specialized resize watchers retain
+  a 16 ms fallback without a wake pipe and remain event-driven with one unless
+  they opt into the 100 ms safety check. Confirmation prompts can retain their
+  custom self-pipe-based input hook.
 
 ## Scope and limitations
 
