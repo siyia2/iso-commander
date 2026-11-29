@@ -453,12 +453,162 @@ namespace {
 
 		}
 	};
+
+	/// Runs a single ordinary prompt with the wake pipe installed.
+	int missedResizeChild(const char* prompt) {
+
+		posix::alarm(15);
+		try {
+			editorInitializeLocale();
+			posix::SignalAction action{};
+			posix::signalHandler(action) = posix::defaultSignal();
+			posix::sigemptyset(&action.sa_mask);
+			check(posix::sigaction(posix::kSIGWINCH, &action, nullptr) == 0, "default resize signal");
+			posix::termios before{};
+			check(posix::tcgetattr(0, &before) == 0, "initial terminal attributes");
+			editorStartupHook = checkOrdinaryResizeSetup;
+			readExpected(prompt, "abXc", before);
+			std::puts("MISSED-RESIZE-PASS");
+			std::fflush(posix::outputStream());
+			return 0;
+		} catch (const std::exception& e) {
+			std::cerr << "FAIL: " << e.what() << '\n';
+			return 1;
+		}
+
+	}
+
+	void resizeTerminal(int fd, unsigned short cols) {
+
+		posix::winsize size{};
+		size.ws_row = 24;
+		size.ws_col = cols;
+		check(posix::ioctl(fd, posix::kTIOCSWINSZ, &size) == 0, "resize PTY");
+
+	}
+
+	void finishMissedResize(Parent& p, std::string_view prompt) {
+
+		p.wait(std::string(prompt) + "abc\033[K\033[1D");
+		p.send("X\n");
+		p.wait("MISSED-RESIZE-PASS");
+		int status = 0;
+		check(posix::waitpid(p.pid, &status, 0) == p.pid, "wait for resize child");
+		p.pid = -1;
+		check(posix::exited(status) && posix::exitStatus(status) == 0, "resize child result");
+
+	}
+
+	/// A new session with inherited PTY descriptors has no controlling terminal.
+	void testDetachedResize() {
+
+		Parent p;
+		int slave = -1;
+		check(posix::openpty(&p.fd, &slave, nullptr, nullptr, nullptr) == 0, "open detached PTY");
+		resizeTerminal(p.fd, 80);
+		p.pid = posix::fork();
+		if (p.pid == 0) {
+			posix::close(p.fd);
+			if (posix::setsid() < 0) posix::_exit(1);
+			for (int fd : {0, 1, 2}) if (posix::dup2(slave, fd) < 0) posix::_exit(1);
+			if (slave > 2) posix::close(slave);
+			posix::_exit(missedResizeChild("DETACHED-RESIZE> "));
+		}
+		posix::close(slave);
+		check(p.pid > 0, "fork detached PTY child");
+		p.step("DETACHED-RESIZE> ", "abc\033[D");
+		p.wait("abc\033[K\033[1D");
+		resizeTerminal(p.fd, 40);
+		finishMissedResize(p, "DETACHED-RESIZE> ");
+
+	}
+
+	/// Acts as a shell: moves the stopped editor out of the foreground, resizes,
+	/// restores its foreground process group and resumes it without SIGWINCH.
+	void resumeAfterResize(posix::pid_t pid, int trigger) {
+
+		char byte{};
+		check(posix::read(trigger, &byte, 1) == 1, "job resize trigger");
+		check(posix::kill(pid, posix::kSIGSTOP) == 0, "stop editor job");
+		int status = 0;
+		check(posix::waitpid(pid, &status, posix::kWUNTRACED) == pid && posix::stopped(status), "editor job stopped");
+		check(posix::tcsetpgrp(0, posix::getpgrp()) == 0, "shell foreground");
+		resizeTerminal(0, 40);
+		check(posix::tcsetpgrp(0, pid) == 0, "editor foreground restored");
+		check(posix::kill(pid, posix::kSIGCONT) == 0, "resume editor job");
+
+	}
+
+	int jobResizeSupervisor(int trigger) {
+
+		posix::alarm(18);
+		int ready[2];
+		if (posix::pipe(ready) != 0) return 1;
+		const auto pid = posix::fork();
+		if (pid == 0) {
+			posix::close(ready[1]);
+			posix::close(trigger);
+			char byte{};
+			if (posix::read(ready[0], &byte, 1) != 1) posix::_exit(1);
+			posix::close(ready[0]);
+			posix::_exit(missedResizeChild("JOB-RESIZE> "));
+		}
+		posix::close(ready[0]);
+		if (pid < 0) { posix::close(ready[1]); return 1; }
+		try {
+			posix::SignalAction action{};
+			posix::signalHandler(action) = posix::ignoreSignal();
+			posix::sigemptyset(&action.sa_mask);
+			check(posix::sigaction(posix::kSIGTTOU, &action, nullptr) == 0, "ignore shell SIGTTOU");
+			check(posix::setpgid(pid, pid) == 0 && posix::tcsetpgrp(0, pid) == 0, "editor job foreground");
+			check(posix::write(ready[1], "x", 1) == 1, "start editor job");
+			posix::close(ready[1]);
+			resumeAfterResize(pid, trigger);
+			int status = 0;
+			check(posix::waitpid(pid, &status, 0) == pid, "wait editor job");
+			return posix::exited(status) && posix::exitStatus(status) == 0 ? 0 : 1;
+		} catch (const std::exception& e) {
+			posix::kill(pid, posix::kSIGKILL);
+			posix::waitpid(pid, nullptr, 0);
+			std::cerr << "FAIL: " << e.what() << '\n';
+			return 1;
+		}
+
+	}
+
+	void testJobResize() {
+
+		Parent p;
+		int trigger[2];
+		check(posix::pipe(trigger) == 0, "job resize pipe");
+		posix::winsize initial{};
+		initial.ws_row = 24;
+		initial.ws_col = 80;
+		p.pid = posix::forkpty(&p.fd, nullptr, nullptr, &initial);
+		if (p.pid == 0) {
+			posix::close(trigger[1]);
+			posix::_exit(jobResizeSupervisor(trigger[0]));
+		}
+		posix::close(trigger[0]);
+		try {
+			check(p.pid > 0, "fork job resize supervisor");
+			p.step("JOB-RESIZE> ", "abc\033[D");
+			p.wait("abc\033[K\033[1D");
+			check(posix::write(trigger[1], "x", 1) == 1, "request job resize");
+		} catch (...) { posix::close(trigger[1]); throw; }
+		posix::close(trigger[1]);
+		finishMissedResize(p, "JOB-RESIZE> ");
+
+	}
+
 }
 
 int main() {
 
 	Parent p;
 	try {
+		testDetachedResize();
+		testJobResize();
 		p.pid = posix::forkpty(&p.fd, nullptr, nullptr, nullptr);
 		check(p.pid >= 0, "forkpty");
 		if (p.pid == 0) return child();
@@ -539,7 +689,7 @@ int main() {
 		check(posix::waitpid(p.pid, &status, 0) == p.pid, "waitpid");
 		p.pid = -1;
 		check(posix::exited(status) && posix::exitStatus(status) == 0, "child result");
-		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven, blocked and custom-signal resize, callbacks, EOF and terminal restoration\n";
+		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven, blocked and custom-signal resize, detached PTY and job-control resize, callbacks, EOF and terminal restoration\n";
 		return 0;
 	} catch (const std::exception& e) { std::cerr << e.what() << "\n" << p.output.substr(p.output.size() > 2000 ? p.output.size() - 2000:0) << '\n';
 	return 1;

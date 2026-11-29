@@ -5,7 +5,8 @@
  * @brief Native POSIX line editing, key dispatch, history and completion.
  *
  * All editor state belongs to the UI thread. Ordinary prompts use a
- * SIGWINCH self-pipe; specialized application guards can override it.
+ * SIGWINCH self-pipe with a low-frequency safety check; specialized guards
+ * can override it.
  * Buffer positions are byte offsets, with UTF-8 code-point navigation.
  */
 
@@ -24,6 +25,7 @@ int editorCompletionAppendCharacter = ' ', editorCompletionHandled = 0;
 EditorHook *editorEventHook = nullptr, *editorStartupHook = nullptr;
 EditorRedisplay* editorResizeHook = nullptr;
 int editorResizeWakeFd = -1;
+bool editorResizeSafetyCheck = false;
 EditorRedisplay* editorRedisplayHook = editorRedisplay;
 EditorCompletion* editorCompletionHook = nullptr;
 EditorCompletionDisplay* editorCompletionDisplayHook = nullptr;
@@ -35,6 +37,7 @@ namespace native_editor {
 	using namespace std::chrono;
 	constexpr auto eventInterval = milliseconds(100);
 	constexpr auto resizeFallbackInterval = milliseconds(16);
+	constexpr auto resizeSafetyInterval = milliseconds(100);
 	std::vector<std::string> history;
 	std::array<EditorCommand*, 256> byteKeys{};
 	// Only multibyte terminal sequences need a lookup table.
@@ -490,18 +493,25 @@ namespace native_editor {
 		OrdinaryResizeGuard& operator=(const OrdinaryResizeGuard&) = delete;
 	};
 
+	/// Ordinary prompts and opted-in watchers also check for missed resize signals.
+	bool timedResize() {
+
+		return editorResizeHook && (editorResizeWakeFd < 0 || editorResizeHook == checkTerminalSize || editorResizeSafetyCheck);
+
+	}
+
 	/**
 	 * @brief Services resize and background events on independent deadlines.
 	 *
-	 * The resize hook normally runs on notification from the wake pipe.
-	 * A timer is retained only when a wake descriptor is unavailable.
-	 * Background refreshes keep their own independent cadence.
+	 * Ordinary prompts use a safety check even with a wake pipe: a detached
+	 * PTY or a resize while another job owns the terminal may send no signal.
+	 * Specialized wake-pipe hooks remain strictly event-driven unless opted in.
 	 */
 	void idle() {
 
 		const auto now = steady_clock::now();
-		if (editorResizeHook && editorResizeWakeFd < 0 && now >= current->nextResize) {
-			current->nextResize = now + resizeFallbackInterval;
+		if (timedResize() && now >= current->nextResize) {
+			current->nextResize = now + (editorResizeWakeFd < 0 ? resizeFallbackInterval : resizeSafetyInterval);
 			editorResizeHook();
 		}
 		if (!editorDone && editorEventHook && now >= current->nextHook) {
@@ -538,7 +548,7 @@ namespace native_editor {
 			    duration_cast<milliseconds>(deadline - steady_clock::now()).count())));
 		}
 		const bool periodic = editorEventHook != nullptr;
-		if (!editorResizeHook || editorResizeWakeFd >= 0)
+		if (!timedResize())
 			return periodic ? remainingWait(current->nextHook) : -1;
 		return remainingWait(periodic ? std::min(current->nextResize, current->nextHook) : current->nextResize);
 
@@ -562,7 +572,11 @@ namespace native_editor {
 		do {
 			n = posix::read(fd, notifications, sizeof notifications);
 		} while (n < 0 && posix::error() == posix::kEINTR);
-		if (n > 0 && editorResizeHook) editorResizeHook();
+		if (n > 0 && editorResizeHook) {
+			if (editorResizeHook == checkTerminalSize || editorResizeSafetyCheck)
+				current->nextResize = steady_clock::now() + resizeSafetyInterval;
+			editorResizeHook();
+		}
 		else if (n == 0 || (n < 0 && posix::error() != posix::kEAGAIN && posix::error() != posix::kEWOULDBLOCK)) editorResizeWakeFd = -1;
 
 	}

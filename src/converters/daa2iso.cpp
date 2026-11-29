@@ -400,6 +400,7 @@ struct TINF_DATA {
 	const u8      *source;
 	unsigned int   tag;
 	unsigned int   bitcount;
+	bool           inputExhausted;
 	u8            *dest;
 	std::size_t        *destLen;     // Changed to std::size_t
 	std::size_t         sourceLen;   // Changed to std::size_t
@@ -446,15 +447,22 @@ static void tinf_build_fixed_trees(TINF_TREE *lt, TINF_TREE *dt) {
 
 }
 
-static void tinf_build_tree(TINF_TREE *t, const u8 *lengths, unsigned num) {
+static bool tinf_build_tree(TINF_TREE *t, const u8 *lengths, unsigned num) {
 
 	unsigned short offs[16];
 	unsigned i, sum;
 	for (i = 0; i < 16; ++i) t->table[i] = 0;
 	for (i = 0; i < num; ++i) t->table[lengths[i]]++;
 	t->table[0] = 0;
+	// Reject oversubscribed Huffman trees; incomplete trees are allowed.
+	int remaining = 1;
+	for (i = 1; i < 16; ++i) {
+		remaining = 2 * remaining - t->table[i];
+		if (remaining < 0) return false;
+	}
 	for (sum = 0, i = 0; i < 16; ++i) { offs[i] = sum; sum += t->table[i]; }
 	for (i = 0; i < num; ++i) if (lengths[i]) t->trans[offs[lengths[i]]++] = i;
+	return true;
 
 }
 
@@ -469,10 +477,14 @@ static void tinf_init(TinfTables &tt) {
 
 static int tinf_getbit(TINF_DATA *d) {
 
-	if (!d->bitcount--) {
-		if ((d->sourceLen+1) > d->sourceSize) return 0;
-		d->tag = *d->source++; d->sourceLen++; d->bitcount = 7;
+	if (!d->bitcount) {
+		if (d->sourceLen >= d->sourceSize) {
+			d->inputExhausted = true;
+			return 0;
+		}
+		d->tag = *d->source++; d->sourceLen++; d->bitcount = 8;
 	}
+	--d->bitcount;
 	int bit = d->tag & 1; d->tag >>= 1; return bit;
 
 }
@@ -490,10 +502,16 @@ static unsigned int tinf_read_bits(TINF_DATA *d, int num, int base) {
 
 static int tinf_decode_symbol(TINF_DATA *d, TINF_TREE *t) {
 
-	int sum = 0, cur = 0, len = 0;
-	do { cur = 2*cur + tinf_getbit(d); ++len; sum += t->table[len]; cur -= t->table[len]; }
-	while (cur >= 0);
-	return t->trans[sum+cur];
+	int sum = 0, cur = 0;
+	// DEFLATE codes are at most 15 bits long. An incomplete or invalid
+	// tree must not let the lookup run past the code-length table.
+	for (int len = 1; len < 16; ++len) {
+		cur = 2 * cur + tinf_getbit(d);
+		if (d->inputExhausted) return TINF_DATA_ERROR;
+		sum += t->table[len]; cur -= t->table[len];
+		if (cur < 0) return t->trans[sum + cur];
+	}
+	return TINF_DATA_ERROR;
 
 }
 
@@ -507,35 +525,36 @@ static int tinf_decode_trees(TINF_DATA *d, TINF_TREE *lt, TINF_TREE *dt) {
 	unsigned i, num, length;
 	for (i = 0; i < 19; ++i) lengths[i] = 0;
 	for (i = 0; i < hclen; ++i) { unsigned clen = tinf_read_bits(d,3,0); lengths[clcidx[i]] = clen; }
-	tinf_build_tree(&code_tree, lengths, 19);
+	if (d->inputExhausted || !tinf_build_tree(&code_tree, lengths, 19)) return TINF_DATA_ERROR;
 	for (num = 0; num < hlit+hdist; ) {
 		int sym = tinf_decode_symbol(d, &code_tree);
+		if (sym < 0) return TINF_DATA_ERROR;
 		switch (sym) {
 		case 16: {
+			if (num == 0) return TINF_DATA_ERROR;
 			u8 prev = lengths[num-1];
 			length = tinf_read_bits(d,2,3);
-			if ((num+length)>(288+32)) return TINF_DATA_ERROR;
+			if (d->inputExhausted || length > hlit + hdist - num) return TINF_DATA_ERROR;
 			for (; length; --length) lengths[num++] = prev;
 			break;
 		}
 		case 17: {
 			length = tinf_read_bits(d,3,3);
-			if ((num+length)>(288+32)) return TINF_DATA_ERROR;
+			if (d->inputExhausted || length > hlit + hdist - num) return TINF_DATA_ERROR;
 			for (; length; --length) lengths[num++] = 0;
 			break;
 		}
 		case 18: {
 			length = tinf_read_bits(d,7,11);
-			if ((num+length)>(288+32)) return TINF_DATA_ERROR;
+			if (d->inputExhausted || length > hlit + hdist - num) return TINF_DATA_ERROR;
 			for (; length; --length) lengths[num++] = 0;
 			break;
 		}
-		default: if ((num+1)>(288+32)) return TINF_DATA_ERROR;
-				 lengths[num++] = sym; break;
+		default: lengths[num++] = sym; break;
 		}
 	}
-	tinf_build_tree(lt, lengths, hlit);
-	tinf_build_tree(dt, lengths+hlit, hdist);
+	if (!lengths[256] || !tinf_build_tree(lt, lengths, hlit) ||
+	    !tinf_build_tree(dt, lengths+hlit, hdist)) return TINF_DATA_ERROR;
 	return TINF_OK;
 
 }
@@ -545,16 +564,20 @@ static int tinf_inflate_block_data(TINF_DATA *d, TINF_TREE *lt, TINF_TREE *dt,
 
 	while (1) {
 		int sym = tinf_decode_symbol(d, lt);
+		if (sym < 0) return TINF_DATA_ERROR;
 		if (sym == 256) break;
 		if (sym < 256) {
 			if ((*d->destLen+1) > d->destSize) return TINF_DATA_ERROR;
 			*d->dest++ = sym; *d->destLen += 1;
 		} else {
 			sym -= 257;
+			if (sym < 0 || sym > 28) return TINF_DATA_ERROR;
 			int length = tinf_read_bits(d, tt.length_bits[sym], tt.length_base[sym]);
 			int dist   = tinf_decode_symbol(d, dt);
+			if (dist < 0 || dist > 29) return TINF_DATA_ERROR;
 			int offs   = tinf_read_bits(d, tt.dist_bits[dist], tt.dist_base[dist]);
-			if ((*d->destLen+length) > d->destSize) return TINF_DATA_ERROR;
+			if (d->inputExhausted || offs <= 0 || static_cast<std::size_t>(offs) > *d->destLen ||
+			    (*d->destLen+length) > d->destSize) return TINF_DATA_ERROR;
 			for (int i = 0; i < length; ++i) d->dest[i] = d->dest[i-offs];
 			d->dest += length; *d->destLen += length;
 		}
@@ -586,6 +609,7 @@ static int tinf_uncompress(TinfTables &tt,
 	TINF_DATA d;
 	d.source     = (const u8 *)source;
 	d.bitcount   = 0;
+	d.inputExhausted = false;
 	d.dest       = (u8 *)dest;
 	d.destLen    = destLen;
 	d.sourceLen  = 0;
@@ -596,6 +620,7 @@ static int tinf_uncompress(TinfTables &tt,
 	do {
 		bfinal = tinf_getbit(&d);
 		unsigned btype = tinf_read_bits(&d, 2, 0);
+		if (d.inputExhausted) return TINF_DATA_ERROR;
 		int res;
 		if      (btype == swapped_btype[0]) res = tinf_inflate_uncompressed_block(&d);
 		else if (btype == swapped_btype[1]) res = tinf_inflate_block_data(&d, &tt.sltree, &tt.sdtree, tt);
@@ -714,6 +739,24 @@ static bool find_ext(std::string_view filename, std::string_view ext) {
 //  TinfTables and powerisuxn are per-instance — no shared mutable state.
 // ═══════════════════════════════════════════════════════════════════════════
 
+// Decoder buffers are overwritten before use. Avoid touching all pages of a
+// header-sized allocation just to discover that the archive is truncated.
+struct DaaBuffer {
+	std::unique_ptr<u8[]> storage;
+	std::size_t capacity = 0;
+
+	void prepare(unsigned size) {
+		const auto required = static_cast<std::size_t>(size) + 16;
+		if (capacity < required) {
+			storage = std::make_unique_for_overwrite<u8[]>(required);
+			capacity = required;
+		}
+		std::fill_n(storage.get() + size, 16, u8{0});
+	}
+
+	u8* data() const { return storage.get(); }
+};
+
 struct DaaContext {
 	std::ifstream fdi;
 	std::ofstream fdo;
@@ -727,8 +770,8 @@ struct DaaContext {
 	int         daagbi         = TYPE_DAA;
 	unsigned    swapped_btype[3] = {0, 1, 2};
 
-	std::vector<u8> in;
-	std::vector<u8> out_buf;
+	DaaBuffer in;
+	DaaBuffer out_buf;
 
 	CLzmaDec    lzma           = {};
 
@@ -787,15 +830,6 @@ static void ctx_read(DaaContext &ctx, void *data, unsigned size) {
 		dest += len;
 		size -= len;
 	}
-
-}
-
-/** @brief Grows the reusable decoder buffer and retains its 16-byte safety margin. */
-static void ctx_alloc(std::vector<u8>& data, unsigned wantsize) {
-
-	const auto required = static_cast<std::size_t>(wantsize) + 16;
-	if (data.size() < required) data.resize(required);
-	std::fill_n(data.data() + wantsize, 16, u8{0});
 
 }
 
@@ -865,28 +899,24 @@ struct VersionLayout {
 	int lzma_filter = 0;   // LZMA filter flags
 };
 
-using DaaIndexBuffer = std::vector<u8>;
-
 /**
- * @brief Sets up version-specific structures, headers, memory buffers, and allocation properties.
+ * @brief Sets up version-specific index layout and decoder properties.
  *
  * @param ctx Reference to the active DAA context.
  * @param daa Reference to the header structure.
  * @param out Output layout and filter configuration populated from the header.
- * @return Owning byte buffer for the chunk index.
- * @throws DaaError If memory allocation fails or LZMA property allocation fails.
+ * @throws DaaError If the index layout or LZMA properties are invalid.
  */
-static DaaIndexBuffer setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
+static void setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
 
 	int ver110_btype = 0;
 
 	if (daa.version == 0x100) {
 		if (daa.data_offset < daa.size_offset) throw DaaError("invalid index offsets");
 		out.daas_mem = daa.data_offset - daa.size_offset;
-		DaaIndexBuffer daa_data(static_cast<std::size_t>(out.daas_mem) + 16);
 		out.daas = out.daas_mem / 3;
 		setupBtype(ctx, ver110_btype);
-		return daa_data;
+		return;
 	} else {
 		u32 ver110_y = daa.chunksize;
 		daa.data_offset &= 0xffffff;
@@ -912,8 +942,6 @@ static DaaIndexBuffer setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayou
 			swap32_if_be(&out.daa_dataz, ctx.endian);
 		}
 
-		DaaIndexBuffer daa_data(static_cast<std::size_t>(out.daas_mem) + 16);
-
 		out.dolamebits = (ver110_y & 0x20000) ? 1 : 0;
 		out.dolame     = (ver110_y & 0x8000000) ? 1 : 0;
 		out.dolzma     = (ver110_y & 0x100000) ? 1 : 0;
@@ -928,7 +956,6 @@ static DaaIndexBuffer setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayou
 		}
 
 		setupBtype(ctx, ver110_btype);
-		return daa_data;
 	}
 
 }
@@ -989,25 +1016,27 @@ static void setupMultiPartFiles(DaaContext &ctx, const std::string &inputFile, c
  *
  * @param ctx Reference to the active DAA context.
  * @param daa_data Pointer to the data buffer to populate.
- * @param daas_mem Allocated memory size for index data.
- * @param daa_dataz Compressed size of the index data, if compressed.
- * @param daas Reference to total chunks count to be updated.
- * @param bittype Bit type parameter used for calculating entry layouts.
- * @param bitsize Bit size parameter used for calculating entry layouts.
+ * @param layout Version-specific index sizes, entry layout and filter configuration.
  * @throws DaaError If index table decompression fails.
  */
-static void readAndDecompressIndexTable(DaaContext &ctx, void *daa_data, u32 daas_mem, u32 daa_dataz, u32 &daas, u32 bittype, u32 bitsize) {
+static void readAndDecompressIndexTable(DaaContext &ctx, void *daa_data, VersionLayout &layout) {
 
-	if (daa_dataz) {
-		ctx_alloc(ctx.in, daa_dataz);
-		ctx_read(ctx, ctx.in.data(), daa_dataz);
-		std::size_t destLen = daas_mem;
-		if (tinf_uncompress(ctx.tinf, (u8*)daa_data, &destLen, ctx.in.data(), daa_dataz, ctx.swapped_btype) != TINF_OK)
+	if (layout.daa_dataz) {
+		ctx.in.prepare(layout.daa_dataz);
+		ctx_read(ctx, ctx.in.data(), layout.daa_dataz);
+		std::size_t destLen = layout.daas_mem;
+		if (tinf_uncompress(ctx.tinf, (u8*)daa_data, &destLen, ctx.in.data(), layout.daa_dataz, ctx.swapped_btype) != TINF_OK)
 		    throw DaaError("failed to decompress index table");
-		u32 bits_per_entry = (u32)(bittype + bitsize);
-		daas = (u32)(((u64)destLen << 3) / bits_per_entry);
+		// Scrambling filters still traverse the full declared extent. Otherwise
+		// only initialize the padding immediately after the decoded index.
+		const auto unused = layout.daas_mem - destLen;
+		const auto padding = (ctx.daagbi == TYPE_GBI || layout.dolame)
+		    ? unused : std::min<std::size_t>(unused, 16);
+		std::fill_n(static_cast<u8*>(daa_data) + destLen, padding, u8{0});
+		u32 bits_per_entry = (u32)(layout.bittype + layout.bitsize);
+		layout.daas = (u32)(((u64)destLen << 3) / bits_per_entry);
 	} else {
-		ctx_read(ctx, daa_data, daas_mem);
+		ctx_read(ctx, daa_data, layout.daas_mem);
 	}
 
 }
@@ -1228,8 +1257,6 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, void *daa_data,
                              int dolamebits, int lzma_filter)
 {
 
-	ctx_alloc(ctx.out_buf, daa.chunksize);
-
 	const ChunkDecodeConfig decode_cfg {
 		daa.version,
 		daa.chunksize,
@@ -1255,8 +1282,9 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, void *daa_data,
 			throw DaaError("excessive chunk length");
 		}
 
-		ctx_alloc(ctx.in, len);
+		ctx.in.prepare(len);
 		ctx_read(ctx, ctx.in.data(), len);
+		ctx.out_buf.prepare(daa.chunksize);
 
 		const u32 expected = (i == last_chunk && tot < daa.isosize)
 		    ? static_cast<u32>(std::min<u64>(daa.chunksize, daa.isosize - tot))
@@ -1337,16 +1365,25 @@ bool convertDaaToIso(const std::string &inputFile,
 		LzmaDec_Construct(&ctx.lzma);
 
 		VersionLayout layout;
-		auto indexBuffer = setupVersionData(ctx, daa, layout);
-		void *daa_data = indexBuffer.data();
+		setupVersionData(ctx, daa, layout);
 
 		processPreDataRecords(ctx, daa);
 		setupMultiPartFiles(ctx, inputFile, daa);
+		// setupMultiPartFiles leaves the stream at EOF. Only enforce the
+		// physical extent for single-volume reads; split archives may span files.
+		const auto end = ctx.fdi.tellg();
+		const u64 indexBytes = layout.daa_dataz ? layout.daa_dataz : layout.daas_mem;
+		if (!ctx.multi && (end == std::streampos(-1) ||
+		    static_cast<u64>(end) < static_cast<u64>(daa.size_offset) + indexBytes)) {
+			throw DaaError("incomplete index table");
+		}
+		DaaBuffer indexBuffer;
+		indexBuffer.prepare(layout.daas_mem);
+		void *daa_data = indexBuffer.data();
 
 		if (!ctx.fdi.seekg(daa.size_offset)) throw DaaError("seek to size_offset");
 
-		readAndDecompressIndexTable(ctx, daa_data, layout.daas_mem, layout.daa_dataz,
-		                            layout.daas, layout.bittype, layout.bitsize);
+		readAndDecompressIndexTable(ctx, daa_data, layout);
 		applyLameFilters(ctx, daa, daa_data, layout.daas_mem, layout.dolame);
 
 		if (!ctx.fdi.seekg(daa.data_offset)) throw DaaError("seek to data_offset");

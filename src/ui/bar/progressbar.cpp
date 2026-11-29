@@ -874,6 +874,7 @@ namespace {
 				EditorHook* savedEvent = editorEventHook;
 				EditorRedisplay* savedResize = editorResizeHook;
 				int savedWakeFd = editorResizeWakeFd;
+				bool savedSafetyCheck = editorResizeSafetyCheck;
 				int savedCatch = editorCatchSigwinch;
 				std::function<void()>* savedCallback = g_progressResizeHook;
 
@@ -883,6 +884,7 @@ namespace {
 					editorEventHook = nullptr;
 					editorResizeHook = progressResizeHookTrampoline;
 					editorResizeWakeFd = fd;
+					editorResizeSafetyCheck = true;
 					editorCatchSigwinch = 0;
 
 				}
@@ -891,6 +893,7 @@ namespace {
 
 					editorCatchSigwinch = savedCatch;
 					editorResizeWakeFd = savedWakeFd;
+					editorResizeSafetyCheck = savedSafetyCheck;
 					editorResizeHook = savedResize;
 					editorEventHook = savedEvent;
 					g_progressResizeHook = savedCallback;
@@ -903,13 +906,13 @@ namespace {
 		}
 
 		/**
-		 * @brief Repaints the frozen final report and prompt on resize notification.
+		 * @brief Repaints the frozen final report and prompt when dimensions change.
 		 */
 		void onPromptResize(std::string& prompt) {
 
-			// The editor consumes notifications from the borrowed pipe. If it
-			// becomes unavailable, its timed fallback must query the real size.
-			const TermSize now = editorResizeWakeFd >= 0 ? watcher_.get() : watcher_.refresh();
+			// A safety check can run without a signal or dirty flag, so always
+			// query the actual size. Unchanged dimensions need no repaint.
+			const TermSize now = watcher_.refresh();
 
 			if (sameSize(now, lastSize_)) return;
 
@@ -1068,7 +1071,7 @@ namespace {
  * @par Resize at the verbose prompt
  * The watcher keeps running while the "Display verbose output?" prompt waits.
  * The line editor waits on the watcher's self-pipe alongside stdin and invokes
- * editorResizeHook on notification (with a timer only if the pipe is unavailable).
+ * editorResizeHook on notification and periodically to catch missed signals.
  * The hook compares the watcher's size with the last painted one and, on a change,
  * wipes the screen, repaints the final report (header, status, bar, with the
  * elapsed time and counters frozen at completion) and then calls

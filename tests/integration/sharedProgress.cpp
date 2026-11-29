@@ -8,6 +8,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.core.cancellation;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.input.terminalControl;
 import isocmd.proc.process;
@@ -24,7 +25,7 @@ namespace isocmd_tests {
 		int checkVerboseResizeSetup() {
 
 			CHECK(editorResizeHook && editorResizeWakeFd >= 0);
-			CHECK(!editorEventHook && !editorCatchSigwinch);
+			CHECK(!editorEventHook && !editorCatchSigwinch && editorResizeSafetyCheck);
 			++verbosePromptChecks;
 			return 0;
 
@@ -94,6 +95,18 @@ namespace isocmd_tests {
 
 		}
 
+		/// Suppress SIGWINCH so the final report must detect dimension changes itself.
+		void skippedProgressWithoutResizeSignals() {
+
+			posix::sigset_t mask{}, previous{};
+			posix::sigemptyset(&mask);
+			posix::sigaddset(&mask, posix::kSIGWINCH);
+			CHECK(posix::sigprocmask(posix::kSIG_BLOCK, &mask, &previous) == 0);
+			skippedProgress();
+			CHECK(posix::sigprocmask(posix::kSIG_SETMASK, &previous, nullptr) == 0);
+
+		}
+
 	}
 
 	int sharedProgressChild() {
@@ -106,14 +119,16 @@ namespace isocmd_tests {
 			editorEventHook = backgroundHook;
 			editorStartupHook = checkVerboseResizeSetup;
 			const int savedCatch = editorCatchSigwinch;
+			const bool savedSafetyCheck = editorResizeSafetyCheck;
 			interruptedProgress(false);
 			interruptedProgress(true);
 			immediateProgress(true);
 			immediateProgress(false);
-			skippedProgress();
+			skippedProgressWithoutResizeSignals();
 			CHECK(verbosePromptChecks == 5);
 			CHECK(editorEventHook == backgroundHook && editorCatchSigwinch == savedCatch);
 			CHECK(!editorResizeHook && editorResizeWakeFd == -1);
+			CHECK(editorResizeSafetyCheck == savedSafetyCheck);
 			editorStartupHook = nullptr;
 			editorEventHook = nullptr;
 			CHECK(editorHistoryList() == std::vector<std::string>{"older history entry", "recent history entry"});

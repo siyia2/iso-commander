@@ -72,12 +72,14 @@ export namespace posix {
 	using ::chown;
 	using ::close;
 	using ::dup;
+	using ::dup2;
 	using ::execv;
 	using ::fchmod;
 	using ::fcntl;
 	using ::fdopen;
 	using ::fileno;
 	using ::flock;
+	using ::fork;
 	using ::forkpty;
 	using ::fstat;
 	using ::fsync;
@@ -85,6 +87,7 @@ export namespace posix {
 	using ::getegid;
 	using ::geteuid;
 	using ::getgrgid_r;
+	using ::getpgrp;
 	using ::getline;
 	using ::getpwuid_r;
 	using ::ioctl;
@@ -101,6 +104,7 @@ export namespace posix {
 	using ::munmap;
 	using ::nl_langinfo;
 	using ::open;
+	using ::openpty;
 	using ::pipe;
 	using ::pipe2;
 	using ::poll;
@@ -118,6 +122,8 @@ export namespace posix {
 	using ::pwrite;
 	using ::read;
 	using ::rmdir;
+	using ::setpgid;
+	using ::setsid;
 	using ::sigaction;
 	using ::sigaddset;
 	using ::sigdelset;
@@ -131,6 +137,7 @@ export namespace posix {
 	using ::tcflush;
 	using ::tcgetattr;
 	using ::tcsetattr;
+	using ::tcsetpgrp;
 	using ::umount2;
 	using ::unlink;
 	using ::waitpid;
@@ -220,9 +227,12 @@ export namespace posix {
 	inline constexpr auto kSA_SIGINFO = SA_SIGINFO;
 	inline constexpr auto kSEEK_CUR = SEEK_CUR;
 	inline constexpr auto kSEEK_SET = SEEK_SET;
+	inline constexpr auto kSIGCONT = SIGCONT;
 	inline constexpr auto kSIGINT = SIGINT;
 	inline constexpr auto kSIGKILL = SIGKILL;
+	inline constexpr auto kSIGSTOP = SIGSTOP;
 	inline constexpr auto kSIGTERM = SIGTERM;
+	inline constexpr auto kSIGTTOU = SIGTTOU;
 	inline constexpr auto kSIGUSR1 = SIGUSR1;
 	inline constexpr auto kSIGUSR2 = SIGUSR2;
 	inline constexpr auto kSIGWINCH = SIGWINCH;
@@ -246,6 +256,7 @@ export namespace posix {
 	inline constexpr auto kVMIN = VMIN;
 	inline constexpr auto kVTIME = VTIME;
 	inline constexpr auto kWNOHANG = WNOHANG;
+	inline constexpr auto kWUNTRACED = WUNTRACED;
 	inline constexpr auto kX_OK = X_OK;
 	inline constexpr auto k_POSIX_VDISABLE = _POSIX_VDISABLE;
 
@@ -269,6 +280,7 @@ export namespace posix {
 	inline bool isDirectory(decltype(Stat::st_mode) mode) noexcept { return S_ISDIR(mode); }
 	inline bool exited(int status) noexcept { return WIFEXITED(status); }
 	inline int exitStatus(int status) noexcept { return WEXITSTATUS(status); }
+	inline bool stopped(int status) noexcept { return WIFSTOPPED(status); }
 	inline auto deviceMajor(dev_t device) noexcept { return major(device); }
 	inline auto deviceMinor(dev_t device) noexcept { return minor(device); }
 	inline auto makeDevice(unsigned int majorId, unsigned int minorId) noexcept { return makedev(majorId, minorId); }

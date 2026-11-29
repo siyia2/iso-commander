@@ -234,6 +234,152 @@ namespace isocmd_tests {
 
 	}
 
+	/** @brief Reads Linux's peak resident memory in KiB when procfs is available. */
+	static std::optional<std::size_t> peakResidentKiB() {
+
+		std::ifstream status("/proc/self/status");
+		std::string line;
+		while (std::getline(status, line)) {
+			if (line.starts_with("VmHWM:")) {
+				std::istringstream value(line.substr(6));
+				std::size_t kib;
+				if (value >> kib) return kib;
+				break;
+			}
+		}
+		return std::nullopt;
+
+	}
+
+	/** @brief Exercises truncated header-sized buffers and invalid DEFLATE references. */
+	static void checkDaaMalformedSizes(const fs::path& input, const fs::path& output) {
+
+		constexpr std::uint32_t largeSize = 128u * 1024 * 1024;
+		const auto checkFailure = [&](std::string fixture) {
+			fixtureLE(fixture, 72, daaFixtureHeaderCrc(std::string_view(fixture).substr(0, 72)), 4);
+			writeFile(input, fixture);
+			std::atomic<std::size_t> completed{0};
+			const auto before = peakResidentKiB();
+			CHECK(!convertDaaToIso(input.string(), output.string(), &completed));
+			CHECK(completed.load() == 0 && !fs::exists(output));
+			const auto after = peakResidentKiB();
+			// Allow ample room for allocator and sanitizer overhead, but catch
+			// eagerly touching all 128 MiB of a malformed header-sized buffer.
+			if (before && after) CHECK(*after <= *before + 96u * 1024);
+		};
+		// No actual index bytes, despite the large declared extent.
+		auto index = makeDaaFixture(false, false, {}, 16384);
+		fixtureLE(index, 24, index.size() + largeSize, 4);
+		checkFailure(index);
+		// A large declared output chunk with missing compressed payload.
+		auto chunk = makeDaaFixture(false, false, {{std::string(5, '\0'), 1}}, 16384);
+		fixtureLE(chunk, 36, largeSize, 4);
+		chunk.resize(79);
+		checkFailure(chunk);
+		// A large declared output chunk with a present but invalid payload.
+		chunk = makeDaaFixture(false, false, {{std::string(1, '\x07'), 1}}, 16384);
+		fixtureLE(chunk, 36, largeSize, 4);
+		checkFailure(chunk);
+		// A compressed v1.10 index declares far more input than exists.
+		auto compressed = makeDaaFixture(true, false, {}, 16384);
+		fixtureLE(compressed, 36, 0x104001, 4);
+		fixtureLE(compressed, 57, largeSize, 4);
+		checkFailure(compressed);
+		// Fixed DEFLATE match before any literal: must not read unwritten output.
+		checkFailure(makeDaaFixture(false, false, {{fixtureHex("030200"), 1}}, 3));
+
+	}
+
+	/** @brief Rejects malformed Huffman trees and truncated DEFLATE streams safely. */
+	static void checkMalformedDaaDeflate(const fs::path& input, const fs::path& output) {
+
+		constexpr std::array<std::string_view, 5> invalid{{
+			"05000000",     // Empty dynamic code-length tree (previous out-of-bounds lookup).
+			"05000224",     // Repeat a previous code length before one exists.
+			"05009204",     // Oversubscribed code-length tree.
+			"050080e4ff1f", // Repeat beyond the declared number of code lengths.
+			"7304",         // Fixed-Huffman stream missing its end-of-block code.
+		}};
+		for (const auto hex : invalid) {
+			const auto stream = fixtureHex(hex);
+			writeFile(input, makeDaaFixture(false, false, {{stream, 1}}, 1));
+			std::atomic<std::size_t> completed{0};
+			CHECK(!convertDaaToIso(input.string(), output.string(), &completed));
+			CHECK(completed.load() == 0 && !fs::exists(output));
+
+			// The same decoder also handles compressed v1.10 index tables.
+			auto index = makeDaaFixture(true, false, {}, 16384);
+			index += stream;
+			fixtureLE(index, 24, index.size(), 4);
+			fixtureLE(index, 36, 0x104001, 4);
+			fixtureLE(index, 48, index.size(), 8);
+			fixtureLE(index, 57, stream.size(), 4);
+			fixtureLE(index, 72, daaFixtureHeaderCrc(std::string_view(index).substr(0, 72)), 4);
+			writeFile(input, index);
+			CHECK(!convertDaaToIso(input.string(), output.string(), &completed));
+			CHECK(completed.load() == 0 && !fs::exists(output));
+		}
+
+	}
+
+	/** @brief Checks the compressed v1.10 index path with its padded decode buffer. */
+	static void checkCompressedDaaIndex(const fs::path& input, const fs::path& output) {
+
+		const std::string expected(16384, 'X');
+		auto fixture = makeDaaFixture(true, false, {{expected, 1}}, expected.size());
+		// Encode the two index bytes as a final stored DEFLATE block.
+		fixture.insert(76, std::string("\x01\x02\x00\xfd\xff", 5));
+		fixtureLE(fixture, 24, 83, 4);
+		fixtureLE(fixture, 36, 0x104001, 4);
+		fixtureLE(fixture, 57, 7, 4);
+		fixtureLE(fixture, 48, fixture.size(), 8);
+		fixtureLE(fixture, 72, daaFixtureHeaderCrc(std::string_view(fixture).substr(0, 72)), 4);
+		writeFile(input, fixture);
+		std::atomic<std::size_t> completed{0};
+		CHECK(convertDaaToIso(input.string(), output.string(), &completed));
+		CHECK(readFile(output) == expected && completed.load() == expected.size());
+		fs::remove(output);
+
+	}
+
+	/** @brief Verifies that an oversized compressed index does not touch its unused pages. */
+	static void checkCompressedDaaIndexMemory(const fs::path& input, const fs::path& output) {
+
+		constexpr std::size_t dataOffset = 0xffff00;
+		const std::string expected(16384, 'X');
+		auto fixture = makeDaaFixture(true, false, {{expected, 1}}, expected.size());
+		fixture.resize(78); // Retain only the header and two index bytes.
+		fixture.insert(76, std::string("\x01\x02\x00\xfd\xff", 5));
+		fixtureLE(fixture, 24, dataOffset, 4);
+		fixtureLE(fixture, 36, 0x104001, 4);
+		fixtureLE(fixture, 57, 7, 4);
+		const auto before = peakResidentKiB();
+		for (const bool valid : {false, true}) {
+			fixtureLE(fixture, 48, dataOffset + (valid ? expected.size() : 0), 8);
+			fixtureLE(fixture, 72, daaFixtureHeaderCrc(std::string_view(fixture).substr(0, 72)), 4);
+			writeFile(input, fixture);
+			// Use a sparse file so fixture construction cannot mask peak RSS growth.
+			fs::resize_file(input, dataOffset);
+			if (valid) {
+				std::ofstream stream(input, std::ios::binary | std::ios::app);
+				stream.write(expected.data(), expected.size());
+				stream.close();
+				CHECK(stream.good());
+			}
+			std::atomic<std::size_t> completed{0};
+			CHECK(convertDaaToIso(input.string(), output.string(), &completed) == valid);
+			if (valid) {
+				CHECK(readFile(output) == expected && completed.load() == expected.size());
+				fs::remove(output);
+			} else {
+				CHECK(completed.load() == 0 && !fs::exists(output));
+			}
+			const auto after = peakResidentKiB();
+			if (before && after) CHECK(*after <= *before + 12u * 1024);
+		}
+
+	}
+
 	/** @brief Checks DAA v1.00/v1.10 and GBI decoding against independent known payloads. */
 	static void checkDaaFixtures(const fs::path& input, const fs::path& output) {
 
@@ -294,7 +440,7 @@ namespace isocmd_tests {
 		// Invalid LZMA stream with valid decoder properties.
 		checkFailure(makeDaaFixture(true, false,
 		    {{raw, 1}, {std::string(5, '\xff'), 0}}, 2 * chunkSize), chunkSize);
-		// Invalid LZMA properties fail during setup, after index allocation.
+		// Invalid LZMA properties fail before index allocation.
 		checkFailure(makeDaaFixture(true, false, {{lzmaStream, 0}}, chunkSize, true), 0);
 		// A truncated archive attempts to open a missing continuation volume.
 		// Stream ownership must be released and partial output removed on failure.
@@ -311,6 +457,8 @@ namespace isocmd_tests {
 		TempDir tmp;
 		const auto input = (tmp.path / "image.img").string();
 		const auto output = (tmp.path / "converted.iso").string();
+		// Run before other converters raise the process-wide peak RSS.
+		checkCompressedDaaIndexMemory(tmp.path / "large-index.daa", output);
 		const auto write = [&](const std::string& data) {
 
 			std::ofstream out(input, std::ios::binary | std::ios::trunc);
@@ -372,6 +520,10 @@ namespace isocmd_tests {
 
 		checkMdfFixtures(tmp.path / "image.mdf", output);
 		checkDaaFixtures(tmp.path / "image.daa", output);
+		fs::remove(output);
+		checkDaaMalformedSizes(tmp.path / "malformed.daa", output);
+		checkMalformedDaaDeflate(tmp.path / "malformed-deflate.daa", output);
+		checkCompressedDaaIndex(tmp.path / "compressed-index.daa", output);
 
 		const auto chd = tmp.path / "image.chd";
 		// Check each supported extraction offset, including a partial final hunk.

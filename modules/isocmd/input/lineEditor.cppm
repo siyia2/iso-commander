@@ -40,6 +40,8 @@ export extern "C++" {
 	extern EditorRedisplay* editorResizeHook;
 	/// Nonblocking resize notification pipe; -1 selects timer fallback for an active hook.
 	extern int editorResizeWakeFd;
+	/// Opt in to periodic resize checks even when the wake pipe is available.
+	extern bool editorResizeSafetyCheck;
 	extern EditorRedisplay* editorRedisplayHook;
 	extern EditorCompletion* editorCompletionHook;
 	extern EditorCompletionDisplay* editorCompletionDisplayHook;

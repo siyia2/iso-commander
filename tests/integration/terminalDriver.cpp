@@ -1495,19 +1495,26 @@ namespace isocmd_tests {
 				term.send("n");
 				start = waitForInputRow(term, start);
 				CHECK(inputRow(term, start).ends_with("n"));
-				for (unsigned short cols : {50, 25, 100}) {
+				// The final fixture blocks SIGWINCH, including at a width
+				// too narrow for the report. The typed answer must survive.
+				for (unsigned short cols : {50, 25, 7, 100}) {
 					const auto resizeStart = term.output.size();
 					term.resize(24, cols);
-					frame = screenFrame(term, start, "SKIPPED");
-					if (cols >= 50) CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
-					start = waitForRepaintedInput(term, resizeStart);
+					if (cols < 8) {
+						start = waitForInputRow(term, resizeStart);
+					} else {
+						start = resizeStart;
+						frame = screenFrame(term, start, "SKIPPED");
+						if (cols >= 50) CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
+						start = waitForRepaintedInput(term, resizeStart);
+					}
 					CHECK(inputRow(term, start).ends_with("n"));
 				}
 				term.send("\n");
 				term.waitFor("TEST-SHARED-PROGRESS-PASS", start);
 				term.waitForExit();
 			} catch (...) { printOutput(term.output); throw; }
-			std::cout << "PASS: shared progress cancellation snapshots, final report resizing and disabled confirmation history\n";
+			std::cout << "PASS: shared progress cancellation snapshots, final report resizing (including missed signals) and disabled confirmation history\n";
 			return 0;
 		} catch (const std::exception& e) { std::cerr << "FAIL: shared progress: " << e.what() << '\n'; return 1; }
 
