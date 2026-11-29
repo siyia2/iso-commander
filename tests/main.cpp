@@ -19,7 +19,6 @@ namespace isocmd_tests {
 	void listRendering();
 	void paginationCommands();
 	void isoDetection();
-	void conversion();
 	void progressAndBuffer();
 	void checksumVerification();
 	void latchedReadbackCancellation();
@@ -46,7 +45,7 @@ int main() {
 		{"selection parsing", selection},
 		{"compact mount and unmount results", compactVerboseResults}, {"natural sorting and views", sortingAndViews},
 		{"configuration and self-repair", configuration}, {"themes and text width", themeAndWidth},
-		{"ISO signature detection", isoDetection}, {"image converter regression tests", conversion},
+		{"ISO signature detection", isoDetection},
 		{"progress state and aligned buffers", progressAndBuffer},
 		{"CRC-64 and readback verification", checksumVerification},
 		{"latched readback cancellation and progress moves", latchedReadbackCancellation},

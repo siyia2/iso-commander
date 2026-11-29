@@ -10,10 +10,12 @@ compile test sources. The usual GCC 15+ and project dependencies apply.
 
 ```sh
 make test-unit             # unit tests and CLI behavioral tests
-make test-converters       # converter backend tests only
+make test-converters       # converter backend and CLI dispatch tests
 make test-integration      # unprivileged filesystem, cancellation, writer, import and PTY tests
 make test-unit SANITIZE=1       # AddressSanitizer
 make test-unit SANITIZE=2       # ThreadSanitizer
+make test-converters SANITIZE=1 # AddressSanitizer (including leak detection)
+make test-converters SANITIZE=2 # ThreadSanitizer
 make test-integration SANITIZE=1
 make test-integration SANITIZE=2
 make test-unit FAST=1
@@ -28,14 +30,16 @@ invocations concurrently in the same build variant.
 
 ### Image converters
 
-`make test-converters` runs the same byte-exact converter regression tests as
-`make test-unit`, but skips all unrelated unit and CLI tests. It reuses the
-production objects, test harness and converter fixture source, links a separate
-test executable and runs it in a private sandbox. CCD, MDF, NRG, CHD, DAA and GBI
-fixtures are generated at runtime. No external image files or root privileges
-are required. The CHD fixtures are uncompressed. The target accepts the same
-build options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `FAST=1`
-and `STATIC=1`.
+`make test-converters` runs the byte-exact converter regression tests and the
+`c2iso` CLI dispatch tests in a private sandbox. These tests are not run by
+`make test-unit`, which retains general CLI parser and permission checks. The
+converter suite reuses production objects and the common test harness. CCD,
+MDF, NRG, CHD, DAA and GBI fixtures are generated at runtime. No external image
+files or root privileges are required. The CHD fixtures are uncompressed.
+Malformed DAA fixtures exercise index-buffer cleanup after setup and
+decompression failures and missing volumes. The target accepts the same build
+options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `FAST=1` and
+`STATIC=1`.
 
 ### Native line editor
 

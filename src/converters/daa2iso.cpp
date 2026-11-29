@@ -835,6 +835,7 @@ static void ctx_read(DaaContext &ctx, void *data, unsigned size) {
 	if (!ctx.multi) throw DaaError("incomplete input file");
 
 	fclose(ctx.fdi);
+	ctx.fdi = nullptr; // The next volume may fail to open.
 	ctx.fdi = ctx_next_volume(ctx);
 	ctx_read(ctx, (u8*)data + len, size - len);
 
@@ -919,22 +920,24 @@ struct VersionLayout {
 	int lzma_filter = 0;   // LZMA filter flags
 };
 
+using DaaIndexBuffer = std::unique_ptr<void, decltype(&std::free)>;
+
 /**
  * @brief Sets up version-specific structures, headers, memory buffers, and allocation properties.
  *
  * @param ctx Reference to the active DAA context.
  * @param daa Reference to the header structure.
  * @param out Output layout and filter configuration populated from the header.
- * @return void* Pointer to the allocated memory buffer for index data.
+ * @return Owning pointer to the allocated index buffer.
  * @throws DaaError If memory allocation fails or LZMA property allocation fails.
  */
-static void* setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
+static DaaIndexBuffer setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
 
 	int ver110_btype = 0;
 
 	if (daa.version == 0x100) {
 		out.daas_mem = daa.data_offset - daa.size_offset;
-		daa_data_t *daa_data = (daa_data_t*)std::malloc(out.daas_mem + 16);
+		DaaIndexBuffer daa_data(std::malloc(out.daas_mem + 16), &std::free);
 		if (!daa_data) throw DaaError("out of memory (daa_data)");
 		out.daas = out.daas_mem / 3;
 		setupBtype(ctx, ver110_btype);
@@ -963,9 +966,9 @@ static void* setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
 			swap32_if_be(&out.daa_dataz, ctx.endian);
 		}
 
-		daa_data_t *daa_data = (daa_data_t*)std::malloc(out.daas_mem + 16);
+		DaaIndexBuffer daa_data(std::malloc(out.daas_mem + 16), &std::free);
 		if (!daa_data) throw DaaError("out of memory (daa_data v110)");
-		std::memset(daa_data, 0, out.daas_mem + 16);
+		std::memset(daa_data.get(), 0, out.daas_mem + 16);
 
 		out.dolamebits = (ver110_y & 0x20000) ? 1 : 0;
 		out.dolame     = (ver110_y & 0x8000000) ? 1 : 0;
@@ -1029,6 +1032,7 @@ static void setupMultiPartFiles(DaaContext &ctx, const std::string &inputFile, c
 		}
 		std::size_t plen = (u8*)p - (u8*)fi;
 		ctx.multi_filename = (char*)std::malloc(plen + 32);
+		if (!ctx.multi_filename) throw DaaError("out of memory (volume filename)");
 		std::memcpy(ctx.multi_filename, fi, plen);
 		ctx.multi_filename[plen] = '\0';
 	}
@@ -1248,15 +1252,12 @@ static void writeValidatedChunk(DaaContext &ctx, u32 outlen, bool is_last,
  *
  *          Cancellation is signalled by returning @c false rather than throwing,
  *          so that the caller can perform a silent bail-out without emitting an
- *          error banner to stderr. The index buffer @p daa_data is freed before
- *          returning @c false on cancellation; ownership is therefore transferred
- *          to this function on that path.
+ *          error banner to stderr. The caller retains ownership of the index buffer.
  *
  * @param ctx          Reference to the active DAA context (holds file handles,
  *                     output buffer, LZMA decoder, progress counter, etc.).
  * @param daa          Reference to the parsed DAA header structure.
- * @param daa_data     Pointer to the decoded chunk index table. Freed internally
- *                     if the operation is cancelled.
+ * @param daa_data     Non-owning pointer to the decoded chunk index table.
  * @param daas         Total number of chunks to process.
  * @param bitsize      Bit-width of the length field in the v1.10 index layout.
  * @param bittype      Bit-width of the compression-type field in the v1.10
@@ -1270,7 +1271,7 @@ static void writeValidatedChunk(DaaContext &ctx, u32 outlen, bool is_last,
  * @return @c true if every chunk was processed and the total output size matched
  *         @c daa.isosize.
  * @return @c false if the global cancellation flag was observed before the loop
- *         completed; @p daa_data has been freed and no error message was emitted.
+ *         completed; no error message was emitted.
  *
  * @throws DaaError If a chunk length exceeds the hard limit, an unknown
  *         compression type is encountered, decompression fails, a non-final
@@ -1298,7 +1299,6 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, void *daa_data,
 
 	for (u32 i = 0; i < daas; i++) {
 		if (GlobalState::g_operationCancelled.load()) {
-			std::free(daa_data);
 			return false;  // silent cancel, no exception
 		}
 
@@ -1392,7 +1392,8 @@ bool convertDaaToIso(const std::string &inputFile,
 		LzmaDec_Construct(&ctx.lzma);
 
 		VersionLayout layout;
-		void *daa_data = setupVersionData(ctx, daa, layout);
+		auto indexBuffer = setupVersionData(ctx, daa, layout);
+		void *daa_data = indexBuffer.get();
 
 		processPreDataRecords(ctx, daa);
 		setupMultiPartFiles(ctx, inputFile, daa);
@@ -1405,15 +1406,13 @@ bool convertDaaToIso(const std::string &inputFile,
 
 		if (fseek(ctx.fdi, daa.data_offset, SEEK_SET)) throw DaaError("fseek to data_offset");
 
-		// Cancellation is signalled by processAllChunks returning false (with
-		// daa_data already freed). Mirror the original silent bail-out by
-		// skipping the error banner and returning daa_fail directly.
+		// Cancellation returns false silently; indexBuffer releases the table
+		// on every exit path, including exceptions.
 		if (!processAllChunks(ctx, daa, daa_data, layout.daas, layout.bitsize,
 		                      layout.bittype, layout.dolamebits, layout.lzma_filter)) {
 			return daa_fail(ctx);
 		}
 
-		std::free(daa_data);
 		fclose(ctx.fdo); ctx.fdo = nullptr;
 		fclose(ctx.fdi); ctx.fdi = nullptr;
 		return true;

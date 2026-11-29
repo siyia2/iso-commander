@@ -90,6 +90,48 @@ namespace fs = std::filesystem;
 /// Size of the user data payload in a single CD-ROM sector (ISO9660 logical block).
 static constexpr std::uint32_t kUserDataSize = 2048;
 
+/** @brief Checks that no additional or incompatible track metadata is present. */
+static bool hasSingleChdTrack(chd_file* chd, std::uint32_t tag) {
+
+	const std::uint32_t otherTag = tag == CDROM_TRACK_METADATA2_TAG ?
+	    CDROM_TRACK_METADATA_TAG : CDROM_TRACK_METADATA2_TAG;
+	const std::pair<std::uint32_t, std::uint32_t> probes[] = {
+		{tag, 1}, {otherTag, 0}, {CDROM_OLD_METADATA_TAG, 0},
+		{GDROM_TRACK_METADATA_TAG, 0}, {GDROM_OLD_METADATA_TAG, 0},
+	};
+	char probe[1];
+	for (const auto& [probeTag, index] : probes) {
+		if (chd_get_metadata(chd, probeTag, index, probe, sizeof(probe), nullptr, nullptr, nullptr) != CHDERR_METADATA_NOT_FOUND)
+			return false;
+	}
+	return true;
+
+}
+
+/** @brief Returns a space-delimited field from CD track metadata. */
+static std::string_view chdMetadataField(std::string_view text, std::string_view key) {
+
+	const auto pos = text.find(key);
+	if (pos == std::string_view::npos) return {};
+	const auto value = text.substr(pos + key.size());
+	return value.substr(0, value.find(' '));
+
+}
+
+/** @brief Validates the declared frame count against the aligned logical size. */
+static std::uint64_t chdMetadataFrames(std::string_view frameText, std::uint64_t logicalSectors) {
+
+	if (frameText.empty()) return logicalSectors;
+	std::uint64_t frames = 0;
+	const auto [end, error] = std::from_chars(frameText.data(), frameText.data() + frameText.size(), frames);
+	if (error != std::errc{} || end != frameText.data() + frameText.size() ||
+	    frames == 0 || frames > logicalSectors || logicalSectors - frames > 3 || logicalSectors % 4 != 0) {
+		return logicalSectors;
+	}
+	return frames;
+
+}
+
 /**
  * @brief Removes CD track-alignment padding for an unambiguous single-track image.
  *
@@ -110,37 +152,14 @@ static std::uint64_t chdTrackSectors(chd_file* chd, std::uint64_t logicalSectors
 		                          &length, nullptr, nullptr);
 	}
 	if (status != CHDERR_NONE || length >= sizeof(metadata)) return logicalSectors;
-	const std::uint32_t otherTag = tag == CDROM_TRACK_METADATA2_TAG ?
-	    CDROM_TRACK_METADATA_TAG : CDROM_TRACK_METADATA2_TAG;
-	char probe[1];
-	if (chd_get_metadata(chd, tag, 1, probe, sizeof(probe), nullptr, nullptr, nullptr) != CHDERR_METADATA_NOT_FOUND ||
-	    chd_get_metadata(chd, otherTag, 0, probe, sizeof(probe), nullptr, nullptr, nullptr) != CHDERR_METADATA_NOT_FOUND ||
-	    chd_get_metadata(chd, CDROM_OLD_METADATA_TAG, 0, probe, sizeof(probe), nullptr, nullptr, nullptr) != CHDERR_METADATA_NOT_FOUND ||
-	    chd_get_metadata(chd, GDROM_TRACK_METADATA_TAG, 0, probe, sizeof(probe), nullptr, nullptr, nullptr) != CHDERR_METADATA_NOT_FOUND ||
-	    chd_get_metadata(chd, GDROM_OLD_METADATA_TAG, 0, probe, sizeof(probe), nullptr, nullptr, nullptr) != CHDERR_METADATA_NOT_FOUND) {
-		return logicalSectors;
-	}
+	if (!hasSingleChdTrack(chd, tag)) return logicalSectors;
 
 	const std::string_view text(metadata);
 	if (!text.starts_with("TRACK:1 ")) return logicalSectors;
-	const auto field = [text](std::string_view key) -> std::string_view {
-		const auto pos = text.find(key);
-		if (pos == std::string_view::npos) return {};
-		const auto value = text.substr(pos + key.size());
-		return value.substr(0, value.find(' '));
-	};
 	if (tag == CDROM_TRACK_METADATA2_TAG &&
-	    (field(" PREGAP:") != "0" || field(" POSTGAP:") != "0")) return logicalSectors;
+	    (chdMetadataField(text, " PREGAP:") != "0" || chdMetadataField(text, " POSTGAP:") != "0")) return logicalSectors;
 
-	const auto frameText = field(" FRAMES:");
-	if (frameText.empty()) return logicalSectors;
-	std::uint64_t frames = 0;
-	const auto [end, error] = std::from_chars(frameText.data(), frameText.data() + frameText.size(), frames);
-	if (error != std::errc{} || end != frameText.data() + frameText.size() ||
-	    frames == 0 || frames > logicalSectors || logicalSectors - frames > 3 || logicalSectors % 4 != 0) {
-		return logicalSectors;
-	}
-	return frames;
+	return chdMetadataFrames(chdMetadataField(text, " FRAMES:"), logicalSectors);
 
 }
 

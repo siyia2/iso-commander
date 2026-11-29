@@ -33,7 +33,7 @@
 #    make clean all               discard build output and the persistent standard-library cache
 #    make nocache                 build without the persistent std cache; rebuild std each time
 #    make test-unit              safe unit and CLI regression tests
-#    make test-converters        image converter regression tests only
+#    make test-converters        image converter backend and CLI regression tests
 #    make test-integration       unprivileged filesystem, cancellation, USB, import and PTY tests
 #    make test-privileged        build as user, run loop-device, mount and CLI tests via sudo
 #    make test-unit SANITIZE=1         run unit/CLI tests with AddressSanitizer
@@ -543,7 +543,7 @@ TEST_UNIT_SRCS := tests/main.cpp $(sort $(wildcard tests/unit/*.cpp))
 TEST_INTEGRATION_SRCS := $(sort $(wildcard tests/integration/*.cpp))
 TEST_PRIVILEGED_SRCS := $(sort $(wildcard tests/privileged/*.cpp))
 TEST_UNIT_OBJS := $(TEST_UNIT_SRCS:%.cpp=$(OBJ_DIR)/%.o)
-TEST_CONVERTER_OBJS := $(OBJ_DIR)/tests/converters/main.o $(OBJ_DIR)/tests/unit/converters.o
+TEST_CONVERTER_OBJS := $(OBJ_DIR)/tests/converters/main.o $(OBJ_DIR)/tests/converters/converters.o
 TEST_INTEGRATION_OBJS := $(TEST_INTEGRATION_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_PRIVILEGED_OBJS := $(TEST_PRIVILEGED_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_SYNC_OBJ := $(OBJ_DIR)/tests/common/terminalSync.o
@@ -593,8 +593,8 @@ $(TEST_BIN) $(TEST_CONVERTER_BIN) $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN)
 test-unit: $(TARGET) $(TEST_BIN)
 	$(Q)sh tests/run.sh "$(TEST_BIN)" "$(TARGET)"
 
-test-converters: $(TEST_CONVERTER_BIN)
-	$(Q)sh tests/converters/run.sh "$(TEST_CONVERTER_BIN)"
+test-converters: $(TARGET) $(TEST_CONVERTER_BIN)
+	$(Q)sh tests/converters/run.sh "$(TEST_CONVERTER_BIN)" "$(TARGET)"
 
 $(TEST_MENU_OBJ): src/app/main.cpp Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
 	@echo "  TEST CXX $< (private menu lock)"
@@ -637,7 +637,7 @@ help:
 	@echo ""
 	@echo "Testing:"
 	@echo "  make test-unit             Unit and CLI regression tests"
-	@echo "  make test-converters       Image converter regression tests only"
+	@echo "  make test-converters       Image converter backend and CLI regression tests"
 	@echo "  make test-integration      Filesystem, cancellation, USB, import and PTY tests"
 	@echo "  make test-privileged       Build as user, run loop-device, mount and CLI tests via sudo"
 	@echo ""

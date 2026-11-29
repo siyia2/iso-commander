@@ -2,7 +2,7 @@
 
 /**
  * @file
- * @brief Runs the shared image converter regression tests independently.
+ * @brief Runs the dedicated image converter regression tests.
  */
 
 #include "../common/testHarness.h"

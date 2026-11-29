@@ -128,10 +128,37 @@ namespace isocmd_tests {
 
 	}
 
+	/** @brief Computes the fixture header CRC-32 independently of the converter. */
+	static std::uint32_t daaFixtureHeaderCrc(std::string_view header) {
+
+		std::uint32_t crc = 0xffffffffu;
+		for (const unsigned char byte : header) {
+			crc ^= byte;
+			for (int bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
+		}
+		return crc ^ 0xffffffffu;
+
+	}
+
+	/** @brief Writes a version-specific chunk index and appends its encoded data. */
+	static void appendDaaFixtureChunk(std::string& fixture, std::size_t pos, bool modern,
+	                                  const std::string& data, unsigned type) {
+
+		if (modern) {
+			CHECK(data.size() >= 5 && data.size() - 5 < (1u << 14));
+			fixtureLE(fixture, pos, (data.size() - 5) | (type << 14), 2);
+		} else {
+			fixture[pos] = static_cast<char>(data.size() >> 16);
+			fixtureLE(fixture, pos + 1, data.size(), 2);
+		}
+		fixture += data;
+
+	}
+
 	/** @brief Builds a single-volume DAA/GBI fixture with version-specific chunk indexes. */
 	static std::string makeDaaFixture(bool modern, bool gbi,
 	                                 const std::vector<std::pair<std::string, unsigned>>& chunks,
-	                                 std::size_t isoSize) {
+	                                 std::size_t isoSize, bool invalidLzmaProperties = false) {
 
 		constexpr std::size_t headerSize = 76, chunkSize = 16384;
 		const std::size_t indexSize = chunks.size() * (modern ? 2 : 3);
@@ -146,27 +173,15 @@ namespace isocmd_tests {
 		if (modern) {
 			fixture[61] = (4 << 3) | 2; // 14 length bits + 2 type bits.
 			fixture.replace(63, 5, "\x5d\x00\x00\x01\x00", 5); // LZMA1, 64 KiB dictionary.
+			if (invalidLzmaProperties) fixture[63] = static_cast<char>(0xff);
 		}
 		for (std::size_t i = 0; i < chunks.size(); ++i) {
 			const auto& [data, type] = chunks[i];
 			const auto pos = headerSize + i * (modern ? 2 : 3);
-			if (modern) {
-				CHECK(data.size() >= 5 && data.size() - 5 < (1u << 14));
-				fixtureLE(fixture, pos, (data.size() - 5) | (type << 14), 2);
-			} else {
-				fixture[pos] = static_cast<char>(data.size() >> 16);
-				fixtureLE(fixture, pos + 1, data.size(), 2);
-			}
-			fixture += data;
+			appendDaaFixtureChunk(fixture, pos, modern, data, type);
 		}
 		fixtureLE(fixture, 48, fixture.size(), 8);
-		// CRC-32 of the 72-byte header, independently of converter implementation.
-		std::uint32_t crc = 0xffffffffu;
-		for (std::size_t i = 0; i < 72; ++i) {
-			crc ^= static_cast<unsigned char>(fixture[i]);
-			for (int bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
-		}
-		crc ^= 0xffffffffu;
+		const auto crc = daaFixtureHeaderCrc(std::string_view(fixture).substr(0, 72));
 		fixtureLE(fixture, 72, crc, 4);
 		if (gbi) {
 			for (std::size_t i = headerSize; i < headerSize + indexSize; ++i)
@@ -216,6 +231,30 @@ namespace isocmd_tests {
 		CHECK(!convertDaaToIso(input.string() + ".missing", output.string(), nullptr));
 		writeFile(input, std::string(76, '\0'));
 		CHECK(!convertDaaToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
+
+		// These errors occur after allocating the index table. ASan/LSan must
+		// report no leaked index buffers, and a partial ISO must be removed.
+		const auto checkFailure = [&](const std::string& fixture, std::size_t written) {
+			writeFile(input, fixture);
+			completed = 0;
+			CHECK(!convertDaaToIso(input.string(), output.string(), &completed));
+			CHECK(completed.load() == written && !fs::exists(output));
+		};
+		// Reserved DEFLATE block type, after a successfully decoded chunk.
+		checkFailure(makeDaaFixture(false, false,
+		    {{stored, 1}, {std::string(1, '\x07'), 1}}, 2 * chunkSize), chunkSize);
+		// Invalid LZMA stream with valid decoder properties.
+		checkFailure(makeDaaFixture(true, false,
+		    {{raw, 1}, {std::string(5, '\xff'), 0}}, 2 * chunkSize), chunkSize);
+		// Invalid LZMA properties fail during setup, after index allocation.
+		checkFailure(makeDaaFixture(true, false, {{lzmaStream, 0}}, chunkSize, true), 0);
+		// A truncated archive attempts to open a missing continuation volume.
+		// The already-closed first volume must not be closed again on failure.
+		auto truncated = makeDaaFixture(false, false, {{stored, 1}, {stored, 1}}, 2 * chunkSize);
+		truncated.pop_back();
+		checkFailure(truncated, chunkSize);
+		// A subsequent valid conversion must still succeed.
+		check(true, false, {{raw, 1}, {lzmaStream, 0}}, raw + lzma);
 
 	}
 
