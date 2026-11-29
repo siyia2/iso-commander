@@ -65,12 +65,8 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Checks every output byte across both parallel CHD worker ranges. */
-	void largeChdConversion() {
+	namespace large_chd_fixture {
 
-		TempDir tmp;
-		const auto input = tmp.path / "large.chd";
-		const auto output = tmp.path / "large.iso";
 		constexpr std::size_t sectorSize = 2048, sectorsPerHunk = 8;
 		constexpr std::size_t hunkSize = sectorSize * sectorsPerHunk;
 		// Exceed the parallel conversion threshold and end in a partial hunk.
@@ -79,54 +75,151 @@ namespace isocmd_tests {
 		constexpr std::size_t hunks = (logicalSectors + sectorsPerHunk - 1) / sectorsPerHunk;
 		constexpr std::size_t patterns = 67, headerSize = 124;
 		constexpr std::size_t firstDataBlock = (headerSize + hunks * 4 + hunkSize - 1) / hunkSize;
+		constexpr std::size_t smallJobs = 4, largeJobs = 4;
+		constexpr std::size_t totalJobs = smallJobs + largeJobs;
+		using Payloads = std::array<std::string, patterns>;
 
-		// An uncompressed CHD v5 map can reference the same stored hunk more
-		// than once. Keep the fixture compact but vary data across the file,
-		// including the worker boundary, batch boundaries and the final hunk.
-		std::string fixture((firstDataBlock + patterns) * hunkSize, '\0');
-		const auto bigEndian = [&](std::size_t pos, std::uint64_t value, std::size_t bytes) {
-			for (std::size_t i = 0; i < bytes; ++i) {
-				fixture[pos + bytes - i - 1] = static_cast<char>(value & 0xff);
-				value >>= 8;
+		/** @brief Writes a compact CHD fixture and returns its expected hunk payloads. */
+		static Payloads createFixture(const fs::path& input) {
+
+			// An uncompressed CHD v5 map can reference the same stored hunk more
+			// than once. Keep the fixture compact but vary data across the file,
+			// including the worker boundary, batch boundaries and the final hunk.
+			std::string fixture((firstDataBlock + patterns) * hunkSize, '\0');
+			const auto bigEndian = [&](std::size_t pos, std::uint64_t value, std::size_t bytes) {
+				for (std::size_t i = 0; i < bytes; ++i) {
+					fixture[pos + bytes - i - 1] = static_cast<char>(value & 0xff);
+					value >>= 8;
+				}
+			};
+			fixture.replace(0, 8, "MComprHD");
+			bigEndian(8, headerSize, 4);
+			bigEndian(12, 5, 4);
+			bigEndian(32, expectedSize, 8);
+			bigEndian(40, headerSize, 8);
+			bigEndian(56, hunkSize, 4);
+			bigEndian(60, sectorSize, 4);
+			for (std::size_t h = 0; h < hunks; ++h)
+				bigEndian(headerSize + h * 4, firstDataBlock + h % patterns, 4);
+
+			Payloads payloads;
+			for (std::size_t h = 0; h < patterns; ++h) {
+				auto& payload = payloads[h];
+				payload.resize(hunkSize);
+				for (std::size_t i = 0; i < hunkSize; ++i)
+					payload[i] = static_cast<char>((0xa5 + h * 37 + i * 13 + i / sectorSize) & 0xff);
+				fixture.replace((firstDataBlock + h) * hunkSize, hunkSize, payload);
 			}
-		};
-		fixture.replace(0, 8, "MComprHD");
-		bigEndian(8, headerSize, 4);
-		bigEndian(12, 5, 4);
-		bigEndian(32, expectedSize, 8);
-		bigEndian(40, headerSize, 8);
-		bigEndian(56, hunkSize, 4);
-		bigEndian(60, sectorSize, 4);
-		for (std::size_t h = 0; h < hunks; ++h)
-			bigEndian(headerSize + h * 4, firstDataBlock + h % patterns, 4);
+			writeFile(input, fixture);
+			return payloads;
 
-		std::array<std::string, patterns> payloads;
-		for (std::size_t h = 0; h < patterns; ++h) {
-			auto& payload = payloads[h];
-			payload.resize(hunkSize);
-			for (std::size_t i = 0; i < hunkSize; ++i)
-				payload[i] = static_cast<char>((0xa5 + h * 37 + i * 13 + i / sectorSize) & 0xff);
-			fixture.replace((firstDataBlock + h) * hunkSize, hunkSize, payload);
 		}
-		writeFile(input, fixture);
 
-		std::atomic<std::size_t> completed{0};
+		/** @brief Checks thread-budget boundaries, concurrent acquisition and reuse. */
+		static void checkWorkerBudget() {
+
+			static_assert(chdExtraWorkerSlots(1, 12) == 11);
+			static_assert(chdExtraWorkerSlots(8, 12) == 4);
+			static_assert(chdExtraWorkerSlots(11, 12) == 1);
+			static_assert(chdExtraWorkerSlots(12, 12) == 0);
+			static_assert(chdExtraWorkerSlots(1, 1) == 0);
+			static_assert(chdExtraWorkerSlots(13, 12) == 0);
+			// Simultaneous permit acquisition: only four of eight jobs can add a worker.
+			ChdWorkerBudget sharedBudget(chdExtraWorkerSlots(8, 12));
+			std::atomic<std::size_t> acquired{0};
+			std::barrier allAttempted(8);
+			{
+				std::array<std::jthread, 8> contenders;
+				for (auto& thread : contenders) {
+					thread = std::jthread([&] {
+						ChdWorkerBudget::Permit permit(&sharedBudget);
+						if (permit) acquired.fetch_add(1, std::memory_order_relaxed);
+						allAttempted.arrive_and_wait();
+					});
+				}
+			}
+			CHECK(acquired.load() == 4);
+			// All slots must become available again after their permits leave scope.
+			{
+				ChdWorkerBudget::Permit a(&sharedBudget), b(&sharedBudget), c(&sharedBudget), d(&sharedBudget), e(&sharedBudget);
+				CHECK(a && b && c && d && !e);
+			}
+
+		}
+
+		/** @brief Checks extra-worker allocation for mixed-size batches. */
+		static void checkMixedBudget() {
+
+			// Mixed batch: four single-threaded jobs (small CHDs or other formats)
+			// plus four large CHDs. All eight jobs reserve their primary worker.
+			for (const auto& [poolSize, expectedExtra] : std::array<std::array<std::size_t, 2>, 3>{{
+				{8, 0}, {10, 2}, {12, 4},
+			}}) {
+				ChdWorkerBudget mixedBudget(chdExtraWorkerSlots(totalJobs, poolSize));
+				std::atomic<std::size_t> extra{0};
+				std::barrier ready(static_cast<std::ptrdiff_t>(totalJobs));
+				{
+					std::array<std::jthread, totalJobs> jobs;
+					for (std::size_t i = 0; i < jobs.size(); ++i) {
+						jobs[i] = std::jthread([&, i] {
+							// Only large CHDs request an extra slot; the other jobs
+							// still count toward the batch's primary-worker budget.
+							ChdWorkerBudget::Permit permit(i < smallJobs ? nullptr : &mixedBudget);
+							if (permit) extra.fetch_add(1, std::memory_order_relaxed);
+							ready.arrive_and_wait();
+						});
+					}
+				}
+				CHECK(extra.load() == expectedExtra);
+				CHECK(totalJobs + extra.load() == poolSize);
+			}
+
+		}
+
+		/** @brief Compares all ISO bytes, including the partial final hunk. */
+		static void checkOutput(const fs::path& output, const Payloads& payloads) {
+
+			// Check the entire ISO using only a single hunk buffer.
+			std::ifstream in(output, std::ios::binary);
+			CHECK(in.good());
+			std::array<char, hunkSize> actual;
+			for (std::size_t h = 0; h < hunks; ++h) {
+				const auto bytes = std::min(hunkSize, expectedSize - h * hunkSize);
+				CHECK(in.read(actual.data(), static_cast<std::streamsize>(bytes)));
+				if (std::string_view(actual.data(), bytes) != std::string_view(payloads[h % patterns]).substr(0, bytes))
+					throw std::runtime_error("large CHD output differs at hunk " + std::to_string(h));
+			}
+			CHECK(in.peek() == std::char_traits<char>::eof() && in.eof() && !in.bad());
+			in.close();
+
+		}
+
+	} // namespace large_chd_fixture
+
+	/** @brief Checks every output byte in both large-CHD conversion modes. */
+	void largeChdConversion() {
+
+		using namespace large_chd_fixture;
+		TempDir tmp;
+		const auto input = tmp.path / "large.chd";
+		const auto output = tmp.path / "large.iso";
+		const auto payloads = createFixture(input);
+		checkWorkerBudget();
+		checkMixedBudget();
+
 		CHECK(calculateTotalBytesForConversions({input.string()}, false, false, true, false) == expectedSize);
-		CHECK(convertChdToIso(input.string(), output.string(), &completed));
-		CHECK(completed.load() == expectedSize && fs::file_size(output) == expectedSize);
+		// Exercise both real conversion paths using the mixed batch's budgets.
+		for (const std::size_t poolSize : {12u, 8u}) {
+			ChdWorkerBudget budget(chdExtraWorkerSlots(totalJobs, poolSize));
+			std::atomic<std::size_t> completed{0};
+			CHECK(convertChdToIso(input.string(), output.string(), &completed, &budget));
+			CHECK(completed.load() == expectedSize && fs::file_size(output) == expectedSize);
+			ChdWorkerBudget::Permit returned(&budget);
+			CHECK(static_cast<bool>(returned) == (poolSize == 12));
 
-		// Compare the entire ISO, not just its size or sampled sectors. Use
-		// a single hunk buffer so the test never allocates a GiB-sized string.
-		std::ifstream in(output, std::ios::binary);
-		CHECK(in.good());
-		std::array<char, hunkSize> actual;
-		for (std::size_t h = 0; h < hunks; ++h) {
-			const auto bytes = std::min(hunkSize, expectedSize - h * hunkSize);
-			CHECK(in.read(actual.data(), static_cast<std::streamsize>(bytes)));
-			if (std::string_view(actual.data(), bytes) != std::string_view(payloads[h % patterns]).substr(0, bytes))
-				throw std::runtime_error("large CHD output differs at hunk " + std::to_string(h));
+			checkOutput(output, payloads);
+			CHECK(fs::remove(output));
 		}
-		CHECK(in.peek() == std::char_traits<char>::eof() && in.eof() && !in.bad());
 
 	}
 

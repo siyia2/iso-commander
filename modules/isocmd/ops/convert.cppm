@@ -7,6 +7,43 @@ import std;
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
 
+/** @brief Extra CHD worker slots after reserving one slot for each batch job.
+ * @param totalJobs All conversion jobs, regardless of image format or output size.
+ * @param poolSize Current thread-pool capacity.
+ */
+constexpr std::size_t chdExtraWorkerSlots(std::size_t totalJobs, std::size_t poolSize) noexcept {
+	return poolSize - std::min(totalJobs, poolSize);
+}
+
+/** @brief Batch-wide, nonblocking budget for additional CHD workers. */
+class ChdWorkerBudget {
+	std::atomic<std::size_t> available_;
+
+	bool tryAcquire() noexcept {
+		auto slots = available_.load(std::memory_order_relaxed);
+		while (slots != 0) {
+			if (available_.compare_exchange_weak(slots, slots - 1, std::memory_order_relaxed))
+				return true;
+		}
+		return false;
+	}
+
+public:
+	explicit ChdWorkerBudget(std::size_t slots) noexcept : available_(slots) {}
+
+	/// Holds one slot until the additional worker has joined, including on failure.
+	class Permit {
+		ChdWorkerBudget* budget_;
+	public:
+		explicit Permit(ChdWorkerBudget* budget) noexcept
+		    : budget_(budget && budget->tryAcquire() ? budget : nullptr) {}
+		~Permit() { if (budget_) budget_->available_.fetch_add(1, std::memory_order_relaxed); }
+		Permit(const Permit&) = delete;
+		Permit& operator=(const Permit&) = delete;
+		explicit operator bool() const noexcept { return budget_ != nullptr; }
+	};
+};
+
 /**
  * @brief Shared dependencies and output collection for a conversion batch.
  *
@@ -24,6 +61,7 @@ struct ConversionBatchData {
 
 	std::vector<std::string>* successfulOutputPaths = nullptr;
 	std::mutex* outPathsMutex = nullptr;
+	ChdWorkerBudget* chdWorkerBudget = nullptr; ///< Shared extra-worker budget; must outlive the batch.
 };
 
 /**
@@ -90,10 +128,13 @@ bool convertCcdToIso(const std::string& ccdPath, const std::string& isoPath, std
  * @param completedBytes  Optional atomic counter incremented by the number of
  *                        bytes processed; may be @c nullptr.
  *
+ * @param workerBudget    Optional shared budget for an extra worker on output exceeding 1 GiB.
+ *
  * @return @c true on success; @c false on read error, decode failure, or
  *         cancellation.
  */
-bool convertChdToIso(const std::string& chdPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes);
+bool convertChdToIso(const std::string& chdPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes,
+                     ChdWorkerBudget* workerBudget = nullptr);
 
 /**
  * @brief Converts a DAA/GBI image into a plain ISO.

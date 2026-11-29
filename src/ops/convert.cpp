@@ -69,6 +69,7 @@ namespace {
 		// Configuration
 		ConversionThemeStrings themes; ///< Localized label/path strings used in log messages.
 		ConversionMode mode;           ///< Which backend to invoke for each job.
+		ChdWorkerBudget* chdWorkerBudget = nullptr; ///< Shared extra-worker budget.
 
 		// File ownership
 		posix::uid_t real_uid = 0; ///< Real UID applied to produced ISO files via `chown`.
@@ -202,7 +203,7 @@ namespace {
 		const auto& mode = ctx.mode;
 		if (mode.mdf) return convertMdfToIso(file.inputPath, file.outputPath, ctx.completedBytes);
 		if (mode.nrg) return convertNrgToIso(file.inputPath, file.outputPath, ctx.completedBytes);
-		if (mode.chd) return convertChdToIso(file.inputPath, file.outputPath, ctx.completedBytes);
+		if (mode.chd) return convertChdToIso(file.inputPath, file.outputPath, ctx.completedBytes, ctx.chdWorkerBudget);
 		if (mode.daa) return convertDaaToIso(file.inputPath, file.outputPath, ctx.completedBytes);
 		return convertCcdToIso(file.inputPath, file.outputPath, ctx.completedBytes);
 
@@ -478,6 +479,7 @@ void convertToISO(
 	ConversionBatchContext ctx;
 	ctx.themes = getConversionThemeStrings();
 	ctx.mode = mode;
+	ctx.chdWorkerBudget = batchData.chdWorkerBudget;
 
 	std::string real_username, real_groupname;
 	getRealUserId(ctx.real_uid, ctx.real_gid, real_username, real_groupname);

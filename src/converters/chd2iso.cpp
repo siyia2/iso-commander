@@ -5,6 +5,7 @@
 
 import std;
 import isocmd.core.cancellation;
+import isocmd.ops.convert;
 import isocmd.platform.posix;
 
 namespace {
@@ -250,7 +251,7 @@ static bool discardChdOutput(std::ofstream& output, const std::string& path) {
 /**
  * @brief Performs single-threaded, buffered writing for CHD to ISO conversion.
  *
- * Used primarily for smaller files (≤ 1 GiB) to minimize overhead. Decompresses
+ * Used for smaller files (≤ 1 GiB) or when parallel conversion is disabled. Decompresses
  * hunks sequentially, extracts user data sectors based on the detected offset,
  * and streams them to disk in batches of whole hunks (up to 1 MiB, or one
  * hunk if larger). The final batch contains only valid user data.
@@ -418,8 +419,9 @@ static void processHunkRangeWorker(const HunkWorkerContext& ctx) {
  * @brief Decompresses two disjoint hunk ranges in parallel using positional writes.
  *
  * Each worker owns a libchdr handle and its buffers, and writes to disjoint
- * file offsets without sharing a stream position or a write mutex. jthread
- * guarantees joining even if thread creation fails. Unlike mmap, allocation
+ * file offsets without sharing a stream position or a write mutex. The calling
+ * pool worker processes one range; a single additional jthread processes the other.
+ * The jthread is joined before closing the output. Unlike mmap, allocation
  * failures are reported through the write result rather than SIGBUS.
  */
 static bool convertMultiThreaded(const std::string& chdPath, const std::string& isoPath,
@@ -432,29 +434,23 @@ static bool convertMultiThreaded(const std::string& chdPath, const std::string& 
 	if (outputFd < 0) return false;
 	std::atomic<bool> errorOccurred{false};
 
-	{
-		constexpr std::uint32_t kNumThreads = 2;
-		const std::uint32_t midpoint = params.totalHunks / 2 + params.totalHunks % 2;
-		std::array<std::jthread, kNumThreads> threads;
+	const std::uint32_t midpoint = params.totalHunks / 2 + params.totalHunks % 2;
+	const auto runRange = [&](std::uint32_t start, std::uint32_t end) {
+		if (start >= end) return;
 		try {
-			for (std::uint32_t t = 0; t < kNumThreads; ++t) {
-				const auto start = t == 0 ? 0u : midpoint;
-				const auto end = t == 0 ? midpoint : params.totalHunks;
-				if (start >= end) continue;
-				const HunkWorkerContext ctx{chdPath, outputFd, start, end,
-				    params.extract, params.totalUserData, completedBytes, errorOccurred};
-				threads[t] = std::jthread([ctx] {
-					try {
-						processHunkRangeWorker(ctx);
-					} catch (...) {
-						ctx.errorOccurred.store(true, std::memory_order_relaxed);
-					}
-				});
-			}
+			const HunkWorkerContext ctx{chdPath, outputFd, start, end,
+			    params.extract, params.totalUserData, completedBytes, errorOccurred};
+			processHunkRangeWorker(ctx);
 		} catch (...) {
 			errorOccurred.store(true, std::memory_order_relaxed);
 		}
-	} // Join both workers before closing or removing the output.
+	};
+	try {
+		std::jthread worker(runRange, midpoint, params.totalHunks);
+		runRange(0, midpoint);
+	} catch (...) {
+		errorOccurred.store(true, std::memory_order_relaxed);
+	} // The extra worker has joined before closing or removing the output.
 
 	const bool closeFailed = posix::close(outputFd) != 0;
 	if (closeFailed || errorOccurred.load() || GlobalState::g_operationCancelled.load()) {
@@ -482,29 +478,30 @@ static bool convertMultiThreaded(const std::string& chdPath, const std::string& 
  * Extraction stops at the CHD logical sector count, excluding confirmed trailing
  * track-alignment padding for single-track images.
  *
- * Conversion strategy is chosen based on the output ISO size:
- * - For files ≤ 1 GiB: a single-threaded, buffered write is used (low overhead).
- * - For files > 1 GiB: two threads decompress hunks in parallel, writing independently
- *   to disjoint output offsets using positional I/O.
+ * Conversion strategy is chosen based on output ISO size and batch policy:
+ * - For files ≤ 1 GiB or when parallel conversion is disabled: single-threaded buffered I/O.
+ * - For files > 1 GiB when parallel conversion is allowed: two threads decompress hunks
+ *   in parallel, writing independently to disjoint output offsets using positional I/O.
  *
  * @param chdPath        Path to the source CHD file.
  * @param isoPath        Path where the output ISO file will be written.
  * @param completedBytes Optional atomic counter updated with the number of
  *                       user data bytes written so far. Useful for progress
  *                       reporting. May be nullptr.
+ * @param workerBudget   Shared extra-worker budget (null disables parallel conversion).
  *
  * @return true if conversion completed successfully, false on error or cancellation.
  *
  * @note The conversion can be cancelled by setting GlobalState::g_operationCancelled to true.
  *       On cancellation or any error, the partial ISO file is removed.
  *
- * @note For large files, two independent CHD handles are opened internally;
+ * @note For parallel conversions, two independent CHD handles are opened internally;
  *       the original handle is used only for header reading and offset detection.
  *
  * @see GlobalState::g_operationCancelled Global cancellation flag.
  */
 bool convertChdToIso(const std::string& chdPath, const std::string& isoPath,
-                     std::atomic<std::size_t>* completedBytes) {
+                     std::atomic<std::size_t>* completedBytes, ChdWorkerBudget* workerBudget) {
 
 	if (GlobalState::g_operationCancelled.load()) return false;
 
@@ -519,7 +516,9 @@ bool convertChdToIso(const std::string& chdPath, const std::string& isoPath,
 	                                            layout.rawSectorSize, layout.sectorsPerHunk);
 
 	const std::uint64_t ONE_GB = 1ULL << 30;
-	if (params->totalUserData <= ONE_GB) {
+	ChdWorkerBudget::Permit permit(params->totalUserData > ONE_GB && params->totalHunks > 1
+	                               ? workerBudget : nullptr);
+	if (!permit) {
 		return convertSingleThreaded(chd.get(), isoPath, layout.hunkSize, layout.rawSectorSize,
 		                             layout.sectorsPerHunk, layout.userDataOffset, params->totalHunks,
 		                             params->totalUserData, completedBytes);

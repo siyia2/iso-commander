@@ -225,13 +225,16 @@ void processInputForConversions(const std::string& input,
 		.daa = modeDaa
 	};
 
+	ChdWorkerBudget chdWorkerBudget(chdExtraWorkerSlots(totalTasks, pool.threadCount()));
+
 	const ConversionBatchData batchData{
 		.completedBytes = &completedBytes,
 		.completedTasks = &completedTasks,
 		.failedTasks = &failedTasks,
 		.skippedTasks = &skippedTasks,
 		.successfulOutputPaths = &successfulOutputPaths,
-		.outPathsMutex = &outPathsMutex
+		.outPathsMutex = &outPathsMutex,
+		.chdWorkerBudget = &chdWorkerBudget
 	};
 
 	for (std::size_t t = 0; t < numThreads; ++t) {

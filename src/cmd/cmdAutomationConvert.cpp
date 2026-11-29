@@ -161,6 +161,7 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 
 	ThreadPool& pool = getStaticThreadPool();
 	const std::size_t poolSize = pool.threadCount();
+	ChdWorkerBudget chdWorkerBudget(chdExtraWorkerSlots(tasks.size(), poolSize));
 
 	const std::size_t numThreads = std::min({
 		tasks.size(),
@@ -177,7 +178,7 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 		futures.emplace_back(pool.enqueue(
 		    [&tasks, &nextTask,
 		     &completedBytes, &completedTasks, &failedTasks, &skippedTasks,
-		     &successfulOutputs, &outMutex]() {
+		     &successfulOutputs, &outMutex, &chdWorkerBudget]() {
 
 				while (!GlobalState::g_operationCancelled.load()) {
 					const std::size_t i = nextTask.fetch_add(1);
@@ -200,7 +201,8 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 						.failedTasks = &failedTasks,
 						.skippedTasks = &skippedTasks,
 						.successfulOutputPaths = &successfulOutputs,
-						.outPathsMutex = &outMutex
+						.outPathsMutex = &outMutex,
+						.chdWorkerBudget = &chdWorkerBudget
 					};
 
 					convertToISO({task.path}, mode, batchData);
