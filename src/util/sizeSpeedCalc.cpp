@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <fcntl.h>
 #include <sys/stat.h>
-#include <stdio.h>
 
 import std;
 import isocmd.converters.ccd2iso;
@@ -126,15 +124,9 @@ std::string formatSpeed(double mbPerSec) {
  */
 static std::uint64_t getDaaIsoSize(const std::string& path) {
 
-	std::FILE* f = std::fopen(path.c_str(), "rb");
-	if (!f) return 0;
-
+	std::ifstream f(path, std::ios::binary);
 	daa_t daa;
-	if (std::fread(&daa, 1, sizeof(daa), f) != sizeof(daa)) {
-		std::fclose(f);
-		return 0;
-	}
-	std::fclose(f);
+	if (!f.read(reinterpret_cast<char*>(&daa), sizeof(daa))) return 0;
 
 	// Determine host endianness (0 = little-endian, no swap)
 	int endian = 1;
@@ -197,7 +189,7 @@ static std::size_t estimateNrgBytes(const std::string& file) {
 /**
  * @brief Estimates the output ISO size for a Media Descriptor Image (MDF/MDS) file.
  *
- * Retrieves the MDF file size using Linux statx(), detects sector geometry
+ * Retrieves the MDF file size using std::filesystem, detects sector geometry
  * using @c MdfTypeInfo, and calculates the output ISO size by multiplying
  * the total sector count by the corresponding sector data payload size.
  *
@@ -207,12 +199,9 @@ static std::size_t estimateNrgBytes(const std::string& file) {
  */
 static std::size_t estimateMdfBytes(const std::string& file) {
 
-	struct statx stx{};
-
-	if (statx(AT_FDCWD, file.c_str(), 0, STATX_SIZE, &stx) != 0 ||
-	    !(stx.stx_mask & STATX_SIZE) || stx.stx_size == 0) {
-		return 0;
-	}
+	std::error_code ec;
+	const auto size = std::filesystem::file_size(file, ec);
+	if (ec || size == 0) return 0;
 
 	std::ifstream mdf(file, std::ios::binary);
 	if (!mdf) return 0;
@@ -220,7 +209,7 @@ static std::size_t estimateMdfBytes(const std::string& file) {
 	MdfTypeInfo info;
 	if (!info.determineMdfType(mdf)) return 0;
 
-	return (static_cast<std::size_t>(stx.stx_size) / info.sector_size)
+	return (static_cast<std::size_t>(size) / info.sector_size)
 	       * info.sector_data;
 
 }

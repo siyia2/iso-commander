@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-module;
-
-#include <stddef.h>
-#include <stdint.h>
-
 export module isocmd.converters.ccd2iso;
+
+import std;
 
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
@@ -39,18 +36,18 @@ export extern "C++" {
  *   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             *
  ***************************************************************************/
 
-inline constexpr size_t DATA_SIZE = 2048;
+inline constexpr std::size_t DATA_SIZE = 2048;
 
 struct __attribute__((packed)) CcdSectheaderSyn {
 
-	uint8_t data[12];
+	std::uint8_t data[12];
 
 };
 
 struct __attribute__((packed)) CcdSectheaderHeader {
 
-	uint8_t sectaddr_min, sectaddr_sec, sectaddr_frac;
-	uint8_t mode;
+	std::uint8_t sectaddr_min, sectaddr_sec, sectaddr_frac;
+	std::uint8_t mode;
 
 };
 
@@ -66,19 +63,21 @@ struct __attribute__((packed)) CcdSector {
 	CcdSectheader sectheader;
 	union {
 		struct {
-			uint8_t data[DATA_SIZE];
-			uint8_t edc[4];
-			uint8_t unused[8];
-			uint8_t ecc[276];
+			std::uint8_t data[DATA_SIZE];
+			std::uint8_t edc[4];
+			std::uint8_t unused[8];
+			std::uint8_t ecc[276];
 		} mode1;
 		struct {
-			uint8_t sectsubheader[8];
-			uint8_t data[DATA_SIZE];
-			uint8_t edc[4];
-			uint8_t ecc[276];
+			std::uint8_t sectsubheader[8];
+			std::uint8_t data[DATA_SIZE];
+			std::uint8_t edc[4];
+			std::uint8_t ecc[276];
 		} mode2;
 	} content;
 
 };
+
+static_assert(sizeof(CcdSector) == 2352);
 
 } // extern "C++"

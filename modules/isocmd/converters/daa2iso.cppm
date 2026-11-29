@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-module;
-
-#include <stdint.h>
-
 export module isocmd.converters.daa2iso;
+
+import std;
 
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
@@ -32,21 +30,23 @@ export extern "C++" {
 /// DAA file header structure (packed to 4 bytes)
 #pragma pack(4)
 struct daa_t {
-	uint8_t  sign[16];    /**< File signature ("DAA" or "GBI")          */
-	uint32_t size_offset; /**< Offset to size information                */
-	uint32_t version;     /**< DAA format version                        */
-	uint32_t data_offset; /**< Offset to compressed data                 */
-	uint32_t b1;          /**< Compression parameter 1                   */
-	uint32_t b0;          /**< Compression parameter 0                   */
-	uint32_t chunksize;   /**< Size of compression chunks                */
-	uint64_t isosize;     /**< Original uncompressed ISO size            */
-	uint64_t daasize;     /**< Compressed DAA file size                  */
-	uint8_t  hdata[16];   /**< Header data (reserved)                    */
-	uint32_t crc;         /**< CRC32 checksum of the header              */
+	std::uint8_t  sign[16];    /**< File signature ("DAA" or "GBI")          */
+	std::uint32_t size_offset; /**< Offset to size information                */
+	std::uint32_t version;     /**< DAA format version                        */
+	std::uint32_t data_offset; /**< Offset to compressed data                 */
+	std::uint32_t b1;          /**< Compression parameter 1                   */
+	std::uint32_t b0;          /**< Compression parameter 0                   */
+	std::uint32_t chunksize;   /**< Size of compression chunks                */
+	std::uint64_t isosize;     /**< Original uncompressed ISO size            */
+	std::uint64_t daasize;     /**< Compressed DAA file size                  */
+	std::uint8_t  hdata[16];   /**< Header data (reserved)                    */
+	std::uint32_t crc;         /**< CRC32 checksum of the header              */
 };
 #pragma pack()
 
 /// Byte-swap all multi-byte fields of a daa_t header
 void swap_daa_if_be(daa_t *d, int endian);
+
+static_assert(sizeof(daa_t) == 76);
 
 } // extern "C++"

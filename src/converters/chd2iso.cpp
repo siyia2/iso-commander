@@ -1,12 +1,7 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 
-#include <errno.h>
-#include <stdio.h>
+#include <stdio.h> // Required by the bundled libchdr header (FILE declaration).
 #include <chd.h>
-
-#include <fcntl.h>
-#include <sys/mman.h>
-#include <unistd.h>
 
 import std;
 import isocmd.core.cancellation;
@@ -20,10 +15,11 @@ namespace {
 		std::uint32_t userDataOffset; ///< Byte offset of user payload data inside each raw sector.
 	};
 
-	/// Per-worker execution context for parallel hunk decompression and mapping.
+	/// Per-worker execution context for parallel hunk decompression and writing.
 	struct HunkWorkerContext {
 		const std::string& chdPath;            ///< Path to the source CHD file.
-		void* mapped;                          ///< Writable memory-mapped output buffer.
+		std::ofstream& output;                 ///< Shared destination stream.
+		std::mutex& outputMutex;               ///< Serializes seek/write pairs.
 		std::uint32_t startHunk;                    ///< Inclusive starting hunk index for the worker.
 		std::uint32_t endHunk;                      ///< Exclusive ending hunk index for the worker.
 		HunkExtractConfig config;              ///< Sector layout and hunk extraction configuration.
@@ -241,6 +237,16 @@ static std::uint32_t detectUserDataOffset(chd_file* chd, std::uint32_t hunkSize,
 
 }
 
+/** @brief Removes an incomplete output without throwing during cleanup. */
+static bool discardChdOutput(std::ofstream& output, const std::string& path) {
+
+	if (output.is_open()) output.close();
+	std::error_code ec;
+	fs::remove(path, ec);
+	return false;
+
+}
+
 /**
  * @brief Performs single-threaded, buffered writing for CHD to ISO conversion.
  *
@@ -267,23 +273,18 @@ static bool convertSingleThreaded(chd_file* rawChd, const std::string& isoPath, 
                                   std::uint32_t userDataOffset, std::uint32_t totalHunks,
                                   std::uint64_t totalUserData, std::atomic<std::size_t>* completedBytes) {
 
-	std::ofstream isoFile(isoPath, std::ios::binary | std::ios::trunc);
-	if (!isoFile.is_open()) return false;
-
 	std::vector<std::uint8_t> hunkBuffer(hunkSize);
 	const std::uint32_t userDataPerHunk = sectorsPerHunk * kUserDataSize;
 	std::vector<std::uint8_t> hunkUserData(userDataPerHunk);
+	std::ofstream isoFile(isoPath, std::ios::binary | std::ios::trunc);
+	if (!isoFile) return false;
 
 	for (std::uint32_t hunk = 0; hunk < totalHunks; ++hunk) {
 		if (GlobalState::g_operationCancelled.load()) {
-			isoFile.close();
-			fs::remove(isoPath);
-			return false;
+			return discardChdOutput(isoFile, isoPath);
 		}
 		if (chd_read(rawChd, hunk, hunkBuffer.data()) != CHDERR_NONE) {
-			isoFile.close();
-			fs::remove(isoPath);
-			return false;
+			return discardChdOutput(isoFile, isoPath);
 		}
 
 		const std::uint64_t offset = static_cast<std::uint64_t>(hunk) * userDataPerHunk;
@@ -296,9 +297,7 @@ static bool convertSingleThreaded(chd_file* rawChd, const std::string& isoPath, 
 		}
 		isoFile.write(reinterpret_cast<const char*>(hunkUserData.data()), bytes);
 		if (!isoFile) {
-			isoFile.close();
-			fs::remove(isoPath);
-			return false;
+			return discardChdOutput(isoFile, isoPath);
 		}
 		if (completedBytes)
 		    completedBytes->fetch_add(bytes, std::memory_order_relaxed);
@@ -308,31 +307,9 @@ static bool convertSingleThreaded(chd_file* rawChd, const std::string& isoPath, 
 	// disk on the final flush) must also be reported.
 	isoFile.close();
 	if (isoFile.fail()) {
-		fs::remove(isoPath);
-		return false;
+		return discardChdOutput(isoFile, isoPath);
 	}
 	return true;
-
-}
-
-/**
- * @brief Reserves disk space for the output file so that later writes through
- *        the memory mapping cannot fail with SIGBUS on a full disk.
- *
- * Uses posix_fallocate() where available. If the filesystem does not support
- * allocation, falls back to ftruncate() (sparse file).
- *
- * @return true on success, false if the space could not be reserved (e.g. ENOSPC).
- */
-static bool reserveFileSpace(int fd, std::uint64_t size) {
-
-#if defined(__linux__)
-	int rc = ::posix_fallocate(fd, 0, static_cast<off_t>(size));
-	if (rc == 0) return true;
-	if (rc != EOPNOTSUPP && rc != EINVAL && rc != ENOSYS) return false;
-	// Filesystem can't preallocate: fall through to the sparse fallback.
-#endif
-	return ::ftruncate(fd, static_cast<off_t>(size)) == 0;
 
 }
 
@@ -358,11 +335,25 @@ static void extractHunkUserData(const std::uint8_t* hunkBuffer, std::uint8_t* us
 
 }
 
+/** @brief Writes a contiguous batch at its designated offset under the stream lock. */
+static bool writeChdBatch(const HunkWorkerContext& ctx, const std::uint8_t* data,
+                          std::size_t bytes, std::uint64_t offset) {
+
+	std::lock_guard lock(ctx.outputMutex);
+	if (ctx.errorOccurred.load(std::memory_order_relaxed) ||
+	    GlobalState::g_operationCancelled.load() ||
+	    !ctx.output.seekp(static_cast<std::streamoff>(offset)) ||
+	    !ctx.output.write(reinterpret_cast<const char*>(data), bytes)) return false;
+	if (ctx.completedBytes) ctx.completedBytes->fetch_add(bytes, std::memory_order_relaxed);
+	return true;
+
+}
+
 /**
- * @brief Worker routine that decompresses and writes a contiguous hunk range to mapped memory.
+ * @brief Worker routine that decompresses and writes a contiguous hunk range to the output stream.
  *
  * Opens an independent `chd_file` handle per worker because `libchdr` handles are not
- * thread-safe, then copies extracted user data directly into the shared memory mapping.
+ * thread-safe, then writes extracted user data at its designated file offset.
  *
  * @param ctx Worker range, layout configuration, output buffer, and shared synchronization state.
  */
@@ -376,12 +367,16 @@ static void processHunkRangeWorker(const HunkWorkerContext& ctx) {
 	ChdFilePtr threadChdPtr(threadChd);
 
 	const std::uint32_t userDataPerHunk = ctx.config.sectorsPerHunk * kUserDataSize;
+	constexpr std::uint32_t kBatchBytes = 1024 * 1024;
+	const auto batchHunks = std::min(ctx.endHunk - ctx.startHunk,
+	    std::max(1u, kBatchBytes / userDataPerHunk));
 	std::vector<std::uint8_t> hunkBuffer(ctx.config.hunkSize);
-	std::vector<std::uint8_t> userDataBuffer(userDataPerHunk);
+	std::vector<std::uint8_t> batch(static_cast<std::size_t>(batchHunks) * userDataPerHunk);
+	std::uint64_t batchOffset = static_cast<std::uint64_t>(ctx.startHunk) * userDataPerHunk;
+	std::size_t batchUsed = 0;
 
 	for (std::uint32_t hunk = ctx.startHunk;
-		 hunk < ctx.endHunk && !ctx.errorOccurred.load(std::memory_order_relaxed);
-		 ++hunk) {
+	     hunk < ctx.endHunk && !ctx.errorOccurred.load(std::memory_order_relaxed); ++hunk) {
 		if (GlobalState::g_operationCancelled.load() ||
 		    chd_read(threadChd, hunk, hunkBuffer.data()) != CHDERR_NONE) {
 			ctx.errorOccurred.store(true, std::memory_order_relaxed);
@@ -390,122 +385,66 @@ static void processHunkRangeWorker(const HunkWorkerContext& ctx) {
 
 		const std::uint64_t offset = static_cast<std::uint64_t>(hunk) * userDataPerHunk;
 		const auto bytes = static_cast<std::uint32_t>(std::min<std::uint64_t>(userDataPerHunk, ctx.totalUserData - offset));
-		extractHunkUserData(hunkBuffer.data(), userDataBuffer.data(),
+		extractHunkUserData(hunkBuffer.data(), batch.data() + batchUsed,
 		                    ctx.config.rawSectorSize, bytes / kUserDataSize,
 		                    ctx.config.userDataOffset);
-		std::memcpy(static_cast<char*>(ctx.mapped) + offset, userDataBuffer.data(), bytes);
-
-		if (ctx.completedBytes) {
-			ctx.completedBytes->fetch_add(bytes, std::memory_order_relaxed);
+		batchUsed += bytes;
+		if (batchUsed == batch.size() || hunk + 1 == ctx.endHunk) {
+			if (!writeChdBatch(ctx, batch.data(), batchUsed, batchOffset)) {
+				ctx.errorOccurred.store(true, std::memory_order_relaxed);
+				return;
+			}
+			batchOffset += batchUsed;
+			batchUsed = 0;
 		}
 	}
 
 }
 
 /**
- * @brief Creates, pre-allocates, and memory-maps the destination ISO file.
+ * @brief Decompresses two disjoint hunk ranges in parallel using a shared C++ stream.
  *
- * Removes any partially created file at `isoPath` if pre-allocation or `mmap` fails.
- *
- * @param isoPath       Path where the output ISO file will be created.
- * @param totalUserData Total size of the output file and mapping in bytes.
- * @return Non-null mapping pointer on success, or `nullptr` on failure.
- */
-static void* createAndMapOutputFile(const std::string& isoPath, std::uint64_t totalUserData) {
-
-	const int fd = ::open(isoPath.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0644);
-	if (fd == -1) {
-		return nullptr;
-	}
-
-	if (!reserveFileSpace(fd, totalUserData)) {
-		::close(fd);
-		fs::remove(isoPath);
-		return nullptr;
-	}
-
-	void* mapped = ::mmap(nullptr, totalUserData, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-	::close(fd);
-	if (mapped == MAP_FAILED) {
-		fs::remove(isoPath);
-		return nullptr;
-	}
-
-	return mapped;
-
-}
-
-/**
- * @brief Performs two-threaded, memory-mapped writing for CHD to ISO conversion.
- *
- * Used for large files (greater than 1 GiB). Pre-allocates and memory-maps the output file,
- * then spawns two independent worker threads. Because `libchdr` handles are not
- * thread-safe, each thread opens its own independent CHD handle, decompresses
- * its assigned range of hunks in parallel, and writes directly into the
- * memory-mapped file region.
- *
- * Disk space is reserved up front (`posix_fallocate`) so that a full disk results
- * in a clean failure rather than `SIGBUS` during the copy.
- *
- * @param chdPath        Path to the source CHD file.
- * @param isoPath        Path where the output ISO file will be written.
- * @param params         CHD layout, total hunk count, and total output byte size.
- * @param completedBytes Optional atomic counter updated with bytes written.
- *
- * @return `true` if conversion completed successfully, `false` on error or user cancellation.
+ * Each worker owns a libchdr handle and its buffers. A mutex serializes writes
+ * and seeks, and jthread guarantees joining even if thread creation fails.
+ * Unlike mmap, a full disk is reported through stream failure, not SIGBUS.
  */
 static bool convertMultiThreaded(const std::string& chdPath, const std::string& isoPath,
                                  const HunkConvertParams& params,
                                  std::atomic<std::size_t>* completedBytes) {
 
-	void* mapped = createAndMapOutputFile(isoPath, params.totalUserData);
-	if (!mapped) {
-		return false;
-	}
-
-	constexpr unsigned int kNumThreads = 2;
-	const std::uint32_t hunksPerThread = (params.totalHunks + kNumThreads - 1) / kNumThreads;
-	std::vector<std::thread> threads;
-	threads.reserve(kNumThreads);
+	if (params.totalUserData > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max())) return false;
+	std::ofstream output(isoPath, std::ios::binary | std::ios::trunc);
+	if (!output) return false;
+	std::mutex outputMutex;
 	std::atomic<bool> errorOccurred{false};
 
-	for (unsigned int t = 0; t < kNumThreads; ++t) {
-		const std::uint32_t start = t * hunksPerThread;
-		const std::uint32_t end = std::min(start + hunksPerThread, params.totalHunks);
-		if (start >= end) {
-			continue;
+	{
+		constexpr std::uint32_t kNumThreads = 2;
+		const std::uint32_t midpoint = params.totalHunks / 2 + params.totalHunks % 2;
+		std::array<std::jthread, kNumThreads> threads;
+		try {
+			for (std::uint32_t t = 0; t < kNumThreads; ++t) {
+				const auto start = t == 0 ? 0u : midpoint;
+				const auto end = t == 0 ? midpoint : params.totalHunks;
+				if (start >= end) continue;
+				const HunkWorkerContext ctx{chdPath, output, outputMutex, start, end,
+				    params.extract, params.totalUserData, completedBytes, errorOccurred};
+				threads[t] = std::jthread([ctx] {
+					try {
+						processHunkRangeWorker(ctx);
+					} catch (...) {
+						ctx.errorOccurred.store(true, std::memory_order_relaxed);
+					}
+				});
+			}
+		} catch (...) {
+			errorOccurred.store(true, std::memory_order_relaxed);
 		}
+	} // Join both workers before closing or removing the output.
 
-		const HunkWorkerContext ctx{
-			chdPath,
-			mapped,
-			start,
-			end,
-			params.extract,
-			params.totalUserData,
-			completedBytes,
-			errorOccurred,
-		};
-
-		threads.emplace_back([ctx]() {
-
-			processHunkRangeWorker(ctx);
-
-		});
-	}
-
-	for (auto& th : threads) {
-		if (th.joinable()) {
-			th.join();
-		}
-	}
-
-	::munmap(mapped, params.totalUserData);
-
-	if (errorOccurred.load() || GlobalState::g_operationCancelled.load()) {
-		fs::remove(isoPath);
-		return false;
-	}
+	output.close();
+	if (output.fail() || errorOccurred.load() || GlobalState::g_operationCancelled.load())
+	    return discardChdOutput(output, isoPath);
 	return true;
 
 }
@@ -528,9 +467,8 @@ static bool convertMultiThreaded(const std::string& chdPath, const std::string& 
  *
  * Conversion strategy is chosen based on the output ISO size:
  * - For files ≤ 1 GiB: a single-threaded, buffered write is used (low overhead).
- * - For files > 1 GiB: two threads decompress hunks in parallel, writing directly
- *   into a memory-mapped output file. This provides a significant speedup without
- *   saturating all CPU cores, leaving system resources available for other tasks.
+ * - For files > 1 GiB: two threads decompress hunks in parallel, writing through
+ *   a shared, synchronized C++ output stream.
  *
  * @param chdPath        Path to the source CHD file.
  * @param isoPath        Path where the output ISO file will be written.

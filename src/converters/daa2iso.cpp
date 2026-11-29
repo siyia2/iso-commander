@@ -8,7 +8,7 @@
  * C++ Linux port + Library API (no Windows dependencies) — 2026
  *
  * Enhancements:
- *  - Full 64-bit architecture support for files > 4GB (size_t/u64 migration)
+ *  - Full 64-bit architecture support for files > 4GB (std::size_t/u64 migration)
  *  - Thread-safe refactor: all global/static state moved to per-instance
  *    context for concurrent processing.
  *  - Removed legacy Windows dependencies and password/encryption logic.
@@ -37,15 +37,6 @@
     http://www.gnu.org/licenses/gpl-2.0.txt
 */
 
-// ─── large-file support ────────────────────────────────────────────────────
-
-#define _FILE_OFFSET_BITS 64
-
-// ___________________________________________________________________________
-
-#include <stdio.h>
-#include <stdint.h>
-
 import std;
 import isocmd.converters.daa2iso;
 import isocmd.core.cancellation;
@@ -53,10 +44,10 @@ import isocmd.core.cancellation;
 namespace {
 
 	// ── Type aliases ───────────────────────────────────────────────────────────
-	typedef uint8_t  u8;
-	typedef uint16_t u16;
-	typedef uint32_t u32;
-	typedef uint64_t u64;
+	typedef std::uint8_t  u8;
+	typedef std::uint16_t u16;
+	typedef std::uint32_t u32;
+	typedef std::uint64_t u64;
 
 	// ── DAA image type constants ───────────────────────────────────────────────
 	enum { TYPE_DAA, TYPE_GBI };
@@ -64,25 +55,25 @@ namespace {
 	/// DAA per-chunk index entry (packed to 1 byte, no padding)
 #pragma pack(1)
 	struct daa_data_t {
-		uint8_t n1, n2, n3;
+		std::uint8_t n1, n2, n3;
 	};
 #pragma pack()
 
 	/// Swap byte order of a 32-bit integer if big-endian
-	inline void swap32_if_be(uint32_t *n, int endian) {
+	inline void swap32_if_be(std::uint32_t *n, int endian) {
 
 		if (!endian) return;
-		uint32_t t = *n;
+		std::uint32_t t = *n;
 		*n = ((t & 0xff000000u) >> 24) | ((t & 0x00ff0000u) >> 8)
 		   | ((t & 0x0000ff00u) <<  8) | ((t & 0x000000ffu) << 24);
 
 	}
 
 	/// Swap byte order of a 64-bit integer if big-endian
-	inline void swap64_if_be(uint64_t *n, int endian) {
+	inline void swap64_if_be(std::uint64_t *n, int endian) {
 
 		if (!endian) return;
-		uint64_t t = *n;
+		std::uint64_t t = *n;
 		*n = ((t & 0xff00000000000000ULL) >> 56)
 		   | ((t & 0x00ff000000000000ULL) >> 40)
 		   | ((t & 0x0000ff0000000000ULL) >> 24)
@@ -130,17 +121,8 @@ namespace fs = std::filesystem;
 using SRes = int;
 using CLzmaProb = std::uint16_t;
 
-struct ISzAlloc {
-	void *(*Alloc)(void *, std::size_t);
-	void (*Free)(void *, void *);
-};
-
-static void *SzAlloc(void *, std::size_t sz) { return std::malloc(sz); }
-static void SzFree(void *, void *p) { std::free(p); }
-static ISzAlloc g_Alloc = { SzAlloc, SzFree };
-
 struct CLzmaDec {
-	CLzmaProb *probs;
+	std::unique_ptr<CLzmaProb[]> probs;
 	u32 numProbs;
 	u32 dicSize;
 	unsigned lc, lp, pb;
@@ -196,7 +178,7 @@ static void LzmaDec_Construct(CLzmaDec *p) {
 	*p = {};
 }
 
-static SRes LzmaDec_Allocate(CLzmaDec *p, const u8 *props, unsigned propsSize, ISzAlloc *alloc) {
+static SRes LzmaDec_Allocate(CLzmaDec *p, const u8 *props, unsigned propsSize) {
 	if (propsSize < LZMA_PROPS_SIZE || props[0] >= 9 * 5 * 5) return SZ_ERROR_DATA;
 	p->lc = props[0] % 9;
 	p->lp = (props[0] / 9) % 5;
@@ -207,20 +189,13 @@ static SRes LzmaDec_Allocate(CLzmaDec *p, const u8 *props, unsigned propsSize, I
 
 	const u32 num = LZMA_BASE_SIZE + (LZMA_LIT_SIZE << (p->lc + p->lp));
 	if (p->probs && p->numProbs == num) return SZ_OK;
-	alloc->Free(alloc, p->probs);
-	p->probs = static_cast<CLzmaProb *>(alloc->Alloc(alloc, num * sizeof(CLzmaProb)));
-	if (!p->probs) return SZ_ERROR_DATA;
+	p->probs = std::make_unique_for_overwrite<CLzmaProb[]>(num);
 	p->numProbs = num;
 	return SZ_OK;
 }
 
-static void LzmaDec_Free(CLzmaDec *p, ISzAlloc *alloc) {
-	alloc->Free(alloc, p->probs);
-	p->probs = nullptr;
-}
-
 static void LzmaDec_Init(CLzmaDec *p) {
-	std::fill_n(p->probs, p->numProbs, static_cast<CLzmaProb>(kBitModelTotal >> 1));
+	std::fill_n(p->probs.get(), p->numProbs, static_cast<CLzmaProb>(kBitModelTotal >> 1));
 }
 
 static void lzma_normalize(CLzmaDec *p) {
@@ -275,14 +250,14 @@ static u32 lzma_reverse_bits(CLzmaDec *p, CLzmaProb *probs, unsigned bits) {
 // Distances stay 32-bit as in the SDK; 0xffffffff is the end marker.
 static u32 lzma_decode_distance(CLzmaDec *p, unsigned len) {
 	const unsigned lenState = len < kNumLenToPosStates ? len : kNumLenToPosStates - 1;
-	const unsigned posSlot = lzma_tree_decode(p, p->probs + PosSlot + (lenState << kNumPosSlotBits), 6);
+	const unsigned posSlot = lzma_tree_decode(p, p->probs.get() + PosSlot + (lenState << kNumPosSlotBits), 6);
 	if (posSlot < kStartPosModelIndex) return posSlot;
 
 	unsigned numDirectBits = (posSlot >> 1) - 1;
 	u32 distance = 2 | (posSlot & 1);
 	if (posSlot < kEndPosModelIndex) {
 		distance <<= numDirectBits;
-		return distance | lzma_reverse_bits(p, p->probs + SpecPos + distance - posSlot - 1, numDirectBits);
+		return distance | lzma_reverse_bits(p, p->probs.get() + SpecPos + distance - posSlot - 1, numDirectBits);
 	}
 	for (numDirectBits -= kNumAlignBits; numDirectBits != 0; --numDirectBits) {
 		lzma_normalize(p);
@@ -293,7 +268,7 @@ static u32 lzma_decode_distance(CLzmaDec *p, unsigned len) {
 			distance |= 1;
 		}
 	}
-	return (distance << kNumAlignBits) | lzma_reverse_bits(p, p->probs + Align, kNumAlignBits);
+	return (distance << kNumAlignBits) | lzma_reverse_bits(p, p->probs.get() + Align, kNumAlignBits);
 }
 
 static unsigned lzma_matched_literal(CLzmaDec *p, CLzmaProb *probs, unsigned matchByte) {
@@ -310,7 +285,7 @@ static unsigned lzma_matched_literal(CLzmaDec *p, CLzmaProb *probs, unsigned mat
 
 static unsigned lzma_literal(CLzmaDec *p, const u8 *out, std::size_t pos,
                              unsigned state, u32 rep0) {
-	CLzmaProb *probs = p->probs + Literal;
+	CLzmaProb *probs = p->probs.get() + Literal;
 	if (pos != 0) {
 		const unsigned prev = out[pos - 1];
 		probs += LZMA_LIT_SIZE * (((pos & ((1u << p->lp) - 1)) << p->lc) +
@@ -322,10 +297,10 @@ static unsigned lzma_literal(CLzmaDec *p, const u8 *out, std::size_t pos,
 
 static void lzma_select_rep(CLzmaDec *p, unsigned state, u32 (&reps)[4]) {
 	u32 distance;
-	if (lzma_decode_bit(p, p->probs + IsRepG1 + state) == 0) {
+	if (lzma_decode_bit(p, p->probs.get() + IsRepG1 + state) == 0) {
 		distance = reps[1];
 	} else {
-		if (lzma_decode_bit(p, p->probs + IsRepG2 + state) == 0) {
+		if (lzma_decode_bit(p, p->probs.get() + IsRepG2 + state) == 0) {
 			distance = reps[2];
 		} else {
 			distance = reps[3];
@@ -358,7 +333,7 @@ static std::size_t lzma_decode_full(CLzmaDec *p, const u8 *in, std::size_t insz,
 			if (pos == outsz && p->code == 0) return pos;
 			const unsigned posState = pos & ((1u << p->pb) - 1);
 			const unsigned statePos = (state << kNumPosBitsMax) + posState;
-			if (lzma_decode_bit(p, p->probs + IsMatch + statePos) == 0) {
+			if (lzma_decode_bit(p, p->probs.get() + IsMatch + statePos) == 0) {
 				if (pos == outsz || (state >= kNumLitStates && reps[0] > pos)) return 0;
 				out[pos] = static_cast<u8>(lzma_literal(p, out, pos, state, reps[0]));
 				++pos;
@@ -367,8 +342,8 @@ static std::size_t lzma_decode_full(CLzmaDec *p, const u8 *in, std::size_t insz,
 			}
 
 			unsigned len;
-			if (lzma_decode_bit(p, p->probs + IsRep + state) == 0) {
-				len = lzma_decode_len(p, p->probs + LenCoder, posState);
+			if (lzma_decode_bit(p, p->probs.get() + IsRep + state) == 0) {
+				len = lzma_decode_len(p, p->probs.get() + LenCoder, posState);
 				const u32 distance = lzma_decode_distance(p, len);
 				if (distance == 0xffffffffu) {
 					lzma_normalize(p);
@@ -380,8 +355,8 @@ static std::size_t lzma_decode_full(CLzmaDec *p, const u8 *in, std::size_t insz,
 				state = state < kNumLitStates ? 7 : 10;
 			} else {
 				if (pos == 0 || pos == outsz) return 0;
-				if (lzma_decode_bit(p, p->probs + IsRepG0 + state) == 0) {
-					if (lzma_decode_bit(p, p->probs + IsRep0Long + statePos) == 0) {
+				if (lzma_decode_bit(p, p->probs.get() + IsRepG0 + state) == 0) {
+					if (lzma_decode_bit(p, p->probs.get() + IsRep0Long + statePos) == 0) {
 						if (reps[0] > pos || reps[0] > p->dicSize) return 0;
 						out[pos] = out[pos - reps[0]];
 						++pos;
@@ -391,7 +366,7 @@ static std::size_t lzma_decode_full(CLzmaDec *p, const u8 *in, std::size_t insz,
 				} else {
 					lzma_select_rep(p, state, reps);
 				}
-				len = lzma_decode_len(p, p->probs + RepLenCoder, posState);
+				len = lzma_decode_len(p, p->probs.get() + RepLenCoder, posState);
 				state = state < kNumLitStates ? 8 : 11;
 			}
 
@@ -426,10 +401,10 @@ struct TINF_DATA {
 	unsigned int   tag;
 	unsigned int   bitcount;
 	u8            *dest;
-	std::size_t        *destLen;     // Changed to size_t
-	std::size_t         sourceLen;   // Changed to size_t
-	std::size_t         sourceSize;  // Changed to size_t
-	std::size_t         destSize;    // Changed to size_t
+	std::size_t        *destLen;     // Changed to std::size_t
+	std::size_t         sourceLen;   // Changed to std::size_t
+	std::size_t         sourceSize;  // Changed to std::size_t
+	std::size_t         destSize;    // Changed to std::size_t
 	TINF_TREE      ltree;
 	TINF_TREE      dtree;
 };
@@ -604,8 +579,8 @@ static int tinf_inflate_uncompressed_block(TINF_DATA *d) {
 }
 
 static int tinf_uncompress(TinfTables &tt,
-                            void *dest, std::size_t *destLen, // Changed to size_t
-                            const void *source, std::size_t sourceLen, // Changed to size_t
+                            void *dest, std::size_t *destLen, // Changed to std::size_t
+                            const void *source, std::size_t sourceLen, // Changed to std::size_t
                             const unsigned swapped_btype[3]) {
 
 	TINF_DATA d;
@@ -726,17 +701,11 @@ static unsigned daa2iso_read_bits(unsigned bits, const u8 *in, unsigned in_bits,
 //  Case-insensitive suffix check
 // ═══════════════════════════════════════════════════════════════════════════
 
-static u8 *find_ext(u8 *fname, const char *ext) {
+static bool find_ext(std::string_view filename, std::string_view ext) {
 
-	int len    = std::strlen((char*)fname);
-	int extlen = std::strlen(ext);
-	u8 *ret    = fname + len - extlen;
-	if (len >= extlen) {
-		for (int i = 0; i < extlen; i++)
-		    if (std::tolower(ret[i]) != std::tolower((unsigned char)ext[i])) return nullptr;
-		return ret;
-	}
-	return nullptr;
+	if (filename.size() < ext.size()) return false;
+	return std::ranges::equal(filename.substr(filename.size() - ext.size()), ext,
+	    [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
 
 }
 
@@ -746,22 +715,20 @@ static u8 *find_ext(u8 *fname, const char *ext) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 struct DaaContext {
-	FILE       *fdi            = nullptr;
-	FILE       *fdo            = nullptr;
+	std::ifstream fdi;
+	std::ofstream fdo;
 	std::string outputPath;
 
 	int         multi          = 0;
 	int         multinum       = 0;
-	char       *multi_filename = nullptr;
+	std::optional<std::string> multi_filename;
 
 	int         endian         = 0;
 	int         daagbi         = TYPE_DAA;
 	unsigned    swapped_btype[3] = {0, 1, 2};
 
-	u8         *in             = nullptr;
-	u32         insz           = 0;
-	u8         *out_buf        = nullptr;
-	u32         outsz          = 0;
+	std::vector<u8> in;
+	std::vector<u8> out_buf;
 
 	CLzmaDec    lzma           = {};
 
@@ -773,21 +740,6 @@ struct DaaContext {
 
 	std::atomic<std::size_t> *completedBytes = nullptr;
 
-	~DaaContext() {
-
-		if (fdi) { fclose(fdi); fdi = nullptr; }
-		if (fdo) { fclose(fdo); fdo = nullptr; }
-		if (in) { std::free(in); in = nullptr; }
-		if (out_buf) { std::free(out_buf); out_buf = nullptr; }
-		if (multi_filename) { std::free(multi_filename); multi_filename = nullptr; }
-
-		// Safety check for parallel threads
-		if (lzma.probs != nullptr) {
-			LzmaDec_Free(&lzma, &g_Alloc);
-			lzma.probs = nullptr; // Ensure this is NULL so the next thread doesn't try to free it
-		}
-
-	}
 };
 
 struct DaaError {
@@ -796,69 +748,62 @@ struct DaaError {
 	explicit DaaError(const char *m) : msg(m) {}
 };
 
-static FILE *ctx_next_volume(DaaContext &ctx) {
+/** @brief Opens and validates the next continuation volume using RAII. */
+static std::ifstream ctx_next_volume(DaaContext &ctx) {
 
-	static const char *fmts[] = { "%03d.daa", "%02d.daa", ".d%02d" };
-	if (!ctx.multi_filename)
-	    throw DaaError("multi_filename not initialised");
-
-	char *toadd = ctx.multi_filename + std::strlen(ctx.multi_filename);
-	int written = snprintf(toadd, 32, fmts[ctx.multi - 1], ctx.multinum);
-	if (written < 0 || written >= 32)
-	    throw DaaError("volume filename overflow");
-
-	FILE *fd = fopen(ctx.multi_filename, "rb");
+	if (!ctx.multi_filename || ctx.multinum == std::numeric_limits<int>::max())
+	    throw DaaError("invalid volume filename");
+	std::string number = std::to_string(ctx.multinum);
+	const std::size_t width = ctx.multi == 1 ? 3 : 2;
+	if (number.size() < width) number.insert(0, width - number.size(), '0');
+	const std::string filename = *ctx.multi_filename +
+	    (ctx.multi == 3 ? ".d" + number : number + ".daa");
+	std::ifstream fd(filename, std::ios::binary);
 	if (!fd) throw DaaError("cannot open next volume");
 
 	daa_t daa;
-	if (fread(&daa, 1, sizeof(daa), fd) != sizeof(daa)) {
-		fclose(fd); throw DaaError("volume header read error");
-	}
+	if (!fd.read(reinterpret_cast<char*>(&daa), sizeof(daa)))
+	    throw DaaError("volume header read error");
 	swap_daa_if_be(&daa, ctx.endian);
-	if (std::strncmp((char*)daa.sign,"DAA VOL",16) && std::strncmp((char*)daa.sign,"GBI VOL",16)) {
-		fclose(fd); throw DaaError("wrong DAA VOL signature");
-	}
-	if (fseek(fd, daa.size_offset, SEEK_SET)) {
-		fclose(fd); throw DaaError("fseek on volume");
-	}
-	ctx.multinum++;
+	if (std::strncmp(reinterpret_cast<const char*>(daa.sign), "DAA VOL", 16) &&
+	    std::strncmp(reinterpret_cast<const char*>(daa.sign), "GBI VOL", 16))
+	    throw DaaError("wrong DAA VOL signature");
+	if (!fd.seekg(daa.size_offset)) throw DaaError("seek on volume");
+	++ctx.multinum;
 	return fd;
 
 }
 
+/** @brief Reads an exact byte count, advancing across continuation volumes if needed. */
 static void ctx_read(DaaContext &ctx, void *data, unsigned size) {
 
-	if (size == 0) return;
-	unsigned len = (unsigned)fread(data, 1, size, ctx.fdi);
-	if (len == size) return;
-
-	if (!ctx.multi) throw DaaError("incomplete input file");
-
-	fclose(ctx.fdi);
-	ctx.fdi = nullptr; // The next volume may fail to open.
-	ctx.fdi = ctx_next_volume(ctx);
-	ctx_read(ctx, (u8*)data + len, size - len);
+	auto* dest = static_cast<char*>(data);
+	while (size != 0) {
+		ctx.fdi.read(dest, size);
+		const auto len = static_cast<unsigned>(ctx.fdi.gcount());
+		if (len == size) return;
+		if (ctx.fdi.bad() || !ctx.multi) throw DaaError("incomplete input file");
+		ctx.fdi = ctx_next_volume(ctx);
+		dest += len;
+		size -= len;
+	}
 
 }
 
-static void ctx_alloc(u8 **data, unsigned wantsize, unsigned *currsize) {
+/** @brief Grows the reusable decoder buffer and retains its 16-byte safety margin. */
+static void ctx_alloc(std::vector<u8>& data, unsigned wantsize) {
 
-	unsigned actual_wantsize = wantsize + 16;
-	if (actual_wantsize <= *currsize && *data) return;
-
-	u8 *tmp = (u8*)std::realloc(*data, actual_wantsize);
-	if (!tmp) throw DaaError("out of memory");
-
-	std::memset(tmp + wantsize, 0, 16);
-	*data = tmp;
-	*currsize = actual_wantsize;
+	const auto required = static_cast<std::size_t>(wantsize) + 16;
+	if (data.size() < required) data.resize(required);
+	std::fill_n(data.data() + wantsize, 16, u8{0});
 
 }
 
 static bool daa_fail(DaaContext &ctx) {
 
-	if (ctx.fdo) { fclose(ctx.fdo); ctx.fdo = nullptr; }
-	if (!ctx.outputPath.empty()) fs::remove(ctx.outputPath);
+	if (ctx.fdo.is_open()) ctx.fdo.close();
+	std::error_code ec;
+	if (!ctx.outputPath.empty()) fs::remove(ctx.outputPath, ec);
 	return false;
 
 }
@@ -920,7 +865,7 @@ struct VersionLayout {
 	int lzma_filter = 0;   // LZMA filter flags
 };
 
-using DaaIndexBuffer = std::unique_ptr<void, decltype(&std::free)>;
+using DaaIndexBuffer = std::vector<u8>;
 
 /**
  * @brief Sets up version-specific structures, headers, memory buffers, and allocation properties.
@@ -928,7 +873,7 @@ using DaaIndexBuffer = std::unique_ptr<void, decltype(&std::free)>;
  * @param ctx Reference to the active DAA context.
  * @param daa Reference to the header structure.
  * @param out Output layout and filter configuration populated from the header.
- * @return Owning pointer to the allocated index buffer.
+ * @return Owning byte buffer for the chunk index.
  * @throws DaaError If memory allocation fails or LZMA property allocation fails.
  */
 static DaaIndexBuffer setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
@@ -936,9 +881,9 @@ static DaaIndexBuffer setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayou
 	int ver110_btype = 0;
 
 	if (daa.version == 0x100) {
+		if (daa.data_offset < daa.size_offset) throw DaaError("invalid index offsets");
 		out.daas_mem = daa.data_offset - daa.size_offset;
-		DaaIndexBuffer daa_data(std::malloc(out.daas_mem + 16), &std::free);
-		if (!daa_data) throw DaaError("out of memory (daa_data)");
+		DaaIndexBuffer daa_data(static_cast<std::size_t>(out.daas_mem) + 16);
 		out.daas = out.daas_mem / 3;
 		setupBtype(ctx, ver110_btype);
 		return daa_data;
@@ -954,6 +899,7 @@ static DaaIndexBuffer setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayou
 			u32 len = daa.chunksize;
 			for (out.bitsize = 0; len > (unsigned)out.bittype; out.bitsize++, len >>= 1);
 		}
+		if (daa.data_offset < daa.size_offset) throw DaaError("invalid index offsets");
 		out.daas_mem = daa.data_offset - daa.size_offset;
 
 		u32 bits_per_entry = (u32)(out.bittype + out.bitsize);
@@ -962,13 +908,11 @@ static DaaIndexBuffer setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayou
 
 		if (ver110_y & 0x4000) {
 			out.daas_mem += 0x10000;
-			out.daa_dataz = *(u32*)(daa.hdata + 1);
+			std::memcpy(&out.daa_dataz, daa.hdata + 1, sizeof(out.daa_dataz));
 			swap32_if_be(&out.daa_dataz, ctx.endian);
 		}
 
-		DaaIndexBuffer daa_data(std::malloc(out.daas_mem + 16), &std::free);
-		if (!daa_data) throw DaaError("out of memory (daa_data v110)");
-		std::memset(daa_data.get(), 0, out.daas_mem + 16);
+		DaaIndexBuffer daa_data(static_cast<std::size_t>(out.daas_mem) + 16);
 
 		out.dolamebits = (ver110_y & 0x20000) ? 1 : 0;
 		out.dolame     = (ver110_y & 0x8000000) ? 1 : 0;
@@ -979,7 +923,7 @@ static DaaIndexBuffer setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayou
 
 		if (out.dolzma) {
 			out.lzma_filter = daa.hdata[6];
-			if (LzmaDec_Allocate(&ctx.lzma, daa.hdata + 7, LZMA_PROPS_SIZE, &g_Alloc) != SZ_OK)
+			if (LzmaDec_Allocate(&ctx.lzma, daa.hdata + 7, LZMA_PROPS_SIZE) != SZ_OK)
 			    throw DaaError("LZMA property allocation failed");
 		}
 
@@ -998,13 +942,17 @@ static DaaIndexBuffer setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayou
  */
 static void processPreDataRecords(DaaContext &ctx, const daa_t &daa) {
 
-	while ((u64)ftell(ctx.fdi) < daa.size_offset) {
+	while (true) {
+		const auto pos = ctx.fdi.tellg();
+		if (pos == std::streampos(-1)) throw DaaError("tell on pre-data record");
+		if (static_cast<u64>(pos) >= daa.size_offset) break;
 		u32 rec_type, rec_len;
 		ctx_read(ctx, &rec_type, 4); swap32_if_be(&rec_type, ctx.endian);
 		ctx_read(ctx, &rec_len,  4); swap32_if_be(&rec_len,  ctx.endian);
 		if (rec_type == 1) ctx.multi = 1;
 		else if (rec_type == 3) throw DaaError("password-protected DAA not supported");
-		if (fseek(ctx.fdi, rec_len - 8, SEEK_CUR)) throw DaaError("fseek on pre-data record");
+		if (rec_len < 8 || !ctx.fdi.seekg(rec_len - 8, std::ios::cur))
+		    throw DaaError("seek on pre-data record");
 	}
 
 }
@@ -1018,23 +966,20 @@ static void processPreDataRecords(DaaContext &ctx, const daa_t &daa) {
  */
 static void setupMultiPartFiles(DaaContext &ctx, const std::string &inputFile, const daa_t &daa) {
 
-	fseek(ctx.fdi, 0, SEEK_END);
-	u64 tot = (u64)ftell(ctx.fdi);
-	if (ctx.multi || (tot != daa.daasize)) {
-		u8 *p;
-		const char *fi = inputFile.c_str();
-		if      (find_ext((u8*)fi,"001.daa")) { ctx.multi=1; ctx.multinum=2; p=(u8*)fi+std::strlen(fi)-7; }
-		else if (find_ext((u8*)fi,"01.daa"))  { ctx.multi=2; ctx.multinum=2; p=(u8*)fi+std::strlen(fi)-6; }
-		else {
-			ctx.multi=3; ctx.multinum=0;
-			p=(u8*)std::strrchr(fi,'.');
-			if (!p) p=(u8*)fi+std::strlen(fi);
+	if (!ctx.fdi.seekg(0, std::ios::end)) throw DaaError("seek to end");
+	const auto pos = ctx.fdi.tellg();
+	if (pos == std::streampos(-1)) throw DaaError("tell at end");
+	if (ctx.multi || static_cast<u64>(pos) != daa.daasize) {
+		if (find_ext(inputFile, "001.daa")) {
+			ctx.multi = 1; ctx.multinum = 2;
+			ctx.multi_filename = inputFile.substr(0, inputFile.size() - 7);
+		} else if (find_ext(inputFile, "01.daa")) {
+			ctx.multi = 2; ctx.multinum = 2;
+			ctx.multi_filename = inputFile.substr(0, inputFile.size() - 6);
+		} else {
+			ctx.multi = 3; ctx.multinum = 0;
+			ctx.multi_filename = inputFile.substr(0, inputFile.find_last_of('.'));
 		}
-		std::size_t plen = (u8*)p - (u8*)fi;
-		ctx.multi_filename = (char*)std::malloc(plen + 32);
-		if (!ctx.multi_filename) throw DaaError("out of memory (volume filename)");
-		std::memcpy(ctx.multi_filename, fi, plen);
-		ctx.multi_filename[plen] = '\0';
 	}
 
 }
@@ -1054,10 +999,10 @@ static void setupMultiPartFiles(DaaContext &ctx, const std::string &inputFile, c
 static void readAndDecompressIndexTable(DaaContext &ctx, void *daa_data, u32 daas_mem, u32 daa_dataz, u32 &daas, u32 bittype, u32 bitsize) {
 
 	if (daa_dataz) {
-		ctx_alloc(&ctx.in, daa_dataz, &ctx.insz);
-		ctx_read(ctx, ctx.in, daa_dataz);
+		ctx_alloc(ctx.in, daa_dataz);
+		ctx_read(ctx, ctx.in.data(), daa_dataz);
 		std::size_t destLen = daas_mem;
-		if (tinf_uncompress(ctx.tinf, (u8*)daa_data, &destLen, ctx.in, daa_dataz, ctx.swapped_btype) != TINF_OK)
+		if (tinf_uncompress(ctx.tinf, (u8*)daa_data, &destLen, ctx.in.data(), daa_dataz, ctx.swapped_btype) != TINF_OK)
 		    throw DaaError("failed to decompress index table");
 		u32 bits_per_entry = (u32)(bittype + bitsize);
 		daas = (u32)(((u64)destLen << 3) / bits_per_entry);
@@ -1163,33 +1108,33 @@ static u32 decompressChunk(DaaContext &ctx, u32 chunksize, u32 in_len,
 
 	if (ztype == -1) {
 		const u32 outlen = (in_len < chunksize) ? in_len : chunksize;
-		std::memcpy(ctx.out_buf, ctx.in, outlen);
+		std::memcpy(ctx.out_buf.data(), ctx.in.data(), outlen);
 		return outlen;
 	}
 
 	if (ztype == 0) {
 		LzmaDec_Init(&ctx.lzma);
 		u32 outlen = lzma_decode_full(
-		    &ctx.lzma, ctx.in, in_len, ctx.out_buf, chunksize);
+		    &ctx.lzma, ctx.in.data(), in_len, ctx.out_buf.data(), chunksize);
 		// A short final stream may omit the end marker. Try its known size
 		// only if full-chunk decoding failed, preserving padded chunks.
 		if (outlen == 0 && expected != 0 && expected < chunksize) {
 			LzmaDec_Init(&ctx.lzma);
 			outlen = lzma_decode_full(
-			    &ctx.lzma, ctx.in, in_len, ctx.out_buf, expected);
+			    &ctx.lzma, ctx.in.data(), in_len, ctx.out_buf.data(), expected);
 		}
 		if (outlen == 0) {
 			throw DaaError("LZMA decompression failed");
 		}
 		if (lzma_filter) {
-			poweriso_is_shit(ctx.out_buf, static_cast<int>(outlen));
+			poweriso_is_shit(ctx.out_buf.data(), static_cast<int>(outlen));
 		}
 		return outlen;
 	}
 
 	if (ztype == 1) {
 		std::size_t destLen = chunksize;
-		if (tinf_uncompress(ctx.tinf, ctx.out_buf, &destLen, ctx.in, in_len,
+		if (tinf_uncompress(ctx.tinf, ctx.out_buf.data(), &destLen, ctx.in.data(), in_len,
 		                    ctx.swapped_btype) != TINF_OK) {
 			throw DaaError("INFLATE decompression failed");
 		}
@@ -1229,7 +1174,7 @@ static void writeValidatedChunk(DaaContext &ctx, u32 outlen, bool is_last,
 		throw DaaError("chunk size mismatch");
 	}
 
-	if (fwrite(ctx.out_buf, 1, outlen, ctx.fdo) != outlen) {
+	if (!ctx.fdo.write(reinterpret_cast<const char*>(ctx.out_buf.data()), outlen)) {
 		throw DaaError("write failed");
 	}
 
@@ -1283,7 +1228,7 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, void *daa_data,
                              int dolamebits, int lzma_filter)
 {
 
-	ctx_alloc(&ctx.out_buf, daa.chunksize, &ctx.outsz);
+	ctx_alloc(ctx.out_buf, daa.chunksize);
 
 	const ChunkDecodeConfig decode_cfg {
 		daa.version,
@@ -1310,8 +1255,8 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, void *daa_data,
 			throw DaaError("excessive chunk length");
 		}
 
-		ctx_alloc(&ctx.in, len, &ctx.insz);
-		ctx_read(ctx, ctx.in, len);
+		ctx_alloc(ctx.in, len);
+		ctx_read(ctx, ctx.in.data(), len);
 
 		const u32 expected = (i == last_chunk && tot < daa.isosize)
 		    ? static_cast<u32>(std::min<u64>(daa.chunksize, daa.isosize - tot))
@@ -1357,8 +1302,8 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, void *daa_data,
  *         created, the operation was cancelled, or a recoverable error was
  *         reported through the @c DaaError handler.
  *
- * @throws Nothing. All @c DaaError exceptions are caught internally and
- *         handled via @c daa_fail before returning @c false.
+ * @note Decoder and allocation failures after opening the output are handled
+ *       via @c daa_fail before returning @c false.
  */
 bool convertDaaToIso(const std::string &inputFile,
                      const std::string &outputFile,
@@ -1376,11 +1321,11 @@ bool convertDaaToIso(const std::string &inputFile,
 
 	{ int e = 1; ctx.endian = (*(char*)&e) ? 0 : 1; }
 
-	ctx.fdi = fopen(inputFile.c_str(), "rb");
+	ctx.fdi.open(inputFile, std::ios::binary);
 	if (!ctx.fdi) return false;
 
-	ctx.fdo = fopen(outputFile.c_str(), "wb");
-	if (!ctx.fdo) return daa_fail(ctx);
+	ctx.fdo.open(outputFile, std::ios::binary | std::ios::trunc);
+	if (!ctx.fdo) return false;
 
 	try {
 		daa_t daa;
@@ -1393,18 +1338,18 @@ bool convertDaaToIso(const std::string &inputFile,
 
 		VersionLayout layout;
 		auto indexBuffer = setupVersionData(ctx, daa, layout);
-		void *daa_data = indexBuffer.get();
+		void *daa_data = indexBuffer.data();
 
 		processPreDataRecords(ctx, daa);
 		setupMultiPartFiles(ctx, inputFile, daa);
 
-		if (fseek(ctx.fdi, daa.size_offset, SEEK_SET)) throw DaaError("fseek to size_offset");
+		if (!ctx.fdi.seekg(daa.size_offset)) throw DaaError("seek to size_offset");
 
 		readAndDecompressIndexTable(ctx, daa_data, layout.daas_mem, layout.daa_dataz,
 		                            layout.daas, layout.bittype, layout.bitsize);
 		applyLameFilters(ctx, daa, daa_data, layout.daas_mem, layout.dolame);
 
-		if (fseek(ctx.fdi, daa.data_offset, SEEK_SET)) throw DaaError("fseek to data_offset");
+		if (!ctx.fdi.seekg(daa.data_offset)) throw DaaError("seek to data_offset");
 
 		// Cancellation returns false silently; indexBuffer releases the table
 		// on every exit path, including exceptions.
@@ -1413,12 +1358,13 @@ bool convertDaaToIso(const std::string &inputFile,
 			return daa_fail(ctx);
 		}
 
-		fclose(ctx.fdo); ctx.fdo = nullptr;
-		fclose(ctx.fdi); ctx.fdi = nullptr;
+		ctx.fdo.close();
+		if (ctx.fdo.fail()) return daa_fail(ctx);
 		return true;
 
-	} catch (const DaaError &e) {
-		//fprintf(stderr, "\nError: %s\n", e.msg);
+	} catch (const DaaError&) {
+		return daa_fail(ctx);
+	} catch (const std::exception&) {
 		return daa_fail(ctx);
 	}
 

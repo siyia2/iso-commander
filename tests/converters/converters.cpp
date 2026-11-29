@@ -191,6 +191,38 @@ namespace isocmd_tests {
 
 	}
 
+	/** @brief Checks that multiple continuation volumes can be read across chunk boundaries. */
+	static void checkDaaVolumes(const fs::path& directory, const fs::path& output,
+	                            const std::string& fixture, const std::string& expected) {
+
+		std::string volumeHeader(76, '\0');
+		volumeHeader.replace(0, 7, "DAA VOL");
+		fixtureLE(volumeHeader, 16, volumeHeader.size(), 4);
+		const auto firstEnd = fixture.size() / 4;
+		const auto secondEnd = fixture.size() * 3 / 4;
+		for (const auto& names : std::array<std::array<std::string_view, 3>, 3>{{
+			{"split.daa", "split.d00", "split.d01"},
+			{"part001.daa", "part002.daa", "part003.daa"},
+			{"disk01.daa", "disk02.daa", "disk03.daa"},
+		}}) {
+			const auto first = directory / names[0];
+			const auto second = directory / names[1];
+			const auto third = directory / names[2];
+			writeFile(first, fixture.substr(0, firstEnd));
+			writeFile(second, volumeHeader + fixture.substr(firstEnd, secondEnd - firstEnd));
+			writeFile(third, volumeHeader + fixture.substr(secondEnd));
+			std::atomic<std::size_t> completed{0};
+			CHECK(convertDaaToIso(first.string(), output.string(), &completed));
+			CHECK(readFile(output) == expected && completed.load() == expected.size());
+			fs::remove(output);
+			fs::remove(third);
+			completed = 0;
+			CHECK(!convertDaaToIso(first.string(), output.string(), &completed));
+			CHECK(!fs::exists(output));
+		}
+
+	}
+
 	/** @brief Checks DAA v1.00/v1.10 and GBI decoding against independent known payloads. */
 	static void checkDaaFixtures(const fs::path& input, const fs::path& output) {
 
@@ -218,6 +250,8 @@ namespace isocmd_tests {
 			CHECK(readFile(output) == expected && completed.load() == expected.size());
 		};
 		check(false, false, {{stored, 1}, {dynamicDeflate, 1}, {fixedDeflate, 1}}, raw + dynamic + tail);
+		checkDaaVolumes(input.parent_path(), output,
+		    makeDaaFixture(false, false, {{stored, 1}, {stored, 1}}, 2 * chunkSize), raw + raw);
 		check(false, true, {{stored, 1}, {dynamicDeflate, 1}, {fixedDeflate, 1}}, raw + dynamic + tail);
 		check(true, false, {{raw, 1}, {lzmaStream, 0}, {fixedDeflate, 1}}, raw + lzma + tail);
 		// The final decoded chunk may contain padding beyond the declared ISO size.
@@ -249,7 +283,7 @@ namespace isocmd_tests {
 		// Invalid LZMA properties fail during setup, after index allocation.
 		checkFailure(makeDaaFixture(true, false, {{lzmaStream, 0}}, chunkSize, true), 0);
 		// A truncated archive attempts to open a missing continuation volume.
-		// The already-closed first volume must not be closed again on failure.
+		// Stream ownership must be released and partial output removed on failure.
 		auto truncated = makeDaaFixture(false, false, {{stored, 1}, {stored, 1}}, 2 * chunkSize);
 		truncated.pop_back();
 		checkFailure(truncated, chunkSize);
