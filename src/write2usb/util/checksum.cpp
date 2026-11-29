@@ -5,12 +5,8 @@
  * @brief Readback telemetry, descriptor checksumming and regular-file CRC validation.
  */
 
-#include <errno.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.write2usb.util.checksum;
 import isocmd.write2usb.util.writeTypes;
 import isocmd.write2usb.util.telemetry;
@@ -129,8 +125,8 @@ namespace usb_verify {
 		while (done < size) {
 			if (progress.cancelled()) return false;
 			const std::size_t count = static_cast<std::size_t>(std::min<std::uint64_t>(size - done, bufferSize));
-			const ssize_t n = read(fd, buffer, count);
-			if (n < 0 && errno == EINTR) continue;
+			const posix::ssize_t n = posix::read(fd, buffer, count);
+			if (n < 0 && posix::error() == posix::kEINTR) continue;
 			if (n <= 0 || static_cast<std::size_t>(n) > count || static_cast<std::size_t>(n) % alignment)
 			    return false;
 			checksum.update(buffer, static_cast<std::size_t>(n));
@@ -150,14 +146,14 @@ namespace usb_verify {
 	                char* buffer, std::size_t bufferSize, ReadbackProgress& progress) {
 
 		if (progress.cancelled()) return false;
-		const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+		const int fd = posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC | posix::kO_NOFOLLOW | posix::kO_NONBLOCK);
 		if (fd < 0) return false;
-		struct stat st{};
+		posix::Stat st{};
 		std::uint64_t actual = 0;
-		bool ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size >= 0 &&
+		bool ok = posix::fstat(fd, &st) == 0 && posix::isRegular(st.st_mode) && st.st_size >= 0 &&
 		          static_cast<std::uint64_t>(st.st_size) == size &&
 		          readChecksum(fd, size, buffer, bufferSize, 1, progress, actual) && actual == expected;
-		if (close(fd) != 0) ok = false;
+		if (posix::close(fd) != 0) ok = false;
 		return ok;
 
 	}

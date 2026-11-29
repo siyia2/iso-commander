@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <signal.h>
-#include <fcntl.h>
-#include <sys/file.h>
-#include <sys/stat.h>
-#include <stdio.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.app.main;
 import isocmd.core.paths;
@@ -32,8 +26,8 @@ import isocmd.ui.display.themes;
  */
 bool isHistoryFileEmpty(const std::string& filePath) {
 
-	struct stat fileInfo;
-	if (stat(filePath.c_str(), &fileInfo) != 0) {
+	posix::Stat fileInfo;
+	if (posix::stat(filePath.c_str(), &fileInfo) != 0) {
 		return true;
 	}
 
@@ -98,18 +92,18 @@ void loadHistory(bool& filterHistory) {
 		return;
 	}
 
-	int fd = open(targetFilePath.c_str(), O_RDONLY);
+	int fd = posix::open(targetFilePath.c_str(), posix::kO_RDONLY);
 	if (fd == -1) return;
 
-	if (flock(fd, LOCK_SH) == -1) {
-		close(fd);
+	if (posix::flock(fd, posix::kLOCK_SH) == -1) {
+		posix::close(fd);
 		return;
 	}
 
-	FILE* f = fdopen(fd, "r");
+	std::FILE* f = posix::fdopen(fd, "r");
 	if (f) {
 		char buf[4096];
-		while (fgets(buf, sizeof(buf), f)) {
+		while (std::fgets(buf, sizeof(buf), f)) {
 			std::string line(buf);
 			if (!line.empty() && line.back() == '\n')
 			    line.pop_back();
@@ -117,11 +111,11 @@ void loadHistory(bool& filterHistory) {
 				editorAddHistory(line);
 			}
 		}
-		flock(fd, LOCK_UN);
-		fclose(f);
+		posix::flock(fd, posix::kLOCK_UN);
+		std::fclose(f);
 	} else {
-		flock(fd, LOCK_UN);
-		close(fd);
+		posix::flock(fd, posix::kLOCK_UN);
+		posix::close(fd);
 	}
 
 }
@@ -156,19 +150,19 @@ static void ensureParentDirectoryExists(const std::string& filePath) {
  */
 static int openAndLockTruncatedFile(const std::string& filePath) {
 
-	const int fd = open(filePath.c_str(), O_WRONLY | O_CREAT, 0644);
+	const int fd = posix::open(filePath.c_str(), posix::kO_WRONLY | posix::kO_CREAT, 0644);
 	if (fd == -1) {
 		return -1;
 	}
 
-	if (flock(fd, LOCK_EX) == -1) {
-		close(fd);
+	if (posix::flock(fd, posix::kLOCK_EX) == -1) {
+		posix::close(fd);
 		return -1;
 	}
 
-	if (ftruncate(fd, 0) == -1) {
-		flock(fd, LOCK_UN);
-		close(fd);
+	if (posix::ftruncate(fd, 0) == -1) {
+		posix::flock(fd, posix::kLOCK_UN);
+		posix::close(fd);
 		return -1;
 	}
 
@@ -230,20 +224,20 @@ static std::vector<std::string> collectUniqueHistoryLines(std::size_t maxLines) 
  */
 static void writeLinesAndUnlock(int fd, const std::vector<std::string>& lines) {
 
-	FILE* f = fdopen(fd, "w");
+	std::FILE* f = posix::fdopen(fd, "w");
 	if (!f) {
-		flock(fd, LOCK_UN);
-		close(fd);
+		posix::flock(fd, posix::kLOCK_UN);
+		posix::close(fd);
 		return;
 	}
 
 	for (const auto& line : lines) {
-		fprintf(f, "%s\n", line.c_str());
+		std::fprintf(f, "%s\n", line.c_str());
 	}
 
-	fflush(f);
-	flock(fd, LOCK_UN);
-	fclose(f);
+	std::fflush(f);
+	posix::flock(fd, posix::kLOCK_UN);
+	std::fclose(f);
 
 }
 
@@ -323,7 +317,7 @@ void saveHistory(bool& filterHistory) {
 void clearHistory(const std::string& inputSearch,
                   const std::function<void()>& repaintHeader) {
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	auto hc = resolveDatabaseTheme();

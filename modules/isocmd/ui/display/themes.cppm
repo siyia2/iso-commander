@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-module;
-
 export module isocmd.ui.display.themes;
 
 import std;

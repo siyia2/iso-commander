@@ -5,11 +5,9 @@
  * @brief Exercises SIGINT cancellation and recovery of filesystem operations.
  */
 
-#include <signal.h>
-#include <sys/stat.h>
-#include <errno.h>
 #include "../common/testHarness.h"
 
+import isocmd.platform.posix;
 import isocmd.input.terminalControl;
 import isocmd.core.cancellation;
 import isocmd.ops.cpMvRm;
@@ -21,24 +19,24 @@ namespace isocmd_tests {
 	void cancellation() {
 
 		struct Restore {
-			struct sigaction previous{};
+			posix::SignalAction previous{};
 			bool flag = GlobalState::g_operationCancelled.exchange(false);
 
 			Restore() {
 
-				CHECK(sigaction(SIGINT, nullptr, &previous) == 0);
+				CHECK(posix::sigaction(posix::kSIGINT, nullptr, &previous) == 0);
 
 			}
 
 			~Restore() {
 
-				sigaction(SIGINT, &previous, nullptr); GlobalState::g_operationCancelled = flag;
+				posix::sigaction(posix::kSIGINT, &previous, nullptr); GlobalState::g_operationCancelled = flag;
 
 			}
 		} restore;
 		TempDir tmp; const auto src = tmp.path/"source.iso", dst = tmp.path/"dest.iso";
 		writeFile(src, "source"); writeFile(dst, "sentinel");
-		setupSignalHandlerCancellations(); CHECK(raise(SIGINT) == 0); CHECK(GlobalState::g_operationCancelled);
+		setupSignalHandlerCancellations(); CHECK(std::raise(posix::kSIGINT) == 0); CHECK(GlobalState::g_operationCancelled);
 		std::atomic<std::size_t> bytes{0}; std::error_code ec;
 		CHECK(!bufferedCopyWithProgress(src, dst, &bytes, ec));
 		CHECK(ec == std::errc::operation_canceled && bytes == 0 && readFile(dst) == "sentinel" && !fs::exists(dst.string()+".part"));
@@ -66,9 +64,9 @@ namespace isocmd_tests {
 		const auto deadline = std::chrono::steady_clock::now()+std::chrono::seconds(10);
 		std::string chunk(4*1024*1024, 'x'); std::size_t sent = 0;
 		while (sent<chunk.size() && std::chrono::steady_clock::now()<deadline) {
-			const auto n = ::write(fd, chunk.data()+sent, chunk.size()-sent);
+			const auto n = posix::write(fd, chunk.data()+sent, chunk.size()-sent);
 			if (n>0) sent += static_cast<std::size_t>(n);
-			else if (n<0 && (errno == EAGAIN || errno == EINTR)) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			else if (n<0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR)) std::this_thread::sleep_for(std::chrono::milliseconds(1));
 			else break;
 		}
 		while (bytes.load() == 0 && std::chrono::steady_clock::now()<deadline)
@@ -80,24 +78,24 @@ namespace isocmd_tests {
 	void activeCancellation() {
 
 		struct Restore {
-			struct sigaction previous{};
+			posix::SignalAction previous{};
 			bool flag = GlobalState::g_operationCancelled.load();
 
 			Restore() {
 
-				CHECK(sigaction(SIGINT, nullptr, &previous) == 0); GlobalState::g_operationCancelled = false;
+				CHECK(posix::sigaction(posix::kSIGINT, nullptr, &previous) == 0); GlobalState::g_operationCancelled = false;
 
 			}
 
 			~Restore() {
 
-				sigaction(SIGINT, &previous, nullptr); GlobalState::g_operationCancelled = flag;
+				posix::sigaction(posix::kSIGINT, &previous, nullptr); GlobalState::g_operationCancelled = flag;
 
 			}
 		} restore;
 		setupSignalHandlerCancellations();
 		TempDir tmp; const auto fifo = tmp.path/"stream", dst = tmp.path/"destination.iso";
-		CHECK(mkfifo(fifo.c_str(), 0600) == 0); writeFile(dst, "sentinel");
+		CHECK(posix::mkfifo(fifo.c_str(), 0600) == 0); writeFile(dst, "sentinel");
 		std::atomic<std::size_t> bytes{0}; std::error_code ec; bool result = true;
 		// FIFO producer supplies exactly one copy chunk and then keeps the pipe
 		// open. Copy cannot finish successfully before SIGINT is delivered.
@@ -105,15 +103,15 @@ namespace isocmd_tests {
 
 		struct Pipe { int fd; ~Pipe() {
 
-				if (fd >= 0) ::close(fd);
+				if (fd >= 0) posix::close(fd);
 
-			} } pipe{::open(fifo.c_str(), O_RDWR|O_NONBLOCK|O_CLOEXEC)};
+			} } pipe{posix::open(fifo.c_str(), posix::kO_RDWR|posix::kO_NONBLOCK|posix::kO_CLOEXEC)};
 
 		CHECK(pipe.fd >= 0);
 		worker = std::jthread([&]{ result = bufferedCopyWithProgress(fifo, dst, &bytes, ec); });
 		const bool active = feedActiveCopy(pipe.fd, bytes);
-		const int raised = raise(SIGINT);
-		::close(pipe.fd); pipe.fd = -1; worker.join();
+		const int raised = std::raise(posix::kSIGINT);
+		posix::close(pipe.fd); pipe.fd = -1; worker.join();
 		CHECK(active && raised == 0 && GlobalState::g_operationCancelled);
 		CHECK(!result && ec == std::errc::operation_canceled && readFile(dst) == "sentinel");
 		CHECK(!fs::exists(dst.string()+".part"));

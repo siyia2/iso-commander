@@ -1,14 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <stdint.h>
-#include <stdio.h>
-#include <signal.h>
-#include <fcntl.h>
-#include <poll.h>
-#include <termios.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.uiState;
@@ -47,7 +40,7 @@ namespace {
 
 	/// Terminal progress bar with input blocking and themed output.
 
-	struct termios oldt {};
+	posix::termios oldt {};
 	int oldf = 0;
 
 	/**
@@ -57,17 +50,17 @@ namespace {
 	 * @param oldt Pointer to store original terminal settings.
 	 * @param oldf Pointer to store original file descriptor flags.
 	 */
-	void disableInputForProgressBar(struct termios* oldt, int* oldf) {
+	void disableInputForProgressBar(posix::termios* oldt, int* oldf) {
 
-		struct termios newt;
+		posix::termios newt;
 
-		tcgetattr(STDIN_FILENO, oldt);
+		posix::tcgetattr(posix::kSTDIN_FILENO, oldt);
 		newt = *oldt;
-		newt.c_lflag &= ~(ICANON | ECHO);
-		tcsetattr(STDIN_FILENO, TCSANOW, &newt);
+		newt.c_lflag &= ~(posix::kICANON | posix::kECHO);
+		posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &newt);
 
-		*oldf = fcntl(STDIN_FILENO, F_GETFL, 0);
-		fcntl(STDIN_FILENO, F_SETFL, *oldf | O_NONBLOCK);
+		*oldf = posix::fcntl(posix::kSTDIN_FILENO, posix::kF_GETFL, 0);
+		posix::fcntl(posix::kSTDIN_FILENO, posix::kF_SETFL, *oldf | posix::kO_NONBLOCK);
 
 	}
 
@@ -77,10 +70,10 @@ namespace {
 	 * @param oldt Pointer to original terminal settings.
 	 * @param oldf Original file descriptor flags.
 	 */
-	void restoreInput(struct termios* oldt, int oldf) {
+	void restoreInput(posix::termios* oldt, int oldf) {
 
-		tcsetattr(STDIN_FILENO, TCSANOW, oldt);
-		fcntl(STDIN_FILENO, F_SETFL, oldf);
+		posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, oldt);
+		posix::fcntl(posix::kSTDIN_FILENO, posix::kF_SETFL, oldf);
 
 	}
 
@@ -296,9 +289,9 @@ namespace {
 
 			std::cout << "\033[?25l" << std::flush;
 
-			struct pollfd pfds[2] = {
-				{STDIN_FILENO, POLLIN, 0},
-				{watcher_.wakeFd(), POLLIN, 0},
+			posix::pollfd pfds[2] = {
+				{posix::kSTDIN_FILENO, posix::kPOLLIN, 0},
+				{watcher_.wakeFd(), posix::kPOLLIN, 0},
 			};
 
 			bool finished = false;
@@ -352,19 +345,19 @@ namespace {
 
 			char ch;
 
-			while (read(STDIN_FILENO, &ch, 1) > 0) {
+			while (posix::read(posix::kSTDIN_FILENO, &ch, 1) > 0) {
 			}
 
 		}
 
-		void waitForEvents(struct pollfd* pfds) {
+		void waitForEvents(posix::pollfd* pfds) {
 
-			if (poll(pfds, 2, 100) > 0) {
-				if (pfds[0].revents & POLLIN) {
+			if (posix::poll(pfds, 2, 100) > 0) {
+				if (pfds[0].revents & posix::kPOLLIN) {
 					drainStdin();
 				}
 
-				if (pfds[1].revents & POLLIN) {
+				if (pfds[1].revents & posix::kPOLLIN) {
 					watcher_.drainWake();
 				}
 			}
@@ -774,7 +767,7 @@ namespace {
 
 		void finish() {
 
-			signal(SIGINT, SIG_IGN);
+			std::signal(posix::kSIGINT, posix::ignoreSignal());
 
 			const bool resizedAtEnd = refreshSizeAtEnd();
 
@@ -996,7 +989,7 @@ namespace {
 
 		std::string totalBytesFormatted_;
 
-		std::size_t lastCompletedBytes_ = SIZE_MAX;
+		std::size_t lastCompletedBytes_ = std::numeric_limits<std::size_t>::max();
 
 		std::string cachedCompletedBytesFormatted_ = "0.00 B";
 		std::string cachedSpeedFormatted_ = "0.00 B/s";

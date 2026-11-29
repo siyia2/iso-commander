@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.cmd.cmdAutomation;
 import isocmd.core.cancellation;
 import isocmd.input.terminalControl;
@@ -37,7 +36,7 @@ static bool validatePrerequisitesAndArgs(const ParsedArgs& args, const WriteThem
 
 	using namespace WriteValidation;
 
-	if (geteuid() != 0) {
+	if (posix::geteuid() != 0) {
 		IsoCli::errMsg("Root privileges required for writing ISOs to USB devices.");
 		return false;
 	}

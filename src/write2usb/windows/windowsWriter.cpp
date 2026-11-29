@@ -2,22 +2,11 @@
 
 // Prepares Windows USB media by partitioning, formatting, copying files and flushing the targets.
 
-#include <stdlib.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <spawn.h>
-#include <signal.h>
-#include <sys/mount.h>
-#include <sys/ioctl.h>
-#include <linux/fs.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
 #include <libmount/libmount.h>
 #include <blkid/blkid.h>
 
 import std;
+import isocmd.platform.posix;
 import isocmd.settings.settings;
 import isocmd.write2usb.util.alignedBuffer;
 import isocmd.write2usb.util.telemetry;
@@ -53,9 +42,9 @@ namespace {
 /// Checks if a block device is accessible and ready for I/O operations.
 bool isDeviceReady(const std::string& path) {
 
-	int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	int fd = posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_NONBLOCK | posix::kO_CLOEXEC);
 	if (fd == -1) return false;
-	close(fd);
+	posix::close(fd);
 	return true;
 
 }
@@ -151,21 +140,21 @@ namespace {
 
 			argv.push_back(nullptr);
 
-			posix_spawn_file_actions_t fileActions;
-			if (posix_spawn_file_actions_init(&fileActions) != 0)
+			posix::posix_spawn_file_actions_t fileActions;
+			if (posix::posix_spawn_file_actions_init(&fileActions) != 0)
 			    return -1;
 
-			int devNull = open("/dev/null", O_WRONLY | O_CLOEXEC);
+			int devNull = posix::open("/dev/null", posix::kO_WRONLY | posix::kO_CLOEXEC);
 			if (devNull < 0) {
-				posix_spawn_file_actions_destroy(&fileActions);
+				posix::posix_spawn_file_actions_destroy(&fileActions);
 				return -1;
 			}
 
-			posix_spawn_file_actions_adddup2(
-			    &fileActions, devNull, STDOUT_FILENO);
-			posix_spawn_file_actions_adddup2(
-			    &fileActions, devNull, STDERR_FILENO);
-			posix_spawn_file_actions_addclose(&fileActions, devNull);
+			posix::posix_spawn_file_actions_adddup2(
+			    &fileActions, devNull, posix::kSTDOUT_FILENO);
+			posix::posix_spawn_file_actions_adddup2(
+			    &fileActions, devNull, posix::kSTDERR_FILENO);
+			posix::posix_spawn_file_actions_addclose(&fileActions, devNull);
 
 			// The child runs with a fixed PATH so helper programs launched by
 			// parted/mkfs resolve predictably.
@@ -173,12 +162,12 @@ namespace {
 			    "PATH=/usr/sbin:/usr/bin:/sbin:/bin";
 			char* const spawnEnv[] = { trustedPath, nullptr };
 
-			pid_t pid;
-			int rc = posix_spawnp(
+			posix::pid_t pid;
+			int rc = posix::posix_spawnp(
 			    &pid, argv[0], &fileActions, nullptr, argv.data(), spawnEnv);
 
-			posix_spawn_file_actions_destroy(&fileActions);
-			close(devNull);
+			posix::posix_spawn_file_actions_destroy(&fileActions);
+			posix::close(devNull);
 
 			if (rc != 0) return -1;
 
@@ -188,17 +177,17 @@ namespace {
 			bool terminated = false;
 
 			for (;;) {
-				const pid_t w = waitpid(pid, &status, WNOHANG);
+				const posix::pid_t w = posix::waitpid(pid, &status, posix::kWNOHANG);
 
 				if (w == pid) break;
 
 				if (w < 0) {
-					if (errno == EINTR) continue;
+					if (posix::error() == posix::kEINTR) continue;
 					return -1;
 				}
 
 				if (!terminated && windowsCancelled()) {
-					kill(pid, SIGTERM);
+					posix::kill(pid, posix::kSIGTERM);
 					terminated = true;
 				}
 
@@ -207,7 +196,7 @@ namespace {
 
 			if (terminated) return -1;
 
-			return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+			return posix::exited(status) ? posix::exitStatus(status) : -1;
 
 		}
 
@@ -304,7 +293,7 @@ namespace {
 			}
 
 			for (int i = 0; i < 8; ++i) {
-				if (umount2(path, MNT_DETACH | UMOUNT_NOFOLLOW) != 0)
+				if (posix::umount2(path, posix::kMNT_DETACH | posix::kUMOUNT_NOFOLLOW) != 0)
 				    break;
 			}
 
@@ -335,7 +324,7 @@ namespace {
 
 				if (path.empty()) return;
 				if (active) safeUmount(path.c_str());
-				if (rmdir(path.c_str()) != 0 && errno != EBUSY) {
+				if (posix::rmdir(path.c_str()) != 0 && posix::error() != posix::kEBUSY) {
 					// Optional: log if needed
 				}
 
@@ -663,11 +652,11 @@ namespace {
 		 */
 		bool syncMount(const std::string& mountPath) {
 
-			const int fd = open(mountPath.c_str(), O_RDONLY | O_CLOEXEC);
+			const int fd = posix::open(mountPath.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC);
 			if (fd < 0) return false;
 
-			const bool ok = (syncfs(fd) == 0);
-			close(fd);
+			const bool ok = (posix::syncfs(fd) == 0);
+			posix::close(fd);
 			return ok;
 
 		}
@@ -771,7 +760,7 @@ namespace {
 		bool makeNtfsDirIfNeeded(IsoType isoType, char* ntfsMntBuf) {
 
 			return isoType != IsoType::WindowsInstall ||
-			       mkdtemp(ntfsMntBuf) != nullptr;
+			       posix::mkdtemp(ntfsMntBuf) != nullptr;
 
 		}
 
@@ -866,23 +855,23 @@ namespace {
 
 			if (isCancelled()) return false;
 			int rc;
-			do { rc = umount2(scope.path.c_str(), UMOUNT_NOFOLLOW); }
-			while (rc != 0 && errno == EINTR && !isCancelled());
+			do { rc = posix::umount2(scope.path.c_str(), posix::kUMOUNT_NOFOLLOW); }
+			while (rc != 0 && posix::error() == posix::kEINTR && !isCancelled());
 			if (rc != 0) return false;
 			scope.active = false;
 			if (isCancelled()) return false;
-			const int fd = open(partition.c_str(), O_RDONLY | O_CLOEXEC);
+			const int fd = posix::open(partition.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC);
 			if (fd < 0) return false;
-			do { rc = ioctl(fd, BLKFLSBUF, 0); }
-			while (rc != 0 && errno == EINTR && !isCancelled());
-			const bool closed = close(fd) == 0;
+			do { rc = posix::ioctl(fd, posix::kBLKFLSBUF, 0); }
+			while (rc != 0 && posix::error() == posix::kEINTR && !isCancelled());
+			const bool closed = posix::close(fd) == 0;
 			if (rc != 0 || !closed || isCancelled()) return false;
 			// The writer already selected and loaded the kernel filesystem
 			// drivers. Readback needs no mount helper or external command.
 			if (retry::withBackoff([&] {
 
-					return mount(partition.c_str(), scope.path.c_str(), filesystemType,
-					             MS_RDONLY | MS_NOATIME, nullptr);
+					return posix::mount(partition.c_str(), scope.path.c_str(), filesystemType,
+					             posix::kMS_RDONLY | posix::kMS_NOATIME, nullptr);
 
 				}) != 0) return false;
 			scope.setMounted();
@@ -1086,7 +1075,7 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
 	const steps::FailureReporter report{slot};
 
 	char isoMntBuf[] = "/tmp/win_iso_XXXXXX";
-	if (!mkdtemp(isoMntBuf))
+	if (!posix::mkdtemp(isoMntBuf))
 	    return report.fail();
 
 	mnt::ScopedMount isoScope(isoMntBuf);
@@ -1104,7 +1093,7 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
 	char fatMntBuf[] = "/tmp/win_fat_XXXXXX";
 	char ntfsMntBuf[] = "/tmp/win_ntfs_XXXXXX";
 
-	if (!mkdtemp(fatMntBuf))
+	if (!posix::mkdtemp(fatMntBuf))
 	    return report.fail();
 
 	mnt::ScopedMount fatScope(fatMntBuf);

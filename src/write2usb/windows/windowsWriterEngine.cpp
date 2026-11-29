@@ -2,14 +2,10 @@
 
 // Copies files to prepared Windows USB filesystems using buffered or direct I/O.
 
-#include <errno.h>
-#include <fcntl.h>
-#include <unistd.h>
-#include <sys/stat.h>
-#include <sys/syscall.h>
-#include <stddef.h>
+#include <cstddef>
 
 import std;
+import isocmd.platform.posix;
 import isocmd.write2usb.windows.windowsWriterEngine;
 import isocmd.write2usb.util.checksum;
 import isocmd.write2usb.util.writeTypes;
@@ -51,7 +47,7 @@ namespace windowsWriter_engine::copy {
 			static_assert(offsetof(StatxDio, offsetAlign) == 156);
 
 			StatxDio info{};
-			if (syscall(SYS_statx, fd, "", AT_EMPTY_PATH | AT_STATX_DONT_SYNC,
+			if (posix::syscall(posix::kSYS_statx, fd, "", posix::kAT_EMPTY_PATH | posix::kAT_STATX_DONT_SYNC,
 			    kStatxDioAlign, &info) == 0 && (info.mask & kStatxDioAlign)) {
 				return std::max({
 				    kBufferAlign,
@@ -69,7 +65,7 @@ namespace windowsWriter_engine::copy {
 		 *
 		 * @return Bytes filled (0 = EOF), or -1 on error / cancellation.
 		 */
-		ssize_t fillChunk(int fd_in, char* buf, std::size_t bufferSize, const std::stop_token& cancelToken) {
+		posix::ssize_t fillChunk(int fd_in, char* buf, std::size_t bufferSize, const std::stop_token& cancelToken) {
 
 			std::size_t total = 0;
 
@@ -77,12 +73,12 @@ namespace windowsWriter_engine::copy {
 				if (isUsbWriteCancelled(cancelToken))
 				    return -1;
 
-				const ssize_t n = read(
+				const posix::ssize_t n = posix::read(
 				    fd_in, buf + total, bufferSize - total
 				);
 
 				if (n < 0) {
-					if (errno == EINTR)
+					if (posix::error() == posix::kEINTR)
 					    continue;
 
 					return -1;
@@ -94,7 +90,7 @@ namespace windowsWriter_engine::copy {
 				total += static_cast<std::size_t>(n);
 			}
 
-			return static_cast<ssize_t>(total);
+			return static_cast<posix::ssize_t>(total);
 
 		}
 
@@ -119,16 +115,16 @@ namespace windowsWriter_engine::copy {
 				if (isUsbWriteCancelled(cancelToken))
 				    return false;
 
-				const ssize_t written = pwrite(fd, buf + done, writeLen - done,
-				    static_cast<off_t>(chunkOff + done));
+				const posix::ssize_t written = posix::pwrite(fd, buf + done, writeLen - done,
+				    static_cast<posix::off_t>(chunkOff + done));
 
 				if (written < 0) {
-					if (errno == EINTR) continue;
+					if (posix::error() == posix::kEINTR) continue;
 					return false;
 				}
 
 				if (written == 0 || static_cast<std::size_t>(written) > writeLen - done) {
-					errno = EIO;
+					posix::error() = posix::kEIO;
 					return false;
 				}
 
@@ -143,7 +139,7 @@ namespace windowsWriter_engine::copy {
 
 				if (alignment > 1 && done < writeLen && done % alignment != 0) {
 					if (restarts == kMaxDirectWriteRestarts) {
-						errno = EIO;
+						posix::error() = posix::kEIO;
 						return false;
 					}
 					++restarts;
@@ -160,8 +156,8 @@ namespace windowsWriter_engine::copy {
 
 			int result;
 			do {
-				result = ftruncate(fd, static_cast<off_t>(size));
-			} while (result < 0 && errno == EINTR);
+				result = posix::ftruncate(fd, static_cast<posix::off_t>(size));
+			} while (result < 0 && posix::error() == posix::kEINTR);
 			return result == 0;
 
 		}
@@ -190,10 +186,10 @@ namespace windowsWriter_engine::copy {
 
 			int result;
 			do {
-				result = sync_file_range(fd, static_cast<off_t>(fileSize - tail),
-				    static_cast<off_t>(tail),
-				    SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_AFTER);
-			} while (result < 0 && errno == EINTR && !isUsbWriteCancelled(cancelToken));
+				result = posix::sync_file_range(fd, static_cast<posix::off_t>(fileSize - tail),
+				    static_cast<posix::off_t>(tail),
+				    posix::kSYNC_FILE_RANGE_WAIT_BEFORE | posix::kSYNC_FILE_RANGE_WRITE | posix::kSYNC_FILE_RANGE_WAIT_AFTER);
+			} while (result < 0 && posix::error() == posix::kEINTR && !isUsbWriteCancelled(cancelToken));
 			return result == 0;
 
 		}
@@ -207,7 +203,7 @@ namespace windowsWriter_engine::copy {
 
 			~BufferedWriteback() {
 
-				if (fd_ >= 0) close(fd_);
+				if (fd_ >= 0) posix::close(fd_);
 
 			}
 
@@ -225,19 +221,19 @@ namespace windowsWriter_engine::copy {
 			}
 
 		private:
-			static constexpr unsigned waitFlags = SYNC_FILE_RANGE_WAIT_BEFORE |
-			    SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_AFTER;
+			static constexpr unsigned waitFlags = posix::kSYNC_FILE_RANGE_WAIT_BEFORE |
+			    posix::kSYNC_FILE_RANGE_WRITE | posix::kSYNC_FILE_RANGE_WAIT_AFTER;
 
 			bool syncRange(int fd, std::uint64_t off, std::uint64_t len, unsigned flags) {
 
 				for (;;) {
 					if (isUsbWriteCancelled(cancelToken)) {
-						errno = ECANCELED;
+						posix::error() = posix::kECANCELED;
 						return false;
 					}
-					if (sync_file_range(fd, static_cast<off_t>(off),
-					    static_cast<off_t>(len), flags) == 0) return true;
-					if (errno != EINTR) return false;
+					if (posix::sync_file_range(fd, static_cast<posix::off_t>(off),
+					    static_cast<posix::off_t>(len), flags) == 0) return true;
+					if (posix::error() != posix::kEINTR) return false;
 				}
 
 			}
@@ -248,18 +244,18 @@ namespace windowsWriter_engine::copy {
 			 */
 			bool submit(int fd, std::uint64_t off, std::uint64_t len) {
 
-				const int held = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+				const int held = posix::fcntl(fd, posix::kF_DUPFD_CLOEXEC, 0);
 				if (held < 0) return false;
 
-				if (!syncRange(held, off, len, SYNC_FILE_RANGE_WRITE) ||
+				if (!syncRange(held, off, len, posix::kSYNC_FILE_RANGE_WRITE) ||
 				    (fd_ >= 0 && !syncRange(fd_, off_, len_, waitFlags))) {
-					const int saved = errno;
-					close(held);
-					errno = saved;
+					const int saved = posix::error();
+					posix::close(held);
+					posix::error() = saved;
 					return false;
 				}
 
-				if (fd_ >= 0) close(fd_);
+				if (fd_ >= 0) posix::close(fd_);
 				fd_ = held;
 				off_ = off;
 				len_ = len;
@@ -306,10 +302,10 @@ namespace windowsWriter_engine::copy {
 			chunk.exactTail = !ctx.toNtfs && chunk.offset + chunk.logicalLen >
 			    (kFatMaxFileSize & ~static_cast<std::uint64_t>(ctx.alignment - 1));
 
-			const ssize_t n = fillChunk(ctx.fd_in, chunk.buf, chunk.logicalLen, ctx.cancelToken);
+			const posix::ssize_t n = fillChunk(ctx.fd_in, chunk.buf, chunk.logicalLen, ctx.cancelToken);
 			if (n < 0) return false;
 			if (static_cast<std::size_t>(n) != chunk.logicalLen) {
-				errno = EIO;
+				posix::error() = posix::kEIO;
 				return false;
 			}
 
@@ -334,19 +330,19 @@ namespace windowsWriter_engine::copy {
 					request_.acquire();
 					if (!chunk_) return;
 					success_ = prepareChunk(ctx_, *chunk_);
-					error_ = errno;
+					error_ = posix::error();
 					ready_.release();
 				}
 			}) {}
 
 			~ChunkReader() {
 
-				const int saved = errno;
+				const int saved = posix::error();
 				if (pending_) ready_.acquire();
 				chunk_ = nullptr;
 				request_.release();
 				worker_.join();
-				errno = saved;
+				posix::error() = saved;
 
 			}
 
@@ -362,7 +358,7 @@ namespace windowsWriter_engine::copy {
 
 				ready_.acquire();
 				pending_ = false;
-				if (!success_) errno = error_;
+				if (!success_) posix::error() = error_;
 				return success_;
 
 			}
@@ -430,7 +426,7 @@ namespace windowsWriter_engine::copy {
 				try {
 					reader.emplace(ctx);
 				} catch (const std::system_error& e) {
-					errno = e.code().value();
+					posix::error() = e.code().value();
 					return false;
 				}
 			}
@@ -450,10 +446,10 @@ namespace windowsWriter_engine::copy {
 		/** Validate the buffer geometry and the padded destination size. */
 		bool validCopyGeometry(const CopyContext& ctx, const char* buf, std::uint64_t padding) {
 
-			const auto maxOffset = static_cast<std::uint64_t>(std::numeric_limits<off_t>::max());
+			const auto maxOffset = static_cast<std::uint64_t>(std::numeric_limits<posix::off_t>::max());
 			if (ctx.bufferSize == 0 || !std::has_single_bit(ctx.alignment) ||
 			    ctx.bufferSize % ctx.alignment != 0 || ctx.fileSize > maxOffset - padding || !buf) {
-				errno = EINVAL;
+				posix::error() = posix::kEINVAL;
 				return false;
 			}
 			return true;
@@ -469,7 +465,7 @@ namespace windowsWriter_engine::copy {
 				buffers.primary = scratch->data;
 			}
 			if (!buffers.primary) {
-				errno = ENOMEM;
+				posix::error() = posix::kENOMEM;
 				return false;
 			}
 			return true;
@@ -488,7 +484,7 @@ namespace windowsWriter_engine::copy {
 			    spareStorage.emplace(ctx.bufferSize, std::max(ctx.alignment, kBufferAlign));
 			buffers.spare = spareStorage->data;
 			if (!buffers.spare) {
-				errno = ENOMEM;
+				posix::error() = posix::kENOMEM;
 				return false;
 			}
 			return true;
@@ -500,7 +496,7 @@ namespace windowsWriter_engine::copy {
 		                    std::optional<AlignedBuffer>& spareStorage) {
 
 			if (!ctx.toNtfs && ctx.fileSize > kFatMaxFileSize) {
-				errno = EFBIG;
+				posix::error() = posix::kEFBIG;
 				return false;
 			}
 			const auto padding = (ctx.alignment - ctx.fileSize % ctx.alignment) % ctx.alignment;
@@ -514,7 +510,7 @@ namespace windowsWriter_engine::copy {
 			if (isUsbWriteCancelled(ctx.cancelToken)) return false;
 
 			if (ctx.alignment > 1 && ctx.toNtfs && ctx.fileSize > 0)
-			    posix_fallocate(ctx.fd_out, 0, static_cast<off_t>(ctx.fileSize + padding));
+			    posix::posix_fallocate(ctx.fd_out, 0, static_cast<posix::off_t>(ctx.fileSize + padding));
 
 			return copyFileChunks(ctx, buffers);
 
@@ -535,17 +531,17 @@ namespace windowsWriter_engine::copy {
 
 			if (isUsbWriteCancelled(cancelToken)) return false;
 
-			const int fd_in = open(entry.src.c_str(), O_RDONLY | O_CLOEXEC);
+			const int fd_in = posix::open(entry.src.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC);
 			if (fd_in < 0) return false;
 
-			posix_fadvise(fd_in, 0, 0, POSIX_FADV_SEQUENTIAL);
-			if (isUsbWriteCancelled(cancelToken)) { close(fd_in); return false; }
+			posix::posix_fadvise(fd_in, 0, 0, posix::kPOSIX_FADV_SEQUENTIAL);
+			if (isUsbWriteCancelled(cancelToken)) { posix::close(fd_in); return false; }
 
-			const int fd_out = open(entry.dst.c_str(),
-			    O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | (writeback ? 0 : O_DIRECT), 0644);
+			const int fd_out = posix::open(entry.dst.c_str(),
+			    posix::kO_WRONLY | posix::kO_CREAT | posix::kO_TRUNC | posix::kO_CLOEXEC | (writeback ? 0 : posix::kO_DIRECT), 0644);
 
 			if (fd_out < 0) {
-				close(fd_in);
+				posix::close(fd_in);
 				return false;
 			}
 
@@ -562,9 +558,9 @@ namespace windowsWriter_engine::copy {
 				success = false;
 			}
 
-			posix_fadvise(fd_in, 0, 0, POSIX_FADV_DONTNEED);
-			close(fd_in);
-			if (close(fd_out) != 0) success = false;
+			posix::posix_fadvise(fd_in, 0, 0, posix::kPOSIX_FADV_DONTNEED);
+			posix::close(fd_in);
+			if (posix::close(fd_out) != 0) success = false;
 
 			if (success && expectedChecksum) *expectedChecksum = checksum.value;
 			return success && !isUsbWriteCancelled(cancelToken);

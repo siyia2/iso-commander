@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <stdio.h>
-#include <signal.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.settings.settings;
 import isocmd.core.paths;
@@ -918,7 +916,7 @@ void interactiveConfigEditor(const std::string& configPath) {
 		}
 	} guard;
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	syncCache(configPath);
 
 	while (true) {

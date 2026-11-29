@@ -1,16 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <stddef.h>
-#include <stdio.h>
-#include <fcntl.h>
-#include <poll.h>
-#include <string.h>
-#include <sys/ioctl.h>
-#include <sys/stat.h>
-#include <termios.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.core.uiState;
 import isocmd.input.inputHandling;
@@ -75,7 +66,7 @@ static char last_common_prefix[1024] = "";
 /// List of available special commands for completion.
 const char* special_cmds[] = {
 	"!clr", "!clr_paths", "!clr_filter", "*stats",
-	NULL
+	nullptr
 };
 
 /**
@@ -237,7 +228,7 @@ namespace {
 	// my_special_completion_entry() only generates matches for '!' and '*'.
 	bool isSpecialPrefix(char c) {
 
-		return c != '\0' && strchr("!?*", c) != nullptr;
+		return c != '\0' && std::strchr("!?*", c) != nullptr;
 
 	}
 
@@ -260,16 +251,16 @@ namespace {
 
 	void updatePaginationState(const char* current_prefix) {
 
-		if (strcmp(last_common_prefix, current_prefix) == 0) return;
+		if (std::strcmp(last_common_prefix, current_prefix) == 0) return;
 		current_page = 0;
-		strncpy(last_common_prefix, current_prefix, sizeof(last_common_prefix) - 1);
+		std::strncpy(last_common_prefix, current_prefix, sizeof(last_common_prefix) - 1);
 		last_common_prefix[sizeof(last_common_prefix) - 1] = '\0';
 
 	}
 
 	bool needsPagination(int num_matches) {
 
-		return GlobalState::ITEMS_PER_PAGE > 0 && (size_t)num_matches > GlobalState::ITEMS_PER_PAGE;
+		return GlobalState::ITEMS_PER_PAGE > 0 && (std::size_t)num_matches > GlobalState::ITEMS_PER_PAGE;
 
 	}
 
@@ -281,7 +272,7 @@ namespace {
 		    return page;
 
 		page.total_pages =
-		    ((size_t)num_matches + GlobalState::ITEMS_PER_PAGE - 1) /
+		    ((std::size_t)num_matches + GlobalState::ITEMS_PER_PAGE - 1) /
 		    GlobalState::ITEMS_PER_PAGE;
 
 		if (page_index >= page.total_pages)
@@ -329,12 +320,12 @@ namespace {
 		const char* label = kLabels[(int)kind];
 
 		if (total_pages > 1) {
-			printf("\n%s%s [page %d/%d%s]:%s\n\n",
+			std::printf("\n%s%s [page %d/%d%s]:%s\n\n",
 			       rc.label, label,
 			       page_index + 1, total_pages,
 			       rc.label, rc.reset);
 		} else {
-			printf("\n%s%s:%s\n\n",
+			std::printf("\n%s%s:%s\n\n",
 			       rc.label, label, rc.reset);
 		}
 
@@ -343,7 +334,7 @@ namespace {
 	void printFooter(const PageInfo& page, int num_matches, const LineEditorColors& rc) {
 
 		if (!needsPagination(num_matches)) return;
-		printf("\n%s[%d/%d matches — press %sTab%s for next page]%s\n",
+		std::printf("\n%s[%d/%d matches — press %sTab%s for next page]%s\n",
 		       rc.label, page.start_index + page.items_to_display - 1, num_matches,
 		       rc.hint, rc.label, rc.reset);
 
@@ -360,7 +351,7 @@ namespace {
 
 		std::string result(str);
 
-		const size_t width = static_cast<size_t>(max_width);
+		const std::size_t width = static_cast<std::size_t>(max_width);
 
 		if (result.length() <= width)
 		    return result;
@@ -369,13 +360,13 @@ namespace {
 		    return result.substr(0, width);
 
 		// Try to preserve a reasonably short file extension.
-		const size_t dot_pos = result.find_last_of('.');
+		const std::size_t dot_pos = result.find_last_of('.');
 
 		if (dot_pos != std::string::npos && dot_pos > 0) {
-			const size_t ext_len = result.length() - dot_pos;
+			const std::size_t ext_len = result.length() - dot_pos;
 
 			if (ext_len + 4 <= width) {
-				const size_t prefix_len = width - ext_len - 3;
+				const std::size_t prefix_len = width - ext_len - 3;
 
 				return result.substr(0, prefix_len) +
 				       "..." +
@@ -398,15 +389,15 @@ namespace {
 
 	bool isDirectory(const char* path) {
 
-		struct stat path_stat;
-		return (stat(path, &path_stat) == 0) && S_ISDIR(path_stat.st_mode);
+		posix::Stat path_stat;
+		return (posix::stat(path, &path_stat) == 0) && posix::isDirectory(path_stat.st_mode);
 
 	}
 
 	int computeBaseLen(const char* base_path) {
 
-		const char* last_slash = strrchr(base_path, '/');
-		return (last_slash != NULL) ? (int)(last_slash - base_path + 1) : 0;
+		const char* last_slash = std::strrchr(base_path, '/');
+		return (last_slash != nullptr) ? (int)(last_slash - base_path + 1) : 0;
 
 	}
 
@@ -414,7 +405,7 @@ namespace {
 	                     const char* suffix, int width, const LineEditorColors& rc) {
 
 		std::string truncated = smartTruncate(text, width);
-		int vis_len = (int)truncated.length() + (int)strlen(suffix);
+		int vis_len = (int)truncated.length() + (int)std::strlen(suffix);
 		std::string display = std::string(color) + truncated + suffix + rc.reset;
 		return {display, vis_len, raw};
 
@@ -455,11 +446,11 @@ namespace {
 
 	}
 
-	size_t maxVisualLength(const std::vector<DisplayItem>& items) {
+	std::size_t maxVisualLength(const std::vector<DisplayItem>& items) {
 
-		size_t max_len = 0;
+		std::size_t max_len = 0;
 		for (const auto& item : items)
-		    max_len = std::max(max_len, (size_t)item.visual_length);
+		    max_len = std::max(max_len, (std::size_t)item.visual_length);
 		return max_len;
 
 	}
@@ -477,30 +468,30 @@ namespace {
 
 	int fdColumns(int fd) {
 
-		struct winsize w = {};
-		return (ioctl(fd, TIOCGWINSZ, &w) == -1) ? 0 : w.ws_col;
+		posix::winsize w = {};
+		return (posix::ioctl(fd, posix::kTIOCGWINSZ, &w) == -1) ? 0 : w.ws_col;
 
 	}
 
 	int getTerminalWidth() {
 
-		int cols = fdColumns(STDOUT_FILENO);
-		if (cols == 0) cols = fdColumns(STDERR_FILENO);
+		int cols = fdColumns(posix::kSTDOUT_FILENO);
+		if (cols == 0) cols = fdColumns(posix::kSTDERR_FILENO);
 		return (cols == 0) ? 80 : cols;
 
 	}
 
 	int fdRows(int fd) {
 
-		struct winsize w = {};
-		return (ioctl(fd, TIOCGWINSZ, &w) == -1) ? 0 : w.ws_row;
+		posix::winsize w = {};
+		return (posix::ioctl(fd, posix::kTIOCGWINSZ, &w) == -1) ? 0 : w.ws_row;
 
 	}
 
 	int getTerminalRows() {
 
-		int rows = fdRows(STDOUT_FILENO);
-		if (rows == 0) rows = fdRows(STDERR_FILENO);
+		int rows = fdRows(posix::kSTDOUT_FILENO);
+		if (rows == 0) rows = fdRows(posix::kSTDERR_FILENO);
 		return (rows == 0) ? 24 : rows;
 
 	}
@@ -527,7 +518,7 @@ namespace {
 
 	}
 
-	ColumnLayout computeLayout(size_t max_item_length, int items_to_display, int max_grid_rows) {
+	ColumnLayout computeLayout(std::size_t max_item_length, int items_to_display, int max_grid_rows) {
 
 		ColumnLayout layout{};
 
@@ -572,8 +563,8 @@ namespace {
 
 	void printCell(const DisplayItem& item, bool pad, int total_column_width) {
 
-		printf("%s", item.display_text.c_str());
-		if (pad) printf("%*s", std::max(0, total_column_width - item.visual_length), "");
+		std::printf("%s", item.display_text.c_str());
+		if (pad) std::printf("%*s", std::max(0, total_column_width - item.visual_length), "");
 
 	}
 
@@ -582,16 +573,16 @@ namespace {
 		AutoWrapGuard() {
 
 			// Prevent a mid-render terminal resize from causing automatic wrapping.
-			printf("\033[?7l");
-			fflush(stdout);
+			std::printf("\033[?7l");
+			std::fflush(posix::outputStream());
 
 		}
 
 		~AutoWrapGuard() {
 
 			// Restore the normal terminal auto-wrap mode.
-			printf("\033[?7h");
-			fflush(stdout);
+			std::printf("\033[?7h");
+			std::fflush(posix::outputStream());
 
 		}
 
@@ -617,7 +608,7 @@ namespace {
 			}
 
 			// Explicitly return to column 1 before advancing to the next row.
-			printf("\033[0m\r\n");
+			std::printf("\033[0m\r\n");
 		}
 
 	}
@@ -644,7 +635,7 @@ namespace {
 
 		// If there are no rows below the line editor's cursor, do not render.
 		if (effective_cursor_row > 0 && term_rows <= effective_cursor_row) {
-			fflush(stdout);
+			std::fflush(posix::outputStream());
 			return;
 		}
 
@@ -667,7 +658,7 @@ namespace {
 			// Prevent automatic wrapping during rendering if the terminal is resized.
 			AutoWrapGuard auto_wrap_guard;
 
-			printf("\033[s\033[J\r\n");
+			std::printf("\033[s\033[J\r\n");
 
 			int lines_remaining =
 			    (effective_cursor_row > 0)
@@ -696,8 +687,8 @@ namespace {
 				printFooter(page, num_matches, rc);
 			}
 
-			printf("\033[u");
-			fflush(stdout);
+			std::printf("\033[u");
+			std::fflush(posix::outputStream());
 		}
 
 	}
@@ -950,7 +941,7 @@ static std::vector<std::string> handle_iso_completion(std::string_view text, int
 	std::vector<std::string> possible_completions;
 	// Only implicit (empty-token) completion prioritizes unmapped ISOs.
 	const bool preferUnmapped = text.empty() && std::find(assignments.mapped.begin(), assignments.mapped.end(), false) != assignments.mapped.end();
-	for (size_t i = 0; i < g_completerData.sortedIsos->size(); ++i) {
+	for (std::size_t i = 0; i < g_completerData.sortedIsos->size(); ++i) {
 		if (preferUnmapped && assignments.mapped[i]) continue;
 		const std::string opt = std::to_string(i + 1) + ">";
 		if (opt.find(text) == 0) {
@@ -992,7 +983,7 @@ static std::vector<std::string> handle_device_completion(std::string_view text, 
 	}
 
 	std::string fullText(text);
-	size_t pos = fullText.find_last_of('>');
+	std::size_t pos = fullText.find_last_of('>');
 	std::string prefix, deviceSubText;
 	if (pos != std::string::npos) {
 		prefix = fullText.substr(0, pos + 1);
@@ -1002,7 +993,7 @@ static std::vector<std::string> handle_device_completion(std::string_view text, 
 	}
 
 	std::vector<std::string> possible_device_completions;
-	for (size_t i = 0; i < g_completerData.usbDevices->size(); i++) {
+	for (std::size_t i = 0; i < g_completerData.usbDevices->size(); i++) {
 		const std::string& dev = (*g_completerData.usbDevices)[i];
 		if (std::find(assignments.used.begin(), assignments.used.end(), dev) != assignments.used.end()) continue;
 		if (dev.find(deviceSubText) == 0) {
@@ -1166,7 +1157,7 @@ int clear_screen_and_buffer(int, int) {
 	} else {
 		clearScrollBuffer();
 	}
-	fflush(stdout);
+	std::fflush(posix::outputStream());
 	editorForcedUpdateDisplay();
 
 	current_page = 0;
@@ -1295,9 +1286,9 @@ int completePrompt(int ignore, int invoking_key)
 	    (had_previous_listing && !list_shown_during_completion)) {
 
 		if (input_changed) {
-			struct stat st;
-			if (stat(new_text.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
-				const size_t len = new_text.size();
+			posix::Stat st;
+			if (posix::stat(new_text.c_str(), &st) == 0 && posix::isDirectory(st.st_mode)) {
+				const std::size_t len = new_text.size();
 				if (len > 0 && new_text[len - 1] != '/') {
 					editorCursor = static_cast<int>(len);
 					editorInsertText("/");

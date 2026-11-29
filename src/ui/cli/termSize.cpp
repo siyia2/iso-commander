@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <sys/ioctl.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.ui.cli.termSize;
 
 // Projetc Headers
@@ -12,9 +10,9 @@ TermSize terminalSize() {
 
 	static std::atomic<std::uint64_t> lastGood{0};
 
-	struct winsize ws{};
+	posix::winsize ws{};
 
-	if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 &&
+	if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) == 0 &&
 	    ws.ws_col > 0 && ws.ws_row > 0) {
 		lastGood.store(
 		    (std::uint64_t{ws.ws_col} << 32) | std::uint64_t{ws.ws_row},

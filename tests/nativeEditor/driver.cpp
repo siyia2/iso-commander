@@ -5,28 +5,8 @@
  * @brief Exercises the standalone native line editor through a parent-controlled PTY.
  */
 
-#include <cerrno>
-#include <chrono>
-#include <clocale>
-#include <cwchar>
-#include <cstdlib>
-#include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <iostream>
-#include <optional>
-#include <vector>
-#include <stdexcept>
-#include <string>
-#include <string_view>
-#include <poll.h>
-#include <fcntl.h>
-#include <pty.h>
-#include <signal.h>
-#include <sys/wait.h>
-#include <termios.h>
-#include <unistd.h>
-
+import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 
 namespace {
@@ -38,17 +18,17 @@ namespace {
 	}
 	using Line = std::optional<std::string>;
 	int ticks = 0, listings = 0, resizeTicks = 0;
-	volatile sig_atomic_t resizeWriteFd = -1;
+	volatile std::sig_atomic_t resizeWriteFd = -1;
 	int eventResizeTicks = 0;
 
 	/// Writes a notification from the signal handler, just like the list watcher.
 	void notifyResize(int) {
 
-		const int saved = errno;
+		const int saved = posix::error();
 		const char byte = 1;
-		const ssize_t result = write(resizeWriteFd, &byte, 1);
+		const posix::ssize_t result = posix::write(resizeWriteFd, &byte, 1);
 		(void)result;
-		errno = saved;
+		posix::error() = saved;
 
 	}
 
@@ -57,23 +37,23 @@ namespace {
 
 		++eventResizeTicks;
 		std::puts("EVENT-RESIZE-HOOK");
-		std::fflush(stdout);
+		std::fflush(posix::outputStream());
 
 	}
-	int hook() { if (++ticks == 2) { std::fputs("IDLE-HOOK\n", stdout); std::fflush(stdout); } return 0; }
+	int hook() { if (++ticks == 2) { std::fputs("IDLE-HOOK\n", posix::outputStream()); std::fflush(posix::outputStream()); } return 0; }
 	/// Signals that the independent resize callback is running without input.
 	void resizeHook() {
 
 		if (++resizeTicks == 3) {
-			std::fputs("RESIZE-HOOK\n", stdout);
-			std::fflush(stdout);
+			std::fputs("RESIZE-HOOK\n", posix::outputStream());
+			std::fflush(posix::outputStream());
 		}
 
 	}
 	int prefill() { editorInsertText("prefill"); editorStartupHook = nullptr; return 0; }
 	int throwHook() { throw std::runtime_error("intentional unwind"); }
 	int hotkey(int, int) { editorReplaceLine("page-command"); return editorSubmit(1, '\n'); }
-	int customGetc(FILE* stream) { return editorReadByte(stream); }
+	int customGetc(std::FILE* stream) { return editorReadByte(stream); }
 	std::vector<std::string> complete(std::string_view text, int, int) {
 
 		editorCompletionHandled = 1;
@@ -95,13 +75,13 @@ namespace {
 	/**
 	 * @brief Compares terminal flags, control characters and speeds with the baseline.
 	 */
-	void terminalMatches(const termios& before) {
+	void terminalMatches(const posix::termios& before) {
 
-		termios after{};
-		check(tcgetattr(0, &after) == 0, "tcgetattr after");
-		check(before.c_iflag == after.c_iflag && before.c_oflag == after.c_oflag && before.c_cflag == after.c_cflag && before.c_lflag == after.c_lflag && std::memcmp(before.c_cc, after.c_cc, NCCS) == 0 && cfgetispeed(&before) == cfgetispeed(&after) && cfgetospeed(&before) == cfgetospeed(&after), "terminal restoration");
+		posix::termios after{};
+		check(posix::tcgetattr(0, &after) == 0, "tcgetattr after");
+		check(before.c_iflag == after.c_iflag && before.c_oflag == after.c_oflag && before.c_cflag == after.c_cflag && before.c_lflag == after.c_lflag && std::memcmp(before.c_cc, after.c_cc, posix::kNCCS) == 0 && posix::cfgetispeed(&before) == posix::cfgetispeed(&after) && posix::cfgetospeed(&before) == posix::cfgetospeed(&after), "terminal restoration");
 	}
-	void readExpected(const char* prompt, std::string_view expected, const termios& before) {
+	void readExpected(const char* prompt, std::string_view expected, const posix::termios& before) {
 
 		Line result = editLine(prompt);
 		check(result && std::string_view(*result) == expected, prompt);
@@ -114,14 +94,14 @@ namespace {
 	 */
 	int child() {
 
-		alarm(20);
+		posix::alarm(20);
 		try {
 			editorInitializeLocale();
 			std::mbstate_t state{};
 			wchar_t glyph{};
-			check(std::mbrtowc(&glyph, "↵", 3, &state) == 3 && wcwidth(glyph) == 1, "UTF-8 prompt character width");
-			termios before{};
-			check(tcgetattr(0, &before) == 0, "tcgetattr before");
+			check(std::mbrtowc(&glyph, "↵", 3, &state) == 3 && posix::wcwidth(glyph) == 1, "UTF-8 prompt character width");
+			posix::termios before{};
+			check(posix::tcgetattr(0, &before) == 0, "tcgetattr before");
 			editorEventHook = hook;
 			// The first lookup must initialize default bindings without an explicit setup call.
 			check(editorKeySequenceHandler("A") == editorInsertKey, "lazy default printable binding");
@@ -144,23 +124,23 @@ namespace {
 			check(resizeTicks >= 3, "independent resize hook");
 			editorResizeHook = nullptr;
 			int wake[2];
-			check(pipe2(wake, O_NONBLOCK | O_CLOEXEC) == 0, "resize pipe");
+			check(posix::pipe2(wake, posix::kO_NONBLOCK | posix::kO_CLOEXEC) == 0, "resize pipe");
 			resizeWriteFd = wake[1];
-			struct sigaction action{}, previous{};
-			action.sa_handler = notifyResize;
-			sigemptyset(&action.sa_mask);
-			action.sa_flags = SA_RESTART;
-			check(sigaction(SIGWINCH, &action, &previous) == 0, "resize signal installation");
+			posix::SignalAction action{}, previous{};
+			posix::signalHandler(action) = notifyResize;
+			posix::sigemptyset(&action.sa_mask);
+			action.sa_flags = posix::kSA_RESTART;
+			check(posix::sigaction(posix::kSIGWINCH, &action, &previous) == 0, "resize signal installation");
 			editorResizeHook = eventResizeHook;
 			editorResizeWakeFd = wake[0];
 			readExpected("EVENT-RESIZE> ", "abXc", before);
 			check(eventResizeTicks == 1, "resize hook runs only when notified");
-			check(sigaction(SIGWINCH, &previous, nullptr) == 0, "resize signal restoration");
+			check(posix::sigaction(posix::kSIGWINCH, &previous, nullptr) == 0, "resize signal restoration");
 			editorResizeHook = nullptr;
 			editorResizeWakeFd = -1;
 			resizeWriteFd = -1;
-			close(wake[0]);
-			close(wake[1]);
+			posix::close(wake[0]);
+			posix::close(wake[1]);
 			editorCatchSigwinch = savedCatch;
 			readExpected("UTF8> ", "aΩz", before);
 			readExpected("EMPTY> ", "", before);
@@ -261,10 +241,10 @@ namespace {
 	 */
 	struct Parent {
 		int fd = -1;
-		pid_t pid = -1;
+		posix::pid_t pid = -1;
 		std::string output;
 		std::size_t offset = 0;
-		~Parent() { if (pid > 0) { kill(pid, SIGKILL); waitpid(pid, nullptr, 0); } if (fd >= 0) close(fd); }
+		~Parent() { if (pid > 0) { posix::kill(pid, posix::kSIGKILL); posix::waitpid(pid, nullptr, 0); } if (fd >= 0) posix::close(fd); }
 		void wait(std::string_view marker) {
 
 			const auto limit = steady_clock::now() + seconds(5);
@@ -273,19 +253,19 @@ namespace {
 				if (pos != std::string::npos) { offset = pos + marker.size(); return; }
 				auto ms = duration_cast<milliseconds>(limit - steady_clock::now()).count();
 				check(ms > 0, "PTY timeout");
-				pollfd p{fd, POLLIN, 0};
-				int ready = poll(&p, 1, static_cast<int>(ms));
-				if (ready < 0 && errno == EINTR) continue;
+				posix::pollfd p{fd, posix::kPOLLIN, 0};
+				int ready = posix::poll(&p, 1, static_cast<int>(ms));
+				if (ready < 0 && posix::error() == posix::kEINTR) continue;
 				check(ready > 0, "PTY poll");
 				char buf[8192];
-				ssize_t n = read(fd, buf, sizeof(buf));
+				posix::ssize_t n = posix::read(fd, buf, sizeof(buf));
 				check(n > 0, "PTY closed before marker");
 				output.append(buf, static_cast<std::size_t>(n));
 			}
 		}
 		void send(std::string_view input) {
 
-			while (!input.empty()) { ssize_t n = write(fd, input.data(), input.size()); if (n < 0 && errno == EINTR) continue; check(n > 0, "PTY write"); input.remove_prefix(static_cast<std::size_t>(n)); }
+			while (!input.empty()) { posix::ssize_t n = posix::write(fd, input.data(), input.size()); if (n < 0 && posix::error() == posix::kEINTR) continue; check(n > 0, "PTY write"); input.remove_prefix(static_cast<std::size_t>(n)); }
 		}
 		void step(std::string_view marker, std::string_view input) {
 
@@ -300,7 +280,7 @@ int main() {
 
 	Parent p;
 	try {
-		p.pid = forkpty(&p.fd, nullptr, nullptr, nullptr);
+		p.pid = posix::forkpty(&p.fd, nullptr, nullptr, nullptr);
 		check(p.pid >= 0, "forkpty");
 		if (p.pid == 0) return child();
 		p.wait("EDIT> ");
@@ -312,10 +292,10 @@ int main() {
 		p.step("EVENT-RESIZE> ", "abc\033[D");
 		p.wait("abc");
 		// Leave the prompt idle long enough to expose accidental periodic hooks.
-		poll(nullptr, 0, 150);
-		check(kill(p.pid, SIGWINCH) == 0, "signal resize");
+		posix::poll(nullptr, 0, 150);
+		check(posix::kill(p.pid, posix::kSIGWINCH) == 0, "signal resize");
 		p.wait("EVENT-RESIZE-HOOK");
-		poll(nullptr, 0, 150);
+		posix::poll(nullptr, 0, 150);
 		p.send("X\n");
 		p.step("UTF8> ", "aéΩz\033[D\033[D\177\n");
 		p.step("EMPTY> ", "\n");
@@ -363,9 +343,9 @@ int main() {
 		p.step("EOF> ", "\004");
 		p.wait("NATIVE-EDITOR-PASS");
 		int status = 0;
-		check(waitpid(p.pid, &status, 0) == p.pid, "waitpid");
+		check(posix::waitpid(p.pid, &status, 0) == p.pid, "waitpid");
 		p.pid = -1;
-		check(WIFEXITED(status) && WEXITSTATUS(status) == 0, "child result");
+		check(posix::exited(status) && posix::exitStatus(status) == 0, "child result");
 		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven resize, callbacks, EOF and terminal restoration\n";
 		return 0;
 	} catch (const std::exception& e) { std::cerr << e.what() << "\n" << p.output.substr(p.output.size() > 2000 ? p.output.size() - 2000:0) << '\n';

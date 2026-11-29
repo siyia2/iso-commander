@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <signal.h>
-#include <sys/stat.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.core.caches;
 import isocmd.core.globalMutexes;
 import isocmd.core.lists;
@@ -198,7 +196,7 @@ bool loadAndDisplayIso(std::vector<std::string>& filteredFiles,
                      std::size_t& originalPage,
                      std::shared_ptr<RefreshState> state) {
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	const bool needToReload = GlobalState::isoListDirty.exchange(false);
@@ -303,19 +301,19 @@ namespace {
 	 * @param[in,out] lastIsoCount   Cached count of entries in @p lastSortedDirs.
 	 * @return @c true if @p lastSortedDirs was updated with new contents; @c false otherwise.
 	 */
-	bool refreshMountedIsoCache(struct stat& lastDirStat,
+	bool refreshMountedIsoCache(posix::Stat& lastDirStat,
 	                            std::vector<std::string>& lastSortedDirs,
 	                            std::size_t& lastIsoCount) {
 
-		struct stat currentDirStat{};
-		if (stat(MOUNTED_ISO_PATH.c_str(), &currentDirStat) != 0) {
+		posix::Stat currentDirStat{};
+		if (posix::stat(MOUNTED_ISO_PATH.c_str(), &currentDirStat) != 0) {
 			lastSortedDirs.clear();
 			lastIsoCount = 0;
 			lastDirStat = {};
 			return false;
 		}
 
-		const bool metaChanged = (currentDirStat.st_mtime != lastDirStat.st_mtime ||
+		const bool metaChanged = (currentDirStat.st_mtim.tv_sec != lastDirStat.st_mtim.tv_sec ||
 		                          currentDirStat.st_nlink != lastDirStat.st_nlink);
 		if (!metaChanged) {
 			return false;
@@ -474,10 +472,10 @@ bool loadAndDisplayMountedISOs(std::vector<std::string>& isoDirs, std::vector<st
                                bool& hasPendingProcess, std::size_t& currentPage,
                                std::size_t& originalPage, std::shared_ptr<RefreshState> state) {
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
-	static struct stat lastDirStat{};
+	static posix::Stat lastDirStat{};
 	static std::vector<std::string> lastSortedDirs;
 	static std::size_t lastIsoCount = 0;
 

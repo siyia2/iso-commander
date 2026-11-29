@@ -2,16 +2,8 @@
 
 // Writes raw ISO images to USB devices and dispatches Windows media to the filesystem-based writer.
 
-#include <stdio.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <linux/fs.h>
-#include <sys/ioctl.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.write2usb.util.alignedBuffer;
 import isocmd.write2usb.util.telemetry;
 import isocmd.write2usb.util.checksum;
@@ -54,7 +46,7 @@ namespace {
 
 			~FdGuard() {
 
-				if (fd != -1) close(fd);
+				if (fd != -1) posix::close(fd);
 
 			}
 
@@ -74,9 +66,9 @@ namespace {
 			int logical  = 0;
 			int physical = 0;
 
-			if (ioctl(devFd, BLKSSZGET, &logical) < 0 || logical <= 0)
+			if (posix::ioctl(devFd, posix::kBLKSSZGET, &logical) < 0 || logical <= 0)
 			    return false;
-			if (ioctl(devFd, BLKPBSZGET, &physical) < 0 || physical <= 0)
+			if (posix::ioctl(devFd, posix::kBLKPBSZGET, &physical) < 0 || physical <= 0)
 			    physical = logical;
 
 			sectorSize = std::max(logical, physical);
@@ -123,11 +115,11 @@ namespace {
 		 * @return true if the image is a valid ISO 9660/UDF image, the offset was
 		 *         reset to 0 and fstat succeeded.
 		 */
-		bool prepareIso(int isoFd, struct stat& sb) {
+		bool prepareIso(int isoFd, posix::Stat& sb) {
 
 			return iso_detect::isValidIso9660(isoFd)
-			    && lseek(isoFd, 0, SEEK_SET) != -1
-			    && fstat(isoFd, &sb) != -1;
+			    && posix::lseek(isoFd, 0, posix::kSEEK_SET) != -1
+			    && posix::fstat(isoFd, &sb) != -1;
 
 		}
 
@@ -234,11 +226,11 @@ namespace {
 					return false;
 				}
 
-				posix_fadvise(isoFd_, 0, 0, POSIX_FADV_DONTNEED);
+				posix::posix_fadvise(isoFd_, 0, 0, posix::kPOSIX_FADV_DONTNEED);
 
 				while (!aborted()) {
-					if (fsync(devFd_) == 0) return finishIfComplete();
-					if (errno == EINTR) continue;
+					if (posix::fsync(devFd_) == 0) return finishIfComplete();
+					if (posix::error() == posix::kEINTR) continue;
 					if (!aborted()) markFailed();
 					return false;
 				}
@@ -362,7 +354,7 @@ namespace {
 				if (verify_) {
 					usb_verify::ReadbackProgress readback(info, paddedSize_);
 					std::uint64_t actual = 0;
-					if (lseek(devFd_, 0, SEEK_SET) != 0 ||
+					if (posix::lseek(devFd_, 0, posix::kSEEK_SET) != 0 ||
 					    !usb_verify::readChecksum(devFd_, paddedSize_, verifyBuffer_, bufferSize_,
 					                              sectorSize_, readback, actual) || actual != checksum_.value) {
 						if (!aborted()) markFailed();
@@ -486,9 +478,9 @@ namespace {
 				reachedEof = false;
 				while (got < toRead) {
 					if (isCancelled()) return false;
-					ssize_t r = read(isoFd_, buf + got, toRead - got);
+					posix::ssize_t r = posix::read(isoFd_, buf + got, toRead - got);
 					if (r < 0) {
-						if (errno == EINTR) continue;
+						if (posix::error() == posix::kEINTR) continue;
 						return false;
 					}
 					if (r == 0) {
@@ -640,8 +632,8 @@ namespace {
 				++restarts;
 
 				// Restore an absolute sector-aligned device offset.
-				const auto start = static_cast<off_t>(chunkStart);
-				off_t position;
+				const auto start = static_cast<posix::off_t>(chunkStart);
+				posix::off_t position;
 
 				do {
 					if (isCancelled()) {
@@ -649,8 +641,8 @@ namespace {
 						return false;
 					}
 
-					position = lseek(devFd_, start, SEEK_SET);
-				} while (position == -1 && errno == EINTR);
+					position = posix::lseek(devFd_, start, posix::kSEEK_SET);
+				} while (position == -1 && posix::error() == posix::kEINTR);
 
 				if (position != start) {
 					ioFailed_ = true;
@@ -691,10 +683,10 @@ namespace {
 							return false;
 						}
 
-						const ssize_t written =
-						    write(devFd_, c.buf + offset + done, len - done);
+						const posix::ssize_t written =
+						    posix::write(devFd_, c.buf + offset + done, len - done);
 
-						if (written < 0 && errno == EINTR)
+						if (written < 0 && posix::error() == posix::kEINTR)
 						    continue;
 
 						if (written <= 0 || static_cast<std::size_t>(written) > len - done) {
@@ -834,21 +826,21 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	const auto& token = progressData[progressIndex].cancelToken;
 	if (isUsbWriteCancelled(token)) return false;
 
-	io::FdGuard iso(open(isoPath.c_str(), O_RDONLY));
+	io::FdGuard iso(posix::open(isoPath.c_str(), posix::kO_RDONLY));
 	if (iso.fd == -1) return fail();
 
-	struct stat sb;
+	posix::Stat sb;
 	if (!io::prepareIso(iso.fd, sb)) return fail();
 
 	if (iso_detect::isWindowsIsoInitialCheck(iso.fd, sb.st_size))
 	    return writeWindowsIsoToDevice(isoPath, device, progressIndex, progressData);
 
-	if (lseek(iso.fd, 0, SEEK_SET) == -1) return fail();
-	posix_fadvise(iso.fd, 0, 0, POSIX_FADV_SEQUENTIAL);
+	if (posix::lseek(iso.fd, 0, posix::kSEEK_SET) == -1) return fail();
+	posix::posix_fadvise(iso.fd, 0, 0, posix::kPOSIX_FADV_SEQUENTIAL);
 
 	if (isUsbWriteCancelled(token)) return false;
-	io::FdGuard dev(open(device.c_str(),
-	    (progressData[progressIndex].verifyRequested ? O_RDWR : O_WRONLY) | O_DIRECT));
+	io::FdGuard dev(posix::open(device.c_str(),
+	    (progressData[progressIndex].verifyRequested ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT));
 	if (dev.fd == -1) return fail();
 
 	int sectorSize = 0;

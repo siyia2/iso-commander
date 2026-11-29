@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <errno.h>
-#include <fcntl.h>
-#include <signal.h>
-#include <sys/ioctl.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.ui.bar.progressBarSizeWatcher;
 import isocmd.ui.cli.termSize;
 
@@ -23,7 +18,7 @@ namespace rendering_detail {
 		inline std::atomic<bool> progressWinchInHandler{false};
 
 		/// Handler installed before ours; forwarded to preserve existing handling.
-		inline struct sigaction previousProgressWinch {};
+		inline posix::SignalAction previousProgressWinch {};
 
 		/// Serializes closeWake() against an in-flight handler write.
 		inline std::mutex progressWinchCloseMutex;
@@ -39,9 +34,9 @@ namespace rendering_detail {
 		 * Marks the terminal size dirty and writes to the non-blocking self-pipe.
 		 * The previous handler is forwarded to after our work is complete.
 		 */
-		inline void onProgressWinch(int sig, siginfo_t* info, void* ctx) {
+		inline void onProgressWinch(int sig, posix::siginfo_t* info, void* ctx) {
 
-			const int savedErrno = errno;
+			const int savedErrno = posix::error();
 
 			progressWinchDirty.store(true, std::memory_order_release);
 
@@ -51,24 +46,24 @@ namespace rendering_detail {
 
 			if (fd >= 0) {
 				const char b = 1;
-				[[maybe_unused]] const ssize_t r = ::write(fd, &b, 1);
+				[[maybe_unused]] const posix::ssize_t r = posix::write(fd, &b, 1);
 			}
 
 			progressWinchInHandler.store(false, std::memory_order_release);
 
-			errno = savedErrno;
+			posix::error() = savedErrno;
 
-			if (previousProgressWinch.sa_handler == SIG_DFL ||
-			    previousProgressWinch.sa_handler == SIG_IGN) {
+			if (posix::signalHandler(previousProgressWinch) == posix::defaultSignal() ||
+			    posix::signalHandler(previousProgressWinch) == posix::ignoreSignal()) {
 				return;
 			}
 
-			if (previousProgressWinch.sa_flags & SA_SIGINFO) {
-				if (previousProgressWinch.sa_sigaction) {
-					previousProgressWinch.sa_sigaction(sig, info, ctx);
+			if (previousProgressWinch.sa_flags & posix::kSA_SIGINFO) {
+				if (posix::signalAction(previousProgressWinch)) {
+					posix::signalAction(previousProgressWinch)(sig, info, ctx);
 				}
 			} else {
-				previousProgressWinch.sa_handler(sig);
+				posix::signalHandler(previousProgressWinch)(sig);
 			}
 
 		}
@@ -85,7 +80,7 @@ ProgressBarSizeWatcher::ProgressBarSizeWatcher() {
 		return;
 	}
 
-	if (::pipe2(wake_, O_NONBLOCK | O_CLOEXEC) != 0) {
+	if (posix::pipe2(wake_, posix::kO_NONBLOCK | posix::kO_CLOEXEC) != 0) {
 		wake_[0] = wake_[1] = -1;
 		polling_ = true;
 		return;
@@ -93,12 +88,12 @@ ProgressBarSizeWatcher::ProgressBarSizeWatcher() {
 
 	rendering_detail::progressWinchFd.store(wake_[1], std::memory_order_release);
 
-	struct sigaction sa {};
-	sa.sa_sigaction = rendering_detail::onProgressWinch;
-	sa.sa_flags = SA_SIGINFO | SA_RESTART;
-	sigemptyset(&sa.sa_mask);
+	posix::SignalAction sa {};
+	posix::signalAction(sa) = rendering_detail::onProgressWinch;
+	sa.sa_flags = posix::kSA_SIGINFO | posix::kSA_RESTART;
+	posix::sigemptyset(&sa.sa_mask);
 
-	if (::sigaction(SIGWINCH, &sa, &rendering_detail::previousProgressWinch) != 0) {
+	if (posix::sigaction(posix::kSIGWINCH, &sa, &rendering_detail::previousProgressWinch) != 0) {
 		closeWake();
 		polling_ = true;
 		return;
@@ -154,7 +149,7 @@ void ProgressBarSizeWatcher::drainWake() const {
 
 	char buf[64];
 
-	while (::read(wake_[0], buf, sizeof buf) > 0) {
+	while (posix::read(wake_[0], buf, sizeof buf) > 0) {
 	}
 
 }
@@ -168,7 +163,7 @@ void ProgressBarSizeWatcher::stop() {
 	installed_ = false;
 
 	// Restore the previous handler.
-	::sigaction(SIGWINCH, &rendering_detail::previousProgressWinch, nullptr);
+	posix::sigaction(posix::kSIGWINCH, &rendering_detail::previousProgressWinch, nullptr);
 
 	// Disarm the descriptor and wait for any in-flight handler write.
 	closeWake();
@@ -180,9 +175,9 @@ void ProgressBarSizeWatcher::stop() {
 /// Queries the terminal and stores a valid size; keeps the old size on failure.
 bool ProgressBarSizeWatcher::update() {
 
-	struct winsize ws {};
+	posix::winsize ws {};
 
-	if (::ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 ||
+	if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) != 0 ||
 	    ws.ws_col == 0 || ws.ws_row == 0) {
 		return false;
 	}
@@ -207,7 +202,7 @@ void ProgressBarSizeWatcher::closeWake() {
 
 	for (int& fd : wake_) {
 		if (fd >= 0) {
-			::close(fd);
+			posix::close(fd);
 			fd = -1;
 		}
 	}

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <stdio.h>
-#include <signal.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
@@ -78,7 +76,7 @@ static void ramCacheList(std::vector<std::string>& files,
                          CacheMode mode,
                          const std::function<void()>& repaintHeader) {
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
@@ -130,7 +128,7 @@ static void ramCacheList(std::vector<std::string>& files,
 static void clearRamCache(bool& modeMdf, bool& modeNrg, bool& modeChd, bool& modeDaa,
                    const std::function<void()>& repaintHeader) {
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	const VerboseAndDatabaseTheme dt = getDatabaseTheme();

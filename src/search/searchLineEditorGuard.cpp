@@ -2,8 +2,6 @@
 
 // Restores line-editor session state when a directory-search prompt ends.
 
-#include <stdio.h>
-
 import isocmd.input.lineEditor;
 import isocmd.input.inputHandling;
 import isocmd.input.promptCompletion;

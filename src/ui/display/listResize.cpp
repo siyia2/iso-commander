@@ -2,15 +2,10 @@
 
 // Keeps the current list and prompt aligned when the terminal is resized.
 
-#include <stdio.h>
-#include <assert.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <signal.h>
-#include <unistd.h>
-#include <wchar.h>
+#include <cassert>
 
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.termSize;
@@ -38,7 +33,7 @@ namespace {
 			state = {};
 			return {1, 1, column, "?"};
 		}
-		const int width = ::wcwidth(wc);
+		const int width = posix::wcwidth(wc);
 		if (width < 0) return {len, 1, column, "?"};
 		return {len, static_cast<std::size_t>(width), column,
 		        std::string(input.substr(pos, len))};
@@ -163,7 +158,7 @@ namespace {
 	FixedPrompt::FixedPrompt() {
 		// Keep the live Filter preview hook in charge of list repainting.
 		// It delegates the actual input row to redisplayPrompt().
-		if (!::isatty(STDOUT_FILENO)) return;
+		if (!posix::isatty(posix::kSTDOUT_FILENO)) return;
 		enabled = true;
 		activePrompt = this;
 		if (previous == editorRedisplay) editorRedisplayHook = fixedPromptRedisplay;
@@ -181,7 +176,7 @@ namespace {
 		// The native backend leaves the successful-submit newline to this
 		// renderer. EOF already emits its newline.
 		if (enabled && line) {
-			FILE* stream = stdout;
+			std::FILE* stream = posix::outputStream();
 			std::fputc('\n', stream);
 			std::fflush(stream);
 		}
@@ -190,7 +185,7 @@ namespace {
 	}
 
 	// Emit any multiline header only on the initial redisplay.
-	std::string_view displayPromptTail(FILE* stream, bool& initial) {
+	std::string_view displayPromptTail(std::FILE* stream, bool& initial) {
 
 		const std::string_view prompt(editorPrompt ? editorPrompt : "");
 		const auto split = prompt.rfind('\n');
@@ -222,7 +217,7 @@ namespace {
 
 		const auto size = terminalSize();
 		const auto cols = size.cols ? size.cols : 80;
-		FILE* stream = stdout;
+		std::FILE* stream = posix::outputStream();
 		if (cols < 4) {
 			std::fputs("\r\033[K", stream);
 			std::fflush(stream);
@@ -403,7 +398,7 @@ namespace {
 
 		if (g_resizeReadFd >= 0) return;
 		int fds[2];
-		if (pipe2(fds, O_NONBLOCK | O_CLOEXEC) != 0) return;
+		if (posix::pipe2(fds, posix::kO_NONBLOCK | posix::kO_CLOEXEC) != 0) return;
 		g_resizeReadFd = fds[0];
 		g_resizeWriteFd.store(fds[1], std::memory_order_release);
 
@@ -412,37 +407,37 @@ namespace {
 	/// Marks a resize pending and wakes the editor (safe from a signal handler).
 	void notifyResize() noexcept {
 
-		const int savedErrno = errno;
+		const int savedErrno = posix::error();
 		g_winch.store(true, std::memory_order_relaxed);
 		const int fd = g_resizeWriteFd.load(std::memory_order_acquire);
 		if (fd >= 0) {
 			const char byte = 1;
-			ssize_t result;
+			posix::ssize_t result;
 			do {
-				result = ::write(fd, &byte, 1);
-			} while (result < 0 && errno == EINTR);
+				result = posix::write(fd, &byte, 1);
+			} while (result < 0 && posix::error() == posix::kEINTR);
 			// EAGAIN means the pipe is already readable; no wakeup is lost.
 		}
-		errno = savedErrno;
+		posix::error() = savedErrno;
 
 	}
 
 	/// Handler installed before ours; preserve its behavior while watching resizes.
-	struct sigaction g_prevWinch {};
+	posix::SignalAction g_prevWinch {};
 	bool             g_winchInstalled = false;
 
 	/// Active watcher used by the line editor resize hook. Accessed only on the
 	/// thread running line editor; set during construction and cleared by stop().
 	ListResizeWatcher::Impl* g_activeListWatcher = nullptr;
 
-	extern "C" void onWinch(int sig, siginfo_t* info, void* ctx) {
+	extern "C" void onWinch(int sig, posix::siginfo_t* info, void* ctx) {
 
 		notifyResize();
-		if (g_prevWinch.sa_handler == SIG_DFL || g_prevWinch.sa_handler == SIG_IGN) return;
-		if (g_prevWinch.sa_flags & SA_SIGINFO) {
-			if (g_prevWinch.sa_sigaction) g_prevWinch.sa_sigaction(sig, info, ctx);
+		if (posix::signalHandler(g_prevWinch) == posix::defaultSignal() || posix::signalHandler(g_prevWinch) == posix::ignoreSignal()) return;
+		if (g_prevWinch.sa_flags & posix::kSA_SIGINFO) {
+			if (posix::signalAction(g_prevWinch)) posix::signalAction(g_prevWinch)(sig, info, ctx);
 		} else {
-			g_prevWinch.sa_handler(sig);
+			posix::signalHandler(g_prevWinch)(sig);
 		}
 
 	}
@@ -497,11 +492,11 @@ ListResizeWatcher::ListResizeWatcher(Repaint repaint)
 	g_activeListWatcher = impl_.get();
 	editorResizeHook = listResizeHook;
 
-	struct sigaction sa {};
-	sa.sa_sigaction = onWinch;
-	sa.sa_flags = SA_SIGINFO | SA_RESTART;
-	sigemptyset(&sa.sa_mask);
-	g_winchInstalled = (sigaction(SIGWINCH, &sa, &g_prevWinch) == 0);
+	posix::SignalAction sa {};
+	posix::signalAction(sa) = onWinch;
+	sa.sa_flags = posix::kSA_SIGINFO | posix::kSA_RESTART;
+	posix::sigemptyset(&sa.sa_mask);
+	g_winchInstalled = (posix::sigaction(posix::kSIGWINCH, &sa, &g_prevWinch) == 0);
 	// Catch a size change between the initial size query and handler installation.
 	editorResizeWakeFd = g_winchInstalled ? g_resizeReadFd : -1;
 	notifyResize();
@@ -519,7 +514,7 @@ void ListResizeWatcher::stop() {
 	if (!impl_ || g_activeListWatcher != impl_.get()) return;
 
 	if (g_winchInstalled) {
-		sigaction(SIGWINCH, &g_prevWinch, nullptr);
+		posix::sigaction(posix::kSIGWINCH, &g_prevWinch, nullptr);
 		g_winchInstalled = false;
 	}
 

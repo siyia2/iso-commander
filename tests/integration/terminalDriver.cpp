@@ -5,17 +5,10 @@
  * @brief Drives real application and fixture PTY sessions and checks interactive workflows.
  */
 
-#include <errno.h>
-#include <poll.h>
-#include <pty.h>
-#include <signal.h>
-#include <sys/ioctl.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
 #include "../common/testHarness.h"
 #include "../common/terminalSync.h"
 
+import isocmd.platform.posix;
 import isocmd.write2usb.ui.textWidth;
 
 namespace isocmd_tests {
@@ -27,31 +20,31 @@ namespace isocmd_tests {
 		// Own the PTY and child on every exit path, including failed assertions.
 		class TerminalSession {
 			int fd_ = -1;
-			pid_t pid_ = -1;
+			posix::pid_t pid_ = -1;
 			const Clock::time_point deadline_ = Clock::now() + 90s;
 
 			[[noreturn]] static void fail(const char* operation) {
 
-				throw std::system_error(errno, std::generic_category(), operation);
+				throw std::system_error(posix::error(), std::generic_category(), operation);
 
 			}
 
 			bool drainExitOutput() {
 
-				struct pollfd pfd{fd_, POLLIN, 0};
-				const int ready = ::poll(&pfd, 1, 10);
+				posix::pollfd pfd{fd_, posix::kPOLLIN, 0};
+				const int ready = posix::poll(&pfd, 1, 10);
 				if (ready < 0) {
-					if (errno == EINTR) return false;
+					if (posix::error() == posix::kEINTR) return false;
 					fail("poll during child exit");
 				}
 				if (ready == 0) return false;
-				if (pfd.revents & POLLNVAL)
+				if (pfd.revents & posix::kPOLLNVAL)
 				    throw std::runtime_error("invalid PTY during child exit");
-				if (!(pfd.revents & (POLLIN | POLLHUP | POLLERR))) return false;
+				if (!(pfd.revents & (posix::kPOLLIN | posix::kPOLLHUP | posix::kPOLLERR))) return false;
 				char buffer[8192];
-				const auto count = ::read(fd_, buffer, sizeof(buffer));
-				if (count < 0 && (errno == EINTR || errno == EAGAIN)) return false;
-				if (count == 0 || (count < 0 && errno == EIO)) {
+				const auto count = posix::read(fd_, buffer, sizeof(buffer));
+				if (count < 0 && (posix::error() == posix::kEINTR || posix::error() == posix::kEAGAIN)) return false;
+				if (count == 0 || (count < 0 && posix::error() == posix::kEIO)) {
 					return true;
 				}
 				if (count < 0) fail("read PTY during child exit");
@@ -68,16 +61,16 @@ namespace isocmd_tests {
 
 				// forkpty establishes a controlling terminal and initial dimensions
 				// before the child can initialize the production resize watcher.
-				struct winsize size{};
+				posix::winsize size{};
 				size.ws_row = 24;
 				size.ws_col = cols;
 				char* const args[] = {const_cast<char*>(binary),
 					                  const_cast<char*>(argument), nullptr};
-				pid_ = ::forkpty(&fd_, nullptr, nullptr, &size);
+				pid_ = posix::forkpty(&fd_, nullptr, nullptr, &size);
 				if (pid_ < 0) fail("forkpty");
 				if (pid_ == 0) {
-					::execv(binary, args);
-					::_exit(127);
+					posix::execv(binary, args);
+					posix::_exit(127);
 				}
 
 			}
@@ -88,10 +81,10 @@ namespace isocmd_tests {
 			~TerminalSession() {
 
 				if (pid_ > 0) {
-					::kill(pid_, SIGKILL);
-					while (::waitpid(pid_, nullptr, 0) < 0 && errno == EINTR) {}
+					posix::kill(pid_, posix::kSIGKILL);
+					while (posix::waitpid(pid_, nullptr, 0) < 0 && posix::error() == posix::kEINTR) {}
 				}
-				if (fd_ >= 0) ::close(fd_);
+				if (fd_ >= 0) posix::close(fd_);
 
 			}
 
@@ -105,17 +98,17 @@ namespace isocmd_tests {
 					if (remaining <= Clock::duration::zero())
 					    throw std::runtime_error("timed out waiting for " + std::string(marker));
 					const auto ms = std::chrono::ceil<std::chrono::milliseconds>(remaining).count();
-					struct pollfd pfd{fd_, POLLIN, 0};
-					const int ready = ::poll(&pfd, 1, static_cast<int>(ms));
+					posix::pollfd pfd{fd_, posix::kPOLLIN, 0};
+					const int ready = posix::poll(&pfd, 1, static_cast<int>(ms));
 					if (ready < 0) {
-						if (errno == EINTR) continue;
+						if (posix::error() == posix::kEINTR) continue;
 						fail("poll");
 					}
 					if (ready == 0) continue;
 					char buffer[8192];
-					const auto count = ::read(fd_, buffer, sizeof(buffer));
-					if (count < 0 && errno == EINTR) continue;
-					if (count == 0 || (count < 0 && errno == EIO))
+					const auto count = posix::read(fd_, buffer, sizeof(buffer));
+					if (count < 0 && posix::error() == posix::kEINTR) continue;
+					if (count == 0 || (count < 0 && posix::error() == posix::kEIO))
 					    throw std::runtime_error("PTY closed before " + std::string(marker));
 					if (count < 0) fail("read PTY");
 					output.append(buffer, static_cast<std::size_t>(count));
@@ -126,8 +119,8 @@ namespace isocmd_tests {
 			void send(std::string_view input) {
 
 				while (!input.empty()) {
-					const auto count = ::write(fd_, input.data(), input.size());
-					if (count < 0 && errno == EINTR) continue;
+					const auto count = posix::write(fd_, input.data(), input.size());
+					if (count < 0 && posix::error() == posix::kEINTR) continue;
 					if (count < 0) fail("write PTY");
 					if (count == 0) throw std::runtime_error("zero-length PTY write");
 					input.remove_prefix(static_cast<std::size_t>(count));
@@ -137,11 +130,11 @@ namespace isocmd_tests {
 
 			void resize(unsigned short rows, unsigned short cols) {
 
-				struct winsize size{};
+				posix::winsize size{};
 				size.ws_row = rows;
 				size.ws_col = cols;
 				// The kernel delivers SIGWINCH to the foreground process group.
-				if (::ioctl(fd_, TIOCSWINSZ, &size) < 0) fail("TIOCSWINSZ");
+				if (posix::ioctl(fd_, posix::kTIOCSWINSZ, &size) < 0) fail("TIOCSWINSZ");
 
 			}
 
@@ -156,11 +149,11 @@ namespace isocmd_tests {
 				// Drain after waitpid as well so failure diagnostics include the tail.
 				while (!reaped || !eof) {
 					if (!reaped) {
-						const auto result = ::waitpid(pid_, &status, WNOHANG);
+						const auto result = posix::waitpid(pid_, &status, posix::kWNOHANG);
 						if (result == pid_) {
 							pid_ = -1;
 							reaped = true;
-						} else if (result < 0 && errno != EINTR) {
+						} else if (result < 0 && posix::error() != posix::kEINTR) {
 							fail("waitpid");
 						}
 					}
@@ -173,7 +166,7 @@ namespace isocmd_tests {
 					}
 					eof = drainExitOutput();
 				}
-				if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+				if (!posix::exited(status) || posix::exitStatus(status) != 0)
 				    throw std::runtime_error("child exit status: " + std::to_string(status));
 
 			}
@@ -770,7 +763,7 @@ namespace isocmd_tests {
 
 			const char* sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
 			const char* home = std::getenv("HOME");
-			CHECK(sandbox && home && ::geteuid() != 0);
+			CHECK(sandbox && home && posix::geteuid() != 0);
 			CHECK(fs::path(home) == fs::path(sandbox)/"home");
 			CHECK(fs::is_directory(home) && !fs::is_symlink(home));
 			return home;

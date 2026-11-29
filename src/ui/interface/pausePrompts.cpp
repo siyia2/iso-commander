@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <stdio.h>
-#include <errno.h>
-#include <poll.h>
-#include <signal.h>
-#include <termios.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.input.terminalControl;
 import isocmd.ui.interface.pausePrompts;
@@ -53,22 +47,22 @@ namespace {
 
 	/// scope guard to safely configure and restore terminal raw mode settings.
 	struct TerminalGuard {
-		struct termios saved{};
+		posix::termios saved{};
 		bool active = false;
 
 		TerminalGuard() = default;
 
 		bool activate() {
 
-			if (tcgetattr(STDIN_FILENO, &saved) < 0)
+			if (posix::tcgetattr(posix::kSTDIN_FILENO, &saved) < 0)
 			    return false;
 
-			struct termios raw = saved;
-			raw.c_lflag &= ~(ICANON | ECHO);
-			raw.c_cc[VMIN]  = 1;
-			raw.c_cc[VTIME] = 0;
+			posix::termios raw = saved;
+			raw.c_lflag &= ~(posix::kICANON | posix::kECHO);
+			raw.c_cc[posix::kVMIN]  = 1;
+			raw.c_cc[posix::kVTIME] = 0;
 
-			if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw) < 0)
+			if (posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSAFLUSH, &raw) < 0)
 			    return false;
 
 			active = true;
@@ -79,7 +73,7 @@ namespace {
 		~TerminalGuard() {
 
 			if (active) {
-				tcsetattr(STDIN_FILENO, TCSAFLUSH, &saved);
+				posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSAFLUSH, &saved);
 			}
 
 		}
@@ -93,8 +87,8 @@ namespace {
 
 	/// scope guard to manage SIGWINCH signal blocking and action handlers.
 	struct SigwinchGuard {
-		struct sigaction old_sa{};
-		sigset_t old_mask{};
+		posix::SignalAction old_sa{};
+		posix::sigset_t old_mask{};
 		bool mask_active = false;
 		bool action_active = false;
 
@@ -102,21 +96,21 @@ namespace {
 
 		bool activate(void (*handler)(int)) {
 
-			sigset_t block;
-			sigemptyset(&block);
-			sigaddset(&block, SIGWINCH);
+			posix::sigset_t block;
+			posix::sigemptyset(&block);
+			posix::sigaddset(&block, posix::kSIGWINCH);
 
-			if (sigprocmask(SIG_BLOCK, &block, &old_mask) < 0)
+			if (posix::sigprocmask(posix::kSIG_BLOCK, &block, &old_mask) < 0)
 			    return false;
 
 			mask_active = true;
 
-			struct sigaction sa{};
-			sa.sa_handler = handler;
-			sigemptyset(&sa.sa_mask);
+			posix::SignalAction sa{};
+			posix::signalHandler(sa) = handler;
+			posix::sigemptyset(&sa.sa_mask);
 			sa.sa_flags = 0;
 
-			if (sigaction(SIGWINCH, &sa, &old_sa) < 0)
+			if (posix::sigaction(posix::kSIGWINCH, &sa, &old_sa) < 0)
 			    return false;
 
 			action_active = true;
@@ -127,10 +121,10 @@ namespace {
 		~SigwinchGuard() {
 
 			if (action_active)
-			    sigaction(SIGWINCH, &old_sa, nullptr);
+			    posix::sigaction(posix::kSIGWINCH, &old_sa, nullptr);
 
 			if (mask_active)
-			    sigprocmask(SIG_SETMASK, &old_mask, nullptr);
+			    posix::sigprocmask(posix::kSIG_SETMASK, &old_mask, nullptr);
 
 		}
 
@@ -140,7 +134,7 @@ namespace {
 
 		}
 
-		sigset_t getOldMask() const {
+		posix::sigset_t getOldMask() const {
 
 			return old_mask;
 
@@ -213,31 +207,31 @@ namespace {
 	 *          0 if input ended or encountered a non-recoverable poll/read error,
 	 *         -1 if interrupted by a signal or woken without POLLIN and ready to retry.
 	 */
-	int pollAndReadKey(const sigset_t& waitMask, char& outCh) {
+	int pollAndReadKey(const posix::sigset_t& waitMask, char& outCh) {
 
 		if (const int pending = editorTakePendingInput(); pending >= 0) {
 			outCh = static_cast<char>(pending);
 			return 1;
 		}
 
-		struct pollfd pfd{STDIN_FILENO, POLLIN, 0};
-		const int r = ppoll(&pfd, 1, nullptr, &waitMask);
+		posix::pollfd pfd{posix::kSTDIN_FILENO, posix::kPOLLIN, 0};
+		const int r = posix::ppoll(&pfd, 1, nullptr, &waitMask);
 
 		if (r < 0) {
-			return (errno == EINTR) ? -1 : 0;
+			return (posix::error() == posix::kEINTR) ? -1 : 0;
 		}
 
-		if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+		if (pfd.revents & (posix::kPOLLERR | posix::kPOLLHUP | posix::kPOLLNVAL)) {
 			return 0;
 		}
 
-		if (!(pfd.revents & POLLIN)) {
+		if (!(pfd.revents & posix::kPOLLIN)) {
 			return -1;
 		}
 
-		const ssize_t n = read(STDIN_FILENO, &outCh, 1);
+		const posix::ssize_t n = posix::read(posix::kSTDIN_FILENO, &outCh, 1);
 		if (n < 0) {
-			return (errno == EINTR) ? -1 : 0;
+			return (posix::error() == posix::kEINTR) ? -1 : 0;
 		}
 
 		return (n == 0) ? 0 : 1;
@@ -276,8 +270,8 @@ namespace {
 		// SIGWINCH is now blocked, so resetting the flag is race-free.
 		g_winch = 0;
 
-		sigset_t waitMask = sigGuard.getOldMask();
-		sigdelset(&waitMask, SIGWINCH);
+		posix::sigset_t waitMask = sigGuard.getOldMask();
+		posix::sigdelset(&waitMask, posix::kSIGWINCH);
 
 		renderPromptFrame(prompt, repaint, false);
 

@@ -2,9 +2,8 @@
 
 // Resolves selected disc images and dispatches conversion jobs with shared progress state.
 
-#include <signal.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
 import isocmd.input.terminalControl;
@@ -248,7 +247,7 @@ void processInputForConversions(const std::string& input,
 	    future.wait();
 
 	isProcessingComplete.store(true);
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	progressThread.join();
 
 	updateDatabaseForSuccessfulPaths(successfulOutputPaths);

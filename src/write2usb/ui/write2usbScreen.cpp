@@ -2,15 +2,10 @@
 
 // Renders the live USB progress screen and handles resize and cancellation notifications.
 
-#include <stdio.h>
-#include <errno.h>
-#include <assert.h>
-#include <fcntl.h>
-#include <poll.h>
-#include <signal.h>
-#include <unistd.h>
+#include <cassert>
 
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
@@ -29,55 +24,55 @@ namespace write_screen_detail {
 
 	/// Handler that was installed before ours; forwarded to so the line editor's own
 	/// SIGWINCH handling (editorCatchSigwinch) keeps working.
-	inline struct sigaction g_prev {};
+	inline posix::SignalAction g_prev {};
 	inline bool             g_installed = false;
 
 	static_assert(std::atomic<int>::is_always_lock_free,
 	              "g_fd must be lock-free to be read from a signal handler");
 
-	inline void onWriteWinch(int sig, siginfo_t* info, void* ctx) {
+	inline void onWriteWinch(int sig, posix::siginfo_t* info, void* ctx) {
 
-		const int savedErrno = errno;
+		const int savedErrno = posix::error();
 		const int fd = g_fd.load(std::memory_order_acquire);
 		if (fd >= 0) {
 			const char b = 'w';
-			[[maybe_unused]] const ssize_t r = ::write(fd, &b, 1);   // async-signal-safe; non-blocking
+			[[maybe_unused]] const posix::ssize_t r = posix::write(fd, &b, 1);   // async-signal-safe; non-blocking
 		}
-		errno = savedErrno;
+		posix::error() = savedErrno;
 
-		if (g_prev.sa_handler == SIG_DFL || g_prev.sa_handler == SIG_IGN) return;
-		if (g_prev.sa_flags & SA_SIGINFO) {
-			if (g_prev.sa_sigaction) g_prev.sa_sigaction(sig, info, ctx);
+		if (posix::signalHandler(g_prev) == posix::defaultSignal() || posix::signalHandler(g_prev) == posix::ignoreSignal()) return;
+		if (g_prev.sa_flags & posix::kSA_SIGINFO) {
+			if (posix::signalAction(g_prev)) posix::signalAction(g_prev)(sig, info, ctx);
 		} else {
-			g_prev.sa_handler(sig);
+			posix::signalHandler(g_prev)(sig);
 		}
 
 	}
 
 	/// SIGINT handler that was installed before ours (the program's cancellation
 	/// handler, which sets g_operationCancelled). Always called first.
-	inline struct sigaction g_prevInt {};
+	inline posix::SignalAction g_prevInt {};
 	inline bool             g_intInstalled = false;
 
 	/// Chained SIGINT handler. Forwards to the cancellation handler FIRST, so
 	/// g_operationCancelled is already set when the relay thread wakes the
 	/// waiters, then pokes the same self-pipe as SIGWINCH (byte 'c').
-	inline void onWriteInt(int sig, siginfo_t* info, void* ctx) {
+	inline void onWriteInt(int sig, posix::siginfo_t* info, void* ctx) {
 
-		const int savedErrno = errno;
+		const int savedErrno = posix::error();
 
-		if (g_prevInt.sa_flags & SA_SIGINFO) {
-			if (g_prevInt.sa_sigaction) g_prevInt.sa_sigaction(sig, info, ctx);
-		} else if (g_prevInt.sa_handler != SIG_DFL && g_prevInt.sa_handler != SIG_IGN) {
-			g_prevInt.sa_handler(sig);
+		if (g_prevInt.sa_flags & posix::kSA_SIGINFO) {
+			if (posix::signalAction(g_prevInt)) posix::signalAction(g_prevInt)(sig, info, ctx);
+		} else if (posix::signalHandler(g_prevInt) != posix::defaultSignal() && posix::signalHandler(g_prevInt) != posix::ignoreSignal()) {
+			posix::signalHandler(g_prevInt)(sig);
 		}
 
 		const int fd = g_fd.load(std::memory_order_acquire);
 		if (fd >= 0) {
 			const char b = 'c';
-			[[maybe_unused]] const ssize_t r = ::write(fd, &b, 1);   // async-signal-safe; non-blocking
+			[[maybe_unused]] const posix::ssize_t r = posix::write(fd, &b, 1);   // async-signal-safe; non-blocking
 		}
-		errno = savedErrno;
+		posix::error() = savedErrno;
 
 	}
 
@@ -105,24 +100,24 @@ namespace confirm_resize_detail {
 	static_assert(std::atomic<int>::is_always_lock_free,
 	              "g_fd must be lock-free to be read from a signal handler");
 
-	inline struct sigaction g_prev {};
+	inline posix::SignalAction g_prev {};
 	inline bool g_installed = false;
 
-	inline void onConfirmWinch(int sig, siginfo_t* info, void* ctx) {
+	inline void onConfirmWinch(int sig, posix::siginfo_t* info, void* ctx) {
 
-		const int savedErrno = errno;
+		const int savedErrno = posix::error();
 		const int fd = g_fd.load(std::memory_order_acquire);
 		if (fd >= 0) {
 			const char b = 1;
-			[[maybe_unused]] const ssize_t r = ::write(fd, &b, 1);
+			[[maybe_unused]] const posix::ssize_t r = posix::write(fd, &b, 1);
 		}
-		errno = savedErrno;
+		posix::error() = savedErrno;
 
-		if (g_prev.sa_handler == SIG_DFL || g_prev.sa_handler == SIG_IGN) return;
-		if (g_prev.sa_flags & SA_SIGINFO) {
-			if (g_prev.sa_sigaction) g_prev.sa_sigaction(sig, info, ctx);
+		if (posix::signalHandler(g_prev) == posix::defaultSignal() || posix::signalHandler(g_prev) == posix::ignoreSignal()) return;
+		if (g_prev.sa_flags & posix::kSA_SIGINFO) {
+			if (posix::signalAction(g_prev)) posix::signalAction(g_prev)(sig, info, ctx);
 		} else {
-			g_prev.sa_handler(sig);
+			posix::signalHandler(g_prev)(sig);
 		}
 
 	}
@@ -154,29 +149,29 @@ namespace confirm_resize_detail {
 	}
 
 	/// The line editor's input-reader hook waits on stdin and the self-pipe, with no idle polling.
-	static int confirmResizeGetc(FILE* stream) {
+	static int confirmResizeGetc(std::FILE* stream) {
 
 		ResizeRepaintState& s = g_confirmResize;
-		const int inFd = fileno(stream);
+		const int inFd = posix::fileno(stream);
 
 		for (;;) {
-			struct pollfd fds[2] = {
-				{ inFd,     POLLIN, 0 },
-				{ s.wakeRd, POLLIN, 0 },
+			posix::pollfd fds[2] = {
+				{ inFd,     posix::kPOLLIN, 0 },
+				{ s.wakeRd, posix::kPOLLIN, 0 },
 			};
 
-			if (::poll(fds, 2, -1) < 0) {
-				if (errno == EINTR) continue;
+			if (posix::poll(fds, 2, -1) < 0) {
+				if (posix::error() == posix::kEINTR) continue;
 				return editorReadByte(stream);
 			}
 
-			if (fds[1].revents & POLLIN) {
+			if (fds[1].revents & posix::kPOLLIN) {
 				char buf[64];
-				while (::read(s.wakeRd, buf, sizeof buf) > 0) {}
+				while (posix::read(s.wakeRd, buf, sizeof buf) > 0) {}
 				confirmResizeRepaint(s);
 			}
 
-			if (fds[0].revents & (POLLIN | POLLHUP | POLLERR))
+			if (fds[0].revents & (posix::kPOLLIN | posix::kPOLLHUP | posix::kPOLLERR))
 			    return editorReadByte(stream);
 		}
 
@@ -196,20 +191,20 @@ struct ConfirmResizeWatcher::Impl {
 		state_.lastCols    = drawnCols;
 
 		int fds[2];
-		if (::pipe(fds) != 0) return;
+		if (posix::pipe(fds) != 0) return;
 		for (int fd : fds) {
-			::fcntl(fd, F_SETFD, FD_CLOEXEC);
-			::fcntl(fd, F_SETFL, O_NONBLOCK);
+			posix::fcntl(fd, posix::kF_SETFD, posix::kFD_CLOEXEC);
+			posix::fcntl(fd, posix::kF_SETFL, posix::kO_NONBLOCK);
 		}
 		wakeWr_       = fds[1];
 		state_.wakeRd = fds[0];
 		g_fd.store(wakeWr_, std::memory_order_release);
 
-		struct sigaction sa {};
-		sa.sa_sigaction = onConfirmWinch;
-		sa.sa_flags = SA_SIGINFO | SA_RESTART;
-		sigemptyset(&sa.sa_mask);
-		if (sigaction(SIGWINCH, &sa, &g_prev) != 0) {
+		posix::SignalAction sa {};
+		posix::signalAction(sa) = onConfirmWinch;
+		sa.sa_flags = posix::kSA_SIGINFO | posix::kSA_RESTART;
+		posix::sigemptyset(&sa.sa_mask);
+		if (posix::sigaction(posix::kSIGWINCH, &sa, &g_prev) != 0) {
 			closePipe();
 			return;
 		}
@@ -239,7 +234,7 @@ struct ConfirmResizeWatcher::Impl {
 		editorEventHook    = savedEventHook_;
 
 		if (g_installed) {
-			sigaction(SIGWINCH, &g_prev, nullptr);
+			posix::sigaction(posix::kSIGWINCH, &g_prev, nullptr);
 			g_installed = false;
 		}
 		closePipe();
@@ -249,8 +244,8 @@ struct ConfirmResizeWatcher::Impl {
 	void closePipe() {
 
 		confirm_resize_detail::g_fd.store(-1, std::memory_order_release);
-		if (wakeWr_ >= 0)        { ::close(wakeWr_);       wakeWr_ = -1; }
-		if (state_.wakeRd >= 0)  { ::close(state_.wakeRd); state_.wakeRd = -1; }
+		if (wakeWr_ >= 0)        { posix::close(wakeWr_);       wakeWr_ = -1; }
+		if (state_.wakeRd >= 0)  { posix::close(state_.wakeRd); state_.wakeRd = -1; }
 
 	}
 
@@ -510,7 +505,7 @@ public:
 
 		if (wakeWr_ >= 0) {                         // wake the relay thread out of read()
 			const char b = 1;
-			[[maybe_unused]] const ssize_t r = ::write(wakeWr_, &b, 1);
+			[[maybe_unused]] const posix::ssize_t r = posix::write(wakeWr_, &b, 1);
 		}
 		if (relay_.joinable()) relay_.join();
 
@@ -547,21 +542,21 @@ private:
 		assert(g_fd.load() < 0 && "only one WriteScreen may be started at a time");
 
 		int fds[2];
-		if (::pipe(fds) != 0) { pollFallback_ = true; return; }
-		for (int fd : fds) ::fcntl(fd, F_SETFD, FD_CLOEXEC);
-		::fcntl(fds[1], F_SETFL, O_NONBLOCK);       // handler must never block
+		if (posix::pipe(fds) != 0) { pollFallback_ = true; return; }
+		for (int fd : fds) posix::fcntl(fd, posix::kF_SETFD, posix::kFD_CLOEXEC);
+		posix::fcntl(fds[1], posix::kF_SETFL, posix::kO_NONBLOCK);       // handler must never block
 		wakeRd_ = fds[0];
 		wakeWr_ = fds[1];
 
 		g_fd.store(wakeWr_, std::memory_order_release);
 
-		struct sigaction sa {};
-		sa.sa_sigaction = onWriteWinch;
-		sa.sa_flags = SA_SIGINFO | SA_RESTART;
-		sigemptyset(&sa.sa_mask);
-		if (sigaction(SIGWINCH, &sa, &g_prev) != 0) {
+		posix::SignalAction sa {};
+		posix::signalAction(sa) = onWriteWinch;
+		sa.sa_flags = posix::kSA_SIGINFO | posix::kSA_RESTART;
+		posix::sigemptyset(&sa.sa_mask);
+		if (posix::sigaction(posix::kSIGWINCH, &sa, &g_prev) != 0) {
 			g_fd.store(-1, std::memory_order_release);
-			::close(wakeRd_); ::close(wakeWr_);
+			posix::close(wakeRd_); posix::close(wakeWr_);
 			wakeRd_ = wakeWr_ = -1;
 			pollFallback_ = true;
 			return;
@@ -583,18 +578,18 @@ private:
 
 		using namespace write_screen_detail;
 
-		struct sigaction cur {};
-		if (sigaction(SIGINT, nullptr, &cur) != 0) return;
-		if (!(cur.sa_flags & SA_SIGINFO) &&
-		    (cur.sa_handler == SIG_DFL || cur.sa_handler == SIG_IGN)) return;
+		posix::SignalAction cur {};
+		if (posix::sigaction(posix::kSIGINT, nullptr, &cur) != 0) return;
+		if (!(cur.sa_flags & posix::kSA_SIGINFO) &&
+		    (posix::signalHandler(cur) == posix::defaultSignal() || posix::signalHandler(cur) == posix::ignoreSignal())) return;
 
 		g_prevInt = cur;
 
-		struct sigaction sa {};
-		sa.sa_sigaction = onWriteInt;
-		sa.sa_flags     = SA_SIGINFO | (cur.sa_flags & SA_RESTART);
+		posix::SignalAction sa {};
+		posix::signalAction(sa) = onWriteInt;
+		sa.sa_flags     = posix::kSA_SIGINFO | (cur.sa_flags & posix::kSA_RESTART);
 		sa.sa_mask      = cur.sa_mask;
-		if (sigaction(SIGINT, &sa, nullptr) != 0) return;
+		if (posix::sigaction(posix::kSIGINT, &sa, nullptr) != 0) return;
 
 		g_intInstalled = true;
 		cancelChained_ = true;
@@ -608,23 +603,23 @@ private:
 			// Restore only if our handler is still the active one; after
 			// performWriteOperation's signal(SIGINT, SIG_IGN) it is not, and
 			// the ignore must stay.
-			struct sigaction cur {};
-			if (sigaction(SIGINT, nullptr, &cur) == 0 &&
-			    (cur.sa_flags & SA_SIGINFO) && cur.sa_sigaction == onWriteInt)
-			    sigaction(SIGINT, &g_prevInt, nullptr);
+			posix::SignalAction cur {};
+			if (posix::sigaction(posix::kSIGINT, nullptr, &cur) == 0 &&
+			    (cur.sa_flags & posix::kSA_SIGINFO) && posix::signalAction(cur) == onWriteInt)
+			    posix::sigaction(posix::kSIGINT, &g_prevInt, nullptr);
 			g_intInstalled = false;
 			cancelChained_ = false;
 		}
 		if (g_installed) {
-			sigaction(SIGWINCH, &g_prev, nullptr);
+			posix::sigaction(posix::kSIGWINCH, &g_prev, nullptr);
 			g_installed = false;
 		}
 		if (wakeWr_ >= 0) {
 			g_fd.store(-1, std::memory_order_release);
-			::close(wakeWr_);
+			posix::close(wakeWr_);
 			wakeWr_ = -1;
 		}
-		if (wakeRd_ >= 0) { ::close(wakeRd_); wakeRd_ = -1; }
+		if (wakeRd_ >= 0) { posix::close(wakeRd_); wakeRd_ = -1; }
 
 	}
 
@@ -634,13 +629,13 @@ private:
 
 		char buf[64];
 		for (;;) {
-			const ssize_t n = ::read(wakeRd_, buf, sizeof buf);
-			if (n < 0 && errno == EINTR) continue;
+			const posix::ssize_t n = posix::read(wakeRd_, buf, sizeof buf);
+			if (n < 0 && posix::error() == posix::kEINTR) continue;
 			if (n <= 0 || stop_.load(std::memory_order_acquire)) break;
 
 			// 'w' = SIGWINCH, 'c' = SIGINT. Either way the waiters are
 			// notified below; only a resize sets the resize flag.
-			for (ssize_t i = 0; i < n; ++i) {
+			for (posix::ssize_t i = 0; i < n; ++i) {
 				if (buf[i] == 'w') {
 					resizeSignalled_.store(true, std::memory_order_release);
 					break;

@@ -5,10 +5,9 @@
  * @brief Provides child prompts for PTY input, resize and restoration tests.
  */
 
-#include <stdio.h>
-#include <signal.h>
 #include "../common/testHarness.h"
 
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.termSize;
@@ -62,8 +61,8 @@ namespace isocmd_tests {
 			const auto oldResizeHook = editorResizeHook;
 			const int oldWakeFd = editorResizeWakeFd;
 			const auto oldRedisplay = editorRedisplayHook;
-			struct sigaction oldWinch{}, after{};
-			CHECK(sigaction(SIGWINCH, nullptr, &oldWinch) == 0);
+			posix::SignalAction oldWinch{}, after{};
+			CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &oldWinch) == 0);
 			int repaints = 0;
 			bool eventDriven = true;
 			auto line = editLineWithResize("TEST> ", [&] {
@@ -78,7 +77,7 @@ namespace isocmd_tests {
 			CHECK(editorResizeWakeFd == oldWakeFd);
 			CHECK(editorRedisplayHook == oldRedisplay);
 			CHECK(editorKeySequenceHandler("\t") == oldTab);
-			CHECK(sigaction(SIGWINCH, nullptr, &after) == 0 && after.sa_handler == oldWinch.sa_handler);
+			CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0 && posix::signalHandler(after) == posix::signalHandler(oldWinch));
 			std::cout << "TEST-TERMINAL-PASS\n" << std::flush;
 			longInputPrompt();
 			overflowSpacePrompt();

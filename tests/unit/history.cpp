@@ -5,7 +5,6 @@
  * @brief Checks separate line editor histories, persistence, deduplication and limits.
  */
 
-#include <stdio.h>
 #include "../common/testHarness.h"
 
 import isocmd.input.lineEditor;

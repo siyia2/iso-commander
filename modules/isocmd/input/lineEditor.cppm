@@ -1,21 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-module;
-
-#include <stdio.h>
-
-#ifdef ISOCMD_EDITOR_STANDALONE
-#include <optional>
-#include <string>
-#include <string_view>
-#include <vector>
-#endif
-
 export module isocmd.input.lineEditor;
 
-#ifndef ISOCMD_EDITOR_STANDALONE
 import std;
-#endif
 
 export extern "C++" {
 
@@ -24,7 +11,7 @@ export extern "C++" {
 	using EditorHook = int();
 	using EditorRedisplay = void();
 	using EditorCompletion = std::vector<std::string>(std::string_view, int, int);
-	using EditorInputReader = int(FILE*);
+	using EditorInputReader = int(std::FILE*);
 	using EditorCompletionDisplay = void(const std::vector<std::string>&, int, int);
 
 	// History management
@@ -77,7 +64,7 @@ export extern "C++" {
 	EditorCommand* editorKeySequenceHandler(std::string_view);
 
 	// Input and buffer manipulation
-	int editorReadByte(FILE*);
+	int editorReadByte(std::FILE*);
 	int editorInsertKey(int, int);
 	void editorInsertText(std::string_view);
 	void editorReplaceLine(std::string_view);

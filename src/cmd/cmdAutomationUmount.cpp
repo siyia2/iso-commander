@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.cmd.cmdAutomation;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
@@ -458,7 +457,7 @@ static int executeUnmounts(const std::unordered_set<std::string>& mountPoints,
  */
 int handleUmount(const ParsedArgs& args) {
 
-	if (geteuid() != 0) {
+	if (posix::geteuid() != 0) {
 		errMsg("Root privileges required for unmounting ISOs.");
 		return 1;
 	}

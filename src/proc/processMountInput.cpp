@@ -2,9 +2,8 @@
 
 // Resolves selected rows for mounting or unmounting and dispatches the operation.
 
-#include <signal.h>
-
 import std;
+import isocmd.platform.posix;
 
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
@@ -232,7 +231,7 @@ void processInputForMountOrUmount(const std::string& input,
 	}
 
 	isProcessingComplete.store(true);
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	progressThread.join();
 
 	std::error_code ec;

@@ -1,8 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file textWidth.cpp
+ * @brief UTF-8 width estimation, ANSI-aware clipping and ISO filename truncation.
+ *
+ * Each UTF-8 code point is treated as one column. These helpers do not account
+ * for combining characters, wide glyphs or grapheme clusters.
+ */
+
 import std;
 import isocmd.write2usb.ui.textWidth;
 
+/**
+ * @brief Counts UTF-8 code points as an approximate display width.
+ *
+ * Counts non-continuation bytes without validating the UTF-8 encoding.
+ *
+ * @param s UTF-8 encoded input string.
+ * @return Number of code points, assuming valid UTF-8 input.
+ */
 std::size_t utf8Width(const std::string& s) {
 
 	std::size_t w = 0;
@@ -12,6 +28,16 @@ std::size_t utf8Width(const std::string& s) {
 
 }
 
+/**
+ * @brief Estimates visible text width, excluding ANSI CSI escape sequences.
+ *
+ * Skips CSI sequences from ESC [ through their final byte (0x40-0x7E),
+ * or through the end of the string if incomplete. All other UTF-8 code
+ * points count as one column.
+ *
+ * @param s Input string, possibly containing ANSI CSI escapes.
+ * @return Approximate visible width in code points.
+ */
 std::size_t visibleWidth(const std::string& s) {
 
 	std::size_t w = 0;
@@ -30,6 +56,17 @@ std::size_t visibleWidth(const std::string& s) {
 
 }
 
+/**
+ * @brief Clips text to an approximate column budget without splitting UTF-8 code points.
+ *
+ * Copies ANSI CSI sequences unchanged without counting them toward the budget.
+ * Stops before the next code point that would exceed the limit, retaining CSI
+ * sequences encountered before that point. The caller handles any colour reset.
+ *
+ * @param s Input string, possibly containing ANSI CSI escapes.
+ * @param maxCols Maximum number of visible code points to retain.
+ * @return Clipped prefix, including any retained escape sequences.
+ */
 std::string clipToWidth(const std::string& s, std::size_t maxCols) {
 
 	std::string out;
@@ -56,6 +93,18 @@ std::string clipToWidth(const std::string& s, std::size_t maxCols) {
 
 }
 
+/**
+ * @brief Shortens an ISO filename using an ellipsis and preserves its extension.
+ *
+ * Returns names that fit unchanged. Otherwise, a case-insensitive .iso suffix
+ * is separated from the stem and restored with its original case after clipping.
+ * At least four stem code points are retained, so the result may exceed the
+ * requested width. If the stem needs no clipping, the original name is returned.
+ *
+ * @param name UTF-8 filename, with or without an ISO extension.
+ * @param maxCols Approximate column budget, subject to the minimum stem length.
+ * @return Original filename or a shortened name containing an ellipsis.
+ */
 std::string truncateIsoName(const std::string& name, std::size_t maxCols) {
 
 	if (utf8Width(name) <= maxCols) return name;

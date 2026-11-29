@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <unistd.h>
-
 #include <libmount/libmount.h>
 
 import std;
+import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
 import isocmd.ops.umount;
@@ -153,7 +152,7 @@ void unmountISO(
     bool silentMode)
 {
 
-	const bool hasRoot = (geteuid() == 0);
+	const bool hasRoot = (posix::geteuid() == 0);
 	// Results are kept as compact records (directory + message key) and turned into
 	// lines only when they are printed; see forEachUmountLine().
 	std::vector<UmountRecord> tempRecords;
@@ -216,7 +215,7 @@ void unmountISO(
 
 		// Handle results and directory removal verbose output
 		if (result == 0 || isDirectoryEmpty(isoDir)) {
-			rmdir(isoDir.c_str());
+			posix::rmdir(isoDir.c_str());
 			completedTasks->fetch_add(1, std::memory_order_relaxed);
 			record(isoDir, "success", true);
 		} else {

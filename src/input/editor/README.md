@@ -2,8 +2,8 @@
 
 `lineEditor.cpp` implements `isocmd.input.lineEditor`, declared in
 `modules/isocmd/input/lineEditor.cppm`. It requires only the C++ standard library and Linux /
-POSIX terminal APIs. Production builds use `import std;`. The standalone test selects standard-library
-headers with `ISOCMD_EDITOR_STANDALONE` to test the same module and source on GCC 14.
+POSIX terminal APIs, exposed by `isocmd.platform.posix`. Production and standalone
+editor builds both use `import std;` and require GCC 15 or newer.
 
 The line entry point is `std::optional<std::string> editLine(std::string_view)`.
 An empty submitted line has a value; EOF returns `std::nullopt`. Application prompt controllers retain their current
@@ -58,9 +58,7 @@ existing integration suite on the supported GCC toolchain.
 
 The editor implementation, including the instrumented PTY variant, uses the
 same optimization and LTO flags as the rest of the application in each build
-configuration. Directory completion uses `opendir`, `readdir` and `stat`
-with RAII cleanup rather than `std::filesystem` path iteration. This retains
-POSIX filename bytes and directory/symlink completion without adding dependencies.
+configuration. Directory completion uses `std::filesystem::directory_iterator` with nonthrowing error-code handling. Explicit `..` completion is retained, since standard directory iterators omit dot entries. The native `stat` check still handles directory/symlink completion through the platform module.
 
 ## Validation
 

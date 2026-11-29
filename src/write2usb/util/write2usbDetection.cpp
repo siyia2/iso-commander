@@ -5,11 +5,8 @@
  * @brief ISO 9660/UDF recognition and multi-encoding Windows signature scanning.
  */
 
-#include <sys/mman.h>
-#include <sys/types.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 
 namespace {
 
@@ -326,13 +323,13 @@ namespace {
 		 * of the file descriptor. The length must not exceed the file size.
 		 */
 		ScopedMapping(int fd, std::size_t length)
-		    : addr_(mmap(nullptr, length, PROT_READ, MAP_PRIVATE, fd, 0)),
+		    : addr_(posix::mmap(nullptr, length, posix::kPROT_READ, posix::kMAP_PRIVATE, fd, 0)),
 		      length_(length) {}
 
 		/// Releases a successful mapping automatically.
 		~ScopedMapping() {
 
-			if (ok()) munmap(addr_, length_);
+			if (ok()) posix::munmap(addr_, length_);
 
 		}
 
@@ -342,7 +339,7 @@ namespace {
 		/// Reports whether the file mapping succeeded.
 		bool ok() const {
 
-			return addr_ != MAP_FAILED;
+			return addr_ != posix::mapFailed();
 
 		}
 
@@ -367,8 +364,8 @@ namespace {
 		 */
 		void adviseSequentialScan(std::size_t eagerBytes) const {
 
-			madvise(addr_, std::min(eagerBytes, length_), MADV_WILLNEED);
-			madvise(addr_, length_, MADV_SEQUENTIAL);
+			posix::madvise(addr_, std::min(eagerBytes, length_), posix::kMADV_WILLNEED);
+			posix::madvise(addr_, length_, posix::kMADV_SEQUENTIAL);
 
 		}
 
@@ -404,8 +401,8 @@ namespace iso_detect {
 
 		for (int i = 0; i < kVrsSectors; ++i) {
 			std::uint8_t d[kHeaderSize];
-			const off_t offset = static_cast<off_t>(kVrsStart + i * kSectorSize);
-			if (pread(fd, d, sizeof(d), offset) != static_cast<ssize_t>(sizeof(d)))
+			const posix::off_t offset = static_cast<posix::off_t>(kVrsStart + i * kSectorSize);
+			if (posix::pread(fd, d, sizeof(d), offset) != static_cast<posix::ssize_t>(sizeof(d)))
 			    return false;
 
 			const std::string_view id(reinterpret_cast<const char*>(d) + kIdOffset, kIdLength);
@@ -436,9 +433,9 @@ namespace iso_detect {
 	 * @note Read-only; the file is not modified. Matching signatures do not
 	 *       establish the Windows version or bootability.
 	 */
-	bool isWindowsIsoInitialCheck(int fd, off_t fileSize) {
+	bool isWindowsIsoInitialCheck(int fd, posix::off_t fileSize) {
 
-		constexpr off_t       kMinFileSize = 0x9000;
+		constexpr posix::off_t       kMinFileSize = 0x9000;
 		constexpr std::size_t kMaxWindow   = 32 * 1024 * 1024;
 		constexpr std::size_t kEagerBytes  = 4 * 1024 * 1024;
 

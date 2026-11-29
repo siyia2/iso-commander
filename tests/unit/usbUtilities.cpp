@@ -7,6 +7,7 @@
 
 #include "../common/testHarness.h"
 
+import isocmd.platform.posix;
 import isocmd.write2usb.util.isoDetect;
 import isocmd.write2usb.util.alignedBuffer;
 import isocmd.write2usb.util.writeTypes;
@@ -24,7 +25,7 @@ namespace isocmd_tests {
 			{ std::ofstream out(path, std::ios::binary | std::ios::trunc); out.write(bytes.data(), bytes.size()); CHECK(out.good()); }
 			ReadFd f(path);
 			CHECK(iso_detect::isValidIso9660(f.fd) == optical);
-			CHECK(iso_detect::isWindowsIsoInitialCheck(f.fd, static_cast<off_t>(bytes.size())) == windows);
+			CHECK(iso_detect::isWindowsIsoInitialCheck(f.fd, static_cast<posix::off_t>(bytes.size())) == windows);
 
 		};
 		check("tiny", false, false);

@@ -2,10 +2,8 @@
 
 // Turns a selection of ISO rows into file-operation tasks and coordinates progress reporting.
 
-#include <signal.h>
-#include <sys/stat.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
 import isocmd.input.terminalControl;
@@ -100,8 +98,8 @@ static std::size_t calculateTotalBytes(const std::vector<std::vector<int>>& inde
 	std::size_t totalBytes = 0;
 	for (const auto& chunk : indexChunks) {
 		for (int idx : chunk) {
-			struct ::stat st;
-			if (::stat(isoFiles[idx - 1].c_str(), &st) == 0)
+			posix::Stat st;
+			if (posix::stat(isoFiles[idx - 1].c_str(), &st) == 0)
 			    totalBytes += st.st_size;
 		}
 	}
@@ -407,7 +405,7 @@ void processInputForCpMvRm(const std::string& input,
 	}
 
 	isProcessingComplete.store(true);
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	progressThread.join();
 
 	syncDatabaseForDestinations(successfulDestPaths, finalCompletedTasks, isDelete);

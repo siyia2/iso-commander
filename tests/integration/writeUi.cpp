@@ -5,13 +5,9 @@
  * @brief Exercises USB mapping, progress rendering and asynchronous cancellation with injected writers.
  */
 
-#include <stdio.h>
-#include <errno.h>
-#include <poll.h>
-#include <unistd.h>
-#include <signal.h>
 #include "../common/testHarness.h"
 
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.input.terminalControl;
@@ -85,7 +81,7 @@ namespace isocmd_tests {
 		bool blockedWriter(const std::string&, const std::string&, std::size_t index,
 		                   std::vector<ProgressInfo>& progress) {
 			auto& row = progress.at(index);
-			raise(SIGINT);
+			std::raise(posix::kSIGINT);
 			resumeCancelledWriter.acquire();
 			cancelledAfterReset = isUsbWriteCancelled(row.cancelToken);
 			bufferedSnapshot = row.bufferedWrites == true;
@@ -139,16 +135,16 @@ namespace isocmd_tests {
 
 			const auto deadline = std::chrono::steady_clock::now() + 90s;
 			while (std::chrono::steady_clock::now() < deadline) {
-				struct pollfd pfd{STDIN_FILENO, POLLIN, 0};
-				const int ready = ::poll(&pfd, 1, 50);
-				if (ready < 0 && errno == EINTR) continue;
+				posix::pollfd pfd{posix::kSTDIN_FILENO, posix::kPOLLIN, 0};
+				const int ready = posix::poll(&pfd, 1, 50);
+				if (ready < 0 && posix::error() == posix::kEINTR) continue;
 				CHECK(ready >= 0);
 				if (ready == 0) continue;
-				CHECK(!(pfd.revents & POLLNVAL));
-				if (pfd.revents & (POLLIN | POLLHUP | POLLERR)) {
+				CHECK(!(pfd.revents & posix::kPOLLNVAL));
+				if (pfd.revents & (posix::kPOLLIN | posix::kPOLLHUP | posix::kPOLLERR)) {
 					char input{};
-					const auto count = ::read(STDIN_FILENO, &input, 1);
-					if (count < 0 && errno == EINTR) continue;
+					const auto count = posix::read(posix::kSTDIN_FILENO, &input, 1);
+					if (count < 0 && posix::error() == posix::kEINTR) continue;
 					CHECK(count == 1 && input == '\n');
 					return;
 				}

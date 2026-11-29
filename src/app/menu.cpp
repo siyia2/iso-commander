@@ -2,8 +2,6 @@
 
 // Renders and controls the interactive menus, including background status messages.
 
-#include <stdio.h>
-
 import std;
 import isocmd.input.lineEditor;
 import isocmd.app.main;

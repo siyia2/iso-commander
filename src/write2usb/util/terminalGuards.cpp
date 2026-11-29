@@ -5,9 +5,8 @@
  * @brief Implementation of USB prompt editor guards.
  */
 
-#include <stdio.h>
-#include <signal.h>
-
+import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.input.inputHandling;
 import isocmd.input.terminalControl;
@@ -42,7 +41,7 @@ TerminalStateGuard::TerminalStateGuard() {
 
 	applyMappingPromptBindings();
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 	clearScrollBuffer();
 

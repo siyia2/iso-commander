@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <stdio.h>
-#include <signal.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.lists;
@@ -113,7 +111,7 @@ void verbosePrint(std::unordered_set<std::string>& primarySet,
             std::unordered_set<std::string>& errorSet,
             int printType, std::string_view operation) {
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	auto render = [&] {
@@ -572,7 +570,7 @@ namespace {
 void saveAndReportResultsForDatabase(DatabaseRefreshResult& result,
                                      const std::function<void()>& repaintCallerHeader) {
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	if (result.newISOFound) {
@@ -645,7 +643,7 @@ void saveAndReportResultsForDatabase(DatabaseRefreshResult& result,
  */
 void verboseFind(std::unordered_set<std::string>& invalidDirectoryPaths, const std::vector<std::string>& directoryPaths, std::unordered_set<std::string>& processedErrorsFind) {
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	const VerboseAndDatabaseTheme vt = getVerboseTheme();
@@ -837,7 +835,7 @@ static void renderImageSearchSummary(const ImageSearchRequest& req,
 void verboseImageSearchResults(ImageSearchRequest& req,
                                const std::function<void()>& repaintCallerHeader) {
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	const VerboseAndDatabaseTheme vt = getVerboseTheme();

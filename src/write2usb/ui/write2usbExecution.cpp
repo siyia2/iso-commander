@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <signal.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
@@ -307,7 +306,7 @@ std::shared_ptr<WriteScreen> WriteExecution::performWithWriter(
 	// Each writer returns only after its write and optional verification.
 	// Freeze the batch wall-clock time before rendering or cancellation draining.
 	const auto batchElapsed = std::chrono::steady_clock::now() - batchStart;
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	const bool cancelled = GlobalState::g_operationCancelled.load();
 	if (cancelled) syncPtr->cancellation.request_stop();
 
@@ -402,7 +401,7 @@ void writeToUsb(const std::string& input, const std::vector<std::string>& isoFil
 
 	auto screen = performWriteOperation(validPairs, nullptr, write2usbChecksumEnabled());
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	setWriteScreenPrompt(*screen, std::string(color) + "\n↵ to continue...");

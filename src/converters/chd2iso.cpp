@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 
-#include <stdio.h> // Required by the bundled libchdr header (FILE declaration).
+#include <cstdio> // Required by the bundled libchdr header (FILE declaration).
 #include <chd.h>
 
 import std;

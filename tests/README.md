@@ -43,8 +43,10 @@ options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `FAST=1` and
 
 ### Native line editor
 
-The standalone PTY regression test compiles only the native editor and its
-fixture driver, without application modules or third-party input libraries:
+The standalone PTY regression test compiles the native editor, its fixture
+driver and their required modules (`std`, `isocmd.platform.posix` and
+`isocmd.input.lineEditor`), without other application modules or third-party
+input libraries. It requires GCC 15 or newer:
 
 ```sh
 sh tests/nativeEditor/run.sh

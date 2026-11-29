@@ -7,6 +7,7 @@
 
 #include "../common/ioFaults.h"
 
+import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.write2usb.windows.windowsWriterEngine;
 import isocmd.write2usb.util.checksum;
@@ -130,7 +131,7 @@ namespace isocmd_tests {
 				// A failed write must join its prefetched read before cleanup, and
 				// a new copy must be able to run immediately afterwards.
 				Plan failure;
-				failure[Call::Pwrite].set(output, {error(EIO)});
+				failure[Call::Pwrite].set(output, {error(posix::kEIO)});
 				f.run(failure, false, 0, ntfs, 0, buffered);
 				Plan clean;
 				f.run(clean, true, f.data.size(), ntfs, 0, buffered);
@@ -236,24 +237,24 @@ namespace isocmd_tests {
 		const Identity input(source.fd), output(target.fd);
 		{
 			Plan p;
-			p[Call::Read].set(input, {error(EINTR), shortTransfer(137), shortTransfer(901)});
+			p[Call::Read].set(input, {error(posix::kEINTR), shortTransfer(137), shortTransfer(901)});
 			f.run(p, true, f.data.size());
 		}
 		{
 			Plan p;
-			p[Call::Pwrite].set(output, {error(EINTR), unalignedDirectShort(4096), {}});
+			p[Call::Pwrite].set(output, {error(posix::kEINTR), unalignedDirectShort(4096), {}});
 			f.run(p, true, f.data.size());
 		}
 		{
 			Plan p;
-			p[Call::Pwrite].set(output, {error(EINTR), unalignedDirectShort(4096), {}});
+			p[Call::Pwrite].set(output, {error(posix::kEINTR), unalignedDirectShort(4096), {}});
 			f.run(p, true, f.data.size(), true);
 			CHECK(p[Call::Pwrite].effects.load() == 1);
 		}
 		{
 			// Preallocation is an optimization, not a requirement for copying.
 			Plan p;
-			p[Call::Fallocate].set(output, {error(EOPNOTSUPP)});
+			p[Call::Fallocate].set(output, {error(posix::kEOPNOTSUPP)});
 			f.run(p, true, f.data.size(), true);
 		}
 
@@ -267,13 +268,13 @@ namespace isocmd_tests {
 		CopyFixture f;
 		ReadFd source(f.src), target(f.dst);
 		const Identity input(source.fd), output(target.fd);
-		for (const auto fault : {error(EIO), zero()}) {
+		for (const auto fault : {error(posix::kEIO), zero()}) {
 			Plan p;
 			// The first full chunk lands; the incomplete second chunk must not.
 			p[Call::Read].set(input, {{}, shortTransfer(137), fault});
 			f.run(p, false, 4096);
 		}
-		for (const auto fault : {error(EIO), error(ENOSPC), zero()}) {
+		for (const auto fault : {error(posix::kEIO), error(posix::kENOSPC), zero()}) {
 			for (const bool ntfs : {false, true}) {
 				Plan p;
 				p[Call::Pwrite].set(output, {{}, unalignedDirectShort(4096), fault});
@@ -312,8 +313,8 @@ namespace isocmd_tests {
 			ReadFd target(f.dst);
 			const Identity output(target.fd);
 			Plan p;
-			p[Call::Pwrite].set(output, {{}, unalignedDirectShort(4096), error(EIO)});
-			p[Call::Truncate].set(output, {{}, {}, error(EINTR), {}});
+			p[Call::Pwrite].set(output, {{}, unalignedDirectShort(4096), error(posix::kEIO)});
+			p[Call::Truncate].set(output, {{}, {}, error(posix::kEINTR), {}});
 			f.run(p, false, 4096 + 4095);
 			CHECK(p[Call::Truncate].calls.load() == 4);
 
@@ -324,8 +325,8 @@ namespace isocmd_tests {
 			ReadFd target(f.dst);
 			const Identity output(target.fd);
 			Plan p;
-			p[Call::Pwrite].set(output, {{}, unalignedDirectShort(4096), error(EIO)});
-			p[Call::Truncate].set(output, {{}, {}, error(EIO)});
+			p[Call::Pwrite].set(output, {{}, unalignedDirectShort(4096), error(posix::kEIO)});
+			p[Call::Truncate].set(output, {{}, {}, error(posix::kEIO)});
 			// No cleanup is possible while the truncate syscall fails. The writer
 			// must still report failure, never completion. A fresh copy replaces it.
 			f.run(p, false, 4096 + 4095, false, 8192);
@@ -335,15 +336,15 @@ namespace isocmd_tests {
 
 		});
 		for (const auto& [name, onSource, code] : std::initializer_list<std::tuple<const char*, bool, int>>{
-				 {"source close EINTR after failed copy", true, EINTR},
-			     {"destination close EIO after failed copy", false, EIO}}) {
+				 {"source close EINTR after failed copy", true, posix::kEINTR},
+			     {"destination close EIO after failed copy", false, posix::kEIO}}) {
 			scenario(name, [&] {
 
 				CopyFixture f;
 				ReadFd source(f.src), target(f.dst);
 				const Identity input(source.fd), output(target.fd);
 				Plan p;
-				p[Call::Pwrite].set(output, {unalignedDirectShort(4096), error(EIO)});
+				p[Call::Pwrite].set(output, {unalignedDirectShort(4096), error(posix::kEIO)});
 				p[Call::Close].set(onSource ? input : output, {error(code)});
 				f.run(p, false, 4095);
 				CHECK(p[Call::Close].calls.load() == 1);
@@ -380,9 +381,9 @@ namespace isocmd_tests {
 			CHECK(p[Call::Pwrite].calls.load() == 2);
 			const int flags = p[Call::Pwrite].statusFlags.load();
 			CHECK(flags >= 0);
-			CHECK((flags & O_DIRECT) == O_DIRECT);
-			CHECK(!(flags & O_DSYNC));
-			CHECK((flags & O_SYNC) != O_SYNC);
+			CHECK((flags & posix::kO_DIRECT) == posix::kO_DIRECT);
+			CHECK(!(flags & posix::kO_DSYNC));
+			CHECK((flags & posix::kO_SYNC) != posix::kO_SYNC);
 			if (ntfs) {
 				CHECK(p[Call::SyncRange].calls.load() == 0);
 				CHECK(p[Call::Fallocate].calls.load() == 1);
@@ -415,18 +416,18 @@ namespace isocmd_tests {
 		}
 		{
 			Plan p;
-			p[Call::SyncRange].set(output, {error(EINTR), {}});
+			p[Call::SyncRange].set(output, {error(posix::kEINTR), {}});
 			f.run(p, true, f.data.size(), ntfs, 0, true);
 			CHECK(p[Call::SyncRange].calls.load() == 6);
 		}
 		{
 			Plan p;
-			p[Call::SyncRange].set(output, {error(EIO)});
+			p[Call::SyncRange].set(output, {error(posix::kEIO)});
 			f.run(p, false, range, ntfs, 0, true);
 		}
 		{
 			Plan p;
-			p[Call::SyncRange].set(output, {{}, {}, error(EIO)});
+			p[Call::SyncRange].set(output, {{}, {}, error(posix::kEIO)});
 			f.run(p, false, 2 * range, ntfs, 0, true);
 		}
 		{
@@ -472,20 +473,20 @@ namespace isocmd_tests {
 			const Identity output(target.fd);
 			Plan p;
 			// Buffered short writes resume from the exact byte, without replay.
-			p[Call::Pwrite].set(output, {error(EINTR), shortTransfer(137), {}, {}, {}});
+			p[Call::Pwrite].set(output, {error(posix::kEINTR), shortTransfer(137), {}, {}, {}});
 			p[Call::Truncate].target = output;
 			p[Call::SyncRange].target = output;
 			p[Call::Fallocate].target = output;
 			f.run(p, true, f.data.size(), ntfs, 0, true);
 			CHECK(p[Call::Pwrite].calls.load() == 5);
 			const int flags = p[Call::Pwrite].statusFlags.load();
-			CHECK(flags >= 0 && !(flags & O_DIRECT) && !(flags & O_DSYNC));
+			CHECK(flags >= 0 && !(flags & posix::kO_DIRECT) && !(flags & posix::kO_DSYNC));
 			CHECK(p[Call::Truncate].calls.load() == 0);
 			CHECK(p[Call::SyncRange].calls.load() == 1); // Final partial range.
 			CHECK(p[Call::Fallocate].calls.load() == 0);
 
 			Plan failure;
-			failure[Call::Pwrite].set(output, {{}, shortTransfer(137), error(ENOSPC)});
+			failure[Call::Pwrite].set(output, {{}, shortTransfer(137), error(posix::kENOSPC)});
 			failure[Call::SyncRange].target = output;
 			f.run(failure, false, 4096 + 137, ntfs, 0, true);
 			CHECK(failure[Call::SyncRange].calls.load() == 0);
@@ -549,15 +550,15 @@ namespace isocmd_tests {
 			}
 			{
 				Plan p;
-				if (ntfs) p[Call::Truncate].set(output, {error(EINTR), {}});
-				else p[Call::Truncate].set(output, {{}, {}, error(EINTR), {}});
+				if (ntfs) p[Call::Truncate].set(output, {error(posix::kEINTR), {}});
+				else p[Call::Truncate].set(output, {{}, {}, error(posix::kEINTR), {}});
 				f.run(p, true, f.data.size(), ntfs);
 				CHECK(p[Call::Truncate].calls.load() == (ntfs ? 2 : 4));
 			}
 			{
 				Plan p;
-				if (ntfs) p[Call::Truncate].set(output, {error(EIO), {}});
-				else p[Call::Truncate].set(output, {{}, {}, error(EIO), {}});
+				if (ntfs) p[Call::Truncate].set(output, {error(posix::kEIO), {}});
+				else p[Call::Truncate].set(output, {{}, {}, error(posix::kEIO), {}});
 				f.run(p, false, f.data.size(), ntfs);
 				CHECK(p[Call::Truncate].calls.load() == (ntfs ? 2 : 4));
 			}
@@ -574,17 +575,17 @@ namespace isocmd_tests {
 
 			if (!ntfs) {
 				Plan growthFailure;
-				growthFailure[Call::Truncate].set(output, {error(ENOSPC), {}});
+				growthFailure[Call::Truncate].set(output, {error(posix::kENOSPC), {}});
 				growthFailure[Call::Pwrite].target = output;
 				f.run(growthFailure, false, 0);
 				CHECK(growthFailure[Call::Pwrite].calls.load() == 0);
 
 				Plan tailFailure;
-				tailFailure[Call::SyncRange].set(output, {error(EIO)});
+				tailFailure[Call::SyncRange].set(output, {error(posix::kEIO)});
 				f.run(tailFailure, false, f.data.size());
 
 				Plan tailRetry;
-				tailRetry[Call::SyncRange].set(output, {error(EINTR), {}});
+				tailRetry[Call::SyncRange].set(output, {error(posix::kEINTR), {}});
 				f.run(tailRetry, true, f.data.size());
 			}
 

@@ -5,16 +5,10 @@
  * @brief Checks the Windows FAT-only and FAT32/NTFS workflows on disposable loop devices.
  */
 
-#include <errno.h>
-#include <linux/fs.h>
-#include <linux/loop.h>
-#include <sys/ioctl.h>
-#include <sys/mount.h>
-#include <sys/stat.h>
-#include <sys/sysmacros.h>
 #include <blkid/blkid.h>
 #include "../common/testHarness.h"
 
+import isocmd.platform.posix;
 import isocmd.write2usb.ui.write2usbUI;
 import isocmd.write2usb.util.writeTypes;
 import isocmd.core.cancellation;
@@ -37,7 +31,7 @@ namespace isocmd_tests {
 
 			~Mounted() {
 
-				if (active) ::umount2(path.c_str(), MNT_DETACH);
+				if (active) posix::umount2(path.c_str(), posix::kMNT_DETACH);
 				std::error_code ec;
 				fs::remove(path, ec);
 
@@ -45,14 +39,14 @@ namespace isocmd_tests {
 
 			void open(const fs::path& device, const char* type) {
 
-				CHECK(::mount(device.c_str(), path.c_str(), type, MS_RDONLY | MS_NOATIME, nullptr) == 0);
+				CHECK(posix::mount(device.c_str(), path.c_str(), type, posix::kMS_RDONLY | posix::kMS_NOATIME, nullptr) == 0);
 				active = true;
 
 			}
 
 			void close() {
 
-				CHECK(::umount2(path.c_str(), UMOUNT_NOFOLLOW) == 0); active = false;
+				CHECK(posix::umount2(path.c_str(), posix::kUMOUNT_NOFOLLOW) == 0); active = false;
 
 			}
 		};
@@ -91,10 +85,10 @@ namespace isocmd_tests {
 			std::ifstream partFile(child / "partition"), devFile(child / "dev");
 			CHECK((partFile >> part) && part == static_cast<unsigned>(number));
 			CHECK((devFile >> maj >> colon >> min) && colon == ':');
-			const dev_t id = makedev(maj, min);
+			const posix::dev_t id = posix::makeDevice(maj, min);
 			CHECK(fs::canonical(fs::path("/sys/dev/block") / (std::to_string(maj) + ':' + std::to_string(min))) == child);
-			struct stat st{};
-			CHECK(stat(alias.c_str(), &st) == 0 && S_ISBLK(st.st_mode) && st.st_rdev == id);
+			posix::Stat st{};
+			CHECK(posix::stat(alias.c_str(), &st) == 0 && posix::isBlock(st.st_mode) && st.st_rdev == id);
 
 		}
 
@@ -127,32 +121,32 @@ namespace isocmd_tests {
 		}
 	} // namespace
 
-	static void checkWindowsDevice(const std::string& loop, struct stat& ds) {
+	static void checkWindowsDevice(const std::string& loop, posix::Stat& ds) {
 
 		CHECK(loop.starts_with("/dev/loop") && loop.size() > 9 &&
 		      std::all_of(loop.begin()+9, loop.end(), [](char c) { return c >= '0' && c <= '9'; }));
-		CHECK(lstat(loop.c_str(), &ds) == 0 && S_ISBLK(ds.st_mode) && major(ds.st_rdev) == 7);
+		CHECK(posix::lstat(loop.c_str(), &ds) == 0 && posix::isBlock(ds.st_mode) && posix::deviceMajor(ds.st_rdev) == 7);
 
 	}
 
-	static void checkWindowsSandbox(const fs::path& sandbox, const fs::path& backing, const char* parentNs, struct stat& bs) {
+	static void checkWindowsSandbox(const fs::path& sandbox, const fs::path& backing, const char* parentNs, posix::Stat& bs) {
 
-		struct stat ss{}, ns{};
-		CHECK(geteuid() == 0 && fs::current_path() == sandbox);
-		CHECK(stat("/proc/self/ns/mnt", &ns) == 0 && std::to_string(ns.st_ino) != parentNs);
-		CHECK(lstat(sandbox.c_str(), &ss) == 0 && S_ISDIR(ss.st_mode) && ss.st_uid == 0 && (ss.st_mode & 077) == 0);
-		CHECK(lstat(backing.c_str(), &bs) == 0 && S_ISREG(bs.st_mode) && bs.st_uid == 0 && bs.st_nlink == 1 && bs.st_size == capacity);
+		posix::Stat ss{}, ns{};
+		CHECK(posix::geteuid() == 0 && fs::current_path() == sandbox);
+		CHECK(posix::stat("/proc/self/ns/mnt", &ns) == 0 && std::to_string(ns.st_ino) != parentNs);
+		CHECK(posix::lstat(sandbox.c_str(), &ss) == 0 && posix::isDirectory(ss.st_mode) && ss.st_uid == 0 && (ss.st_mode & 077) == 0);
+		CHECK(posix::lstat(backing.c_str(), &bs) == 0 && posix::isRegular(bs.st_mode) && bs.st_uid == 0 && bs.st_nlink == 1 && bs.st_size == capacity);
 
 	}
 
-	static void checkWindowsLoop(int fd, const struct stat& bs) {
+	static void checkWindowsLoop(int fd, const posix::Stat& bs) {
 
-		struct loop_info64 info{};
+		posix::loop_info64 info{};
 		std::uint64_t size = 0;
-		CHECK(ioctl(fd, LOOP_GET_STATUS64, &info) == 0 && info.lo_inode == bs.st_ino &&
+		CHECK(posix::ioctl(fd, posix::kLOOP_GET_STATUS64, &info) == 0 && info.lo_inode == bs.st_ino &&
 		      info.lo_device == static_cast<std::uint64_t>(bs.st_dev) && info.lo_offset == 0 && info.lo_sizelimit == 0 &&
-		      (info.lo_flags & LO_FLAGS_PARTSCAN) && !(info.lo_flags & LO_FLAGS_READ_ONLY));
-		CHECK(ioctl(fd, BLKGETSIZE64, &size) == 0 && size == capacity);
+		      (info.lo_flags & posix::kLO_FLAGS_PARTSCAN) && !(info.lo_flags & posix::kLO_FLAGS_READ_ONLY));
+		CHECK(posix::ioctl(fd, posix::kBLKGETSIZE64, &size) == 0 && size == capacity);
 
 	}
 
@@ -166,8 +160,8 @@ namespace isocmd_tests {
 		fs::create_symlink(loop, device);
 		for (int n : {1, 2}) {
 			const auto target = loop + "p" + std::to_string(n);
-			struct stat existing{};
-			CHECK(lstat(target.c_str(), &existing) == -1 && errno == ENOENT);
+			posix::Stat existing{};
+			CHECK(posix::lstat(target.c_str(), &existing) == -1 && posix::error() == posix::kENOENT);
 			if (n == 1 || full) fs::create_symlink(target, n == 1 ? fatPart : ntfsPart);
 		}
 
@@ -223,13 +217,13 @@ namespace isocmd_tests {
 
 	}
 
-	static fs::path checkWindowsFixtures(const fs::path& devDir, const fs::path& iso, const fs::path& source, const std::string& loop, const struct stat& ds) {
+	static fs::path checkWindowsFixtures(const fs::path& devDir, const fs::path& iso, const fs::path& source, const std::string& loop, const posix::Stat& ds) {
 
-		struct stat dd{};
-		CHECK(lstat(devDir.c_str(), &dd) == 0 && S_ISDIR(dd.st_mode) && dd.st_uid == 0 && (dd.st_mode & 077) == 0 && fs::is_empty(devDir));
+		posix::Stat dd{};
+		CHECK(posix::lstat(devDir.c_str(), &dd) == 0 && posix::isDirectory(dd.st_mode) && dd.st_uid == 0 && (dd.st_mode & 077) == 0 && fs::is_empty(devDir));
 		CHECK(fs::is_regular_file(iso) && !fs::is_symlink(iso) && fs::is_directory(source));
 		const auto sys = fs::canonical(fs::path("/sys/dev/block") /
-		    (std::to_string(major(ds.st_rdev)) + ':' + std::to_string(minor(ds.st_rdev))));
+		    (std::to_string(posix::deviceMajor(ds.st_rdev)) + ':' + std::to_string(posix::deviceMinor(ds.st_rdev))));
 		CHECK(sys.filename() == fs::path(loop).filename() && fs::exists(sys / "loop/backing_file"));
 		CHECK(!fs::exists(sys / (sys.filename().string() + "p1")) && !fs::exists(sys / (sys.filename().string() + "p2")));
 		return sys;
@@ -254,7 +248,7 @@ namespace isocmd_tests {
 			const auto fatPart = devDir / "target1", ntfsPart = devDir / "target2";
 			const auto iso = sandbox / ("windows-" + layout + ".iso");
 			const auto source = sandbox / ("windows-" + layout + "-tree");
-			struct stat bs{}, ds{};
+			posix::Stat bs{}, ds{};
 			checkWindowsSandbox(sandbox, backing, parentNs, bs);
 			checkWindowsDevice(loop, ds);
 			ReadFd pinned(loop);

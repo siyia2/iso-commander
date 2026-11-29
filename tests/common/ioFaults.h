@@ -7,12 +7,9 @@
 
 #pragma once
 
-#include <errno.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
-// All POSIX headers must precede the shared standard-library import.
+// Share the test harness and its standard-library import.
 #include "testHarness.h"
+import isocmd.platform.posix;
 
 // A rule matches one explicitly registered file/device identity,
 // never an arbitrary descriptor or a path prefix.
@@ -77,12 +74,12 @@ namespace isocmd_tests::io_faults {
 	}
 
 	struct Identity {
-		struct stat value{};
+		posix::Stat value{};
 
 		explicit Identity(int fd) {
 
-			if (fstat(fd, &value) != 0) throw std::runtime_error("fault target fstat failed");
-			if (!S_ISREG(value.st_mode) && !S_ISBLK(value.st_mode))
+			if (posix::fstat(fd, &value) != 0) throw std::runtime_error("fault target fstat failed");
+			if (!posix::isRegular(value.st_mode) && !posix::isBlock(value.st_mode))
 			    throw std::runtime_error("fault target must be a regular file or verified block device");
 
 		}

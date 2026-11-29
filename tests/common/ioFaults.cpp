@@ -5,8 +5,9 @@
  * @brief Implements scoped syscall fault injection for integration and privileged tests.
  */
 
-#include <fcntl.h>
 #include "ioFaults.h"
+
+import isocmd.platform.posix;
 
 namespace isocmd_tests::io_faults {
 
@@ -20,9 +21,9 @@ namespace isocmd_tests::io_faults {
 			auto& rule = (*plan)[op];
 			if (!rule.target || !rule.target->matches(fd)) return {};
 			if (op == Call::Pwrite) {
-				const int saved = errno;
-				rule.statusFlags.store(fcntl(fd, F_GETFL), std::memory_order_relaxed);
-				errno = saved;
+				const int saved = posix::error();
+				rule.statusFlags.store(posix::fcntl(fd, posix::kF_GETFL), std::memory_order_relaxed);
+				posix::error() = saved;
 			}
 			const auto i = rule.calls.fetch_add(1, std::memory_order_relaxed);
 			return i < rule.steps.size() ? rule.steps[i] : Step{};
@@ -37,21 +38,21 @@ namespace isocmd_tests::io_faults {
 		}
 
 		template<class Invoke>
-		ssize_t transferStep(const Step& step, size_t count, Invoke invoke) {
+		posix::ssize_t transferStep(const Step& step, std::size_t count, Invoke invoke) {
 
 			if (step.before) step.before();
-			if (step.kind == Kind::Error) { errno = step.error; return -1; }
+			if (step.kind == Kind::Error) { posix::error() = step.error; return -1; }
 			if (step.kind == Kind::Zero) return 0;
 			if (step.kind == Kind::Short || step.kind == Kind::CancelAfterShort)
 			    count = std::min(count, step.bytes);
-			const ssize_t result = invoke(count);
+			const posix::ssize_t result = invoke(count);
 			if (step.kind == Kind::CancelAfterShort && result > 0 && step.cancel) step.cancel();
 			return result;
 
 		}
 
 		template<class Invoke>
-		ssize_t transfer(Call op, int fd, size_t count, Invoke invoke) {
+		posix::ssize_t transfer(Call op, int fd, std::size_t count, Invoke invoke) {
 
 			return transferStep(next(op, fd), count, invoke);
 
@@ -60,12 +61,12 @@ namespace isocmd_tests::io_faults {
 
 	bool Identity::matches(int fd) const noexcept {
 
-		struct stat actual{};
-		const int saved = errno;
-		const bool match = fstat(fd, &actual) == 0 && actual.st_dev == value.st_dev &&
-		    actual.st_ino == value.st_ino && (actual.st_mode & S_IFMT) == (value.st_mode & S_IFMT) &&
+		posix::Stat actual{};
+		const int saved = posix::error();
+		const bool match = posix::fstat(fd, &actual) == 0 && actual.st_dev == value.st_dev &&
+		    actual.st_ino == value.st_ino && (actual.st_mode & posix::kS_IFMT) == (value.st_mode & posix::kS_IFMT) &&
 		    actual.st_rdev == value.st_rdev;
-		errno = saved;
+		posix::error() = saved;
 		return match;
 
 	}
@@ -89,19 +90,19 @@ namespace isocmd_tests::io_faults {
 // executables. The normal application and its CLI test binary are untouched.
 using namespace isocmd_tests::io_faults;
 extern "C" {
-ssize_t __real_read(int, void*, size_t);
-ssize_t __real_write(int, const void*, size_t);
-ssize_t __real_pwrite(int, const void*, size_t, off_t);
+posix::ssize_t __real_read(int, void*, std::size_t);
+posix::ssize_t __real_write(int, const void*, std::size_t);
+posix::ssize_t __real_pwrite(int, const void*, std::size_t, posix::off_t);
 int __real_fsync(int);
-int __real_sync_file_range(int, off_t, off_t, unsigned int);
-int __real_posix_fallocate(int, off_t, off_t);
-int __real_ftruncate(int, off_t);
+int __real_sync_file_range(int, posix::off_t, posix::off_t, unsigned int);
+int __real_posix_fallocate(int, posix::off_t, posix::off_t);
+int __real_ftruncate(int, posix::off_t);
 int __real_close(int);
 
-ssize_t __wrap_read(int fd, void* buf, size_t n) {
+posix::ssize_t __wrap_read(int fd, void* buf, std::size_t n) {
 
 	const auto step = next(Call::Read, fd);
-	const auto result = transferStep(step, n, [&](size_t count) { return __real_read(fd, buf, count); });
+	const auto result = transferStep(step, n, [&](std::size_t count) { return __real_read(fd, buf, count); });
 	if (step.kind == Kind::CorruptRead && result > 0) {
 		static_cast<unsigned char*>(buf)[0] ^= 1;
 	}
@@ -109,68 +110,68 @@ ssize_t __wrap_read(int fd, void* buf, size_t n) {
 
 }
 
-ssize_t __wrap_write(int fd, const void* buf, size_t n) {
+posix::ssize_t __wrap_write(int fd, const void* buf, std::size_t n) {
 
 	const auto step = next(Call::Write, fd);
 	if (step.kind == Kind::UnalignedShort) {
 		const auto sector = step.bytes;
-		const auto offset = lseek(fd, 0, SEEK_CUR);
-		const int flags = fcntl(fd, F_GETFL);
+		const auto offset = posix::lseek(fd, 0, posix::kSEEK_CUR);
+		const int flags = posix::fcntl(fd, posix::kF_GETFL);
 		// Refuse to simulate this on buffered, unaligned or non-seekable I/O.
-		if (flags < 0 || !(flags & O_DIRECT) || sector < 2 || n < sector ||
+		if (flags < 0 || !(flags & posix::kO_DIRECT) || sector < 2 || n < sector ||
 		    n % sector || reinterpret_cast<std::uintptr_t>(buf) % sector ||
 		    offset < 0 || static_cast<std::uintmax_t>(offset) % sector) {
-			errno = EINVAL;
+			posix::error() = posix::kEINVAL;
 			return -1;
 		}
 		const auto written = __real_write(fd, buf, sector);
-		if (written != static_cast<ssize_t>(sector)) return written;
-		if (lseek(fd, -1, SEEK_CUR) != offset + written - 1) { errno = EIO; return -1; }
+		if (written != static_cast<posix::ssize_t>(sector)) return written;
+		if (posix::lseek(fd, -1, posix::kSEEK_CUR) != offset + written - 1) { posix::error() = posix::kEIO; return -1; }
 		recordEffect(Call::Write);
 		return written - 1;
 	}
-	return transferStep(step, n, [&](size_t count) { return __real_write(fd, buf, count); });
+	return transferStep(step, n, [&](std::size_t count) { return __real_write(fd, buf, count); });
 
 }
 
-ssize_t __wrap_pwrite(int fd, const void* buf, size_t n, off_t off) {
+posix::ssize_t __wrap_pwrite(int fd, const void* buf, std::size_t n, posix::off_t off) {
 
 	const auto step = next(Call::Pwrite, fd);
 	if (step.kind == Kind::UnalignedShort) {
 		const auto sector = step.bytes;
-		const int flags = fcntl(fd, F_GETFL);
-		if (flags < 0 || !(flags & O_DIRECT) || sector < 2 || n < sector ||
+		const int flags = posix::fcntl(fd, posix::kF_GETFL);
+		if (flags < 0 || !(flags & posix::kO_DIRECT) || sector < 2 || n < sector ||
 		    n % sector || reinterpret_cast<std::uintptr_t>(buf) % sector ||
 		    off < 0 || static_cast<std::uintmax_t>(off) % sector) {
-			errno = EINVAL;
+			posix::error() = posix::kEINVAL;
 			return -1;
 		}
 		const auto written = __real_pwrite(fd, buf, sector, off);
-		if (written != static_cast<ssize_t>(sector)) return written;
+		if (written != static_cast<posix::ssize_t>(sector)) return written;
 		recordEffect(Call::Pwrite);
 		return written - 1;
 	}
-	return transferStep(step, n, [&](size_t count) { return __real_pwrite(fd, buf, count, off); });
+	return transferStep(step, n, [&](std::size_t count) { return __real_pwrite(fd, buf, count, off); });
 
 }
 
 int __wrap_fsync(int fd) {
 
 	const auto step = next(Call::Fsync, fd);
-	if (step.kind == Kind::Error) { errno = step.error; return -1; }
+	if (step.kind == Kind::Error) { posix::error() = step.error; return -1; }
 	return __real_fsync(fd);
 
 }
 
-int __wrap_sync_file_range(int fd, off_t off, off_t len, unsigned int flags) {
+int __wrap_sync_file_range(int fd, posix::off_t off, posix::off_t len, unsigned int flags) {
 
 	const auto step = next(Call::SyncRange, fd);
-	if (step.kind == Kind::Error) { errno = step.error; return -1; }
+	if (step.kind == Kind::Error) { posix::error() = step.error; return -1; }
 	return __real_sync_file_range(fd, off, len, flags);
 
 }
 
-int __wrap_posix_fallocate(int fd, off_t off, off_t len) {
+int __wrap_posix_fallocate(int fd, posix::off_t off, posix::off_t len) {
 
 	const auto step = next(Call::Fallocate, fd);
 	// Unlike write/fsync, posix_fallocate returns the error number itself.
@@ -179,10 +180,10 @@ int __wrap_posix_fallocate(int fd, off_t off, off_t len) {
 
 }
 
-int __wrap_ftruncate(int fd, off_t len) {
+int __wrap_ftruncate(int fd, posix::off_t len) {
 
 	const auto step = next(Call::Truncate, fd);
-	if (step.kind == Kind::Error) { errno = step.error; return -1; }
+	if (step.kind == Kind::Error) { posix::error() = step.error; return -1; }
 	return __real_ftruncate(fd, len);
 
 }
@@ -195,7 +196,7 @@ int __wrap_close(int fd) {
 	const int result = __real_close(fd);
 	if (result == 0 && step.kind == Kind::Error) {
 		recordEffect(Call::Close);
-		errno = step.error;
+		posix::error() = step.error;
 		return -1;
 	}
 	return result;

@@ -562,10 +562,11 @@ TEST_LIB_OBJS := $(filter-out $(OBJ_DIR)/app/main.o,$(OBJS))
 # Only PTY test binaries use the instrumented editor; release and other tests do not.
 TEST_SYNC_LIB_OBJS := $(filter-out $(OBJ_DIR)/input/editor/lineEditor.o,$(TEST_LIB_OBJS)) $(TEST_EDITOR_OBJ)
 
-# Most test sources import std through testHarness.h (directly or via ioFaults.h).
+# Most test sources import std and isocmd.platform.posix through testHarness.h
+# (directly or via ioFaults.h). The platform CMI is also an explicit prerequisite.
 # Project module prerequisites are generated per source in moddeps.mk.
 
-$(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
+$(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) $(GCM_DIR)/isocmd.platform.posix.gcm | $(MAPPER)
 	@echo "  TEST CXX $<"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -c $< -o $@

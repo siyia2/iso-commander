@@ -5,12 +5,10 @@
  * @brief Checks native line editor guards, keybindings, hooks and terminal restoration.
  */
 
-#include <stdio.h>
-#include <signal.h>
-#include <termios.h>
 #include "../common/testHarness.h"
 #include "../common/terminalSync.h"
 
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.filter.filter;
 import isocmd.core.sharedRefreshState;
@@ -244,29 +242,29 @@ namespace isocmd_tests {
 		}
 
 		struct TerminalSnapshot {
-			struct termios tty{};
-			struct sigaction interrupt{}, resize{};
-			sigset_t mask{};
+			posix::termios tty{};
+			posix::SignalAction interrupt{}, resize{};
+			posix::sigset_t mask{};
 
 			TerminalSnapshot() {
-				CHECK(tcgetattr(STDIN_FILENO, &tty) == 0);
-				CHECK(sigaction(SIGINT, nullptr, &interrupt) == 0);
-				CHECK(sigaction(SIGWINCH, nullptr, &resize) == 0);
-				CHECK(sigprocmask(SIG_SETMASK, nullptr, &mask) == 0);
+				CHECK(posix::tcgetattr(posix::kSTDIN_FILENO, &tty) == 0);
+				CHECK(posix::sigaction(posix::kSIGINT, nullptr, &interrupt) == 0);
+				CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &resize) == 0);
+				CHECK(posix::sigprocmask(posix::kSIG_SETMASK, nullptr, &mask) == 0);
 			}
 		};
 
-		void sameMask(const sigset_t& a, const sigset_t& b) {
+		void sameMask(const posix::sigset_t& a, const posix::sigset_t& b) {
 
-			for (int sig = 1; sig < NSIG; ++sig) CHECK(sigismember(&a, sig) == sigismember(&b, sig));
+			for (int sig = 1; sig < posix::kNSIG; ++sig) CHECK(posix::sigismember(&a, sig) == posix::sigismember(&b, sig));
 
 		}
 
-		void sameAction(const struct sigaction& a, const struct sigaction& b) {
+		void sameAction(const posix::SignalAction& a, const posix::SignalAction& b) {
 
 			CHECK(a.sa_flags == b.sa_flags);
-			if (a.sa_flags & SA_SIGINFO) { CHECK(a.sa_sigaction == b.sa_sigaction); }
-			else { CHECK(a.sa_handler == b.sa_handler); }
+			if (a.sa_flags & posix::kSA_SIGINFO) { CHECK(posix::signalAction(a) == posix::signalAction(b)); }
+			else { CHECK(posix::signalHandler(a) == posix::signalHandler(b)); }
 			sameMask(a.sa_mask, b.sa_mask);
 
 		}
@@ -277,7 +275,7 @@ namespace isocmd_tests {
 			CHECK(a.c_iflag == b.c_iflag && a.c_oflag == b.c_oflag);
 			CHECK(a.c_cflag == b.c_cflag && a.c_lflag == b.c_lflag);
 			CHECK(std::equal(std::begin(a.c_cc), std::end(a.c_cc), std::begin(b.c_cc)));
-			CHECK(cfgetispeed(&a) == cfgetispeed(&b) && cfgetospeed(&a) == cfgetospeed(&b));
+			CHECK(posix::cfgetispeed(&a) == posix::cfgetispeed(&b) && posix::cfgetospeed(&a) == posix::cfgetospeed(&b));
 			sameAction(before.interrupt, after.interrupt); sameAction(before.resize, after.resize);
 			sameMask(before.mask, after.mask);
 
@@ -319,9 +317,9 @@ namespace isocmd_tests {
 				// The USB guard deliberately leaves SIGINT ignored and VEOF disabled.
 				// Assert this documented policy, then restore the PTY test baseline.
 				const TerminalSnapshot after;
-				CHECK(after.interrupt.sa_handler == SIG_IGN && after.tty.c_cc[VEOF] == _POSIX_VDISABLE);
-				CHECK(tcsetattr(STDIN_FILENO, TCSANOW, &before.tty) == 0);
-				CHECK(sigaction(SIGINT, &before.interrupt, nullptr) == 0);
+				CHECK(posix::signalHandler(after.interrupt) == posix::ignoreSignal() && after.tty.c_cc[posix::kVEOF] == posix::k_POSIX_VDISABLE);
+				CHECK(posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &before.tty) == 0);
+				CHECK(posix::sigaction(posix::kSIGINT, &before.interrupt, nullptr) == 0);
 				sameTerminal(before, TerminalSnapshot{});
 			}
 
@@ -341,7 +339,7 @@ namespace isocmd_tests {
 					CHECK(editorEventHook == sentinelHook);
 					CHECK(editorResizeHook != sentinelResize && editorResizeHook != nullptr);
 					CHECK(editorResizeWakeFd >= 0);
-					CHECK(TerminalSnapshot{}.resize.sa_flags & SA_SIGINFO);
+					CHECK(TerminalSnapshot{}.resize.sa_flags & posix::kSA_SIGINFO);
 					if (path == 1) return;
 					leave(path);
 				};
@@ -481,15 +479,15 @@ namespace isocmd_tests {
 		try {
 			editorClearHistory();
 			enable_ctrl_d();
-			struct sigaction action{};
-			action.sa_handler = sentinelSignal;
-			action.sa_flags = SA_RESTART;
-			sigemptyset(&action.sa_mask); sigaddset(&action.sa_mask, SIGUSR1);
-			CHECK(sigaction(SIGWINCH, &action, nullptr) == 0);
-			CHECK(sigaction(SIGINT, &action, nullptr) == 0);
-			sigset_t blocked{};
-			sigemptyset(&blocked); sigaddset(&blocked, SIGUSR2);
-			CHECK(sigprocmask(SIG_BLOCK, &blocked, nullptr) == 0);
+			posix::SignalAction action{};
+			posix::signalHandler(action) = sentinelSignal;
+			action.sa_flags = posix::kSA_RESTART;
+			posix::sigemptyset(&action.sa_mask); posix::sigaddset(&action.sa_mask, posix::kSIGUSR1);
+			CHECK(posix::sigaction(posix::kSIGWINCH, &action, nullptr) == 0);
+			CHECK(posix::sigaction(posix::kSIGINT, &action, nullptr) == 0);
+			posix::sigset_t blocked{};
+			posix::sigemptyset(&blocked); posix::sigaddset(&blocked, posix::kSIGUSR2);
+			CHECK(posix::sigprocmask(posix::kSIG_BLOCK, &blocked, nullptr) == 0);
 			selectionBindings(); searchBindings(); operationBindings(); previewBindings();
 			mappingBindings(); watcherUnwinding();
 			cancellationPrompt(false); cancellationPrompt(true);

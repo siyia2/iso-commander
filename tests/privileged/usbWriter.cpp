@@ -5,13 +5,9 @@
  * @brief Tests raw USB writes and injected I/O faults on verified disposable loop devices.
  */
 
-#include <linux/loop.h>
-#include <linux/fs.h>
-#include <sys/ioctl.h>
-#include <sys/stat.h>
-#include <sys/sysmacros.h>
 #include "../common/ioFaults.h"
 
+import isocmd.platform.posix;
 import isocmd.write2usb.ui.write2usbUI;
 import isocmd.write2usb.util.writeTypes;
 import isocmd.core.cancellation;
@@ -46,17 +42,17 @@ namespace {
 
 		{
 			Plan p;
-			p[Call::Read].set(input, {error(EINTR), shortTransfer(137), shortTransfer(901)});
+			p[Call::Read].set(input, {error(posix::kEINTR), shortTransfer(137), shortTransfer(901)});
 			run("EINTR and short reads", p, true, false, paddedImage.size());
 		}
 		{
 			Plan p;
-			p[Call::Write].set(output, {error(EINTR), shortTransfer(sector), shortTransfer(sector)});
+			p[Call::Write].set(output, {error(posix::kEINTR), shortTransfer(sector), shortTransfer(sector)});
 			run("EINTR and aligned short writes", p, true, false, paddedImage.size());
 		}
 		{
 			Plan p;
-			p[Call::Read].set(input, {{}, shortTransfer(137), error(EIO)});
+			p[Call::Read].set(input, {{}, shortTransfer(137), error(posix::kEIO)});
 			run("read EIO after a full chunk", p, false, false, chunk);
 		}
 		{
@@ -65,8 +61,8 @@ namespace {
 			run("premature EOF after a full chunk", p, false, false, chunk);
 		}
 		for (const auto& [name, fault] : std::initializer_list<std::pair<const char*, Step>>{
-				 {"write EIO after partial write", error(EIO)},
-			     {"write ENOSPC after partial write", error(ENOSPC)},
+				 {"write EIO after partial write", error(posix::kEIO)},
+			     {"write ENOSPC after partial write", error(posix::kENOSPC)},
 			     {"zero-byte write after partial write", zero()}}) {
 			Plan p;
 			p[Call::Write].set(output, {shortTransfer(sector), fault});
@@ -74,7 +70,7 @@ namespace {
 		}
 		{
 			Plan p;
-			p[Call::Fsync].set(output, {error(EIO)});
+			p[Call::Fsync].set(output, {error(posix::kEIO)});
 			run("final fsync EIO", p, false, false, paddedImage.size());
 		}
 		{
@@ -115,18 +111,18 @@ namespace {
 
 		{
 			Plan p;
-			p[Call::Fsync].set(output, {error(EINTR), error(EINTR), {}});
+			p[Call::Fsync].set(output, {error(posix::kEINTR), error(posix::kEINTR), {}});
 			run("final fsync retries EINTR", p, true, false, paddedImage.size(), 3);
 		}
 		{
 			Plan p;
-			p[Call::Fsync].set(output, {error(EINTR), error(EIO)});
+			p[Call::Fsync].set(output, {error(posix::kEINTR), error(posix::kEIO)});
 			run("final fsync EINTR followed by hard error", p, false, false, paddedImage.size(), 2);
 		}
 		{
 			Plan p;
-			p[Call::Write].set(output, {shortTransfer(sector), error(EIO)});
-			p[Call::Close].set(output, {error(EIO)});
+			p[Call::Write].set(output, {shortTransfer(sector), error(posix::kEIO)});
+			p[Call::Close].set(output, {error(posix::kEIO)});
 			run("close EIO after failed write", p, false, false, sector, 0, 0, 1);
 		}
 		{
@@ -140,7 +136,7 @@ namespace {
 
 		{
 			Plan p;
-			p[Call::Read].set(output, {error(EINTR), shortTransfer(sector)});
+			p[Call::Read].set(output, {error(posix::kEINTR), shortTransfer(sector)});
 			run("verified direct readback with EINTR and short read", p, true, false, paddedImage.size(), 1, 0, 0, true);
 		}
 		{
@@ -150,7 +146,7 @@ namespace {
 		}
 		{
 			Plan p;
-			p[Call::Read].set(output, {error(EIO)});
+			p[Call::Read].set(output, {error(posix::kEIO)});
 			run("verification readback EIO", p, false, false, paddedImage.size(), 1, 0, 0, true);
 		}
 		{
@@ -222,10 +218,10 @@ namespace {
 
 			~WritableFd() {
 
-				if (fd >= 0) close(fd);
+				if (fd >= 0) posix::close(fd);
 
 			}
-		} seedFd{open(device.c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW)};
+		} seedFd{posix::open(device.c_str(), posix::kO_RDWR | posix::kO_CLOEXEC | posix::kO_NOFOLLOW)};
 		CHECK(seedFd.fd >= 0 && output.matches(seedFd.fd));
 		const std::size_t actualSize = fs::file_size(src);
 		const std::size_t chunk = (4 * 1024 * 1024 / sector) * sector;
@@ -235,11 +231,11 @@ namespace {
 
 			std::size_t done = 0;
 			while (done < sentinel.size()) {
-				const auto n = pwrite(seedFd.fd, sentinel.data() + done, sentinel.size() - done, done);
-				if (n < 0 && errno == EINTR) continue;
+				const auto n = posix::pwrite(seedFd.fd, sentinel.data() + done, sentinel.size() - done, done);
+				if (n < 0 && posix::error() == posix::kEINTR) continue;
 				CHECK(n > 0); done += static_cast<std::size_t>(n);
 			}
-			CHECK(fsync(seedFd.fd) == 0);
+			CHECK(posix::fsync(seedFd.fd) == 0);
 
 		};
 		auto checkDevice = [&](std::size_t written) {
@@ -248,8 +244,8 @@ namespace {
 			std::string actual(sentinel.size(), '\0');
 			std::size_t done = 0;
 			while (done < actual.size()) {
-				const auto n = pread(pinned, actual.data() + done, actual.size() - done, done);
-				if (n < 0 && errno == EINTR) continue;
+				const auto n = posix::pread(pinned, actual.data() + done, actual.size() - done, done);
+				if (n < 0 && posix::error() == posix::kEINTR) continue;
 				CHECK(n > 0); done += static_cast<std::size_t>(n);
 			}
 			std::string expected = sentinel;
@@ -308,19 +304,19 @@ namespace {
 /**
  * @brief Validates the disposable target and its backing-file metadata before any raw write.
  */
-static void checkDisposableDevice(const fs::path& sandbox, const fs::path& backing, const std::string& backingName, const std::string& device, bool verifyOnly, struct stat& bs) {
+static void checkDisposableDevice(const fs::path& sandbox, const fs::path& backing, const std::string& backingName, const std::string& device, bool verifyOnly, posix::Stat& bs) {
 
 	CHECK(fs::current_path() == sandbox);
-	struct stat ds{}, ss{};
-	CHECK(lstat(sandbox.c_str(), &ss) == 0 && S_ISDIR(ss.st_mode) && ss.st_uid == 0 && (ss.st_mode&077) == 0);
-	CHECK(lstat(backing.c_str(), &bs) == 0 && S_ISREG(bs.st_mode) && bs.st_uid == 0 && bs.st_nlink == 1);
+	posix::Stat ds{}, ss{};
+	CHECK(posix::lstat(sandbox.c_str(), &ss) == 0 && posix::isDirectory(ss.st_mode) && ss.st_uid == 0 && (ss.st_mode&077) == 0);
+	CHECK(posix::lstat(backing.c_str(), &bs) == 0 && posix::isRegular(bs.st_mode) && bs.st_uid == 0 && bs.st_nlink == 1);
 	if (verifyOnly) {
 		CHECK(device == (backingName == "backing.img" ? "/dev/testa" : "/dev/testb"));
 	} else {
 		CHECK(device.starts_with("/dev/loop") && device.size()>9 &&
 		      std::all_of(device.begin()+9, device.end(), [](char c) {return c >= '0'&&c <= '9';}));
 	}
-	CHECK(lstat(device.c_str(), &ds) == 0 && S_ISBLK(ds.st_mode) && major(ds.st_rdev) == 7);
+	CHECK(posix::lstat(device.c_str(), &ds) == 0 && posix::isBlock(ds.st_mode) && posix::deviceMajor(ds.st_rdev) == 7);
 
 }
 
@@ -338,10 +334,10 @@ static void checkRawWrite(const fs::path& sandbox, const std::string& device, in
 	image.resize(padded, '\0');
 	std::string actual(padded, '\0');
 	std::size_t done = 0;
-	while (done<actual.size()) { auto n = pread(pinnedFd, actual.data()+done, actual.size()-done, done); CHECK(n>0); done += static_cast<std::size_t>(n); }
+	while (done<actual.size()) { auto n = posix::pread(pinnedFd, actual.data()+done, actual.size()-done, done); CHECK(n>0); done += static_cast<std::size_t>(n); }
 	CHECK(actual == image);
 	// A byte beyond the padded image must remain untouched.
-	char tail = 1; CHECK(pread(pinnedFd, &tail, 1, padded) == 1 && tail == 0);
+	char tail = 1; CHECK(posix::pread(pinnedFd, &tail, 1, padded) == 1 && tail == 0);
 	std::cout << "PASS: Linux writer on disposable loop device (data and padding)\n";
 	rawIoFaults(src, device, pinnedFd, static_cast<std::size_t>(sector), image);
 
@@ -350,14 +346,14 @@ static void checkRawWrite(const fs::path& sandbox, const std::string& device, in
 /**
  * @brief Checks the pinned loop descriptor against the expected backing file.
  */
-static int checkRawLoop(int fd, const struct stat& bs) {
+static int checkRawLoop(int fd, const posix::Stat& bs) {
 
-	struct loop_info64 info{};
-	CHECK(ioctl(fd, LOOP_GET_STATUS64, &info) == 0 && info.lo_inode == bs.st_ino &&
+	posix::loop_info64 info{};
+	CHECK(posix::ioctl(fd, posix::kLOOP_GET_STATUS64, &info) == 0 && info.lo_inode == bs.st_ino &&
 	      info.lo_device == static_cast<std::uint64_t>(bs.st_dev) && info.lo_offset == 0 && info.lo_sizelimit == 0);
-	int sector = 0, physical = 0; CHECK(ioctl(fd, BLKSSZGET, &sector) == 0 && sector>0);
-	if (ioctl(fd, BLKPBSZGET, &physical) == 0) sector = std::max(sector, physical);
-	std::uint64_t capacity = 0; CHECK(ioctl(fd, BLKGETSIZE64, &capacity) == 0 && capacity == static_cast<std::uint64_t>(bs.st_size));
+	int sector = 0, physical = 0; CHECK(posix::ioctl(fd, posix::kBLKSSZGET, &sector) == 0 && sector>0);
+	if (posix::ioctl(fd, posix::kBLKPBSZGET, &physical) == 0) sector = std::max(sector, physical);
+	std::uint64_t capacity = 0; CHECK(posix::ioctl(fd, posix::kBLKGETSIZE64, &capacity) == 0 && capacity == static_cast<std::uint64_t>(bs.st_size));
 	CHECK(capacity == 16*1024*1024);
 	return sector;
 
@@ -366,7 +362,7 @@ static int checkRawLoop(int fd, const struct stat& bs) {
 int main(int argc, char** argv) {
 
 	// The namespace runner can verify aliases without performing any writes.
-	if (geteuid() != 0) return 2;
+	if (posix::geteuid() != 0) return 2;
 	if (argc == 2 && std::string_view(argv[1]) == "--mount-test") return mountTest();
 	if (argc == 5 && std::string_view(argv[1]) == "--windows-test") return windowsWriterTest(argv[2], argv[3], argv[4]);
 	const bool verifyOnly = argc == 4 && std::string_view(argv[1]) == "--verify-loop";
@@ -377,7 +373,7 @@ int main(int argc, char** argv) {
 		const std::string backingName = verifyOnly ? argv[3] : "backing.img";
 		CHECK(backingName == "backing.img" || backingName == "backing2.img");
 		const auto backing = sandbox/backingName;
-		struct stat bs{};
+		posix::Stat bs{};
 		const std::string device = verifyOnly ? argv[2] : argv[1];
 		checkDisposableDevice(sandbox, backing, backingName, device, verifyOnly, bs);
 		// Keep an open descriptor to prevent automatic loop teardown/reuse.

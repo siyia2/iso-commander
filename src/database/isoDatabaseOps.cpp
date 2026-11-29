@@ -2,17 +2,8 @@
 
 // Maintains the persistent ISO database: scan, add, load and remove missing paths.
 
-#include <errno.h>
-#include <signal.h>
-#include <fcntl.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <sys/file.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.core.caches;
 import isocmd.core.globalMutexes;
 import isocmd.core.lists;
@@ -94,7 +85,7 @@ static std::size_t checkPathsParallel(
 		    pool.enqueue([&cache, &pathExists, &existingCount, start, end] {
 
 				for (std::size_t j = start; j < end; ++j) {
-					if (access(cache[j].c_str(), F_OK) == 0) {
+					if (posix::access(cache[j].c_str(), posix::kF_OK) == 0) {
 						pathExists[j] = 1;
 						existingCount.fetch_add(1, std::memory_order_relaxed);
 					}
@@ -161,36 +152,36 @@ static bool writeAndRenameDatabase(
 	    (std::filesystem::path(dbPath).parent_path() /
 	     "iso_commander_database_saved_XXXXXX").string();
 
-	int tmpFd = mkstemp(tmpPath.data());
+	int tmpFd = posix::mkstemp(tmpPath.data());
 	if (tmpFd == -1) return false;
 
 	auto cleanupTmp = [&]() {
 
-		close(tmpFd);
-		::unlink(tmpPath.c_str());
+		posix::close(tmpFd);
+		posix::unlink(tmpPath.c_str());
 
 	};
 
-	if (fchmod(tmpFd, 0644) == -1) {
+	if (posix::fchmod(tmpFd, 0644) == -1) {
 		cleanupTmp();
 		return false;
 	}
 
-	if (::write(tmpFd, buf.data(), buf.size()) !=
-	    static_cast<ssize_t>(buf.size())) {
+	if (posix::write(tmpFd, buf.data(), buf.size()) !=
+	    static_cast<posix::ssize_t>(buf.size())) {
 		cleanupTmp();
 		return false;
 	}
 
-	if (fsync(tmpFd) == -1) {
+	if (posix::fsync(tmpFd) == -1) {
 		cleanupTmp();
 		return false;
 	}
 
-	close(tmpFd);
+	posix::close(tmpFd);
 
-	if (::rename(tmpPath.c_str(), dbPath.c_str()) == -1) {
-		::unlink(tmpPath.c_str());
+	if (std::rename(tmpPath.c_str(), dbPath.c_str()) == -1) {
+		posix::unlink(tmpPath.c_str());
 		return false;
 	}
 
@@ -224,10 +215,10 @@ void removeNonExistentPathsFromDatabase(
 	{
 		std::lock_guard<std::mutex> fileLock(dbFileMutex);
 
-		int fd = open(GlobalState::databaseFilePath.c_str(), O_RDONLY);
+		int fd = posix::open(GlobalState::databaseFilePath.c_str(), posix::kO_RDONLY);
 
 		if (fd == -1) {
-			if (errno == ENOENT) {
+			if (posix::error() == posix::kENOENT) {
 				std::lock_guard<std::mutex> lock(GlobalMutexes::updateListMutex);
 				globalIsoFileList.clear();
 			}
@@ -240,8 +231,8 @@ void removeNonExistentPathsFromDatabase(
 			~FdGuard() {
 
 				if (fd != -1) {
-					flock(fd, LOCK_UN);
-					close(fd);
+					posix::flock(fd, posix::kLOCK_UN);
+					posix::close(fd);
 				}
 
 			}
@@ -253,15 +244,15 @@ void removeNonExistentPathsFromDatabase(
 			}
 		} fdGuard{fd};
 
-		if (flock(fd, LOCK_SH) == -1) return;
+		if (posix::flock(fd, posix::kLOCK_SH) == -1) return;
 
-		int dupFd = dup(fd);
+		int dupFd = posix::dup(fd);
 		if (dupFd == -1) return;
 
-		FILE* file = fdopen(dupFd, "r");
+		std::FILE* file = posix::fdopen(dupFd, "r");
 
 		if (!file) {
-			close(dupFd);
+			posix::close(dupFd);
 			return;
 		}
 
@@ -269,7 +260,7 @@ void removeNonExistentPathsFromDatabase(
 		char* linePtr = nullptr;
 		std::size_t len = 0;
 
-		while (getline(&linePtr, &len, file) != -1) {
+		while (posix::getline(&linePtr, &len, file) != -1) {
 			std::string line(linePtr);
 
 			if (!line.empty() && line.back() == '\n') {
@@ -281,12 +272,12 @@ void removeNonExistentPathsFromDatabase(
 			}
 		}
 
-		free(linePtr);
-		fclose(file);
+		std::free(linePtr);
+		std::fclose(file);
 
 		fdGuard.release();
-		flock(fd, LOCK_UN);
-		close(fd);
+		posix::flock(fd, posix::kLOCK_UN);
+		posix::close(fd);
 
 		if (cache.empty()) return;
 
@@ -384,16 +375,16 @@ namespace {
 
 		std::vector<std::string> cache;
 
-		int fd = open(cachePath.c_str(), O_RDONLY);
+		int fd = posix::open(cachePath.c_str(), posix::kO_RDONLY);
 		if (fd == -1) return cache;
 
-		if (flock(fd, LOCK_SH) == 0) {
-			struct stat fileStat;
+		if (posix::flock(fd, posix::kLOCK_SH) == 0) {
+			posix::Stat fileStat;
 
-			if (fstat(fd, &fileStat) == 0 && fileStat.st_size > 0) {
+			if (posix::fstat(fd, &fileStat) == 0 && fileStat.st_size > 0) {
 				std::vector<char> buffer(fileStat.st_size);
 
-				ssize_t bytesRead = ::read(fd, buffer.data(), fileStat.st_size);
+				posix::ssize_t bytesRead = posix::read(fd, buffer.data(), fileStat.st_size);
 
 				if (bytesRead > 0 && bytesRead <= fileStat.st_size) {
 					const char* start = buffer.data();
@@ -417,10 +408,10 @@ namespace {
 				}
 			}
 
-			flock(fd, LOCK_UN);
+			posix::flock(fd, posix::kLOCK_UN);
 		}
 
-		close(fd);
+		posix::close(fd);
 		return cache;
 
 	}
@@ -469,21 +460,21 @@ namespace {
 		std::string tmpPath =
 		    (parentPath / "iso_commander_database_saved_XXXXXX").string();
 
-		int tmpFd = mkstemp(tmpPath.data());
+		int tmpFd = posix::mkstemp(tmpPath.data());
 		if (tmpFd == -1) return false;
 
 		auto cleanupTmp = [&]() {
 
 			if (tmpFd != -1) {
-				close(tmpFd);
+				posix::close(tmpFd);
 				tmpFd = -1;
 			}
 
-			unlink(tmpPath.c_str());
+			posix::unlink(tmpPath.c_str());
 
 		};
 
-		if (fchmod(tmpFd, 0644) == -1) {
+		if (posix::fchmod(tmpFd, 0644) == -1) {
 			cleanupTmp();
 			return false;
 		}
@@ -491,13 +482,13 @@ namespace {
 		std::size_t written = 0;
 
 		while (written < output.size()) {
-			ssize_t n = write(
+			posix::ssize_t n = posix::write(
 			    tmpFd,
 			    output.data() + written,
 			    output.size() - written
 			);
 
-			if (n == -1 && errno == EINTR) {
+			if (n == -1 && posix::error() == posix::kEINTR) {
 				continue;
 			}
 
@@ -509,29 +500,29 @@ namespace {
 			written += static_cast<std::size_t>(n);
 		}
 
-		if (fsync(tmpFd) == -1) {
+		if (posix::fsync(tmpFd) == -1) {
 			cleanupTmp();
 			return false;
 		}
 
-		if (close(tmpFd) == -1) {
+		if (posix::close(tmpFd) == -1) {
 			tmpFd = -1;
-			unlink(tmpPath.c_str());
+			posix::unlink(tmpPath.c_str());
 			return false;
 		}
 
 		tmpFd = -1;
 
-		if (rename(tmpPath.c_str(), cachePath.c_str()) == -1) {
-			unlink(tmpPath.c_str());
+		if (std::rename(tmpPath.c_str(), cachePath.c_str()) == -1) {
+			posix::unlink(tmpPath.c_str());
 			return false;
 		}
 
-		int dirFd = open(parentPath.c_str(), O_RDONLY | O_DIRECTORY);
+		int dirFd = posix::open(parentPath.c_str(), posix::kO_RDONLY | posix::kO_DIRECTORY);
 		if (dirFd == -1) return false;
 
-		bool syncSuccess = fsync(dirFd) == 0;
-		close(dirFd);
+		bool syncSuccess = posix::fsync(dirFd) == 0;
+		posix::close(dirFd);
 
 		return syncSuccess;
 
@@ -653,28 +644,28 @@ void loadFromDatabase(std::vector<std::string>& outList) {
 
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
 
-	int fd = open(GlobalState::databaseFilePath.c_str(), O_RDONLY);
+	int fd = posix::open(GlobalState::databaseFilePath.c_str(), posix::kO_RDONLY);
 	if (fd == -1) return;
 
-	if (flock(fd, LOCK_SH) == -1) {
-		close(fd);
+	if (posix::flock(fd, posix::kLOCK_SH) == -1) {
+		posix::close(fd);
 		return;
 	}
 
-	struct stat fileStat;
+	posix::Stat fileStat;
 
-	if (fstat(fd, &fileStat) == -1 || fileStat.st_size == 0) {
-		flock(fd, LOCK_UN);
-		close(fd);
+	if (posix::fstat(fd, &fileStat) == -1 || fileStat.st_size == 0) {
+		posix::flock(fd, posix::kLOCK_UN);
+		posix::close(fd);
 		outList.clear();
 		return;
 	}
 
 	std::vector<char> buffer(fileStat.st_size);
-	ssize_t bytesRead = ::read(fd, buffer.data(), fileStat.st_size);
+	posix::ssize_t bytesRead = posix::read(fd, buffer.data(), fileStat.st_size);
 
-	flock(fd, LOCK_UN);
-	close(fd);
+	posix::flock(fd, posix::kLOCK_UN);
+	posix::close(fd);
 
 	if (bytesRead <= 0 || bytesRead > fileStat.st_size) {
 		return;
@@ -720,7 +711,7 @@ void displayDatabaseStatistics(
     std::uintmax_t maxDatabaseSize
 ) {
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	auto render = [&] {
@@ -836,7 +827,7 @@ void dispatchDatabaseCommands(
     const std::function<void()>& repaintHeader
 ) {
 
-	signal(SIGINT, SIG_IGN);
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	auto db = resolveDatabaseTheme();

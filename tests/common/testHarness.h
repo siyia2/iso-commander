@@ -7,11 +7,8 @@
 
 #pragma once
 
-#include <fcntl.h>
-#include <stdlib.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 
 namespace isocmd_tests {
 
@@ -31,7 +28,7 @@ namespace isocmd_tests {
 		TempDir() {
 
 			auto pattern = (fs::temp_directory_path() / "isocmd-unit-XXXXXX").string();
-			const char* p = ::mkdtemp(pattern.data());
+			const char* p = posix::mkdtemp(pattern.data());
 			if (!p) throw std::runtime_error("mkdtemp failed");
 			path = p;
 
@@ -53,7 +50,7 @@ namespace isocmd_tests {
 	struct ReadFd {
 		int fd;
 
-		explicit ReadFd(const fs::path& p) : fd(::open(p.c_str(), O_RDONLY | O_CLOEXEC)) {
+		explicit ReadFd(const fs::path& p) : fd(posix::open(p.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC)) {
 
 			CHECK(fd >= 0);
 
@@ -61,7 +58,7 @@ namespace isocmd_tests {
 
 		~ReadFd() {
 
-			::close(fd);
+			posix::close(fd);
 
 		}
 

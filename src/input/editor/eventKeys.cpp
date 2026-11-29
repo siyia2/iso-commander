@@ -2,8 +2,6 @@
 
 // Handles interactive line editor hotkeys and turns them into commands for the active screen.
 
-#include <stdio.h>
-
 import isocmd.input.lineEditor;
 import isocmd.input.inputHandling;
 import isocmd.input.promptCompletion;

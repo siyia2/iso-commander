@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <stdio.h>
-#include <errno.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.core.globalMutexes;
 import isocmd.input.history;
@@ -140,10 +135,10 @@ static std::string validateLinuxPath(const std::string& path)
 		);
 	}
 
-	struct stat pathStat {};
+	posix::Stat pathStat {};
 
-	if (stat(path.c_str(), &pathStat) != 0) {
-		if (errno == EACCES || errno == EPERM) {
+	if (posix::stat(path.c_str(), &pathStat) != 0) {
+		if (posix::error() == posix::kEACCES || posix::error() == posix::kEPERM) {
 			return makeError(
 			    std::string(colors.error_label) +
 			    "Error: Permission denied accessing path " +
@@ -163,7 +158,7 @@ static std::string validateLinuxPath(const std::string& path)
 		);
 	}
 
-	if (!S_ISDIR(pathStat.st_mode)) {
+	if (!posix::isDirectory(pathStat.st_mode)) {
 		return makeError(
 		    std::string(colors.error_label) +
 		    "Error: " +
@@ -175,7 +170,7 @@ static std::string validateLinuxPath(const std::string& path)
 	}
 
 	// Verify the directory is actually accessible (readable + executable).
-	if (access(path.c_str(), R_OK | X_OK) != 0) {
+	if (posix::access(path.c_str(), posix::kR_OK | posix::kX_OK) != 0) {
 		return makeError(
 		    std::string(colors.error_label) +
 		    "Error: Permission denied accessing path " +
@@ -814,8 +809,8 @@ void handleIsoFileOperation(
 	std::atomic<bool> operationSuccessful(true);
 
 	// Resolve the real user for ownership changes.
-	uid_t real_uid;
-	gid_t real_gid;
+	posix::uid_t real_uid;
+	posix::gid_t real_gid;
 
 	std::string real_username;
 	std::string real_groupname;
@@ -834,7 +829,7 @@ void handleIsoFileOperation(
 		.operationSuccessful = operationSuccessful,
 		.changeOwnership = [&](const fs::path& path) {
 
-			chown(path.c_str(), real_uid, real_gid);
+			posix::chown(path.c_str(), real_uid, real_gid);
 
 		},
 		.completedBytes = &progress.completedBytes,
@@ -869,10 +864,10 @@ void handleIsoFileOperation(
 		auto [srcDir, srcFile] =
 		    extractDirectoryAndFilename(srcPath.native(), "cp_mv_rm");
 
-		struct stat st {};
+		posix::Stat st {};
 
 		const std::size_t fileSize =
-		    (stat(srcPath.c_str(), &st) == 0)
+		    (posix::stat(srcPath.c_str(), &st) == 0)
 		        ? static_cast<std::size_t>(st.st_size)
 		        : 0;
 

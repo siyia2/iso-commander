@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <stdio.h>
-#include <signal.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.input.terminalControl;
@@ -479,7 +476,7 @@ namespace {
 	{
 
 		if (ignoreSignals) {
-			signal(SIGINT, SIG_IGN);
+			std::signal(posix::kSIGINT, posix::ignoreSignal());
 			disable_ctrl_d();
 		}
 
@@ -608,6 +605,6 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 std::vector<std::pair<IsoInfo, std::string>> collectDeviceMappings(
     const std::vector<IsoInfo>& selectedIsos) {
 
-	return WriteMapping::collectWithDevices(selectedIsos, getRemovableDevices, validateDevices, geteuid() != 0);
+	return WriteMapping::collectWithDevices(selectedIsos, getRemovableDevices, validateDevices, posix::geteuid() != 0);
 
 }

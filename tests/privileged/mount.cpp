@@ -5,9 +5,9 @@
  * @brief Checks real ISO mounting and unmounting in an isolated mount namespace.
  */
 
-#include <sys/stat.h>
 #include "../common/testHarness.h"
 
+import isocmd.platform.posix;
 import isocmd.ops.mount;
 import isocmd.ops.umount;
 
@@ -20,13 +20,13 @@ namespace isocmd_tests {
 
 		const char* env = std::getenv("ISOCMD_TEST_SANDBOX"); CHECK(env);
 		const auto sandbox = fs::canonical(env), mountRoot = sandbox/"mnt";
-		CHECK(geteuid() == 0 && fs::current_path() == sandbox);
+		CHECK(posix::geteuid() == 0 && fs::current_path() == sandbox);
 		// The shell has bind-mounted a private, empty directory over /mnt
 		// inside a fresh mount namespace. Fail closed if that setup is absent.
-		struct stat real{}, isolated{}, ns{}, host{};
-		CHECK(stat("/mnt", &real) == 0 && stat(mountRoot.c_str(), &isolated) == 0);
+		posix::Stat real{}, isolated{}, ns{}, host{};
+		CHECK(posix::stat("/mnt", &real) == 0 && posix::stat(mountRoot.c_str(), &isolated) == 0);
 		CHECK(real.st_dev == isolated.st_dev && real.st_ino == isolated.st_ino && fs::is_empty("/mnt"));
-		CHECK(stat("/proc/self/ns/mnt", &ns) == 0 && stat("/proc/1/ns/mnt", &host) == 0 && ns.st_ino != host.st_ino);
+		CHECK(posix::stat("/proc/self/ns/mnt", &ns) == 0 && posix::stat("/proc/1/ns/mnt", &host) == 0 && ns.st_ino != host.st_ino);
 		return sandbox;
 
 	}

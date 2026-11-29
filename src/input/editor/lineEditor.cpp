@@ -10,36 +10,12 @@
  */
 // Native POSIX line editor. All state is owned by the UI thread; no signal
 // handlers are installed here. Existing resize/cancellation guards own them.
-#include <dirent.h>
-#include <errno.h>
-#include <limits.h>
-#include <stdio.h>
-#include <langinfo.h>
-#include <locale.h>
-#include <poll.h>
-#include <termios.h>
-#include <sys/ioctl.h>
-#include <sys/stat.h>
-#include <unistd.h>
+
 #ifdef ISOCMD_TEST_TERMINAL_SYNC
 #include "../../../tests/common/terminalSync.h"
 #endif
-#ifdef ISOCMD_EDITOR_STANDALONE
-#include <algorithm>
-#include <array>
-#include <chrono>
-#include <clocale>
-#include <cstdlib>
-#include <cstring>
-#include <deque>
-#include <optional>
-#include <string>
-#include <string_view>
-#include <utility>
-#include <vector>
-#else
 import std;
-#endif
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 
 const char* editorLineBuffer = nullptr;
@@ -71,7 +47,7 @@ namespace native_editor {
 	/// State owned by one active input session.
 	struct Session {
 		std::string text, draft;
-		winsize size{};
+		posix::winsize size{};
 		std::size_t historyPos = history.size();
 		// Only entries edited and left during navigation need a session-local copy.
 		std::vector<std::pair<std::size_t, std::string>> historyEdits;
@@ -114,7 +90,7 @@ namespace native_editor {
 		if (!current) return;
 		start = std::clamp(start, 0, editorBufferEnd);
 		end = std::clamp(end, start, editorBufferEnd);
-		if (value.size() > static_cast<std::size_t>(INT_MAX - (editorBufferEnd - (end - start)))) return;
+		if (value.size() > static_cast<std::size_t>(std::numeric_limits<int>::max() - (editorBufferEnd - (end - start)))) return;
 		// Copy first: callers may pass a substring of the active buffer.
 		std::string copy(value);
 		current->text.replace(start, end - start, copy);
@@ -300,7 +276,7 @@ namespace native_editor {
 	/// Clears the terminal screen and homes the cursor.
 	int clear(int, int) {
 
-		std::fputs("\033[H\033[2J", stdout);
+		std::fputs("\033[H\033[2J", posix::outputStream());
 		return 0;
 
 	}
@@ -355,7 +331,7 @@ namespace native_editor {
 
 	/// RAII guard for terminal input mode and bracketed paste.
 	struct TerminalGuard {
-		termios saved{};
+		posix::termios saved{};
 		bool raw = false, bracketed = false;
 
 		/**
@@ -365,21 +341,21 @@ namespace native_editor {
 		 */
 		TerminalGuard() {
 
-			if (tcgetattr(STDIN_FILENO, &saved) != 0) return;
+			if (posix::tcgetattr(posix::kSTDIN_FILENO, &saved) != 0) return;
 			auto mode = saved;
-			mode.c_lflag &= ~(ICANON | ECHO | ECHONL | IEXTEN);
-			mode.c_iflag &= ~(IXON | IXOFF | ISTRIP | INLCR | IGNCR | ICRNL);
-			mode.c_cc[VMIN] = 1;
-			mode.c_cc[VTIME] = 0;
+			mode.c_lflag &= ~(posix::kICANON | posix::kECHO | posix::kECHONL | posix::kIEXTEN);
+			mode.c_iflag &= ~(posix::kIXON | posix::kIXOFF | posix::kISTRIP | posix::kINLCR | posix::kIGNCR | posix::kICRNL);
+			mode.c_cc[posix::kVMIN] = 1;
+			mode.c_cc[posix::kVTIME] = 0;
 			int result;
 			do {
-				result = tcsetattr(STDIN_FILENO, TCSANOW, &mode);
-			} while (result < 0 && errno == EINTR);
+				result = posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &mode);
+			} while (result < 0 && posix::error() == posix::kEINTR);
 			raw = result == 0;
-			bracketed = raw && isatty(fileno(stdout));
+			bracketed = raw && posix::isatty(posix::fileno(posix::outputStream()));
 			if (bracketed) {
-				std::fputs("\033[?2004h", stdout);
-				std::fflush(stdout);
+				std::fputs("\033[?2004h", posix::outputStream());
+				std::fflush(posix::outputStream());
 			}
 
 		}
@@ -392,11 +368,11 @@ namespace native_editor {
 		~TerminalGuard() {
 
 			if (bracketed) {
-				std::fputs("\033[?2004l", stdout);
-				std::fflush(stdout);
+				std::fputs("\033[?2004l", posix::outputStream());
+				std::fflush(posix::outputStream());
 			}
 			if (raw) {
-				while (tcsetattr(STDIN_FILENO, TCSANOW, &saved) < 0 && errno == EINTR) {}
+				while (posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &saved) < 0 && posix::error() == posix::kEINTR) {}
 			}
 
 		}
@@ -415,8 +391,8 @@ namespace native_editor {
 	void checkTerminalSize() {
 
 		if (!editorCatchSigwinch || (editorInputReader && editorInputReader != editorReadByte)) return;
-		winsize size{};
-		if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_row && size.ws_col &&
+		posix::winsize size{};
+		if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &size) == 0 && size.ws_row && size.ws_col &&
 		    (current->size.ws_row != size.ws_row || current->size.ws_col != size.ws_col)) {
 			current->size = size;
 			redraw();
@@ -493,12 +469,12 @@ namespace native_editor {
 	void serviceResize(int fd) {
 
 		char notifications[256];
-		ssize_t n;
+		posix::ssize_t n;
 		do {
-			n = ::read(fd, notifications, sizeof notifications);
-		} while (n < 0 && errno == EINTR);
+			n = posix::read(fd, notifications, sizeof notifications);
+		} while (n < 0 && posix::error() == posix::kEINTR);
 		if (n > 0 && editorResizeHook) editorResizeHook();
-		else if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) editorResizeWakeFd = -1;
+		else if (n == 0 || (n < 0 && posix::error() != posix::kEAGAIN && posix::error() != posix::kEWOULDBLOCK)) editorResizeWakeFd = -1;
 
 	}
 
@@ -513,20 +489,20 @@ namespace native_editor {
 	 */
 	int pollInput(int wait, steady_clock::time_point deadline) {
 
-		pollfd fds[] = {
-			{STDIN_FILENO, POLLIN, 0},
-			{wait < 0 && editorResizeHook ? editorResizeWakeFd : -1, POLLIN, 0}
+		posix::pollfd fds[] = {
+			{posix::kSTDIN_FILENO, posix::kPOLLIN, 0},
+			{wait < 0 && editorResizeHook ? editorResizeWakeFd : -1, posix::kPOLLIN, 0}
 		};
-		const int ready = poll(fds, 2, pollInterval(wait, deadline));
+		const int ready = posix::poll(fds, 2, pollInterval(wait, deadline));
 		if (ready <= 0) return ready;
-		if (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL)) editorResizeWakeFd = -1;
-		if (fds[1].revents & POLLIN) {
+		if (fds[1].revents & (posix::kPOLLERR | posix::kPOLLHUP | posix::kPOLLNVAL)) editorResizeWakeFd = -1;
+		if (fds[1].revents & posix::kPOLLIN) {
 			serviceResize(fds[1].fd);
 			// A repaint can collect typeahead through a cursor-position query.
 			// Recheck stdin rather than trusting readiness from before the hook.
 			if (!queued.empty() || editorDone) return 0;
 			fds[0].revents = 0;
-			return poll(fds, 1, 0);
+			return posix::poll(fds, 1, 0);
 		}
 		return fds[0].revents != 0 ? 1 : 0;
 
@@ -543,16 +519,16 @@ namespace native_editor {
 		const auto deadline = steady_clock::now() + milliseconds(std::max(wait, 0));
 		for (;;) {
 			if (wait < 0) idle();
-			if (editorDone) return EOF;
+			if (editorDone) return posix::kEOF;
 			const int pending = editorTakePendingInput();
 			if (pending >= 0) return pending;
 			if (wait < 0 && inputReader() != editorReadByte)
-			    return inputReader()(stdin);
+			    return inputReader()(posix::inputStream());
 			const int ready = pollInput(wait, deadline);
-			if (editorDone) return EOF;
-			if (ready > 0) return inputReader()(stdin);
+			if (editorDone) return posix::kEOF;
+			if (ready > 0) return inputReader()(posix::inputStream());
 			if (ready == 0 && wait >= 0) return timeout;
-			if (ready < 0 && errno != EINTR) return EOF;
+			if (ready < 0 && posix::error() != posix::kEINTR) return posix::kEOF;
 			if (wait >= 0 && steady_clock::now() >= deadline) return timeout;
 		}
 
@@ -749,8 +725,8 @@ namespace native_editor {
 		if (values.size() != 1) return;
 		std::string actual = values.front();
 		expandHome(actual);
-		struct stat info{};
-		if (stat(actual.c_str(), &info) == 0 && S_ISDIR(info.st_mode)) {
+		posix::Stat info{};
+		if (posix::stat(actual.c_str(), &info) == 0 && posix::isDirectory(info.st_mode)) {
 			values.front() += '/';
 			editorCompletionAppendCharacter = 0;
 		}
@@ -758,7 +734,7 @@ namespace native_editor {
 	}
 
 	/**
-	 * @brief Collects matching filesystem names using POSIX directory traversal.
+	 * @brief Collects matching filesystem names using standard filesystem traversal.
 	 *
 	 * Expands ~/ for lookup, preserves the typed path prefix and filters hidden entries unless
 	 * explicitly requested. A sole directory match receives a trailing slash and suppresses the
@@ -775,21 +751,14 @@ namespace native_editor {
 		std::string directory = base.empty() ? "." : base;
 		expandHome(directory);
 		std::vector<std::string> values;
-		// POSIX already provides the directory traversal we need. Avoid constructing
-		// filesystem paths and error-code objects for each completion candidate.
-		struct Directory {
-			DIR* handle;
-
-			/// Closes the directory handle if it was opened successfully.
-			~Directory() {
-
-				if (handle) closedir(handle);
-
-			}
-		} dir{opendir(directory.c_str())};
-		if (!dir.handle) return values;
-		while (const auto* entry = readdir(dir.handle)) {
-			const std::string_view name(entry->d_name);
+		std::error_code ec;
+		std::filesystem::directory_iterator it(directory, ec), end;
+		if (ec) return values;
+		// directory_iterator omits dot entries; retain explicit parent completion.
+		if (partial == "..") values.emplace_back(base + "..");
+		for (; it != end; it.increment(ec)) {
+			if (ec) break;
+			const auto name = it->path().filename().native();
 			if (!matchesFilename(name, partial)) continue;
 			values.emplace_back(base);
 			values.back().append(name);
@@ -804,7 +773,7 @@ namespace native_editor {
 	 * @param out Destination stream.
 	 * @param prompt Prompt text or final prompt line.
 	 */
-	void printPrompt(FILE* out, std::string_view prompt) {
+	void printPrompt(std::FILE* out, std::string_view prompt) {
 
 		for (char c : prompt) if (c != '\001' && c != '\002') std::fputc(c, out);
 
@@ -814,7 +783,7 @@ namespace native_editor {
 	 * @brief Renders the fallback input buffer and restores the cursor position.
 	 * @param out Destination terminal stream.
 	 */
-	void printInputBuffer(FILE* out) {
+	void printInputBuffer(std::FILE* out) {
 
 		for (unsigned char c : current->text) {
 			if (c < 32 || c == 127) {
@@ -875,7 +844,7 @@ namespace native_editor {
 
 		int n = 0;
 		for (char digit : value) {
-			if (digit < '0' || digit > '9' || n > (INT_MAX - (digit - '0')) / 10) return 0;
+			if (digit < '0' || digit > '9' || n > (std::numeric_limits<int>::max() - (digit - '0')) / 10) return 0;
 			n = n * 10 + digit - '0';
 		}
 		return n;
@@ -949,11 +918,11 @@ void editorInitializeLocale() {
 
 	// The UI emits UTF-8 even when started under the C/POSIX locale.
 	// Set only LC_CTYPE, once at process startup, before starting workers.
-	std::setlocale(LC_CTYPE, "");
-	const std::string_view codeset(nl_langinfo(CODESET));
+	std::setlocale(posix::kLC_CTYPE, "");
+	const std::string_view codeset(posix::nl_langinfo(posix::kCODESET));
 	if (codeset != "UTF-8" && codeset != "UTF8") {
-		if (!std::setlocale(LC_CTYPE, "C.UTF-8"))
-		std::setlocale(LC_CTYPE, "en_US.UTF-8");
+		if (!std::setlocale(posix::kLC_CTYPE, "C.UTF-8"))
+		std::setlocale(posix::kLC_CTYPE, "en_US.UTF-8");
 	}
 
 }
@@ -1023,14 +992,14 @@ EditorCommand* editorKeySequenceHandler(std::string_view key) {
  * @param stream Input stream whose file descriptor is read.
  * @return Unsigned byte value, or @c EOF on end of input or read failure.
  */
-int editorReadByte(FILE* stream) {
+int editorReadByte(std::FILE* stream) {
 
 	unsigned char c;
-	ssize_t n;
+	posix::ssize_t n;
 	do {
-		n = ::read(fileno(stream), &c, 1);
-	} while (n < 0 && errno == EINTR);
-	return n == 1 ? c : EOF;
+		n = posix::read(posix::fileno(stream), &c, 1);
+	} while (n < 0 && posix::error() == posix::kEINTR);
+	return n == 1 ? c : posix::kEOF;
 
 }
 
@@ -1182,17 +1151,17 @@ void editorSetScreenSize(int rows, int cols) {
 void editorRedisplay() {
 
 	if (!current) return;
-	FILE* out = stdout;
+	std::FILE* out = posix::outputStream();
 	const std::string_view p = editorPrompt ? editorPrompt : "";
 	const auto split = p.rfind('\n');
 	if (current->firstDraw) {
 		printPrompt(out, p);
-	} else if (isatty(fileno(out))) {
+	} else if (posix::isatty(posix::fileno(out))) {
 		std::fputc('\r', out);
 		printPrompt(out, p.substr(split == std::string_view::npos ? 0 : split + 1));
 	}
 	current->firstDraw = false;
-	if (isatty(fileno(out))) printInputBuffer(out);
+	if (posix::isatty(posix::fileno(out))) printInputBuffer(out);
 	std::fflush(out);
 
 }
@@ -1279,7 +1248,7 @@ std::optional<std::string> editLine(std::string_view prompt) {
 #endif
 	initialize();
 	if (current) {
-		errno = EBUSY;
+		posix::error() = posix::kEBUSY;
 		return std::nullopt;
 	}
 	Session session;
@@ -1297,7 +1266,7 @@ std::optional<std::string> editLine(std::string_view prompt) {
 		}
 	} reset;
 	current = &session;
-	ioctl(STDOUT_FILENO, TIOCGWINSZ, &session.size);
+	posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &session.size);
 	editorCursor = editorDone = 0;
 	editorLastCommand = nullptr;
 	syncBuffer();
@@ -1319,9 +1288,9 @@ std::optional<std::string> editLine(std::string_view prompt) {
 	}
 	// FixedPrompt owns the successful-submit newline. EOF and the fallback
 	// renderer have no such wrapper responsibility.
-	if (session.eof || editorRedisplayHook == static_cast<EditorRedisplay*>(editorRedisplay) || !isatty(fileno(stdout))) {
-		std::fputc('\n', stdout);
-		std::fflush(stdout);
+	if (session.eof || editorRedisplayHook == static_cast<EditorRedisplay*>(editorRedisplay) || !posix::isatty(posix::fileno(posix::outputStream()))) {
+		std::fputc('\n', posix::outputStream());
+		std::fflush(posix::outputStream());
 	}
 	if (session.eof) return std::nullopt;
 	// Match the original history workflow: edits to entries left during navigation
@@ -1344,20 +1313,20 @@ std::optional<std::string> editLine(std::string_view prompt) {
  */
 int editorQueryCursorRow() {
 
-	if (!current || !isatty(STDIN_FILENO) || !isatty(fileno(stdout))) return 0;
-	std::fputs("\033[6n", stdout);
-	std::fflush(stdout);
+	if (!current || !posix::isatty(posix::kSTDIN_FILENO) || !posix::isatty(posix::fileno(posix::outputStream()))) return 0;
+	std::fputs("\033[6n", posix::outputStream());
+	std::fflush(posix::outputStream());
 	const auto deadline = steady_clock::now() + milliseconds(100);
 	std::string bytes;
 	int row = 0;
 	while (bytes.size() < 4096) {
 		const auto remaining = duration_cast<milliseconds>(deadline - steady_clock::now()).count();
 		if (remaining <= 0) break;
-		pollfd fd{STDIN_FILENO, POLLIN, 0};
-		const int ready = poll(&fd, 1, static_cast<int>(remaining));
-		if (ready < 0 && errno == EINTR) continue;
-		if (ready <= 0 || !(fd.revents & POLLIN)) break;
-		const int c = editorReadByte(stdin);
+		posix::pollfd fd{posix::kSTDIN_FILENO, posix::kPOLLIN, 0};
+		const int ready = posix::poll(&fd, 1, static_cast<int>(remaining));
+		if (ready < 0 && posix::error() == posix::kEINTR) continue;
+		if (ready <= 0 || !(fd.revents & posix::kPOLLIN)) break;
+		const int c = editorReadByte(posix::inputStream());
 		if (c < 0) break;
 		bytes += static_cast<char>(c);
 		if (c != 'R') continue;

@@ -5,7 +5,6 @@
  * @brief Provides deterministic shared progress-bar cancellation fixtures.
  */
 
-#include <signal.h>
 #include "../common/testHarness.h"
 
 import isocmd.core.cancellation;

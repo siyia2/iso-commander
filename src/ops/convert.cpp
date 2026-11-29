@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// C / POSIX Headers
-#include <sys/types.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
 import isocmd.core.lists;
@@ -42,7 +39,7 @@ static bool fileExists(const std::string& fullPath) {
  * @param[out] real_username    Receives the real user name, when available.
  * @param[out] real_groupname   Receives the real group name, when available.
  */
-void getRealUserId(uid_t& real_uid, gid_t& real_gid, std::string& real_username, std::string& real_groupname);
+void getRealUserId(posix::uid_t& real_uid, posix::gid_t& real_gid, std::string& real_username, std::string& real_groupname);
 
 namespace {
 
@@ -74,8 +71,8 @@ namespace {
 		ConversionMode mode;           ///< Which backend to invoke for each job.
 
 		// File ownership
-		uid_t real_uid = 0; ///< Real UID applied to produced ISO files via `chown`.
-		gid_t real_gid = 0; ///< Real GID applied to produced ISO files via `chown`.
+		posix::uid_t real_uid = 0; ///< Real UID applied to produced ISO files via `chown`.
+		posix::gid_t real_gid = 0; ///< Real GID applied to produced ISO files via `chown`.
 
 		// Atomic counters
 		std::atomic<std::size_t>* completedBytes = nullptr; ///< Incremented by bytes processed (may be null).
@@ -382,7 +379,7 @@ namespace {
 	void handleSuccessfulConversion(const ConversionFileContext& file, ConversionBatchContext& ctx) {
 
 		const auto& themes = ctx.themes;
-		[[maybe_unused]] int ret = chown(file.outputPath.c_str(), ctx.real_uid, ctx.real_gid);
+		[[maybe_unused]] int ret = posix::chown(file.outputPath.c_str(), ctx.real_uid, ctx.real_gid);
 
 		if (ctx.successfulOutputPaths && ctx.outPathsMutex) {
 			std::lock_guard<std::mutex> lock(*ctx.outPathsMutex);

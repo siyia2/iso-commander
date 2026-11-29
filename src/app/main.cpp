@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <stdio.h>
-#include <signal.h>
-#include <fcntl.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.app.main;
 import isocmd.settings.settings;
@@ -85,8 +81,8 @@ namespace {
 		editorBindKeySequence("\033[6~", editorNextHistory);
 
 		// Signal Handling
-		signal(SIGINT, SIG_IGN);
-		signal(SIGTERM, signalHandler);
+		std::signal(posix::kSIGINT, posix::ignoreSignal());
+		std::signal(posix::kSIGTERM, signalHandler);
 
 		paginationSet(GlobalState::configPath);
 
@@ -102,14 +98,14 @@ namespace {
 	 */
 	bool acquireSingleInstanceLock(int& lockFd, const PrintListTheme& c, const char* lockFile) {
 
-		lockFd = open(lockFile, O_CREAT | O_RDWR, 0666);
-		struct flock fl = { F_WRLCK, SEEK_SET, 0, 0, 0 };
-		if (fcntl(lockFd, F_SETLK, &fl) == -1) {
+		lockFd = posix::open(lockFile, posix::kO_CREAT | posix::kO_RDWR, 0666);
+		posix::FileLock fl = { posix::kF_WRLCK, posix::kSEEK_SET, 0, 0, 0 };
+		if (posix::fcntl(lockFd, posix::kF_SETLK, &fl) == -1) {
 			std::cerr << c.indexA << "error: " << c.num
 			          << "failed to setup transaction (unable to lock database)\n  "
 			          << UI::Palette::BoldReset << "if you're sure isocmd isn't already running, you can remove '/tmp/isocmd.lock'\n"
 			          << UI::Palette::Reset;
-			close(lockFd);
+			posix::close(lockFd);
 			return false;
 		}
 		return true;
@@ -263,8 +259,8 @@ namespace {
 		g_drainingManager.joinAll();
 
 		std::cout << UI::Palette::Reset << std::flush;
-		close(lockFd);
-		unlink(lockFile);
+		posix::close(lockFd);
+		posix::unlink(lockFile);
 
 	}
 

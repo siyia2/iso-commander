@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <errno.h>
-#include <grp.h>
-#include <pwd.h>
-#include <sys/types.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 
 /**
  * @brief Retrieves the identity of the user who invoked the process via sudo.
@@ -23,10 +18,10 @@ import std;
  * @param[out] real_username The string representation of the resolved username.
  * @param[out] real_groupname The string representation of the resolved group name.
  */
-void getRealUserId(uid_t& real_uid, gid_t& real_gid, std::string& real_username, std::string& real_groupname) {
+void getRealUserId(posix::uid_t& real_uid, posix::gid_t& real_gid, std::string& real_username, std::string& real_groupname) {
 
-	real_uid = static_cast<uid_t>(-1);
-	real_gid = static_cast<gid_t>(-1);
+	real_uid = static_cast<posix::uid_t>(-1);
+	real_gid = static_cast<posix::gid_t>(-1);
 	real_username.clear();
 	real_groupname.clear();
 
@@ -35,45 +30,45 @@ void getRealUserId(uid_t& real_uid, gid_t& real_gid, std::string& real_username,
 
 	if (sudo_uid && sudo_gid) {
 		char* endptr;
-		errno = 0;
+		posix::error() = 0;
 		unsigned long uid_val = std::strtoul(sudo_uid, &endptr, 10);
 
-		if (errno != 0 || *endptr != '\0' || endptr == sudo_uid) {
-			real_uid = geteuid();
-			real_gid = getegid();
+		if (posix::error() != 0 || *endptr != '\0' || endptr == sudo_uid) {
+			real_uid = posix::geteuid();
+			real_gid = posix::getegid();
 		} else {
-			real_uid = static_cast<uid_t>(uid_val);
+			real_uid = static_cast<posix::uid_t>(uid_val);
 
-			errno = 0;
+			posix::error() = 0;
 			unsigned long gid_val = std::strtoul(sudo_gid, &endptr, 10);
 
-			if (errno != 0 || *endptr != '\0' || endptr == sudo_gid) {
-				real_gid = getegid();
+			if (posix::error() != 0 || *endptr != '\0' || endptr == sudo_gid) {
+				real_gid = posix::getegid();
 			} else {
-				real_gid = static_cast<gid_t>(gid_val);
+				real_gid = static_cast<posix::gid_t>(gid_val);
 			}
 		}
 	} else {
-		real_uid = geteuid();
-		real_gid = getegid();
+		real_uid = posix::geteuid();
+		real_gid = posix::getegid();
 	}
 
-	struct passwd pwd_result;
-	struct passwd *pwd = nullptr;
+	posix::Passwd pwd_result;
+	posix::Passwd *pwd = nullptr;
 	char buffer[1024];
 
-	int ret = getpwuid_r(real_uid, &pwd_result, buffer, sizeof(buffer), &pwd);
+	int ret = posix::getpwuid_r(real_uid, &pwd_result, buffer, sizeof(buffer), &pwd);
 	if (ret == 0 && pwd != nullptr) {
 		real_username = pwd->pw_name ? pwd->pw_name : "";
 	} else {
 		real_username = "unknown";
 	}
 
-	struct group grp_result;
-	struct group *grp = nullptr;
+	posix::Group grp_result;
+	posix::Group *grp = nullptr;
 	char grp_buffer[1024];
 
-	ret = getgrgid_r(real_gid, &grp_result, grp_buffer, sizeof(grp_buffer), &grp);
+	ret = posix::getgrgid_r(real_gid, &grp_result, grp_buffer, sizeof(grp_buffer), &grp);
 	if (ret == 0 && grp != nullptr) {
 		real_groupname = grp->gr_name ? grp->gr_name : "";
 	} else {

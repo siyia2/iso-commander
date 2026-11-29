@@ -2,11 +2,8 @@
 
 // Updates the displayed filter results as the user types, without committing the filter.
 
-#include <stdio.h>
-#include <sys/ioctl.h>
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.core.sharedRefreshState;
 import isocmd.core.uiState;
@@ -109,9 +106,9 @@ namespace {
 	std::size_t queryTerminalRows()
 	{
 
-		struct winsize ws{};
+		posix::winsize ws{};
 
-		if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0)
+		if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) == 0 && ws.ws_row > 0)
 		    return static_cast<std::size_t>(ws.ws_row);
 
 		return 24;
@@ -126,9 +123,9 @@ namespace {
 	std::size_t queryTerminalCols()
 	{
 
-		struct winsize ws{};
+		posix::winsize ws{};
 
-		if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0)
+		if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) == 0 && ws.ws_col > 0)
 		    return static_cast<std::size_t>(ws.ws_col);
 
 		return 80;

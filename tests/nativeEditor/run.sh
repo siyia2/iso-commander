@@ -7,16 +7,31 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
-# Compile the actual editor module independently of the application's std module.
-# CXXFLAGS may be supplied for sanitizer builds. The declaration-only module
-# is not instrumented (GCC 14 crashes when sanitizing its module interface);
-# the editor implementation and PTY driver are both instrumented.
+# Use the same compiler-provided standard library module as the application.
+# Build all modules in the private directory so standalone tests do not alter
+# the application's module cache. CXXFLAGS may enable sanitizers for the
+# editor implementation and PTY driver; module interfaces stay uninstrumented.
+cxx=${CXX:-g++}
+version=$($cxx -dumpfullversion)
+major=${version%%.*}
+if [ "$major" -ge 16 ] 2>/dev/null; then
+    module_flag=-fmodules
+elif [ "$major" -ge 15 ] 2>/dev/null; then
+    module_flag=-fmodules-ts
+else
+    echo "GCC 15 or newer with libstdc++ standard library modules is required" >&2
+    exit 1
+fi
 cd "$tmp"
-${CXX:-g++} -std=c++23 -fmodules-ts -DISOCMD_EDITOR_STANDALONE -Wall -Wextra -Werror ${CXXFLAGS:-} \
+$cxx -std=c++23 "$module_flag" -Wall -Wextra ${CXXFLAGS:-} \
+    -fno-sanitize=all -fsearch-include-path -x c++ -c bits/std.cc -o stdModule.o
+$cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
+    -fno-sanitize=all -x c++ -c "$root/modules/isocmd/platform/posix.cppm" -o posixModule.o
+$cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
     -fno-sanitize=all -x c++ -c "$root/modules/isocmd/input/lineEditor.cppm" -o editorModule.o
-${CXX:-g++} -std=c++23 -fmodules-ts -DISOCMD_EDITOR_STANDALONE -Wall -Wextra -Werror ${CXXFLAGS:-} \
+$cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
     "$root/src/input/editor/lineEditor.cpp" "$root/tests/nativeEditor/driver.cpp" \
-    editorModule.o -lutil -o test-editor
+    stdModule.o editorModule.o posixModule.o -lutil -o test-editor
 mkdir "folder name"
 ln -s "folder name" "linked folder"
 touch regular.txt .hidden shared-a shared-b .shared-hidden

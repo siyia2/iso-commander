@@ -5,11 +5,9 @@
  * @brief Optical-image recognition and heuristic Windows media detection.
  */
 
-module;
-
-#include <sys/types.h>
-
 export module isocmd.write2usb.util.isoDetect;
+
+import isocmd.platform.posix;
 
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
@@ -35,7 +33,7 @@ namespace iso_detect {
 	 * @note This case-insensitive byte-pattern heuristic does not establish
 	 *       the Windows version, file existence or bootability.
 	 */
-	bool isWindowsIsoInitialCheck(int fd, off_t fileSize);
+	bool isWindowsIsoInitialCheck(int fd, posix::off_t fileSize);
 
 } // namespace iso_detect
 

@@ -1,17 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <stdio.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <spawn.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
 #include <libmount/libmount.h>
 
 import std;
+import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
 import isocmd.ops.mount;
@@ -140,8 +132,8 @@ enum class ImageKind {
  */
 struct ImageInfo {
 	ImageKind kind   = ImageKind::None;
-	off_t     offset = 0;  ///< Byte offset of the filesystem inside the image file.
-	off_t     size   = 0;  ///< Byte length of the filesystem; 0 means "until end of file".
+	posix::off_t     offset = 0;  ///< Byte offset of the filesystem inside the image file.
+	posix::off_t     size   = 0;  ///< Byte length of the filesystem; 0 means "until end of file".
 };
 
 // ---------------------------------------------------------------------------
@@ -153,17 +145,17 @@ namespace {
 	/// Bounds-checked pread() wrapper over an open image file.
 	class ImageReader {
 	public:
-		ImageReader(int fd, off_t fileSize) : fd_(fd), size_(fileSize) {}
+		ImageReader(int fd, posix::off_t fileSize) : fd_(fd), size_(fileSize) {}
 
-		bool read(off_t offset, void* dst, std::size_t n) const {
+		bool read(posix::off_t offset, void* dst, std::size_t n) const {
 
 			if (offset < 0 || n == 0) return false;
-			if (offset > size_ || static_cast<off_t>(n) > size_ - offset) return false;
-			return pread(fd_, dst, n, offset) == static_cast<ssize_t>(n);
+			if (offset > size_ || static_cast<posix::off_t>(n) > size_ - offset) return false;
+			return posix::pread(fd_, dst, n, offset) == static_cast<posix::ssize_t>(n);
 
 		}
 
-		off_t fileSize() const {
+		posix::off_t fileSize() const {
 
 			return size_;
 
@@ -171,7 +163,7 @@ namespace {
 
 	private:
 		int   fd_;
-		off_t size_;
+		posix::off_t size_;
 	};
 
 	std::uint32_t be32(const unsigned char* p) {
@@ -204,7 +196,7 @@ namespace {
 	 *   locates the embedded volume itself, so the wrapper is reported as HfsPlus with no
 	 *   extra offset.
 	 */
-	ImageKind probeVolumeAt(const ImageReader& rd, off_t base) {
+	ImageKind probeVolumeAt(const ImageReader& rd, posix::off_t base) {
 
 		unsigned char sig[4];
 
@@ -228,10 +220,10 @@ namespace {
 	}
 
 	/// Clamps a partition size so a truncated image never yields a sizelimit past EOF.
-	off_t clampedSize(const ImageReader& rd, off_t base, std::uint64_t bytes) {
+	posix::off_t clampedSize(const ImageReader& rd, posix::off_t base, std::uint64_t bytes) {
 
 		const std::uint64_t maxBytes = static_cast<std::uint64_t>(rd.fileSize() - base);
-		return (bytes == 0 || bytes > maxBytes) ? 0 : static_cast<off_t>(bytes);
+		return (bytes == 0 || bytes > maxBytes) ? 0 : static_cast<posix::off_t>(bytes);
 
 	}
 
@@ -247,7 +239,7 @@ namespace {
 		std::uint32_t mapEntries = 1;
 		for (std::uint32_t i = 1; i <= mapEntries && i <= 128; ++i) {
 			unsigned char e[80];
-			if (!rd.read(off_t(i) * bs, e, sizeof(e)) || e[0] != 'P' || e[1] != 'M') break;
+			if (!rd.read(posix::off_t(i) * bs, e, sizeof(e)) || e[0] != 'P' || e[1] != 'M') break;
 
 			if (i == 1) mapEntries = be32(e + 4);
 
@@ -256,10 +248,10 @@ namespace {
 			const std::uint64_t base  = start * bs;
 			if (base >= static_cast<std::uint64_t>(rd.fileSize())) continue;
 
-			const ImageKind kind = probeVolumeAt(rd, static_cast<off_t>(base));
+			const ImageKind kind = probeVolumeAt(rd, static_cast<posix::off_t>(base));
 			if (kind != ImageKind::None) {
 				out.kind   = kind;
-				out.offset = static_cast<off_t>(base);
+				out.offset = static_cast<posix::off_t>(base);
 				out.size   = clampedSize(rd, out.offset, count * bs);
 				return true;
 			}
@@ -334,7 +326,7 @@ namespace {
 			}
 
 			unsigned char e[48];
-			if (!rd.read(static_cast<off_t>(entryOff), e, sizeof(e))) {
+			if (!rd.read(static_cast<posix::off_t>(entryOff), e, sizeof(e))) {
 				break;
 			}
 
@@ -354,10 +346,10 @@ namespace {
 				continue;
 			}
 
-			const ImageKind kind = probeVolumeAt(rd, static_cast<off_t>(base));
+			const ImageKind kind = probeVolumeAt(rd, static_cast<posix::off_t>(base));
 			if (kind != ImageKind::None) {
 				out.kind = kind;
-				out.offset = static_cast<off_t>(base);
+				out.offset = static_cast<posix::off_t>(base);
 				out.size = clampedSize(rd, out.offset, (last - first + 1) * ss);
 				return true;
 			}
@@ -450,7 +442,7 @@ namespace {
 	bool hasUdfVolumeRecognition(const ImageReader& rd) {
 
 		unsigned char sig[5]{};
-		for (const off_t stride : {off_t{2048}, off_t{4096}}) {
+		for (const posix::off_t stride : {posix::off_t{2048}, posix::off_t{4096}}) {
 			for (int i = 0; i < 6; ++i) {
 				if (!rd.read(32768 + i * stride + 1, sig, 5)) {
 					break;
@@ -484,14 +476,14 @@ namespace {
 	 * @param st   stat() of the file (used for size gating).
 	 * @return ImageInfo with @c kind == ImageKind::None if nothing was recognised.
 	 */
-	ImageInfo detectImage(const std::string& path, const struct stat& st) {
+	ImageInfo detectImage(const std::string& path, const posix::Stat& st) {
 
 		ImageInfo info;
 		if (st.st_size < 2048) {
 			return info;
 		}
 
-		const int fd = open(path.c_str(), O_RDONLY | O_NOATIME | O_CLOEXEC);
+		const int fd = posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_NOATIME | posix::kO_CLOEXEC);
 		// O_NOATIME silently has no effect if the caller doesn't own the file;
 		// open() still succeeds, so this is safe for a read-only validator.
 		if (fd < 0) {
@@ -504,14 +496,14 @@ namespace {
 			~FdGuard() {
 
 				if (fd >= 0) {
-					posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
-					close(fd);
+					posix::posix_fadvise(fd, 0, 0, posix::kPOSIX_FADV_DONTNEED);
+					posix::close(fd);
 				}
 
 			}
 		} fdGuard{fd};
 
-		posix_fadvise(fd, 0, 0, POSIX_FADV_RANDOM);
+		posix::posix_fadvise(fd, 0, 0, posix::kPOSIX_FADV_RANDOM);
 		const ImageReader rd(fd, st.st_size);
 
 		if (hasIso9660Pvd(rd) || hasUdfVolumeRecognition(rd)) {
@@ -580,11 +572,11 @@ namespace {
 
 		if (isFilesystemRegistered(name)) return true;
 
-		posix_spawn_file_actions_t actions;
-		if (posix_spawn_file_actions_init(&actions) != 0) return false;
-		posix_spawn_file_actions_addopen(&actions, STDIN_FILENO,  "/dev/null", O_RDONLY, 0);
-		posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
-		posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+		posix::posix_spawn_file_actions_t actions;
+		if (posix::posix_spawn_file_actions_init(&actions) != 0) return false;
+		posix::posix_spawn_file_actions_addopen(&actions, posix::kSTDIN_FILENO,  "/dev/null", posix::kO_RDONLY, 0);
+		posix::posix_spawn_file_actions_addopen(&actions, posix::kSTDOUT_FILENO, "/dev/null", posix::kO_WRONLY, 0);
+		posix::posix_spawn_file_actions_addopen(&actions, posix::kSTDERR_FILENO, "/dev/null", posix::kO_WRONLY, 0);
 
 		char* const argv[] = {
 			const_cast<char*>("modprobe"), const_cast<char*>("-q"),
@@ -592,18 +584,18 @@ namespace {
 		};
 
 		for (const char* exe : {"/usr/sbin/modprobe", "/sbin/modprobe"}) {
-			pid_t pid = 0;
-			if (posix_spawn(&pid, exe, &actions, nullptr, argv, environ) != 0)
+			posix::pid_t pid = 0;
+			if (posix::posix_spawn(&pid, exe, &actions, nullptr, argv, environ) != 0)
 			    continue; // binary not at this path, try the next one
 
 			int status = 0;
-			while (waitpid(pid, &status, 0) < 0) {
-				if (errno != EINTR) break;
+			while (posix::waitpid(pid, &status, 0) < 0) {
+				if (posix::error() != posix::kEINTR) break;
 			}
 			break;
 		}
 
-		posix_spawn_file_actions_destroy(&actions);
+		posix::posix_spawn_file_actions_destroy(&actions);
 		return isFilesystemRegistered(name);
 
 	}
@@ -707,7 +699,7 @@ namespace {
 
 	/// Packs (st_dev, st_ino) into a single uint64_t key so the cache is correct
 	/// across multiple filesystems (inodes are only unique per device).
-	std::uint64_t makeInodeKey(const struct stat& st) {
+	std::uint64_t makeInodeKey(const posix::Stat& st) {
 
 		return (static_cast<std::uint64_t>(st.st_dev) << 32) | st.st_ino;
 
@@ -727,7 +719,7 @@ namespace {
 		if (std::sscanf(src, "/dev/loop%u", &loopNum) != 1) return false;
 
 		char backingPath[256];
-		const int written = snprintf(backingPath, sizeof(backingPath),
+		const int written = std::snprintf(backingPath, sizeof(backingPath),
 		                             "/sys/block/loop%u/loop/backing_file", loopNum);
 		if (written <= 0 || static_cast<std::size_t>(written) >= sizeof(backingPath))
 		    return false; // Path too long, skip this entry
@@ -741,8 +733,8 @@ namespace {
 		while (!realPath.empty() && (realPath.back() == '\n' || realPath.back() == '\r'))
 		    realPath.pop_back();
 
-		struct stat backingSt{};
-		if (::stat(realPath.c_str(), &backingSt) != 0) return false;
+		posix::Stat backingSt{};
+		if (posix::stat(realPath.c_str(), &backingSt) != 0) return false;
 
 		key = makeInodeKey(backingSt);
 		return true;
@@ -757,10 +749,10 @@ namespace {
 	 */
 	bool mountSourceInodeKey(const char* src, std::uint64_t& key) {
 
-		struct stat st{};
-		if (::stat(src, &st) != 0) return false;
+		posix::Stat st{};
+		if (posix::stat(src, &st) != 0) return false;
 
-		if (S_ISBLK(st.st_mode))
+		if (posix::isBlock(st.st_mode))
 		    return loopBackingInodeKey(src, key);
 
 		key = makeInodeKey(st);
@@ -936,7 +928,7 @@ namespace {
 		/// Mounts one image (or records why it was skipped / failed).
 		void process(const std::string& isoFile) {
 
-			struct stat isoStat{};
+			posix::Stat isoStat{};
 			ImageInfo imgInfo;
 			if (const char* err = precheck(isoFile, isoStat, imgInfo)) {
 				recordFail(isoFile, err);
@@ -986,11 +978,11 @@ namespace {
 
 		// Cancellation, existence (single stat() also feeds the inode cache),
 		// regular-file check and image detection. Returns an error code, or nullptr.
-		const char* precheck(const std::string& isoFile, struct stat& isoStat, ImageInfo& imgInfo) const {
+		const char* precheck(const std::string& isoFile, posix::Stat& isoStat, ImageInfo& imgInfo) const {
 
 			if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) return "cxl";
-			if (::stat(isoFile.c_str(), &isoStat) != 0) return "missingISO";
-			if (!S_ISREG(isoStat.st_mode)) return "badFS";
+			if (posix::stat(isoFile.c_str(), &isoStat) != 0) return "missingISO";
+			if (!posix::isRegular(isoStat.st_mode)) return "badFS";
 
 			imgInfo = detectImage(isoFile, isoStat);
 			if (imgInfo.kind == ImageKind::None) return "badFS";
@@ -1001,7 +993,7 @@ namespace {
 		// Path-based skip (file was not renamed), or inode-based skip (file was
 		// renamed after being mounted: the kernel tracks loop backing files by
 		// inode, so the original mount stays intact under a stale name-derived path).
-		bool isAlreadyMounted(const std::string& mountPoint, const struct stat& isoStat) const {
+		bool isAlreadyMounted(const std::string& mountPoint, const posix::Stat& isoStat) const {
 
 			return mountPointCache_.count(mountPoint) ||
 			       mountedInodes_.count(makeInodeKey(isoStat));
@@ -1048,7 +1040,7 @@ namespace {
 		}
 
 		void onMountSuccess(const std::string& isoFile, const std::string& mountPoint,
-		                    const struct stat& isoStat) {
+		                    const posix::Stat& isoStat) {
 
 			if (!silentMode_) {
 				const char* rawFsType = mnt_context_get_fstype(ctx_);
@@ -1144,7 +1136,7 @@ void mountIsoFiles(
     bool silentMode)
 {
 
-	if (geteuid() != 0) {
+	if (posix::geteuid() != 0) {
 		failAllNeedsRoot(isoFiles, failedTasks, silentMode);
 		return;
 	}

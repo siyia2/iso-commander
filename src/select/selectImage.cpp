@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <stdio.h>
-
 import std;
 import isocmd.input.lineEditor;
 import isocmd.core.cancellation;

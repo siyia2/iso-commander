@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <unistd.h>
-
 import std;
+import isocmd.platform.posix;
 import isocmd.cmd.cmdAutomation;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
@@ -136,7 +135,7 @@ static void scanDirectoryForISOs(const fs::path& dir,
  */
 static bool checkRootPrivileges() {
 
-	if (geteuid() != 0) {
+	if (posix::geteuid() != 0) {
 		errMsg("Root privileges required for mounting ISOs.");
 		return false;
 	}

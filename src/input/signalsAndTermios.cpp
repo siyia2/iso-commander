@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <signal.h>
-#include <termios.h>
-#include <unistd.h>
-
+import std;
+import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.uiState;
@@ -19,10 +15,10 @@ import isocmd.input.terminalControl;
  */
 void disable_ctrl_d() {
 
-	struct termios term;
-	if (tcgetattr(STDIN_FILENO, &term) == 0) {
-		term.c_cc[VEOF] = _POSIX_VDISABLE;
-		tcsetattr(STDIN_FILENO, TCSANOW, &term);
+	posix::termios term;
+	if (posix::tcgetattr(posix::kSTDIN_FILENO, &term) == 0) {
+		term.c_cc[posix::kVEOF] = posix::k_POSIX_VDISABLE;
+		posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &term);
 	}
 
 }
@@ -33,10 +29,10 @@ void disable_ctrl_d() {
  */
 void enable_ctrl_d() {
 
-	struct termios term;
-	if (tcgetattr(STDIN_FILENO, &term) == 0) {
-		term.c_cc[VEOF] = 4; // Standard default for most Unix systems
-		tcsetattr(STDIN_FILENO, TCSANOW, &term);
+	posix::termios term;
+	if (posix::tcgetattr(posix::kSTDIN_FILENO, &term) == 0) {
+		term.c_cc[posix::kVEOF] = 4; // Standard default for most Unix systems
+		posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &term);
 	}
 
 }
@@ -45,7 +41,7 @@ void enable_ctrl_d() {
 void flushStdin() {
 
 	editorDiscardPendingInput();
-	tcflush(STDIN_FILENO, TCIFLUSH);
+	posix::tcflush(posix::kSTDIN_FILENO, posix::kTCIFLUSH);
 
 }
 
@@ -56,10 +52,10 @@ void flushStdin() {
  */
 void disableInput() {
 
-	struct termios term;
-	if (tcgetattr(STDIN_FILENO, &term) == 0) {
-		term.c_lflag &= ~(ICANON | ECHO);
-		tcsetattr(STDIN_FILENO, TCSANOW, &term);
+	posix::termios term;
+	if (posix::tcgetattr(posix::kSTDIN_FILENO, &term) == 0) {
+		term.c_lflag &= ~(posix::kICANON | posix::kECHO);
+		posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &term);
 	}
 
 }
@@ -67,10 +63,10 @@ void disableInput() {
 /// Restores standard canonical input and echoing.
 void restoreInput() {
 
-	struct termios term;
-	if (tcgetattr(STDIN_FILENO, &term) == 0) {
-		term.c_lflag |= ICANON | ECHO;
-		tcsetattr(STDIN_FILENO, TCSANOW, &term);
+	posix::termios term;
+	if (posix::tcgetattr(posix::kSTDIN_FILENO, &term) == 0) {
+		term.c_lflag |= posix::kICANON | posix::kECHO;
+		posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &term);
 	}
 
 }
@@ -84,11 +80,11 @@ void setupLineEditorToIgnoreCtrlC() {
 
 	// The native editor leaves signal handling to the application.
 
-	struct sigaction sa_ignore;
-	sa_ignore.sa_handler = SIG_IGN;
-	sigemptyset(&sa_ignore.sa_mask);
+	posix::SignalAction sa_ignore;
+	posix::signalHandler(sa_ignore) = posix::ignoreSignal();
+	posix::sigemptyset(&sa_ignore.sa_mask);
 	sa_ignore.sa_flags = 0;
-	sigaction(SIGINT, &sa_ignore, nullptr);
+	posix::sigaction(posix::kSIGINT, &sa_ignore, nullptr);
 
 }
 
@@ -98,7 +94,7 @@ void setupLineEditorToIgnoreCtrlC() {
  */
 void signalHandlerCancellations(int signal) {
 
-	if (signal == SIGINT) {
+	if (signal == posix::kSIGINT) {
 		// Atomic flag used by worker threads to stop processing
 		GlobalState::g_operationCancelled = true;
 	}
@@ -112,11 +108,11 @@ void signalHandlerCancellations(int signal) {
  */
 void setupSignalHandlerCancellations() {
 
-	struct sigaction sa;
-	sa.sa_handler = signalHandlerCancellations;
-	sigemptyset(&sa.sa_mask);
+	posix::SignalAction sa;
+	posix::signalHandler(sa) = signalHandlerCancellations;
+	posix::sigemptyset(&sa.sa_mask);
 	sa.sa_flags = 0;
-	sigaction(SIGINT, &sa, nullptr);
+	posix::sigaction(posix::kSIGINT, &sa, nullptr);
 
 }
 
@@ -133,9 +129,9 @@ void signalHandler(int signum) {
 
 	// Release global lock if held
 	if (GlobalState::lockFileDescriptor != -1) {
-		close(GlobalState::lockFileDescriptor);
+		posix::close(GlobalState::lockFileDescriptor);
 	}
 
-	exit(signum);
+	std::exit(signum);
 
 }

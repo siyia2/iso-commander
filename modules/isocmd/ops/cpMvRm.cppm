@@ -1,21 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-module;
-
-#include <sys/types.h>
-
 export module isocmd.ops.cpMvRm;
 
 import std;
+import isocmd.platform.posix;
 
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
-
-// C / System Headers
-
-// Third-Party Library Headers
-
-// Project Headers
 
 namespace fs = std::filesystem;
 
@@ -244,8 +235,8 @@ std::vector<std::string> generateIsoEntries(
 
 /// Resolves the real (invoking) user and group IDs and names.
 void getRealUserId(
-    uid_t& real_uid,
-    gid_t& real_gid,
+    posix::uid_t& real_uid,
+    posix::gid_t& real_gid,
     std::string& real_username,
     std::string& real_groupname
 );
