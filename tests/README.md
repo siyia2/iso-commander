@@ -35,7 +35,9 @@ invocations concurrently in the same build variant.
 `make test-unit`, which retains general CLI parser and permission checks. The
 converter suite reuses production objects and the common test harness. CCD,
 MDF, NRG, DAA and GBI fixtures are generated at runtime. No external image
-files or root privileges are required. Malformed DAA fixtures exercise
+files or root privileges are required. MDF fixtures check all three original
+sector signatures, rejection of unknown layouts and the full ISO signature.
+Malformed DAA fixtures exercise
 index-buffer cleanup after setup and decompression failures and missing volumes. The target accepts the same build
 options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `FAST=1` and
 `STATIC=1`.

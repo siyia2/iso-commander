@@ -53,7 +53,7 @@ struct MdfTypeInfo {
 	      sector_data(0),
 	      seek_head(0) {}
 
-	/// Detects the MDF sector layout by examining CD-ROM sync patterns.
+	/// Detects the MDF sector layout using CD-ROM and MDF subchannel signatures.
 	bool determineMdfType(std::ifstream& mdfFile);
 };
 

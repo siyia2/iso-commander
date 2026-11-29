@@ -23,10 +23,13 @@ namespace isocmd_tests {
 
 	}
 
+	static constexpr std::string_view mdfSync("\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00", 12);
+	static constexpr std::string_view mdfDataSync("\x80\xc0\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80", 12);
+	static constexpr std::string_view mdfAudioSync("\x80\x80\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80", 12);
+
 	/** @brief Exercises the three MDF sector layouts using independent expected payloads. */
 	static void checkMdfFixtures(const fs::path& input, const fs::path& output) {
 
-		constexpr std::string_view sync("\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00", 12);
 		for (const auto& [sectorSize, offset, dataSize] : std::array<std::array<std::size_t, 3>, 3>{{
 			{2352, 16, 2048}, {2448, 16, 2048}, {2448, 0, 2352},
 		}}) {
@@ -34,8 +37,12 @@ namespace isocmd_tests {
 			for (std::size_t i = 0; i < 20; ++i) {
 				std::string sector(sectorSize, static_cast<char>(0xa5));
 				std::string payload = repeatPayload(std::string("MDF\0\xff", 5) + std::to_string(i), dataSize);
-				if (offset != 0) sector.replace(0, sync.size(), sync);
+				if (offset != 0) sector.replace(0, mdfSync.size(), mdfSync);
 				sector.replace(offset, dataSize, payload);
+				if (sectorSize == 2448) {
+					const auto signature = offset ? mdfDataSync : mdfAudioSync;
+					sector.replace(2352, signature.size(), signature);
+				}
 				fixture += sector;
 				expected += payload;
 			}
@@ -62,9 +69,52 @@ namespace isocmd_tests {
 		CHECK(calculateTotalBytesForConversions({input.string()}, true, false, false) == 0);
 		// A sync header without the second required sync-pattern read is invalid.
 		const auto truncated = input.parent_path() / "truncated.mdf";
-		writeFile(truncated, sync);
+		writeFile(truncated, mdfSync);
 		CHECK(calculateTotalBytesForConversions({truncated.string()}, true, false, false) == 0);
 		CHECK(!convertMdfToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
+		CHECK(!convertMdfToIso(truncated.string(), output.string(), nullptr) && !fs::exists(output));
+
+	}
+
+	/** @brief Rejects unknown MDF layouts before producing output or counting bytes. */
+	static void checkMdfInvalidLayouts(const fs::path& input, const fs::path& output) {
+
+		const std::string blank(2448 * 20, '\0');
+		std::string firstSync = blank;
+		firstSync.replace(0, mdfSync.size(), mdfSync);
+		std::string secondSync = blank;
+		secondSync.replace(2352, mdfSync.size(), mdfSync);
+		std::string wrongAudio = firstSync;
+		wrongAudio.replace(2352, mdfAudioSync.size(), mdfAudioSync);
+		std::string wrongData = blank;
+		wrongData.replace(2352, mdfDataSync.size(), mdfDataSync);
+		for (const auto& fixture : {blank, std::string(blank.size(), '\xa5'), firstSync, secondSync, wrongAudio, wrongData}) {
+			writeFile(input, fixture);
+			std::atomic<std::size_t> completed{0};
+			CHECK(calculateTotalBytesForConversions({input.string()}, true, false, false) == 0);
+			CHECK(!convertMdfToIso(input.string(), output.string(), &completed));
+			CHECK(completed.load() == 0 && !fs::exists(output));
+		}
+
+	}
+
+	/** @brief Requires the complete original ISO signature, not just CD001. */
+	static void checkMdfIsoSignature(const fs::path& input, const fs::path& output) {
+
+		std::string fixture(2352 * 20, '\0');
+		for (std::size_t offset = 0; offset < fixture.size(); offset += 2352)
+			fixture.replace(offset, mdfSync.size(), mdfSync);
+		fixture.replace(32768, 8, "\x01" "CD001" "\x01\x00", 8);
+		writeFile(input, fixture);
+		CHECK(!convertMdfToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
+		fixture[32768] = '\x02';
+		writeFile(input, fixture);
+		std::string expected;
+		for (std::size_t offset = 0; offset < fixture.size(); offset += 2352)
+			expected.append(fixture, offset + 16, 2048);
+		CHECK(convertMdfToIso(input.string(), output.string(), nullptr));
+		CHECK(readFile(output) == expected);
+		fs::remove(output);
 
 	}
 
@@ -476,6 +526,8 @@ namespace isocmd_tests {
 		CHECK(!fs::exists(output));
 
 		checkMdfFixtures(tmp.path / "image.mdf", output);
+		checkMdfInvalidLayouts(tmp.path / "invalid.mdf", output);
+		checkMdfIsoSignature(tmp.path / "signature.mdf", output);
 		checkDaaFixtures(tmp.path / "image.daa", output);
 		fs::remove(output);
 		checkDaaMalformedSizes(tmp.path / "malformed.daa", output);
@@ -503,8 +555,10 @@ namespace isocmd_tests {
 		writeFile(img, std::string(2352, '\0'));
 		writeFile(ccd, std::string(2352 * 3, '\0'));
 		writeFile(nrg, std::string(307200 + 12345, '\0'));
-		// No CD sync pattern: 2448-byte sectors with 2352-byte payloads.
-		writeFile(mdf, std::string(2448 * 2 + 17, '\0'));
+		// MDF audio signature: 2448-byte sectors with 2352-byte payloads.
+		std::string mdfFixture(2448 * 2 + 17, '\0');
+		mdfFixture.replace(2352, mdfAudioSync.size(), mdfAudioSync);
+		writeFile(mdf, mdfFixture);
 		// Header-only estimates intentionally use the declared uncompressed size.
 		writeFile(daa, makeDaaFixture(false, false, {}, 65536));
 		writeFile(gbi, makeDaaFixture(true, true, {}, 32768));

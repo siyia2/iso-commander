@@ -25,66 +25,54 @@ namespace fs = std::filesystem;
 */
 
 /**
- * @brief Detects the MDF sector layout by examining CD-ROM sync patterns.
+ * @brief Detects the MDF sector layout using the original mdf2iso signatures.
  *
- * Reads the initial 12-byte sync pattern and, when present, checks
- * the corresponding pattern at offset 2352 to distinguish between
- * 2352-byte and 2448-byte sectors.
- *
- * Supports three layouts:
- * - Type 1: 2352-byte sectors with 2048-byte user data.
- * - Type 2: 2448-byte sectors with 2048-byte user data.
- * - Type 3: 2448-byte sectors with 2352-byte user data.
- *
- * Updates the sector layout members according to the detected format.
+ * Checks the first CD-ROM sync pattern and the 12-byte pattern at offset
+ * 2352 to distinguish raw data sectors from MDF data and audio sectors.
+ * Unrecognized layouts and incomplete signature reads are rejected.
  *
  * @param[in,out] mdfFile Open, seekable binary input stream for the MDF image.
- *
- * @return true if the required sync-pattern reads succeed and a layout
- *         is determined; false if either required read fails.
- *
+ * @return true if a supported sector layout is identified.
  * @note The input stream position is modified during detection.
- * @note This method detects the layout based on sync patterns and does
- *       not perform comprehensive MDF format validation.
  */
 bool MdfTypeInfo::determineMdfType(std::ifstream& mdfFile) {
 
-	static constexpr char kSyncPattern[12] = {
-		'\x00', '\xFF', '\xFF', '\xFF', '\xFF', '\xFF',
-		'\xFF', '\xFF', '\xFF', '\xFF', '\xFF', '\x00'
-	};
-
+	static constexpr char kSyncPattern[] =
+	    "\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00";
+	static constexpr char kMdfDataPattern[] =
+	    "\x80\xc0\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80";
+	static constexpr char kMdfAudioPattern[] =
+	    "\x80\x80\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80";
 	char buf[12];
 
 	mdfFile.seekg(0);
-	if (!mdfFile.read(buf, 12)) {
+	if (!mdfFile.read(buf, sizeof(buf))) {
 		return false;
 	}
 
-	if (std::memcmp(kSyncPattern, buf, 12) == 0) {
-		mdfFile.seekg(2352);
-		if (!mdfFile.read(buf, 12)) {
-			return false;
-		}
+	const bool hasSync = std::memcmp(kSyncPattern, buf, sizeof(buf)) == 0;
+	mdfFile.seekg(2352);
+	if (!mdfFile.read(buf, sizeof(buf))) {
+		return false;
+	}
 
+	if (hasSync && std::memcmp(kMdfDataPattern, buf, sizeof(buf)) == 0) {
 		seek_head = 16;
 		sector_data = 2048;
-
-		if (std::memcmp(kSyncPattern, buf, 12) == 0) {
-			// Type 1: 2352-byte sectors with 2048-byte user data.
-			seek_ecc = 288;
-			sector_size = 2352;
-		} else {
-			// Type 2: 2448-byte sectors with 2048-byte user data.
-			seek_ecc = 384;
-			sector_size = 2448;
-		}
-	} else {
-		// Type 3: 2448-byte sectors with 2352-byte user data.
-		seek_head = 0;
+		seek_ecc = 384;
 		sector_size = 2448;
-		seek_ecc = 96;
+	} else if (hasSync && std::memcmp(kSyncPattern, buf, sizeof(buf)) == 0) {
+		seek_head = 16;
+		sector_data = 2048;
+		seek_ecc = 288;
+		sector_size = 2352;
+	} else if (!hasSync && std::memcmp(kMdfAudioPattern, buf, sizeof(buf)) == 0) {
+		seek_head = 0;
 		sector_data = 2352;
+		seek_ecc = 96;
+		sector_size = 2448;
+	} else {
+		return false;
 	}
 
 	return true;
@@ -135,10 +123,10 @@ namespace {
 
 		mdfFile.seekg(32768);
 
-		char buf[12];
+		char buf[8];
 
-		return mdfFile.read(buf, 8) &&
-		       std::memcmp("CD001", buf + 1, 5) != 0;
+		return mdfFile.read(buf, sizeof(buf)) &&
+		       std::memcmp("\x01" "CD001" "\x01\x00", buf, sizeof(buf)) != 0;
 
 	}
 
@@ -231,15 +219,15 @@ bool convertMdfToIso(
 		return false;
 	}
 
-	std::ofstream isoFile(isoPath, std::ios::binary);
-
-	if (!isoFile.is_open()) {
-		return false;
-	}
-
 	MdfTypeInfo layout;
 
 	if (!layout.determineMdfType(mdfFile)) {
+		return false;
+	}
+
+	std::ofstream isoFile(isoPath, std::ios::binary);
+
+	if (!isoFile.is_open()) {
 		return false;
 	}
 
