@@ -21,6 +21,9 @@ export extern "C++" {
  */
 bool isUsbWriteCancelled(const std::stop_token& token = {}) noexcept;
 
+/// Record a stop actually observed by this worker, rather than a later request.
+bool observeUsbWriteCancellation(const std::stop_token& token, std::atomic<bool>* observed) noexcept;
+
 /// Information about an ISO image file.
 struct IsoInfo {
 	std::string path;          ///< Full filesystem path to the ISO file.
@@ -51,6 +54,7 @@ struct ProgressInfo {
 	std::atomic<std::uint64_t> bytesVerified{0}; ///< Bytes read back, not necessarily CRC-matched.
 	std::atomic<bool> writeCompleted{false};     ///< Write and final flush succeeded.
 	std::atomic<bool> completed{false};          ///< Write and any requested verification succeeded.
+	std::atomic<bool> cancelObserved{false}; ///< Worker observed a stop request.
 	std::atomic<bool> failed{false};             ///< A task failure was reported.
 	std::atomic<std::uint64_t> bytesWritten{0};  ///< Writer-reported cumulative bytes.
 	std::atomic<int> progress{0};                ///< Current write or readback percentage.

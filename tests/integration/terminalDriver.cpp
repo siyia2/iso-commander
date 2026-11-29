@@ -1422,7 +1422,12 @@ namespace isocmd_tests {
 				CHECK(has(frame, "▇▇▇▇▇"));
 				CHECK(has(frame, "51.2 KB/s (avg)") && !has(frame, "100.0 MB/s (avg)"));
 				start = term.output.size(); term.resize(20, 100);
-				frame = screenFrame(term, start, "INTERRUPTED"); CHECK(has(frame, "Written: 3/3 | Verified: 1/3"));
+				frame = screenFrame(term, start, "INTERRUPTED"); CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "] CXL  "));
+				for (const auto* status : {"PARTIAL", "COMPLETED"}) {
+					start = term.output.size(); term.send("\n");
+					frame = screenFrame(term, start, status);
+					CHECK(!has(frame, "CXL") && !has(frame, "INTERRUPTED"));
+				}
 				term.send("\n"); term.waitFor("TEST-PROGRESS-PASS", start); term.waitForExit();
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout<<"PASS: live and final USB progress rows, glyphs, speeds, cancellation and terminal resizing\n";
@@ -1435,7 +1440,7 @@ namespace isocmd_tests {
 	static void checkInterruptedProgress(TerminalSession& term, std::size_t& start, bool trackBytes) {
 
 		constexpr std::string_view progress = "] 60% (3/10)";
-		const std::string_view finalProgress = trackBytes ? "] 60% (4/10)" : "] 80% (4/10)";
+		const std::string_view finalProgress = trackBytes ? "] 90% (4/10)" : "] 80% (4/10)";
 		auto frame = screenFrame(term, start, progress);
 		CHECK(!has(frame, "Skipped:"));
 		if (trackBytes) CHECK(has(frame, "Processed: 200.00 B/1000.00 B"));
@@ -1443,7 +1448,7 @@ namespace isocmd_tests {
 		term.send("\x03");
 		frame = screenFrame(term, start, "INTERRUPTED");
 		CHECK(has(frame, finalProgress) && !has(frame, "Skipped:"));
-		if (trackBytes) CHECK(has(frame, "Processed: 200.00 B/1000.00 B"));
+		if (trackBytes) CHECK(has(frame, "Processed: 900.00 B/1000.00 B"));
 		const auto prompt = waitForNewInput(term, start);
 		const auto output = plain(std::string_view(term.output).substr(cancelStart, prompt-cancelStart));
 		CHECK(!has(output, "100%") && has(output, finalProgress) && !has(output, "Skipped:"));
@@ -1451,7 +1456,7 @@ namespace isocmd_tests {
 		term.resize(24, trackBytes ? 120 : 100);
 		frame = screenFrame(term, start, "INTERRUPTED");
 		CHECK(has(frame, finalProgress) && !has(frame, "Skipped:"));
-		if (trackBytes) CHECK(has(frame, "Processed: 200.00 B/1000.00 B"));
+		if (trackBytes) CHECK(has(frame, "Processed: 900.00 B/1000.00 B"));
 		term.send("n\n");
 
 	}

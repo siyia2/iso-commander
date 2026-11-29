@@ -290,7 +290,7 @@ bool performBufferedCopyOperation(
 	logOperationResult(
 	    ctx,
 	    success,
-	    GlobalState::g_operationCancelled.load(),
+	    ec == std::errc::operation_canceled,
 	    ec,
 	    paths.srcDir,
 	    paths.srcFile,

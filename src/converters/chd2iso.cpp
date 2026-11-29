@@ -27,6 +27,7 @@ namespace {
 		std::uint64_t totalUserData;           ///< Exact output size, excluding trailing padding.
 		std::atomic<std::size_t>* completedBytes = nullptr; ///< Optional atomic counter of bytes written.
 		std::atomic<bool>& errorOccurred;      ///< Shared flag signaling read, open, or cancel failure.
+		std::atomic<bool>* cancelled;        ///< Shared cancellation observation.
 	};
 
 	/// Conversion parameters describing CHD layout, output hunk count, and exact output size.
@@ -273,7 +274,7 @@ static bool discardChdOutput(std::ofstream& output, const std::string& path) {
 static bool convertSingleThreaded(chd_file* rawChd, const std::string& isoPath, std::uint32_t hunkSize,
                                   std::uint32_t rawSectorSize, std::uint32_t sectorsPerHunk,
                                   std::uint32_t userDataOffset, std::uint32_t totalHunks,
-                                  std::uint64_t totalUserData, std::atomic<std::size_t>* completedBytes) {
+                                  std::uint64_t totalUserData, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
 
 	std::vector<std::uint8_t> hunkBuffer(hunkSize);
 	const std::uint32_t userDataPerHunk = sectorsPerHunk * kUserDataSize;
@@ -285,7 +286,7 @@ static bool convertSingleThreaded(chd_file* rawChd, const std::string& isoPath, 
 	if (!isoFile) return false;
 
 	for (std::uint32_t hunk = 0; hunk < totalHunks; ++hunk) {
-		if (GlobalState::g_operationCancelled.load()) {
+		if (GlobalState::observeCancellation(cancelled)) {
 			return discardChdOutput(isoFile, isoPath);
 		}
 		if (chd_read(rawChd, hunk, hunkBuffer.data()) != CHDERR_NONE) {
@@ -350,7 +351,7 @@ static bool writeChdBatch(const HunkWorkerContext& ctx, const std::uint8_t* data
 	std::size_t done = 0;
 	while (done < bytes) {
 		if (ctx.errorOccurred.load(std::memory_order_relaxed) ||
-		    GlobalState::g_operationCancelled.load()) return false;
+		    GlobalState::observeCancellation(ctx.cancelled)) return false;
 
 		const auto written = posix::pwrite(ctx.outputFd, data + done, bytes - done,
 		    static_cast<posix::off_t>(offset + done));
@@ -391,7 +392,7 @@ static void processHunkRangeWorker(const HunkWorkerContext& ctx) {
 
 	for (std::uint32_t hunk = ctx.startHunk;
 	     hunk < ctx.endHunk && !ctx.errorOccurred.load(std::memory_order_relaxed); ++hunk) {
-		if (GlobalState::g_operationCancelled.load() ||
+		if (GlobalState::observeCancellation(ctx.cancelled) ||
 		    chd_read(threadChd, hunk, hunkBuffer.data()) != CHDERR_NONE) {
 			ctx.errorOccurred.store(true, std::memory_order_relaxed);
 			return;
@@ -426,7 +427,7 @@ static void processHunkRangeWorker(const HunkWorkerContext& ctx) {
  */
 static bool convertMultiThreaded(const std::string& chdPath, const std::string& isoPath,
                                  const HunkConvertParams& params,
-                                 std::atomic<std::size_t>* completedBytes) {
+                                 std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
 
 	if (params.totalUserData > static_cast<std::uint64_t>(std::numeric_limits<posix::off_t>::max())) return false;
 	const int outputFd = posix::open(isoPath.c_str(), posix::kO_WRONLY | posix::kO_CREAT |
@@ -439,7 +440,7 @@ static bool convertMultiThreaded(const std::string& chdPath, const std::string& 
 		if (start >= end) return;
 		try {
 			const HunkWorkerContext ctx{chdPath, outputFd, start, end,
-			    params.extract, params.totalUserData, completedBytes, errorOccurred};
+			    params.extract, params.totalUserData, completedBytes, errorOccurred, cancelled};
 			processHunkRangeWorker(ctx);
 		} catch (...) {
 			errorOccurred.store(true, std::memory_order_relaxed);
@@ -453,7 +454,7 @@ static bool convertMultiThreaded(const std::string& chdPath, const std::string& 
 	} // The extra worker has joined before closing or removing the output.
 
 	const bool closeFailed = posix::close(outputFd) != 0;
-	if (closeFailed || errorOccurred.load() || GlobalState::g_operationCancelled.load()) {
+	if (closeFailed || errorOccurred.load() || GlobalState::observeCancellation(cancelled)) {
 		std::error_code ec;
 		fs::remove(isoPath, ec);
 		return false;
@@ -501,9 +502,9 @@ static bool convertMultiThreaded(const std::string& chdPath, const std::string& 
  * @see GlobalState::g_operationCancelled Global cancellation flag.
  */
 bool convertChdToIso(const std::string& chdPath, const std::string& isoPath,
-                     std::atomic<std::size_t>* completedBytes, ChdWorkerBudget* workerBudget) {
+                     std::atomic<std::size_t>* completedBytes, ChdWorkerBudget* workerBudget, std::atomic<bool>* cancelled) {
 
-	if (GlobalState::g_operationCancelled.load()) return false;
+	if (GlobalState::observeCancellation(cancelled)) return false;
 
 	chd_file* rawChd = nullptr;
 	if (chd_open(chdPath.c_str(), CHD_OPEN_READ, nullptr, &rawChd) != CHDERR_NONE)
@@ -521,9 +522,9 @@ bool convertChdToIso(const std::string& chdPath, const std::string& isoPath,
 	if (!permit) {
 		return convertSingleThreaded(chd.get(), isoPath, layout.hunkSize, layout.rawSectorSize,
 		                             layout.sectorsPerHunk, layout.userDataOffset, params->totalHunks,
-		                             params->totalUserData, completedBytes);
+		                             params->totalUserData, completedBytes, cancelled);
 	}
 
-	return convertMultiThreaded(chdPath, isoPath, *params, completedBytes);
+	return convertMultiThreaded(chdPath, isoPath, *params, completedBytes, cancelled);
 
 }

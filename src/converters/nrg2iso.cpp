@@ -55,9 +55,9 @@ namespace fs = std::filesystem;
 bool convertNrgToIso(
     const std::string& inputFile,
     const std::string& outputFile,
-    std::atomic<std::size_t>* completedBytes) {
+    std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
 
-	if (GlobalState::g_operationCancelled.load()) {
+	if (GlobalState::observeCancellation(cancelled)) {
 		GlobalState::g_operationCancelled.store(true);
 		return false;
 	}
@@ -83,7 +83,7 @@ bool convertNrgToIso(
 	nrgFile.clear();
 	nrgFile.seekg(307200, std::ios::beg);
 
-	if (GlobalState::g_operationCancelled.load()) {
+	if (GlobalState::observeCancellation(cancelled)) {
 		GlobalState::g_operationCancelled.store(true);
 		return false;
 	}
@@ -97,7 +97,7 @@ bool convertNrgToIso(
 	std::vector<char> buffer(BUFFER_SIZE);
 
 	while (nrgFile) {
-		if (GlobalState::g_operationCancelled.load()) {
+		if (GlobalState::observeCancellation(cancelled)) {
 			isoFile.close();
 			fs::remove(outputFile);
 			GlobalState::g_operationCancelled.store(true);
@@ -108,7 +108,7 @@ bool convertNrgToIso(
 		const std::streamsize bytesRead = nrgFile.gcount();
 
 		if (bytesRead > 0) {
-			if (GlobalState::g_operationCancelled.load()) {
+			if (GlobalState::observeCancellation(cancelled)) {
 				isoFile.close();
 				fs::remove(outputFile);
 				GlobalState::g_operationCancelled.store(true);

@@ -215,15 +215,13 @@ namespace {
 					pumpToDevice();
 				} catch (...) {
 					shutdownThreads();
-					if (!isCancelled()) markFailed();
-					return false;
+					return markFailed();
 				}
 
 				shutdownThreads();
 
 				if (readFailed_ || ioFailed_) {
-					if (!isCancelled()) markFailed();
-					return false;
+					return markFailed();
 				}
 
 				posix::posix_fadvise(isoFd_, 0, 0, posix::kPOSIX_FADV_DONTNEED);
@@ -231,8 +229,7 @@ namespace {
 				while (!aborted()) {
 					if (posix::fsync(devFd_) == 0) return finishIfComplete();
 					if (posix::error() == posix::kEINTR) continue;
-					if (!aborted()) markFailed();
-					return false;
+					return markFailed();
 				}
 
 				return false;
@@ -257,7 +254,8 @@ namespace {
 			 */
 			bool isCancelled() const {
 
-				return isUsbWriteCancelled(progressData_[progressIndex_].cancelToken);
+				auto& row = progressData_[progressIndex_];
+				return observeUsbWriteCancellation(row.cancelToken, &row.cancelObserved);
 
 			}
 
@@ -340,7 +338,7 @@ namespace {
 				auto& info = progressData_[progressIndex_];
 				// The complete image was written and fsynced independently of readback.
 				info.writeCompleted.store(true);
-				if (aborted()) return false;
+				if (verify_ && aborted()) return false;
 
 				const auto totalElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
 				                              Clock::now() - startTime_);
@@ -357,11 +355,11 @@ namespace {
 					if (posix::lseek(devFd_, 0, posix::kSEEK_SET) != 0 ||
 					    !usb_verify::readChecksum(devFd_, paddedSize_, verifyBuffer_, bufferSize_,
 					                              sectorSize_, readback, actual) || actual != checksum_.value) {
-						if (!aborted()) markFailed();
+						if (!info.cancelObserved.load()) markFailed();
 						return false;
 					}
 					if (!readback.finish()) {
-						if (!aborted()) markFailed();
+						if (!info.cancelObserved.load()) markFailed();
 						return false;
 					}
 				} else {
@@ -431,7 +429,10 @@ namespace {
 
 				{
 					std::lock_guard<std::mutex> lk(qMutex_);
-					if (failed) readFailed_ = true;
+					if (failed) {
+						readFailed_ = true;
+						markFailed();
+					}
 					fullQ_.push_back({nullptr, 0});
 				}
 				qCv_.notify_all();
@@ -481,7 +482,7 @@ namespace {
 					posix::ssize_t r = posix::read(isoFd_, buf + got, toRead - got);
 					if (r < 0) {
 						if (posix::error() == posix::kEINTR) continue;
-						return false;
+						return markFailed();
 					}
 					if (r == 0) {
 						reachedEof = true;
@@ -520,7 +521,7 @@ namespace {
 					bool reachedEof = false;
 
 					if (!readFully(c.buf, toRead, got, reachedEof)) {
-						pushSentinel(!isCancelled());
+						pushSentinel(progressData_[progressIndex_].failed.load());
 						return;
 					}
 
@@ -626,7 +627,7 @@ namespace {
 
 				if (restarts == io::kMaxDirectWriteRestarts) {
 					ioFailed_ = true;
-					return false;
+					return markFailed();
 				}
 
 				++restarts;
@@ -646,7 +647,7 @@ namespace {
 
 				if (position != start) {
 					ioFailed_ = true;
-					return false;
+					return markFailed();
 				}
 
 				done = 0;
@@ -691,7 +692,7 @@ namespace {
 
 						if (written <= 0 || static_cast<std::size_t>(written) > len - done) {
 							ioFailed_ = true;
-							return false;
+							return markFailed();
 						}
 
 						done += static_cast<std::size_t>(written);
@@ -823,8 +824,9 @@ namespace {
 bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std::size_t progressIndex, std::vector<ProgressInfo>& progressData) {
 
 	const auto fail = [&] { return progress::markFailed(progressData, progressIndex); };
-	const auto& token = progressData[progressIndex].cancelToken;
-	if (isUsbWriteCancelled(token)) return false;
+	auto& row = progressData[progressIndex];
+	const auto& token = row.cancelToken;
+	if (observeUsbWriteCancellation(token, &row.cancelObserved)) return false;
 
 	io::FdGuard iso(posix::open(isoPath.c_str(), posix::kO_RDONLY));
 	if (iso.fd == -1) return fail();
@@ -838,7 +840,7 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	if (posix::lseek(iso.fd, 0, posix::kSEEK_SET) == -1) return fail();
 	posix::posix_fadvise(iso.fd, 0, 0, posix::kPOSIX_FADV_SEQUENTIAL);
 
-	if (isUsbWriteCancelled(token)) return false;
+	if (observeUsbWriteCancellation(token, &row.cancelObserved)) return false;
 	io::FdGuard dev(posix::open(device.c_str(),
 	    (progressData[progressIndex].verifyRequested ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT));
 	if (dev.fd == -1) return fail();

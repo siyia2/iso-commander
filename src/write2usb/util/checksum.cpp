@@ -71,7 +71,7 @@ namespace usb_verify {
 
 	bool ReadbackProgress::cancelled() const noexcept {
 
-		return isUsbWriteCancelled(slot_.cancelToken);
+		return observeUsbWriteCancellation(slot_.cancelToken, &slot_.cancelObserved);
 
 	}
 

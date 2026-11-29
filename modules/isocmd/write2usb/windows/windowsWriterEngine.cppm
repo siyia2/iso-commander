@@ -57,7 +57,8 @@ namespace windowsWriter_engine::copy {
 	                    std::atomic<std::uint64_t>& totalAccumulator,
 	                    std::vector<std::uint64_t>* checksums = nullptr,
 	                    bool buffered = true,
-	                    const std::stop_token& cancelToken = {});
+	                    const std::stop_token& cancelToken = {},
+	                    std::atomic<bool>* cancelObserved = nullptr);
 
 } // namespace windowsWriter_engine::copy
 

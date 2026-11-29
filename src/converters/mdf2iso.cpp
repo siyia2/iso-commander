@@ -98,9 +98,9 @@ namespace {
 	 *
 	 * @return true if cancellation was requested, false otherwise.
 	 */
-	bool consumeCancellationFlag() {
+	bool consumeCancellationFlag(std::atomic<bool>* cancelled) {
 
-		if (GlobalState::g_operationCancelled.load()) {
+		if (GlobalState::observeCancellation(cancelled)) {
 			GlobalState::g_operationCancelled.store(true);
 			return true;
 		}
@@ -159,12 +159,12 @@ namespace {
 	    const std::string& isoPath,
 	    const MdfTypeInfo& layout,
 	    std::size_t sectorCount,
-	    std::atomic<std::size_t>* completedBytes) {
+	    std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
 
 		std::vector<char> sectorBuffer(layout.sector_data);
 
 		while (sectorCount > 0) {
-			if (consumeCancellationFlag()) {
+			if (consumeCancellationFlag(cancelled)) {
 				return abortConversion(isoFile, isoPath);
 			}
 
@@ -182,7 +182,7 @@ namespace {
 			    std::ios::cur
 			);
 
-			if (consumeCancellationFlag()) {
+			if (consumeCancellationFlag(cancelled)) {
 				return abortConversion(isoFile, isoPath);
 			}
 
@@ -215,9 +215,9 @@ namespace {
 bool convertMdfToIso(
     const std::string& mdfPath,
     const std::string& isoPath,
-    std::atomic<std::size_t>* completedBytes) {
+    std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
 
-	if (consumeCancellationFlag()) {
+	if (consumeCancellationFlag(cancelled)) {
 		return false;
 	}
 
@@ -227,7 +227,7 @@ bool convertMdfToIso(
 		return false;
 	}
 
-	if (consumeCancellationFlag()) {
+	if (consumeCancellationFlag(cancelled)) {
 		return false;
 	}
 
@@ -256,7 +256,7 @@ bool convertMdfToIso(
 	    isoPath,
 	    layout,
 	    sourceLength,
-	    completedBytes
+	    completedBytes, cancelled
 	);
 
 }

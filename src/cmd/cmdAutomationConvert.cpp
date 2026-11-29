@@ -156,6 +156,7 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
                               std::atomic<std::size_t>& completedTasks,
                               std::atomic<std::size_t>& failedTasks,
                               std::atomic<std::size_t>& skippedTasks,
+                              std::atomic<std::size_t>& cancelledTasks,
                               std::vector<std::string>& successfulOutputs,
                               std::mutex& outMutex) {
 
@@ -177,10 +178,10 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 	for (std::size_t t = 0; t < numThreads; ++t) {
 		futures.emplace_back(pool.enqueue(
 		    [&tasks, &nextTask,
-		     &completedBytes, &completedTasks, &failedTasks, &skippedTasks,
+		     &completedBytes, &completedTasks, &failedTasks, &skippedTasks, &cancelledTasks,
 		     &successfulOutputs, &outMutex, &chdWorkerBudget]() {
 
-				while (!GlobalState::g_operationCancelled.load()) {
+				while (true) {
 					const std::size_t i = nextTask.fetch_add(1);
 
 					if (i >= tasks.size())
@@ -202,7 +203,8 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 						.skippedTasks = &skippedTasks,
 						.successfulOutputPaths = &successfulOutputs,
 						.outPathsMutex = &outMutex,
-						.chdWorkerBudget = &chdWorkerBudget
+						.chdWorkerBudget = &chdWorkerBudget,
+						.cancelledTasks = &cancelledTasks
 					};
 
 					convertToISO({task.path}, mode, batchData);
@@ -339,6 +341,7 @@ static std::thread startConversionProgress(
     std::atomic<std::size_t>& completedTasks,
     std::atomic<std::size_t>& failedTasks,
     std::atomic<std::size_t>& skippedTasks,
+    std::atomic<std::size_t>& cancelledTasks,
     std::size_t totalTasks,
     std::atomic<bool>& isComplete,
     bool& showVerbose) {
@@ -366,7 +369,7 @@ static std::thread startConversionProgress(
 	    &completedBytes, totalBytes,
 	    &completedTasks, &failedTasks, totalTasks,
 	    &isComplete, &showVerbose,
-	    coloredProcess, header, &skippedTasks);
+	    coloredProcess, header, &skippedTasks, &cancelledTasks);
 
 }
 
@@ -480,7 +483,7 @@ static void displayConversionResults(
  * @brief Determines the final exit status of the conversion operation.
  *
  * Treats the operation as unsuccessful if any conversion failed,
- * input-path validation reported errors, or cancellation was requested.
+ * input-path validation reported errors, or a task was cancelled.
  *
  * @param failedTasks Number of failed conversion tasks.
  * @param hasErrors   Whether input-path validation encountered errors.
@@ -565,7 +568,7 @@ int handleConvert(const ParsedArgs& args) {
 	            .append(images.size() == 1 ? "" : "s")
 	            .append("; Attempting to convert...\n"));
 
-	std::atomic<std::size_t> completedBytes{0}, completedTasks{0}, failedTasks{0}, skippedTasks{0};
+	std::atomic<std::size_t> completedBytes{0}, completedTasks{0}, failedTasks{0}, skippedTasks{0}, cancelledTasks{0};
 	std::atomic<bool> isComplete{false};
 
 	std::vector<std::string> successfulOutputs;
@@ -584,6 +587,7 @@ int handleConvert(const ParsedArgs& args) {
 	    completedTasks,
 	    failedTasks,
 	    skippedTasks,
+	    cancelledTasks,
 	    images.size(),
 	    isComplete,
 	    showVerbose);
@@ -598,6 +602,7 @@ int handleConvert(const ParsedArgs& args) {
 	    completedTasks,
 	    failedTasks,
 	    skippedTasks,
+	    cancelledTasks,
 	    successfulOutputs,
 	    outMutex);
 
@@ -617,6 +622,6 @@ int handleConvert(const ParsedArgs& args) {
 	return getConversionExitStatus(
 	    failedTasks.load(),
 	    hasErrors,
-	    GlobalState::g_operationCancelled.load());
+	    cancelledTasks.load() != 0);
 
 }

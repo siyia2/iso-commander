@@ -62,6 +62,7 @@ struct ConversionBatchData {
 	std::vector<std::string>* successfulOutputPaths = nullptr;
 	std::mutex* outPathsMutex = nullptr;
 	ChdWorkerBudget* chdWorkerBudget = nullptr; ///< Shared extra-worker budget; must outlive the batch.
+	std::atomic<std::size_t>* cancelledTasks = nullptr; ///< Cancelled subset of failures.
 };
 
 /**
@@ -88,7 +89,7 @@ struct ConversionMode {
  * For each source path the ISO is written next to the source with the
  * extension replaced by `.iso`. Missing or unreadable sources are recorded as
  * failures, and jobs whose destination ISO already exists are counted
- * separately as skipped. Iteration stops early when cancellation is requested.
+ * separately as skipped. Remaining jobs are recorded as cancelled after a stop request.
  *
  * @param imageFiles Source image paths to convert.
  * @param mode       Selects the conversion backend.
@@ -117,7 +118,7 @@ void convertToISO(
  * @note Thread-safety: safe to invoke concurrently for distinct (ccdPath, isoPath)
  *       pairs; concurrent calls sharing either path are the caller's responsibility.
  */
-bool convertCcdToIso(const std::string& ccdPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes);
+bool convertCcdToIso(const std::string& ccdPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
 
 /**
  * @brief Converts a CHD (MAME Compressed Hunks of Data) image into a plain ISO.
@@ -134,7 +135,7 @@ bool convertCcdToIso(const std::string& ccdPath, const std::string& isoPath, std
  *         cancellation.
  */
 bool convertChdToIso(const std::string& chdPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes,
-                     ChdWorkerBudget* workerBudget = nullptr);
+                     ChdWorkerBudget* workerBudget = nullptr, std::atomic<bool>* cancelled = nullptr);
 
 /**
  * @brief Converts a DAA/GBI image into a plain ISO.
@@ -148,7 +149,7 @@ bool convertChdToIso(const std::string& chdPath, const std::string& isoPath, std
  * @return @c true on success; @c false on read error, decode failure, or
  *         cancellation.
  */
-bool convertDaaToIso(const std::string &inputFile, const std::string &outputFile, std::atomic<std::size_t> *completedBytes);
+bool convertDaaToIso(const std::string &inputFile, const std::string &outputFile, std::atomic<std::size_t> *completedBytes, std::atomic<bool>* cancelled = nullptr);
 
 /**
  * @brief Converts an MDF/MDS image pair into a plain ISO.
@@ -163,7 +164,7 @@ bool convertDaaToIso(const std::string &inputFile, const std::string &outputFile
  * @return @c true on success; @c false on read error, descriptor mismatch, or
  *         cancellation.
  */
-bool convertMdfToIso(const std::string& mdfPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes);
+bool convertMdfToIso(const std::string& mdfPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
 
 /**
  * @brief Converts an NRG (Nero) image into a plain ISO.
@@ -177,6 +178,6 @@ bool convertMdfToIso(const std::string& mdfPath, const std::string& isoPath, std
  * @return @c true on success; @c false on read error, invalid NRG layout, or
  *         cancellation.
  */
-bool convertNrgToIso(const std::string& inputFile, const std::string& outputFile, std::atomic<std::size_t>* completedBytes);
+bool convertNrgToIso(const std::string& inputFile, const std::string& outputFile, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
 
 } // extern "C++"

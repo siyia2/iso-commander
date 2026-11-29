@@ -153,6 +153,7 @@ void performDeleteOperation(
 		   .append(UI::Palette::BoldReset);
 
 		ctx.reporter.addError(std::move(msg));
+		if (ctx.cancelledTasks) ctx.cancelledTasks->fetch_add(1, std::memory_order_relaxed);
 
 		if (ctx.failedTasks) {
 			ctx.failedTasks->fetch_add(1, std::memory_order_acq_rel);

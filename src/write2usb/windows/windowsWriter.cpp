@@ -22,16 +22,22 @@ namespace {
 	// The orchestration and its mount cleanup run on the same worker. Restore
 	// the previous token on exit, since thread-pool workers are reused.
 	thread_local std::stop_token windowsCancelToken;
+	thread_local std::atomic<bool>* windowsCancelObserved = nullptr;
 
 	struct WindowsCancelScope {
 		std::stop_token previous;
-		explicit WindowsCancelScope(const std::stop_token& token)
-		    : previous(std::exchange(windowsCancelToken, token)) {}
-		~WindowsCancelScope() { windowsCancelToken = std::move(previous); }
+		std::atomic<bool>* previousObserved;
+		explicit WindowsCancelScope(const std::stop_token& token, std::atomic<bool>* observed)
+		    : previous(std::exchange(windowsCancelToken, token)),
+		      previousObserved(std::exchange(windowsCancelObserved, observed)) {}
+		~WindowsCancelScope() {
+			windowsCancelToken = std::move(previous);
+			windowsCancelObserved = previousObserved;
+		}
 	};
 
 	bool windowsCancelled() noexcept {
-		return isUsbWriteCancelled(windowsCancelToken);
+		return observeUsbWriteCancellation(windowsCancelToken, windowsCancelObserved);
 	}
 } // namespace
 
@@ -718,7 +724,7 @@ namespace {
 
 			bool failUnlessCancelled() const {
 
-				if (isCancelled()) return false;
+				if (slot.cancelObserved.load()) return false;
 				return fail();
 
 			}
@@ -1010,7 +1016,7 @@ static bool copyAndVerifyWindowsIso(
 		return copy::processEntries(
 		    entries, targets.isoType, targets.ntfsMnt,
 		    &entries == &ntfsEntries ? copy::kBufferSize : copy::kFatBufferSize, ioBuf.data,
-		    totalBytesWrittenAccumulator, checksums, buffered, slot.cancelToken);
+		    totalBytesWrittenAccumulator, checksums, buffered, slot.cancelToken, &slot.cancelObserved);
 
 	};
 
@@ -1024,7 +1030,7 @@ static bool copyAndVerifyWindowsIso(
 	threadGuard.stop();
 	slot.bytesWritten.store(totalBytesWrittenAccumulator.load());
 
-	if (steps::isCancelled())
+	if (slot.verifyRequested && steps::isCancelled())
 	    return false;
 
 	const auto totalElapsed =
@@ -1070,7 +1076,7 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
 	namespace steps = win_iso_steps;
 
 	ProgressInfo& slot = progressData[progressIndex];
-	const WindowsCancelScope cancelScope(slot.cancelToken);
+	const WindowsCancelScope cancelScope(slot.cancelToken, &slot.cancelObserved);
 	if (windowsCancelled()) return false;
 	const steps::FailureReporter report{slot};
 

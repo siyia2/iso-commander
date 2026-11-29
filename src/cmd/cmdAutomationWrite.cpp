@@ -184,7 +184,7 @@ static void executeSilentWriteOperations(
 
 				if (success) {
 					progress.completed.store(true);
-				} else if (!GlobalState::g_operationCancelled.load()) {
+				} else if (!progress.cancelObserved.load()) {
 					progress.failed.store(true);
 				}
 
@@ -299,7 +299,7 @@ static bool checkThreadPoolLimit(const WriteTheme& wt,
  * @brief Counts how many write jobs reported completion and returns the process exit code.
  *
  * @param progressData Progress records updated by worker threads.
- * @return int `0` if every job completed and operation was not cancelled; `1` otherwise.
+ * @return int `0` if every job completed; `1` otherwise.
  */
 static int evaluateWriteResult(const std::vector<ProgressInfo>& progressData) {
 
@@ -310,8 +310,7 @@ static int evaluateWriteResult(const std::vector<ProgressInfo>& progressData) {
 		}
 	}
 
-	return (ok == progressData.size() &&
-	        !GlobalState::g_operationCancelled.load()) ? 0 : 1;
+	return ok == progressData.size() ? 0 : 1;
 
 }
 
@@ -375,7 +374,7 @@ int handleWriteUsb(const ParsedArgs& args) {
 		performWriteOperation(*pairsPtr, &allSucceeded, args.verifyUsb);
 		g_drainingManager.joinAll();
 		std::cout << "\n";
-		return (allSucceeded && !GlobalState::g_operationCancelled.load()) ? 0 : 1;
+		return allSucceeded ? 0 : 1;
 	}
 
 	auto progressDataPtr = buildProgressData(*pairsPtr);

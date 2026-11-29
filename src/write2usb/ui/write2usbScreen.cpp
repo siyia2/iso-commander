@@ -406,15 +406,17 @@ public:
 
 	/// Switches to the result screen and paints it. Call once, after the wait
 	/// for completion / cancellation. The keeper keeps running afterwards.
-	void finish(std::chrono::steady_clock::duration elapsed) {
+	bool finish(std::chrono::steady_clock::duration elapsed) {
 
 		std::lock_guard<std::mutex> rl(renderMutex_);
 
-		std::size_t failed = 0, written = 0, verified = 0;
+		freezeRows();
+		std::size_t completed = 0, failed = 0, written = 0, verified = 0;
 		bool verificationRequested = false;
-		for (const auto& prog : progressData_) {
-			if (prog.failed.load()) ++failed;
+		for (const auto& prog : finalRows_) {
 			const bool complete = prog.completed.load();
+			if (complete) ++completed;
+			else if (prog.failed.load()) ++failed;
 			if (complete || prog.writeCompleted.load()) ++written;
 			if (prog.verifyRequested) {
 				verificationRequested = true;
@@ -422,14 +424,14 @@ public:
 			}
 		}
 
-		const std::size_t completed = syncPtr_->completedTasks.load();
-		const bool   cancelled = isUsbWriteCancelled(syncPtr_->cancellation.get_token());
+		finalCancelled_ = completed + failed < finalRows_.size() &&
+		    isUsbWriteCancelled(syncPtr_->cancellation.get_token());
 
 		const std::string operation =
 		    std::string(UI::Palette::Yellow) + "write2usb" + wt_.editorResetCol;
 
 		const std::string word =
-		    !cancelled
+		    !finalCancelled_
 		        ? (failed > 0
 		            ? (completed > 0
 		                ? wt_.colorWarning + "PARTIAL"
@@ -462,6 +464,7 @@ public:
 
 		phase_ = Phase::Finished;
 		renderLocked();
+		return completed == finalRows_.size();
 
 	}
 
@@ -808,6 +811,25 @@ private:
 
 	}
 
+	// Keep the results immutable while cancelled device workers drain asynchronously.
+	void freezeRows() {
+
+		finalRows_.clear();
+		finalRows_.reserve(progressData_.size());
+		for (const auto& source : progressData_) {
+			auto& row = finalRows_.emplace_back(source.filename, source.device, source.totalSize, source.sourcePath);
+			row.completed = source.completed.load();
+			row.failed = source.failed.load();
+			row.writeCompleted = source.writeCompleted.load();
+			row.verifying = source.verifying.load();
+			row.verifyRequested = source.verifyRequested;
+			row.progress = source.progress.load();
+			row.speed = source.speed.load();
+			row.verificationSpeed = source.verificationSpeed.load();
+		}
+
+	}
+
 	struct RowSpeed {
 		std::string text;
 		bool completed;
@@ -853,10 +875,17 @@ private:
 
 	}
 
-	std::string buildRowString(std::size_t i, const std::string& shortFile, const RowSpeed& speed,
+	// Completed and failed tasks retain their outcome even after cancellation.
+	bool isRowCancelled(const ProgressInfo& prog, bool completed, bool failed) const {
+
+		return !completed && !failed && (phase_ == Phase::Finished
+		    ? finalCancelled_ : isUsbWriteCancelled(prog.cancelToken));
+
+	}
+
+	std::string buildRowString(std::size_t i, const ProgressInfo& prog, const std::string& shortFile, const RowSpeed& speed,
 	                           std::size_t maxFilenameWidth, std::size_t maxSpeedWidth, std::size_t usableCols) {
 
-		const auto& prog = progressData_[i];
 
 		std::string paddedFilename = shortFile;
 		paddedFilename.append(maxFilenameWidth - utf8Width(shortFile), ' ');
@@ -870,7 +899,7 @@ private:
 		// Both advance in 10% steps. Successful verification retains
 		// the full Braille bar.
 		const bool failed = prog.failed.load();
-		const bool cancelled = isUsbWriteCancelled(prog.cancelToken);
+		const bool cancelled = isRowCancelled(prog, speed.completed, failed);
 		const bool verifying = prog.verifying.load();
 
 		const bool verificationActive = phase_ == Phase::Running &&
@@ -922,14 +951,15 @@ private:
 		if (termSize.cols == 0 || termSize.rows == 0) return;   // also guards the division below
 
 		const bool finished = (phase_ == Phase::Finished);
+		const auto& rowsData = finished ? finalRows_ : progressData_;
 
 		std::size_t maxFilenameWidth = 0;
 		std::size_t maxSpeedWidth    = 0;
 
 		std::vector<RowSpeed> speeds;
-		speeds.reserve(progressData_.size());
+		speeds.reserve(rowsData.size());
 		bool anyCompleted = false;
-		for (const auto& prog : progressData_) {
+		for (const auto& prog : rowsData) {
 			const bool completed = prog.completed.load();
 			const double speed = !completed && prog.verifying.load()
 			    ? prog.verificationSpeed.load() : prog.speed.load();
@@ -950,18 +980,18 @@ private:
 		    usableCols > fixedWidth ? usableCols - fixedWidth : 0;
 
 		std::vector<std::string> shortFiles;
-		shortFiles.reserve(progressData_.size());
-		for (const auto& prog : progressData_) {
+		shortFiles.reserve(rowsData.size());
+		for (const auto& prog : rowsData) {
 			shortFiles.push_back(truncateIsoName(prog.filename, allowedFilenameWidth));
 			maxFilenameWidth = std::max(maxFilenameWidth, utf8Width(shortFiles.back()));
 		}
 
 		std::string frame = buildHeaderFrame(finished, resized, cols, rows);
 		lastRowWidths_.clear();
-		lastRowWidths_.reserve(progressData_.size());
+		lastRowWidths_.reserve(rowsData.size());
 
-		for (std::size_t i = 0; i < progressData_.size(); ++i) {
-			const std::string line = buildRowString(i, shortFiles[i], speeds[i],
+		for (std::size_t i = 0; i < rowsData.size(); ++i) {
+			const std::string line = buildRowString(i, rowsData[i], shortFiles[i], speeds[i],
 			                                        maxFilenameWidth, maxSpeedWidth, usableCols);
 			lastRowWidths_.push_back(std::min(visibleWidth(line), usableCols));
 			frame += line;
@@ -979,6 +1009,8 @@ private:
 
 	std::shared_ptr<std::vector<ProgressInfo>> progressDataPtr_;
 	std::vector<ProgressInfo>&                 progressData_;
+	std::vector<ProgressInfo> finalRows_;
+	bool finalCancelled_ = false;
 	std::shared_ptr<WriteSync>                 syncPtr_;
 	const WriteTheme                           wt_;
 
@@ -1030,9 +1062,9 @@ void startWriteScreen(WriteScreen& screen) {
 
 }
 
-void finishWriteScreen(WriteScreen& screen, std::chrono::steady_clock::duration elapsed) {
+bool finishWriteScreen(WriteScreen& screen, std::chrono::steady_clock::duration elapsed) {
 
-	screen.finish(elapsed);
+	return screen.finish(elapsed);
 
 }
 

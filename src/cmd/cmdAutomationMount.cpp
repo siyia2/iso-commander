@@ -460,7 +460,7 @@ int handleMount(const ParsedArgs& args) {
 		    &completedBytes, totalTasks,
 		    &completedTasks, &failedTasks, totalTasks,
 		    &isComplete, &showVerbose,
-		    coloredProcess, header, &skippedTasks, &cancelledTasks);
+		    coloredProcess, header, &skippedTasks, &cancelledTasks, true);
 	}
 
 	std::size_t nextTaskVal = runMountThreadPool(files, args.silentMode, completedBytes, completedTasks, failedTasks, skippedTasks, cancelledTasks);
@@ -473,8 +473,6 @@ int handleMount(const ParsedArgs& args) {
 
 	showMountSummary(args.silentMode, showVerbose, completedTasks, failedTasks, skippedTasks);
 
-	return (failedTasks.load() == 0 &&
-	        !hasErrors &&
-	        !GlobalState::g_operationCancelled.load()) ? 0 : 1;
+	return (failedTasks.load() == 0 && !hasErrors) ? 0 : 1;
 
 }

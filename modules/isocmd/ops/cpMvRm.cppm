@@ -208,6 +208,7 @@ struct OperationContext {
 	std::function<void(const std::filesystem::path&)> changeOwnership;
 	/// Bytes processed counter (copy/move/delete progress). Optional.
 	std::atomic<std::size_t>* completedBytes = nullptr;
+	std::atomic<std::size_t>* cancelledTasks = nullptr;
 };
 
 /**

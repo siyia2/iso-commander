@@ -26,6 +26,7 @@ struct FileOperationProgress {
 	std::atomic<std::size_t>& failedTasks;             ///< Count of failed tasks.
 	std::vector<std::string>& successfulDestPaths; ///< Destination paths written successfully.
 	std::mutex& destPathsMutex;                   ///< Mutex guarding @c successfulDestPaths.
+	std::atomic<std::size_t>* cancelledTasks = nullptr; ///< Subset of failed tasks that were cancelled.
 };
 
 // --- Core File Operations (Cp, Mv, Rm, Convert) ---
@@ -63,7 +64,8 @@ void displayProgressBarWithSize(
     const std::string& operation,
     const std::string& header = "",
     std::atomic<std::size_t>* skippedTasks = nullptr,
-    std::atomic<std::size_t>* cancelledTasks = nullptr
+    std::atomic<std::size_t>* cancelledTasks = nullptr,
+    bool syntheticTaskBytes = false
 );
 
 /**
@@ -84,7 +86,8 @@ std::thread launchProgressBar(
     const std::string& operation,
     const std::string& header,
     std::atomic<std::size_t>* skippedTasks = nullptr,
-    std::atomic<std::size_t>* cancelledTasks = nullptr
+    std::atomic<std::size_t>* cancelledTasks = nullptr,
+    bool syntheticTaskBytes = false
 );
 
 // --- Metadata & Calculation Helpers ---

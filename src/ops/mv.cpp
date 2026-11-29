@@ -125,7 +125,7 @@ bool performMoveOperation(
 	logOperationResult(
 	    ctx,
 	    false,
-	    GlobalState::g_operationCancelled.load(std::memory_order_acquire),
+	    ec == std::errc::operation_canceled,
 	    ec,
 	    paths.srcDir,
 	    paths.srcFile,

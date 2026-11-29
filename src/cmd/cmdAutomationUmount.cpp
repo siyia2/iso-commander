@@ -277,7 +277,7 @@ static std::thread startProgressThread(
 	    &completedBytes, totalTasks,
 	    &completedTasks, &failedTasks, totalTasks,
 	    &isComplete, &showVerbose,
-	    coloredProcess, header, nullptr, &cancelledTasks);
+	    coloredProcess, header, nullptr, &cancelledTasks, true);
 
 }
 
@@ -350,15 +350,14 @@ static void printVerboseUnmountSummary(
 }
 
 /**
- * @brief Computes the exit status from task failure counts, prior errors, and cancellation state.
+ * @brief Computes the exit status from task failure counts (including cancellation) and prior errors.
  * @param[in] failedTasks Number of unmount tasks that failed.
  * @param[in] hasErrors Flag indicating prior path validation errors.
  * @return int Returns `0` when no failures, validation errors, or cancellations occurred; `1` otherwise.
  */
 static int computeUnmountExitCode(std::size_t failedTasks, bool hasErrors) {
 
-	return (failedTasks == 0 && !hasErrors &&
-	        !GlobalState::g_operationCancelled.load()) ? 0 : 1;
+	return (failedTasks == 0 && !hasErrors) ? 0 : 1;
 
 }
 

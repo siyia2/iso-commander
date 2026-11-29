@@ -18,6 +18,12 @@ namespace windowsWriter_engine::copy {
 
 	namespace {
 
+		struct CopyCancellation {
+			const std::stop_token& token;
+			std::atomic<bool>* observed;
+			bool requested() const noexcept { return observeUsbWriteCancellation(token, observed); }
+		};
+
 		constexpr unsigned kMaxDirectWriteRestarts = 8;
 		constexpr std::uint64_t kFatMaxFileSize = 0xffffffffULL;
 
@@ -63,12 +69,12 @@ namespace windowsWriter_engine::copy {
 		 *
 		 * @return Bytes filled (0 = EOF), or -1 on error / cancellation.
 		 */
-		posix::ssize_t fillChunk(int fd_in, char* buf, std::size_t bufferSize, const std::stop_token& cancelToken) {
+		posix::ssize_t fillChunk(int fd_in, char* buf, std::size_t bufferSize, const CopyCancellation& cancelToken) {
 
 			std::size_t total = 0;
 
 			while (total < bufferSize) {
-				if (isUsbWriteCancelled(cancelToken))
+				if (cancelToken.requested())
 				    return -1;
 
 				const posix::ssize_t n = posix::read(
@@ -103,14 +109,14 @@ namespace windowsWriter_engine::copy {
 		                   std::size_t alignment,
 		                   std::uint64_t& bytesCopiedTotal,
 		                   std::atomic<std::uint64_t>& totalAccumulator,
-		                   const std::stop_token& cancelToken) {
+		                   const CopyCancellation& cancelToken) {
 
 			std::size_t done = 0;
 			std::size_t highWater = 0;
 			unsigned restarts = 0;
 
 			while (done < writeLen) {
-				if (isUsbWriteCancelled(cancelToken))
+				if (cancelToken.requested())
 				    return false;
 
 				const posix::ssize_t written = posix::pwrite(fd, buf + done, writeLen - done,
@@ -174,20 +180,20 @@ namespace windowsWriter_engine::copy {
 
 		/** Remove final padding and drain any dirty FAT32 tail page. */
 		bool finishDirectFile(int fd, std::uint64_t fileSize, std::size_t alignment, bool toNtfs,
-		                      const std::stop_token& cancelToken) {
+		                      const CopyCancellation& cancelToken) {
 
 			const auto tail = fileSize % alignment;
 			if (!tail) return true;
 			if (!truncateFile(fd, fileSize)) return false;
 			if (toNtfs) return true;
-			if (isUsbWriteCancelled(cancelToken)) return false;
+			if (cancelToken.requested()) return false;
 
 			int result;
 			do {
 				result = posix::sync_file_range(fd, static_cast<posix::off_t>(fileSize - tail),
 				    static_cast<posix::off_t>(tail),
 				    posix::kSYNC_FILE_RANGE_WAIT_BEFORE | posix::kSYNC_FILE_RANGE_WRITE | posix::kSYNC_FILE_RANGE_WAIT_AFTER);
-			} while (result < 0 && posix::error() == posix::kEINTR && !isUsbWriteCancelled(cancelToken));
+			} while (result < 0 && posix::error() == posix::kEINTR && !cancelToken.requested());
 			return result == 0;
 
 		}
@@ -195,7 +201,7 @@ namespace windowsWriter_engine::copy {
 		/** A rolling 4 MiB writeback window shared across buffered files. */
 		class BufferedWriteback {
 		public:
-			explicit BufferedWriteback(const std::stop_token& token) : cancelToken(token) {}
+			explicit BufferedWriteback(const CopyCancellation& token) : cancelToken(token) {}
 			BufferedWriteback(const BufferedWriteback&) = delete;
 			BufferedWriteback& operator=(const BufferedWriteback&) = delete;
 
@@ -225,7 +231,7 @@ namespace windowsWriter_engine::copy {
 			bool syncRange(int fd, std::uint64_t off, std::uint64_t len, unsigned flags) {
 
 				for (;;) {
-					if (isUsbWriteCancelled(cancelToken)) {
+					if (cancelToken.requested()) {
 						posix::error() = posix::kECANCELED;
 						return false;
 					}
@@ -261,7 +267,7 @@ namespace windowsWriter_engine::copy {
 
 			}
 
-			const std::stop_token& cancelToken;
+			const CopyCancellation& cancelToken;
 			int fd_ = -1;
 			std::uint64_t off_ = 0, len_ = 0;
 		};
@@ -276,7 +282,7 @@ namespace windowsWriter_engine::copy {
 			std::atomic<std::uint64_t>& totalAccumulator;
 			usb_verify::Checksum64* checksum;
 			BufferedWriteback* writeback; // Null for direct I/O.
-			const std::stop_token& cancelToken;
+			const CopyCancellation& cancelToken;
 		};
 
 		struct CopyBuffers {
@@ -375,7 +381,7 @@ namespace windowsWriter_engine::copy {
 		bool writePreparedChunk(const CopyContext& ctx, const CopyChunk& chunk,
 		                        std::uint64_t& bytesCopiedTotal) {
 
-			if (isUsbWriteCancelled(ctx.cancelToken)) return false;
+			if (ctx.cancelToken.requested()) return false;
 			if (ctx.alignment > 1 && !ctx.toNtfs && !chunk.exactTail &&
 			    !truncateFile(ctx.fd_out, chunk.offset + chunk.writeLen))
 			    return false;
@@ -391,7 +397,7 @@ namespace windowsWriter_engine::copy {
 
 			std::uint64_t rangeOffset = 0;
 			for (;;) {
-				if (isUsbWriteCancelled(ctx.cancelToken)) return false;
+				if (ctx.cancelToken.requested()) return false;
 				const auto nextOffset = current.offset + current.logicalLen;
 				const bool hasNext = nextOffset < ctx.fileSize;
 				if (hasNext) {
@@ -412,7 +418,7 @@ namespace windowsWriter_engine::copy {
 		/** Prepare the first chunk and start a worker only for multi-chunk files. */
 		bool copyFileChunks(const CopyContext& ctx, const CopyBuffers& buffers) {
 
-			if (isUsbWriteCancelled(ctx.cancelToken)) return false;
+			if (ctx.cancelToken.requested()) return false;
 			if (ctx.fileSize == 0) return true;
 
 			std::uint64_t bytesCopiedTotal = 0;
@@ -433,7 +439,7 @@ namespace windowsWriter_engine::copy {
 			    return false;
 
 			reader.reset();
-			if (isUsbWriteCancelled(ctx.cancelToken) || bytesCopiedTotal != ctx.fileSize)
+			if (ctx.cancelToken.requested() || bytesCopiedTotal != ctx.fileSize)
 			    return false;
 
 			return ctx.alignment == 1 ||
@@ -503,9 +509,9 @@ namespace windowsWriter_engine::copy {
 			CopyBuffers buffers{buf};
 			std::optional<AlignedBuffer> scratch;
 			if (!preparePrimaryBuffer(ctx, buffers, scratch)) return false;
-			if (isUsbWriteCancelled(ctx.cancelToken)) return false;
+			if (ctx.cancelToken.requested()) return false;
 			if (!prepareSpareBuffer(ctx, buffers, spareStorage)) return false;
-			if (isUsbWriteCancelled(ctx.cancelToken)) return false;
+			if (ctx.cancelToken.requested()) return false;
 
 			if (ctx.alignment > 1 && ctx.toNtfs && ctx.fileSize > 0)
 			    posix::posix_fallocate(ctx.fd_out, 0, static_cast<posix::off_t>(ctx.fileSize + padding));
@@ -525,15 +531,15 @@ namespace windowsWriter_engine::copy {
 		                          std::optional<AlignedBuffer>& spareStorage,
 		                          std::atomic<std::uint64_t>& totalAccumulator,
 		                          std::uint64_t* expectedChecksum,
-		                          const std::stop_token& cancelToken) {
+		                          const CopyCancellation& cancelToken) {
 
-			if (isUsbWriteCancelled(cancelToken)) return false;
+			if (cancelToken.requested()) return false;
 
 			const int fd_in = posix::open(entry.src.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC);
 			if (fd_in < 0) return false;
 
 			posix::posix_fadvise(fd_in, 0, 0, posix::kPOSIX_FADV_SEQUENTIAL);
-			if (isUsbWriteCancelled(cancelToken)) { posix::close(fd_in); return false; }
+			if (cancelToken.requested()) { posix::close(fd_in); return false; }
 
 			const int fd_out = posix::open(entry.dst.c_str(),
 			    posix::kO_WRONLY | posix::kO_CREAT | posix::kO_TRUNC | posix::kO_CLOEXEC | (writeback ? 0 : posix::kO_DIRECT), 0644);
@@ -549,7 +555,7 @@ namespace windowsWriter_engine::copy {
 			    expectedChecksum ? &checksum : nullptr, writeback, cancelToken};
 			bool success = copyOpenedFile(ctx, buf, spareStorage);
 
-			if (!success || isUsbWriteCancelled(cancelToken)) {
+			if (!success || cancelToken.requested()) {
 				// Discard incomplete file data and release preallocation.
 				// A cleanup error must not turn a failed copy into success.
 				static_cast<void>(truncateFile(fd_out, 0));
@@ -561,12 +567,12 @@ namespace windowsWriter_engine::copy {
 			if (posix::close(fd_out) != 0) success = false;
 
 			if (success && expectedChecksum) *expectedChecksum = checksum.value;
-			return success && !isUsbWriteCancelled(cancelToken);
+			return success && !cancelToken.requested();
 
 		}
 
 		/** Collect, deduplicate and create all required directories before copying. */
-		bool prepareDirectories(const std::vector<IsoCopyEntry>& entries, const std::stop_token& cancelToken) {
+		bool prepareDirectories(const std::vector<IsoCopyEntry>& entries, const CopyCancellation& cancelToken) {
 
 			// Collect every directory that needs to exist.
 			std::vector<fs::path> directories;
@@ -589,7 +595,7 @@ namespace windowsWriter_engine::copy {
 
 			// Create each required directory only once.
 			for (const auto& dir : directories) {
-				if (isUsbWriteCancelled(cancelToken))
+				if (cancelToken.requested())
 				    return false;
 
 				fs::create_directories(dir);
@@ -618,21 +624,23 @@ namespace windowsWriter_engine::copy {
 	                    std::atomic<std::uint64_t>& totalAccumulator,
 	                    std::vector<std::uint64_t>* checksums,
 	                    bool buffered,
-	                    const std::stop_token& cancelToken) {
+	                    const std::stop_token& cancelToken, std::atomic<bool>* cancelObserved) {
+
+		const CopyCancellation cancellation{cancelToken, cancelObserved};
 
 		if (checksums) {
 			checksums->clear();
 			checksums->reserve(entries.size());
 		}
 
-		if (isUsbWriteCancelled(cancelToken) || !prepareDirectories(entries, cancelToken)) return false;
+		if (cancellation.requested() || !prepareDirectories(entries, cancellation)) return false;
 
 		// All parent directories now exist. Copy files only.
 		const auto ntfsPrefix = ntfsMnt + "/";
 		std::optional<AlignedBuffer> spareStorage;
-		BufferedWriteback writeback(cancelToken);
+		BufferedWriteback writeback(cancellation);
 		for (const auto& e : entries) {
-			if (isUsbWriteCancelled(cancelToken))
+			if (cancellation.requested())
 			    return false;
 
 			if (e.isDir)
@@ -646,7 +654,7 @@ namespace windowsWriter_engine::copy {
 			if (!copyFileWithProgress(
 			        e, toNtfs, buffered ? &writeback : nullptr,
 			        bufferSize, buf, spareStorage, totalAccumulator,
-			        checksums ? &checksum : nullptr, cancelToken)) {
+			        checksums ? &checksum : nullptr, cancellation)) {
 				return false;
 			}
 			if (checksums) checksums->push_back(checksum);

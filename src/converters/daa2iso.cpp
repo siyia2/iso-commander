@@ -782,6 +782,7 @@ struct DaaContext {
 	int         powerisuxn     = 0;
 
 	std::atomic<std::size_t> *completedBytes = nullptr;
+	std::atomic<bool>* cancelled = nullptr;
 
 };
 
@@ -1270,7 +1271,7 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, void *daa_data,
 	int bitpos = 0;
 
 	for (u32 i = 0; i < daas; i++) {
-		if (GlobalState::g_operationCancelled.load()) {
+		if (GlobalState::observeCancellation(ctx.cancelled)) {
 			return false;  // silent cancel, no exception
 		}
 
@@ -1335,14 +1336,15 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, void *daa_data,
  */
 bool convertDaaToIso(const std::string &inputFile,
                      const std::string &outputFile,
-                     std::atomic<std::size_t> *completedBytes)
+                     std::atomic<std::size_t> *completedBytes, std::atomic<bool>* cancelled)
 {
 
-	if (GlobalState::g_operationCancelled.load()) return false;
+	if (GlobalState::observeCancellation(cancelled)) return false;
 
 	DaaContext ctx;
 	ctx.outputPath     = outputFile;
 	ctx.completedBytes = completedBytes;
+	ctx.cancelled = cancelled;
 
 	ctx.powerisuxn = 0;
 	tinf_init(ctx.tinf);

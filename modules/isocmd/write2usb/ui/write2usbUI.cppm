@@ -71,8 +71,8 @@ std::shared_ptr<WriteScreen> createWriteScreen(
 /** @brief Prints the header and starts the keeper / relay threads. */
 void startWriteScreen(WriteScreen& screen);
 
-/** @brief Paints the result screen using the frozen batch elapsed time. Call once. */
-void finishWriteScreen(WriteScreen& screen, std::chrono::steady_clock::duration elapsed);
+/** @brief Paints an immutable result screen; returns true if every row succeeded. Call once. */
+bool finishWriteScreen(WriteScreen& screen, std::chrono::steady_clock::duration elapsed);
 
 /**
  * @brief True if Ctrl+C is relayed into the shared condition variable, so a

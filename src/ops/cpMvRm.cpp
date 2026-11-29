@@ -563,6 +563,7 @@ void logOperationResult(
 	const std::string displaySrc = buildDisplaySrc(srcDir, srcFile);
 
 	if (!success || ec) {
+		if (cancelled && ctx.cancelledTasks) ctx.cancelledTasks->fetch_add(1, std::memory_order_relaxed);
 		const std::string_view errorDetail = cancelled ? "Cancelled" :
 		    (ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? "NoAccess" :
 		    (ec == std::errc::no_such_file_or_directory) ? "MissingFile" :
@@ -833,6 +834,7 @@ void handleIsoFileOperation(
 
 		},
 		.completedBytes = &progress.completedBytes,
+		.cancelledTasks = progress.cancelledTasks,
 	};
 
 	// Parse destinations.

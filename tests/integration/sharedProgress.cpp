@@ -57,7 +57,7 @@ namespace isocmd_tests {
 			const std::string header = "\nProcessing " + operation + "\n";
 			std::cout << header << std::flush;
 			displayProgressBarWithSize(trackBytes ? &bytes : nullptr, trackBytes ? 1000 : 0,
-			                           &completed, &failed, 10, &done, &verbose, operation, header, &skipped, trackBytes ? nullptr : &cancelled);
+			                           &completed, &failed, 10, &done, &verbose, operation, header, &skipped, &cancelled);
 			worker.join();
 			CHECK(!verbose && GlobalState::g_operationCancelled);
 			CHECK(completed == 4 && failed == 4 && skipped == 2 && bytes == 900);

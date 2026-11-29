@@ -149,17 +149,18 @@ namespace {
 				auto& progress = (*progressDataPtr)[i];
 				bool success = false;
 				try {
-					if (!isUsbWriteCancelled(progress.cancelToken))
+					if (!observeUsbWriteCancellation(progress.cancelToken, &progress.cancelObserved))
 					    success = writer(progress.sourcePath, progress.device, i, *progressDataPtr);
 				} catch (...) {
 					// A throwing writer must still publish task completion and wake waiters.
+					progress.failed.store(true);
 				}
 
 				if (success) {
 					progress.writeCompleted.store(true);
 					progress.completed.store(true);
 					syncPtr->completedTasks.fetch_add(1);
-				} else if (!isUsbWriteCancelled(progress.cancelToken)) {
+				} else if (!progress.cancelObserved.load()) {
 					progress.failed.store(true);
 				}
 
@@ -307,10 +308,11 @@ std::shared_ptr<WriteScreen> WriteExecution::performWithWriter(
 	// Freeze the batch wall-clock time before rendering or cancellation draining.
 	const auto batchElapsed = std::chrono::steady_clock::now() - batchStart;
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
-	const bool cancelled = GlobalState::g_operationCancelled.load();
+	const bool cancelled = GlobalState::g_operationCancelled.load() &&
+	    syncPtr->finishedTasks.load() < totalTasks;
 	if (cancelled) syncPtr->cancellation.request_stop();
 
-	finishWriteScreen(*screen, batchElapsed);
+	const bool succeeded = finishWriteScreen(*screen, batchElapsed);
 
 	flushStdin();
 	restoreInput();
@@ -329,8 +331,7 @@ std::shared_ptr<WriteScreen> WriteExecution::performWithWriter(
 	}
 
 	if (allSucceeded) {
-		*allSucceeded = !cancelled &&
-		                syncPtr->completedTasks.load() == totalTasks;
+		*allSucceeded = succeeded;
 	}
 
 	return screen;

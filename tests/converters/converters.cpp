@@ -261,9 +261,11 @@ namespace isocmd_tests {
 		}
 		fs::remove(output);
 		std::atomic<std::size_t> completed{0};
+		std::atomic<bool> observedCancelMdf{false};
 		GlobalState::g_operationCancelled = true;
-		const bool cancelled = convertMdfToIso(input.string(), output.string(), &completed);
+		const bool cancelled = convertMdfToIso(input.string(), output.string(), &completed, &observedCancelMdf);
 		GlobalState::g_operationCancelled = false;
+		CHECK(observedCancelMdf.load());
 		CHECK(!cancelled && completed.load() == 0 && !fs::exists(output));
 		CHECK(!convertMdfToIso(input.string() + ".missing", output.string(), nullptr));
 		writeFile(input, "short MDF");
@@ -576,9 +578,11 @@ namespace isocmd_tests {
 		check(true, false, {{raw, 1}, {raw, 1}}, raw + raw.substr(0, 517));
 		fs::remove(output);
 		std::atomic<std::size_t> completed{0};
+		std::atomic<bool> observedCancelDaa{false};
 		GlobalState::g_operationCancelled = true;
-		const bool cancelled = convertDaaToIso(input.string(), output.string(), &completed);
+		const bool cancelled = convertDaaToIso(input.string(), output.string(), &completed, &observedCancelDaa);
 		GlobalState::g_operationCancelled = false;
+		CHECK(observedCancelDaa.load());
 		CHECK(!cancelled && completed.load() == 0 && !fs::exists(output));
 		CHECK(!convertDaaToIso(input.string() + ".missing", output.string(), nullptr));
 		writeFile(input, std::string(76, '\0'));
@@ -652,9 +656,11 @@ namespace isocmd_tests {
 		CHECK(!convertCcdToIso(input, output, &completed));
 		CHECK(completed.load() == 0);
 		fs::remove(output);
+		std::atomic<bool> observedCancelCcd{false};
 		GlobalState::g_operationCancelled = true;
-		const bool cancelled = convertCcdToIso(input, output, &completed);
+		const bool cancelled = convertCcdToIso(input, output, &completed, &observedCancelCcd);
 		GlobalState::g_operationCancelled = false;
+		CHECK(observedCancelCcd.load());
 		CHECK(!cancelled && !fs::exists(output));
 		CHECK(!convertCcdToIso(input + ".missing", output, nullptr));
 		std::string header(307200, static_cast<char>(0xa5));
@@ -667,9 +673,11 @@ namespace isocmd_tests {
 		CHECK(read() == payload && completed.load() == payload.size());
 		fs::remove(output);
 		completed = 0;
+		std::atomic<bool> observedCancelNrg{false};
 		GlobalState::g_operationCancelled = true;
-		const bool nrgCancelled = convertNrgToIso(input, output, &completed);
+		const bool nrgCancelled = convertNrgToIso(input, output, &completed, &observedCancelNrg);
 		GlobalState::g_operationCancelled = false;
+		CHECK(observedCancelNrg.load());
 		CHECK(!nrgCancelled && completed.load() == 0 && !fs::exists(output));
 		CHECK(!convertNrgToIso(input + ".missing", output, nullptr));
 		header.replace(32768, 8, "\001CD001\001\000", 8);
@@ -707,14 +715,17 @@ namespace isocmd_tests {
 		    "TRACK:1 TYPE:MODE1 SUBTYPE:NONE FRAMES:16");
 		fs::remove(output);
 		completed = 0;
+		std::atomic<bool> observedCancelChd{false};
 		GlobalState::g_operationCancelled = true;
-		const bool chdCancelled = convertChdToIso(chd.string(), output, &completed);
+		const bool chdCancelled = convertChdToIso(chd.string(), output, &completed, nullptr, &observedCancelChd);
 		GlobalState::g_operationCancelled = false;
+		CHECK(observedCancelChd.load());
 		CHECK(!chdCancelled && completed.load() == 0 && !fs::exists(output));
 		writeFile(chd, "not a CHD");
 		CHECK(calculateTotalBytesForConversions({chd.string()}, false, false, true, false) == 0);
-		CHECK(!convertChdToIso(chd.string(), output, &completed));
-		CHECK(completed.load() == 0 && !fs::exists(output));
+		observedCancelChd = false;
+		CHECK(!convertChdToIso(chd.string(), output, &completed, nullptr, &observedCancelChd));
+		CHECK(!observedCancelChd.load() && completed.load() == 0 && !fs::exists(output));
 
 	}
 

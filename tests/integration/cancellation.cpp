@@ -42,10 +42,10 @@ namespace isocmd_tests {
 		CHECK(ec == std::errc::operation_canceled && bytes == 0 && readFile(dst) == "sentinel" && !fs::exists(dst.string()+".part"));
 		std::unordered_set<std::string> successes, errors; std::mutex mutex;
 		BatchReporter reporter(successes, errors, mutex); std::atomic<bool> ok{true};
-		std::atomic<std::size_t> done{0}, failed{0}; OperationContext ctx{reporter, &done, &failed, ok, {}, &bytes};
+		std::atomic<std::size_t> done{0}, failed{0}, cancelled{0}; OperationContext ctx{reporter, &done, &failed, ok, {}, &bytes, &cancelled};
 		CHECK(!performMoveOperation(ctx, {src, dst, "test", "source.iso", "test/", "dest.iso"}, 6));
 		performDeleteOperation(ctx, src, "test", "source.iso", 6);
-		CHECK(readFile(src) == "source" && readFile(dst) == "sentinel" && failed == 2 && done == 0 && !ok);
+		CHECK(readFile(src) == "source" && readFile(dst) == "sentinel" && failed == 2 && cancelled == 2 && done == 0 && !ok);
 		reporter.flush(); CHECK(errors.size() == 2 && successes.empty());
 		for (const auto& error : errors) {
 			CHECK(error.contains(std::string(resolveVerboseTheme().label) + ": " +

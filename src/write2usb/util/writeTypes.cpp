@@ -15,6 +15,12 @@ bool isUsbWriteCancelled(const std::stop_token& token) noexcept {
 	return GlobalState::g_operationCancelled.load() || token.stop_requested();
 }
 
+bool observeUsbWriteCancellation(const std::stop_token& token, std::atomic<bool>* observed) noexcept {
+	if (!isUsbWriteCancelled(token)) return false;
+	if (observed) observed->store(true, std::memory_order_relaxed);
+	return true;
+}
+
 ProgressInfo::ProgressInfo(std::string filename, std::string device, std::string totalSize,
                            std::string sourcePath)
     : filename(std::move(filename)),
@@ -34,6 +40,7 @@ ProgressInfo::ProgressInfo(ProgressInfo&& other) noexcept
       bytesVerified(other.bytesVerified.load()),
       writeCompleted(other.writeCompleted.load()),
       completed(other.completed.load()),
+      cancelObserved(other.cancelObserved.load()),
       failed(other.failed.load()),
       bytesWritten(other.bytesWritten.load()),
       progress(other.progress.load()),
@@ -54,6 +61,7 @@ ProgressInfo& ProgressInfo::operator=(ProgressInfo&& other) noexcept {
 		bytesVerified.store(other.bytesVerified.load());
 		writeCompleted.store(other.writeCompleted.load());
 		completed.store(other.completed.load());
+		cancelObserved.store(other.cancelObserved.load());
 		failed.store(other.failed.load());
 		bytesWritten.store(other.bytesWritten.load());
 		progress.store(other.progress.load());

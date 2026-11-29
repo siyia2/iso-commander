@@ -63,9 +63,9 @@ namespace fs = std::filesystem;
 bool convertCcdToIso(
     const std::string& ccdPath,
     const std::string& isoPath,
-    std::atomic<std::size_t>* completedBytes) {
+    std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
 
-	if (GlobalState::g_operationCancelled.load()) {
+	if (GlobalState::observeCancellation(cancelled)) {
 		GlobalState::g_operationCancelled.store(true);
 		return false;
 	}
@@ -83,7 +83,7 @@ bool convertCcdToIso(
 	CcdSector sector;
 
 	while (ccdFile.read(reinterpret_cast<char*>(&sector), sizeof(CcdSector))) {
-		if (GlobalState::g_operationCancelled.load()) {
+		if (GlobalState::observeCancellation(cancelled)) {
 			isoFile.close();
 			fs::remove(isoPath);
 			GlobalState::g_operationCancelled.store(true);
@@ -118,7 +118,7 @@ bool convertCcdToIso(
 			    return false;
 		}
 
-		if (GlobalState::g_operationCancelled.load()) {
+		if (GlobalState::observeCancellation(cancelled)) {
 			isoFile.close();
 			fs::remove(isoPath);
 			GlobalState::g_operationCancelled.store(true);
@@ -136,7 +136,7 @@ bool convertCcdToIso(
 			);
 		}
 
-		if (GlobalState::g_operationCancelled.load()) {
+		if (GlobalState::observeCancellation(cancelled)) {
 			isoFile.close();
 			fs::remove(isoPath);
 			GlobalState::g_operationCancelled.store(true);

@@ -83,7 +83,7 @@ namespace isocmd_tests {
 			auto& row = progress.at(index);
 			std::raise(posix::kSIGINT);
 			resumeCancelledWriter.acquire();
-			cancelledAfterReset = isUsbWriteCancelled(row.cancelToken);
+			cancelledAfterReset = observeUsbWriteCancellation(row.cancelToken, &row.cancelObserved);
 			bufferedSnapshot = row.bufferedWrites == true;
 			return false;
 		}
@@ -203,6 +203,23 @@ namespace isocmd_tests {
 
 	}
 
+	static void checkLateWriteSignals(const std::shared_ptr<std::vector<ProgressInfo>>& rows,
+	                                  const std::shared_ptr<WriteSync>& sync) {
+		// A late signal must not turn a finished failure or a success into CXL.
+		for (bool success : {false, true}) {
+			(*rows)[1].failed = !success;
+			(*rows)[1].completed = success;
+			sync->finishedTasks = rows->size();
+			sync->completedTasks = success ? 3 : 2;
+			GlobalState::g_operationCancelled = true;
+			auto lateScreen = createWriteScreen(rows, sync, getWriteTheme());
+			startWriteScreen(*lateScreen);
+			CHECK(finishWriteScreen(*lateScreen, 1s) == success);
+			waitProgressInput();
+			stopWriteScreen(*lateScreen);
+		}
+	}
+
 	/**
 	 * @brief Exercises progress and result rendering with simulated write and verification states.
 	 */
@@ -236,9 +253,12 @@ namespace isocmd_tests {
 			(*rows)[2].verificationSpeed = 40; (*rows)[2].writeCompleted = true; (*rows)[2].verifying = true;
 			sync->completedTasks = 1; sync->finishedTasks = 2;
 			GlobalState::g_operationCancelled = true;
-			finishWriteScreen(*screen, std::chrono::steady_clock::now()-batchStart);
+			CHECK(!finishWriteScreen(*screen, std::chrono::steady_clock::now()-batchStart));
+			// Simulate a draining worker finishing after the result was published.
+			(*rows)[2].completed = true; (*rows)[2].progress = 100;
 			waitProgressInput();
 			stopWriteScreen(*screen); stopWriteScreen(*screen);
+			checkLateWriteSignals(rows, sync);
 			GlobalState::g_operationCancelled = false;
 			std::cout<<"TEST-PROGRESS-PASS\n"<<std::flush;
 			return 0;

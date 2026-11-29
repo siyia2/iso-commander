@@ -78,6 +78,7 @@ namespace {
 		// Atomic counters
 		std::atomic<std::size_t>* completedBytes = nullptr; ///< Incremented by bytes processed (may be null).
 		std::atomic<std::size_t>* completedTasks = nullptr; ///< Incremented per success (must be non-null).
+		std::atomic<std::size_t>* cancelledTasks = nullptr;
 		std::atomic<std::size_t>* failedTasks    = nullptr; ///< Incremented per failure (must be non-null).
 		std::atomic<std::size_t>* skippedTasks   = nullptr; ///< Incremented per skip (must be non-null).
 
@@ -198,14 +199,14 @@ namespace {
 	 * @note Falls through to the CCD backend when no mode flag is set, matching
 	 *       the historical behavior of the pre-refactor dispatcher.
 	 */
-	bool runConversion(const ConversionFileContext& file, const ConversionBatchContext& ctx) {
+	bool runConversion(const ConversionFileContext& file, const ConversionBatchContext& ctx, std::atomic<bool>* cancelled) {
 
 		const auto& mode = ctx.mode;
-		if (mode.mdf) return convertMdfToIso(file.inputPath, file.outputPath, ctx.completedBytes);
-		if (mode.nrg) return convertNrgToIso(file.inputPath, file.outputPath, ctx.completedBytes);
-		if (mode.chd) return convertChdToIso(file.inputPath, file.outputPath, ctx.completedBytes, ctx.chdWorkerBudget);
-		if (mode.daa) return convertDaaToIso(file.inputPath, file.outputPath, ctx.completedBytes);
-		return convertCcdToIso(file.inputPath, file.outputPath, ctx.completedBytes);
+		if (mode.mdf) return convertMdfToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
+		if (mode.nrg) return convertNrgToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
+		if (mode.chd) return convertChdToIso(file.inputPath, file.outputPath, ctx.completedBytes, ctx.chdWorkerBudget, cancelled);
+		if (mode.daa) return convertDaaToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
+		return convertCcdToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
 
 	}
 
@@ -412,12 +413,11 @@ namespace {
 	 * @param file Per-file context (paths and display strings).
 	 * @param ctx  Batch context (mutated to append the message and bump counters).
 	 */
-	void handleFailedConversion(const ConversionFileContext& file, ConversionBatchContext& ctx) {
+	void handleFailedConversion(const ConversionFileContext& file, ConversionBatchContext& ctx, bool isCancelled, bool started = true) {
 
 		namespace fs = std::filesystem;
-		if (fs::exists(file.outputPath)) fs::remove(file.outputPath);
-
-		bool isCancelled = GlobalState::g_operationCancelled.load(std::memory_order_relaxed);
+		if (started && fs::exists(file.outputPath)) fs::remove(file.outputPath);
+		if (isCancelled && ctx.cancelledTasks) ctx.cancelledTasks->fetch_add(1, std::memory_order_relaxed);
 		const auto& themes = ctx.themes;
 		std::string msg;
 		msg.reserve(themes.errLabel.size() * 2 + themes.errPath.size() + file.displayPath.size() + 24);
@@ -444,8 +444,8 @@ namespace {
  * paths are optionally collected for downstream database indexing.
  *
  * The iteration is cooperative with cancellation: when
- * `GlobalState::g_operationCancelled` is set, no further jobs are started and
- * the batch returns promptly after flushing any buffered messages.
+ * `GlobalState::g_operationCancelled` is set, remaining jobs are recorded as
+ * cancelled without starting conversion, then buffered messages are flushed.
  *
  * @param imageFiles              Source image paths to convert.
  * @param mode                    Selects the backend (MDF/MDS, NRG, CHD, DAA/GBI).
@@ -487,19 +487,23 @@ void convertToISO(
 	ctx.completedBytes        = batchData.completedBytes;
 	ctx.completedTasks        = batchData.completedTasks;
 	ctx.failedTasks           = batchData.failedTasks;
+	ctx.cancelledTasks        = batchData.cancelledTasks;
 	ctx.skippedTasks          = batchData.skippedTasks;
 	ctx.successfulOutputPaths = batchData.successfulOutputPaths;
 	ctx.outPathsMutex         = batchData.outPathsMutex;
 	ctx.batchSize             = 50;
 
 	for (const std::string& inputPath : imageFiles) {
-		if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) break;
-
 		ConversionFileContext file;
 		file.inputPath = inputPath;
 		auto [dir, name] = extractDirectoryAndFilename(file.inputPath, "conversions");
 		file.fileNameOnly.assign(name);
 		file.displayPath = formatDisplayPath(dir, name);
+
+		if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) {
+			handleFailedConversion(file, ctx, true, false);
+			continue;
+		}
 
 		ValidationResult valRes = validateImageFile(file.inputPath);
 		if (valRes != ValidationResult::Valid) {
@@ -514,12 +518,16 @@ void convertToISO(
 			continue;
 		}
 
-		if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) break;
+		if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) {
+			handleFailedConversion(file, ctx, true, false);
+			continue;
+		}
 
-		if (runConversion(file, ctx)) {
+		std::atomic<bool> cancelled{false};
+		if (runConversion(file, ctx, &cancelled)) {
 			handleSuccessfulConversion(file, ctx);
 		} else {
-			handleFailedConversion(file, ctx);
+			handleFailedConversion(file, ctx, cancelled.load(std::memory_order_relaxed));
 		}
 	}
 
