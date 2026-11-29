@@ -26,7 +26,7 @@ namespace fs = std::filesystem;
 /**
  * @brief Scanning and RAM caching for disc-image files.
  *
- * Handles BIN/IMG/MDF/NRG/DAA/GBI RAM caches and drives the interactive
+ * Handles BIN/IMG/MDF/NRG/DAA/GBI/UIF RAM caches and drives the interactive
  * file-selection UIs. ISO scanning and database import live in the companion
  * ISO source file.
  */
@@ -36,12 +36,13 @@ namespace fs = std::filesystem;
  *
  * @param store RAM cache snapshot containing every format's cache.
  * @param mode  Format selection flags; checked in priority order
- *              DAA/GBI → MDF → NRG → BIN/IMG.
+ *              DAA/GBI → MDF → NRG → UIF → BIN/IMG.
  * @return Const reference to the selected cache vector.
  */
 static const std::vector<std::string>& selectCache(const RamCacheStore& store, CacheMode mode) {
 
 	if (mode.daa) return store.daaGbi;
+	if (mode.uif) return store.uif;
 	if (mode.mdf) return store.mdfMds;
 	if (mode.nrg) return store.nrg;
 	return store.binImg;
@@ -123,7 +124,7 @@ static void ramCacheList(std::vector<std::string>& files,
  * @param modeDaa       Selects the DAA/GBI cache.
  * @param repaintHeader Optional callback that redraws the caller's prompt.
  */
-static void clearRamCache(bool& modeMdf, bool& modeNrg, bool& modeDaa,
+static void clearRamCache(bool& modeMdf, bool& modeNrg, bool& modeDaa, bool& modeUif,
                    const std::function<void()>& repaintHeader) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
@@ -138,6 +139,10 @@ static void clearRamCache(bool& modeMdf, bool& modeNrg, bool& modeDaa,
 		cacheType = "DAA/GBI";
 		cacheIsEmpty = GlobalState::daaGbiFilesCache.empty();
 		if (!cacheIsEmpty) std::vector<std::string>().swap(GlobalState::daaGbiFilesCache);
+	} else if (modeUif) {
+		cacheType = "UIF";
+		cacheIsEmpty = GlobalState::uifFilesCache.empty();
+		if (!cacheIsEmpty) std::vector<std::string>().swap(GlobalState::uifFilesCache);
 	} else if (modeMdf) {
 		cacheType = "MDF";
 		cacheIsEmpty = GlobalState::mdfMdsFilesCache.empty();
@@ -184,7 +189,7 @@ void toLowerInPlace(std::string& str);
 /**
  * @brief Checks whether a file matches the selected disc-image format.
  *
- * Accepts BIN/IMG by default, or the MDF, NRG, or DAA/GBI category
+ * Accepts BIN/IMG by default, or the MDF, NRG, DAA/GBI, or UIF category
  * selected by the corresponding mode flag. A filename-keyword exclusion
  * pass is also applied, although its keyword set is currently empty.
  *
@@ -194,7 +199,7 @@ void toLowerInPlace(std::string& str);
  * @param blacklistDaa True to accept only ".daa"/".gbi" extensions.
  * @return true if @p entry passes the active format filter.
  */
-static bool blacklist(const std::filesystem::path& entry, const bool& blacklistMdf, const bool& blacklistNrg, const bool& blacklistDaa) {
+static bool blacklist(const std::filesystem::path& entry, const bool& blacklistMdf, const bool& blacklistNrg, const bool& blacklistDaa, const bool& blacklistUif) {
 
 	const std::string filenameLower = entry.filename().string();
 	const std::string ext = entry.extension().string();
@@ -215,6 +220,9 @@ static bool blacklist(const std::filesystem::path& entry, const bool& blacklistM
 		if (extLower != ".nrg") {
 			return false;
 		}
+	}
+	else if (blacklistUif) {
+		if (extLower != ".uif") return false;
 	}
 	else { // default BIN/IMG mode
 		if (!(extLower == ".bin" || extLower == ".img")) {
@@ -240,7 +248,7 @@ static bool blacklist(const std::filesystem::path& entry, const bool& blacklistM
 /**
  * @brief Resolves the display label for the active disc-image filter mode.
  *
- * @param mode Format category ("bin", "img", "mdf", "nrg", or "daa").
+ * @param mode Format category ("bin", "img", "mdf", "nrg", "daa", or "uif").
  * @return Uppercase format label used in progress and status messages.
  */
 static std::string getModeLabel(const std::string& mode) {
@@ -248,6 +256,7 @@ static std::string getModeLabel(const std::string& mode) {
 	if (mode == "mdf") return "MDF";
 	if (mode == "nrg") return "NRG";
 	if (mode == "daa") return "DAA/GBI";
+	if (mode == "uif") return "UIF";
 	return "BIN/IMG";
 
 }
@@ -258,7 +267,7 @@ static std::string getModeLabel(const std::string& mode) {
  * Acquires @c GlobalMutexes::globalSetsMutex while reading the corresponding
  * cache vector in @c GlobalState.
  *
- * @param mode Format category ("bin", "img", "mdf", "nrg", or "daa").
+ * @param mode Format category ("bin", "img", "mdf", "nrg", "daa", or "uif").
  * @return Set of previously cached file paths for fast lookup.
  */
 static std::unordered_set<std::string> buildCacheLookupSet(const std::string& mode) {
@@ -270,6 +279,7 @@ static std::unordered_set<std::string> buildCacheLookupSet(const std::string& mo
 	    (mode == "nrg") ? GlobalState::nrgFilesCache :
 	    (mode == "mdf") ? GlobalState::mdfMdsFilesCache :
 	    (mode == "daa") ? GlobalState::daaGbiFilesCache :
+	    (mode == "uif") ? GlobalState::uifFilesCache :
 	                      GlobalState::binImgFilesCache;
 
 	cacheSet.insert(cache.begin(), cache.end());
@@ -382,6 +392,7 @@ static std::unordered_set<std::string> processPaths(const std::string& path, con
 		const bool blacklistMdf = (mode == "mdf");
 		const bool blacklistNrg = (mode == "nrg");
 		const bool blacklistDaa = (mode == "daa");
+		const bool blacklistUif = (mode == "uif");
 
 		const std::unordered_set<std::string> cacheSet = buildCacheLookupSet(mode);
 
@@ -397,7 +408,7 @@ static std::unordered_set<std::string> processPaths(const std::string& path, con
 
 			updateProgressCounter(totalFiles);
 
-			if (blacklist(entry, blacklistMdf, blacklistNrg, blacklistDaa)) {
+			if (blacklist(entry, blacklistMdf, blacklistNrg, blacklistDaa, blacklistUif)) {
 				tryRecordDiscoveredFile(entry, cacheSet, localFileNames, callback);
 			}
 		}
@@ -414,7 +425,7 @@ static std::unordered_set<std::string> processPaths(const std::string& path, con
 /**
  * @brief Retrieves the corresponding global cache pointer and populates the previous cache size.
  *
- * @param mode            Format category ("bin"/"img", "mdf", "nrg", or "daa").
+ * @param mode            Format category ("bin"/"img", "mdf", "nrg", "daa", or "uif").
  * @param currentCacheOld Receives the size of the cache prior to new additions.
  * @return Pointer to the matched format cache vector, or nullptr if unsupported.
  */
@@ -432,6 +443,9 @@ static std::vector<std::string>* getCacheForMode(const std::string& mode, int& c
 	} else if (mode == "daa") {
 		currentCacheOld = GlobalState::daaGbiFilesCache.size();
 		return &GlobalState::daaGbiFilesCache;
+	} else if (mode == "uif") {
+		currentCacheOld = GlobalState::uifFilesCache.size();
+		return &GlobalState::uifFilesCache;
 	}
 	return nullptr;
 
@@ -656,7 +670,7 @@ static bool dispatchSpecialCommandForBinImgMdfNrgSearch(const std::string& input
 		return true;
 	}
 	if (input == "!clr") {
-		clearRamCache(mode.mdf, mode.nrg, mode.daa, repaintHeader);
+		clearRamCache(mode.mdf, mode.nrg, mode.daa, mode.uif, repaintHeader);
 		return true;
 	}
 	if (input == "ls") {
@@ -665,6 +679,7 @@ static bool dispatchSpecialCommandForBinImgMdfNrgSearch(const std::string& input
 			GlobalState::binImgFilesCache,
 			GlobalState::mdfMdsFilesCache,
 			GlobalState::nrgFilesCache,
+			GlobalState::uifFilesCache,
 			GlobalState::daaGbiFilesCache,
 		};
 
@@ -695,7 +710,8 @@ static const std::unordered_map<std::string, FileTypeConfig>& getFileTypeMap() {
 		{"bin", {".bin/.img", "BIN/IMG"}},
 		{"mdf", {".mdf",      "MDF"    }},
 		{"nrg", {".nrg",      "NRG"    }},
-		{"daa", {".daa/.gbi", "DAA/GBI"}}
+		{"daa", {".daa/.gbi", "DAA/GBI"}},
+		{"uif", {".uif", "UIF"}}
 	};
 	return fileTypeMap;
 
@@ -833,7 +849,7 @@ static void parseAndValidateDirectories(
  * their entered text and order. If new files are found and the scan was not
  * cancelled, the user is taken to the file-selection interface.
  *
- * @param fileTypeChoice Format category: "bin", "img", "mdf", "nrg", "daa", "gbi".
+ * @param fileTypeChoice Format category: "bin", "img", "mdf", "nrg", "daa", "gbi", "uif".
  * @param state          Shared refresh state forwarded to file selection.
  */
 void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state) {
@@ -845,7 +861,7 @@ void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_
 	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
 
 	if (configIt == fileTypeMap.end()) {
-		std::cout << dt.red << "Invalid file type choice. Supported types: BIN/IMG, MDF, NRG, DAA" << dt.reset << "\n";
+		std::cout << dt.red << "Invalid file type choice. Supported types: BIN/IMG, MDF, NRG, DAA/GBI, UIF" << dt.reset << "\n";
 		return;
 	}
 
@@ -854,6 +870,7 @@ void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_
 	const bool modeMdf = (fileType == "mdf");
 	const bool modeNrg = (fileType == "nrg");
 	const bool modeDaa = (fileType == "daa");
+	const bool modeUif = (fileType == "uif");
 
 	std::vector<std::string> files;
 	files.reserve(1000);
@@ -904,7 +921,7 @@ void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_
 		bool list = false;
 		if (dispatchSpecialCommandForBinImgMdfNrgSearch(
 		        inputSearch,
-		        CacheMode{modeMdf, modeNrg, modeDaa},
+		        CacheMode{modeMdf, modeNrg, modeDaa, modeUif},
 		        fileExtension,
 		        files,
 		        fileType,

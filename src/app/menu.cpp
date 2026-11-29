@@ -190,10 +190,10 @@ void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_
  * @brief Displays the conversion submenu for transforming non-ISO disk images
  * to ISO format.
  *
- * Renders a fixed four-tool menu (CCD2ISO++, DAA2ISO++, MDF2ISO++,
- * NRG2ISO++) and dispatches single-digit choices (1-4) to
+ * Renders a fixed five-tool menu (CCD2ISO++, DAA2ISO++, MDF2ISO++,
+ * NRG2ISO++, UIF2ISO++) and dispatches single-digit choices (1-5) to
  * @c promptSearchBinImgDaaMdfNrg with the corresponding format string
- * ("bin", "daa", "mdf", "nrg"). Multi-character input is ignored and
+ * ("bin", "daa", "mdf", "nrg", "uif"). Multi-character input is ignored and
  * the menu redraws.
  *
  * - A null line editor return (Ctrl+D) or Esc breaks the loop.
@@ -231,6 +231,8 @@ void submenu2(std::shared_ptr<RefreshState> state) {
 		          << "| 3. MDF2ISO++           |\n"
 		          << "+------------------------+\n"
 		          << "| 4. NRG2ISO++           |\n"
+		          << "+------------------------+\n"
+		          << "| 5. UIF2ISO++           |\n"
 		          << "+------------------------+" << "\n";
 
 	};
@@ -244,7 +246,7 @@ void submenu2(std::shared_ptr<RefreshState> state) {
 
 		const LineEditorAndPromptTheme pt = getPromptTheme();
 		const std::string prompt = std::string(pt.primary) +
-		                           "Enter choice [1-4]: " +
+		                           "Enter choice [1-5]: " +
 		                           std::string(pt.reset);
 
 		EditorLine input = editLineWithResize(prompt, drawMenu);
@@ -271,6 +273,10 @@ void submenu2(std::shared_ptr<RefreshState> state) {
 					break;
 				case '4':
 				    operation = "nrg";
+					promptSearchBinImgDaaMdfNrg(operation, state);
+					break;
+				case '5':
+				    operation = "uif";
 					promptSearchBinImgDaaMdfNrg(operation, state);
 					break;
 			}

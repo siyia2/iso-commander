@@ -515,6 +515,13 @@ namespace isocmd_tests {
 				CHECK(has(plain(std::string_view(terminal.output).substr(header, end-header)), "\n"));
 				start = terminal.output.size(); terminal.send("\x1b");
 				menu("Convert2ISO", start);
+				start = terminal.output.size(); terminal.send("5\n");
+				end = waitForNewInput(terminal, start);
+				const auto uifHeader = terminal.output.rfind(terminal_sync::input, end);
+				CHECK(uifHeader != std::string::npos && uifHeader >= start);
+				CHECK(has(plain(std::string_view(terminal.output).substr(uifHeader, end-uifHeader)), ".uif"));
+				start = terminal.output.size(); terminal.send("\x1b");
+				menu("Convert2ISO", start);
 				start = terminal.output.size(); terminal.send("\x04");
 				menu("Main Menu", start);
 				start = terminal.output.size(); terminal.send("3\n");

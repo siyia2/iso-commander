@@ -64,6 +64,7 @@ struct RamCacheStore {
 	const std::vector<std::string>& binImg; ///< Cached BIN/IMG file paths (default fallback).
 	const std::vector<std::string>& mdfMds; ///< Cached MDF/MDS file paths.
 	const std::vector<std::string>& nrg;    ///< Cached NRG file paths.
+	const std::vector<std::string>& uif;
 	const std::vector<std::string>& daaGbi; ///< Cached DAA/GBI file paths.
 };
 
@@ -76,6 +77,7 @@ struct CacheMode {
 	bool mdf = false; ///< Select MDF/MDS cache when `true`.
 	bool nrg = false; ///< Select NRG cache when `true`.
 	bool daa = false; ///< Select DAA/GBI cache when `true`.
+	bool uif = false; ///< Select UIF cache when `true`.
 };
 
 /**

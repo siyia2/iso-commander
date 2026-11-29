@@ -25,7 +25,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 > Mount · Unmount · Copy · Move · Delete · Write to USB · Convert to ISO
 
 **Convert to ISO — Supported Formats (archival only — breaks emulator compatibility)**
-> `.bin` · `.img` · `.ccd` · `.daa` · `.gbi` · `.mdf` · `.nrg`
+> `.bin` · `.img` · `.ccd` · `.daa` · `.gbi` · `.mdf` · `.nrg` · `.uif`
 
 ### Notes
 - Root access is required for `mount`, `umount`, and `write` operations. Run with `sudo isocmd`
@@ -77,3 +77,4 @@ The following conversion tools were ported — special thanks to their original 
 - **nrg2iso** — Grégory Kokanosky *(GPL-3.0-or-later, as of 2021)*
 - **ccd2iso** — Danny Kurniawan & Kerry Harris *(GPL-2.0-or-later)*
 - **daa2iso** — Luigi Auriemma *(GPL-2.0-or-later)*
+- **uif2iso** — Luigi Auriemma *(GPL-2.0-or-later)*

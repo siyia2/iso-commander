@@ -24,16 +24,18 @@ import isocmd.ui.display.themes;
  * @param modeMdf True if converting MDF images.
  * @param modeNrg True if converting NRG images.
  * @param modeDaa True if converting DAA/GBI images.
+ * @param modeUif True if converting UIF-supported images.
  * @return Orange-highlighted operation name followed by the base color code.
  */
 static std::string buildOperationLabel(const bool modeMdf, const bool modeNrg,
-                                       const bool modeDaa)
+                                       const bool modeDaa, const bool modeUif)
 {
 
 	const std::pair<bool, const char*> modes[] = {
 		{modeMdf, "mdf2iso"},
 		{modeNrg, "nrg2iso"},
 		{modeDaa, "daa2iso"},
+		{modeUif, "uif2iso"},
 	};
 
 	const char* name = "ccd2iso";
@@ -130,6 +132,7 @@ static void updateDatabaseForSuccessfulPaths(
  * @param modeMdf  True if converting MDF images.
  * @param modeNrg  True if converting NRG images.
  * @param modeDaa  True if converting DAA/GBI images.
+ * @param modeUif  True if converting UIF-supported images.
  * @param verbose  Toggle for detailed per-file progress output; also receives
  *                 the user's answer to the verbose prompt.
  */
@@ -137,7 +140,7 @@ void processInputForConversions(const std::string& input,
                                  std::vector<std::string>& fileList,
                                  const bool& modeMdf, const bool& modeNrg,
                                  const bool& modeDaa,
-                                 bool& verbose
+                                 bool& verbose, const bool& modeUif
                                  )
 {
 
@@ -182,12 +185,12 @@ void processInputForConversions(const std::string& input,
 	for (int idx : processedIndices)
 	    filesToProcess.push_back(fileList[idx - 1]);
 	const std::size_t totalBytes = calculateTotalBytesForConversions(
-	    filesToProcess, modeMdf, modeNrg, modeDaa);
+	    filesToProcess, modeMdf, modeNrg, modeDaa, modeUif);
 
 	const std::size_t totalTasks = processedIndices.size();
 	const std::string suffix = (totalTasks > 1 ? "tasks" : "task");
 	const std::string operation =
-	    buildOperationLabel(modeMdf, modeNrg, modeDaa);
+	    buildOperationLabel(modeMdf, modeNrg, modeDaa, modeUif);
 
 	clearScrollBuffer();
 	std::ostringstream hdr;
@@ -218,7 +221,8 @@ void processInputForConversions(const std::string& input,
 	const ConversionMode mode{
 		.mdf = modeMdf,
 		.nrg = modeNrg,
-		.daa = modeDaa
+		.daa = modeDaa,
+		.uif = modeUif
 	};
 
 	const ConversionBatchData batchData{

@@ -26,114 +26,154 @@ namespace fs = std::filesystem;
    along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
 
-/**
- * @brief Converts a Nero NRG disc image into a raw ISO image by skipping a 307,200-byte header.
- *
- * Opens `inputFile` in binary mode, checks the primary volume descriptor signature
- * (`\x01CD001\x01\x00`) at byte offset `16 * 2048` (`32768`) to reject files already
- * carrying that ISO descriptor header, and seeks to byte offset `307200` (`300 KiB`)
- * before streaming remaining bytes in `1 MiB` chunks to `outputFile`.
- *
- * The function checks `GlobalState::g_operationCancelled` prior to opening streams and
- * during the copy loop. If cancelled after `outputFile` is opened, the output stream is
- * closed and `outputFile` is removed before returning `false`. A failed write also closes
- * `outputFile` and removes the partial output file before returning `false`.
- *
- * @param[in] inputFile Path to the source NRG disc image file.
- * @param[in] outputFile Destination path for the generated ISO output file.
- * @param[out] completedBytes Optional atomic counter incremented by `bytesRead` after each
- *             chunk is written using relaxed memory ordering. May be `nullptr` if progress
- *             reporting is not required.
- *
- * @return `true` if streaming completes cleanly through EOF; `false` if cancelled, if
- *         `inputFile` or `outputFile` cannot be opened, if the descriptor check matches
- *         the `CD001` signature at offset `32768`, or if writing to `outputFile` fails.
- *
- * @note Any trailing NRG footer/chunk metadata after the payload stream is copied as-is
- *       because the loop copies until EOF or stream failure.
- */
-bool convertNrgToIso(
-    const std::string& inputFile,
-    const std::string& outputFile,
-    std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
+// NRG chunk layout reference: https://psx-spx.consoledev.net/dev/ps1/cdr/cdromfileformats/diskimages/
+// libcdio nrg.h also documents the 32-byte ETN2 variant and cooked mode 2.
+namespace {
 
-	if (GlobalState::observeCancellation(cancelled)) {
-		GlobalState::g_operationCancelled.store(true);
-		return false;
-	}
+struct NrgRange { std::uint64_t offset, size; };
+constexpr std::uint64_t legacyOffset = 307200;
 
-	std::ifstream nrgFile(inputFile, std::ios::binary);
-	if (!nrgFile) {
-		return false;
-	}
+std::uint64_t nrgBe(std::span<const unsigned char> bytes) {
+	std::uint64_t value = 0;
+	for (auto byte : bytes) value = (value << 8) | byte;
+	return value;
+}
 
-	nrgFile.seekg(0, std::ios::end);
-	nrgFile.seekg(0, std::ios::beg);
+bool nrgRead(std::ifstream& in, std::uint64_t offset, std::span<unsigned char> bytes) {
+	return in.seekg(static_cast<std::streamoff>(offset)) &&
+	       in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+}
 
-	constexpr std::size_t ISO_CHECK_OFFSET = 16 * 2048;
+bool nrgIsoSignature(std::ifstream& in, std::uint64_t offset) {
+	std::array<unsigned char, 8> bytes{};
+	return nrgRead(in, offset + 16 * 2048, bytes) &&
+	       std::memcmp(bytes.data(), "\x01" "CD001" "\x01\x00", 8) == 0;
+}
 
-	char isoBuf[8];
-	nrgFile.seekg(ISO_CHECK_OFFSET);
-	nrgFile.read(isoBuf, 8);
+// Read one cooked data track; raw/audio/multitrack layouts cannot be copied as ISO.
+std::optional<NrgRange> nrgDao(std::ifstream& in, std::uint64_t pos, std::uint64_t size, std::size_t width) {
+	if (size != 22 + 18 + 3 * width) return {};
+	std::array<unsigned char, 64> bytes{};
+	if (!nrgRead(in, pos, std::span(bytes).first(size))) return {};
+	const auto entry = std::span(bytes).subspan(22);
+	if (bytes[20] != bytes[21] || nrgBe(entry.subspan(12, 2)) != 2048 ||
+	    (entry[14] != 0 && entry[14] != 2)) return {};
+	const auto pregap = nrgBe(entry.subspan(18, width));
+	const auto start = nrgBe(entry.subspan(18 + width, width));
+	const auto end = nrgBe(entry.subspan(18 + 2 * width, width));
+	if (pregap > start || end <= start) return {};
+	return NrgRange{start, end - start};
+}
 
-	if (std::memcmp(isoBuf, "\x01" "CD001" "\x01\x00", 8) == 0) {
-		return false;
-	}
+std::optional<NrgRange> nrgTao(std::ifstream& in, std::uint64_t pos, std::uint64_t size, std::string_view id) {
+	const std::size_t width = id == "ETN2" ? 8 : 4;
+	if (id == "ETN2" ? (size != 28 && size != 32) : size != (id == "TINF" ? 12 : 20)) return {};
+	std::array<unsigned char, 32> bytes{};
+	if (!nrgRead(in, pos, std::span(bytes).first(size))) return {};
+	const auto entry = std::span(bytes);
+	const auto mode = nrgBe(entry.subspan(2 * width, 4));
+	if (mode != 0 && mode != 2) return {};
+	return NrgRange{nrgBe(entry.first(width)), nrgBe(entry.subspan(width, width))};
+}
 
-	nrgFile.clear();
-	nrgFile.seekg(307200, std::ios::beg);
+bool isNrgTrackChunk(std::string_view id) {
+	return id == "DAOI" || id == "DAOX" || id == "ETNF" || id == "ETN2" || id == "TINF";
+}
 
-	if (GlobalState::observeCancellation(cancelled)) {
-		GlobalState::g_operationCancelled.store(true);
-		return false;
-	}
+std::optional<NrgRange> nrgTrack(std::ifstream& in, std::uint64_t pos, std::uint64_t size,
+                                 std::string_view id, std::uint64_t metadata) {
+	const auto track = (id == "DAOI" || id == "DAOX")
+	    ? nrgDao(in, pos, size, id == "DAOX" ? 8 : 4) : nrgTao(in, pos, size, id);
+	if (!track || !track->size || track->size % 2048 || track->offset > metadata ||
+	    track->size > metadata - track->offset) return {};
+	return track;
+}
 
-	std::ofstream isoFile(outputFile, std::ios::binary);
-	if (!isoFile) {
-		return false;
-	}
-
-	constexpr std::size_t BUFFER_SIZE = 1024 * 1024;
-	std::vector<char> buffer(BUFFER_SIZE);
-
-	while (nrgFile) {
-		if (GlobalState::observeCancellation(cancelled)) {
-			isoFile.close();
-			fs::remove(outputFile);
-			GlobalState::g_operationCancelled.store(true);
-			return false;
+std::optional<NrgRange> nrgChunks(std::ifstream& in, std::uint64_t pos, std::uint64_t end) {
+	const auto metadata = pos;
+	std::optional<NrgRange> track;
+	while (pos <= end && end - pos >= 8) {
+		std::array<unsigned char, 8> bytes{};
+		if (!nrgRead(in, pos, bytes)) return {};
+		const std::string_view id(reinterpret_cast<const char*>(bytes.data()), 4);
+		const auto size = nrgBe(std::span(bytes).last(4));
+		pos += 8;
+		if (size > end - pos) return {};
+		if (id == "END!") return size == 0 && pos == end ? track : std::nullopt;
+		if (isNrgTrackChunk(id)) {
+			if (track) return {}; // multiple tracks/sessions are not plain ISO images
+			track = nrgTrack(in, pos, size, id, metadata);
+			if (!track) return {};
 		}
-
-		nrgFile.read(buffer.data(), BUFFER_SIZE);
-		const std::streamsize bytesRead = nrgFile.gcount();
-
-		if (bytesRead > 0) {
-			if (GlobalState::observeCancellation(cancelled)) {
-				isoFile.close();
-				fs::remove(outputFile);
-				GlobalState::g_operationCancelled.store(true);
-				return false;
-			}
-
-			if (!isoFile.write(buffer.data(), bytesRead)) {
-				isoFile.close();
-				fs::remove(outputFile);
-				return false;
-			}
-
-			if (completedBytes) {
-				completedBytes->fetch_add(
-				    static_cast<std::size_t>(bytesRead),
-				    std::memory_order_relaxed
-				);
-			}
-		}
-
-		if (nrgFile.eof() || nrgFile.fail()) {
-			break;
-		}
+		pos += size;
 	}
+	return {};
+}
 
+std::optional<NrgRange> nrgRange(std::ifstream& in) {
+	in.seekg(0, std::ios::end);
+	const auto end = in.tellg();
+	if (end < 12) return {};
+	const auto size = static_cast<std::uint64_t>(end);
+	std::array<unsigned char, 12> bytes{};
+	if (!nrgRead(in, size - bytes.size(), bytes)) return {};
+	const auto footer = std::span(bytes);
+	if (std::memcmp(bytes.data(), "NER5", 4) == 0)
+		return nrgChunks(in, nrgBe(footer.last(8)), size - 12);
+	if (std::memcmp(bytes.data() + 4, "NERO", 4) == 0)
+		return nrgChunks(in, nrgBe(footer.last(4)), size - 8);
+	// Retain the old fixed-pregap path for footerless ISO data only.
+	if (size < legacyOffset + 16 * 2048 + 8 || nrgIsoSignature(in, 0) ||
+	    !nrgIsoSignature(in, legacyOffset)) return {};
+	return NrgRange{legacyOffset, size - legacyOffset};
+}
+
+bool copyNrg(std::ifstream& in, std::ofstream& out, NrgRange track,
+             std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
+	if (!in.seekg(static_cast<std::streamoff>(track.offset))) return false;
+	std::vector<char> buffer(1024 * 1024);
+	while (track.size) {
+		if (GlobalState::observeCancellation(cancelled)) return false;
+		const auto n = static_cast<std::streamsize>(std::min<std::uint64_t>(track.size, buffer.size()));
+		if (!in.read(buffer.data(), n) || GlobalState::observeCancellation(cancelled) ||
+		    !out.write(buffer.data(), n)) return false;
+		track.size -= static_cast<std::uint64_t>(n);
+		if (completed) completed->fetch_add(static_cast<std::size_t>(n), std::memory_order_relaxed);
+	}
 	return true;
+}
 
+} // namespace
+
+std::size_t estimateNrgIsoBytes(const std::string& path) {
+	std::ifstream in(path, std::ios::binary);
+	if (!in) return 0;
+	const auto track = nrgRange(in);
+	return track && track->size <= std::numeric_limits<std::size_t>::max()
+	    ? static_cast<std::size_t>(track->size) : 0;
+}
+
+bool convertNrgToIso(const std::string& inputFile, const std::string& outputFile,
+                     std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
+	if (GlobalState::observeCancellation(cancelled)) return false;
+	std::error_code ec;
+	if (fs::equivalent(inputFile, outputFile, ec)) return false;
+	bool created = false;
+	try {
+		std::ifstream in(inputFile, std::ios::binary);
+		if (!in) return false;
+		const auto track = nrgRange(in);
+		if (!track || track->size > std::numeric_limits<std::size_t>::max() ||
+		    GlobalState::observeCancellation(cancelled)) return false;
+		std::ofstream out(outputFile, std::ios::binary | std::ios::trunc);
+		if (!out) return false;
+		created = true;
+		const bool ok = copyNrg(in, out, *track, completedBytes, cancelled);
+		out.close();
+		if (ok && out && !GlobalState::observeCancellation(cancelled)) return true;
+	} catch (const std::exception&) {
+		// Use the existing conversion status reporting path.
+	}
+	if (created) fs::remove(outputFile, ec);
+	return false;
 }

@@ -49,4 +49,8 @@ void swap_daa_if_be(daa_t *d, int endian);
 
 static_assert(sizeof(daa_t) == 76);
 
+// Reuse the existing dependency-free DEFLATE and LZMA decoders for UIF.
+bool decodeUifDeflate(std::span<const std::uint8_t> input, std::span<std::uint8_t> output);
+bool decodeUifLzma(std::span<const std::uint8_t> input, std::span<std::uint8_t> output);
+
 } // extern "C++"

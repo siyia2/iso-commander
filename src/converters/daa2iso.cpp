@@ -1408,3 +1408,76 @@ bool convertDaaToIso(const std::string &inputFile,
 	}
 
 }
+
+// UIF uses standard zlib framing rather than DAA's raw DEFLATE stream.
+// Keep the DAA decoder and its call sites unchanged.
+bool decodeUifDeflate(std::span<const std::uint8_t> input, std::span<std::uint8_t> output) {
+
+	if (input.size() < 6 || (input[0] & 15) != 8 || (input[0] >> 4) > 7 ||
+	    ((unsigned(input[0]) << 8) | input[1]) % 31 != 0 || (input[1] & 32)) return false;
+	TinfTables tables{};
+	tinf_init(tables);
+	constexpr unsigned types[] = {0, 1, 2};
+	auto size = output.size();
+	if (tinf_uncompress(tables, output.data(), &size, input.data() + 2,
+	                    input.size() - 6, types) != TINF_OK || size != output.size()) return false;
+	std::uint32_t a = 1, b = 0;
+	for (auto value : output) {
+		a = (a + value) % 65521;
+		b = (b + a) % 65521;
+	}
+	std::uint32_t expected = 0;
+	for (auto value : input.last(4)) expected = (expected << 8) | value;
+	return expected == ((b << 16) | a);
+
+}
+
+// x86 BCJ decoder adapted from Igor Pavlov's public-domain LZMA SDK
+// Bra86.c (2008-10-04). Each UIF stream starts with IP/state zero.
+static void decodeUifBcj(std::span<std::uint8_t> data) {
+	if (data.size() < 5) return;
+	constexpr unsigned allowed[] = {1, 1, 1, 0, 1, 0, 0, 0};
+	constexpr unsigned bits[] = {0, 1, 2, 2, 3, 3, 3, 3};
+	const auto msByte = [](std::uint8_t b) { return b == 0 || b == 0xff; };
+	std::size_t previous = std::numeric_limits<std::size_t>::max();
+	unsigned mask = 0;
+	for (std::size_t pos = 0; pos <= data.size() - 5;) {
+		if ((data[pos] & 0xfe) != 0xe8) { ++pos; continue; }
+		const auto distance = pos - previous;
+		mask = distance > 3 ? 0 : (mask << (distance - 1)) & 7;
+		previous = pos;
+		if ((mask && (!allowed[mask] || msByte(data[pos + 4 - bits[mask]]))) || !msByte(data[pos + 4])) {
+			mask = ((mask << 1) & 7) | 1;
+			++pos;
+			continue;
+		}
+		std::uint32_t source = 0;
+		for (unsigned j = 0; j < 4; ++j) source |= std::uint32_t(data[pos + 1 + j]) << (8 * j);
+		std::uint32_t dest;
+		for (;;) {
+			dest = source - (static_cast<std::uint32_t>(pos) + 5);
+			if (!mask) break;
+			const auto shift = bits[mask] * 8;
+			if (!msByte(static_cast<std::uint8_t>(dest >> (24 - shift)))) break;
+			source = dest ^ ((std::uint32_t{1} << (32 - shift)) - 1);
+		}
+		for (unsigned j = 0; j < 3; ++j) data[pos + 1 + j] = static_cast<std::uint8_t>(dest >> (8 * j));
+		data[pos + 4] = (dest & 0x01000000u) ? 0xff : 0;
+		pos += 5;
+	}
+}
+
+bool decodeUifLzma(std::span<const std::uint8_t> input, std::span<std::uint8_t> output) {
+
+	// UIF stores a filter byte, five LZMA properties and eight size bytes.
+	// Filter 1 is the x86 BCJ filter; other filter identifiers are unsupported.
+	if (input.size() < 19 || input[0] > 1 || output.empty()) return false;
+	CLzmaDec decoder{};
+	if (LzmaDec_Allocate(&decoder, input.data() + 1, LZMA_PROPS_SIZE) != SZ_OK) return false;
+	LzmaDec_Init(&decoder);
+	if (lzma_decode_full(&decoder, input.data() + 14, input.size() - 14,
+	                     output.data(), output.size()) != output.size()) return false;
+	if (input[0] == 1) decodeUifBcj(output);
+	return true;
+
+}

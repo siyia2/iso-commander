@@ -77,7 +77,7 @@ rm "$output" other.img other.iso
 cli_run 'c2iso: repeated invalid input paths' 1 c2iso "$PWD/missing.img" "$PWD/unsupported.txt" "$PWD/missing.img" "$PWD/not-image" "$PWD/unsupported.txt" "$PWD/not-image"
 expected=$(printf '%s\n' \
     "Warning: '$PWD/missing.img' does not exist, skipping." \
-    "Warning: '$PWD/unsupported.txt' is not a supported image (bin/img/ccd/mdf/nrg/daa/gbi), skipping." \
+    "Warning: '$PWD/unsupported.txt' is not a supported image (bin/img/ccd/mdf/nrg/daa/gbi/uif), skipping." \
     "Warning: '$PWD/not-image' is not a valid file or directory, skipping.")
 [ "$(grep -F 'Warning: ' cli.stderr)" = "$expected" ] || cli_fail 'unexpected conversion path warnings or order'
 cli_has stdout 'No convertible image files found.'; cli_lacks stdout 'Conversion summary:'; cli_pass
@@ -131,3 +131,10 @@ cli_run 'c2iso: silent mixed validation and success' 1 c2iso --silent "$PWD/miss
 cli_quiet; cmp expected.iso "$output" || cli_fail 'valid job failed'; cli_pass
 cli_run 'c2iso: silent backend failure' 1 c2iso --silent "$PWD/broken.img"
 cli_quiet; [ ! -e broken.iso ] || cli_fail 'partial ISO retained'; cli_pass
+
+# UIF recursive discovery, uppercase extension and exact ISO bytes.
+mkdir -p uif-images
+cp sector-a uif-images/sample.UIF
+printf '\142\154\150\162\040\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\010\000\000\000\000\000\000\001\000\000\000\001\000\000\000\142\142\151\163\100\000\000\000\001\000\010\000\000\000\000\000\001\000\000\000\000\010\000\000\000\000\000\000\000\010\000\000\000\000\000\000\150\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' >> uif-images/sample.UIF
+cli_run 'c2iso: UIF recursive discovery' 0 c2iso --silent "$PWD/uif-images"
+cli_quiet; cmp sector-a uif-images/sample.iso || cli_fail 'incorrect UIF ISO bytes'; cli_pass

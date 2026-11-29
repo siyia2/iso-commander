@@ -174,7 +174,7 @@ namespace {
 	 * @param ctx       Batch context providing the active `ConversionMode`.
 	 *
 	 * @note When multiple mode flags are set (which callers should not do),
-	 *       the MDF cache wins, then NRG, DAA, and finally BIN/IMG
+	 *       the MDF cache wins, then NRG, DAA, UIF, and finally BIN/IMG
 	 *       (same precedence as `runConversion`).
 	 */
 	void removeFromCache(const std::string& inputPath, const ConversionBatchContext& ctx) {
@@ -182,7 +182,8 @@ namespace {
 		std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
 		auto& cache = ctx.mode.mdf ? GlobalState::mdfMdsFilesCache :
 		              (ctx.mode.nrg ? GlobalState::nrgFilesCache :
-		               (ctx.mode.daa ? GlobalState::daaGbiFilesCache : GlobalState::binImgFilesCache));
+		               (ctx.mode.daa ? GlobalState::daaGbiFilesCache :
+		                (ctx.mode.uif ? GlobalState::uifFilesCache : GlobalState::binImgFilesCache)));
 		cache.erase(std::remove(cache.begin(), cache.end(), inputPath), cache.end());
 
 	}
@@ -203,6 +204,7 @@ namespace {
 		if (mode.mdf) return convertMdfToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
 		if (mode.nrg) return convertNrgToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
 		if (mode.daa) return convertDaaToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
+		if (mode.uif) return convertUifToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
 		return convertCcdToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
 
 	}
@@ -242,6 +244,7 @@ namespace {
 		if (iequal(ext, "nrg")) return "NRG";
 		if (iequal(ext, "daa")) return "DAA";
 		if (iequal(ext, "gbi")) return "GBI";
+		if (iequal(ext, "uif")) return "UIF";
 		return "Image";
 
 	}
@@ -431,7 +434,7 @@ namespace {
 } // namespace
 
 /**
- * @brief Batch-converts disk image files (BIN, IMG, MDF, NRG, CCD, DAA, GBI) to ISO format.
+ * @brief Batch-converts disk image files (BIN, IMG, MDF, NRG, CCD, DAA, GBI, UIF) to ISO format.
  *
  * Iterates over @p imageFiles, performing per-file validation (existence and
  * basic readability), skipping jobs whose destination ISO already exists,
@@ -444,7 +447,7 @@ namespace {
  * cancelled without starting conversion, then buffered messages are flushed.
  *
  * @param imageFiles              Source image paths to convert.
- * @param mode                    Selects the backend (MDF/MDS, NRG, DAA/GBI).
+ * @param mode                    Selects the backend (MDF/MDS, NRG, DAA/GBI, UIF).
  *                                When all flags are @c false, the CCD backend is used.
  * @param batchData               Caller-owned counters and optional output collection:
  *                                - @c completedBytes: optional; may be @c nullptr.

@@ -4,6 +4,7 @@ import std;
 import isocmd.converters.ccd2iso;
 import isocmd.converters.daa2iso;
 import isocmd.converters.mdf2iso;
+import isocmd.ops.convert;
 import isocmd.write2usb.ui.write2usbUI;
 
 //=============================================================================
@@ -139,26 +140,6 @@ static std::uint64_t getDaaIsoSize(const std::string& path) {
 void toLowerInPlace(std::string& str);
 
 /**
- * @brief Estimates the output ISO size for a Nero Burning ROM (NRG) image file.
- *
- * Computes the size by reading the raw file length minus a fixed 300 KB
- * (307,200 bytes) header/footer offset typical of NRG container formats.
- *
- * @param file Absolute path to the NRG file.
- * @return Estimated size in bytes of the resulting ISO, or 0 if the file cannot be read.
- */
-static std::size_t estimateNrgBytes(const std::string& file) {
-
-	std::ifstream nrg(file, std::ios::binary | std::ios::ate);
-	if (!nrg) return 0;
-	std::streampos pos = nrg.tellg();
-	if (pos <= 0) return 0;
-	std::size_t sz = static_cast<std::size_t>(pos);
-	return (sz > 307200) ? (sz - 307200) : 0;
-
-}
-
-/**
  * @brief Estimates the output ISO size for a Media Descriptor Image (MDF/MDS) file.
  *
  * Detects sector geometry using @c MdfTypeInfo, determines the file size
@@ -269,20 +250,22 @@ struct FormatEstimatorRule {
  * @param modeMdf  True if converting MDF/MDS images.
  * @param modeNrg  True if converting NRG images.
  * @param modeDaa  True if converting DAA images.
+ * @param modeUif  True if converting UIF-supported images.
  * @return Matching estimator function pointer, or `nullptr` if unsupported or inactive.
  */
 static FormatEstimatorFn resolveFormatEstimator(
     std::string_view ext,
     const bool modeMdf,
     const bool modeNrg,
-    const bool modeDaa)
+    const bool modeDaa, const bool modeUif)
 {
 
-	const std::array<FormatEstimatorRule, 4> modeRules{{
-		{"nrg", modeNrg, &estimateNrgBytes},
+	const std::array<FormatEstimatorRule, 5> modeRules{{
+		{"nrg", modeNrg, &estimateNrgIsoBytes},
 		{"mdf", modeMdf, &estimateMdfBytes},
 		{"daa", modeDaa, &estimateDaaBytes},
 		{"gbi", modeDaa, &estimateDaaBytes},
+		{"uif", modeUif, &estimateUifIsoBytes},
 	}};
 
 	for (const auto& rule : modeRules) {
@@ -291,7 +274,7 @@ static FormatEstimatorFn resolveFormatEstimator(
 		}
 	}
 
-	const bool noModesActive = !modeMdf && !modeNrg && !modeDaa;
+	const bool noModesActive = !modeMdf && !modeNrg && !modeDaa && !modeUif;
 	const bool isFallbackExt = (ext == "bin" || ext == "img" || ext == "ccd");
 	if (noModesActive && isFallbackExt) {
 		return &estimateBinBytes;
@@ -312,13 +295,14 @@ static FormatEstimatorFn resolveFormatEstimator(
  * @param modeMdf  True if converting MDF/MDS images.
  * @param modeNrg  True if converting NRG images.
  * @param modeDaa  True if converting DAA images.
+ * @param modeUif  True if converting UIF-supported images.
  * @return Estimated output size in bytes for the file, or 0 if skipped.
  */
 static std::size_t estimateFileBytes(
     const std::string& file,
     const bool modeMdf,
     const bool modeNrg,
-    const bool modeDaa)
+    const bool modeDaa, const bool modeUif)
 {
 
 	const std::string ext = extractLowerExtension(file);
@@ -327,7 +311,7 @@ static std::size_t estimateFileBytes(
 	}
 
 	const FormatEstimatorFn estimator =
-	    resolveFormatEstimator(ext, modeMdf, modeNrg, modeDaa);
+	    resolveFormatEstimator(ext, modeMdf, modeNrg, modeDaa, modeUif);
 	if (estimator == nullptr) {
 		return 0;
 	}
@@ -360,13 +344,13 @@ static std::size_t estimateFileBytes(
 std::size_t calculateTotalBytesForConversions(
     const std::vector<std::string>& filesToProcess,
     const bool modeMdf, const bool modeNrg,
-    const bool modeDaa)
+    const bool modeDaa, const bool modeUif)
 {
 
 	std::size_t totalBytes = 0;
 
 	for (const auto& file : filesToProcess) {
-		totalBytes += estimateFileBytes(file, modeMdf, modeNrg, modeDaa);
+		totalBytes += estimateFileBytes(file, modeMdf, modeNrg, modeDaa, modeUif);
 	}
 
 	return totalBytes;

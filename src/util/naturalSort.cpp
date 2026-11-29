@@ -260,12 +260,13 @@ void sortAfterFilenamesOnlyFlag() {
 	std::vector<std::thread> workers;
 	workers.reserve(6);
 
-	// Launch all 6 sorts at the same time
+	// Launch all cache sorts at the same time
 	workers.emplace_back(sortJob, std::ref(GlobalState::globalIsoFileList), std::ref(GlobalMutexes::updateListMutex));
 	workers.emplace_back(sortJob, std::ref(GlobalState::binImgFilesCache),  std::ref(GlobalMutexes::binImgCacheMutex));
 	workers.emplace_back(sortJob, std::ref(GlobalState::mdfMdsFilesCache),  std::ref(GlobalMutexes::mdfMdsCacheMutex));
 	workers.emplace_back(sortJob, std::ref(GlobalState::nrgFilesCache),     std::ref(GlobalMutexes::nrgCacheMutex));
 	workers.emplace_back(sortJob, std::ref(GlobalState::daaGbiFilesCache),  std::ref(GlobalMutexes::daaGbiCacheMutex));
+	workers.emplace_back(sortJob, std::ref(GlobalState::uifFilesCache), std::ref(GlobalMutexes::uifCacheMutex));
 
 	// Block here until every single thread is finished to ensure sorting correctness for large lists
 	for (auto& t : workers) {

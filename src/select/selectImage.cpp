@@ -27,7 +27,7 @@ namespace {
 		/**
 		 * @brief Maps a file type key to its conversion operation name.
 		 *
-		 * @param fileType File type key ("bin", "mdf", "nrg", "daa").
+		 * @param fileType File type key ("bin", "mdf", "nrg", "daa", "uif").
 		 * @return Conversion operation name ("ccd2iso", "mdf2iso", "nrg2iso",
 		 *         "daa2iso"), or an empty string for an unknown type.
 		 */
@@ -37,6 +37,7 @@ namespace {
 			if (fileType == "mdf") return "mdf2iso";
 			if (fileType == "nrg") return "nrg2iso";
 			if (fileType == "daa") return "daa2iso";
+			if (fileType == "uif") return "uif2iso";
 			return "";
 
 		}
@@ -47,7 +48,7 @@ namespace {
 		 * Used by ESC to restore the unfiltered list for the active file type,
 		 * and as the filter corpus so every prompt re-filters from source.
 		 *
-		 * @param fileType File type key ("bin", "mdf", "nrg", "daa").
+		 * @param fileType File type key ("bin", "mdf", "nrg", "daa", "uif").
 		 * @return Pointer to the matching cache, or @c nullptr for an unknown
 		 *         type.
 		 */
@@ -57,6 +58,7 @@ namespace {
 			if (fileType == "mdf") return &GlobalState::mdfMdsFilesCache;
 			if (fileType == "nrg") return &GlobalState::nrgFilesCache;
 			if (fileType == "daa") return &GlobalState::daaGbiFilesCache;
+			if (fileType == "uif") return &GlobalState::uifFilesCache;
 			return nullptr;
 
 		}
@@ -85,6 +87,7 @@ namespace {
 			const bool                      isMdf;
 			const bool                      isNrg;
 			const bool                      isDaa;
+			const bool                      isUif;
 
 			// The unfiltered list for this file type (what ESC restores). While a
 			// filter is active, source indices ("n^") refer to this list, and
@@ -137,6 +140,7 @@ namespace {
 			      isMdf(type == "mdf"),
 			      isNrg(type == "nrg"),
 			      isDaa(type == "daa"),
+			      isUif(type == "uif"),
 			      cache(imageCacheFor(type)) {}
 
 			// ----- helpers ---------------------------------------------------------
@@ -245,7 +249,7 @@ namespace {
 			 */
 			void convert(const std::string& input, std::vector<std::string>& target) {
 
-				processInputForConversions(input, target, isMdf, isNrg, isDaa, verbose);
+				processInputForConversions(input, target, isMdf, isNrg, isDaa, verbose, isUif);
 
 			}
 

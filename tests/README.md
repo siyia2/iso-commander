@@ -34,9 +34,13 @@ invocations concurrently in the same build variant.
 `c2iso` CLI dispatch tests in a private sandbox. These tests are not run by
 `make test-unit`, which retains general CLI parser and permission checks. The
 converter suite reuses production objects and the common test harness. CCD,
-MDF, NRG, DAA and GBI fixtures are generated at runtime. No external image
+MDF, NRG, DAA, GBI and UIF fixtures are generated at runtime. No external image
 files or root privileges are required. MDF fixtures check all three original
 sector signatures, rejection of unknown layouts and the full ISO signature.
+UIF fixtures cover stored and zero-filled blocks, zlib and unfiltered LZMA,
+compressed and raw indexes, partial final sectors, malformed data, pre-cancellation
+and recursive CLI discovery. Synthetic tests do not establish full real-image
+compatibility.
 Malformed DAA fixtures exercise
 index-buffer cleanup after setup and decompression failures and missing volumes. The target accepts the same build
 options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `FAST=1` and
@@ -295,7 +299,7 @@ tests/
 | Unit: pagination commands | PageUp/PageDown at boundaries, direct jumps, invalid/overflow jumps, shrinking and disabled pagination |
 | Unit: write telemetry | Raw and Windows EMA, 1 s sample floor, exact 60/300 s stall thresholds, recovery, counter regression, 99% cap, speed formatting |
 | Unit: USB mappings | Multiple targets per ISO, duplicate canonical paths, malformed and missing mappings, permissions, non-USB rejection and capacity checks |
-| Unit / dedicated converters | Byte-exact CCD, MDF, NRG, DAA and GBI output, sector layouts, DAA chunk types, counters and pre-cancellation |
+| Unit / dedicated converters | Byte-exact CCD, MDF, NRG, DAA, GBI and synthetic UIF output, sector layouts, DAA chunk types, counters and pre-cancellation |
 | Unit: database | Persistence, duplicate rejection, overlapping concurrent writers, stale-entry removal |
 | Unit: thread pool | Exactly-once execution, 1–16 workers, concurrent producers, move-only values, inline/heap callable lifetime and ownership, throwing-move fallback, futures, exceptions, nested tasks and shutdown |
 | Unit: USB utilities | ISO 9660/UDF and Windows signature detection, CRC-64 reference vector and readback, latched cancellation, progress moves and aligned buffers |

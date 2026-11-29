@@ -56,8 +56,7 @@ scan the immediate subdirectories of the mount directory. Requires root.
 .TP
 .B c2iso
 Convert individual disc images or recursively scan directories for supported
-images. Supported extensions are BIN, IMG, CCD, MDF, NRG, DAA and GBI.
-Converted ISO files are saved in the source image directory.
+images. Supported extensions are BIN, IMG, CCD, MDF, NRG, DAA, GBI and UIF.
 .TP
 .B w2usb
 Write ISO files to removable USB flash devices. Requires root.
@@ -355,11 +354,18 @@ Converts Alcohol 120% MDF images.
 .TP
 .B nrg2iso
 Grégory Kokanosky (GPL-3.0-or-later).
-Converts Nero Burning ROM NRG images.
+Converts single-track cooked data NRG images using NERO/NER5 metadata
+to exclude container headers and trailers. Raw and multitrack layouts are
+not supported. Footerless legacy images require an ISO signature at the
+traditional 300 KiB data offset.
 .TP
 .B daa2iso
 Luigi Auriemma (GPL-2.0-or-later).
 Converts PowerISO DAA and gBurner GBI images.
+.TP
+.B uif2iso
+Luigi Auriemma (GPL-2.0-or-later).
+Converts MagicISO UIF images.
 .SH AUTHOR
 Written by Eutychios Dimtsas (Siyia).
 .SH BUGS

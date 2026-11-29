@@ -99,7 +99,8 @@ std::size_t calculateTotalBytesForConversions(
     const std::vector<std::string>& filesToProcess,
     bool modeMdf,
     bool modeNrg,
-    bool modeDaa
+    bool modeDaa,
+    bool modeUif = false
 );
 
 /**

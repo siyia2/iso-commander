@@ -23,6 +23,7 @@ namespace GlobalState {
 	std::vector<std::string> mdfMdsFilesCache;
 	std::vector<std::string> nrgFilesCache;
 	std::vector<std::string> daaGbiFilesCache;
+	std::vector<std::string> uifFilesCache;
 
 	extern const std::string databaseDirectory = std::string(std::getenv("HOME") ? std::getenv("HOME") : "").append("/.local/share/isocmd/database/");
 	extern const std::string databaseFilename  = "iso_commander_database.txt";
@@ -794,7 +795,9 @@ void displayDatabaseStatistics(
 			    << path << "MDF → RAM: "
 			    << data << GlobalState::mdfMdsFilesCache.size() << "\n"
 			    << path << "NRG → RAM: "
-			    << data << GlobalState::nrgFilesCache.size() << "\n";
+			    << data << GlobalState::nrgFilesCache.size() << "\n"
+			    << path << "UIF → RAM: "
+			    << data << GlobalState::uifFilesCache.size() << "\n";
 
 		} catch (const std::filesystem::filesystem_error& e) {
 			std::cerr

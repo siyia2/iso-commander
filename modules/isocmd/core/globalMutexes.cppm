@@ -24,6 +24,7 @@ namespace GlobalMutexes {
 	inline std::mutex mdfMdsCacheMutex;
 	inline std::mutex nrgCacheMutex;
 	inline std::mutex daaGbiCacheMutex;
+	inline std::mutex uifCacheMutex;
 	inline std::mutex editorMutex;
 }
 
