@@ -20,9 +20,36 @@ namespace {
 	int ticks = 0, listings = 0, resizeTicks = 0;
 	volatile std::sig_atomic_t resizeWriteFd = -1;
 	int eventResizeTicks = 0;
-	volatile std::sig_atomic_t ordinaryWinchSeen = 0;
+	volatile std::sig_atomic_t ordinaryWinchCalls = 0, ordinaryWinchMask = 0;
 
-	void previousWinch(int) { ordinaryWinchSeen = 1; }
+	void previousWinch(int) {
+
+		const int saved = posix::error();
+		ordinaryWinchCalls = ordinaryWinchCalls + 1;
+		posix::sigset_t mask{};
+		ordinaryWinchMask = posix::sigprocmask(posix::kSIG_SETMASK, nullptr, &mask) == 0 &&
+		                    posix::sigismember(&mask, posix::kSIGUSR1) == 1;
+		posix::error() = saved;
+
+	}
+
+	void previousWinchInfo(int sig, posix::siginfo_t*, void*) { previousWinch(sig); }
+
+	int checkResizeFallback() {
+
+		check(editorResizeHook && editorResizeWakeFd == -1, "ordinary prompt has resize polling fallback");
+		editorStartupHook = nullptr;
+		return 0;
+
+	}
+
+	int checkCustomResizeSetup() {
+
+		checkResizeFallback();
+		check(std::raise(posix::kSIGWINCH) == 0 && std::raise(posix::kSIGWINCH) == 0, "raise custom resize signal");
+		return 0;
+
+	}
 
 	int checkOrdinaryResizeSetup() {
 
@@ -155,37 +182,81 @@ namespace {
 	/// Checks ordinary prompt resizing, blocked signals and restoration.
 	void testOrdinaryResize(const posix::termios& before) {
 
-		// Default prompts must use their own wake pipe, not a periodic hook,
-		// and forward SIGWINCH to the previously installed handler.
 		posix::SignalAction ordinaryAction{}, oldOrdinary{}, afterOrdinary{};
-		posix::signalHandler(ordinaryAction) = previousWinch;
+		posix::signalHandler(ordinaryAction) = posix::defaultSignal();
 		posix::sigemptyset(&ordinaryAction.sa_mask);
-		check(posix::sigaction(posix::kSIGWINCH, &ordinaryAction, &oldOrdinary) == 0, "install previous resize handler");
+		check(posix::sigaction(posix::kSIGWINCH, &ordinaryAction, &oldOrdinary) == 0, "install default resize disposition");
 		editorStartupHook = checkOrdinaryResizeSetup;
 		readExpected("ORDINARY-RESIZE> ", "abXc", before);
-		check(ordinaryWinchSeen, "previous resize handler forwarded");
 		check(!editorResizeHook && editorResizeWakeFd == -1, "ordinary resize hook restoration");
 		check(posix::sigaction(posix::kSIGWINCH, nullptr, &afterOrdinary) == 0 &&
-		      posix::signalHandler(afterOrdinary) == previousWinch, "ordinary signal restoration");
+		      posix::signalHandler(afterOrdinary) == posix::defaultSignal(), "ordinary signal restoration");
 		// Inherited signal masks must not disable idle resizing or be changed
 		// by the editor. The next unblocked prompt must use its wake pipe again.
 		posix::sigset_t blocked{}, savedMask{}, afterMask{};
 		posix::sigemptyset(&blocked);
 		posix::sigaddset(&blocked, posix::kSIGWINCH);
 		check(posix::sigprocmask(posix::kSIG_BLOCK, &blocked, &savedMask) == 0, "block resize signal");
-		ordinaryWinchSeen = 0;
+		editorStartupHook = checkResizeFallback;
 		readExpected("BLOCKED-RESIZE> ", "abXc", before);
 		check(posix::sigprocmask(posix::kSIG_SETMASK, nullptr, &afterMask) == 0 &&
 		      posix::sigismember(&afterMask, posix::kSIGWINCH) == 1, "blocked signal mask preserved");
-		check(!ordinaryWinchSeen, "blocked resize signal not delivered");
 		check(!editorResizeHook && editorResizeWakeFd == -1, "blocked resize hook restoration");
 		check(posix::sigaction(posix::kSIGWINCH, nullptr, &afterOrdinary) == 0 &&
-		      posix::signalHandler(afterOrdinary) == previousWinch, "blocked signal handler preserved");
+		      posix::signalHandler(afterOrdinary) == posix::defaultSignal(), "blocked signal disposition preserved");
 		check(posix::sigprocmask(posix::kSIG_SETMASK, &savedMask, nullptr) == 0, "restore signal mask");
 		editorStartupHook = checkOrdinaryResizeSetup;
 		readExpected("RESUMED-RESIZE> ", "abXc", before);
 		check(!editorResizeHook && editorResizeWakeFd == -1, "resumed resize hook restoration");
 		check(posix::sigaction(posix::kSIGWINCH, &oldOrdinary, nullptr) == 0, "restore previous resize handler");
+
+	}
+
+	/// Checks that custom handler flags and masks remain kernel-managed.
+	void testCustomResize(const posix::termios& before) {
+
+		posix::SignalAction action{}, previous{}, after{};
+		posix::signalAction(action) = previousWinchInfo;
+		action.sa_flags = posix::kSA_SIGINFO | posix::kSA_RESTART;
+		posix::sigemptyset(&action.sa_mask);
+		posix::sigaddset(&action.sa_mask, posix::kSIGUSR1);
+		check(posix::sigaction(posix::kSIGWINCH, &action, &previous) == 0, "install custom resize handler");
+		ordinaryWinchCalls = 0;
+		ordinaryWinchMask = 0;
+		editorStartupHook = checkCustomResizeSetup;
+		readExpected("CUSTOM-RESIZE> ", "abXc", before);
+		check(ordinaryWinchCalls >= 2 && ordinaryWinchMask, "custom handler calls and mask preserved");
+		check(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0 &&
+		      posix::signalAction(after) == previousWinchInfo && (after.sa_flags & action.sa_flags) == action.sa_flags &&
+		      posix::sigismember(&after.sa_mask, posix::kSIGUSR1) == 1, "custom signal action preserved");
+		posix::signalHandler(action) = previousWinch;
+		action.sa_flags = posix::kSA_RESETHAND;
+		check(posix::sigaction(posix::kSIGWINCH, &action, nullptr) == 0, "install one-shot resize handler");
+		ordinaryWinchCalls = 0;
+		ordinaryWinchMask = 0;
+		editorStartupHook = checkCustomResizeSetup;
+		readExpected("ONESHOT-RESIZE> ", "abXc", before);
+		check(ordinaryWinchCalls == 1 && ordinaryWinchMask, "one-shot handler invoked once with its mask");
+		check(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0 &&
+		      posix::signalHandler(after) == posix::defaultSignal(), "one-shot handler remains reset");
+		editorStartupHook = checkOrdinaryResizeSetup;
+		readExpected("RESET-RESIZE> ", "abXc", before);
+		check(posix::sigaction(posix::kSIGWINCH, &previous, nullptr) == 0, "restore custom resize handler");
+
+	}
+
+	/// Checks that ignored resize signals remain ignored while the editor repaints.
+	void testIgnoredResize(const posix::termios& before) {
+
+		posix::SignalAction action{}, previous{}, after{};
+		posix::signalHandler(action) = posix::ignoreSignal();
+		posix::sigemptyset(&action.sa_mask);
+		check(posix::sigaction(posix::kSIGWINCH, &action, &previous) == 0, "ignore resize signal");
+		editorStartupHook = checkResizeFallback;
+		readExpected("IGNORED-RESIZE> ", "abXc", before);
+		check(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0 &&
+		      posix::signalHandler(after) == posix::ignoreSignal(), "ignored signal disposition preserved");
+		check(posix::sigaction(posix::kSIGWINCH, &previous, nullptr) == 0, "restore ignored resize disposition");
 
 	}
 
@@ -329,6 +400,8 @@ namespace {
 			testDefaultBindings(before);
 			testResizeCallbacks(before);
 			testOrdinaryResize(before);
+			testCustomResize(before);
+			testIgnoredResize(before);
 			testBasicEditing(before);
 			testHistory(before);
 			testEditingCommands(before);
@@ -404,7 +477,8 @@ int main() {
 		posix::poll(nullptr, 0, 150);
 		p.send("X\n");
 		// Resize twice while the cursor is inside the buffer and stdin is idle.
-		for (std::string_view prompt : {"ORDINARY-RESIZE> ", "BLOCKED-RESIZE> ", "RESUMED-RESIZE> "}) {
+		for (std::string_view prompt : {"ORDINARY-RESIZE> ", "BLOCKED-RESIZE> ", "RESUMED-RESIZE> ",
+		                               "CUSTOM-RESIZE> ", "ONESHOT-RESIZE> ", "RESET-RESIZE> ", "IGNORED-RESIZE> "}) {
 			p.step(prompt, "abc\033[D");
 			p.wait("abc\033[K\033[1D");
 			for (unsigned short cols : {40, 100}) {
@@ -465,7 +539,7 @@ int main() {
 		check(posix::waitpid(p.pid, &status, 0) == p.pid, "waitpid");
 		p.pid = -1;
 		check(posix::exited(status) && posix::exitStatus(status) == 0, "child result");
-		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven and blocked-signal resize, callbacks, EOF and terminal restoration\n";
+		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven, blocked and custom-signal resize, callbacks, EOF and terminal restoration\n";
 		return 0;
 	} catch (const std::exception& e) { std::cerr << e.what() << "\n" << p.output.substr(p.output.size() > 2000 ? p.output.size() - 2000:0) << '\n';
 	return 1;

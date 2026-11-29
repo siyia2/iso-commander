@@ -403,11 +403,10 @@ namespace native_editor {
 	// a closed or recycled descriptor. CLOEXEC prevents inheritance on exec.
 	int ordinaryResizeReadFd = -1;
 	std::atomic<int> ordinaryResizeWriteFd{-1};
-	posix::SignalAction previousOrdinaryWinch{};
 	static_assert(std::atomic<int>::is_always_lock_free);
 
 	/// Wakes the editor without accessing its UI-thread-owned state.
-	void notifyOrdinaryResize(int sig, posix::siginfo_t* info, void* context) {
+	void notifyOrdinaryResize(int) {
 
 		const int savedErrno = posix::error();
 		const int fd = ordinaryResizeWriteFd.load(std::memory_order_acquire);
@@ -421,28 +420,20 @@ namespace native_editor {
 		}
 		posix::error() = savedErrno;
 
-		if (posix::signalHandler(previousOrdinaryWinch) == posix::defaultSignal() ||
-		    posix::signalHandler(previousOrdinaryWinch) == posix::ignoreSignal()) return;
-		if (previousOrdinaryWinch.sa_flags & posix::kSA_SIGINFO) {
-			if (posix::signalAction(previousOrdinaryWinch))
-				posix::signalAction(previousOrdinaryWinch)(sig, info, context);
-		} else {
-			posix::signalHandler(previousOrdinaryWinch)(sig);
-		}
-
 	}
 
 	/**
 	 * @brief Installs default resize handling only when no specialized watcher
 	 *        or input reader owns the prompt. Restores the previous state on exit.
 	 *
-	 * A blocked SIGWINCH or failed pipe or signal installation leaves the
-	 * existing timed resize-hook fallback enabled. All repainting runs on
-	 * the editor thread.
+	 * A blocked SIGWINCH, non-default signal disposition or failed pipe or
+	 * signal installation leaves the existing timed resize-hook fallback enabled.
+	 * All repainting runs on the editor thread.
 	 */
 	struct OrdinaryResizeGuard {
 		EditorRedisplay* savedHook = editorResizeHook;
 		int savedWakeFd = editorResizeWakeFd;
+		posix::SignalAction previousWinch{};
 		bool active = false, installed = false;
 
 		OrdinaryResizeGuard() {
@@ -461,6 +452,11 @@ namespace native_editor {
 			if (posix::sigprocmask(posix::kSIG_SETMASK, nullptr, &mask) != 0 ||
 			    posix::sigismember(&mask, posix::kSIGWINCH) != 0) return;
 
+			// Do not wrap a caller-owned handler: only the kernel can preserve
+			// its signal mask, flags and one-shot reset semantics.
+			if (posix::sigaction(posix::kSIGWINCH, nullptr, &previousWinch) != 0 ||
+			    posix::signalHandler(previousWinch) != posix::defaultSignal()) return;
+
 			if (ordinaryResizeReadFd < 0) {
 				int fds[2];
 				if (posix::pipe2(fds, posix::kO_NONBLOCK | posix::kO_CLOEXEC) != 0) return;
@@ -473,10 +469,10 @@ namespace native_editor {
 			while (posix::read(ordinaryResizeReadFd, buf, sizeof buf) > 0) {}
 
 			posix::SignalAction action{};
-			posix::signalAction(action) = notifyOrdinaryResize;
-			action.sa_flags = posix::kSA_SIGINFO | posix::kSA_RESTART;
+			posix::signalHandler(action) = notifyOrdinaryResize;
+			action.sa_flags = posix::kSA_RESTART;
 			posix::sigemptyset(&action.sa_mask);
-			installed = posix::sigaction(posix::kSIGWINCH, &action, &previousOrdinaryWinch) == 0;
+			installed = posix::sigaction(posix::kSIGWINCH, &action, &previousWinch) == 0;
 			if (installed) editorResizeWakeFd = ordinaryResizeReadFd;
 
 		}
@@ -484,7 +480,7 @@ namespace native_editor {
 		~OrdinaryResizeGuard() {
 
 			if (!active) return;
-			if (installed) posix::sigaction(posix::kSIGWINCH, &previousOrdinaryWinch, nullptr);
+			if (installed) posix::sigaction(posix::kSIGWINCH, &previousWinch, nullptr);
 			editorResizeHook = savedHook;
 			editorResizeWakeFd = savedWakeFd;
 

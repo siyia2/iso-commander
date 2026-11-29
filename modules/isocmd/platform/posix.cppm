@@ -215,6 +215,7 @@ export namespace posix {
 	inline constexpr auto kPOSIX_FADV_SEQUENTIAL = POSIX_FADV_SEQUENTIAL;
 	inline constexpr auto kPROT_READ = PROT_READ;
 	inline constexpr auto kR_OK = R_OK;
+	inline constexpr auto kSA_RESETHAND = SA_RESETHAND;
 	inline constexpr auto kSA_RESTART = SA_RESTART;
 	inline constexpr auto kSA_SIGINFO = SA_SIGINFO;
 	inline constexpr auto kSEEK_CUR = SEEK_CUR;
