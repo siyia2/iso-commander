@@ -11,6 +11,7 @@ namespace isocmd_tests {
 
 	void conversion();
 	void conversionSizeEstimation();
+	void largeChdConversion();
 }
 
 int main() {
@@ -19,6 +20,7 @@ int main() {
 	return runTests("converter", {
 		{"image converter regression tests", conversion},
 		{"conversion size estimation", conversionSizeEstimation},
+		{"large CHD byte-exact parallel conversion", largeChdConversion},
 	});
 
 }

@@ -65,6 +65,71 @@ namespace isocmd_tests {
 
 	}
 
+	/** @brief Checks every output byte across both parallel CHD worker ranges. */
+	void largeChdConversion() {
+
+		TempDir tmp;
+		const auto input = tmp.path / "large.chd";
+		const auto output = tmp.path / "large.iso";
+		constexpr std::size_t sectorSize = 2048, sectorsPerHunk = 8;
+		constexpr std::size_t hunkSize = sectorSize * sectorsPerHunk;
+		// Exceed the parallel conversion threshold and end in a partial hunk.
+		constexpr std::size_t logicalSectors = (1ULL << 30) / sectorSize + 3;
+		constexpr std::size_t expectedSize = logicalSectors * sectorSize;
+		constexpr std::size_t hunks = (logicalSectors + sectorsPerHunk - 1) / sectorsPerHunk;
+		constexpr std::size_t patterns = 67, headerSize = 124;
+		constexpr std::size_t firstDataBlock = (headerSize + hunks * 4 + hunkSize - 1) / hunkSize;
+
+		// An uncompressed CHD v5 map can reference the same stored hunk more
+		// than once. Keep the fixture compact but vary data across the file,
+		// including the worker boundary, batch boundaries and the final hunk.
+		std::string fixture((firstDataBlock + patterns) * hunkSize, '\0');
+		const auto bigEndian = [&](std::size_t pos, std::uint64_t value, std::size_t bytes) {
+			for (std::size_t i = 0; i < bytes; ++i) {
+				fixture[pos + bytes - i - 1] = static_cast<char>(value & 0xff);
+				value >>= 8;
+			}
+		};
+		fixture.replace(0, 8, "MComprHD");
+		bigEndian(8, headerSize, 4);
+		bigEndian(12, 5, 4);
+		bigEndian(32, expectedSize, 8);
+		bigEndian(40, headerSize, 8);
+		bigEndian(56, hunkSize, 4);
+		bigEndian(60, sectorSize, 4);
+		for (std::size_t h = 0; h < hunks; ++h)
+			bigEndian(headerSize + h * 4, firstDataBlock + h % patterns, 4);
+
+		std::array<std::string, patterns> payloads;
+		for (std::size_t h = 0; h < patterns; ++h) {
+			auto& payload = payloads[h];
+			payload.resize(hunkSize);
+			for (std::size_t i = 0; i < hunkSize; ++i)
+				payload[i] = static_cast<char>((0xa5 + h * 37 + i * 13 + i / sectorSize) & 0xff);
+			fixture.replace((firstDataBlock + h) * hunkSize, hunkSize, payload);
+		}
+		writeFile(input, fixture);
+
+		std::atomic<std::size_t> completed{0};
+		CHECK(calculateTotalBytesForConversions({input.string()}, false, false, true, false) == expectedSize);
+		CHECK(convertChdToIso(input.string(), output.string(), &completed));
+		CHECK(completed.load() == expectedSize && fs::file_size(output) == expectedSize);
+
+		// Compare the entire ISO, not just its size or sampled sectors. Use
+		// a single hunk buffer so the test never allocates a GiB-sized string.
+		std::ifstream in(output, std::ios::binary);
+		CHECK(in.good());
+		std::array<char, hunkSize> actual;
+		for (std::size_t h = 0; h < hunks; ++h) {
+			const auto bytes = std::min(hunkSize, expectedSize - h * hunkSize);
+			CHECK(in.read(actual.data(), static_cast<std::streamsize>(bytes)));
+			if (std::string_view(actual.data(), bytes) != std::string_view(payloads[h % patterns]).substr(0, bytes))
+				throw std::runtime_error("large CHD output differs at hunk " + std::to_string(h));
+		}
+		CHECK(in.peek() == std::char_traits<char>::eof() && in.eof() && !in.bad());
+
+	}
+
 	/** @brief Produces a deterministic payload that includes binary and nonuniform data. */
 	static std::string repeatPayload(std::string_view pattern, std::size_t size) {
 
