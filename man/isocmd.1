@@ -56,7 +56,7 @@ scan the immediate subdirectories of the mount directory. Requires root.
 .TP
 .B c2iso
 Convert individual disc images or recursively scan directories for supported
-images. Supported extensions are BIN, IMG, CCD, MDF, NRG, CHD, DAA and GBI.
+images. Supported extensions are BIN, IMG, CCD, MDF, NRG, DAA and GBI.
 Converted ISO files are saved in the source image directory.
 .TP
 .B w2usb
@@ -167,7 +167,7 @@ Write an ISO and verify the result.
 Mount, unmount, delete, move, copy and write ISO files to USB.
 .TP
 .B Convert2ISO
-Convert supported disc images to ISO using ported converters and libchdr.
+Convert supported disc images to ISO using ported converters.
 Conversion is intended for archival use; disc-specific data needed by
 emulators may not be preserved.
 .TP
@@ -360,10 +360,6 @@ Converts Nero Burning ROM NRG images.
 .B daa2iso
 Luigi Auriemma (GPL-2.0-or-later).
 Converts PowerISO DAA and gBurner GBI images.
-.TP
-.B libchdr
-Aaron Giles, the MAME project and Romain TISSERAND (BSD-3-Clause).
-Decodes Compressed Hunks of Data (CHD) images.
 .SH AUTHOR
 Written by Eutychios Dimtsas (Siyia).
 .SH BUGS

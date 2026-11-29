@@ -48,7 +48,7 @@ bool loadAndDisplayMountedISOs(
     std::shared_ptr<RefreshState> state
 );
 
-/// Loads and displays non-ISO image files (MDF, NRG, CHD, DAA/GBI, BIN/IMG)
+/// Loads and displays non-ISO image files (MDF, NRG, DAA/GBI, BIN/IMG)
 /// for conversion.
 void loadAndDisplayImageFiles(
     std::vector<std::string> &files,
@@ -89,7 +89,6 @@ void processInputForConversions(
     std::vector<std::string> &fileList,
     const bool &modeMdf,
     const bool &modeNrg,
-    const bool &modeChd,
     const bool &modeDaa,
     bool &verbose
 );

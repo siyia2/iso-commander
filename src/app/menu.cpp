@@ -184,16 +184,16 @@ void submenu1(std::atomic<bool>& isAtISOList,
 
 // Forward declaration; definition and documentation live in the conversion
 // prompt translation unit.
-void promptSearchBinImgChdDaaMdfNrg(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state);
+void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state);
 
 /**
  * @brief Displays the conversion submenu for transforming non-ISO disk images
  * to ISO format.
  *
- * Renders a fixed five-tool menu (CCD2ISO++, CHD2ISO++, DAA2ISO++, MDF2ISO++,
- * NRG2ISO++) and dispatches single-digit choices (1-5) to
- * @c promptSearchBinImgChdDaaMdfNrg with the corresponding format string
- * ("bin", "chd", "daa", "mdf", "nrg"). Multi-character input is ignored and
+ * Renders a fixed four-tool menu (CCD2ISO++, DAA2ISO++, MDF2ISO++,
+ * NRG2ISO++) and dispatches single-digit choices (1-4) to
+ * @c promptSearchBinImgDaaMdfNrg with the corresponding format string
+ * ("bin", "daa", "mdf", "nrg"). Multi-character input is ignored and
  * the menu redraws.
  *
  * - A null line editor return (Ctrl+D) or Esc breaks the loop.
@@ -207,11 +207,11 @@ void promptSearchBinImgChdDaaMdfNrg(const std::string& fileTypeChoice, std::shar
  *   repaint.
  * - The prompt is rebuilt from @c getPromptTheme() every iteration.
  * - Unlike @c submenu1, this function does NOT call @c clearScrollBuffer()
- *   before dispatching to @c promptSearchBinImgChdDaaMdfNrg; clearing is
+ *   before dispatching to @c promptSearchBinImgDaaMdfNrg; clearing is
  *   left to the callee.
  *
  * @param state Shared @c RefreshState forwarded to each
- *              @c promptSearchBinImgChdDaaMdfNrg call; not read directly here.
+ *              @c promptSearchBinImgDaaMdfNrg call; not read directly here.
  */
 void submenu2(std::shared_ptr<RefreshState> state) {
 
@@ -226,13 +226,11 @@ void submenu2(std::shared_ptr<RefreshState> state) {
 		          << "+------------------------+\n"
 		          << "| 1. CCD2ISO++           |\n"
 		          << "+------------------------+\n"
-		          << "| 2. CHD2ISO++           |\n"
+		          << "| 2. DAA2ISO++           |\n"
 		          << "+------------------------+\n"
-		          << "| 3. DAA2ISO++           |\n"
+		          << "| 3. MDF2ISO++           |\n"
 		          << "+------------------------+\n"
-		          << "| 4. MDF2ISO++           |\n"
-		          << "+------------------------+\n"
-		          << "| 5. NRG2ISO++           |\n"
+		          << "| 4. NRG2ISO++           |\n"
 		          << "+------------------------+" << "\n";
 
 	};
@@ -246,7 +244,7 @@ void submenu2(std::shared_ptr<RefreshState> state) {
 
 		const LineEditorAndPromptTheme pt = getPromptTheme();
 		const std::string prompt = std::string(pt.primary) +
-		                           "Enter choice [1-5]: " +
+		                           "Enter choice [1-4]: " +
 		                           std::string(pt.reset);
 
 		EditorLine input = editLineWithResize(prompt, drawMenu);
@@ -261,23 +259,19 @@ void submenu2(std::shared_ptr<RefreshState> state) {
 			switch (choice[0]) {
 				case '1':
 				    operation = "bin";
-					promptSearchBinImgChdDaaMdfNrg(operation, state);
+					promptSearchBinImgDaaMdfNrg(operation, state);
 					break;
 				case '2':
-				    operation = "chd";
-					promptSearchBinImgChdDaaMdfNrg(operation, state);
+				    operation = "daa";
+					promptSearchBinImgDaaMdfNrg(operation, state);
 					break;
 				case '3':
-				    operation = "daa";
-					promptSearchBinImgChdDaaMdfNrg(operation, state);
+				    operation = "mdf";
+					promptSearchBinImgDaaMdfNrg(operation, state);
 					break;
 				case '4':
-				    operation = "mdf";
-					promptSearchBinImgChdDaaMdfNrg(operation, state);
-					break;
-				case '5':
 				    operation = "nrg";
-					promptSearchBinImgChdDaaMdfNrg(operation, state);
+					promptSearchBinImgDaaMdfNrg(operation, state);
 					break;
 			}
 		}

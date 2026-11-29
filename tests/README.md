@@ -34,22 +34,9 @@ invocations concurrently in the same build variant.
 `c2iso` CLI dispatch tests in a private sandbox. These tests are not run by
 `make test-unit`, which retains general CLI parser and permission checks. The
 converter suite reuses production objects and the common test harness. CCD,
-MDF, NRG, CHD, DAA and GBI fixtures are generated at runtime. No external image
-files or root privileges are required. The CHD fixtures are uncompressed.
-The large CHD regression checks every byte of both parallel and single-threaded
-conversions just over 1 GiB, including both worker ranges, a partial final hunk,
-and progress counts. One thread slot is reserved per batch job (up to the pool
-size), regardless of format or output size; large CHDs share the remaining slots, acquiring at most one additional
-worker each without waiting. The calling pool worker processes one hunk range.
-The regression checks the boundary, concurrent slot contention and slot reuse,
-including a mixed batch of four single-threaded jobs and four eligible large CHDs
-with pool sizes of 8, 10 and 12 (allowing 0, 2 and 4 extra workers respectively).
-The configured conversion concurrency cap still limits base workers; the budget
-limits conversion workers, not idle pool threads or UI/background threads.
-It uses a compact fixture and bounded-memory comparison; allow at least 1.1 GiB
-of free space in `TMPDIR` (default `/tmp`) for the temporary ISO.
-Malformed DAA fixtures exercise index-buffer cleanup after setup and
-decompression failures and missing volumes. The target accepts the same build
+MDF, NRG, DAA and GBI fixtures are generated at runtime. No external image
+files or root privileges are required. Malformed DAA fixtures exercise
+index-buffer cleanup after setup and decompression failures and missing volumes. The target accepts the same build
 options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `FAST=1` and
 `STATIC=1`.
 
@@ -306,7 +293,7 @@ tests/
 | Unit: pagination commands | PageUp/PageDown at boundaries, direct jumps, invalid/overflow jumps, shrinking and disabled pagination |
 | Unit: write telemetry | Raw and Windows EMA, 1 s sample floor, exact 60/300 s stall thresholds, recovery, counter regression, 99% cap, speed formatting |
 | Unit: USB mappings | Multiple targets per ISO, duplicate canonical paths, malformed and missing mappings, permissions, non-USB rejection and capacity checks |
-| Unit / dedicated converters | Byte-exact CCD, MDF, NRG, CHD, DAA and GBI output, sector layouts, CHD padding and >1 GiB parallel and sequential output, DAA chunk types, counters and pre-cancellation |
+| Unit / dedicated converters | Byte-exact CCD, MDF, NRG, DAA and GBI output, sector layouts, DAA chunk types, counters and pre-cancellation |
 | Unit: database | Persistence, duplicate rejection, overlapping concurrent writers, stale-entry removal |
 | Unit: thread pool | Exactly-once execution, 1–16 workers, concurrent producers, move-only values, inline/heap callable lifetime and ownership, throwing-move fallback, futures, exceptions, nested tasks and shutdown |
 | Unit: USB utilities | ISO 9660/UDF and Windows signature detection, CRC-64 reference vector and readback, latched cancellation, progress moves and aligned buffers |

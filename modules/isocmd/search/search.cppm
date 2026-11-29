@@ -21,7 +21,7 @@ export extern "C++" {
  * @c reset_custom_keybindingsForSearches() to clean up search-specific configurations.
  *
  * @note Designed for search-focused logic (e.g., @c refreshForDatabase and
- * @c promptSearchBinImgChdDaaMdfNrg). Do not use this for selection
+ * @c promptSearchBinImgDaaMdfNrg). Do not use this for selection
  * menus, which require @c reset_custom_keybindingsForSelect.
  */
 class SearchLineEditorGuard {
@@ -64,7 +64,6 @@ struct RamCacheStore {
 	const std::vector<std::string>& binImg; ///< Cached BIN/IMG file paths (default fallback).
 	const std::vector<std::string>& mdfMds; ///< Cached MDF/MDS file paths.
 	const std::vector<std::string>& nrg;    ///< Cached NRG file paths.
-	const std::vector<std::string>& chd;    ///< Cached CHD file paths.
 	const std::vector<std::string>& daaGbi; ///< Cached DAA/GBI file paths.
 };
 
@@ -76,7 +75,6 @@ struct RamCacheStore {
 struct CacheMode {
 	bool mdf = false; ///< Select MDF/MDS cache when `true`.
 	bool nrg = false; ///< Select NRG cache when `true`.
-	bool chd = false; ///< Select CHD cache when `true`.
 	bool daa = false; ///< Select DAA/GBI cache when `true`.
 };
 

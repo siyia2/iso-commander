@@ -5,7 +5,6 @@
 #    modules/isocmd/<dir>/*.cppm   C++23 module interfaces (module isocmd.<dir>.<name>)
 #    libstdc++ bits/std.cc        compiler-provided standard library module (import std;)
 #    src/<module>/*.cpp            implementation, `import`s the modules above
-#    deps/                         vendored third-party code (libchdr)
 #    tests/                        native C++ regression tests and shell runners
 #    build/<variant>/              object + dependency files (generated)
 #    isocmd                        dynamic executable (generated at the root)
@@ -62,7 +61,6 @@ endif
 TARGET_DYN  := isocmd
 TARGET_STAT := isocmd_static
 SRC_DIR  := src
-DEPS_DIR := deps
 BUILD_DIR ?= build
 BINDIR   ?= bin
 MANDIR   ?= $(dir $(BINDIR))share/man
@@ -155,23 +153,16 @@ else ifeq ($(FAST),1)
 endif
 
 # ---------- Third-party / system libraries ----------
-CHD_STATIC = $(DEPS_DIR)/libchdr-static.a
-CHD_INC    = $(DEPS_DIR)/libchdr/include
 
 # Dynamic (default)
-LIBS_DYN = -lmount -lblkid $(CHD_STATIC)
+LIBS_DYN = -lmount -lblkid
 
 # Static (STATIC=1)
-LZMA_STATIC     = /usr/lib/liblzma.a
-ZLIB_STATIC     = /usr/lib/libz.a
-ZSTD_STATIC     = /usr/lib/libzstd.a
 MOUNT_STATIC    = /usr/lib/libmount.a
 BLKID_STATIC    = /usr/lib/libblkid.a
 ECONF_STATIC    = /usr/lib/libeconf.a
 INTL_STATIC     = /usr/lib/libintl.a
-LIBS_STAT = $(CHD_STATIC) \
-            $(LZMA_STATIC) $(ZLIB_STATIC) $(ZSTD_STATIC) \
-            $(MOUNT_STATIC) $(BLKID_STATIC) \
+LIBS_STAT = $(MOUNT_STATIC) $(BLKID_STATIC) \
             $(ECONF_STATIC) $(INTL_STATIC) -pthread
 
 # ---------- Select build type ----------
@@ -193,7 +184,7 @@ endif
 
 # Assigned (not appended) so environment CXXFLAGS/LDFLAGS (e.g. from makepkg)
 # do not alter the tuned flags above, matching the previous Makefile.
-CPPFLAGS = -I$(CHD_INC) -MMD -MP
+CPPFLAGS = -MMD -MP
 # The generated moddeps.mk owns the named-module dependency graph.
 # GCC's synthetic *.c++-module / *.c++m targets have no Make rules here.
 CPPFLAGS += -Mno-modules
@@ -228,9 +219,8 @@ UNITY_STANDALONE_LINES := 1000
 # Always compiled on their own:
 #   app/main.cpp           the test targets replace it
 #   converters/daa2iso.cpp defines many short macros that would leak into others
-#   converters/chd2iso.cpp prevents zero-filled CHD output in optimized unity builds
 #   input/editor/lineEditor.cpp is isolated for standalone module tests
-UNITY_EXCLUDE := $(SRC_DIR)/app/main.cpp $(SRC_DIR)/converters/daa2iso.cpp $(SRC_DIR)/input/editor/lineEditor.cpp $(SRC_DIR)/converters/chd2iso.cpp
+UNITY_EXCLUDE := $(SRC_DIR)/app/main.cpp $(SRC_DIR)/converters/daa2iso.cpp $(SRC_DIR)/input/editor/lineEditor.cpp
 
 ifneq ($(UNITY),0)
     UNITY_CANDIDATES := $(filter-out $(UNITY_EXCLUDE),$(SRCS))

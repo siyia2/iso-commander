@@ -265,7 +265,6 @@ void sortAfterFilenamesOnlyFlag() {
 	workers.emplace_back(sortJob, std::ref(GlobalState::binImgFilesCache),  std::ref(GlobalMutexes::binImgCacheMutex));
 	workers.emplace_back(sortJob, std::ref(GlobalState::mdfMdsFilesCache),  std::ref(GlobalMutexes::mdfMdsCacheMutex));
 	workers.emplace_back(sortJob, std::ref(GlobalState::nrgFilesCache),     std::ref(GlobalMutexes::nrgCacheMutex));
-	workers.emplace_back(sortJob, std::ref(GlobalState::chdFilesCache),     std::ref(GlobalMutexes::chdCacheMutex));
 	workers.emplace_back(sortJob, std::ref(GlobalState::daaGbiFilesCache),  std::ref(GlobalMutexes::daaGbiCacheMutex));
 
 	// Block here until every single thread is finished to ensure sorting correctness for large lists

@@ -27,16 +27,15 @@ namespace {
 		/**
 		 * @brief Maps a file type key to its conversion operation name.
 		 *
-		 * @param fileType File type key ("bin", "mdf", "nrg", "chd", "daa").
+		 * @param fileType File type key ("bin", "mdf", "nrg", "daa").
 		 * @return Conversion operation name ("ccd2iso", "mdf2iso", "nrg2iso",
-		 *         "chd2iso", "daa2iso"), or an empty string for an unknown type.
+		 *         "daa2iso"), or an empty string for an unknown type.
 		 */
 		std::string operationForFileType(const std::string& fileType) {
 
 			if (fileType == "bin") return "ccd2iso";
 			if (fileType == "mdf") return "mdf2iso";
 			if (fileType == "nrg") return "nrg2iso";
-			if (fileType == "chd") return "chd2iso";
 			if (fileType == "daa") return "daa2iso";
 			return "";
 
@@ -48,7 +47,7 @@ namespace {
 		 * Used by ESC to restore the unfiltered list for the active file type,
 		 * and as the filter corpus so every prompt re-filters from source.
 		 *
-		 * @param fileType File type key ("bin", "mdf", "nrg", "chd", "daa").
+		 * @param fileType File type key ("bin", "mdf", "nrg", "daa").
 		 * @return Pointer to the matching cache, or @c nullptr for an unknown
 		 *         type.
 		 */
@@ -57,7 +56,6 @@ namespace {
 			if (fileType == "bin") return &GlobalState::binImgFilesCache;
 			if (fileType == "mdf") return &GlobalState::mdfMdsFilesCache;
 			if (fileType == "nrg") return &GlobalState::nrgFilesCache;
-			if (fileType == "chd") return &GlobalState::chdFilesCache;
 			if (fileType == "daa") return &GlobalState::daaGbiFilesCache;
 			return nullptr;
 
@@ -86,7 +84,6 @@ namespace {
 			const std::string               operation;
 			const bool                      isMdf;
 			const bool                      isNrg;
-			const bool                      isChd;
 			const bool                      isDaa;
 
 			// The unfiltered list for this file type (what ESC restores). While a
@@ -112,11 +109,11 @@ namespace {
 			 *        derives the mode flags from @p type.
 			 *
 			 * Sets @c operation to the mapped conversion name and the
-			 * @c isMdf/@c isNrg/@c isChd/@c isDaa flags from @p type;
+			 * @c isMdf/@c isNrg/@c isDaa flags from @p type;
 			 * resolves the backing cache pointer used for ESC restores and as
 			 * the filter corpus.
 			 *
-			 * @param type         File type key ("bin", "mdf", "nrg", "chd",
+			 * @param type         File type key ("bin", "mdf", "nrg",
 			 *                     "daa").
 			 * @param fileList     The active file list to select from; held by
 			 *                     reference and updated in place.
@@ -139,7 +136,6 @@ namespace {
 			      operation(operationForFileType(type)),
 			      isMdf(type == "mdf"),
 			      isNrg(type == "nrg"),
-			      isChd(type == "chd"),
 			      isDaa(type == "daa"),
 			      cache(imageCacheFor(type)) {}
 
@@ -249,7 +245,7 @@ namespace {
 			 */
 			void convert(const std::string& input, std::vector<std::string>& target) {
 
-				processInputForConversions(input, target, isMdf, isNrg, isChd, isDaa, verbose);
+				processInputForConversions(input, target, isMdf, isNrg, isDaa, verbose);
 
 			}
 

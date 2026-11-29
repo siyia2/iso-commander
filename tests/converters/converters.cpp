@@ -13,216 +13,6 @@ import isocmd.proc.process;
 
 namespace isocmd_tests {
 
-	/** @brief Creates a small uncompressed CHD v5 fixture with deliberately nonzero padding. */
-	static void checkChdFixture(const fs::path& input, const fs::path& output,
-	                            std::size_t sectorSize, std::size_t offset,
-	                            std::size_t logicalSectors, std::size_t expectedSectors,
-	                            std::string_view metadataTag = {}, std::string_view metadata = {}) {
-
-		constexpr std::size_t sectorsPerHunk = 8, payloadSize = 2048;
-		const std::size_t hunks = (logicalSectors + sectorsPerHunk - 1) / sectorsPerHunk;
-		const std::size_t hunkSize = sectorsPerHunk * sectorSize;
-		std::string fixture((hunks + 1) * hunkSize, '\0');
-		const auto bigEndian = [&](std::size_t pos, std::uint64_t value, std::size_t bytes) {
-			for (std::size_t i = 0; i < bytes; ++i) {
-				fixture[pos + bytes - i - 1] = static_cast<char>(value & 0xff);
-				value >>= 8;
-			}
-		};
-		fixture.replace(0, 8, "MComprHD");
-		bigEndian(8, 124, 4); // Header size.
-		bigEndian(12, 5, 4);  // CHD version.
-		bigEndian(32, logicalSectors * sectorSize, 8);
-		bigEndian(40, 124, 8); // Uncompressed hunk map offset.
-		bigEndian(56, hunkSize, 4);
-		bigEndian(60, sectorSize, 4);
-		for (std::size_t h = 0; h < hunks; ++h) bigEndian(124 + h * 4, h + 1, 4);
-
-		std::string expected;
-		for (std::size_t sector = 0; sector < hunks * sectorsPerHunk; ++sector) {
-			std::string payload(payloadSize, static_cast<char>('A' + sector % 251));
-			if (sector == 16) payload.replace(1, 5, "CD001");
-			fixture.replace(hunkSize + sector * sectorSize + offset, payloadSize, payload);
-			if (sector < expectedSectors) expected += payload;
-		}
-		if (!metadata.empty()) {
-			const auto pos = fixture.size();
-			bigEndian(48, pos, 8);
-			fixture.resize(pos + 16, '\0');
-			fixture.replace(pos, 4, metadataTag);
-			bigEndian(pos + 4, metadata.size() + 1, 4);
-			fixture.append(metadata);
-			fixture.push_back('\0');
-		}
-		writeFile(input, fixture);
-		std::atomic<std::size_t> completed{0};
-		CHECK(calculateTotalBytesForConversions({input.string()}, false, false, true, false) == expected.size());
-		CHECK(convertChdToIso(input.string(), output.string(), &completed));
-		std::ifstream in(output, std::ios::binary);
-		CHECK(in.good());
-		const std::string actual(std::istreambuf_iterator<char>(in), {});
-		CHECK(actual == expected && completed.load() == expected.size());
-
-	}
-
-	namespace large_chd_fixture {
-
-		constexpr std::size_t sectorSize = 2048, sectorsPerHunk = 8;
-		constexpr std::size_t hunkSize = sectorSize * sectorsPerHunk;
-		// Exceed the parallel conversion threshold and end in a partial hunk.
-		constexpr std::size_t logicalSectors = (1ULL << 30) / sectorSize + 3;
-		constexpr std::size_t expectedSize = logicalSectors * sectorSize;
-		constexpr std::size_t hunks = (logicalSectors + sectorsPerHunk - 1) / sectorsPerHunk;
-		constexpr std::size_t patterns = 67, headerSize = 124;
-		constexpr std::size_t firstDataBlock = (headerSize + hunks * 4 + hunkSize - 1) / hunkSize;
-		constexpr std::size_t smallJobs = 4, largeJobs = 4;
-		constexpr std::size_t totalJobs = smallJobs + largeJobs;
-		using Payloads = std::array<std::string, patterns>;
-
-		/** @brief Writes a compact CHD fixture and returns its expected hunk payloads. */
-		static Payloads createFixture(const fs::path& input) {
-
-			// An uncompressed CHD v5 map can reference the same stored hunk more
-			// than once. Keep the fixture compact but vary data across the file,
-			// including the worker boundary, batch boundaries and the final hunk.
-			std::string fixture((firstDataBlock + patterns) * hunkSize, '\0');
-			const auto bigEndian = [&](std::size_t pos, std::uint64_t value, std::size_t bytes) {
-				for (std::size_t i = 0; i < bytes; ++i) {
-					fixture[pos + bytes - i - 1] = static_cast<char>(value & 0xff);
-					value >>= 8;
-				}
-			};
-			fixture.replace(0, 8, "MComprHD");
-			bigEndian(8, headerSize, 4);
-			bigEndian(12, 5, 4);
-			bigEndian(32, expectedSize, 8);
-			bigEndian(40, headerSize, 8);
-			bigEndian(56, hunkSize, 4);
-			bigEndian(60, sectorSize, 4);
-			for (std::size_t h = 0; h < hunks; ++h)
-				bigEndian(headerSize + h * 4, firstDataBlock + h % patterns, 4);
-
-			Payloads payloads;
-			for (std::size_t h = 0; h < patterns; ++h) {
-				auto& payload = payloads[h];
-				payload.resize(hunkSize);
-				for (std::size_t i = 0; i < hunkSize; ++i)
-					payload[i] = static_cast<char>((0xa5 + h * 37 + i * 13 + i / sectorSize) & 0xff);
-				fixture.replace((firstDataBlock + h) * hunkSize, hunkSize, payload);
-			}
-			writeFile(input, fixture);
-			return payloads;
-
-		}
-
-		/** @brief Checks thread-budget boundaries, concurrent acquisition and reuse. */
-		static void checkWorkerBudget() {
-
-			static_assert(chdExtraWorkerSlots(1, 12) == 11);
-			static_assert(chdExtraWorkerSlots(8, 12) == 4);
-			static_assert(chdExtraWorkerSlots(11, 12) == 1);
-			static_assert(chdExtraWorkerSlots(12, 12) == 0);
-			static_assert(chdExtraWorkerSlots(1, 1) == 0);
-			static_assert(chdExtraWorkerSlots(13, 12) == 0);
-			// Simultaneous permit acquisition: only four of eight jobs can add a worker.
-			ChdWorkerBudget sharedBudget(chdExtraWorkerSlots(8, 12));
-			std::atomic<std::size_t> acquired{0};
-			std::barrier allAttempted(8);
-			{
-				std::array<std::jthread, 8> contenders;
-				for (auto& thread : contenders) {
-					thread = std::jthread([&] {
-						ChdWorkerBudget::Permit permit(&sharedBudget);
-						if (permit) acquired.fetch_add(1, std::memory_order_relaxed);
-						allAttempted.arrive_and_wait();
-					});
-				}
-			}
-			CHECK(acquired.load() == 4);
-			// All slots must become available again after their permits leave scope.
-			{
-				ChdWorkerBudget::Permit a(&sharedBudget), b(&sharedBudget), c(&sharedBudget), d(&sharedBudget), e(&sharedBudget);
-				CHECK(a && b && c && d && !e);
-			}
-
-		}
-
-		/** @brief Checks extra-worker allocation for mixed-size batches. */
-		static void checkMixedBudget() {
-
-			// Mixed batch: four single-threaded jobs (small CHDs or other formats)
-			// plus four large CHDs. All eight jobs reserve their primary worker.
-			for (const auto& [poolSize, expectedExtra] : std::array<std::array<std::size_t, 2>, 3>{{
-				{8, 0}, {10, 2}, {12, 4},
-			}}) {
-				ChdWorkerBudget mixedBudget(chdExtraWorkerSlots(totalJobs, poolSize));
-				std::atomic<std::size_t> extra{0};
-				std::barrier ready(static_cast<std::ptrdiff_t>(totalJobs));
-				{
-					std::array<std::jthread, totalJobs> jobs;
-					for (std::size_t i = 0; i < jobs.size(); ++i) {
-						jobs[i] = std::jthread([&, i] {
-							// Only large CHDs request an extra slot; the other jobs
-							// still count toward the batch's primary-worker budget.
-							ChdWorkerBudget::Permit permit(i < smallJobs ? nullptr : &mixedBudget);
-							if (permit) extra.fetch_add(1, std::memory_order_relaxed);
-							ready.arrive_and_wait();
-						});
-					}
-				}
-				CHECK(extra.load() == expectedExtra);
-				CHECK(totalJobs + extra.load() == poolSize);
-			}
-
-		}
-
-		/** @brief Compares all ISO bytes, including the partial final hunk. */
-		static void checkOutput(const fs::path& output, const Payloads& payloads) {
-
-			// Check the entire ISO using only a single hunk buffer.
-			std::ifstream in(output, std::ios::binary);
-			CHECK(in.good());
-			std::array<char, hunkSize> actual;
-			for (std::size_t h = 0; h < hunks; ++h) {
-				const auto bytes = std::min(hunkSize, expectedSize - h * hunkSize);
-				CHECK(in.read(actual.data(), static_cast<std::streamsize>(bytes)));
-				if (std::string_view(actual.data(), bytes) != std::string_view(payloads[h % patterns]).substr(0, bytes))
-					throw std::runtime_error("large CHD output differs at hunk " + std::to_string(h));
-			}
-			CHECK(in.peek() == std::char_traits<char>::eof() && in.eof() && !in.bad());
-			in.close();
-
-		}
-
-	} // namespace large_chd_fixture
-
-	/** @brief Checks every output byte in both large-CHD conversion modes. */
-	void largeChdConversion() {
-
-		using namespace large_chd_fixture;
-		TempDir tmp;
-		const auto input = tmp.path / "large.chd";
-		const auto output = tmp.path / "large.iso";
-		const auto payloads = createFixture(input);
-		checkWorkerBudget();
-		checkMixedBudget();
-
-		CHECK(calculateTotalBytesForConversions({input.string()}, false, false, true, false) == expectedSize);
-		// Exercise both real conversion paths using the mixed batch's budgets.
-		for (const std::size_t poolSize : {12u, 8u}) {
-			ChdWorkerBudget budget(chdExtraWorkerSlots(totalJobs, poolSize));
-			std::atomic<std::size_t> completed{0};
-			CHECK(convertChdToIso(input.string(), output.string(), &completed, &budget));
-			CHECK(completed.load() == expectedSize && fs::file_size(output) == expectedSize);
-			ChdWorkerBudget::Permit returned(&budget);
-			CHECK(static_cast<bool>(returned) == (poolSize == 12));
-
-			checkOutput(output, payloads);
-			CHECK(fs::remove(output));
-		}
-
-	}
-
 	/** @brief Produces a deterministic payload that includes binary and nonuniform data. */
 	static std::string repeatPayload(std::string_view pattern, std::size_t size) {
 
@@ -251,13 +41,13 @@ namespace isocmd_tests {
 			}
 			writeFile(input, fixture);
 			std::atomic<std::size_t> completed{0};
-			CHECK(calculateTotalBytesForConversions({input.string()}, true, false, false, false) == expected.size());
+			CHECK(calculateTotalBytesForConversions({input.string()}, true, false, false) == expected.size());
 			CHECK(convertMdfToIso(input.string(), output.string(), &completed));
 			CHECK(readFile(output) == expected && completed.load() == expected.size());
 			// Ignore an incomplete trailing sector when estimating the total.
 			const auto trailing = input.parent_path() / "trailing.mdf";
 			writeFile(trailing, fixture + std::string(13, '\0'));
-			CHECK(calculateTotalBytesForConversions({trailing.string()}, true, false, false, false) == expected.size());
+			CHECK(calculateTotalBytesForConversions({trailing.string()}, true, false, false) == expected.size());
 		}
 		fs::remove(output);
 		std::atomic<std::size_t> completed{0};
@@ -269,11 +59,11 @@ namespace isocmd_tests {
 		CHECK(!cancelled && completed.load() == 0 && !fs::exists(output));
 		CHECK(!convertMdfToIso(input.string() + ".missing", output.string(), nullptr));
 		writeFile(input, "short MDF");
-		CHECK(calculateTotalBytesForConversions({input.string()}, true, false, false, false) == 0);
+		CHECK(calculateTotalBytesForConversions({input.string()}, true, false, false) == 0);
 		// A sync header without the second required sync-pattern read is invalid.
 		const auto truncated = input.parent_path() / "truncated.mdf";
 		writeFile(truncated, sync);
-		CHECK(calculateTotalBytesForConversions({truncated.string()}, true, false, false, false) == 0);
+		CHECK(calculateTotalBytesForConversions({truncated.string()}, true, false, false) == 0);
 		CHECK(!convertMdfToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
 
 	}
@@ -380,7 +170,7 @@ namespace isocmd_tests {
 			const auto second = directory / names[1];
 			const auto third = directory / names[2];
 			writeFile(first, fixture.substr(0, firstEnd));
-			CHECK(calculateTotalBytesForConversions({first.string()}, false, false, false, true) == expected.size());
+			CHECK(calculateTotalBytesForConversions({first.string()}, false, false, true) == expected.size());
 			writeFile(second, volumeHeader + fixture.substr(firstEnd, secondEnd - firstEnd));
 			writeFile(third, volumeHeader + fixture.substr(secondEnd));
 			std::atomic<std::size_t> completed{0};
@@ -565,7 +355,7 @@ namespace isocmd_tests {
 			const auto archive = gbi ? input.parent_path() / "image.gbi" : input;
 			writeFile(archive, makeDaaFixture(modern, gbi, chunks, expected.size()));
 			std::atomic<std::size_t> completed{0};
-			CHECK(calculateTotalBytesForConversions({archive.string()}, false, false, false, true) == expected.size());
+			CHECK(calculateTotalBytesForConversions({archive.string()}, false, false, true) == expected.size());
 			CHECK(convertDaaToIso(archive.string(), output.string(), &completed));
 			CHECK(readFile(output) == expected && completed.load() == expected.size());
 		};
@@ -586,7 +376,7 @@ namespace isocmd_tests {
 		CHECK(!cancelled && completed.load() == 0 && !fs::exists(output));
 		CHECK(!convertDaaToIso(input.string() + ".missing", output.string(), nullptr));
 		writeFile(input, std::string(76, '\0'));
-		CHECK(calculateTotalBytesForConversions({input.string()}, false, false, false, true) == 0);
+		CHECK(calculateTotalBytesForConversions({input.string()}, false, false, true) == 0);
 		CHECK(!convertDaaToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
 
 		// These errors occur after allocating the index table. ASan/LSan must
@@ -643,7 +433,7 @@ namespace isocmd_tests {
 		raw.replace(2352 + 24, 2048, second);
 		write(raw);
 		std::atomic<std::size_t> completed{0};
-		CHECK(calculateTotalBytesForConversions({input}, false, false, false, false) == first.size() + second.size());
+		CHECK(calculateTotalBytesForConversions({input}, false, false, false) == first.size() + second.size());
 		CHECK(convertCcdToIso(input, output, &completed));
 		CHECK(read() == first + second && completed.load() == 4096);
 		// The end marker stops conversion without writing subsequent sectors.
@@ -668,7 +458,7 @@ namespace isocmd_tests {
 		write(header + payload); completed = 0;
 		const auto nrg = tmp.path / "image.nrg";
 		writeFile(nrg, header + payload);
-		CHECK(calculateTotalBytesForConversions({nrg.string()}, false, true, false, false) == payload.size());
+		CHECK(calculateTotalBytesForConversions({nrg.string()}, false, true, false) == payload.size());
 		CHECK(convertNrgToIso(input, output, &completed));
 		CHECK(read() == payload && completed.load() == payload.size());
 		fs::remove(output);
@@ -692,40 +482,6 @@ namespace isocmd_tests {
 		checkMalformedDaaDeflate(tmp.path / "malformed-deflate.daa", output);
 		checkCompressedDaaIndex(tmp.path / "compressed-index.daa", output);
 
-		const auto chd = tmp.path / "image.chd";
-		// Check each supported extraction offset, including a partial final hunk.
-		for (const auto& [sectorSize, offset] : std::array<std::pair<std::size_t, std::size_t>, 6>{{
-			{2048, 0}, {2352, 16}, {2352, 24}, {2448, 0}, {2448, 16}, {2448, 24},
-		}}) {
-			checkChdFixture(chd, output, sectorSize, offset, 24, 24);
-			checkChdFixture(chd, output, sectorSize, offset, 20, 20);
-		}
-		// Exercise an exact 1 MiB batch and multiple batches with a partial final hunk.
-		checkChdFixture(chd, output, 2048, 0, 512, 512);
-		checkChdFixture(chd, output, 2448, 24, 1029, 1029);
-		// CHD CD tracks can have up to three alignment sectors inside logicalbytes.
-		checkChdFixture(chd, output, 2448, 0, 20, 19, "CHT2",
-		    "TRACK:1 TYPE:MODE1 SUBTYPE:NONE FRAMES:19 PREGAP:0 PGTYPE:MODE1 PGSUB:NONE POSTGAP:0");
-		checkChdFixture(chd, output, 2448, 16, 20, 17, "CHTR",
-		    "TRACK:1 TYPE:MODE1_RAW SUBTYPE:NONE FRAMES:17");
-		// Do not truncate ambiguous or inconsistent track metadata.
-		checkChdFixture(chd, output, 2448, 0, 20, 20, "CHT2",
-		    "TRACK:1 TYPE:MODE1 SUBTYPE:NONE FRAMES:19 PREGAP:1 PGTYPE:MODE1 PGSUB:NONE POSTGAP:0");
-		checkChdFixture(chd, output, 2448, 0, 20, 20, "CHTR",
-		    "TRACK:1 TYPE:MODE1 SUBTYPE:NONE FRAMES:16");
-		fs::remove(output);
-		completed = 0;
-		std::atomic<bool> observedCancelChd{false};
-		GlobalState::g_operationCancelled = true;
-		const bool chdCancelled = convertChdToIso(chd.string(), output, &completed, nullptr, &observedCancelChd);
-		GlobalState::g_operationCancelled = false;
-		CHECK(observedCancelChd.load());
-		CHECK(!chdCancelled && completed.load() == 0 && !fs::exists(output));
-		writeFile(chd, "not a CHD");
-		CHECK(calculateTotalBytesForConversions({chd.string()}, false, false, true, false) == 0);
-		observedCancelChd = false;
-		CHECK(!convertChdToIso(chd.string(), output, &completed, nullptr, &observedCancelChd));
-		CHECK(!observedCancelChd.load() && completed.load() == 0 && !fs::exists(output));
 
 	}
 
@@ -740,7 +496,6 @@ namespace isocmd_tests {
 		const auto mdf = (tmp.path / "image.MDF").string();
 		const auto daa = (tmp.path / "image.DAA").string();
 		const auto gbi = (tmp.path / "image.GBI").string();
-		const auto chd = (tmp.path / "missing.chd").string();
 		const auto unknown = (tmp.path / "image.iso").string();
 		const auto noExtension = (tmp.path / "image").string();
 
@@ -756,39 +511,38 @@ namespace isocmd_tests {
 		writeFile(unknown, std::string(2352, '\0'));
 		writeFile(noExtension, std::string(2352, '\0'));
 
-		const std::vector<std::string> files{bin, img, ccd, nrg, mdf, daa, gbi, chd, unknown, noExtension};
-		CHECK(calculateTotalBytesForConversions({bin}, false, false, false, false) == 4096);
-		CHECK(calculateTotalBytesForConversions({img}, false, false, false, false) == 2048);
-		CHECK(calculateTotalBytesForConversions({ccd}, false, false, false, false) == 6144);
-		CHECK(calculateTotalBytesForConversions(files, false, false, false, false) == 12288);
-		CHECK(calculateTotalBytesForConversions(files, true, false, false, false) == 4704);
-		CHECK(calculateTotalBytesForConversions(files, false, true, false, false) == 12345);
-		CHECK(calculateTotalBytesForConversions(files, false, false, true, false) == 0);
-		CHECK(calculateTotalBytesForConversions(files, false, false, false, true) == 98304);
-		CHECK(calculateTotalBytesForConversions(files, true, true, true, true) == 4704 + 12345 + 98304);
-		CHECK(calculateTotalBytesForConversions({}, true, true, true, true) == 0);
-		CHECK(calculateTotalBytesForConversions({unknown, noExtension}, false, false, false, false) == 0);
+		const std::vector<std::string> files{bin, img, ccd, nrg, mdf, daa, gbi, unknown, noExtension};
+		CHECK(calculateTotalBytesForConversions({bin}, false, false, false) == 4096);
+		CHECK(calculateTotalBytesForConversions({img}, false, false, false) == 2048);
+		CHECK(calculateTotalBytesForConversions({ccd}, false, false, false) == 6144);
+		CHECK(calculateTotalBytesForConversions(files, false, false, false) == 12288);
+		CHECK(calculateTotalBytesForConversions(files, true, false, false) == 4704);
+		CHECK(calculateTotalBytesForConversions(files, false, true, false) == 12345);
+		CHECK(calculateTotalBytesForConversions(files, false, false, true) == 98304);
+		CHECK(calculateTotalBytesForConversions(files, true, true, true) == 4704 + 12345 + 98304);
+		CHECK(calculateTotalBytesForConversions({}, true, true, true) == 0);
+		CHECK(calculateTotalBytesForConversions({unknown, noExtension}, false, false, false) == 0);
 
 		// Missing files with supported extensions must contribute nothing.
-		for (const auto& extension : {"bin", "img", "ccd", "nrg", "mdf", "daa", "gbi", "chd"}) {
+		for (const auto& extension : {"bin", "img", "ccd", "nrg", "mdf", "daa", "gbi"}) {
 			const auto missing = (tmp.path / (std::string("missing.") + extension)).string();
-			CHECK(calculateTotalBytesForConversions({missing}, false, false, false, false) == 0);
-			CHECK(calculateTotalBytesForConversions({missing}, true, true, true, true) == 0);
+			CHECK(calculateTotalBytesForConversions({missing}, false, false, false) == 0);
+			CHECK(calculateTotalBytesForConversions({missing}, true, true, true) == 0);
 		}
 
 		// Boundary sizes must not underflow or count incomplete raw sectors.
 		for (const std::size_t size : {0, 307199, 307200}) {
 			writeFile(nrg, std::string(size, '\0'));
-			CHECK(calculateTotalBytesForConversions({nrg}, false, true, false, false) == 0);
+			CHECK(calculateTotalBytesForConversions({nrg}, false, true, false) == 0);
 		}
 		writeFile(nrg, std::string(307201, '\0'));
-		CHECK(calculateTotalBytesForConversions({nrg}, false, true, false, false) == 1);
+		CHECK(calculateTotalBytesForConversions({nrg}, false, true, false) == 1);
 		for (const std::size_t size : {0, 2351}) {
 			writeFile(bin, std::string(size, '\0'));
-			CHECK(calculateTotalBytesForConversions({bin}, false, false, false, false) == 0);
+			CHECK(calculateTotalBytesForConversions({bin}, false, false, false) == 0);
 		}
 		writeFile(daa, "short DAA");
-		CHECK(calculateTotalBytesForConversions({daa}, false, false, false, true) == 0);
+		CHECK(calculateTotalBytesForConversions({daa}, false, false, true) == 0);
 
 	}
 

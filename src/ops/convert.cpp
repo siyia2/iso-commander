@@ -69,7 +69,6 @@ namespace {
 		// Configuration
 		ConversionThemeStrings themes; ///< Localized label/path strings used in log messages.
 		ConversionMode mode;           ///< Which backend to invoke for each job.
-		ChdWorkerBudget* chdWorkerBudget = nullptr; ///< Shared extra-worker budget.
 
 		// File ownership
 		posix::uid_t real_uid = 0; ///< Real UID applied to produced ISO files via `chown`.
@@ -175,7 +174,7 @@ namespace {
 	 * @param ctx       Batch context providing the active `ConversionMode`.
 	 *
 	 * @note When multiple mode flags are set (which callers should not do),
-	 *       the MDF cache wins, then NRG, CHD, DAA, and finally BIN/IMG
+	 *       the MDF cache wins, then NRG, DAA, and finally BIN/IMG
 	 *       (same precedence as `runConversion`).
 	 */
 	void removeFromCache(const std::string& inputPath, const ConversionBatchContext& ctx) {
@@ -183,8 +182,7 @@ namespace {
 		std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
 		auto& cache = ctx.mode.mdf ? GlobalState::mdfMdsFilesCache :
 		              (ctx.mode.nrg ? GlobalState::nrgFilesCache :
-		               (ctx.mode.chd ? GlobalState::chdFilesCache :
-		                (ctx.mode.daa ? GlobalState::daaGbiFilesCache : GlobalState::binImgFilesCache)));
+		               (ctx.mode.daa ? GlobalState::daaGbiFilesCache : GlobalState::binImgFilesCache));
 		cache.erase(std::remove(cache.begin(), cache.end(), inputPath), cache.end());
 
 	}
@@ -204,7 +202,6 @@ namespace {
 		const auto& mode = ctx.mode;
 		if (mode.mdf) return convertMdfToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
 		if (mode.nrg) return convertNrgToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode.chd) return convertChdToIso(file.inputPath, file.outputPath, ctx.completedBytes, ctx.chdWorkerBudget, cancelled);
 		if (mode.daa) return convertDaaToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
 		return convertCcdToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
 
@@ -218,7 +215,7 @@ namespace {
 	 *
 	 * @param fileNameOnly Filename (including extension) to inspect.
 	 * @return A `std::string_view` naming the type (`"BIN"`, `"IMG"`, `"MDF"`,
-	 *         `"NRG"`, `"CHD"`, `"DAA"`, `"GBI"`), or `"Image"` when the
+	 *         `"NRG"`, `"DAA"`, `"GBI"`), or `"Image"` when the
 	 *         extension is absent or unrecognized.
 	 *
 	 * @note The returned view aliases static storage or @p fileNameOnly; it is
@@ -243,7 +240,6 @@ namespace {
 		if (iequal(ext, "img")) return "IMG";
 		if (iequal(ext, "mdf")) return "MDF";
 		if (iequal(ext, "nrg")) return "NRG";
-		if (iequal(ext, "chd")) return "CHD";
 		if (iequal(ext, "daa")) return "DAA";
 		if (iequal(ext, "gbi")) return "GBI";
 		return "Image";
@@ -435,7 +431,7 @@ namespace {
 } // namespace
 
 /**
- * @brief Batch-converts disk image files (BIN, IMG, MDF, NRG, CHD, CCD, DAA, GBI) to ISO format.
+ * @brief Batch-converts disk image files (BIN, IMG, MDF, NRG, CCD, DAA, GBI) to ISO format.
  *
  * Iterates over @p imageFiles, performing per-file validation (existence and
  * basic readability), skipping jobs whose destination ISO already exists,
@@ -448,7 +444,7 @@ namespace {
  * cancelled without starting conversion, then buffered messages are flushed.
  *
  * @param imageFiles              Source image paths to convert.
- * @param mode                    Selects the backend (MDF/MDS, NRG, CHD, DAA/GBI).
+ * @param mode                    Selects the backend (MDF/MDS, NRG, DAA/GBI).
  *                                When all flags are @c false, the CCD backend is used.
  * @param batchData               Caller-owned counters and optional output collection:
  *                                - @c completedBytes: optional; may be @c nullptr.
@@ -479,7 +475,6 @@ void convertToISO(
 	ConversionBatchContext ctx;
 	ctx.themes = getConversionThemeStrings();
 	ctx.mode = mode;
-	ctx.chdWorkerBudget = batchData.chdWorkerBudget;
 
 	std::string real_username, real_groupname;
 	getRealUserId(ctx.real_uid, ctx.real_gid, real_username, real_groupname);

@@ -67,7 +67,6 @@ namespace {
 		GlobalState::binImgFilesCache.reserve(1000);
 		GlobalState::mdfMdsFilesCache.reserve(1000);
 		GlobalState::nrgFilesCache.reserve(1000);
-		GlobalState::chdFilesCache.reserve(1000);
 		GlobalState::daaGbiFilesCache.reserve(1000);
 
 		setupLineEditorToIgnoreCtrlC();

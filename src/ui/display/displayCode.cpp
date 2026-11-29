@@ -541,9 +541,6 @@ CacheTarget resolveCacheTarget(const std::string& fileType) {
 	if (fileType == "nrg") {
 		return {&GlobalState::nrgFilesCache, &GlobalMutexes::nrgCacheMutex};
 	}
-	if (fileType == "chd") {
-		return {&GlobalState::chdFilesCache, &GlobalMutexes::chdCacheMutex};
-	}
 	if (fileType == "daa") {
 		return {&GlobalState::daaGbiFilesCache, &GlobalMutexes::daaGbiCacheMutex};
 	}
@@ -622,7 +619,7 @@ void applyPendingSort(std::vector<std::string>& files, const CacheTarget& target
  *
  * When not filtered and the format-specific cache is non-empty and differs
  * from the current view, the working list is replaced from that cache
- * (BIN/IMG, MDF, NRG, CHD, DAA). GBI shares the DAA/GBI cache storage but
+ * (BIN/IMG, MDF, NRG, DAA). GBI shares the DAA/GBI cache storage but
  * retains its original behavior of not restoring from that cache here.
  *
  * If @p list is false, or a re-sort is pending (@c needSortingAfterflno), the
@@ -636,7 +633,7 @@ void applyPendingSort(std::vector<std::string>& files, const CacheTarget& target
  * @param files              [in/out] Working file list; may be replaced
  *                           wholesale from a cache.
  * @param fileType           File extension type: "bin", "img", "mdf", "nrg",
- *                           "chd", "daa", or "gbi".
+ *                           "daa", or "gbi".
  * @param need2Sort          [in/out] Set to @c true when a cache replacement
  *                           requires a re-sort; cleared after sorting.
  * @param isFiltered         [in] When @c true, cache restoration is skipped.

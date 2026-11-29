@@ -6,9 +6,6 @@ import isocmd.converters.daa2iso;
 import isocmd.converters.mdf2iso;
 import isocmd.write2usb.ui.write2usbUI;
 
-// Declaration used only by this file (moved out of the module interface).
-std::size_t estimateChdBytes(const std::string& file);
-
 //=============================================================================
 // Write2Usb Section
 //=============================================================================
@@ -271,7 +268,6 @@ struct FormatEstimatorRule {
  * @param ext      Lowercase file extension extracted from the target path.
  * @param modeMdf  True if converting MDF/MDS images.
  * @param modeNrg  True if converting NRG images.
- * @param modeChd  True if converting CHD images.
  * @param modeDaa  True if converting DAA images.
  * @return Matching estimator function pointer, or `nullptr` if unsupported or inactive.
  */
@@ -279,12 +275,10 @@ static FormatEstimatorFn resolveFormatEstimator(
     std::string_view ext,
     const bool modeMdf,
     const bool modeNrg,
-    const bool modeChd,
     const bool modeDaa)
 {
 
-	const std::array<FormatEstimatorRule, 5> modeRules{{
-		{"chd", modeChd, &estimateChdBytes},
+	const std::array<FormatEstimatorRule, 4> modeRules{{
 		{"nrg", modeNrg, &estimateNrgBytes},
 		{"mdf", modeMdf, &estimateMdfBytes},
 		{"daa", modeDaa, &estimateDaaBytes},
@@ -297,7 +291,7 @@ static FormatEstimatorFn resolveFormatEstimator(
 		}
 	}
 
-	const bool noModesActive = !modeMdf && !modeNrg && !modeChd && !modeDaa;
+	const bool noModesActive = !modeMdf && !modeNrg && !modeDaa;
 	const bool isFallbackExt = (ext == "bin" || ext == "img" || ext == "ccd");
 	if (noModesActive && isFallbackExt) {
 		return &estimateBinBytes;
@@ -317,7 +311,6 @@ static FormatEstimatorFn resolveFormatEstimator(
  * @param file     Absolute path to the disc image file.
  * @param modeMdf  True if converting MDF/MDS images.
  * @param modeNrg  True if converting NRG images.
- * @param modeChd  True if converting CHD images.
  * @param modeDaa  True if converting DAA images.
  * @return Estimated output size in bytes for the file, or 0 if skipped.
  */
@@ -325,7 +318,6 @@ static std::size_t estimateFileBytes(
     const std::string& file,
     const bool modeMdf,
     const bool modeNrg,
-    const bool modeChd,
     const bool modeDaa)
 {
 
@@ -335,7 +327,7 @@ static std::size_t estimateFileBytes(
 	}
 
 	const FormatEstimatorFn estimator =
-	    resolveFormatEstimator(ext, modeMdf, modeNrg, modeChd, modeDaa);
+	    resolveFormatEstimator(ext, modeMdf, modeNrg, modeDaa);
 	if (estimator == nullptr) {
 		return 0;
 	}
@@ -350,7 +342,6 @@ static std::size_t estimateFileBytes(
  * Iterates over the provided file list and estimates the size of the resulting ISO for each file
  * based on the active conversion mode. Each format is handled according to its sector geometry:
  *
- * - **CHD**: Uses the same logical-sector and track-padding limits as convertChdToIso().
  * - **NRG**: Raw file size minus a fixed 300 KB header/footer offset.
  * - **MDF**: Detects sector geometry via MdfTypeInfo, computes sectors × sector_data,
  *   mirroring convertMdfToIso().
@@ -363,20 +354,19 @@ static std::size_t estimateFileBytes(
  * @param filesToProcess List of absolute paths to disc image files to be converted.
  * @param modeMdf        True if converting MDF/MDS images.
  * @param modeNrg        True if converting NRG images.
- * @param modeChd        True if converting CHD images.
  * @param modeDaa        True if converting DAA images.
  * @return Total estimated output size in bytes across all files.
  */
 std::size_t calculateTotalBytesForConversions(
     const std::vector<std::string>& filesToProcess,
     const bool modeMdf, const bool modeNrg,
-    const bool modeChd, const bool modeDaa)
+    const bool modeDaa)
 {
 
 	std::size_t totalBytes = 0;
 
 	for (const auto& file : filesToProcess) {
-		totalBytes += estimateFileBytes(file, modeMdf, modeNrg, modeChd, modeDaa);
+		totalBytes += estimateFileBytes(file, modeMdf, modeNrg, modeDaa);
 	}
 
 	return totalBytes;

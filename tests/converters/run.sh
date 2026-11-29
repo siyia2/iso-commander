@@ -77,7 +77,7 @@ rm "$output" other.img other.iso
 cli_run 'c2iso: repeated invalid input paths' 1 c2iso "$PWD/missing.img" "$PWD/unsupported.txt" "$PWD/missing.img" "$PWD/not-image" "$PWD/unsupported.txt" "$PWD/not-image"
 expected=$(printf '%s\n' \
     "Warning: '$PWD/missing.img' does not exist, skipping." \
-    "Warning: '$PWD/unsupported.txt' is not a supported image (bin/img/ccd/mdf/nrg/chd/daa/gbi), skipping." \
+    "Warning: '$PWD/unsupported.txt' is not a supported image (bin/img/ccd/mdf/nrg/daa/gbi), skipping." \
     "Warning: '$PWD/not-image' is not a valid file or directory, skipping.")
 [ "$(grep -F 'Warning: ' cli.stderr)" = "$expected" ] || cli_fail 'unexpected conversion path warnings or order'
 cli_has stdout 'No convertible image files found.'; cli_lacks stdout 'Conversion summary:'; cli_pass

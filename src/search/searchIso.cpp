@@ -25,7 +25,7 @@ namespace fs = std::filesystem;
  * @brief Database operations and file scanning for ISO files.
  *
  * Scans directories for ISO files, imports them into the ISO database, and
- * drives the interactive directory-prompt UI. Disc-image (BIN/IMG/MDF/NRG/CHD/
+ * drives the interactive directory-prompt UI. Disc-image (BIN/IMG/MDF/NRG/
  * DAA/GBI) RAM-cache handling lives in the companion image source file.
  */
 

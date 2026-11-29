@@ -23,18 +23,16 @@ import isocmd.ui.display.themes;
  *
  * @param modeMdf True if converting MDF images.
  * @param modeNrg True if converting NRG images.
- * @param modeChd True if converting CHD images.
  * @param modeDaa True if converting DAA/GBI images.
  * @return Orange-highlighted operation name followed by the base color code.
  */
 static std::string buildOperationLabel(const bool modeMdf, const bool modeNrg,
-                                       const bool modeChd, const bool modeDaa)
+                                       const bool modeDaa)
 {
 
 	const std::pair<bool, const char*> modes[] = {
 		{modeMdf, "mdf2iso"},
 		{modeNrg, "nrg2iso"},
-		{modeChd, "chd2iso"},
 		{modeDaa, "daa2iso"},
 	};
 
@@ -103,7 +101,7 @@ static void updateDatabaseForSuccessfulPaths(
  * @brief Handles bulk image-to-ISO conversions with threading and progress
  *        visualization.
  *
- * Orchestrates the lifecycle of image conversions (mdf2iso, nrg2iso, chd2iso,
+ * Orchestrates the lifecycle of image conversions (mdf2iso, nrg2iso,
  * daa2iso, ccd2iso) on selected image files, with multi-threaded execution and
  * database synchronization.
  *
@@ -131,7 +129,6 @@ static void updateDatabaseForSuccessfulPaths(
  *                 non-const for compatibility with `tokenizeInput`).
  * @param modeMdf  True if converting MDF images.
  * @param modeNrg  True if converting NRG images.
- * @param modeChd  True if converting CHD images.
  * @param modeDaa  True if converting DAA/GBI images.
  * @param verbose  Toggle for detailed per-file progress output; also receives
  *                 the user's answer to the verbose prompt.
@@ -139,7 +136,7 @@ static void updateDatabaseForSuccessfulPaths(
 void processInputForConversions(const std::string& input,
                                  std::vector<std::string>& fileList,
                                  const bool& modeMdf, const bool& modeNrg,
-                                 const bool& modeChd, const bool& modeDaa,
+                                 const bool& modeDaa,
                                  bool& verbose
                                  )
 {
@@ -185,12 +182,12 @@ void processInputForConversions(const std::string& input,
 	for (int idx : processedIndices)
 	    filesToProcess.push_back(fileList[idx - 1]);
 	const std::size_t totalBytes = calculateTotalBytesForConversions(
-	    filesToProcess, modeMdf, modeNrg, modeChd, modeDaa);
+	    filesToProcess, modeMdf, modeNrg, modeDaa);
 
 	const std::size_t totalTasks = processedIndices.size();
 	const std::string suffix = (totalTasks > 1 ? "tasks" : "task");
 	const std::string operation =
-	    buildOperationLabel(modeMdf, modeNrg, modeChd, modeDaa);
+	    buildOperationLabel(modeMdf, modeNrg, modeDaa);
 
 	clearScrollBuffer();
 	std::ostringstream hdr;
@@ -221,11 +218,8 @@ void processInputForConversions(const std::string& input,
 	const ConversionMode mode{
 		.mdf = modeMdf,
 		.nrg = modeNrg,
-		.chd = modeChd,
 		.daa = modeDaa
 	};
-
-	ChdWorkerBudget chdWorkerBudget(chdExtraWorkerSlots(totalTasks, pool.threadCount()));
 
 	const ConversionBatchData batchData{
 		.completedBytes = &completedBytes,
@@ -234,7 +228,6 @@ void processInputForConversions(const std::string& input,
 		.skippedTasks = &skippedTasks,
 		.successfulOutputPaths = &successfulOutputPaths,
 		.outPathsMutex = &outPathsMutex,
-		.chdWorkerBudget = &chdWorkerBudget,
 		.cancelledTasks = &cancelledTasks
 	};
 

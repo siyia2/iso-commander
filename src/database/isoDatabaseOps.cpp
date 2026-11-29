@@ -22,7 +22,6 @@ namespace GlobalState {
 	std::vector<std::string> binImgFilesCache;
 	std::vector<std::string> mdfMdsFilesCache;
 	std::vector<std::string> nrgFilesCache;
-	std::vector<std::string> chdFilesCache;
 	std::vector<std::string> daaGbiFilesCache;
 
 	extern const std::string databaseDirectory = std::string(std::getenv("HOME") ? std::getenv("HOME") : "").append("/.local/share/isocmd/database/");
@@ -792,8 +791,6 @@ void displayDatabaseStatistics(
 			    << data << GlobalState::binImgFilesCache.size() << "\n"
 			    << path << "DAA/GBI → RAM: "
 			    << data << GlobalState::daaGbiFilesCache.size() << "\n"
-			    << path << "CHD → RAM: "
-			    << data << GlobalState::chdFilesCache.size() << "\n"
 			    << path << "MDF → RAM: "
 			    << data << GlobalState::mdfMdsFilesCache.size() << "\n"
 			    << path << "NRG → RAM: "

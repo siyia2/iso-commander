@@ -17,7 +17,6 @@ Mount ISOs, convert images, write bootable USB drives — done right
 |--------|----------|
 | Arch | `util-linux` |
 | Debian | `libmount-dev` `libblkid-dev` |
-| Agnostic | `libchdr` (statically built and linked) |
 | Optional (Windows writer) |`dosfstools` `ntfsprogs`/`ntfs-3g` `parted` |
 
 <br>
@@ -26,7 +25,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 > Mount · Unmount · Copy · Move · Delete · Write to USB · Convert to ISO
 
 **Convert to ISO — Supported Formats (archival only — breaks emulator compatibility)**
-> `.bin` · `.img` · `.chd` · `.daa` · `.gbi` · `.mdf` · `.nrg`
+> `.bin` · `.img` · `.ccd` · `.daa` · `.gbi` · `.mdf` · `.nrg`
 
 ### Notes
 - Root access is required for `mount`, `umount`, and `write` operations. Run with `sudo isocmd`
@@ -71,8 +70,6 @@ Mount ISOs, convert images, write bootable USB drives — done right
 > ◇ Optional readback verification
 
 ## 🏆 Credits
-
-Special thanks to Aaron Giles for libchdr and Romain TISSERAND for the libchdr fork *(BSD-3-Clause)*
 
 The following conversion tools were ported — special thanks to their original authors:
 

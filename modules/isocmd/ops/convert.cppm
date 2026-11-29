@@ -7,43 +7,6 @@ import std;
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
 
-/** @brief Extra CHD worker slots after reserving one slot for each batch job.
- * @param totalJobs All conversion jobs, regardless of image format or output size.
- * @param poolSize Current thread-pool capacity.
- */
-constexpr std::size_t chdExtraWorkerSlots(std::size_t totalJobs, std::size_t poolSize) noexcept {
-	return poolSize - std::min(totalJobs, poolSize);
-}
-
-/** @brief Batch-wide, nonblocking budget for additional CHD workers. */
-class ChdWorkerBudget {
-	std::atomic<std::size_t> available_;
-
-	bool tryAcquire() noexcept {
-		auto slots = available_.load(std::memory_order_relaxed);
-		while (slots != 0) {
-			if (available_.compare_exchange_weak(slots, slots - 1, std::memory_order_relaxed))
-				return true;
-		}
-		return false;
-	}
-
-public:
-	explicit ChdWorkerBudget(std::size_t slots) noexcept : available_(slots) {}
-
-	/// Holds one slot until the additional worker has joined, including on failure.
-	class Permit {
-		ChdWorkerBudget* budget_;
-	public:
-		explicit Permit(ChdWorkerBudget* budget) noexcept
-		    : budget_(budget && budget->tryAcquire() ? budget : nullptr) {}
-		~Permit() { if (budget_) budget_->available_.fetch_add(1, std::memory_order_relaxed); }
-		Permit(const Permit&) = delete;
-		Permit& operator=(const Permit&) = delete;
-		explicit operator bool() const noexcept { return budget_ != nullptr; }
-	};
-};
-
 /**
  * @brief Shared dependencies and output collection for a conversion batch.
  *
@@ -61,7 +24,6 @@ struct ConversionBatchData {
 
 	std::vector<std::string>* successfulOutputPaths = nullptr;
 	std::mutex* outPathsMutex = nullptr;
-	ChdWorkerBudget* chdWorkerBudget = nullptr; ///< Shared extra-worker budget; must outlive the batch.
 	std::atomic<std::size_t>* cancelledTasks = nullptr; ///< Cancelled subset of failures.
 };
 
@@ -69,7 +31,7 @@ struct ConversionBatchData {
  * @brief Selects which disk-image conversion backend a job should use.
  *
  * Exactly one flag is expected to be set per conversion. If several are set,
- * the dispatcher picks the first in the order MDF, NRG, CHD, DAA. When all
+ * the dispatcher picks the first in the order MDF, NRG, DAA. When all
  * flags are @c false, the CCD backend is selected (mirroring the historical
  * fallthrough behavior of the internal `runConversion` dispatcher).
  *
@@ -79,7 +41,6 @@ struct ConversionBatchData {
 struct ConversionMode {
 	bool mdf = false; ///< @c true selects the MDF/MDS backend (@c convertMdfToIso).
 	bool nrg = false; ///< @c true selects the NRG backend (@c convertNrgToIso).
-	bool chd = false; ///< @c true selects the CHD backend (@c convertChdToIso).
 	bool daa = false; ///< @c true selects the DAA/GBI backend (@c convertDaaToIso).
 };
 
@@ -119,23 +80,6 @@ void convertToISO(
  *       pairs; concurrent calls sharing either path are the caller's responsibility.
  */
 bool convertCcdToIso(const std::string& ccdPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
-
-/**
- * @brief Converts a CHD (MAME Compressed Hunks of Data) image into a plain ISO.
- *
- * @param chdPath         Path to the source @c .chd file.
- * @param isoPath         Destination ISO path. The backend overwrites an existing file;
- *                        @ref convertToISO skips such jobs beforehand.
- * @param completedBytes  Optional atomic counter incremented by the number of
- *                        bytes processed; may be @c nullptr.
- *
- * @param workerBudget    Optional shared budget for an extra worker on output exceeding 1 GiB.
- *
- * @return @c true on success; @c false on read error, decode failure, or
- *         cancellation.
- */
-bool convertChdToIso(const std::string& chdPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes,
-                     ChdWorkerBudget* workerBudget = nullptr, std::atomic<bool>* cancelled = nullptr);
 
 /**
  * @brief Converts a DAA/GBI image into a plain ISO.
