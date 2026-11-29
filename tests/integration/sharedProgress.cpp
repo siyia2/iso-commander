@@ -17,6 +17,19 @@ namespace isocmd_tests {
 
 	namespace {
 
+		int backgroundHook() { return 0; }
+		int verbosePromptChecks = 0;
+
+		/// Runs inside the native editor after the verbose prompt hooks are installed.
+		int checkVerboseResizeSetup() {
+
+			CHECK(editorResizeHook && editorResizeWakeFd >= 0);
+			CHECK(!editorEventHook && !editorCatchSigwinch);
+			++verbosePromptChecks;
+			return 0;
+
+		}
+
 		/// Changes worker counters after SIGINT, while the bar is still running.
 		void interruptedProgress(bool trackBytes) {
 
@@ -90,11 +103,19 @@ namespace isocmd_tests {
 			editorClearHistory();
 			editorAddHistory("older history entry");
 			editorAddHistory("recent history entry");
+			editorEventHook = backgroundHook;
+			editorStartupHook = checkVerboseResizeSetup;
+			const int savedCatch = editorCatchSigwinch;
 			interruptedProgress(false);
 			interruptedProgress(true);
 			immediateProgress(true);
 			immediateProgress(false);
 			skippedProgress();
+			CHECK(verbosePromptChecks == 5);
+			CHECK(editorEventHook == backgroundHook && editorCatchSigwinch == savedCatch);
+			CHECK(!editorResizeHook && editorResizeWakeFd == -1);
+			editorStartupHook = nullptr;
+			editorEventHook = nullptr;
 			CHECK(editorHistoryList() == std::vector<std::string>{"older history entry", "recent history entry"});
 			CHECK(editorKeySequenceHandler("\033[A") == editorPreviousHistory);
 			CHECK(editorKeySequenceHandler("\033[B") == editorNextHistory);

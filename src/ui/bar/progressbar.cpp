@@ -21,16 +21,16 @@ namespace {
 	// Progress-specific line editor resize hook
 	// ============================================================================
 
-	/// Repaint callback used by the line editor event hook while the verbose prompt
-	/// waits. editorEventHook is a plain function pointer and cannot carry state,
+	/// Repaint callback used by the line editor resize hook while the verbose prompt
+	/// waits. editorResizeHook is a plain function pointer and cannot carry state,
 	/// so the active callback is reached through this pointer (set only around
 	/// that one editLine() call).
-	std::function<int()>* g_progressResizeHook = nullptr;
+	std::function<void()>* g_progressResizeHook = nullptr;
 
-	/// editorEventHook trampoline: forwards to the active callback, if any.
-	int progressResizeHookTrampoline() {
+	/// editorResizeHook trampoline: forwards to the active callback, if any.
+	void progressResizeHookTrampoline() {
 
-		return g_progressResizeHook ? (*g_progressResizeHook)() : 0;
+		if (g_progressResizeHook) (*g_progressResizeHook)();
 
 	}
 
@@ -854,19 +854,9 @@ namespace {
 
 			std::cout << "\033[?25h" << std::flush;
 
-			const TermSize startSize = watcher_.get();
-
-			lastSize_ = startSize;
-			curSize_ = startSize;
-
-			std::string res;
-
-			if (startSize.cols < kMinSafeCols) {
-				const auto input = editLineWithResize(promptFor(static_cast<int>(startSize.cols)));
-				if (input) res = *input;
-			} else {
-				res = readAnswerWithResizeHook(startSize);
-			}
+			// Keep the dimensions of the final painted report. A resize between
+			// that report and the prompt remains pending in the watcher's pipe.
+			const std::string res = readAnswerWithResizeHook(lastSize_);
 
 			return res == "y" || res == "Y";
 
@@ -875,59 +865,73 @@ namespace {
 		std::string readAnswerWithResizeHook(const TermSize& startSize) {
 
 			std::string prompt = promptFor(static_cast<int>(startSize.cols));
+			std::function<void()> onResize = [&] { onPromptResize(prompt); };
 
-			std::function<int()> onResize =
-			    [&]() -> int { return onPromptResize(prompt); };
+			// Borrow the running watcher's self-pipe rather than installing
+			// another signal handler. Suppress unrelated background refreshes,
+			// as before, and restore every hook even if editing throws.
+			struct ResizeHookGuard {
+				EditorHook* savedEvent = editorEventHook;
+				EditorRedisplay* savedResize = editorResizeHook;
+				int savedWakeFd = editorResizeWakeFd;
+				int savedCatch = editorCatchSigwinch;
+				std::function<void()>* savedCallback = g_progressResizeHook;
 
-			g_progressResizeHook = &onResize;
+				ResizeHookGuard(std::function<void()>& callback, int fd) {
 
-			auto* savedHook = editorEventHook;
-			const int savedWinch = editorCatchSigwinch;
+					g_progressResizeHook = &callback;
+					editorEventHook = nullptr;
+					editorResizeHook = progressResizeHookTrampoline;
+					editorResizeWakeFd = fd;
+					editorCatchSigwinch = 0;
 
-			editorEventHook = progressResizeHookTrampoline;
-			editorCatchSigwinch = 0;
+				}
 
-			auto input = editLineWithResize(prompt);
+				~ResizeHookGuard() {
 
-			editorCatchSigwinch = savedWinch;
-			editorEventHook = savedHook;
-			g_progressResizeHook = nullptr;
+					editorCatchSigwinch = savedCatch;
+					editorResizeWakeFd = savedWakeFd;
+					editorResizeHook = savedResize;
+					editorEventHook = savedEvent;
+					g_progressResizeHook = savedCallback;
 
-			return input.value_or(std::string{});
+				}
+			} guard(onResize, watcher_.wakeFd());
+
+			return editLineWithResize(prompt).value_or(std::string{});
 
 		}
 
 		/**
-		 * @brief Line editor idle hook for terminal resize handling.
-		 *
-		 * Repaints the final report and restores the prompt when the terminal
-		 * is resized while waiting for the answer.
+		 * @brief Repaints the frozen final report and prompt on resize notification.
 		 */
-		int onPromptResize(std::string& prompt) {
+		void onPromptResize(std::string& prompt) {
 
-			const TermSize now = watcher_.get();
+			// The editor consumes notifications from the borrowed pipe. If it
+			// becomes unavailable, its timed fallback must query the real size.
+			const TermSize now = editorResizeWakeFd >= 0 ? watcher_.get() : watcher_.refresh();
 
-			if (sameSize(now, lastSize_)) {
-				return 0;
-			}
+			if (sameSize(now, lastSize_)) return;
 
 			curSize_ = now;
 			lastSize_ = now;
-
-			if (now.cols < kMinSafeCols) {
-				return 0;
-			}
 
 			editorSetScreenSize(
 			    static_cast<int>(now.rows),
 			    static_cast<int>(now.cols));
 
-			const std::string newPrompt =
-			    promptFor(static_cast<int>(now.cols));
+			const std::string newPrompt = promptFor(static_cast<int>(now.cols));
 
 			if (newPrompt != prompt) {
 				prompt = newPrompt;
 				editorSetPrompt(prompt);
+			}
+
+			// A report cannot be safely drawn below the minimum width. Keep
+			// the input row usable and repaint the report once space returns.
+			if (now.cols < kMinSafeCols) {
+				editorForcedUpdateDisplay();
+				return;
 			}
 
 			repaintReportBeforePrompt();
@@ -937,8 +941,6 @@ namespace {
 			if (kUseSynchronizedOutput) {
 				std::cout << kSyncEnd << std::flush;
 			}
-
-			return 0;
 
 		}
 
@@ -1065,12 +1067,13 @@ namespace {
  *
  * @par Resize at the verbose prompt
  * The watcher keeps running while the "Display verbose output?" prompt waits.
- * An editorEventHook (called by line editor from its idle loop, on this thread)
- * compares the watcher's size with the last painted one and, on a change,
+ * The line editor waits on the watcher's self-pipe alongside stdin and invokes
+ * editorResizeHook on notification (with a timer only if the pipe is unavailable).
+ * The hook compares the watcher's size with the last painted one and, on a change,
  * wipes the screen, repaints the final report (header, status, bar, with the
  * elapsed time and counters frozen at completion) and then calls
  * editorRedisplay() so the prompt and any half-typed answer
- * are restored. The whole repaint is one synchronized update. the line editor's own
+ * are restored. The whole repaint is one synchronized update. The line editor's own
  * SIGWINCH handling is disabled for that call (editorCatchSigwinch = 0), so the
  * watcher's handler is the only one involved.
  *

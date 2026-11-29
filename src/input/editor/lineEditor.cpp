@@ -4,12 +4,10 @@
  * @file lineEditor.cpp
  * @brief Native POSIX line editing, key dispatch, history and completion.
  *
- * All editor state belongs to the UI thread. Signal handling remains the
- * responsibility of the application's resize and cancellation guards.
+ * All editor state belongs to the UI thread. Ordinary prompts use a
+ * SIGWINCH self-pipe; specialized application guards can override it.
  * Buffer positions are byte offsets, with UTF-8 code-point navigation.
  */
-// Native POSIX line editor. All state is owned by the UI thread; no signal
-// handlers are installed here. Existing resize/cancellation guards own them.
 
 #ifdef ISOCMD_TEST_TERMINAL_SYNC
 #include "../../../tests/common/terminalSync.h"
@@ -400,12 +398,100 @@ namespace native_editor {
 
 	}
 
+	// Retain the pipe for the process lifetime, as the list watcher does:
+	// a signal handler already running on another thread must never write to
+	// a closed or recycled descriptor. CLOEXEC prevents inheritance on exec.
+	int ordinaryResizeReadFd = -1;
+	std::atomic<int> ordinaryResizeWriteFd{-1};
+	posix::SignalAction previousOrdinaryWinch{};
+	static_assert(std::atomic<int>::is_always_lock_free);
+
+	/// Wakes the editor without accessing its UI-thread-owned state.
+	void notifyOrdinaryResize(int sig, posix::siginfo_t* info, void* context) {
+
+		const int savedErrno = posix::error();
+		const int fd = ordinaryResizeWriteFd.load(std::memory_order_acquire);
+		if (fd >= 0) {
+			const char byte = 1;
+			posix::ssize_t n;
+			do {
+				n = posix::write(fd, &byte, 1);
+			} while (n < 0 && posix::error() == posix::kEINTR);
+			// EAGAIN means the pipe is already readable.
+		}
+		posix::error() = savedErrno;
+
+		if (posix::signalHandler(previousOrdinaryWinch) == posix::defaultSignal() ||
+		    posix::signalHandler(previousOrdinaryWinch) == posix::ignoreSignal()) return;
+		if (previousOrdinaryWinch.sa_flags & posix::kSA_SIGINFO) {
+			if (posix::signalAction(previousOrdinaryWinch))
+				posix::signalAction(previousOrdinaryWinch)(sig, info, context);
+		} else {
+			posix::signalHandler(previousOrdinaryWinch)(sig);
+		}
+
+	}
+
+	/**
+	 * @brief Installs default resize handling only when no specialized watcher
+	 *        or input reader owns the prompt. Restores the previous state on exit.
+	 *
+	 * A failed pipe or signal installation leaves the existing timed resize-hook
+	 * fallback enabled. All repainting runs on the editor thread.
+	 */
+	struct OrdinaryResizeGuard {
+		EditorRedisplay* savedHook = editorResizeHook;
+		int savedWakeFd = editorResizeWakeFd;
+		bool active = false, installed = false;
+
+		OrdinaryResizeGuard() {
+
+			if (!editorCatchSigwinch || editorResizeHook ||
+			    (editorInputReader && editorInputReader != editorReadByte) ||
+			    !posix::isatty(posix::kSTDOUT_FILENO)) return;
+
+			active = true;
+			editorResizeHook = checkTerminalSize;
+			editorResizeWakeFd = -1;
+			if (ordinaryResizeReadFd < 0) {
+				int fds[2];
+				if (posix::pipe2(fds, posix::kO_NONBLOCK | posix::kO_CLOEXEC) != 0) return;
+				ordinaryResizeReadFd = fds[0];
+				ordinaryResizeWriteFd.store(fds[1], std::memory_order_release);
+			}
+
+			// Discard notifications left over from an earlier prompt.
+			char buf[256];
+			while (posix::read(ordinaryResizeReadFd, buf, sizeof buf) > 0) {}
+
+			posix::SignalAction action{};
+			posix::signalAction(action) = notifyOrdinaryResize;
+			action.sa_flags = posix::kSA_SIGINFO | posix::kSA_RESTART;
+			posix::sigemptyset(&action.sa_mask);
+			installed = posix::sigaction(posix::kSIGWINCH, &action, &previousOrdinaryWinch) == 0;
+			if (installed) editorResizeWakeFd = ordinaryResizeReadFd;
+
+		}
+
+		~OrdinaryResizeGuard() {
+
+			if (!active) return;
+			if (installed) posix::sigaction(posix::kSIGWINCH, &previousOrdinaryWinch, nullptr);
+			editorResizeHook = savedHook;
+			editorResizeWakeFd = savedWakeFd;
+
+		}
+
+		OrdinaryResizeGuard(const OrdinaryResizeGuard&) = delete;
+		OrdinaryResizeGuard& operator=(const OrdinaryResizeGuard&) = delete;
+	};
+
 	/**
 	 * @brief Services resize and background events on independent deadlines.
 	 *
 	 * The resize hook normally runs on notification from the wake pipe.
 	 * A timer is retained only when a wake descriptor is unavailable.
-	 * Ordinary prompts retain the slower fallback size check.
+	 * Background refreshes keep their own independent cadence.
 	 */
 	void idle() {
 
@@ -414,10 +500,9 @@ namespace native_editor {
 			current->nextResize = now + resizeFallbackInterval;
 			editorResizeHook();
 		}
-		if (!editorDone && now >= current->nextHook) {
+		if (!editorDone && editorEventHook && now >= current->nextHook) {
 			current->nextHook = now + eventInterval;
-			if (editorEventHook) editorEventHook();
-			if (!editorDone && !editorResizeHook) checkTerminalSize();
+			editorEventHook();
 		}
 
 	}
@@ -448,7 +533,7 @@ namespace native_editor {
 			return static_cast<int>(std::max(0LL, static_cast<long long>(
 			    duration_cast<milliseconds>(deadline - steady_clock::now()).count())));
 		}
-		const bool periodic = editorEventHook || (!editorResizeHook && editorCatchSigwinch);
+		const bool periodic = editorEventHook != nullptr;
 		if (!editorResizeHook || editorResizeWakeFd >= 0)
 			return periodic ? remainingWait(current->nextHook) : -1;
 		return remainingWait(periodic ? std::min(current->nextResize, current->nextHook) : current->nextResize);
@@ -1125,7 +1210,7 @@ void editorSetPrompt(std::string_view prompt) {
 	editorPrompt = promptStorage.c_str();
 
 }
-// Resize watchers synchronize the fallback poller; the renderer queries the actual dimensions.
+// Resize watchers synchronize the cached dimensions; the renderer queries the actual dimensions.
 
 /**
  * @brief Synchronizes the cached terminal dimensions with the resize watcher.
@@ -1266,6 +1351,8 @@ std::optional<std::string> editLine(std::string_view prompt) {
 		}
 	} reset;
 	current = &session;
+	OrdinaryResizeGuard resizeGuard;
+	// Query after installing the handler so a resize during setup is not lost.
 	posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &session.size);
 	editorCursor = editorDone = 0;
 	editorLastCommand = nullptr;

@@ -1492,10 +1492,18 @@ namespace isocmd_tests {
 				CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
 				CHECK(has(frame, "Processed: 0.00 B/1000.00 B"));
 				start = waitForNewInput(term, start);
-				term.resize(24, 50);
-				frame = screenFrame(term, start, "SKIPPED");
-				CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
-				term.send("n\n");
+				term.send("n");
+				start = waitForInputRow(term, start);
+				CHECK(inputRow(term, start).ends_with("n"));
+				for (unsigned short cols : {50, 25, 100}) {
+					const auto resizeStart = term.output.size();
+					term.resize(24, cols);
+					frame = screenFrame(term, start, "SKIPPED");
+					if (cols >= 50) CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
+					start = waitForRepaintedInput(term, resizeStart);
+					CHECK(inputRow(term, start).ends_with("n"));
+				}
+				term.send("\n");
 				term.waitFor("TEST-SHARED-PROGRESS-PASS", start);
 				term.waitForExit();
 			} catch (...) { printOutput(term.output); throw; }

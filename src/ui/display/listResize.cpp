@@ -2,8 +2,6 @@
 
 // Keeps the current list and prompt aligned when the terminal is resized.
 
-#include <cassert>
-
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor;
@@ -269,8 +267,9 @@ void redisplayPrompt() {
  * saved and automatically restored afterward, leaving other line-editor prompts
  * unaffected.
  *
- * If @p repaint is empty, no resize watcher is installed, but Tab-completion
- * control is still applied when requested.
+ * If @p repaint is empty, no list resize watcher is installed. The native
+ * editor handles ordinary prompt-only resizes unless another watcher owns them.
+ * Tab-completion control is still applied when requested.
  *
  * @param prompt               Prompt passed to @c editLine() (may contain
  *                             \001/\002 markers).
@@ -484,7 +483,7 @@ ListResizeWatcher::ListResizeWatcher(Repaint repaint)
     : impl_(std::make_unique<Impl>(std::move(repaint))) {
 
 	// Only one watcher may be active at a time: resize hook and signal state are process-global.
-	assert(g_activeListWatcher == nullptr && "only one ListResizeWatcher may be active");
+	if (g_activeListWatcher != nullptr) std::terminate();
 
 	impl_->prevHook = editorResizeHook;
 	impl_->prevWakeFd = editorResizeWakeFd;

@@ -20,6 +20,17 @@ namespace {
 	int ticks = 0, listings = 0, resizeTicks = 0;
 	volatile std::sig_atomic_t resizeWriteFd = -1;
 	int eventResizeTicks = 0;
+	volatile std::sig_atomic_t ordinaryWinchSeen = 0;
+
+	void previousWinch(int) { ordinaryWinchSeen = 1; }
+
+	int checkOrdinaryResizeSetup() {
+
+		check(editorResizeHook && editorResizeWakeFd >= 0, "ordinary prompt has a resize wake pipe");
+		editorStartupHook = nullptr;
+		return 0;
+
+	}
 
 	/// Writes a notification from the signal handler, just like the list watcher.
 	void notifyResize(int) {
@@ -142,6 +153,19 @@ namespace {
 			posix::close(wake[0]);
 			posix::close(wake[1]);
 			editorCatchSigwinch = savedCatch;
+			// Default prompts must use their own wake pipe, not a periodic hook,
+			// and forward SIGWINCH to the previously installed handler.
+			posix::SignalAction ordinaryAction{}, oldOrdinary{}, afterOrdinary{};
+			posix::signalHandler(ordinaryAction) = previousWinch;
+			posix::sigemptyset(&ordinaryAction.sa_mask);
+			check(posix::sigaction(posix::kSIGWINCH, &ordinaryAction, &oldOrdinary) == 0, "install previous resize handler");
+			editorStartupHook = checkOrdinaryResizeSetup;
+			readExpected("ORDINARY-RESIZE> ", "abXc", before);
+			check(ordinaryWinchSeen, "previous resize handler forwarded");
+			check(!editorResizeHook && editorResizeWakeFd == -1, "ordinary resize hook restoration");
+			check(posix::sigaction(posix::kSIGWINCH, nullptr, &afterOrdinary) == 0 &&
+			      posix::signalHandler(afterOrdinary) == previousWinch, "ordinary signal restoration");
+			check(posix::sigaction(posix::kSIGWINCH, &oldOrdinary, nullptr) == 0, "restore previous resize handler");
 			readExpected("UTF8> ", "aΩz", before);
 			readExpected("EMPTY> ", "", before);
 			editorBindKey('X', hotkey);
@@ -225,6 +249,7 @@ namespace {
 			bool caught = false;
 			try { Line unused = editLine("THROW> "); } catch (const std::runtime_error&) { caught = true; }
 			check(caught && !editorLineBuffer, "exception cleanup");
+			check(!editorResizeHook && editorResizeWakeFd == -1, "exception resize restoration");
 			terminalMatches(before);
 			editorStartupHook = nullptr;
 			editorClearHistory();
@@ -296,6 +321,16 @@ int main() {
 		check(posix::kill(p.pid, posix::kSIGWINCH) == 0, "signal resize");
 		p.wait("EVENT-RESIZE-HOOK");
 		posix::poll(nullptr, 0, 150);
+		p.send("X\n");
+		p.step("ORDINARY-RESIZE> ", "abc\033[D");
+		p.wait("abc\033[K\033[1D");
+		for (unsigned short cols : {40, 100}) {
+			posix::winsize size{};
+			size.ws_row = 24;
+			size.ws_col = cols;
+			check(posix::ioctl(p.fd, posix::kTIOCSWINSZ, &size) == 0, "ordinary PTY resize");
+			p.wait("ORDINARY-RESIZE> abc\033[K\033[1D");
+		}
 		p.send("X\n");
 		p.step("UTF8> ", "aéΩz\033[D\033[D\177\n");
 		p.step("EMPTY> ", "\n");

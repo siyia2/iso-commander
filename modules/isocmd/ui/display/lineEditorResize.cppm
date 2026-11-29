@@ -76,8 +76,8 @@ using EditorLine = std::optional<std::string>;
  * of list repainting and delegate the input row to @c redisplayPrompt().
  *
  * @param prompt               Prompt passed to @c editLine().
- * @param repaint              Callback invoked on terminal resize; pass
- *                             nullptr to disable resize handling.
+ * @param repaint              Callback invoked on terminal resize; nullptr
+ *                             keeps ordinary prompt-only resize handling.
  * @param disableTabCompletion When true, suppresses Tab completion for the
  *                             duration of the call.
  *

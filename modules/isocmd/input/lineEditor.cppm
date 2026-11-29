@@ -25,6 +25,7 @@ export extern "C++" {
 
 	// Editing state
 	extern int editorCursor, editorBufferEnd, editorDone;
+	/// Enables the native editor's default SIGWINCH handling when no watcher is supplied.
 	extern int editorCatchSigwinch;
 
 	// Completion configuration
@@ -37,7 +38,7 @@ export extern "C++" {
 	extern EditorHook *editorEventHook, *editorStartupHook;
 	/// Optional resize callback, invoked on the editor thread.
 	extern EditorRedisplay* editorResizeHook;
-	/// Borrowed nonblocking resize notification pipe; -1 selects timer fallback.
+	/// Nonblocking resize notification pipe; -1 selects timer fallback for an active hook.
 	extern int editorResizeWakeFd;
 	extern EditorRedisplay* editorRedisplayHook;
 	extern EditorCompletion* editorCompletionHook;

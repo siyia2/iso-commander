@@ -46,7 +46,11 @@ namespace rendering_detail {
 
 			if (fd >= 0) {
 				const char b = 1;
-				[[maybe_unused]] const posix::ssize_t r = posix::write(fd, &b, 1);
+				posix::ssize_t r;
+				do {
+					r = posix::write(fd, &b, 1);
+				} while (r < 0 && posix::error() == posix::kEINTR);
+				// EAGAIN means the pipe is already readable.
 			}
 
 			progressWinchInHandler.store(false, std::memory_order_release);

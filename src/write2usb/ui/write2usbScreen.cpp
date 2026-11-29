@@ -2,8 +2,6 @@
 
 // Renders the live USB progress screen and handles resize and cancellation notifications.
 
-#include <cassert>
-
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor;
@@ -184,7 +182,8 @@ struct ConfirmResizeWatcher::Impl {
 	    : state_(confirm_resize_detail::g_confirmResize) {
 
 		using namespace confirm_resize_detail;
-		assert(g_fd.load() < 0 && "only one ConfirmResizeWatcher may be active");
+		// Only one ConfirmResizeWatcher may be active at a time.
+		if (g_fd.load() >= 0) std::terminate();
 
 		state_.paint       = std::move(paint);
 		state_.lineWidths  = std::move(drawnWidths);
@@ -539,7 +538,8 @@ private:
 	void installResizeSignal() {
 
 		using namespace write_screen_detail;
-		assert(g_fd.load() < 0 && "only one WriteScreen may be started at a time");
+		// Only one WriteScreen may be started at a time.
+		if (g_fd.load() >= 0) std::terminate();
 
 		int fds[2];
 		if (posix::pipe(fds) != 0) { pollFallback_ = true; return; }
