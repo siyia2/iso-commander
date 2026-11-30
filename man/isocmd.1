@@ -349,11 +349,18 @@ Advisory lock file for the interactive application.
 .TP
 .B ccd2iso
 Danny Kurniawan and Kerry Harris (GPL-2.0-or-later).
-Converts CloneCD raw sector images (BIN, IMG and CCD).
+Converts CloneCD and compatible raw sector images (BIN, IMG and CCD).
+Extracts 2048-byte data payloads from 2352-byte Mode 1 and Mode 2
+Form 1 sectors. Textual CCD descriptors, audio and subchannel data
+are not supported.
 .TP
 .B mdf2iso
 Salvatore Santagati (GPL-2.0-or-later).
-Converts Alcohol 120% MDF images.
+Converts Alcohol 120% MDF images with 2352-byte or 2448-byte raw
+data sectors by extracting their 2048-byte payloads. Also supports
+2352-byte audio payload extraction from 2448-byte sectors.
+Audio extraction does not produce a mountable ISO filesystem.
+MDS descriptor parsing and CUE generation are not supported.
 .TP
 .B nrg2iso
 Grégory Kokanosky (GPL-3.0-or-later).
@@ -377,31 +384,34 @@ Encryption support has been intentionally omitted.
 Salvatore Santagati (GPL-2.0-or-later).
 Converts legacy BlindWrite B5I and BWI images with 2352-byte or
 2448-byte Mode 1 sectors, using the original BlindWrite signatures
-and pregap rules. Requires a valid primary ISO volume size that fits the
-complete input sectors. CUE and audio extraction are not supported.
+and pregap rules. Recognizes ISO 9660 and UDF data images.
+When an ISO 9660 volume descriptor is present, its declared volume must
+fit the available complete sectors.
 .TP
 .B cdi2iso
 Salvatore Santagati (GPL-2.0-or-later).
-Converts single-track DiscJuggler ISO data images with 2048-byte cooked
+Converts single-track DiscJuggler data images with 2048-byte cooked
 sectors or 2352-, 2368- or 2448-byte Mode 1 raw sectors, after the
 traditional 150-sector pregap. Recognized CDI 2.0, 3.0 and 3.5 footers
-exclude trailing descriptors and preserve complete sectors within the track.
+exclude trailing descriptors and preserve complete sectors.
+Recognizes ISO 9660 and UDF data images.
 Images without a recognized footer are limited to the declared ISO 9660
-volume; extra sectors, including possible padding, are omitted. Full
-track-table parsing, multisession and audio extraction are not supported.
-The declared volume must fit the available complete sectors.
+volume; extra sectors, including possible padding, are omitted.
+Full track-table parsing, multisession and audio extraction are not
+supported. When an ISO 9660 volume descriptor is present, its declared
+volume must fit the available complete sectors.
 .TP
 .B pdi2iso
 Salvatore Santagati (GPL-2.0-or-later).
 Converts Pinnacle InstantCopy PDI images with a 304-byte header and
-2048-byte cooked or 2352-byte Mode 1 raw data sectors. Extracts complete
-sectors only. Requires a valid primary ISO volume size that fits the
-complete input sectors. RAW16, RAW96, audio, CUE generation and multipart
-images are not supported.
+2048-byte cooked or 2352-byte Mode 1 raw data sectors.
+Recognizes ISO 9660 and UDF data images. Extracts complete sectors only.
+When an ISO 9660 volume descriptor is present, its declared volume must
+fit the available complete sectors.
 .TP
 .B tinflate
 Joergen Ibsen (Jibz), 2003 (Zlib license). Modified by Luigi Auriemma
-and ISO Commander; used for DEFLATE decompression.
+and ISO Commander (Siyia); used for DEFLATE decompression.
 .TP
 .B LZMA and x86 BCJ
 Igor Pavlov (public domain). Adapted from the LZMA SDK.
