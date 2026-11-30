@@ -31,13 +31,6 @@ Mount ISOs, convert images, write bootable USB drives — done right
 - Root access is required for `mount`, `umount`, and `write` operations. Run with `sudo isocmd`
 - ISO files are mounted under `/mnt/ISOs/`
 - Converted files are saved to the source ISO's directory
-- Encryption support has been intentionally omitted from DAA/GBI and UIF conversion
-- UIF conversion supports ISO data images only, with DEFLATE or LZMA (including x86 BCJ filtering); non-ISO UIF images are not supported
-- B5I/BWI conversion supports legacy BlindWrite Mode 1 data-sector layouts (2352/2448 bytes)
-- CDI conversion supports single-track ISO data images in the original 2048/2352/2368/2448-byte sector layouts with a 150-sector pregap; recognized CDI footers delimit the data area
-- PDI conversion supports Pinnacle InstantCopy cooked 2048-byte and raw 2352-byte Mode 1 data images with a 304-byte header
-- B5I/BWI, CDI and PDI conversions do not preserve audio tracks, CUE sheets or multisession layouts
-- NRG conversion supports single-track cooked data images; raw and multitrack layouts are not supported
 - Config: `/root/.config/isocmd/config` — Database: `/root/.local/share/isocmd/database/`
 
 > Non-root equivalents use `~/.config/isocmd/` and `~/.local/share/isocmd/` respectively
