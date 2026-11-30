@@ -57,6 +57,8 @@ scan the immediate subdirectories of the mount directory. Requires root.
 .B c2iso
 Convert individual disc images or recursively scan directories for supported
 images. Supported extensions are BIN, IMG, CCD, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI.
+Output files are saved alongside the source as name_extension.iso,
+preserving the source extension case (for example, game.bin becomes game_bin.iso).
 .TP
 .B w2usb
 Write ISO files to removable USB flash devices. Requires root.
@@ -166,7 +168,8 @@ Write an ISO and verify the result.
 Mount, unmount, delete, move, copy and write ISO files to USB.
 .TP
 .B Convert2ISO
-Convert supported disc images to ISO using ported converters.
+Convert supported disc images to ISO using ported converters. Output naming
+follows the same convention as the c2iso action.
 Conversion is intended for archival use; disc-specific data needed by
 emulators may not be preserved.
 .TP
@@ -374,23 +377,26 @@ Encryption support has been intentionally omitted.
 Salvatore Santagati (GPL-2.0-or-later).
 Converts legacy BlindWrite B5I and BWI images with 2352-byte or
 2448-byte Mode 1 sectors, using the original BlindWrite signatures
-and pregap rules. CUE and audio extraction are not supported.
+and pregap rules. Requires a valid primary ISO volume size that fits the
+complete input sectors. CUE and audio extraction are not supported.
 .TP
 .B cdi2iso
 Salvatore Santagati (GPL-2.0-or-later).
 Converts single-track DiscJuggler ISO data images with 2048-byte cooked
 sectors or 2352-, 2368- or 2448-byte Mode 1 raw sectors, after the
 traditional 150-sector pregap. Recognized CDI 2.0, 3.0 and 3.5 footers
-exclude trailing descriptors; footerless images use the complete sector
-count. Full track-table parsing, multisession and audio extraction are
-not supported. An ISO volume descriptor is required.
+exclude trailing descriptors and preserve complete sectors within the track.
+Images without a recognized footer are limited to the declared ISO 9660
+volume; extra sectors, including possible padding, are omitted. Full
+track-table parsing, multisession and audio extraction are not supported.
+The declared volume must fit the available complete sectors.
 .TP
 .B pdi2iso
 Salvatore Santagati (GPL-2.0-or-later).
 Converts Pinnacle InstantCopy PDI images with a 304-byte header and
 2048-byte cooked or 2352-byte Mode 1 raw data sectors. Extracts complete
-sectors only. Requires an ISO
-volume descriptor. RAW16, RAW96, audio, CUE generation and multipart
+sectors only. Requires a valid primary ISO volume size that fits the
+complete input sectors. RAW16, RAW96, audio, CUE generation and multipart
 images are not supported.
 .TP
 .B tinflate

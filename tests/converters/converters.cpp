@@ -32,6 +32,9 @@ namespace isocmd_tests {
 	                                                                 bool blindwrite, bool bwi) {
 		std::string expected = repeatPayload("legacy-sector-payload", 20 * 2048);
 		expected.replace(16 * 2048, 8, "\x01" "CD001\x01\x00", 8);
+		// ISO 9660 volume space size (20 blocks), and 2048-byte logical block size.
+		expected.replace(16 * 2048 + 80, 8, "\x14\0\0\0\0\0\0\x14", 8);
+		expected.replace(16 * 2048 + 128, 4, "\0\x08\x08\0", 4);
 		std::string image((skip + 20) * stride, '\0');
 		const std::size_t offset = stride == 2048 ? 0 : 16;
 		for (std::size_t i = 0; i < skip + 20; ++i) {
@@ -150,45 +153,152 @@ namespace isocmd_tests {
 		CHECK(!result && observed.load() && !completed.load() && !fs::exists(output));
 	}
 
-	/** @brief Concurrent conversions to the same ISO cannot overwrite or remove each other's output. */
-	static void checkConversionDestinationCollision(const fs::path& dir) {
+	/** @brief Rejects truncated volumes and malformed descriptors in every new sector layout. */
+	static void checkLegacyVolumeRejection(const fs::path& input, const fs::path& output,
+	                                       std::string image, std::size_t stride, unsigned skip,
+	                                       std::size_t base, bool blindwrite, bool pdi) {
+		const auto convert = pdi ? &convertPdiToIso : blindwrite ? &convertB5iToIso : &convertCdiToIso;
+		const auto estimate = pdi ? &estimatePdiIsoBytes : blindwrite ? &estimateB5iIsoBytes : &estimateCdiIsoBytes;
+		const auto descriptor = base + (skip + 16) * stride + (stride == 2048 ? 0 : 16);
+		const auto reject = [&](std::string_view malformed) {
+			writeFile(input, malformed);
+			CHECK(estimate(input.string()) == 0);
+			std::atomic<std::size_t> completed{0};
+			CHECK(!convert(input.string(), output.string(), &completed, nullptr));
+			CHECK(!completed.load() && !fs::exists(output));
+		};
+		reject(std::string_view(image).substr(0, image.size() - 1));
+		reject(std::string_view(image).substr(0, image.size() - stride));
+		auto malformed = image;
+		malformed[descriptor] = 0x7f;
+		reject(malformed);
+		malformed = image;
+		malformed[descriptor + 87] = 21; // mismatched both-endian volume size
+		reject(malformed);
+		malformed = image;
+		malformed[descriptor + 80] = malformed[descriptor + 87] = 21;
+		reject(malformed); // declared volume exceeds complete sectors
+		malformed = image;
+		malformed[descriptor + 129] = malformed[descriptor + 130] = 0;
+		reject(malformed); // zero logical block size
+	}
+
+	/** @brief Applies the malformed-volume tests to the supported layouts. */
+	static void checkLegacyVolumeLayouts(const fs::path& dir, const fs::path& output) {
+		for (const auto& [extension, stride, skip] : std::array<std::tuple<std::string_view, std::size_t, unsigned>, 8>{{
+			{"B5I", 2352, 150}, {"B5I", 2448, 150}, {"BWI", 2352, 0}, {"BWI", 2448, 0},
+			{"CDI", 2048, 150}, {"CDI", 2352, 150}, {"CDI", 2368, 150}, {"CDI", 2448, 150}
+		}}) {
+			const bool blindwrite = extension != "CDI";
+			auto [image, expected] = makeLegacySectorFixture(stride, skip, blindwrite, extension == "BWI");
+			checkLegacyVolumeRejection(dir / ("malformed." + std::string(extension)), output,
+			                           std::move(image), stride, skip, 0, blindwrite, false);
+		}
+		std::string header(304, '\0');
+		header.replace(0, 16, "TTAFMPVOBCDIMG\x01\x00", 16);
+		for (const auto stride : {2048u, 2352u}) {
+			auto [image, expected] = makeLegacySectorFixture(stride, 0, false, false);
+			if (stride == 2352) image[13] = 2;
+			checkLegacyVolumeRejection(dir / "malformed.PDI", output, header + image, stride, 0, 304, false, true);
+		}
+	}
+
+	/** @brief Bounds unknown CDI track ends while preserving known track padding and boot descriptors. */
+	static void checkLegacyCdiVolumeBoundaries(const fs::path& dir, const fs::path& output) {
+		const auto input = dir / "volume.CDI";
+		auto [image, expected] = makeLegacySectorFixture(2048, 150, false, false);
+		const auto check = [&](std::string_view bytes, std::string_view payload) {
+			writeFile(input, bytes);
+			CHECK(estimateCdiIsoBytes(input.string()) == payload.size());
+			std::atomic<std::size_t> completed{0};
+			CHECK(convertCdiToIso(input.string(), output.string(), &completed));
+			CHECK(readFile(output) == payload && completed.load() == payload.size());
+			fs::remove(output);
+		};
+		check(image + std::string(4096, 'T'), expected);
+		check(image + std::string(13, 'T'), expected);
+		// An unknown footer version must not cause metadata to enter the output.
+		std::string unknown(4096, 'T');
+		unknown.replace(unknown.size() - 8, 8, "\x07\0\0\x80\0\0\0\0", 8);
+		check(image + unknown, expected);
+		std::string padding(2048, '\0');
+		std::string footer(12, '\0');
+		footer[0] = footer[2] = 1;
+		footer[4] = 6; footer[7] = static_cast<char>(0x80); footer[8] = 12;
+		check(image + padding + footer, expected + padding);
+		// Without a recognized footer, even sector-shaped trailing bytes are ambiguous.
+		const auto [raw, rawExpected] = makeLegacySectorFixture(2352, 150, false, false);
+		std::string rawPadding(2352, '\0');
+		rawPadding.replace(0, 12, mdfSync);
+		rawPadding[15] = 1;
+		check(raw + rawPadding, rawExpected);
+		check(raw + std::string(5000, 'T'), rawExpected);
+		for (const auto stride : {2368u, 2448u}) {
+			const auto [extraRaw, extraExpected] = makeLegacySectorFixture(stride, 150, false, false);
+			check(extraRaw + unknown, extraExpected);
+		}
+		check(raw + rawPadding + footer, rawExpected + padding);
+		// A recognized footer does not excuse a physically truncated declared volume.
+		writeFile(input, raw.substr(0, raw.size() - 2352) + footer);
+		CHECK(!estimateCdiIsoBytes(input.string()));
+		CHECK(!convertCdiToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
+		// A boot record at sector 16 can precede the primary descriptor at sector 17.
+		expected.replace(17 * 2048, 2048, expected.substr(16 * 2048, 2048));
+		expected[16 * 2048] = 0;
+		check(std::string(150 * 2048, '\0') + expected, expected);
+	}
+
+	/** @brief Equal source basenames with different extensions produce independent ISOs. */
+	static void checkConversionOutputNames(const fs::path& dir) {
 		const auto [bwi, expected] = makeLegacySectorFixture(2352, 0, true, true);
 		const auto [cdi, cdiExpected] = makeLegacySectorFixture(2048, 150, false, false);
 		const auto bwiPath = dir / "collision.BWI";
-		const auto cdiPath = dir / "collision.CDI";
+		const auto cdiPath = dir / "collision.cdi";
 		const auto pdiPath = dir / "collision.PDI";
-		const auto output = dir / "collision.iso";
+		const auto bwiOutput = dir / "collision_BWI.iso";
+		const auto cdiOutput = dir / "collision_cdi.iso";
+		const auto pdiOutput = dir / "collision_PDI.iso";
 		writeFile(bwiPath, bwi);
 		writeFile(cdiPath, cdi);
 		std::string header(304, '\0');
 		header.replace(0, 16, "TTAFMPVOBCDIMG\x01\x00", 16);
 		writeFile(pdiPath, header + expected);
-		const auto alias = dir / "alias";
-		fs::create_directory_symlink(dir, alias);
 		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, skipped{0};
+		std::vector<std::string> paths;
+		std::mutex pathsMutex;
 		const ConversionBatchData data{.completedBytes = &bytes, .completedTasks = &done,
-		                               .failedTasks = &failed, .skippedTasks = &skipped};
+		                               .failedTasks = &failed, .skippedTasks = &skipped,
+		                               .successfulOutputPaths = &paths, .outPathsMutex = &pathsMutex};
 		std::barrier start(3);
 		std::jthread first([&] { start.arrive_and_wait(); convertToISO({bwiPath.string()}, {.b5i = true}, data); });
-		std::jthread second([&] { start.arrive_and_wait(); convertToISO({(alias / cdiPath.filename()).string()}, {.cdi = true}, data); });
+		std::jthread second([&] { start.arrive_and_wait(); convertToISO({cdiPath.string()}, {.cdi = true}, data); });
 		std::jthread third([&] { start.arrive_and_wait(); convertToISO({pdiPath.string()}, {.pdi = true}, data); });
 		first.join(); second.join(); third.join();
-		CHECK(done == 1 && skipped == 2 && failed == 0 && bytes == expected.size());
-		CHECK(readFile(output) == expected && expected == cdiExpected);
-		fs::remove(output);
-		// Fail after writing 19 sectors; cleanup must release the destination for retry.
+		CHECK(done == 3 && skipped == 0 && failed == 0 && bytes == 3 * expected.size());
+		CHECK(readFile(bwiOutput) == expected && readFile(cdiOutput) == cdiExpected);
+		CHECK(readFile(pdiOutput) == expected && !fs::exists(dir / "collision.iso"));
+		std::sort(paths.begin(), paths.end());
+		CHECK(paths == (std::vector<std::string>{bwiOutput.string(), pdiOutput.string(), cdiOutput.string()}));
+		convertToISO({cdiPath.string()}, {.cdi = true}, data);
+		CHECK(skipped == 1 && readFile(cdiOutput) == cdiExpected);
+		fs::remove(bwiOutput);
+		// Failure cleanup must not remove another format's ISO.
 		auto broken = bwi;
 		broken[19 * 2352 + 15] = 2;
 		writeFile(bwiPath, broken);
 		convertToISO({bwiPath.string()}, {.b5i = true}, data);
-		CHECK(failed == 1 && !fs::exists(output) && bytes == expected.size() + 19 * 2048);
-		convertToISO({cdiPath.string()}, {.cdi = true}, data);
-		CHECK(done == 2 && readFile(output) == expected);
-		fs::remove(output);
+		CHECK(failed == 1 && !fs::exists(bwiOutput));
+		CHECK(readFile(cdiOutput) == cdiExpected && readFile(pdiOutput) == expected);
+		fs::remove(cdiOutput);
 		const auto missing = dir / "missing.iso";
-		fs::create_symlink(missing, output);
+		fs::create_symlink(missing, cdiOutput);
 		convertToISO({cdiPath.string()}, {.cdi = true}, data);
-		CHECK(skipped == 3 && fs::is_symlink(output) && !fs::exists(missing));
+		CHECK(skipped == 2 && fs::is_symlink(cdiOutput) && !fs::exists(missing));
+		// Case-distinct source extensions must remain distinct on case-sensitive filesystems.
+		const auto upperCdi = dir / "collision.CDI";
+		writeFile(upperCdi, cdi);
+		convertToISO({upperCdi.string()}, {.cdi = true}, data);
+		CHECK(done == 4 && readFile(dir / "collision_CDI.iso") == cdiExpected);
 	}
 
 	/** @brief Exercises the three MDF sector layouts using independent expected payloads. */
@@ -996,7 +1106,9 @@ namespace isocmd_tests {
 		checkLegacyCdiFooter(tmp.path, output);
 		fs::remove(output);
 		checkPdiFixtures(tmp.path, output);
-		checkConversionDestinationCollision(tmp.path);
+		checkLegacyVolumeLayouts(tmp.path, output);
+		checkLegacyCdiVolumeBoundaries(tmp.path, output);
+		checkConversionOutputNames(tmp.path);
 
 
 	}

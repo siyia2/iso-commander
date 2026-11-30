@@ -1183,16 +1183,16 @@ namespace isocmd_tests {
 			const auto raw = rawStep(term, "y\n", continuePrompt);
 			CHECK(has(raw, "\033[1;38;2;235;120;20mccd2iso\033[1;38;2;222;222;222m:"));
 			auto frame = plain(raw);
-			CHECK(has(frame, "✓ ccd2iso: ") && has(frame, "alpha.iso: IMG → ISO"));
-			CHECK(!has(frame, "beta.iso") && !has(frame, ": Failed"));
+			CHECK(has(frame, "✓ ccd2iso: ") && has(frame, "alpha_img.iso: IMG → ISO"));
+			CHECK(!has(frame, "beta_img.iso") && !has(frame, ": Failed"));
 			frame = step(term, "\n", selectionPrompt);
 			CHECK(has(frame, "beta.img") && !has(frame, "alpha.img") && !has(frame, "→ ISO"));
-			CHECK(readFile(source/"alpha.iso") == alpha);
-			CHECK(!fs::exists(source/"beta.iso") && !fs::exists(source/"broken.iso"));
+			CHECK(readFile(source/"alpha_img.iso") == alpha);
+			CHECK(!fs::exists(source/"beta_img.iso") && !fs::exists(source/"broken_img.iso"));
 			expectStep(term, "1\n", inputPrompt, "COMPLETED");
 			frame = step(term, "n\n", selectionPrompt);
 			CHECK(!has(frame, "→ ISO"));
-			CHECK(readFile(source/"beta.iso") == beta);
+			CHECK(readFile(source/"beta_img.iso") == beta);
 			step(term, "\x1b", selectionPrompt);
 
 		}
@@ -1203,22 +1203,22 @@ namespace isocmd_tests {
 			const auto frame = step(term, "Y\n", continuePrompt);
 			CHECK(has(frame, "✗ ccd2iso: ") && has(frame, "broken.img: Failed") && !has(frame, "→ ISO"));
 			step(term, "\x1b", selectionPrompt);
-			CHECK(!fs::exists(source/"broken.iso"));
-			CHECK(fileLines(db) == (std::vector<std::string>{(source/"alpha.iso").string(), (source/"beta.iso").string()}));
+			CHECK(!fs::exists(source/"broken_img.iso"));
+			CHECK(fileLines(db) == (std::vector<std::string>{(source/"alpha_img.iso").string(), (source/"beta_img.iso").string()}));
 
 		}
 
 		void checkSkippedConversion(TerminalSession& term, const fs::path& source) {
 
 			// Existing output is a skip and must never be overwritten.
-			writeFile(source/"alpha.iso", "keep existing ISO");
+			writeFile(source/"alpha_img.iso", "keep existing ISO");
 			const auto progress = step(term, "1\n", inputPrompt);
 			CHECK(has(progress, "SKIPPED") && has(progress, "100% (0/1)") && !has(progress, "Skipped:"));
 			const auto frame = step(term, "y\n", continuePrompt);
 			CHECK(has(frame, "– ccd2iso: ") && has(frame, "alpha.img: ISOalrExists"));
 			CHECK(!has(frame, ": Failed") && !has(frame, "→ ISO"));
 			step(term, "\x04", selectionPrompt);
-			CHECK(readFile(source/"alpha.iso") == "keep existing ISO");
+			CHECK(readFile(source/"alpha_img.iso") == "keep existing ISO");
 
 		}
 

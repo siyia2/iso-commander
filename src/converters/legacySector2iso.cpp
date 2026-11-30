@@ -50,15 +50,51 @@ std::uint64_t legacyLength(std::ifstream& input) {
 	return end > 0 ? static_cast<std::uint64_t>(end) : 0;
 }
 
-/** @brief Validates the selected geometry and an ISO volume descriptor at logical sector 16. */
+/** @brief Reads an ISO 9660 both-endian integer and rejects inconsistent copies. */
+std::optional<std::uint32_t> legacyBothEndian(const unsigned char* bytes, unsigned width) {
+	std::uint32_t little = 0, big = 0;
+	for (unsigned i = 0; i < width; ++i) {
+		little |= std::uint32_t(bytes[i]) << (8 * i);
+		big = (big << 8) | bytes[width + i];
+	}
+	if (little != big) return {};
+	return little;
+}
+
+/** @brief Finds the primary volume descriptor, allowing preceding boot/supplementary descriptors. */
+std::optional<std::uint64_t> legacyVolumeSectors(std::ifstream& input, const LegacySectorLayout& layout) {
+	std::array<unsigned char, 132> descriptor{};
+	for (std::uint64_t i = 16; i < layout.count; ++i) {
+		input.clear();
+		input.seekg(static_cast<std::streamoff>(layout.base + (layout.skip + i) * layout.stride + layout.offset));
+		if (!input.read(reinterpret_cast<char*>(descriptor.data()), descriptor.size())) return {};
+		if (std::string_view(reinterpret_cast<const char*>(descriptor.data() + 1), 6) != "CD001\x01") return {};
+		if (descriptor[0] == 1) {
+			const auto blocks = legacyBothEndian(descriptor.data() + 80, 4);
+			const auto blockSize = legacyBothEndian(descriptor.data() + 128, 2);
+			if (!blocks || !blockSize || (*blockSize != 512 && *blockSize != 1024 && *blockSize != 2048)) return {};
+			const auto sectors = (std::uint64_t(*blocks) * *blockSize + legacyPayload - 1) / legacyPayload;
+			if (sectors <= i || sectors > layout.count) return {};
+			return sectors;
+		}
+		if (descriptor[0] > 3) return {};
+	}
+	return {};
+}
+
+/** @brief Validates physical geometry and the declared volume; optionally bounds data with an unknown track end. */
 std::optional<LegacySectorLayout> legacyLayout(std::ifstream& input, std::uint64_t bytes,
-                                             std::uint64_t skip, std::size_t stride, std::uint64_t base = 0) {
+                                             std::uint64_t skip, std::size_t stride, std::uint64_t base = 0,
+                                             bool boundToVolume = false) {
 	if (bytes < base) return {};
 	const auto sectors = (bytes - base) / stride;
 	const std::size_t offset = stride == legacyPayload ? 0 : 16;
 	if (sectors <= skip + 16 || (sectors - skip) > std::numeric_limits<std::size_t>::max() / legacyPayload) return {};
-	if (!legacyMatches(input, base + (skip + 16) * stride + offset + 1, "CD001\x01")) return {};
-	return LegacySectorLayout{skip, sectors - skip, stride, offset, base};
+	LegacySectorLayout layout{skip, sectors - skip, stride, offset, base};
+	const auto volume = legacyVolumeSectors(input, layout);
+	if (!volume) return {};
+	if (boundToVolume) layout.count = *volume;
+	return layout;
 }
 
 /** @brief Implements B5I2ISO's BlindWrite markers, lead-in and raw sector selection. */
@@ -81,30 +117,35 @@ std::uint32_t legacyLe32(const unsigned char* bytes) {
 	return value;
 }
 
-/** @brief Excludes recognized CDI descriptors; rejects invalid offsets and multiple sessions/tracks. */
-std::optional<std::uint64_t> cdiDataEnd(std::ifstream& input, std::uint64_t bytes) {
+struct CdiDataRange {
+	std::uint64_t end;
+	bool hasFooter;
+};
+
+/** @brief Locates known CDI track boundaries; unknown footers require volume-bounded extraction. */
+std::optional<CdiDataRange> cdiDataEnd(std::ifstream& input, std::uint64_t bytes) {
 	if (bytes < 8) return {};
 	std::array<unsigned char, 8> footer{};
 	input.seekg(static_cast<std::streamoff>(bytes - footer.size()));
 	if (!input.read(reinterpret_cast<char*>(footer.data()), footer.size())) return {};
 	const auto version = legacyLe32(footer.data());
-	if (version < 0x80000004 || version > 0x80000006) return bytes;
+	if (version < 0x80000004 || version > 0x80000006) return CdiDataRange{bytes, false};
 	const auto offset = legacyLe32(footer.data() + 4);
 	if (!offset || offset > bytes) return {};
 	const auto end = version == 0x80000006 ? bytes - offset : offset;
 	if (end > bytes - 8 || bytes - 8 - end < 4) return {};
 	if (!legacyMatches(input, end, std::string_view("\x01\x00\x01\x00", 4))) return {};
-	return end;
+	return CdiDataRange{end, true};
 }
 
 /** @brief Selects CDI2ISO's cooked or raw sector layout with its 150-sector pregap. */
 std::optional<LegacySectorLayout> detectCdiLayout(std::ifstream& input) {
 	const auto bytes = cdiDataEnd(input, legacyLength(input));
 	if (!bytes) return {};
-	if (!legacyMatches(input, 0, legacySync)) return legacyLayout(input, *bytes, legacyPregap, 2048);
+	if (!legacyMatches(input, 0, legacySync)) return legacyLayout(input, bytes->end, legacyPregap, 2048, 0, !bytes->hasFooter);
 	for (const auto stride : {2352u, 2368u, 2448u}) {
 		if (legacyMatches(input, stride, legacySync)) {
-			if (auto layout = legacyLayout(input, *bytes, legacyPregap, stride)) return layout;
+			if (auto layout = legacyLayout(input, bytes->end, legacyPregap, stride, 0, !bytes->hasFooter)) return layout;
 		}
 	}
 	return {};

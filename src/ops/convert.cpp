@@ -27,40 +27,6 @@ void getRealUserId(posix::uid_t& real_uid, posix::gid_t& real_gid, std::string& 
 
 namespace {
 
-	/** Serializes only jobs targeting the same canonical destination, including failure cleanup. */
-	class ConversionDestinationGuard {
-		inline static std::mutex mutex_;
-		inline static std::condition_variable ready_;
-		inline static std::unordered_set<std::string> active_;
-		std::string key_;
-
-	public:
-		explicit ConversionDestinationGuard(std::string key) : key_(std::move(key)) {
-			std::unique_lock lock(mutex_);
-			ready_.wait(lock, [&] { return !active_.contains(key_); });
-			active_.insert(key_);
-		}
-
-		~ConversionDestinationGuard() {
-			{
-				std::lock_guard lock(mutex_);
-				active_.erase(key_);
-			}
-			ready_.notify_all();
-		}
-
-		ConversionDestinationGuard(const ConversionDestinationGuard&) = delete;
-		ConversionDestinationGuard& operator=(const ConversionDestinationGuard&) = delete;
-	};
-
-	/** Resolve directory aliases without following the destination itself. */
-	std::string conversionDestinationKey(const std::string& path, std::error_code& ec) {
-		const std::filesystem::path target(path);
-		const auto parent = target.has_parent_path() ? target.parent_path() : std::filesystem::path(".");
-		const auto canonical = std::filesystem::canonical(parent, ec);
-		return ec ? std::string{} : (canonical / target.filename()).string();
-	}
-
 	/// Outcome of validating a source image file before conversion.
 	enum class ValidationResult {
 		Valid,    ///< File exists and can be opened for reading.
@@ -293,8 +259,9 @@ namespace {
 	/**
 	 * @brief Derives the destination ISO path from a source image path.
 	 *
-	 * Replaces the final `.`-suffix with `.iso`. Paths without an extension
-	 * receive the suffix appended verbatim.
+	 * Replaces the extension separator with an underscore and appends `.iso`,
+	 * preserving the original extension's case (e.g. game.cdi -> game_cdi.iso).
+	 * Paths without a filename extension receive `.iso` appended verbatim.
 	 *
 	 * @param inputPath Source image path.
 	 * @return The corresponding `.iso` path. The caller is responsible for
@@ -302,11 +269,13 @@ namespace {
 	 */
 	std::string deriveOutputPath(const std::string& inputPath) {
 
-		const std::size_t dotPos = inputPath.find_last_of('.');
-		const std::size_t baseLen = (dotPos != std::string::npos) ? dotPos : inputPath.size();
-		std::string outputPath;
-		outputPath.reserve(baseLen + 4);
-		outputPath.assign(inputPath, 0, baseLen);
+		std::string outputPath = inputPath;
+		const auto dotPos = outputPath.find_last_of('.');
+		const auto slashPos = outputPath.find_last_of('/');
+		if (dotPos != std::string::npos &&
+		    (slashPos == std::string::npos || dotPos > slashPos)) {
+			outputPath[dotPos] = '_';
+		}
 		outputPath.append(".iso");
 		return outputPath;
 
@@ -521,14 +490,7 @@ void convertToISO(
 		file.outputPath = deriveOutputPath(file.inputPath);
 
 		std::error_code ec;
-		const auto destinationKey = conversionDestinationKey(file.outputPath, ec);
-		if (ec) {
-			handleFailedConversion(file, ctx, false, false);
-			continue;
-		}
-		const ConversionDestinationGuard destinationGuard(destinationKey);
-
-		// Check under the guard, including dangling symlinks: never overwrite an entry.
+		// Existing entries, including dangling symlinks, must not be overwritten.
 		const auto status = std::filesystem::symlink_status(file.outputPath, ec);
 		if (std::filesystem::exists(status)) {
 			handleExistingOutput(file, ctx);

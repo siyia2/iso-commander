@@ -29,7 +29,7 @@ dd if=sector-a of=images/nested/sample.img bs=1 seek=16 conv=notrunc status=none
 dd if=sector-b of=images/nested/sample.img bs=1 seek=2368 conv=notrunc status=none
 cat sector-a sector-b > expected.iso
 sample="$PWD/images/nested/sample.img"
-output="$PWD/images/nested/sample.iso"
+output="$PWD/images/nested/sample_img.iso"
 # A complete second sector with mode zero makes conversion fail after writing
 # the first sector; the CLI must remove the partial ISO.
 cp "$sample" broken.img
@@ -60,19 +60,19 @@ cli_run 'c2iso: mixed skip and failure' 1 c2iso "$sample" "$PWD/broken.img"
 cli_summary Conversion 0 1 1; cli_has stdout '] 100% (0/2)'
 cli_record stdout '– c2iso: ' 'sample.img: ISOalrExists' ': ISOalrExists'
 cli_record stdout '✗ c2iso: ' 'broken.img: Failed' ': Failed'
-[ ! -e broken.iso ] || cli_fail 'partial ISO retained'; cli_pass
+[ ! -e broken_img.iso ] || cli_fail 'partial ISO retained'; cli_pass
 
 cp "$sample" other.img
 cli_run 'c2iso: mixed success and skip' 0 c2iso "$sample" "$PWD/other.img"
 cli_summary Conversion 1 0 1; cli_has stdout '] 100% (1/2)'
-cmp expected.iso other.iso || cli_fail 'incorrect ISO bytes'; cli_pass
-rm other.iso
+cmp expected.iso other_img.iso || cli_fail 'incorrect ISO bytes'; cli_pass
+rm other_img.iso
 cli_run 'c2iso: mixed success, skip and failure' 1 c2iso "$sample" "$PWD/other.img" "$PWD/broken.img"
 cli_summary Conversion 1 1 1; cli_has stdout '] 100% (1/3)'
-cmp expected.iso other.iso || cli_fail 'incorrect ISO bytes'
-[ ! -e broken.iso ] || cli_fail 'partial ISO retained'
+cmp expected.iso other_img.iso || cli_fail 'incorrect ISO bytes'
+[ ! -e broken_img.iso ] || cli_fail 'partial ISO retained'
 [ "$(cat "$output")" = 'keep-existing-output' ] || cli_fail 'existing ISO overwritten'; cli_pass
-rm "$output" other.img other.iso
+rm "$output" other.img other_img.iso
 
 cli_run 'c2iso: repeated invalid input paths' 1 c2iso "$PWD/missing.img" "$PWD/unsupported.txt" "$PWD/missing.img" "$PWD/not-image" "$PWD/unsupported.txt" "$PWD/not-image"
 expected=$(printf '%s\n' \
@@ -87,13 +87,13 @@ cli_quiet; cli_pass
 cli_run 'c2iso: backend failure and partial-output cleanup' 1 c2iso "$PWD/broken.img"
 cli_record stdout '✗ c2iso: ' 'broken.img: Failed' ': Failed'
 cli_summary Conversion 0 1; cli_empty stderr
-[ ! -e broken.iso ] || cli_fail 'partial ISO retained'; cli_pass
+[ ! -e broken_img.iso ] || cli_fail 'partial ISO retained'; cli_pass
 
 cli_run 'c2iso: mixed backend success and failure' 1 c2iso "$sample" "$PWD/broken.img"
 cli_has stdout 'Located 2 image files; Attempting to convert...'
 cli_has stdout "✓ c2iso: $output: IMG → ISO"; cli_record stdout '✗ c2iso: ' 'broken.img: Failed' ': Failed'
 cli_summary Conversion 1 1; cli_empty stderr
-cmp expected.iso "$output" || cli_fail 'valid job failed'; [ ! -e broken.iso ] || cli_fail 'partial ISO retained'; cli_pass
+cmp expected.iso "$output" || cli_fail 'valid job failed'; [ ! -e broken_img.iso ] || cli_fail 'partial ISO retained'; cli_pass
 rm "$output"
 
 cli_run 'c2iso: mixed validation error and success' 1 c2iso "$PWD/missing.img" "$sample"
@@ -108,7 +108,7 @@ cli_run 'c2iso: negative depth, symlink exclusion and deduplication' 0 c2iso -d-
 cli_has stderr 'Warning: Negative depth; using unlimited depth.'
 cli_has stdout '(max depth: unlimited)...'; cli_has stdout 'Located 1 image file; Attempting to convert...'
 cli_summary Conversion 1 0; cmp expected.iso "$output" || cli_fail 'valid job failed'
-[ ! -e images/ignored.iso ] || cli_fail 'followed symlink'; cli_pass
+[ ! -e images/ignored_img.iso ] || cli_fail 'followed symlink'; cli_pass
 rm "$output"
 
 cli_run 'c2iso: silent no paths' 0 c2iso --silent
@@ -130,18 +130,21 @@ rm "$output"
 cli_run 'c2iso: silent mixed validation and success' 1 c2iso --silent "$PWD/missing.img" "$sample"
 cli_quiet; cmp expected.iso "$output" || cli_fail 'valid job failed'; cli_pass
 cli_run 'c2iso: silent backend failure' 1 c2iso --silent "$PWD/broken.img"
-cli_quiet; [ ! -e broken.iso ] || cli_fail 'partial ISO retained'; cli_pass
+cli_quiet; [ ! -e broken_img.iso ] || cli_fail 'partial ISO retained'; cli_pass
 
 # UIF recursive discovery, uppercase extension and exact ISO bytes.
 mkdir -p uif-images
 cp sector-a uif-images/sample.UIF
 printf '\142\154\150\162\040\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\010\000\000\000\000\000\000\001\000\000\000\001\000\000\000\142\142\151\163\100\000\000\000\001\000\010\000\000\000\000\000\001\000\000\000\000\010\000\000\000\000\000\000\000\010\000\000\000\000\000\000\150\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' >> uif-images/sample.UIF
 cli_run 'c2iso: UIF recursive discovery' 0 c2iso --silent "$PWD/uif-images"
-cli_quiet; cmp sector-a uif-images/sample.iso || cli_fail 'incorrect UIF ISO bytes'; cli_pass
+cli_quiet; cmp sector-a uif-images/sample_UIF.iso || cli_fail 'incorrect UIF ISO bytes'; cli_pass
 # Cooked CDI and raw BlindWrite fixture discovery (including uppercase extensions).
 mkdir -p legacy-images
 head -c 40960 /dev/zero | tr '\000' C > legacy-expected.iso
 printf '\001CD001\001\000' | dd of=legacy-expected.iso bs=1 seek=32768 conv=notrunc status=none
+# ISO 9660 volume space size and logical block size (both-endian fields).
+printf '\024\000\000\000\000\000\000\024' | dd of=legacy-expected.iso bs=1 seek=32848 conv=notrunc status=none
+printf '\000\010\010\000' | dd of=legacy-expected.iso bs=1 seek=32896 conv=notrunc status=none
 dd if=/dev/zero of=legacy-images/sample.CDI bs=2048 count=150 status=none
 cat legacy-expected.iso >> legacy-images/sample.CDI
 # BWI starts at sector zero. Generate Mode 1 sectors with upstream markers.
@@ -161,7 +164,29 @@ printf '\000\377\377\377\377\377\377\377\377\377\377\000\000\000\001\001' | dd o
 { printf 'TTAFMPVOBCDIMG\001\000'; head -c 288 /dev/zero; cat legacy-expected.iso; } > legacy-images/sample-pdi.PDI
 cli_run 'c2iso: B5I/BWI/CDI/PDI recursive discovery' 0 c2iso --silent "$PWD/legacy-images"
 cli_quiet
-for name in sample sample-bwi sample-b5i sample-pdi; do
+for name in sample_CDI sample-bwi_BWI sample-b5i_B5I sample-pdi_PDI; do
     cmp legacy-expected.iso "legacy-images/$name.iso" || cli_fail 'incorrect legacy ISO bytes'
 done
 cli_pass
+
+# Unknown CDI trailing data is excluded; a truncated declared volume must fail.
+cp legacy-images/sample.CDI trailing.CDI
+head -c 4096 /dev/zero | tr '\000' T >> trailing.CDI
+cli_run 'c2iso: CDI unknown trailer exclusion' 0 c2iso --silent "$PWD/trailing.CDI"
+cli_quiet; cmp legacy-expected.iso trailing_CDI.iso || cli_fail 'CDI trailer entered ISO'; cli_pass
+dd if=legacy-images/sample.CDI of=truncated.CDI bs=2048 count=169 status=none
+cli_run 'c2iso: truncated CDI declared volume' 1 c2iso --silent "$PWD/truncated.CDI"
+cli_quiet; [ ! -e truncated_CDI.iso ] || cli_fail 'truncated ISO retained'; cli_pass
+
+# Identical basenames, including case-distinct extensions, produce separate outputs.
+mkdir -p same.name
+for ext in bin img ccd IMG; do
+    cp "$sample" "same.name/game.$ext"
+done
+printf 'keep old ISO' > same.name/game.iso
+cli_run 'c2iso: same basename, distinct extensions' 0 c2iso "$PWD/same.name"
+cli_summary Conversion 4 0; cli_empty stderr
+for ext in bin img ccd IMG; do
+    cmp expected.iso "same.name/game_$ext.iso" || cli_fail 'incorrect suffixed ISO bytes'
+done
+[ "$(cat same.name/game.iso)" = 'keep old ISO' ] || cli_fail 'unsuffixed ISO overwritten'; cli_pass

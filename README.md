@@ -30,7 +30,8 @@ Mount ISOs, convert images, write bootable USB drives — done right
 ### Notes
 - Root access is required for `mount`, `umount`, and `write` operations. Run with `sudo isocmd`
 - ISO files are mounted under `/mnt/ISOs/`
-- Converted files are saved to the source ISO's directory
+- Converted files are saved to the source image directory as `<name>_<extension>.iso` (e.g. `game.bin` → `game_bin.iso`), preserving the original extension case
+- CDI images without a recognized footer are extracted only up to the declared ISO 9660 volume (excluding any extra padding or metadata)
 - Config: `/root/.config/isocmd/config` — Database: `/root/.local/share/isocmd/database/`
 
 > Non-root equivalents use `~/.config/isocmd/` and `~/.local/share/isocmd/` respectively
@@ -80,5 +81,5 @@ The following conversion tools were ported — special thanks to their original 
 
 The shared decompression code also incorporates:
 
-- **tinflate** — Joergen Ibsen (Jibz) *(Zlib; modified by Luigi Auriemma and ISO Commander)*
+- **tinflate** — Joergen Ibsen (Jibz) *(Zlib; modified by Luigi Auriemma and Siyia2)*
 - **LZMA decoder & x86 BCJ filter** — Igor Pavlov *(public domain)*

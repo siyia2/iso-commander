@@ -53,11 +53,13 @@ and recursive CLI discovery. Synthetic tests do not establish full real-image
 compatibility.
 BlindWrite and DiscJuggler fixtures cover eight cooked/raw layouts, ISO
 volume descriptor validation, upstream pregap rules, CDI footer versions,
-trailer exclusion, rejection of multiple tracks and non-Mode-1 sectors,
+trailer exclusion (including unknown CDI footers), known-track padding,
+truncated declared volumes, boot descriptors, rejection of multiple tracks and non-Mode-1 sectors,
 size estimation, progress, pre-cancellation and recursive CLI discovery.
 PDI fixtures cover the original 304-byte header, cooked and Mode 1 raw
 sector layouts, byte-exact output, size estimates, progress counters,
-pre-cancellation, missing headers, RAW16 rejection and CLI discovery.
+pre-cancellation, missing headers, truncated declared volumes, RAW16 rejection
+and CLI discovery.
 Malformed DAA fixtures exercise
 index-buffer cleanup after setup and decompression failures and missing volumes. The target accepts the same build
 options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `FAST=1` and
