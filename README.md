@@ -25,7 +25,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 > Mount · Unmount · Copy · Move · Delete · Write to USB · Convert to ISO
 
 **Convert to ISO — Supported Formats (archival only — breaks emulator compatibility)**
-> `.bin` · `.img` ·  · `.daa` · `.gbi` · `.mdf` · `.nrg` · `.uif` · `.b5i` · `.bwi` · `.cdi` · `.pdi`
+> `.bin` · `.img`  · `.daa` · `.gbi` · `.mdf` · `.nrg` · `.uif` · `.b5i` · `.bwi` · `.cdi` · `.pdi`
 
 ### Notes
 - Root access is required for `mount`, `umount`, and `write` operations. Run with `sudo isocmd`
