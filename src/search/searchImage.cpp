@@ -116,82 +116,58 @@ static void ramCacheList(std::vector<std::string>& files,
 }
 
 /**
- * @brief Clears the cache selected by the active disc-image format mode.
- *
- * Releases the selected cache's storage and displays whether it contained
- * entries. The terminal prompt is repainted after the initial result render
- * when @p repaintHeader is provided.
- *
- * @param modeMdf       Selects the MDF cache.
- * @param modeNrg       Selects the NRG cache.
- * @param modeDaa       Selects the DAA/GBI cache.
+ * @brief Selects a mutable cache and its display label in cache-list priority order.
+ * @param mode Active format flags (BIN/IMG is the fallback).
+ * @return Label and reference to the selected global cache.
+ */
+static std::pair<std::string_view, std::vector<std::string>&> selectMutableCache(CacheMode mode) {
+
+	if (mode.daa) return {"DAA/GBI", GlobalState::daaGbiFilesCache};
+	if (mode.uif) return {"UIF", GlobalState::uifFilesCache};
+	if (mode.b5i) return {"B5I/BWI", GlobalState::b5iFilesCache};
+	if (mode.cdi) return {"CDI", GlobalState::cdiFilesCache};
+	if (mode.pdi) return {"PDI", GlobalState::pdiFilesCache};
+	if (mode.mdf) return {"MDF", GlobalState::mdfMdsFilesCache};
+	if (mode.nrg) return {"NRG", GlobalState::nrgFilesCache};
+	return {"BIN/IMG", GlobalState::binImgFilesCache};
+
+}
+
+/**
+ * @brief Clears the selected disc-image cache and displays the result.
+ * @param mode Active format flags.
  * @param repaintHeader Optional callback that redraws the caller's prompt.
  */
-static void clearRamCache(bool& modeMdf, bool& modeNrg, bool& modeDaa, bool& modeUif, bool& modeB5i, bool& modeCdi, bool& modePdi,
-                   const std::function<void()>& repaintHeader) {
+static void clearRamCache(CacheMode mode, const std::function<void()>& repaintHeader) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
-
-	std::string cacheType;
-	bool cacheIsEmpty = false;
-
-	if (modeDaa) {
-		cacheType = "DAA/GBI";
-		cacheIsEmpty = GlobalState::daaGbiFilesCache.empty();
-		if (!cacheIsEmpty) std::vector<std::string>().swap(GlobalState::daaGbiFilesCache);
-	} else if (modeUif) {
-		cacheType = "UIF";
-		cacheIsEmpty = GlobalState::uifFilesCache.empty();
-		if (!cacheIsEmpty) std::vector<std::string>().swap(GlobalState::uifFilesCache);
-	} else if (modeB5i) {
-		cacheType = "B5I/BWI";
-		cacheIsEmpty = GlobalState::b5iFilesCache.empty();
-		if (!cacheIsEmpty) std::vector<std::string>().swap(GlobalState::b5iFilesCache);
-	} else if (modeCdi) {
-		cacheType = "CDI";
-		cacheIsEmpty = GlobalState::cdiFilesCache.empty();
-		if (!cacheIsEmpty) std::vector<std::string>().swap(GlobalState::cdiFilesCache);
-	} else if (modePdi) {
-		cacheType = "PDI";
-		cacheIsEmpty = GlobalState::pdiFilesCache.empty();
-		if (!cacheIsEmpty) std::vector<std::string>().swap(GlobalState::pdiFilesCache);
-	} else if (modeMdf) {
-		cacheType = "MDF";
-		cacheIsEmpty = GlobalState::mdfMdsFilesCache.empty();
-		if (!cacheIsEmpty) std::vector<std::string>().swap(GlobalState::mdfMdsFilesCache);
-	} else if (modeNrg) {
-		cacheType = "NRG";
-		cacheIsEmpty = GlobalState::nrgFilesCache.empty();
-		if (!cacheIsEmpty) std::vector<std::string>().swap(GlobalState::nrgFilesCache);
-	} else {
-		cacheType = "BIN/IMG";
-		cacheIsEmpty = GlobalState::binImgFilesCache.empty();
-		if (!cacheIsEmpty) std::vector<std::string>().swap(GlobalState::binImgFilesCache);
-	}
+	const auto [cacheType, cache] = selectMutableCache(mode);
+	const bool cacheIsEmpty = cache.empty();
+	if (!cacheIsEmpty) std::vector<std::string>().swap(cache);
 
 	bool firstDraw = true;
 
-		auto render = [&, cacheType, cacheIsEmpty] {
+	auto render = [&, cacheType, cacheIsEmpty] {
 
-			SyncOutput sync;
+		SyncOutput sync;
 
-			if (!firstDraw && repaintHeader) repaintHeader();
-			firstDraw = false;
+		if (!firstDraw && repaintHeader) repaintHeader();
+		firstDraw = false;
 
-			if (cacheIsEmpty) {
-				std::cout << "\n" << dt.yellow << cacheType
-				          << " cache is empty. Nothing to clear.\033[J"
-				          << dt.reset << "\n";
-			} else {
-				std::cout << "\n" << dt.green << cacheType
-				          << " cache cleared.\033[J"
-				          << dt.reset << "\n";
-			}
+		if (cacheIsEmpty) {
+			std::cout << "\n" << dt.yellow << cacheType
+			          << " cache is empty. Nothing to clear.\033[J"
+			          << dt.reset << "\n";
+		} else {
+			std::cout << "\n" << dt.green << cacheType
+			          << " cache cleared.\033[J"
+			          << dt.reset << "\n";
+		}
 
-		};
+	};
 
 	pressEnterToContinueWithRepaint(render);
 
@@ -203,69 +179,23 @@ void toLowerInPlace(std::string& str);
 
 /**
  * @brief Checks whether a file matches the selected disc-image format.
- *
- * Accepts BIN/IMG by default, or the MDF, NRG, DAA/GBI, UIF, B5I/BWI, CDI or PDI category
- * selected by the corresponding mode flag. A filename-keyword exclusion
- * pass is also applied, although its keyword set is currently empty.
- *
- * @param entry        Directory entry whose extension and filename are checked.
- * @param blacklistMdf True to accept only ".mdf" extensions.
- * @param blacklistNrg True to accept only ".nrg" extensions.
- * @param blacklistDaa True to accept only ".daa"/".gbi" extensions.
- * @return true if @p entry passes the active format filter.
+ * @param entry Path whose extension is checked case-insensitively.
+ * @param mode Active format flags, with BIN/IMG as the fallback.
+ * @return True when the extension matches the selected category.
  */
-static bool blacklist(const std::filesystem::path& entry, const bool& blacklistMdf, const bool& blacklistNrg, const bool& blacklistDaa, const bool& blacklistUif, const bool& blacklistB5i, const bool& blacklistCdi, const bool& blacklistPdi) {
+static bool blacklist(const std::filesystem::path& entry, CacheMode mode) {
 
-	const std::string filenameLower = entry.filename().string();
-	const std::string ext = entry.extension().string();
-	std::string extLower = ext;
+	std::string extLower = entry.extension().string();
 	toLowerInPlace(extLower);
 
-	if (blacklistDaa) {
-		if (!(extLower == ".daa" || extLower == ".gbi")) {
-			return false;
-		}
-	}
-	else if (blacklistMdf) {
-		if (extLower != ".mdf") {
-			return false;
-		}
-	}
-	else if (blacklistNrg) {
-		if (extLower != ".nrg") {
-			return false;
-		}
-	}
-	else if (blacklistUif) {
-		if (extLower != ".uif") return false;
-	}
-	else if (blacklistB5i) {
-		if (extLower != ".b5i" && extLower != ".bwi") return false;
-	}
-	else if (blacklistCdi) {
-		if (extLower != ".cdi") return false;
-	}
-	else if (blacklistPdi) {
-		if (extLower != ".pdi") return false;
-	}
-	else { // default BIN/IMG mode
-		if (!(extLower == ".bin" || extLower == ".img")) {
-			return false;
-		}
-	}
-
-	std::unordered_set<std::string> blacklistKeywords = {};
-
-	std::string filenameLowerNoExt = filenameLower;
-	filenameLowerNoExt.erase(filenameLowerNoExt.size() - ext.size());
-
-	for (const auto& keyword : blacklistKeywords) {
-		if (filenameLowerNoExt.find(keyword) != std::string::npos) {
-			return false;
-		}
-	}
-
-	return true;
+	if (mode.daa) return extLower == ".daa" || extLower == ".gbi";
+	if (mode.mdf) return extLower == ".mdf";
+	if (mode.nrg) return extLower == ".nrg";
+	if (mode.uif) return extLower == ".uif";
+	if (mode.b5i) return extLower == ".b5i" || extLower == ".bwi";
+	if (mode.cdi) return extLower == ".cdi";
+	if (mode.pdi) return extLower == ".pdi";
+	return extLower == ".bin" || extLower == ".img";
 
 }
 
@@ -419,13 +349,10 @@ static std::unordered_set<std::string> processPaths(const std::string& path, con
 	disableInput();
 
 	try {
-		const bool blacklistMdf = (mode == "mdf");
-		const bool blacklistNrg = (mode == "nrg");
-		const bool blacklistDaa = (mode == "daa");
-		const bool blacklistUif = (mode == "uif");
-		const bool blacklistB5i = (mode == "b5i");
-		const bool blacklistCdi = (mode == "cdi");
-		const bool blacklistPdi = (mode == "pdi");
+		const CacheMode cacheMode{
+			.mdf = mode == "mdf", .nrg = mode == "nrg", .daa = mode == "daa",
+			.uif = mode == "uif", .b5i = mode == "b5i", .cdi = mode == "cdi", .pdi = mode == "pdi"
+		};
 
 		const std::unordered_set<std::string> cacheSet = buildCacheLookupSet(mode);
 
@@ -441,7 +368,7 @@ static std::unordered_set<std::string> processPaths(const std::string& path, con
 
 			updateProgressCounter(totalFiles);
 
-			if (blacklist(entry, blacklistMdf, blacklistNrg, blacklistDaa, blacklistUif, blacklistB5i, blacklistCdi, blacklistPdi)) {
+			if (blacklist(entry, cacheMode)) {
 				tryRecordDiscoveredFile(entry, cacheSet, localFileNames, callback);
 			}
 		}
@@ -712,7 +639,7 @@ static bool dispatchSpecialCommandForBinImgMdfNrgSearch(const std::string& input
 		return true;
 	}
 	if (input == "!clr") {
-		clearRamCache(mode.mdf, mode.nrg, mode.daa, mode.uif, mode.b5i, mode.cdi, mode.pdi, repaintHeader);
+		clearRamCache(mode, repaintHeader);
 		return true;
 	}
 	if (input == "ls") {

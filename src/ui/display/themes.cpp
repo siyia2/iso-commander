@@ -153,12 +153,15 @@ std::string_view getOperationColor(std::string_view operation) {
 
 	using namespace UI::Palette;
 
-	if (operation == "mount" || operation == "cp") return Green;
-	if (operation == "umount" || operation == "mv" || operation == "write2usb" || operation == "w2usb") return Yellow;
-	if (operation == "rm") return Red;
-	if (operation == "c2iso" || operation == "ccd2iso" || operation == "mdf2iso" ||
-	    operation == "nrg2iso" || operation == "daa2iso" || operation == "uif2iso" || operation == "b5i2iso" || operation == "cdi2iso" || operation == "pdi2iso") return Orange;
-	return BoldReset;
+	static constexpr std::pair<std::string_view, std::string_view> colors[] = {
+		{"mount", Green}, {"cp", Green}, {"umount", Yellow}, {"mv", Yellow},
+		{"write2usb", Yellow}, {"w2usb", Yellow}, {"rm", Red}, {"c2iso", Orange},
+		{"ccd2iso", Orange}, {"mdf2iso", Orange}, {"nrg2iso", Orange},
+		{"daa2iso", Orange}, {"uif2iso", Orange}, {"b5i2iso", Orange},
+		{"cdi2iso", Orange}, {"pdi2iso", Orange}
+	};
+	const auto it = std::ranges::find(colors, operation, &std::pair<std::string_view, std::string_view>::first);
+	return it != std::end(colors) ? it->second : std::string_view{BoldReset};
 
 }
 

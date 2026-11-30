@@ -216,46 +216,27 @@ namespace {
 	}
 
 	/**
-	 * @brief Maps a filename's extension to a normalized upper-case image type.
-	 *
-	 * The comparison is ASCII case-insensitive and uses fixed-length checks so
-	 * the caller does not pay for temporary string construction.
-	 *
+	 * @brief Maps a filename's extension to its uppercase image type.
 	 * @param fileNameOnly Filename (including extension) to inspect.
-	 * @return A `std::string_view` naming the type (`"BIN"`, `"IMG"`, `"MDF"`,
-	 *         `"NRG"`, `"DAA"`, `"GBI"`), or `"Image"` when the
-	 *         extension is absent or unrecognized.
-	 *
-	 * @note The returned view aliases static storage or @p fileNameOnly; it is
-	 *       valid only while @p fileNameOnly is alive.
+	 * @return A view into static storage, or "Image" for an unknown extension.
 	 */
 	std::string_view getFileType(std::string_view fileNameOnly) {
 
-		const std::size_t dotPos = fileNameOnly.find_last_of('.');
+		const auto dotPos = fileNameOnly.find_last_of('.');
 		if (dotPos == std::string_view::npos) return "Image";
-
-		std::string_view ext = fileNameOnly.substr(dotPos + 1);
-		auto iequal = [](std::string_view a, const char* b) {
-
-			if (a.size() != std::strlen(b)) return false;
-			for (std::size_t i = 0; i < a.size(); ++i)
-			    if (std::tolower(static_cast<unsigned char>(a[i])) != b[i]) return false;
-			return true;
-
+		const auto ext = fileNameOnly.substr(dotPos + 1);
+		static constexpr std::pair<std::string_view, std::string_view> types[] = {
+			{"bin", "BIN"}, {"img", "IMG"}, {"mdf", "MDF"}, {"nrg", "NRG"},
+			{"daa", "DAA"}, {"gbi", "GBI"}, {"uif", "UIF"}, {"b5i", "B5I"},
+			{"bwi", "BWI"}, {"cdi", "CDI"}, {"pdi", "PDI"}
 		};
-
-		if (iequal(ext, "bin")) return "BIN";
-		if (iequal(ext, "img")) return "IMG";
-		if (iequal(ext, "mdf")) return "MDF";
-		if (iequal(ext, "nrg")) return "NRG";
-		if (iequal(ext, "daa")) return "DAA";
-		if (iequal(ext, "gbi")) return "GBI";
-		if (iequal(ext, "uif")) return "UIF";
-		if (iequal(ext, "b5i")) return "B5I";
-		if (iequal(ext, "bwi")) return "BWI";
-		if (iequal(ext, "cdi")) return "CDI";
-		if (iequal(ext, "pdi")) return "PDI";
-		return "Image";
+		const auto matches = [ext](std::string_view type) {
+			return std::ranges::equal(ext, type, [](char a, char b) {
+				return std::tolower(static_cast<unsigned char>(a)) == b;
+			});
+		};
+		const auto it = std::ranges::find_if(types, matches, &std::pair<std::string_view, std::string_view>::first);
+		return it != std::end(types) ? it->second : std::string_view{"Image"};
 
 	}
 
