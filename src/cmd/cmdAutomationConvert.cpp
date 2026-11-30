@@ -18,7 +18,7 @@ using namespace IsoCli;
 
 // ─── Image file discovery (for c2iso) ───────────────────────────────────────────
 
-enum class ImgKind { None, BinImg, Mdf, Nrg, Daa, Uif };
+enum class ImgKind { None, BinImg, Mdf, Nrg, Daa, Uif, B5i, Cdi, Pdi };
 
 /**
  * @brief Map a file extension to the conversion backend that handles it.
@@ -38,6 +38,9 @@ static ImgKind classifyImage(const fs::path& p) {
 	if (ext == ".nrg") return ImgKind::Nrg;
 	if (ext == ".daa" || ext == ".gbi") return ImgKind::Daa;
 	if (ext == ".uif") return ImgKind::Uif;
+	if (ext == ".b5i" || ext == ".bwi") return ImgKind::B5i;
+	if (ext == ".cdi") return ImgKind::Cdi;
+	if (ext == ".pdi") return ImgKind::Pdi;
 	return ImgKind::None;
 
 }
@@ -109,7 +112,7 @@ static bool collectAndValidateImages(const ParsedArgs& args,
 			} else if (fs::is_regular_file(path)) {
 				if (classifyImage(path) == ImgKind::None) {
 					warnMsg(args.silentMode,
-					        "is not a supported image (bin/img/ccd/mdf/nrg/daa/gbi/uif), skipping.",
+					        "is not a supported image (bin/img/ccd/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping.",
 					        rawPath);
 					hasErrors = true;
 				} else {
@@ -192,7 +195,10 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 						.mdf = task.kind == ImgKind::Mdf,
 						.nrg = task.kind == ImgKind::Nrg,
 						.daa = task.kind == ImgKind::Daa,
-						.uif = task.kind == ImgKind::Uif
+						.uif = task.kind == ImgKind::Uif,
+						.b5i = task.kind == ImgKind::B5i,
+						.cdi = task.kind == ImgKind::Cdi,
+						.pdi = task.kind == ImgKind::Pdi
 					};
 
 					const ConversionBatchData batchData{
@@ -235,6 +241,9 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
  * @param nrg    Receives NRG image paths.
  * @param daa    Receives DAA image paths.
  * @param uif    Receives UIF image paths.
+ * @param b5i    Receives BlindWrite image paths.
+ * @param cdi    Receives DiscJuggler image paths.
+ * @param pdi    Receives InstantCopy image paths.
  */
 static void groupConversionImages(
     const std::unordered_set<std::string>& images,
@@ -242,7 +251,10 @@ static void groupConversionImages(
     std::vector<std::string>& mdf,
     std::vector<std::string>& nrg,
     std::vector<std::string>& daa,
-    std::vector<std::string>& uif) {
+    std::vector<std::string>& uif,
+    std::vector<std::string>& b5i,
+    std::vector<std::string>& cdi,
+    std::vector<std::string>& pdi) {
 
 	for (const auto& file : images) {
 		switch (classifyImage(file)) {
@@ -251,11 +263,14 @@ static void groupConversionImages(
 			case ImgKind::Nrg:    nrg.push_back(file); break;
 			case ImgKind::Daa:    daa.push_back(file); break;
 			case ImgKind::Uif:    uif.push_back(file); break;
+			case ImgKind::B5i:    b5i.push_back(file); break;
+			case ImgKind::Cdi:    cdi.push_back(file); break;
+			case ImgKind::Pdi:    pdi.push_back(file); break;
 			default: break;
 		}
 	}
 
-	for (auto* files : {&binImg, &mdf, &nrg, &daa, &uif})
+	for (auto* files : {&binImg, &mdf, &nrg, &daa, &uif, &b5i, &cdi, &pdi})
 	    std::sort(files->begin(), files->end());
 
 }
@@ -275,6 +290,9 @@ static void groupConversionImages(
  * @param nrg    NRG image paths.
  * @param daa    DAA image paths.
  * @param uif    UIF image paths.
+ * @param b5i    BlindWrite image paths.
+ * @param cdi    DiscJuggler image paths.
+ * @param pdi    InstantCopy image paths.
  *
  * @return Estimated total output size in bytes, or 1 if the estimate
  *         is zero.
@@ -284,7 +302,10 @@ static std::size_t calculateConversionTotalBytes(
     const std::vector<std::string>& mdf,
     const std::vector<std::string>& nrg,
     const std::vector<std::string>& daa,
-    const std::vector<std::string>& uif) {
+    const std::vector<std::string>& uif,
+    const std::vector<std::string>& b5i,
+    const std::vector<std::string>& cdi,
+    const std::vector<std::string>& pdi) {
 
 	std::size_t totalBytes = 0;
 
@@ -297,6 +318,9 @@ static std::size_t calculateConversionTotalBytes(
 	totalBytes += calculateTotalBytesForConversions(
 	    daa, false, false, true);
 	totalBytes += calculateTotalBytesForConversions(uif, false, false, false, true);
+	totalBytes += calculateTotalBytesForConversions(b5i, false, false, false, false, true);
+	totalBytes += calculateTotalBytesForConversions(cdi, false, false, false, false, false, true);
+	totalBytes += calculateTotalBytesForConversions(pdi, false, false, false, false, false, false, true);
 
 	return totalBytes == 0 ? 1 : totalBytes;
 
@@ -385,6 +409,9 @@ static std::thread startConversionProgress(
  * @param nrg    NRG image paths.
  * @param daa    DAA image paths.
  * @param uif    UIF image paths.
+ * @param b5i    BlindWrite image paths.
+ * @param cdi    DiscJuggler image paths.
+ * @param pdi    InstantCopy image paths.
  *
  * @return A vector containing all conversion tasks in processing order.
  */
@@ -393,13 +420,16 @@ static std::vector<ConversionTask> buildConversionTasks(
     const std::vector<std::string>& mdf,
     const std::vector<std::string>& nrg,
     const std::vector<std::string>& daa,
-    const std::vector<std::string>& uif) {
+    const std::vector<std::string>& uif,
+    const std::vector<std::string>& b5i,
+    const std::vector<std::string>& cdi,
+    const std::vector<std::string>& pdi) {
 
 	std::vector<ConversionTask> tasks;
 
 	const std::size_t totalTasks =
 	    binImg.size() + mdf.size() + nrg.size() +
-	    daa.size() + uif.size();
+	    daa.size() + uif.size() + b5i.size() + cdi.size() + pdi.size();
 
 	tasks.reserve(totalTasks);
 
@@ -416,6 +446,9 @@ static std::vector<ConversionTask> buildConversionTasks(
 	appendTasks(nrg,    ImgKind::Nrg);
 	appendTasks(daa,    ImgKind::Daa);
 	appendTasks(uif,    ImgKind::Uif);
+	appendTasks(b5i,    ImgKind::B5i);
+	appendTasks(cdi,    ImgKind::Cdi);
+	appendTasks(pdi,    ImgKind::Pdi);
 
 	return tasks;
 
@@ -553,10 +586,10 @@ int handleConvert(const ParsedArgs& args) {
 	}
 
 	// Group and sort images by conversion backend.
-	std::vector<std::string> binImg, mdf, nrg, daa, uif;
+	std::vector<std::string> binImg, mdf, nrg, daa, uif, b5i, cdi, pdi;
 
 	groupConversionImages(
-	    images, binImg, mdf, nrg, daa, uif);
+	    images, binImg, mdf, nrg, daa, uif, b5i, cdi, pdi);
 
 	verboseInfo(args.silentMode,
 	            std::string("Located ")
@@ -574,7 +607,7 @@ int handleConvert(const ParsedArgs& args) {
 
 	// Calculate estimated output size.
 	const std::size_t totalBytes = calculateConversionTotalBytes(
-	    binImg, mdf, nrg, daa, uif);
+	    binImg, mdf, nrg, daa, uif, b5i, cdi, pdi);
 
 	// Start progress display.
 	std::thread barThread = startConversionProgress(
@@ -591,7 +624,7 @@ int handleConvert(const ParsedArgs& args) {
 
 	// Build and execute conversion tasks.
 	const auto tasks = buildConversionTasks(
-	    binImg, mdf, nrg, daa, uif);
+	    binImg, mdf, nrg, daa, uif, b5i, cdi, pdi);
 
 	runConvertWorkers(
 	    tasks,

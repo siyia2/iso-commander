@@ -251,21 +251,28 @@ struct FormatEstimatorRule {
  * @param modeNrg  True if converting NRG images.
  * @param modeDaa  True if converting DAA images.
  * @param modeUif  True if converting UIF-supported images.
+ * @param modeB5i True if converting BlindWrite images.
+ * @param modeCdi True if converting DiscJuggler images.
+ * @param modePdi True if converting InstantCopy images.
  * @return Matching estimator function pointer, or `nullptr` if unsupported or inactive.
  */
 static FormatEstimatorFn resolveFormatEstimator(
     std::string_view ext,
     const bool modeMdf,
     const bool modeNrg,
-    const bool modeDaa, const bool modeUif)
+    const bool modeDaa, const bool modeUif, const bool modeB5i, const bool modeCdi, const bool modePdi)
 {
 
-	const std::array<FormatEstimatorRule, 5> modeRules{{
+	const std::array<FormatEstimatorRule, 9> modeRules{{
 		{"nrg", modeNrg, &estimateNrgIsoBytes},
 		{"mdf", modeMdf, &estimateMdfBytes},
 		{"daa", modeDaa, &estimateDaaBytes},
 		{"gbi", modeDaa, &estimateDaaBytes},
 		{"uif", modeUif, &estimateUifIsoBytes},
+		{"b5i", modeB5i, &estimateB5iIsoBytes},
+		{"bwi", modeB5i, &estimateB5iIsoBytes},
+		{"cdi", modeCdi, &estimateCdiIsoBytes},
+		{"pdi", modePdi, &estimatePdiIsoBytes},
 	}};
 
 	for (const auto& rule : modeRules) {
@@ -274,7 +281,7 @@ static FormatEstimatorFn resolveFormatEstimator(
 		}
 	}
 
-	const bool noModesActive = !modeMdf && !modeNrg && !modeDaa && !modeUif;
+	const bool noModesActive = !modeMdf && !modeNrg && !modeDaa && !modeUif && !modeB5i && !modeCdi && !modePdi;
 	const bool isFallbackExt = (ext == "bin" || ext == "img" || ext == "ccd");
 	if (noModesActive && isFallbackExt) {
 		return &estimateBinBytes;
@@ -296,13 +303,16 @@ static FormatEstimatorFn resolveFormatEstimator(
  * @param modeNrg  True if converting NRG images.
  * @param modeDaa  True if converting DAA images.
  * @param modeUif  True if converting UIF-supported images.
+ * @param modeB5i True if converting BlindWrite images.
+ * @param modeCdi True if converting DiscJuggler images.
+ * @param modePdi True if converting InstantCopy images.
  * @return Estimated output size in bytes for the file, or 0 if skipped.
  */
 static std::size_t estimateFileBytes(
     const std::string& file,
     const bool modeMdf,
     const bool modeNrg,
-    const bool modeDaa, const bool modeUif)
+    const bool modeDaa, const bool modeUif, const bool modeB5i, const bool modeCdi, const bool modePdi)
 {
 
 	const std::string ext = extractLowerExtension(file);
@@ -311,7 +321,7 @@ static std::size_t estimateFileBytes(
 	}
 
 	const FormatEstimatorFn estimator =
-	    resolveFormatEstimator(ext, modeMdf, modeNrg, modeDaa, modeUif);
+	    resolveFormatEstimator(ext, modeMdf, modeNrg, modeDaa, modeUif, modeB5i, modeCdi, modePdi);
 	if (estimator == nullptr) {
 		return 0;
 	}
@@ -326,10 +336,12 @@ static std::size_t estimateFileBytes(
  * Iterates over the provided file list and estimates the size of the resulting ISO for each file
  * based on the active conversion mode. Each format is handled according to its sector geometry:
  *
- * - **NRG**: Raw file size minus a fixed 300 KB header/footer offset.
+ * - **NRG**: Uses the validated NRG data-track boundaries.
  * - **MDF**: Detects sector geometry via MdfTypeInfo, computes sectors × sector_data,
  *   mirroring convertMdfToIso().
  * - **DAA**: Delegates to getDaaIsoSize() for the uncompressed ISO size.
+ * - **UIF**: Uses the declared uncompressed ISO size.
+ * - **B5I/BWI, CDI, PDI**: Uses the validated legacy sector geometry.
  * - **BIN/IMG/CCD**: Computes (file size / CcdSector size) × DATA_SIZE user bytes.
  *
  * Files with unsupported or undetectable geometry are silently skipped.
@@ -344,13 +356,13 @@ static std::size_t estimateFileBytes(
 std::size_t calculateTotalBytesForConversions(
     const std::vector<std::string>& filesToProcess,
     const bool modeMdf, const bool modeNrg,
-    const bool modeDaa, const bool modeUif)
+    const bool modeDaa, const bool modeUif, const bool modeB5i, const bool modeCdi, const bool modePdi)
 {
 
 	std::size_t totalBytes = 0;
 
 	for (const auto& file : filesToProcess) {
-		totalBytes += estimateFileBytes(file, modeMdf, modeNrg, modeDaa, modeUif);
+		totalBytes += estimateFileBytes(file, modeMdf, modeNrg, modeDaa, modeUif, modeB5i, modeCdi, modePdi);
 	}
 
 	return totalBytes;

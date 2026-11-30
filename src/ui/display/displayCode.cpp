@@ -547,6 +547,15 @@ CacheTarget resolveCacheTarget(const std::string& fileType) {
 	if (fileType == "uif") {
 		return {&GlobalState::uifFilesCache, &GlobalMutexes::uifCacheMutex};
 	}
+	if (fileType == "b5i") {
+		return {&GlobalState::b5iFilesCache, &GlobalMutexes::b5iCacheMutex};
+	}
+	if (fileType == "cdi") {
+		return {&GlobalState::cdiFilesCache, &GlobalMutexes::cdiCacheMutex};
+	}
+	if (fileType == "pdi") {
+		return {&GlobalState::pdiFilesCache, &GlobalMutexes::pdiCacheMutex};
+	}
 	return {nullptr, nullptr};
 
 }
@@ -622,7 +631,7 @@ void applyPendingSort(std::vector<std::string>& files, const CacheTarget& target
  *
  * When not filtered and the format-specific cache is non-empty and differs
  * from the current view, the working list is replaced from that cache
- * (BIN/IMG, MDF, NRG, DAA, UIF). GBI shares the DAA/GBI cache storage but
+ * (BIN/IMG, MDF, NRG, DAA, UIF, B5I/BWI, CDI, PDI). GBI shares the DAA/GBI cache storage but
  * retains its original behavior of not restoring from that cache here.
  *
  * If @p list is false, or a re-sort is pending (@c needSortingAfterflno), the

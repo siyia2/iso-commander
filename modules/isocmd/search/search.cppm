@@ -65,6 +65,9 @@ struct RamCacheStore {
 	const std::vector<std::string>& mdfMds; ///< Cached MDF/MDS file paths.
 	const std::vector<std::string>& nrg;    ///< Cached NRG file paths.
 	const std::vector<std::string>& uif;
+	const std::vector<std::string>& b5i;
+	const std::vector<std::string>& cdi;
+	const std::vector<std::string>& pdi;
 	const std::vector<std::string>& daaGbi; ///< Cached DAA/GBI file paths.
 };
 
@@ -78,6 +81,9 @@ struct CacheMode {
 	bool nrg = false; ///< Select NRG cache when `true`.
 	bool daa = false; ///< Select DAA/GBI cache when `true`.
 	bool uif = false; ///< Select UIF cache when `true`.
+	bool b5i = false; ///< Select BlindWrite cache.
+	bool cdi = false; ///< Select DiscJuggler cache.
+	bool pdi = false; ///< Select InstantCopy cache.
 };
 
 /**

@@ -48,7 +48,7 @@ bool loadAndDisplayMountedISOs(
     std::shared_ptr<RefreshState> state
 );
 
-/// Loads and displays non-ISO image files (MDF, NRG, DAA/GBI, UIF, BIN/IMG)
+/// Loads and displays non-ISO image files (MDF, NRG, DAA/GBI, UIF, B5I/BWI, CDI, PDI, BIN/IMG)
 /// for conversion.
 void loadAndDisplayImageFiles(
     std::vector<std::string> &files,
@@ -91,7 +91,10 @@ void processInputForConversions(
     const bool &modeNrg,
     const bool &modeDaa,
     bool &verbose,
-    const bool &modeUif = false
+    const bool &modeUif = false,
+    const bool &modeB5i = false,
+    const bool &modeCdi = false,
+    const bool &modePdi = false
 );
 
 /// Handles the write-to-USB flow for a user selection.

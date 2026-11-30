@@ -31,7 +31,7 @@ struct ConversionBatchData {
  * @brief Selects which disk-image conversion backend a job should use.
  *
  * Exactly one flag is expected to be set per conversion. If several are set,
- * the dispatcher picks the first in the order MDF, NRG, DAA, UIF. When all
+ * the dispatcher picks the first in the order MDF, NRG, DAA, UIF, B5I/BWI, CDI, PDI. When all
  * flags are @c false, the CCD backend is selected (mirroring the historical
  * fallthrough behavior of the internal `runConversion` dispatcher).
  *
@@ -43,6 +43,9 @@ struct ConversionMode {
 	bool nrg = false; ///< @c true selects the NRG backend (@c convertNrgToIso).
 	bool daa = false; ///< @c true selects the DAA/GBI backend (@c convertDaaToIso).
 	bool uif = false; ///< Selects the UIF backend.
+	bool b5i = false; ///< Selects the BlindWrite backend.
+	bool cdi = false; ///< Selects the DiscJuggler backend.
+	bool pdi = false; ///< Selects the InstantCopy backend.
 };
 
 /**
@@ -128,5 +131,13 @@ bool convertNrgToIso(const std::string& inputFile, const std::string& outputFile
 std::size_t estimateNrgIsoBytes(const std::string& path);
 std::size_t estimateUifIsoBytes(const std::string& path);
 bool convertUifToIso(const std::string& path, const std::string& destination, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
+
+std::size_t estimateB5iIsoBytes(const std::string& path);
+std::size_t estimateCdiIsoBytes(const std::string& path);
+bool convertB5iToIso(const std::string& path, const std::string& destination, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
+bool convertCdiToIso(const std::string& path, const std::string& destination, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
+
+std::size_t estimatePdiIsoBytes(const std::string& path);
+bool convertPdiToIso(const std::string& path, const std::string& destination, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
 
 } // extern "C++"

@@ -27,7 +27,7 @@ namespace {
 		/**
 		 * @brief Maps a file type key to its conversion operation name.
 		 *
-		 * @param fileType File type key ("bin", "mdf", "nrg", "daa", "uif").
+		 * @param fileType File type key ("bin", "mdf", "nrg", "daa", "uif", "b5i", "cdi", "pdi").
 		 * @return Conversion operation name ("ccd2iso", "mdf2iso", "nrg2iso",
 		 *         "daa2iso"), or an empty string for an unknown type.
 		 */
@@ -38,6 +38,9 @@ namespace {
 			if (fileType == "nrg") return "nrg2iso";
 			if (fileType == "daa") return "daa2iso";
 			if (fileType == "uif") return "uif2iso";
+			if (fileType == "b5i") return "b5i2iso";
+			if (fileType == "cdi") return "cdi2iso";
+			if (fileType == "pdi") return "pdi2iso";
 			return "";
 
 		}
@@ -48,7 +51,7 @@ namespace {
 		 * Used by ESC to restore the unfiltered list for the active file type,
 		 * and as the filter corpus so every prompt re-filters from source.
 		 *
-		 * @param fileType File type key ("bin", "mdf", "nrg", "daa", "uif").
+		 * @param fileType File type key ("bin", "mdf", "nrg", "daa", "uif", "b5i", "cdi", "pdi").
 		 * @return Pointer to the matching cache, or @c nullptr for an unknown
 		 *         type.
 		 */
@@ -59,6 +62,9 @@ namespace {
 			if (fileType == "nrg") return &GlobalState::nrgFilesCache;
 			if (fileType == "daa") return &GlobalState::daaGbiFilesCache;
 			if (fileType == "uif") return &GlobalState::uifFilesCache;
+			if (fileType == "b5i") return &GlobalState::b5iFilesCache;
+			if (fileType == "cdi") return &GlobalState::cdiFilesCache;
+			if (fileType == "pdi") return &GlobalState::pdiFilesCache;
 			return nullptr;
 
 		}
@@ -88,6 +94,9 @@ namespace {
 			const bool                      isNrg;
 			const bool                      isDaa;
 			const bool                      isUif;
+			const bool                      isB5i;
+			const bool                      isCdi;
+			const bool                      isPdi;
 
 			// The unfiltered list for this file type (what ESC restores). While a
 			// filter is active, source indices ("n^") refer to this list, and
@@ -141,6 +150,9 @@ namespace {
 			      isNrg(type == "nrg"),
 			      isDaa(type == "daa"),
 			      isUif(type == "uif"),
+			      isB5i(type == "b5i"),
+			      isCdi(type == "cdi"),
+			      isPdi(type == "pdi"),
 			      cache(imageCacheFor(type)) {}
 
 			// ----- helpers ---------------------------------------------------------
@@ -249,7 +261,7 @@ namespace {
 			 */
 			void convert(const std::string& input, std::vector<std::string>& target) {
 
-				processInputForConversions(input, target, isMdf, isNrg, isDaa, verbose, isUif);
+				processInputForConversions(input, target, isMdf, isNrg, isDaa, verbose, isUif, isB5i, isCdi, isPdi);
 
 			}
 

@@ -77,7 +77,7 @@ rm "$output" other.img other.iso
 cli_run 'c2iso: repeated invalid input paths' 1 c2iso "$PWD/missing.img" "$PWD/unsupported.txt" "$PWD/missing.img" "$PWD/not-image" "$PWD/unsupported.txt" "$PWD/not-image"
 expected=$(printf '%s\n' \
     "Warning: '$PWD/missing.img' does not exist, skipping." \
-    "Warning: '$PWD/unsupported.txt' is not a supported image (bin/img/ccd/mdf/nrg/daa/gbi/uif), skipping." \
+    "Warning: '$PWD/unsupported.txt' is not a supported image (bin/img/ccd/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping." \
     "Warning: '$PWD/not-image' is not a valid file or directory, skipping.")
 [ "$(grep -F 'Warning: ' cli.stderr)" = "$expected" ] || cli_fail 'unexpected conversion path warnings or order'
 cli_has stdout 'No convertible image files found.'; cli_lacks stdout 'Conversion summary:'; cli_pass
@@ -138,3 +138,30 @@ cp sector-a uif-images/sample.UIF
 printf '\142\154\150\162\040\000\000\000\000\000\000\000\001\000\000\000\000\000\000\000\000\000\000\000\000\010\000\000\000\000\000\000\001\000\000\000\001\000\000\000\142\142\151\163\100\000\000\000\001\000\010\000\000\000\000\000\001\000\000\000\000\010\000\000\000\000\000\000\000\010\000\000\000\000\000\000\150\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' >> uif-images/sample.UIF
 cli_run 'c2iso: UIF recursive discovery' 0 c2iso --silent "$PWD/uif-images"
 cli_quiet; cmp sector-a uif-images/sample.iso || cli_fail 'incorrect UIF ISO bytes'; cli_pass
+# Cooked CDI and raw BlindWrite fixture discovery (including uppercase extensions).
+mkdir -p legacy-images
+head -c 40960 /dev/zero | tr '\000' C > legacy-expected.iso
+printf '\001CD001\001\000' | dd of=legacy-expected.iso bs=1 seek=32768 conv=notrunc status=none
+dd if=/dev/zero of=legacy-images/sample.CDI bs=2048 count=150 status=none
+cat legacy-expected.iso >> legacy-images/sample.CDI
+# BWI starts at sector zero. Generate Mode 1 sectors with upstream markers.
+i=0
+while [ "$i" -lt 20 ]; do
+    printf '\000\377\377\377\377\377\377\377\377\377\377\000\000\002\001\001'
+    dd if=legacy-expected.iso bs=2048 skip="$i" count=1 status=none
+    head -c 288 /dev/zero
+    i=$((i + 1))
+done > legacy-images/sample-bwi.BWI
+printf '\000\000\000\000\000\000\000\000\000\000\000\220\000\301\000\022' | dd of=legacy-images/sample-bwi.BWI bs=1 seek=2336 conv=notrunc status=none
+# Same layout with the 150-sector B5I pregap and BlindWrite 5 marker.
+dd if=/dev/zero of=legacy-images/sample-b5i.B5I bs=2352 count=150 status=none
+cat legacy-images/sample-bwi.BWI >> legacy-images/sample-b5i.B5I
+printf '\000\000\000\000\000\000\000\000\000\000\000\220\000\110\000\330' | dd of=legacy-images/sample-b5i.B5I bs=1 seek=2336 conv=notrunc status=none
+printf '\000\377\377\377\377\377\377\377\377\377\377\000\000\000\001\001' | dd of=legacy-images/sample-b5i.B5I bs=1 seek=2352 conv=notrunc status=none
+{ printf 'TTAFMPVOBCDIMG\001\000'; head -c 288 /dev/zero; cat legacy-expected.iso; } > legacy-images/sample-pdi.PDI
+cli_run 'c2iso: B5I/BWI/CDI/PDI recursive discovery' 0 c2iso --silent "$PWD/legacy-images"
+cli_quiet
+for name in sample sample-bwi sample-b5i sample-pdi; do
+    cmp legacy-expected.iso "legacy-images/$name.iso" || cli_fail 'incorrect legacy ISO bytes'
+done
+cli_pass

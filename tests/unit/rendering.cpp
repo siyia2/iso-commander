@@ -31,7 +31,7 @@ namespace isocmd_tests {
 			{"mount", Green}, {"cp", Green}, {"umount", Yellow}, {"mv", Yellow},
 			{"rm", Red}, {"write2usb", Yellow}, {"w2usb", Yellow}, {"c2iso", Orange},
 			{"ccd2iso", Orange}, {"mdf2iso", Orange}, {"nrg2iso", Orange},
-			{"daa2iso", Orange}, {"uif2iso", Orange}
+			{"daa2iso", Orange}, {"uif2iso", Orange}, {"b5i2iso", Orange}, {"cdi2iso", Orange}, {"pdi2iso", Orange}
 		};
 		for (const auto& [operation, color] : expected) {
 			CHECK(getOperationColor(operation) == color);

@@ -25,10 +25,13 @@ import isocmd.ui.display.themes;
  * @param modeNrg True if converting NRG images.
  * @param modeDaa True if converting DAA/GBI images.
  * @param modeUif True if converting UIF-supported images.
+ * @param modeB5i True if converting BlindWrite images.
+ * @param modeCdi True if converting DiscJuggler images.
+ * @param modePdi True if converting InstantCopy images.
  * @return Orange-highlighted operation name followed by the base color code.
  */
 static std::string buildOperationLabel(const bool modeMdf, const bool modeNrg,
-                                       const bool modeDaa, const bool modeUif)
+                                       const bool modeDaa, const bool modeUif, const bool modeB5i, const bool modeCdi, const bool modePdi)
 {
 
 	const std::pair<bool, const char*> modes[] = {
@@ -36,6 +39,9 @@ static std::string buildOperationLabel(const bool modeMdf, const bool modeNrg,
 		{modeNrg, "nrg2iso"},
 		{modeDaa, "daa2iso"},
 		{modeUif, "uif2iso"},
+		{modeB5i, "b5i2iso"},
+		{modeCdi, "cdi2iso"},
+		{modePdi, "pdi2iso"},
 	};
 
 	const char* name = "ccd2iso";
@@ -133,6 +139,9 @@ static void updateDatabaseForSuccessfulPaths(
  * @param modeNrg  True if converting NRG images.
  * @param modeDaa  True if converting DAA/GBI images.
  * @param modeUif  True if converting UIF-supported images.
+ * @param modeB5i True if converting BlindWrite images.
+ * @param modeCdi True if converting DiscJuggler images.
+ * @param modePdi True if converting InstantCopy images.
  * @param verbose  Toggle for detailed per-file progress output; also receives
  *                 the user's answer to the verbose prompt.
  */
@@ -140,7 +149,7 @@ void processInputForConversions(const std::string& input,
                                  std::vector<std::string>& fileList,
                                  const bool& modeMdf, const bool& modeNrg,
                                  const bool& modeDaa,
-                                 bool& verbose, const bool& modeUif
+                                 bool& verbose, const bool& modeUif, const bool& modeB5i, const bool& modeCdi, const bool& modePdi
                                  )
 {
 
@@ -185,12 +194,12 @@ void processInputForConversions(const std::string& input,
 	for (int idx : processedIndices)
 	    filesToProcess.push_back(fileList[idx - 1]);
 	const std::size_t totalBytes = calculateTotalBytesForConversions(
-	    filesToProcess, modeMdf, modeNrg, modeDaa, modeUif);
+	    filesToProcess, modeMdf, modeNrg, modeDaa, modeUif, modeB5i, modeCdi, modePdi);
 
 	const std::size_t totalTasks = processedIndices.size();
 	const std::string suffix = (totalTasks > 1 ? "tasks" : "task");
 	const std::string operation =
-	    buildOperationLabel(modeMdf, modeNrg, modeDaa, modeUif);
+	    buildOperationLabel(modeMdf, modeNrg, modeDaa, modeUif, modeB5i, modeCdi, modePdi);
 
 	clearScrollBuffer();
 	std::ostringstream hdr;
@@ -222,7 +231,10 @@ void processInputForConversions(const std::string& input,
 		.mdf = modeMdf,
 		.nrg = modeNrg,
 		.daa = modeDaa,
-		.uif = modeUif
+		.uif = modeUif,
+		.b5i = modeB5i,
+		.cdi = modeCdi,
+		.pdi = modePdi
 	};
 
 	const ConversionBatchData batchData{

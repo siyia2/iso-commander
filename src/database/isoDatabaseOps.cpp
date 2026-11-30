@@ -24,6 +24,9 @@ namespace GlobalState {
 	std::vector<std::string> nrgFilesCache;
 	std::vector<std::string> daaGbiFilesCache;
 	std::vector<std::string> uifFilesCache;
+	std::vector<std::string> b5iFilesCache;
+	std::vector<std::string> cdiFilesCache;
+	std::vector<std::string> pdiFilesCache;
 
 	extern const std::string databaseDirectory = std::string(std::getenv("HOME") ? std::getenv("HOME") : "").append("/.local/share/isocmd/database/");
 	extern const std::string databaseFilename  = "iso_commander_database.txt";
@@ -797,7 +800,10 @@ void displayDatabaseStatistics(
 			    << path << "NRG → RAM: "
 			    << data << GlobalState::nrgFilesCache.size() << "\n"
 			    << path << "UIF → RAM: "
-			    << data << GlobalState::uifFilesCache.size() << "\n";
+			    << data << GlobalState::uifFilesCache.size() << "\n"
+			    << path << "B5I/BWI → RAM: " << data << GlobalState::b5iFilesCache.size() << "\n"
+			    << path << "CDI → RAM: " << data << GlobalState::cdiFilesCache.size() << "\n"
+			    << path << "PDI → RAM: " << data << GlobalState::pdiFilesCache.size() << "\n";
 
 		} catch (const std::filesystem::filesystem_error& e) {
 			std::cerr

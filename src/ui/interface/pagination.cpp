@@ -180,7 +180,7 @@ bool processPaginationHelpAndDisplay(const std::string& command, std::size_t& to
 	const bool isWrite      = (operation == "write2usb");
 	const bool isConversion = (operation == "ccd2iso" || operation == "mdf2iso" ||
 	                            operation == "nrg2iso" ||
-	                            operation == "daa2iso" || operation == "uif2iso");
+	                            operation == "daa2iso" || operation == "uif2iso" || operation == "b5i2iso" || operation == "cdi2iso" || operation == "pdi2iso");
 
 	if (command.find("//") != std::string::npos)
 	    return true;

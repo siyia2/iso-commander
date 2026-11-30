@@ -190,10 +190,10 @@ void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_
  * @brief Displays the conversion submenu for transforming non-ISO disk images
  * to ISO format.
  *
- * Renders a fixed five-tool menu (CCD2ISO++, DAA2ISO++, MDF2ISO++,
- * NRG2ISO++, UIF2ISO++) and dispatches single-digit choices (1-5) to
+ * Renders a fixed seven-tool menu (CCD2ISO++, DAA2ISO++, MDF2ISO++,
+ * NRG2ISO++, UIF2ISO++, B5I2ISO++, CDI2ISO++, PDI2ISO++) and dispatches single-digit choices (1-8) to
  * @c promptSearchBinImgDaaMdfNrg with the corresponding format string
- * ("bin", "daa", "mdf", "nrg", "uif"). Multi-character input is ignored and
+ * ("bin", "daa", "mdf", "nrg", "uif", "b5i", "cdi", "pdi"). Multi-character input is ignored and
  * the menu redraws.
  *
  * - A null line editor return (Ctrl+D) or Esc breaks the loop.
@@ -233,6 +233,12 @@ void submenu2(std::shared_ptr<RefreshState> state) {
 		          << "| 4. NRG2ISO++           |\n"
 		          << "+------------------------+\n"
 		          << "| 5. UIF2ISO++           |\n"
+		          << "+------------------------+\n"
+		          << "| 6. B5I2ISO++           |\n"
+		          << "+------------------------+\n"
+		          << "| 7. CDI2ISO++           |\n"
+		          << "+------------------------+\n"
+		          << "| 8. PDI2ISO++           |\n"
 		          << "+------------------------+" << "\n";
 
 	};
@@ -246,7 +252,7 @@ void submenu2(std::shared_ptr<RefreshState> state) {
 
 		const LineEditorAndPromptTheme pt = getPromptTheme();
 		const std::string prompt = std::string(pt.primary) +
-		                           "Enter choice [1-5]: " +
+		                           "Enter choice [1-8]: " +
 		                           std::string(pt.reset);
 
 		EditorLine input = editLineWithResize(prompt, drawMenu);
@@ -277,6 +283,18 @@ void submenu2(std::shared_ptr<RefreshState> state) {
 					break;
 				case '5':
 				    operation = "uif";
+					promptSearchBinImgDaaMdfNrg(operation, state);
+					break;
+				case '6':
+				    operation = "b5i";
+					promptSearchBinImgDaaMdfNrg(operation, state);
+					break;
+				case '7':
+				    operation = "cdi";
+					promptSearchBinImgDaaMdfNrg(operation, state);
+					break;
+				case '8':
+				    operation = "pdi";
 					promptSearchBinImgDaaMdfNrg(operation, state);
 					break;
 			}

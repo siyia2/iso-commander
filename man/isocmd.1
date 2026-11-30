@@ -1,6 +1,6 @@
 .if n .if \n[LL]>80n .nr LL 80n
 .if n .if \n[LT]>80n .nr LT 80n
-.TH ISOCMD 1 "November 2026" "Iso Commander 8.0.46" "Iso-Commander Manual"
+.TH ISOCMD 1 "November 2026" "Iso Commander 8.0.45" "Iso-Commander Manual"
 .ad l
 .nh
 .SH NAME
@@ -56,7 +56,7 @@ scan the immediate subdirectories of the mount directory. Requires root.
 .TP
 .B c2iso
 Convert individual disc images or recursively scan directories for supported
-images. Supported extensions are BIN, IMG, CCD, MDF, NRG, DAA, GBI and UIF.
+images. Supported extensions are BIN, IMG, CCD, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI.
 .TP
 .B w2usb
 Write ISO files to removable USB flash devices. Requires root.
@@ -344,37 +344,54 @@ ISO mount-point directory.
 Advisory lock file for the interactive application.
 .SH CREDITS
 .TP
-.TP
 .B ccd2iso
 Danny Kurniawan and Kerry Harris (GPL-2.0-or-later).
-Converts raw CD images (BIN, IMG and CCD) by extracting 2048-byte
-data payloads from 2352-byte Mode 1 and Mode 2 sectors.
+Converts CloneCD raw sector images (BIN, IMG and CCD).
 .TP
 .B mdf2iso
 Salvatore Santagati (GPL-2.0-or-later).
-Converts Alcohol 120% MDF images. Supports 2352-byte and 2448-byte
-data sectors, as well as 2448-byte audio sector extraction.
+Converts Alcohol 120% MDF images.
 .TP
 .B nrg2iso
 Grégory Kokanosky (GPL-3.0-or-later).
 Converts single-track cooked data NRG images using NERO/NER5 metadata
-to exclude container headers and trailers. Raw and multitrack layouts
-are not supported. Footerless legacy images require an ISO signature
-at the traditional 300 KiB data offset.
+to exclude container headers and trailers. Raw and multitrack layouts are
+not supported. Footerless legacy images require an ISO signature at the
+traditional 300 KiB data offset.
 .TP
 .B daa2iso
 Luigi Auriemma (GPL-2.0-or-later).
-Converts PowerISO DAA and gBurner GBI images. Supports format versions
-1.00 and 1.10, DEFLATE and LZMA compression, uncompressed chunks
-and multipart images.
+Converts PowerISO DAA and gBurner GBI images.
 Encryption support has been intentionally omitted.
 .TP
 .B uif2iso
 Luigi Auriemma (GPL-2.0-or-later).
-Converts MagicISO UIF images containing plain ISO data. Supports
-uncompressed and zero-filled blocks, DEFLATE and LZMA compression,
-including x86 BCJ filtering. Non-ISO containers are not supported.
+Converts MagicISO UIF images containing plain ISO data. Supports DEFLATE
+and LZMA, including x86 BCJ filtering. Non-ISO containers are not supported.
 Encryption support has been intentionally omitted.
+.TP
+.B b5i2iso
+Salvatore Santagati (GPL-2.0-or-later).
+Converts legacy BlindWrite B5I and BWI images with 2352-byte or
+2448-byte Mode 1 sectors, using the original BlindWrite signatures
+and pregap rules. CUE and audio extraction are not supported.
+.TP
+.B cdi2iso
+Salvatore Santagati (GPL-2.0-or-later).
+Converts single-track DiscJuggler ISO data images with 2048-byte cooked
+sectors or 2352-, 2368- or 2448-byte Mode 1 raw sectors, after the
+traditional 150-sector pregap. Recognized CDI 2.0, 3.0 and 3.5 footers
+exclude trailing descriptors; footerless images use the complete sector
+count. Full track-table parsing, multisession and audio extraction are
+not supported. An ISO volume descriptor is required.
+.TP
+.B pdi2iso
+Salvatore Santagati (GPL-2.0-or-later).
+Converts Pinnacle InstantCopy PDI images with a 304-byte header and
+2048-byte cooked or 2352-byte Mode 1 raw data sectors. Extracts complete
+sectors only. Requires an ISO
+volume descriptor. RAW16, RAW96, audio, CUE generation and multipart
+images are not supported.
 .SH AUTHOR
 Written by Eutychios Dimtsas (Siyia).
 .SH BUGS

@@ -100,7 +100,10 @@ std::size_t calculateTotalBytesForConversions(
     bool modeMdf,
     bool modeNrg,
     bool modeDaa,
-    bool modeUif = false
+    bool modeUif = false,
+    bool modeB5i = false,
+    bool modeCdi = false,
+    bool modePdi = false
 );
 
 /**

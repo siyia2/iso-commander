@@ -16,6 +16,9 @@ namespace GlobalState {
 	extern std::vector<std::string> nrgFilesCache;
 	extern std::vector<std::string> daaGbiFilesCache;
 	extern std::vector<std::string> uifFilesCache;
+	extern std::vector<std::string> b5iFilesCache;
+	extern std::vector<std::string> cdiFilesCache;
+	extern std::vector<std::string> pdiFilesCache;
 
 } // namespace GlobalState
 

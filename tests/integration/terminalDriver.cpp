@@ -522,6 +522,15 @@ namespace isocmd_tests {
 				CHECK(has(plain(std::string_view(terminal.output).substr(uifHeader, end-uifHeader)), ".uif"));
 				start = terminal.output.size(); terminal.send("\x1b");
 				menu("Convert2ISO", start);
+				for (const auto& [choice, extension] : std::array<std::pair<std::string_view, std::string_view>, 3>{{{"6\n", ".b5i"}, {"7\n", ".cdi"}, {"8\n", ".pdi"}}}) {
+					start = terminal.output.size(); terminal.send(std::string(choice));
+					end = waitForNewInput(terminal, start);
+					const auto legacyHeader = terminal.output.rfind(terminal_sync::input, end);
+					CHECK(legacyHeader != std::string::npos && legacyHeader >= start);
+					CHECK(has(plain(std::string_view(terminal.output).substr(legacyHeader, end-legacyHeader)), std::string(extension)));
+					start = terminal.output.size(); terminal.send("\x1b");
+					menu("Convert2ISO", start);
+				}
 				start = terminal.output.size(); terminal.send("\x04");
 				menu("Main Menu", start);
 				start = terminal.output.size(); terminal.send("3\n");

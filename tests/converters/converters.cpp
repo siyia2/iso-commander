@@ -27,6 +27,129 @@ namespace isocmd_tests {
 	static constexpr std::string_view mdfDataSync("\x80\xc0\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80", 12);
 	static constexpr std::string_view mdfAudioSync("\x80\x80\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80", 12);
 
+	/** @brief Builds a deterministic single-track image using the original sector layouts. */
+	static std::pair<std::string, std::string> makeLegacySectorFixture(std::size_t stride, unsigned skip,
+	                                                                 bool blindwrite, bool bwi) {
+		std::string expected = repeatPayload("legacy-sector-payload", 20 * 2048);
+		expected.replace(16 * 2048, 8, "\x01" "CD001\x01\x00", 8);
+		std::string image((skip + 20) * stride, '\0');
+		const std::size_t offset = stride == 2048 ? 0 : 16;
+		for (std::size_t i = 0; i < skip + 20; ++i) {
+			if (offset) {
+				image.replace(i * stride, 12, mdfSync);
+				image[i * stride + 15] = 1;
+			}
+			if (i >= skip) image.replace(i * stride + offset, 2048, expected, (i - skip) * 2048, 2048);
+		}
+		if (blindwrite) {
+			image.replace(2336, 16, bwi ? std::string_view("\0\0\0\0\0\0\0\0\0\0\0\x90\0\xc1\0\x12", 16)
+			                           : std::string_view("\0\0\0\0\0\0\0\0\0\0\0\x90\0\x48\0\xd8", 16));
+			if (stride == 2448) image.replace(2352, 16, "\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x41\x01\0\0", 16);
+			else {
+				image[2352 + 13] = bwi ? 2 : 0;
+				image[2352 + 14] = 1;
+			}
+		}
+		return {std::move(image), std::move(expected)};
+	}
+
+	/** @brief Checks exact sector extraction and estimation for both new converter backends. */
+	static void checkLegacySectorFixtures(const fs::path& dir, const fs::path& output) {
+		for (const auto& [extension, stride, skip] : std::array<std::tuple<std::string_view, std::size_t, unsigned>, 8>{{
+			{"B5I", 2352, 150}, {"B5I", 2448, 150}, {"BWI", 2352, 0}, {"BWI", 2448, 0},
+			{"CDI", 2048, 150}, {"CDI", 2352, 150}, {"CDI", 2368, 150}, {"CDI", 2448, 150}
+		}}) {
+			const bool blindwrite = extension != "CDI";
+			const auto input = dir / (std::string("legacy.") + std::string(extension));
+			const auto [image, expected] = makeLegacySectorFixture(stride, skip, blindwrite, extension == "BWI");
+			writeFile(input, image);
+			std::atomic<std::size_t> completed{0};
+			const auto convert = blindwrite ? &convertB5iToIso : &convertCdiToIso;
+			const auto estimate = blindwrite ? &estimateB5iIsoBytes : &estimateCdiIsoBytes;
+			CHECK(estimate(input.string()) == expected.size());
+			CHECK(calculateTotalBytesForConversions({input.string()}, false, false, false, false, blindwrite, !blindwrite) == expected.size());
+			CHECK(convert(input.string(), output.string(), &completed, nullptr));
+			CHECK(readFile(output) == expected && completed.load() == expected.size());
+			fs::remove(output);
+			writeFile(input, "invalid");
+			CHECK(!estimate(input.string()));
+			CHECK(!convert(input.string(), output.string(), nullptr, nullptr) && !fs::exists(output));
+		}
+	}
+
+	/** @brief Checks PDI's cooked and raw Mode 1 layouts and malformed input rejection. */
+	static void checkPdiFixtures(const fs::path& dir, const fs::path& output) {
+		const auto input = dir / "instant.PDI";
+		std::string header(304, '\0');
+		header.replace(0, 16, "TTAFMPVOBCDIMG\x01\x00", 16);
+		for (const auto stride : {2048u, 2352u}) {
+			auto [image, expected] = makeLegacySectorFixture(stride, 0, false, false);
+			if (stride == 2352) image[13] = 2; // original PDI first-sector sync
+			writeFile(input, header + image);
+			std::atomic<std::size_t> completed{0};
+			CHECK(estimatePdiIsoBytes(input.string()) == expected.size());
+			CHECK(calculateTotalBytesForConversions({input.string()}, false, false, false, false, false, false, true) == expected.size());
+			CHECK(convertPdiToIso(input.string(), output.string(), &completed));
+			CHECK(readFile(output) == expected && completed.load() == expected.size());
+			fs::remove(output);
+			std::atomic<bool> observed{false};
+			GlobalState::g_operationCancelled = true;
+			const bool result = convertPdiToIso(input.string(), output.string(), nullptr, &observed);
+			GlobalState::g_operationCancelled = false;
+			CHECK(!result && observed.load() && !fs::exists(output));
+			writeFile(input, image); // missing PDI header
+			CHECK(!estimatePdiIsoBytes(input.string()));
+			CHECK(!convertPdiToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
+			if (stride == 2352) {
+				auto bad = image;
+				bad[19 * stride + 15] = 2;
+				writeFile(input, header + bad);
+				CHECK(!convertPdiToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
+				image[12] = 1; image[13] = static_cast<char>(0x82); image[15] = 0x61;
+				writeFile(input, header + image); // RAW16 signature rejected upstream
+				CHECK(!estimatePdiIsoBytes(input.string()));
+				CHECK(!convertPdiToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
+			}
+		}
+		writeFile(input, header);
+		CHECK(!estimatePdiIsoBytes(input.string()));
+		CHECK(!convertPdiToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
+	}
+
+	/** @brief Checks CDI footer boundaries, rejects multiple tracks, and verifies cleanup. */
+	static void checkLegacyCdiFooter(const fs::path& dir, const fs::path& output) {
+		const auto input = dir / "footer.cdi";
+		const auto [image, expected] = makeLegacySectorFixture(2352, 150, false, false);
+		for (const unsigned version : {0x80000004u, 0x80000005u, 0x80000006u}) {
+			std::string descriptor(3000, '\0');
+			descriptor[0] = descriptor[2] = 1;
+			auto appendLe = [&](std::uint32_t n) {
+				for (unsigned i = 0; i < 4; ++i) descriptor.push_back(static_cast<char>((n >> (8 * i)) & 0xff));
+			};
+			appendLe(version);
+			appendLe(version == 0x80000006u ? 3008u : static_cast<std::uint32_t>(image.size()));
+			writeFile(input, image + descriptor);
+			CHECK(estimateCdiIsoBytes(input.string()) == expected.size());
+			CHECK(convertCdiToIso(input.string(), output.string(), nullptr));
+			CHECK(readFile(output) == expected);
+			fs::remove(output);
+			descriptor[2] = 2;
+			writeFile(input, image + descriptor);
+			CHECK(!convertCdiToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
+		}
+		std::string bad = image;
+		bad[169 * 2352 + 15] = 2;
+		writeFile(input, bad);
+		CHECK(!convertCdiToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
+		writeFile(input, image);
+		std::atomic<std::size_t> completed{0};
+		std::atomic<bool> observed{false};
+		GlobalState::g_operationCancelled = true;
+		const bool result = convertCdiToIso(input.string(), output.string(), &completed, &observed);
+		GlobalState::g_operationCancelled = false;
+		CHECK(!result && observed.load() && !completed.load() && !fs::exists(output));
+	}
+
 	/** @brief Exercises the three MDF sector layouts using independent expected payloads. */
 	static void checkMdfFixtures(const fs::path& input, const fs::path& output) {
 
@@ -827,6 +950,11 @@ namespace isocmd_tests {
 		checkUifFailures(tmp.path / "invalid.uif", output);
 		checkUifLayout(tmp.path / "layout.uif", output);
 		checkUifExtended(tmp.path / "extended.uif", output);
+		fs::remove(output);
+		checkLegacySectorFixtures(tmp.path, output);
+		checkLegacyCdiFooter(tmp.path, output);
+		fs::remove(output);
+		checkPdiFixtures(tmp.path, output);
 
 
 	}
