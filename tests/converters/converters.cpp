@@ -150,6 +150,47 @@ namespace isocmd_tests {
 		CHECK(!result && observed.load() && !completed.load() && !fs::exists(output));
 	}
 
+	/** @brief Concurrent conversions to the same ISO cannot overwrite or remove each other's output. */
+	static void checkConversionDestinationCollision(const fs::path& dir) {
+		const auto [bwi, expected] = makeLegacySectorFixture(2352, 0, true, true);
+		const auto [cdi, cdiExpected] = makeLegacySectorFixture(2048, 150, false, false);
+		const auto bwiPath = dir / "collision.BWI";
+		const auto cdiPath = dir / "collision.CDI";
+		const auto pdiPath = dir / "collision.PDI";
+		const auto output = dir / "collision.iso";
+		writeFile(bwiPath, bwi);
+		writeFile(cdiPath, cdi);
+		std::string header(304, '\0');
+		header.replace(0, 16, "TTAFMPVOBCDIMG\x01\x00", 16);
+		writeFile(pdiPath, header + expected);
+		const auto alias = dir / "alias";
+		fs::create_directory_symlink(dir, alias);
+		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, skipped{0};
+		const ConversionBatchData data{.completedBytes = &bytes, .completedTasks = &done,
+		                               .failedTasks = &failed, .skippedTasks = &skipped};
+		std::barrier start(3);
+		std::jthread first([&] { start.arrive_and_wait(); convertToISO({bwiPath.string()}, {.b5i = true}, data); });
+		std::jthread second([&] { start.arrive_and_wait(); convertToISO({(alias / cdiPath.filename()).string()}, {.cdi = true}, data); });
+		std::jthread third([&] { start.arrive_and_wait(); convertToISO({pdiPath.string()}, {.pdi = true}, data); });
+		first.join(); second.join(); third.join();
+		CHECK(done == 1 && skipped == 2 && failed == 0 && bytes == expected.size());
+		CHECK(readFile(output) == expected && expected == cdiExpected);
+		fs::remove(output);
+		// Fail after writing 19 sectors; cleanup must release the destination for retry.
+		auto broken = bwi;
+		broken[19 * 2352 + 15] = 2;
+		writeFile(bwiPath, broken);
+		convertToISO({bwiPath.string()}, {.b5i = true}, data);
+		CHECK(failed == 1 && !fs::exists(output) && bytes == expected.size() + 19 * 2048);
+		convertToISO({cdiPath.string()}, {.cdi = true}, data);
+		CHECK(done == 2 && readFile(output) == expected);
+		fs::remove(output);
+		const auto missing = dir / "missing.iso";
+		fs::create_symlink(missing, output);
+		convertToISO({cdiPath.string()}, {.cdi = true}, data);
+		CHECK(skipped == 3 && fs::is_symlink(output) && !fs::exists(missing));
+	}
+
 	/** @brief Exercises the three MDF sector layouts using independent expected payloads. */
 	static void checkMdfFixtures(const fs::path& input, const fs::path& output) {
 
@@ -955,6 +996,7 @@ namespace isocmd_tests {
 		checkLegacyCdiFooter(tmp.path, output);
 		fs::remove(output);
 		checkPdiFixtures(tmp.path, output);
+		checkConversionDestinationCollision(tmp.path);
 
 
 	}

@@ -12,22 +12,6 @@ import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;
 
 /**
- * @brief Checks whether a filesystem entry exists at the given path.
- *
- * @param fullPath Absolute or relative path to inspect.
- * @return @c true if the path exists (file, directory, or symlink target);
- *         @c false otherwise.
- *
- * @note This is a thin wrapper over `std::filesystem::exists` kept for
- *       call-site readability.
- */
-static bool fileExists(const std::string& fullPath) {
-
-	return std::filesystem::exists(fullPath);
-
-}
-
-/**
  * @brief Resolves the real (effective-at-login) user and group identity.
  *
  * Implemented in another translation unit; declared here so the batch driver
@@ -42,6 +26,40 @@ static bool fileExists(const std::string& fullPath) {
 void getRealUserId(posix::uid_t& real_uid, posix::gid_t& real_gid, std::string& real_username, std::string& real_groupname);
 
 namespace {
+
+	/** Serializes only jobs targeting the same canonical destination, including failure cleanup. */
+	class ConversionDestinationGuard {
+		inline static std::mutex mutex_;
+		inline static std::condition_variable ready_;
+		inline static std::unordered_set<std::string> active_;
+		std::string key_;
+
+	public:
+		explicit ConversionDestinationGuard(std::string key) : key_(std::move(key)) {
+			std::unique_lock lock(mutex_);
+			ready_.wait(lock, [&] { return !active_.contains(key_); });
+			active_.insert(key_);
+		}
+
+		~ConversionDestinationGuard() {
+			{
+				std::lock_guard lock(mutex_);
+				active_.erase(key_);
+			}
+			ready_.notify_all();
+		}
+
+		ConversionDestinationGuard(const ConversionDestinationGuard&) = delete;
+		ConversionDestinationGuard& operator=(const ConversionDestinationGuard&) = delete;
+	};
+
+	/** Resolve directory aliases without following the destination itself. */
+	std::string conversionDestinationKey(const std::string& path, std::error_code& ec) {
+		const std::filesystem::path target(path);
+		const auto parent = target.has_parent_path() ? target.parent_path() : std::filesystem::path(".");
+		const auto canonical = std::filesystem::canonical(parent, ec);
+		return ec ? std::string{} : (canonical / target.filename()).string();
+	}
 
 	/// Outcome of validating a source image file before conversion.
 	enum class ValidationResult {
@@ -502,8 +520,22 @@ void convertToISO(
 
 		file.outputPath = deriveOutputPath(file.inputPath);
 
-		if (fileExists(file.outputPath)) {
+		std::error_code ec;
+		const auto destinationKey = conversionDestinationKey(file.outputPath, ec);
+		if (ec) {
+			handleFailedConversion(file, ctx, false, false);
+			continue;
+		}
+		const ConversionDestinationGuard destinationGuard(destinationKey);
+
+		// Check under the guard, including dangling symlinks: never overwrite an entry.
+		const auto status = std::filesystem::symlink_status(file.outputPath, ec);
+		if (std::filesystem::exists(status)) {
 			handleExistingOutput(file, ctx);
+			continue;
+		}
+		if (status.type() != std::filesystem::file_type::not_found) {
+			handleFailedConversion(file, ctx, false, false);
 			continue;
 		}
 

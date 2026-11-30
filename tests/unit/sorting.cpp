@@ -7,11 +7,47 @@
 
 #include "../common/testHarness.h"
 
+import isocmd.core.lists;
 import isocmd.ui.display.display;
 import isocmd.ui.display.stringListView;
 import isocmd.util.sort;
 
 namespace isocmd_tests {
+
+	/** @brief Empty caches remain empty while populated caches are re-sorted. */
+	static void checkCacheSorting() {
+		const std::array caches{
+			&GlobalState::globalIsoFileList, &GlobalState::binImgFilesCache,
+			&GlobalState::mdfMdsFilesCache, &GlobalState::nrgFilesCache,
+			&GlobalState::daaGbiFilesCache, &GlobalState::uifFilesCache,
+			&GlobalState::b5iFilesCache, &GlobalState::cdiFilesCache,
+			&GlobalState::pdiFilesCache
+		};
+		struct RestoreCaches {
+			decltype(caches)& targets;
+			std::array<std::vector<std::string>, 9> saved;
+			bool namesOnly = displayConfig::toggleNamesOnly;
+			~RestoreCaches() {
+				for (std::size_t i = 0; i < targets.size(); ++i) targets[i]->swap(saved[i]);
+				displayConfig::toggleNamesOnly = namesOnly;
+			}
+		} restore{caches, {}};
+		for (std::size_t i = 0; i < caches.size(); ++i) caches[i]->swap(restore.saved[i]);
+		sortAfterFilenamesOnlyFlag();
+		for (auto* cache : caches) CHECK(cache->empty());
+		const std::vector<std::string> unsorted{"/a/disk10.iso", "/z/disk2.iso", "/b/disk1.iso"};
+		for (std::size_t i = 0; i < caches.size(); i += 2) *caches[i] = unsorted;
+		displayConfig::toggleNamesOnly = true;
+		sortAfterFilenamesOnlyFlag();
+		const std::vector<std::string> byName{"/b/disk1.iso", "/z/disk2.iso", "/a/disk10.iso"};
+		for (std::size_t i = 0; i < caches.size(); ++i)
+			CHECK(i % 2 == 0 ? *caches[i] == byName : caches[i]->empty());
+		displayConfig::toggleNamesOnly = false;
+		sortAfterFilenamesOnlyFlag();
+		const std::vector<std::string> byPath{"/a/disk10.iso", "/b/disk1.iso", "/z/disk2.iso"};
+		for (std::size_t i = 0; i < caches.size(); ++i)
+			CHECK(i % 2 == 0 ? *caches[i] == byPath : caches[i]->empty());
+	}
 
 	void sortingAndViews() {
 
@@ -58,6 +94,7 @@ namespace isocmd_tests {
 		for (std::size_t i = 0; i < fullView.size(); ++i) CHECK(&fullView[i] == &files[i]);
 		const std::vector<std::string> emptyFiles;
 		CHECK(StringListView(emptyFiles).empty());
+		checkCacheSorting();
 
 	}
 

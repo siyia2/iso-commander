@@ -54,7 +54,9 @@ struct ConversionMode {
  * For each source path the ISO is written next to the source with the
  * extension replaced by `.iso`. Missing or unreadable sources are recorded as
  * failures, and jobs whose destination ISO already exists are counted
- * separately as skipped. Remaining jobs are recorded as cancelled after a stop request.
+ * separately as skipped. Concurrent jobs in this process targeting the same
+ * canonical destination are serialized through conversion and cleanup; unrelated
+ * destinations remain parallel. Remaining jobs are recorded as cancelled after a stop request.
  *
  * @param imageFiles Source image paths to convert.
  * @param mode       Selects the conversion backend.

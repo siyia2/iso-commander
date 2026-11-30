@@ -244,7 +244,7 @@ void sortFilesCaseInsensitive(std::vector<std::string>& files) {
 /**
  * @brief Triggered when the 'filenamesOnly' flag is toggled.
  *
- * Re-sorts all global file caches simultaneously in parallel. This function
+ * Re-sorts nonempty global file caches in parallel. This function
  * blocks the calling thread until all caches are fully sorted, ensuring
  * data consistency before the UI refreshes.
  */
@@ -257,19 +257,25 @@ void sortAfterFilenamesOnlyFlag() {
 
 	};
 
-	std::vector<std::thread> workers;
+	std::vector<std::jthread> workers;
 	workers.reserve(9);
 
-	// Launch all cache sorts at the same time
-	workers.emplace_back(sortJob, std::ref(GlobalState::globalIsoFileList), std::ref(GlobalMutexes::updateListMutex));
-	workers.emplace_back(sortJob, std::ref(GlobalState::binImgFilesCache),  std::ref(GlobalMutexes::binImgCacheMutex));
-	workers.emplace_back(sortJob, std::ref(GlobalState::mdfMdsFilesCache),  std::ref(GlobalMutexes::mdfMdsCacheMutex));
-	workers.emplace_back(sortJob, std::ref(GlobalState::nrgFilesCache),     std::ref(GlobalMutexes::nrgCacheMutex));
-	workers.emplace_back(sortJob, std::ref(GlobalState::daaGbiFilesCache),  std::ref(GlobalMutexes::daaGbiCacheMutex));
-	workers.emplace_back(sortJob, std::ref(GlobalState::uifFilesCache), std::ref(GlobalMutexes::uifCacheMutex));
-	workers.emplace_back(sortJob, std::ref(GlobalState::b5iFilesCache), std::ref(GlobalMutexes::b5iCacheMutex));
-	workers.emplace_back(sortJob, std::ref(GlobalState::cdiFilesCache), std::ref(GlobalMutexes::cdiCacheMutex));
-	workers.emplace_back(sortJob, std::ref(GlobalState::pdiFilesCache), std::ref(GlobalMutexes::pdiCacheMutex));
+	// Inspect each cache under its own mutex before creating a worker.
+	auto launchSort = [&](std::vector<std::string>& list, std::mutex& mtx) {
+		std::lock_guard lock(mtx);
+		if (!list.empty()) workers.emplace_back(sortJob, std::ref(list), std::ref(mtx));
+	};
+
+	// Launch only nonempty cache sorts
+	launchSort(GlobalState::globalIsoFileList, GlobalMutexes::updateListMutex);
+	launchSort(GlobalState::binImgFilesCache, GlobalMutexes::binImgCacheMutex);
+	launchSort(GlobalState::mdfMdsFilesCache, GlobalMutexes::mdfMdsCacheMutex);
+	launchSort(GlobalState::nrgFilesCache, GlobalMutexes::nrgCacheMutex);
+	launchSort(GlobalState::daaGbiFilesCache, GlobalMutexes::daaGbiCacheMutex);
+	launchSort(GlobalState::uifFilesCache, GlobalMutexes::uifCacheMutex);
+	launchSort(GlobalState::b5iFilesCache, GlobalMutexes::b5iCacheMutex);
+	launchSort(GlobalState::cdiFilesCache, GlobalMutexes::cdiCacheMutex);
+	launchSort(GlobalState::pdiFilesCache, GlobalMutexes::pdiCacheMutex);
 
 	// Block here until every single thread is finished to ensure sorting correctness for large lists
 	for (auto& t : workers) {
