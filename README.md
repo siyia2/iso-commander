@@ -25,7 +25,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 > Mount · Unmount · Copy · Move · Delete · Write to USB · Convert to ISO
 
 **Convert to ISO — Supported Formats (archival only — breaks emulator compatibility)**
-> `.bin` · `.img` · `.ccd` · `.daa` · `.gbi` · `.mdf` · `.nrg` · `.uif` · `.b5i` · `.bwi` · `.cdi` · `.pdi`
+> `.bin` · `.img` ·  · `.daa` · `.gbi` · `.mdf` · `.nrg` · `.uif` · `.b5i` · `.bwi` · `.cdi` · `.pdi`
 
 ### Notes
 - Root access is required for `mount`, `umount`, and `write` operations. Run with `sudo isocmd`
@@ -74,9 +74,9 @@ Mount ISOs, convert images, write bootable USB drives — done right
 The following conversion tools were ported — special thanks to their original authors:
 
 - **mdf2iso**, **b5i2iso**, **cdi2iso** & **pdi2iso** — Salvatore Santagati *(GPL-2.0-or-later)*
-- **nrg2iso** — Grégory Kokanosky *(GPL-3.0-or-later, as of 2021)*
-- **ccd2iso** — Danny Kurniawan & Kerry Harris *(GPL-2.0-or-later)*
 - **daa2iso** & **uif2iso** — Luigi Auriemma *(GPL-2.0-or-later)*
+- **ccd2iso** — Danny Kurniawan & Kerry Harris *(GPL-2.0-or-later)*
+- **nrg2iso** — Grégory Kokanosky *(GPL-3.0-or-later, as of 2021)*
 
 The shared decompression code also incorporates:
 
