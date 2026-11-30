@@ -61,22 +61,45 @@ std::optional<std::uint32_t> legacyBothEndian(const unsigned char* bytes, unsign
 	return little;
 }
 
-/** @brief Finds the primary volume descriptor, allowing preceding boot/supplementary descriptors. */
-std::optional<std::uint64_t> legacyVolumeSectors(std::ifstream& input, const LegacySectorLayout& layout) {
+/** @brief Finds the first ISO 9660 descriptor or recognizes UDF in logical sectors 16–63. */
+std::optional<std::uint64_t> legacyDescriptorStart(std::ifstream& input, const LegacySectorLayout& layout,
+                                                   bool& udf) {
+	for (std::uint64_t i = 16; i < std::min<std::uint64_t>(layout.count, 64); ++i) {
+		const auto pos = layout.base + (layout.skip + i) * layout.stride + layout.offset + 1;
+		if (legacyMatches(input, pos, "CD001\x01")) return i;
+		if (legacyMatches(input, pos, "NSR02\x01") || legacyMatches(input, pos, "NSR03\x01")) udf = true;
+	}
+	return {};
+}
+
+/** @brief Validates both-endian primary-volume fields and converts the size to payload sectors. */
+std::optional<std::uint64_t> legacyPrimaryVolumeSectors(const std::array<unsigned char, 132>& descriptor,
+                                                       std::uint64_t sector, std::uint64_t count) {
+	const auto blocks = legacyBothEndian(descriptor.data() + 80, 4);
+	const auto blockSize = legacyBothEndian(descriptor.data() + 128, 2);
+	if (!blocks || !blockSize || (*blockSize != 512 && *blockSize != 1024 && *blockSize != 2048)) return {};
+	const auto sectors = (std::uint64_t(*blocks) * *blockSize + legacyPayload - 1) / legacyPayload;
+	if (sectors <= sector || sectors > count) return {};
+	return sectors;
+}
+
+/** @brief Validates the primary ISO volume, or recognizes UDF when the track end is known. */
+std::optional<std::uint64_t> legacyVolumeSectors(std::ifstream& input, const LegacySectorLayout& layout,
+                                                bool boundToVolume) {
+	bool udf = false;
+	const auto start = legacyDescriptorStart(input, layout, udf);
+	// UDF recognition alone cannot establish the end of a footerless CDI track.
+	if (!start) {
+		if (udf && !boundToVolume) return layout.count;
+		return {};
+	}
 	std::array<unsigned char, 132> descriptor{};
-	for (std::uint64_t i = 16; i < layout.count; ++i) {
+	for (std::uint64_t i = *start; i < layout.count; ++i) {
 		input.clear();
 		input.seekg(static_cast<std::streamoff>(layout.base + (layout.skip + i) * layout.stride + layout.offset));
 		if (!input.read(reinterpret_cast<char*>(descriptor.data()), descriptor.size())) return {};
 		if (std::string_view(reinterpret_cast<const char*>(descriptor.data() + 1), 6) != "CD001\x01") return {};
-		if (descriptor[0] == 1) {
-			const auto blocks = legacyBothEndian(descriptor.data() + 80, 4);
-			const auto blockSize = legacyBothEndian(descriptor.data() + 128, 2);
-			if (!blocks || !blockSize || (*blockSize != 512 && *blockSize != 1024 && *blockSize != 2048)) return {};
-			const auto sectors = (std::uint64_t(*blocks) * *blockSize + legacyPayload - 1) / legacyPayload;
-			if (sectors <= i || sectors > layout.count) return {};
-			return sectors;
-		}
+		if (descriptor[0] == 1) return legacyPrimaryVolumeSectors(descriptor, i, layout.count);
 		if (descriptor[0] > 3) return {};
 	}
 	return {};
@@ -91,7 +114,7 @@ std::optional<LegacySectorLayout> legacyLayout(std::ifstream& input, std::uint64
 	const std::size_t offset = stride == legacyPayload ? 0 : 16;
 	if (sectors <= skip + 16 || (sectors - skip) > std::numeric_limits<std::size_t>::max() / legacyPayload) return {};
 	LegacySectorLayout layout{skip, sectors - skip, stride, offset, base};
-	const auto volume = legacyVolumeSectors(input, layout);
+	const auto volume = legacyVolumeSectors(input, layout, boundToVolume);
 	if (!volume) return {};
 	if (boundToVolume) layout.count = *volume;
 	return layout;

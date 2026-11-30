@@ -29,15 +29,17 @@ namespace isocmd_tests {
 
 	/** @brief Builds a deterministic single-track image using the original sector layouts. */
 	static std::pair<std::string, std::string> makeLegacySectorFixture(std::size_t stride, unsigned skip,
-	                                                                 bool blindwrite, bool bwi) {
-		std::string expected = repeatPayload("legacy-sector-payload", 20 * 2048);
+	                                                                 bool blindwrite, bool bwi,
+	                                                                 unsigned count = 20) {
+		std::string expected = repeatPayload("legacy-sector-payload", count * 2048);
 		expected.replace(16 * 2048, 8, "\x01" "CD001\x01\x00", 8);
-		// ISO 9660 volume space size (20 blocks), and 2048-byte logical block size.
-		expected.replace(16 * 2048 + 80, 8, "\x14\0\0\0\0\0\0\x14", 8);
+		// ISO 9660 volume space size (fixture counts fit in one byte), and 2048-byte logical block size.
+		expected.replace(16 * 2048 + 80, 8, std::string(8, '\0'));
+		expected[16 * 2048 + 80] = expected[16 * 2048 + 87] = static_cast<char>(count);
 		expected.replace(16 * 2048 + 128, 4, "\0\x08\x08\0", 4);
-		std::string image((skip + 20) * stride, '\0');
+		std::string image((skip + count) * stride, '\0');
 		const std::size_t offset = stride == 2048 ? 0 : 16;
-		for (std::size_t i = 0; i < skip + 20; ++i) {
+		for (std::size_t i = 0; i < skip + count; ++i) {
 			if (offset) {
 				image.replace(i * stride, 12, mdfSync);
 				image[i * stride + 15] = 1;
@@ -246,6 +248,81 @@ namespace isocmd_tests {
 		expected.replace(17 * 2048, 2048, expected.substr(16 * 2048, 2048));
 		expected[16 * 2048] = 0;
 		check(std::string(150 * 2048, '\0') + expected, expected);
+	}
+
+	/** @brief Checks recognition outcomes, exact output, size estimates and progress. */
+	static void checkLegacyDescriptorResult(const fs::path& input, const fs::path& output,
+	                                        std::string_view image, std::string_view expected,
+	                                        bool blindwrite, bool pdi, bool accepted) {
+		const auto convert = pdi ? &convertPdiToIso : blindwrite ? &convertB5iToIso : &convertCdiToIso;
+		const auto estimate = pdi ? &estimatePdiIsoBytes : blindwrite ? &estimateB5iIsoBytes : &estimateCdiIsoBytes;
+		writeFile(input, image);
+		std::atomic<std::size_t> completed{0};
+		CHECK(estimate(input.string()) == (accepted ? expected.size() : 0));
+		CHECK(convert(input.string(), output.string(), &completed, nullptr) == accepted);
+		CHECK(completed.load() == (accepted ? expected.size() : 0));
+		if (accepted) {
+			CHECK(readFile(output) == expected);
+			fs::remove(output);
+		} else CHECK(!fs::exists(output));
+	}
+
+	/** @brief Embeds a replacement payload while retaining the fixture's sector framing. */
+	static std::string legacyDescriptorImage(std::string image, std::string_view payload,
+	                                         std::size_t stride, unsigned skip, bool pdi) {
+		for (std::size_t i = 0; i < payload.size() / 2048; ++i) {
+			const auto pos = (skip + i) * stride + (stride == 2048 ? 0 : 16);
+			image.replace(pos, 2048, payload, i * 2048, 2048);
+		}
+		if (pdi) {
+			if (stride == 2352) image[13] = 2;
+			std::string header(304, '\0');
+			header.replace(0, 16, "TTAFMPVOBCDIMG\x01\x00", 16);
+			image.insert(0, header);
+		}
+		return image;
+	}
+
+	/** @brief Probes descriptor recognition limits and CDI's known/unknown track-end distinction. */
+	static void checkLegacyDescriptors(const fs::path& dir, const fs::path& output) {
+		for (const auto& [extension, stride, skip] : std::array<std::tuple<std::string_view, std::size_t, unsigned>, 10>{{
+			{"B5I", 2352, 150}, {"B5I", 2448, 150}, {"BWI", 2352, 0}, {"BWI", 2448, 0},
+			{"CDI", 2048, 150}, {"CDI", 2352, 150}, {"CDI", 2368, 150}, {"CDI", 2448, 150},
+			{"PDI", 2048, 0}, {"PDI", 2352, 0}
+		}}) {
+			const bool cdi = extension == "CDI", pdi = extension == "PDI", blindwrite = !cdi && !pdi;
+			const auto input = dir / ("descriptor." + std::string(extension));
+			const auto [image, expected] = makeLegacySectorFixture(stride, skip, blindwrite, extension == "BWI", 66);
+			const auto pvd = expected.substr(16 * 2048, 2048);
+			const auto check = [&](std::string_view payload, bool accepted, bool udf = false) {
+				const auto bytes = legacyDescriptorImage(image, payload, stride, skip, pdi);
+				checkLegacyDescriptorResult(input, output, bytes, payload, blindwrite, pdi, accepted && !(cdi && udf));
+				if (cdi) {
+					// Known single-track CDI v6 footer establishes the end even without an ISO PVD.
+					std::string footer(12, '\0');
+					footer[0] = footer[2] = 1;
+					footer[4] = 6; footer[7] = static_cast<char>(0x80); footer[8] = 12;
+					checkLegacyDescriptorResult(input, output, bytes + footer, payload, false, false, accepted);
+				}
+			};
+			auto noDescriptor = expected;
+			noDescriptor.replace(16 * 2048, 2048, std::string(2048, '\0'));
+			check(noDescriptor, false);
+			for (const unsigned sector : {15u, 16u, 17u, 63u, 64u}) {
+				auto payload = noDescriptor;
+				payload.replace(sector * 2048, 2048, pvd);
+				check(payload, sector >= 16 && sector < 64);
+			}
+			// Synthetic UDF recognition descriptors, not complete UDF filesystems.
+			for (const auto signature : {"NSR02\x01", "NSR03\x01"}) {
+				for (const unsigned sector : {17u, 63u, 64u}) {
+					auto payload = noDescriptor;
+					payload.replace(sector * 2048, 2048, std::string(2048, '\0'));
+					payload.replace(sector * 2048 + 1, 6, signature, 6);
+					check(payload, sector < 64, true);
+				}
+			}
+		}
 	}
 
 	/** @brief Equal source basenames with different extensions produce independent ISOs. */
@@ -1108,6 +1185,7 @@ namespace isocmd_tests {
 		checkPdiFixtures(tmp.path, output);
 		checkLegacyVolumeLayouts(tmp.path, output);
 		checkLegacyCdiVolumeBoundaries(tmp.path, output);
+		checkLegacyDescriptors(tmp.path, output);
 		checkConversionOutputNames(tmp.path);
 
 
