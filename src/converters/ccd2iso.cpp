@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Modified for ISO Commander; modified version dated 2026-11-30.
 
 import std;
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Modified for ISO Commander; modified version dated 2026-11-30.
 
 /*
  * daa2iso.cpp  –  Convert PowerISO DAA / gBurner GBI disk images to ISO
@@ -384,9 +385,43 @@ static std::size_t lzma_decode_full(CLzmaDec *p, const u8 *in, std::size_t insz,
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  tinflate – Luigi Auriemma's modified tiny inflate (btype table swapped)
+//  Original tinflate by Joergen Ibsen; altered by Luigi Auriemma and ISO Commander.
 //  NOTE: All previously static/global tinflate state is now per-instance,
 //        stored in DaaContext, and passed explicitly to every function.
 // ═══════════════════════════════════════════════════════════════════════════
+
+/*
+ * tinflate  -  tiny inflate
+ *
+ * Copyright (c) 2003 by Joergen Ibsen / Jibz
+ * All Rights Reserved
+ *
+ * http://www.ibsensoftware.com/
+ *
+ * This software is provided 'as-is', without any express
+ * or implied warranty.  In no event will the authors be
+ * held liable for any damages arising from the use of
+ * this software.
+ *
+ * Permission is granted to anyone to use this software
+ * for any purpose, including commercial applications,
+ * and to alter it and redistribute it freely, subject to
+ * the following restrictions:
+ *
+ * 1. The origin of this software must not be
+ *    misrepresented; you must not claim that you
+ *    wrote the original software. If you use this
+ *    software in a product, an acknowledgment in
+ *    the product documentation would be appreciated
+ *    but is not required.
+ *
+ * 2. Altered source versions must be plainly marked
+ *    as such, and must not be misrepresented as
+ *    being the original software.
+ *
+ * 3. This notice may not be removed or altered from
+ *    any source distribution.
+ */
 
 #define TINF_OK         0
 #define TINF_DATA_ERROR (-3)

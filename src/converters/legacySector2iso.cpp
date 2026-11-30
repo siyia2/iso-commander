@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// Modified for ISO Commander; modified version dated 2026-11-30.
 // Copyright (C) 2004,2005 Salvatore Santagati (B5I2ISO 0.2).
 // Copyright (C) 2004 Salvatore Santagati (CDI2ISO 0.1).
 // Copyright (C) 2005 Salvatore Santagati (PDI2ISO 0.1).

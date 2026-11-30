@@ -77,3 +77,8 @@ The following conversion tools were ported — special thanks to their original 
 - **nrg2iso** — Grégory Kokanosky *(GPL-3.0-or-later, as of 2021)*
 - **ccd2iso** — Danny Kurniawan & Kerry Harris *(GPL-2.0-or-later)*
 - **daa2iso** & **uif2iso** — Luigi Auriemma *(GPL-2.0-or-later)*
+
+The shared decompression code also incorporates:
+
+- **tinflate** — Joergen Ibsen (Jibz) *(Zlib; modified by Luigi Auriemma and ISO Commander)*
+- **LZMA decoder & x86 BCJ filter** — Igor Pavlov *(public domain)*
