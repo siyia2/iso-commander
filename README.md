@@ -80,5 +80,5 @@ The following conversion tools were ported — special thanks to their original 
 
 The shared decompression code also incorporates:
 
-- **tinflate** — Joergen Ibsen (Jibz) *(Zlib; modified by Luigi Auriemma and ISO Commander)*
+- **tinflate** — Joergen Ibsen (Jibz) *(Zlib; modified by Luigi Auriemma)*
 - **LZMA decoder & x86 BCJ filter** — Igor Pavlov *(public domain)*
