@@ -380,9 +380,6 @@ namespace {
 
 			std::string frame;
 
-			if (kUseSynchronizedOutput) {
-				frame.append(kSyncBegin);
-			}
 
 			if (resized) {
 				frame += "\033[H\033[2J\033[3J";
@@ -403,10 +400,7 @@ namespace {
 				frame += "A";
 			}
 
-			if (kUseSynchronizedOutput) {
-				frame.append(kSyncEnd);
-			}
-
+			SyncOutput sync;
 			std::cout << frame << std::flush;
 
 			return done;
@@ -659,8 +653,11 @@ namespace {
 					out += '\n';
 				}
 
-				out += "\r\033[2K";
+				// Overwrite first, then erase stale trailing cells (also on
+				// terminals without synchronized output).
+				out += '\r';
 				out += clipToWidth(lines[i], ctx.usableCols);
+				out += "\033[K";
 			}
 
 			lastRenderedLines_ = static_cast<int>(lines.size());
@@ -751,9 +748,6 @@ namespace {
 
 			std::ostringstream fin;
 
-			if (kUseSynchronizedOutput) {
-				fin << kSyncBegin;
-			}
 
 			if (resizedAtEnd) {
 				fin << "\033[H\033[2J\033[3J"
@@ -765,10 +759,7 @@ namespace {
 
 			fin << statusAndBar();
 
-			if (kUseSynchronizedOutput) {
-				fin << kSyncEnd;
-			}
-
+			SyncOutput sync;
 			std::cout << fin.str() << std::flush;
 
 		}
@@ -945,13 +936,9 @@ namespace {
 				return;
 			}
 
+			SyncOutput sync;
 			repaintReportBeforePrompt();
-
 			editorForcedUpdateDisplay();
-
-			if (kUseSynchronizedOutput) {
-				std::cout << kSyncEnd << std::flush;
-			}
 
 		}
 
@@ -959,9 +946,6 @@ namespace {
 
 			std::string body;
 
-			if (kUseSynchronizedOutput) {
-				body.append(kSyncBegin);
-			}
 
 			body += "\033[H\033[2J\033[3J";
 			body += resizeHeaderText();

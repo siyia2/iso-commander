@@ -785,7 +785,6 @@ private:
 	std::string buildHeaderFrame(bool finished, bool resized, std::size_t cols, std::size_t rows) {
 
 		std::string frame;
-		frame += "\033[?2026h";
 		if (finished || resized) {
 			// The result screen is always painted from scratch, and a resized
 			// running screen is too: after a resize the terminal may have
@@ -942,7 +941,7 @@ private:
 
 	}
 
-	// Builds the whole frame in one string and writes it once (less flicker).
+	// Builds the whole frame body before opening the synchronized update.
 	// Terminal size and the resize flag are passed in so the renderer and the
 	// keeper share exactly one source of truth for "did the size change?".
 	// The caller must hold renderMutex_.
@@ -1002,7 +1001,9 @@ private:
 			frame += summaryText_;
 			frame += "\033[?25h";            // show the cursor again
 		}
-		frame += "\033[?2026l";              // end synchronized update
+		// The keeper and UI thread serialize rendering with renderMutex_.
+		// On the UI thread, join any enclosing pause-prompt repaint.
+		SyncOutput sync;
 		std::cout << frame << std::flush;
 
 	}

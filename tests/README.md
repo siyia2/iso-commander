@@ -370,6 +370,11 @@ menu-test and integration binaries use a separately compiled editor with a
 test-only prompt-entry marker; the pause marker uses a linker wrapper.
 Prompt rendering checks use the actual displayed label, input clipping and ANSI
 colors; result/status and filesystem assertions remain independent of prompt copy.
+The PTY checks also require live-preview and resize frames to commit only after
+painting the input row, USB result resizes to commit with the pause prompt,
+and running progress rows to overwrite before clearing
+stale tails. Standalone editor tests count redraws for unchanged built-ins,
+custom bindings, completion, clear-screen and same-length history changes.
 The settings guard checks observe each actual line-editor session and assert its
 keybindings and hooks directly.
 The USB UI tests inject only discovery/validation and a function-pointer writer;

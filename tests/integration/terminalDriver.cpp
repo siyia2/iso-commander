@@ -300,11 +300,17 @@ namespace isocmd_tests {
 		std::size_t waitForRepaintedInput(TerminalSession& term, std::size_t start) {
 
 			const auto begin = term.waitFor("\033[?2026h", start);
-			// Some repaint implementations close the synchronized update before
-			// the input row; others include the row in the update. Wait for both.
-			const auto row = waitForInputRow(term, begin);
-			term.waitFor("\033[?2026l", begin);
-			return row;
+			constexpr std::string_view endSeq = "\033[?2026l";
+			const auto commit = term.waitFor(endSeq, begin) - endSeq.size();
+			CHECK(term.output.find("\033[?2026h", begin) >= commit);
+			// Progress rows also end in EL followed by the PTY's CRLF.
+			// The prompt is the last row in the committed repaint.
+			const auto frame = std::string_view(term.output).substr(begin, commit-begin);
+			const auto row = frame.rfind(rowEnd);
+			CHECK(row != std::string_view::npos);
+			const auto tail = frame.substr(row + rowEnd.size());
+			CHECK(tail.find('\n') == std::string_view::npos);
+			return begin + row + rowEnd.size();
 
 		}
 
@@ -316,15 +322,25 @@ namespace isocmd_tests {
 			CHECK(!term.filterLabel.empty());
 			for (;;) {
 				const auto begin = term.waitFor("\033[?2026h", start);
-				const auto end = waitForInputRow(term, begin);
-				const auto painted = term.waitFor("\033[?2026l", begin);
-				const auto row = inputRow(term, end);
-				if (row.starts_with(term.filterLabel)) {
-					const auto input = std::string_view(row).substr(term.filterLabel.size());
-					if (visibleTail ? input.ends_with(query) : input == query)
-						return listFrame(term, begin, end);
+				constexpr std::string_view endSeq = "\033[?2026l";
+				const auto painted = term.waitFor(endSeq, begin);
+				const auto commit = painted - endSeq.size();
+				// A cursor-only edit also has a synchronized frame now. Only a
+				// full list repaint can satisfy a preview-frame assertion.
+				const auto clear = term.output.find("\033[2J\033[3J\033[H", begin);
+				if (clear < commit) {
+					const auto rowMarker = term.output.find(rowEnd, clear);
+					CHECK(rowMarker < commit && rowMarker + rowEnd.size() <= commit);
+					CHECK(term.output.find("\033[?2026h", begin) >= commit);
+					const auto end = rowMarker + rowEnd.size();
+					const auto row = inputRow(term, end);
+					if (row.starts_with(term.filterLabel)) {
+						const auto input = std::string_view(row).substr(term.filterLabel.size());
+						if (visibleTail ? input.ends_with(query) : input == query)
+							return listFrame(term, begin, end);
+					}
 				}
-				start = std::max(end, painted);
+				start = painted;
 			}
 
 		}
@@ -1448,39 +1464,74 @@ namespace isocmd_tests {
 
 	}
 
+	static void checkLiveProgressFrames(TerminalSession& term, std::size_t& start) {
+
+		auto frame = screenFrame(term, start, "51.2 KB/s");
+		checkInitialProgress(frame);
+		start = term.output.size(); term.resize(20, 55);
+		frame = screenFrame(term, start, "Processing");
+		CHECK(!has(frame, "very-long-fixture-image-for-resize-testing.iso") && has(frame, "…"));
+		std::istringstream lines(frame); std::string line;
+		while (std::getline(lines, line)) if (has(line, "/dev/")) CHECK(visibleWidth(line) <= 54);
+		start = term.output.size(); term.resize(24, 120);
+		frame = screenFrame(term, start, "very-long-fixture-image-for-resize-testing.iso");
+		CHECK(has(frame, "99%"));
+		checkSpeedSpacing(frame);
+		term.send("\n"); frame = screenFrame(term, start, "100% 179.8 MB/s");
+		// The longest speed follows a full-width percentage by one space.
+		CHECK(has(frame, "100% 179.8 MB/s") && has(frame, "] 5%"));
+		checkSpeedSpacing(frame);
+
+	}
+
+	static void checkInterruptedWriteFrames(TerminalSession& term, std::size_t& start) {
+
+		term.send("\n"); auto frame = screenFrame(term, start, "INTERRUPTED");
+		checkSpeedSpacing(frame);
+		CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "PASS") && has(frame, "FAIL") && has(frame, "] CXL  ") && has(frame, "(avg)"));
+		CHECK(has(frame, "▇▇▇▇▇"));
+		CHECK(has(frame, "51.2 KB/s (avg)") && !has(frame, "100.0 MB/s (avg)"));
+		start = term.output.size(); term.resize(20, 100);
+		frame = screenFrame(term, start, "INTERRUPTED"); CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "] CXL  "));
+
+	}
+
+	static void checkPausedWriteFrame(TerminalSession& term, std::size_t& start) {
+
+		// The pause owns resizing now. Its outer frame must contain both
+		// the frozen USB results and the continuation prompt.
+		term.send("\n");
+		term.waitFor(terminal_sync::pause, start);
+		const auto pauseStart = term.output.size();
+		start = pauseStart; term.resize(24, 110);
+		const auto frame = screenFrame(term, start, "INTERRUPTED");
+		CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "to continue..."));
+		const auto begin = term.output.find("\033[?2026h", pauseStart);
+		CHECK(begin < start && term.output.find("\033[?2026h", begin+1) >= start);
+		term.waitFor(terminal_sync::pause, start);
+
+	}
+
+	static void checkRemainingWriteFrames(TerminalSession& term, std::size_t& start) {
+
+		for (const auto* status : {"PARTIAL", "COMPLETED"}) {
+			start = term.output.size(); term.send("\n");
+			const auto frame = screenFrame(term, start, status);
+			CHECK(!has(frame, "CXL") && !has(frame, "INTERRUPTED"));
+		}
+
+	}
+
 	int progressScreenTest(const char* binary) {
 
 		try {
 			TerminalSession term(binary, "--progress-child", 120);
 			try {
 				std::size_t start = 0;
-				auto frame = screenFrame(term, start, "51.2 KB/s");
-				checkInitialProgress(frame);
-				start = term.output.size(); term.resize(20, 55);
-				frame = screenFrame(term, start, "Processing");
-				CHECK(!has(frame, "very-long-fixture-image-for-resize-testing.iso") && has(frame, "…"));
-				std::istringstream lines(frame); std::string line;
-				while (std::getline(lines, line)) if (has(line, "/dev/")) CHECK(visibleWidth(line) <= 54);
-				start = term.output.size(); term.resize(24, 120);
-				frame = screenFrame(term, start, "very-long-fixture-image-for-resize-testing.iso");
-				CHECK(has(frame, "99%"));
-				checkSpeedSpacing(frame);
-				term.send("\n"); frame = screenFrame(term, start, "100% 179.8 MB/s");
-				// The longest speed follows a full-width percentage by one space.
-				CHECK(has(frame, "100% 179.8 MB/s") && has(frame, "] 5%"));
-				checkSpeedSpacing(frame);
-				term.send("\n"); frame = screenFrame(term, start, "INTERRUPTED");
-				checkSpeedSpacing(frame);
-				CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "PASS") && has(frame, "FAIL") && has(frame, "] CXL  ") && has(frame, "(avg)"));
-				CHECK(has(frame, "▇▇▇▇▇"));
-				CHECK(has(frame, "51.2 KB/s (avg)") && !has(frame, "100.0 MB/s (avg)"));
-				start = term.output.size(); term.resize(20, 100);
-				frame = screenFrame(term, start, "INTERRUPTED"); CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "] CXL  "));
-				for (const auto* status : {"PARTIAL", "COMPLETED"}) {
-					start = term.output.size(); term.send("\n");
-					frame = screenFrame(term, start, status);
-					CHECK(!has(frame, "CXL") && !has(frame, "INTERRUPTED"));
-				}
+				checkLiveProgressFrames(term, start);
+				checkInterruptedWriteFrames(term, start);
+				checkPausedWriteFrame(term, start);
+				checkRemainingWriteFrames(term, start);
 				term.send("\n"); term.waitFor("TEST-PROGRESS-PASS", start); term.waitForExit();
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout<<"PASS: live and final USB progress rows, glyphs, speeds, cancellation and terminal resizing\n";
@@ -1496,6 +1547,10 @@ namespace isocmd_tests {
 		const std::string_view finalProgress = trackBytes ? "] 90% (4/10)" : "] 80% (4/10)";
 		auto frame = screenFrame(term, start, progress);
 		CHECK(!has(frame, "Skipped:"));
+		const auto frameStart = term.output.rfind("\033[?2026h", start);
+		CHECK(frameStart != std::string::npos);
+		const auto raw = std::string_view(term.output).substr(frameStart, start-frameStart);
+		CHECK(has(raw, "\033[K") && !has(raw, "\r\033[2K"));
 		if (trackBytes) CHECK(has(frame, "Processed: 200.00 B/1000.00 B"));
 		const auto cancelStart = start;
 		term.send("\x03");
@@ -1568,14 +1623,12 @@ namespace isocmd_tests {
 				for (unsigned short cols : {50, 25, 7, 100}) {
 					const auto resizeStart = term.output.size();
 					term.resize(24, cols);
-					if (cols < 8) {
-						start = waitForInputRow(term, resizeStart);
-					} else {
+					if (cols >= 8) {
 						start = resizeStart;
 						frame = screenFrame(term, start, "SKIPPED");
 						if (cols >= 50) CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
-						start = waitForRepaintedInput(term, resizeStart);
 					}
+					start = waitForRepaintedInput(term, resizeStart);
 					CHECK(inputRow(term, start).ends_with("n"));
 				}
 				term.send("\n");

@@ -14,6 +14,7 @@ import isocmd.input.terminalControl;
 import isocmd.input.promptCompletion;
 import isocmd.settings.settings;
 import isocmd.ui.display.themes;
+import isocmd.ui.interface.pausePrompts;
 import isocmd.write2usb.ui.write2usbUI;
 import isocmd.write2usb.util.writeTypes;
 import isocmd.write2usb.util.drainingState;
@@ -257,6 +258,9 @@ namespace isocmd_tests {
 			// Simulate a draining worker finishing after the result was published.
 			(*rows)[2].completed = true; (*rows)[2].progress = 100;
 			waitProgressInput();
+			// Transfer resize ownership to the real pause prompt, as the UI does.
+			setWriteScreenPrompt(*screen, "↵ to continue...");
+			pressEnterToContinueWithRepaint([&] { repaintWriteScreen(*screen); });
 			stopWriteScreen(*screen); stopWriteScreen(*screen);
 			checkLateWriteSignals(rows, sync);
 			GlobalState::g_operationCancelled = false;

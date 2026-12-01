@@ -35,6 +35,10 @@ contracts and pointer-identity tests remain applicable.
   scrolling and overflow markers), live filter, completion listing pagination,
   prefill and resize callbacks are reused. Standalone editor fallback rendering
   is intentionally simpler than the application's fixed-row renderer.
+  Fixed-row prompt updates join the current synchronized terminal frame.
+  Known state-only commands skip redisplay when both the text revision and
+  cursor are unchanged; completion, custom callbacks, forced updates and
+  resize repaints retain their normal redraw behavior.
 - Filesystem completion uses the semicolon-separated word convention, with
   directory slash insertion and common-prefix matching. Custom completion
   callbacks return owned vectors; the display contract retains the common prefix

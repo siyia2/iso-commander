@@ -48,6 +48,7 @@ namespace native_editor {
 	/// State owned by one active input session.
 	struct Session {
 		std::string text, draft;
+		std::size_t textRevision = 0;
 		posix::winsize size{};
 		std::size_t historyPos = history.size();
 		// Only entries edited and left during navigation need a session-local copy.
@@ -94,6 +95,7 @@ namespace native_editor {
 		if (value.size() > static_cast<std::size_t>(std::numeric_limits<int>::max() - (editorBufferEnd - (end - start)))) return;
 		// Copy first: callers may pass a substring of the active buffer.
 		std::string copy(value);
+		if (current->text.compare(start, end - start, copy) != 0) ++current->textRevision;
 		current->text.replace(start, end - start, copy);
 		editorCursor = start + static_cast<int>(copy.size());
 		syncBuffer();
@@ -742,6 +744,19 @@ namespace native_editor {
 
 	}
 
+	// Only these built-ins are known not to print, invoke application callbacks
+	// or modify any display state other than the text and cursor. Completion,
+	// clear-screen and custom keybindings must retain their normal redraw.
+	bool stateOnlyCommand(EditorCommand* fn) {
+
+		return !fn || fn == noAction || fn == editorInsertKey ||
+		       fn == left || fn == right || fn == home || fn == end ||
+		       fn == backspace || fn == del || fn == eofOrDelete ||
+		       fn == killStart || fn == killEnd ||
+		       fn == editorPreviousHistory || fn == editorNextHistory;
+
+	}
+
 	/**
 	 * @brief Dispatches a decoded key to its bound command or text insertion.
 	 *
@@ -749,12 +764,13 @@ namespace native_editor {
 	 * lookup for escape sequences.
 	 *
 	 * @param key Collected key or UTF-8 byte sequence.
+	 * @return True if the command may need a redraw even with unchanged text/cursor.
 	 */
-	void dispatch(const std::string& key) {
+	bool dispatch(const std::string& key) {
 
 		if (key == "\033[200~") {
 			bracketedPaste();
-			return;
+			return false;
 		}
 		if (key.size() == 1) {
 			const auto byte = static_cast<unsigned char>(key.front());
@@ -763,14 +779,17 @@ namespace native_editor {
 				if (byte != 0) insert(key);
 			} else if (fn) fn(1, byte);
 			editorLastCommand = fn;
+			return !stateOnlyCommand(fn);
 		} else if (static_cast<unsigned char>(key.front()) >= 0x80) {
 			insert(key);
 			editorLastCommand = editorInsertKey;
+			return false;
 		} else {
 			const auto sequence = canonical(key);
 			const auto fn = editorKeySequenceHandler(sequence);
 			if (fn) fn(1, static_cast<unsigned char>(sequence.back()));
 			editorLastCommand = fn;
+			return !stateOnlyCommand(fn);
 		}
 
 	}
@@ -787,8 +806,12 @@ namespace native_editor {
 				}
 				break;
 			}
-			dispatch(readKey(byte));
-			if (!editorDone) redraw();
+			const auto key = readKey(byte);
+			const auto revision = session.textRevision;
+			const int cursor = editorCursor;
+			const bool force = dispatch(key);
+			if (!editorDone && (force || revision != session.textRevision || cursor != editorCursor))
+				redraw();
 		}
 
 	}

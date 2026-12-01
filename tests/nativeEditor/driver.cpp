@@ -325,6 +325,35 @@ namespace {
 
 	}
 
+	int redrawCount = 0;
+	void countedRedisplay() { ++redrawCount; editorRedisplay(); }
+	int unchangedCustomCommand(int, int) { return 0; }
+
+	/// No-op built-ins skip redisplay; callbacks and changed history still repaint.
+	void testRedrawSuppression(const posix::termios& before) {
+
+		editorRedisplayHook = countedRedisplay;
+		editorBindKey('\002', unchangedCustomCommand);
+		editorCompletionHook = [](std::string_view, int, int) {
+			editorCompletionHandled = 1;
+			return std::vector<std::string>{};
+		};
+		redrawCount = 0;
+		readExpected("REDRAW> ", "a", before);
+		// Initial, insertion, left/right, custom binding, clear and completion.
+		check(redrawCount == 7, "only state-changing built-ins redraw");
+		editorCompletionHook = nullptr;
+		editorBindKey('\002', nullptr);
+		editorClearHistory();
+		editorAddHistory("old"); editorAddHistory("new");
+		redrawCount = 0;
+		readExpected("REDRAW-HISTORY> ", "old", before);
+		check(redrawCount == 3, "same-length history changes redraw; boundary does not");
+		editorClearHistory();
+		editorRedisplayHook = editorRedisplay;
+
+	}
+
 	/// Checks prefilled input and custom escape sequence bindings.
 	void testCustomBindings(const posix::termios& before) {
 
@@ -405,6 +434,7 @@ namespace {
 			testBasicEditing(before);
 			testHistory(before);
 			testEditingCommands(before);
+			testRedrawSuppression(before);
 			testCustomBindings(before);
 			testCompletion(before);
 			testSessionCleanup(before);
@@ -665,6 +695,8 @@ int main() {
 		p.step("CTRL-K-EMPTY> ", "\013\n");
 		p.step("DELETE> ", "abcd\033[H\033[C\033[3~\n");
 		p.step("CTRL-D-DELETE> ", "abcd\033[H\033[C\004\n");
+		p.step("REDRAW> ", "\033[H\033[D\033[F\177\033[3~\025\013\022a\033[C\033[F\013\033[D\033[H\033[C\002\f\t\n");
+		p.step("REDRAW-HISTORY> ", "\033[A\033[A\033[A\033[C\n");
 		p.step("PREFILL> ", "!\n");
 		p.step("HOTKEY> ", "\033[5~");
 		p.step("ESC> ", "\033");

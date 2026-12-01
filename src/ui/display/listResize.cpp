@@ -310,6 +310,7 @@ namespace {
 		const auto size = terminalSize();
 		const auto cols = size.cols ? size.cols : 80;
 		std::FILE* stream = posix::outputStream();
+		SyncOutput sync;
 		if (cols < 4) {
 			std::fputs("\r\033[K", stream);
 			std::fflush(stream);

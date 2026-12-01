@@ -8,6 +8,7 @@ import isocmd.input.lineEditor;
 import isocmd.core.sharedRefreshState;
 import isocmd.core.uiState;
 import isocmd.filter.filter;
+import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.display;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.lineEditorResize;
@@ -930,6 +931,8 @@ namespace {
 			return;
 		}
 
+		// Commit the list, navigation hints and input row as one frame.
+		SyncOutput sync;
 		paintLivePreviewFrame(query);
 
 		// Blank separator row between the preview and the single-line prompt.

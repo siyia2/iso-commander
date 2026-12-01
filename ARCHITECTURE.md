@@ -330,7 +330,11 @@ are UI-thread-owned and guards restore them on exit. See the detailed
 The generic UI in `src/ui/` handles list output, pagination, themes, terminal
 resizing, synchronized output, operation progress and verbose results. The USB
 writer has specialized rendering and telemetry because each device has an
-independent progress row and verification phase.
+independent progress row and verification phase. Keep list/preview, report and
+prompt repaints inside a single nesting-aware `SyncOutput` scope. Construct
+buffered progress and USB frames before opening the scope; overwrite progress
+rows before clearing their tails. Do not retain a synchronized frame while
+waiting for input.
 
 When changing presentation, keep rendering separate from actual operation
 outcomes. Completed, skipped, failed and cancelled records must match the final
