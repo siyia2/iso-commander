@@ -50,9 +50,10 @@ export extern "C++" {
 	/**
 	 * @brief Run an interactive line-editing session.
 	 * @param prompt Prompt displayed before the input buffer.
+	 * @param afterInitialDraw Optional callback after the first redisplay, before input.
 	 * @return Submitted input, or std::nullopt on EOF or an active session.
 	 */
-	std::optional<std::string> editLine(std::string_view prompt);
+	std::optional<std::string> editLine(std::string_view prompt, void (*afterInitialDraw)() = nullptr);
 
 	/**
 	 * @brief Initialize UTF-8 character decoding.

@@ -376,6 +376,7 @@ std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
 	};
 
 	while (true) {
+		SyncOutput promptFrame;
 		if (setupEnvironmentFn) setupEnvironmentFn();
 
 		drawPage(true);

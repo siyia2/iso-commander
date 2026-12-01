@@ -11,6 +11,7 @@ import isocmd.input.promptCompletion;
 import isocmd.select.select;
 import isocmd.select.selectShared;
 import isocmd.ui.display.lineEditorResize;
+import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 
@@ -685,6 +686,7 @@ void selectForImageFiles(const std::string& fileType, std::vector<std::string>& 
 
 	while (true) {
 		s.beginIteration();
+		SyncOutput promptFrame;
 		s.showListOrRewind();
 
 		const LineEditorAndPromptTheme pt = getPromptTheme();

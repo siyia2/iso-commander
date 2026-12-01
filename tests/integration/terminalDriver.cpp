@@ -252,6 +252,19 @@ namespace isocmd_tests {
 
 		}
 
+		// A prompt frame must not commit before its input row has been painted.
+		std::size_t waitForAtomicPrompt(TerminalSession& term, std::size_t start = 0) {
+
+			constexpr std::string_view beginSeq = "\033[?2026h", endSeq = "\033[?2026l";
+			const auto row = waitForNewInput(term, start);
+			const auto begin = term.output.rfind(beginSeq, row);
+			CHECK(begin != std::string::npos && begin >= start);
+			const auto commit = term.waitFor(endSeq, begin);
+			CHECK(commit - endSeq.size() >= row);
+			return row;
+
+		}
+
 		std::string_view rawInputRow(std::string_view output, std::size_t end) {
 
 			CHECK(end >= rowEnd.size() && end <= output.size());
@@ -303,15 +316,15 @@ namespace isocmd_tests {
 			CHECK(!term.filterLabel.empty());
 			for (;;) {
 				const auto begin = term.waitFor("\033[?2026h", start);
+				const auto end = waitForInputRow(term, begin);
 				const auto painted = term.waitFor("\033[?2026l", begin);
-				const auto end = waitForInputRow(term, painted);
 				const auto row = inputRow(term, end);
 				if (row.starts_with(term.filterLabel)) {
 					const auto input = std::string_view(row).substr(term.filterLabel.size());
 					if (visibleTail ? input.ends_with(query) : input == query)
 						return listFrame(term, begin, end);
 				}
-				start = end;
+				start = std::max(end, painted);
 			}
 
 		}
@@ -487,12 +500,15 @@ namespace isocmd_tests {
 			try {
 				auto menu = [&](std::string_view title, std::size_t start) {
 
-					const auto end = waitForNewInput(terminal, start);
+					const auto end = waitForAtomicPrompt(terminal, start);
 					CHECK(has(listFrame(terminal, start, end), title));
 					return end;
 
 				};
 				auto start = menu("Main Menu", 0);
+				// Queue blank submissions together: every new menu must include its prompt.
+				terminal.send("\n\n\n\n");
+				for (int i = 0; i < 4; ++i) start = menu("Main Menu", start);
 				terminal.send("invalid");
 				waitForInputRow(terminal, terminal.waitFor("invalid", start));
 				start = terminal.output.size(); terminal.resize(18, 55);
@@ -583,6 +599,11 @@ namespace isocmd_tests {
 			CHECK(has(listFrame(term, 0, waitForNewInput(term)), "Main Menu"));
 			workflowStep(term, "1\n", inputPrompt);
 			checkWorkflowPage(term, "5\n", "Page 1/4", "groupalpha1.iso", "groupalpha3.iso");
+			// The no-redraw path rewinds the prompt row. Keep that erase and repaint atomic.
+			const auto burstStart = term.output.size();
+			term.send("\n\n\n\n");
+			auto row = burstStart;
+			for (int i = 0; i < 4; ++i) row = waitForAtomicPrompt(term, row);
 			checkWorkflowPage(term, "\x1b[5~", "Page 1/4", "groupalpha1.iso", "groupalpha3.iso");
 			checkWorkflowPage(term, "\x1b[6~", "Page 2/4", "groupalpha3.iso", "groupalpha1.iso");
 			checkWorkflowPage(term, "g4\n", "Page 4/4", "groupbeta1.iso", "groupalpha1.iso");

@@ -12,6 +12,7 @@ import isocmd.select.select;
 import isocmd.ui.display.display;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.lineEditorResize;
+import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.stringListView;
 import isocmd.ui.display.themes;
 
@@ -213,8 +214,6 @@ static void runFilterLoop(
 
 	(void)handleEmpty;
 
-	std::cout << AnsiEscape::REWIND_TO_PROMPT_ROW;
-
 	ctx.filterHistory = true;
 	loadHistory(ctx.filterHistory);
 
@@ -233,6 +232,8 @@ static void runFilterLoop(
 	};
 
 	while (true) {
+		SyncOutput promptFrame;
+		std::cout << AnsiEscape::REWIND_TO_PROMPT_ROW;
 		resetLivePreviewIteration();
 
 		EditorLine raw = editLineWithResize(promptText, resizeRepaint);
@@ -252,7 +253,6 @@ static void runFilterLoop(
 			break;
 		}
 
-		std::cout << AnsiEscape::REWIND_TO_PROMPT_ROW;
 	}
 
 }

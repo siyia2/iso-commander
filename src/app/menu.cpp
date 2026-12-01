@@ -135,6 +135,7 @@ void submenu1(std::atomic<bool>& isAtISOList,
 		editorBindKey('\t', ignoreEditorKeybinding);
 
 		isAtISOList.store(false);
+		SyncOutput promptFrame;
 		drawMenu();
 		std::cout << "\n";   // blank line before the prompt
 
@@ -247,6 +248,7 @@ void submenu2(std::shared_ptr<RefreshState> state) {
 		editorBindKey('\f', ignoreEditorKeybinding);
 		editorBindKey('\t', ignoreEditorKeybinding);
 
+		SyncOutput promptFrame;
 		drawMenu();
 		std::cout << "\n";   // blank line before the prompt
 
@@ -409,6 +411,7 @@ int checkPendingRefresh() {
 	if (kind == PendingRefreshKind::IsoList  && !GlobalState::isAtISOList.load()) return 0;
 
 	if (kind == PendingRefreshKind::MainMenu) {
+		SyncOutput sync;
 		drawMainMenu();
 		std::cout << "\n" << std::flush;
 

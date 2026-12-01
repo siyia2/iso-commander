@@ -14,6 +14,7 @@ import isocmd.input.promptCompletion;
 import isocmd.select.select;
 import isocmd.select.selectShared;
 import isocmd.ui.display.lineEditorResize;
+import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 
@@ -884,6 +885,7 @@ void selectForIsoFiles(const std::string& operation,
 
 	while (true) {
 		s.beginIteration();
+		SyncOutput promptFrame;
 
 		if (!s.showListOrRewind()) break;
 

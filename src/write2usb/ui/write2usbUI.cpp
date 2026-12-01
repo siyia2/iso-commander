@@ -337,12 +337,10 @@ namespace MappingPrompt {
 		const std::size_t drawnCols = terminalSize().cols;
 		std::vector<std::size_t> drawnWidths;
 
-		{
-			SyncOutput sync;
-			drawnWidths = renderConfirmRows(
-			    drawnCols, false,
-			    devicePrompt, mainInputString, warnRows, wt);
-		}
+		SyncOutput promptFrame;
+		drawnWidths = renderConfirmRows(
+		    drawnCols, false,
+		    devicePrompt, mainInputString, warnRows, wt);
 
 		const std::string promptText = "Proceed? (y/n): ";
 
@@ -546,6 +544,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 
 		};
 
+		SyncOutput promptFrame;
 		armPendingInputRestore();
 		installPrefillStartupHook(pendingInput);
 		pendingInput.clear();

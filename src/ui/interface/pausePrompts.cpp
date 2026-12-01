@@ -274,6 +274,7 @@ namespace {
 		posix::sigdelset(&waitMask, posix::kSIGWINCH);
 
 		renderPromptFrame(prompt, repaint, false);
+		SyncOutput::commitPending();
 
 		bool done = false;
 		while (!done) {

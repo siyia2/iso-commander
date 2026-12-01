@@ -6,6 +6,7 @@ import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.ui.display.lineEditorResize;
+import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
 
 namespace {
@@ -242,7 +243,7 @@ namespace {
 	 */
 	EditorLine FixedPrompt::read(const std::string& prompt) {
 
-		EditorLine line = editLine(prompt);
+		EditorLine line = editLine(prompt, SyncOutput::commitPending);
 		// The native backend leaves the successful-submit newline to this
 		// renderer. EOF already emits its newline.
 		if (enabled && line) {
@@ -574,6 +575,7 @@ void ListResizeWatcher::Impl::tick() {
 
 	// The repaint callback performs the normal list display step. Prevent
 	// exceptions from propagating through the editor event loop.
+	SyncOutput sync;
 	try { repaint(); } catch (...) {}
 
 	// Leave a blank line after the list, then let line editor redraw the prompt

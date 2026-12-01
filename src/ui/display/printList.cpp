@@ -552,7 +552,6 @@ namespace {
 			if (output.capacity() < estimate) output.reserve(estimate);
 		}
 
-		if (kUseSynchronizedOutput) output.append(kSyncBegin);
 		if (clearFirst) output.append(kClearSeq);
 		output += '\n';
 
@@ -597,6 +596,7 @@ namespace {
 	                 const std::string& syncLine, std::size_t syncInsertPos, bool maybeSyncing) {
 
 		std::lock_guard<std::mutex> lk(state->printMutex);
+		SyncOutput sync;
 
 		const bool syncing = maybeSyncing
 		    && state->isImportRunning.load(std::memory_order_acquire);
@@ -704,10 +704,6 @@ void printList(const StringListView& items,
 	    ctx.pendingIndices,
 	    cfg.isImgMode,
 	    cfg.colors);
-
-	if (kUseSynchronizedOutput) {
-		output.append(kSyncEnd);
-	}
 
 	flushOutput(ctx.state, output, syncLine, syncInsertPos, maybeSyncing);
 

@@ -664,6 +664,7 @@ namespace {
 			             .append(UI::Palette::BoldReset).append("\002");
 
 			auto drawSettings = [&] { screen.draw(); };
+			SyncOutput promptFrame;
 			drawSettings();
 
 			armPendingInputRestore();
@@ -813,11 +814,9 @@ EditNav editSetting(const std::string& configPath, const std::string& key,
 		resetLineEditorPagination();
 		term::setupSettingLineEditor(total, isNumeric, validValues);
 
-		{
-			SyncOutput sync;
-			drawEdit();
-			std::cout << "\n";
-		}
+		SyncOutput promptFrame;
+		drawEdit();
+		std::cout << "\n";
 
 		const std::string prompt = view::buildValuePrompt(tc);
 		EditorLine rawInput = term::editLineWithRepaint(prompt, repaintEditOnResize);
@@ -924,6 +923,7 @@ void interactiveConfigEditor(const std::string& configPath) {
 		view::SettingsScreen screen{configPath, resolveOptionsTheme()};
 
 		auto drawSettings = [&] { screen.draw(); };
+		SyncOutput promptFrame;
 		drawSettings();
 
 		setup_custom_keybindingsForSettingsEditor();

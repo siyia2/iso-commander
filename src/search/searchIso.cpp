@@ -349,6 +349,7 @@ void refreshForDatabase(bool promptFlag, int maxDepth, bool filterHistory, bool&
 
 	while (true) {
 		rearmSetup();
+		SyncOutput promptFrame;
 		clearScrollBuffer();
 		SearchLineEditorGuard guard;
 		try {

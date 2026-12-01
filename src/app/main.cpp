@@ -397,6 +397,7 @@ int main(int argc, char *argv[]) {
 
 		};
 
+		SyncOutput promptFrame;
 		drawMain();
 		std::cout << "\n";   // blank line before the prompt
 

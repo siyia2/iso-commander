@@ -861,6 +861,7 @@ void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_
 		std::string cleanedInput;
 		bool filterHistory = false;
 
+		SyncOutput promptFrame;
 		initializeIterationState();
 		SearchLineEditorGuard guard;
 		RestoreLineEditorBuffer();

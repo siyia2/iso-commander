@@ -1345,9 +1345,10 @@ int editorComplete(int, int) {
  * are rejected with EBUSY.
  *
  * @param prompt Prompt text displayed for the session.
+ * @param afterInitialDraw Optional callback invoked before waiting for input.
  * @return Submitted text (including an empty string), or @c std::nullopt on EOF without text or when another session is active.
  */
-std::optional<std::string> editLine(std::string_view prompt) {
+std::optional<std::string> editLine(std::string_view prompt, void (*afterInitialDraw)()) {
 
 #ifdef ISOCMD_TEST_TERMINAL_SYNC
 	isocmd_tests::terminal_sync::lineEditorStarted();
@@ -1382,6 +1383,7 @@ std::optional<std::string> editLine(std::string_view prompt) {
 	TerminalGuard guard;
 	if (editorStartupHook) editorStartupHook();
 	redraw();
+	if (afterInitialDraw) afterInitialDraw();
 	while (!editorDone) {
 		const int byte = inputByte();
 		if (byte < 0) {

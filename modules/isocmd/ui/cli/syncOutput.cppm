@@ -26,15 +26,22 @@ inline constexpr std::string_view kSyncEnd               = "\033[?2026l";
  * The destructor flushes, because the commit only happens when the closing
  * sequence actually reaches the terminal; a buffered `?2026l` is not a commit.
  *
- * Non-copyable and non-movable: one guard owns one envelope. Do not nest two
- * `SyncOutput` objects around code that mixes `std::cout` and `std::cerr`.
+ * Nested guards on the UI thread share one envelope. A prompt may commit
+ * the entire frame immediately before waiting for input; the outstanding
+ * guards then become inert. Never hold an uncommitted frame across input waits.
  */
 struct SyncOutput {
 	SyncOutput();
 	~SyncOutput();
 
+	/// Commit the current frame, including any enclosing guards, before input.
+	static void commitPending();
+
 	SyncOutput(const SyncOutput&)            = delete;
 	SyncOutput& operator=(const SyncOutput&) = delete;
+
+private:
+	std::size_t generation_;
 };
 
 } // extern "C++"

@@ -9,15 +9,21 @@ import std;
 
 import isocmd.ui.cli.syncOutput;
 
+namespace {
+	thread_local std::size_t frameDepth = 0;
+	thread_local std::size_t frameGeneration = 0;
+}
+
 /**
  * @brief Begins a synchronized terminal output frame.
  *
  * Emits the opening control sequence so supporting terminals defer visual
  * updates until synchronized output ends. Does not explicitly flush stdout.
  */
-SyncOutput::SyncOutput() {
+SyncOutput::SyncOutput() : generation_(frameGeneration) {
 
-	std::cout << kSyncBegin;
+	if (frameDepth++ == 0 && kUseSynchronizedOutput)
+		std::cout << kSyncBegin;
 
 }
 
@@ -29,6 +35,17 @@ SyncOutput::SyncOutput() {
  */
 SyncOutput::~SyncOutput() {
 
-	std::cout << kSyncEnd << std::flush;
+	if (generation_ != frameGeneration) return;
+	if (--frameDepth == 0 && kUseSynchronizedOutput)
+		std::cout << kSyncEnd << std::flush;
+
+}
+
+void SyncOutput::commitPending() {
+
+	if (frameDepth == 0) return;
+	frameDepth = 0;
+	++frameGeneration;
+	if (kUseSynchronizedOutput) std::cout << kSyncEnd << std::flush;
 
 }
