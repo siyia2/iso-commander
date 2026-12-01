@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Modified for ISO Commander; modified version dated 2026-11-30.
 // Copyright 2007,2008 Luigi Auriemma (UIF2ISO).
+// Original GPL-2.0-or-later code ported under GPL-3.0-or-later.
 // ISO-only C++ port of the unencrypted data-image path in UIF2ISO 0.1.7a.
 // Reference: https://sources.debian.org/src/uif2iso/0.1.7a-1/src/uif2iso.c
 // Uses ISO Commander's existing DAA/GBI compression decoders.

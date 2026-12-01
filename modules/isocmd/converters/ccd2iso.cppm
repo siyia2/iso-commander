@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Modified for ISO Commander; modified version dated 2026-11-30.
+// ISO Commander port: GPL-3.0-or-later.
+// The original GPL-2.0-or-later copyright and license notice below is retained for attribution.
 
 export module isocmd.converters.ccd2iso;
 

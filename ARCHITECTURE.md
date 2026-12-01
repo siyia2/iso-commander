@@ -200,10 +200,12 @@ cancelled conversions where applicable.
 | NRG | `src/converters/nrg2iso.cpp` |
 | DAA / GBI | `src/converters/daa2iso.cpp` |
 | UIF | `src/converters/uif2iso.cpp` |
-| B5I / BWI, CDI, PDI | `src/converters/legacySector2iso.cpp` |
+| B5I / BWI, CDI, PDI | `src/converters/b5i2iso.cpp`, `cdi2iso.cpp`, `pdi2iso.cpp` (shared module `isocmd.converters.legacySectorShared`) |
 
-The legacy sector converters share extraction logic; UIF reuses decompression
-code from the DAA/GBI implementation. Output names retain the source extension
+The three legacy sector converters remain separate translation units and share
+sector layout validation and extraction logic through the single named module
+[`legacySectorShared.cppm`](modules/isocmd/converters/legacySectorShared.cppm).
+UIF reuses decompression code from the DAA/GBI implementation. Output names retain the source extension
 as a suffix (e.g. `disc.nrg` becomes `disc_nrg.iso`), allowing differently
 formatted images with the same basename to coexist. Successful paths are collected
 from the dispatcher, not rediscovered by scanning entire source directories.
@@ -213,7 +215,9 @@ container feature, audio track or emulator-specific metadata. Keep backend
 validation, byte accounting and output-size estimates consistent; the dedicated
 converter tests exercise these contracts. See the [manual](man/isocmd.1) for supported
 layouts and limitations, and the [README](README.md) for upstream
-attribution.
+attribution. All converter ports and shared converter modules are distributed
+under GPL-3.0-or-later; upstream notices and the Zlib/public-domain status of
+embedded decompression components are preserved.
 
 ## 7. USB writer
 

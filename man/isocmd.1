@@ -353,16 +353,21 @@ ISO mount-point directory.
 .I /tmp/isocmd.lock
 Advisory lock file for the interactive application.
 .SH CREDITS
+All ISO Commander converter ports and their shared modules are distributed
+under GPL-3.0-or-later. Original upstream copyright and license notices
+are retained. The following entries identify the original upstream
+licenses; the embedded decompression components retain their original
+licensing or public-domain status.
 .TP
 .B ccd2iso
-Danny Kurniawan and Kerry Harris (GPL-2.0-or-later).
+Danny Kurniawan and Kerry Harris (upstream GPL-2.0-or-later).
 Converts CloneCD and compatible raw sector images (BIN and IMG).
 Extracts 2048-byte data payloads from 2352-byte Mode 1 and Mode 2
 Form 1 sectors. Textual CCD descriptors, audio and subchannel data
 are not supported.
 .TP
 .B mdf2iso
-Salvatore Santagati (GPL-2.0-or-later).
+Salvatore Santagati (upstream GPL-2.0-or-later).
 Converts Alcohol 120% MDF images with 2352-byte or 2448-byte raw
 data sectors by extracting their 2048-byte payloads. Also supports
 2352-byte audio payload extraction from 2448-byte sectors.
@@ -370,25 +375,25 @@ Audio extraction does not produce a mountable ISO filesystem.
 MDS descriptor parsing and CUE generation are not supported.
 .TP
 .B nrg2iso
-Grégory Kokanosky (GPL-3.0-or-later).
+Grégory Kokanosky (upstream GPL-3.0-or-later).
 Converts single-track cooked data NRG images using NERO/NER5 metadata
 to exclude container headers and trailers. Raw and multitrack layouts are
 not supported. Footerless legacy images require an ISO signature at the
 traditional 300 KiB data offset.
 .TP
 .B daa2iso
-Luigi Auriemma (GPL-2.0-or-later).
+Luigi Auriemma (upstream GPL-2.0-or-later).
 Converts PowerISO DAA and gBurner GBI images.
 Encryption support has been intentionally omitted.
 .TP
 .B uif2iso
-Luigi Auriemma (GPL-2.0-or-later).
+Luigi Auriemma (upstream GPL-2.0-or-later).
 Converts MagicISO UIF images containing plain ISO data. Supports DEFLATE
 and LZMA, including x86 BCJ filtering. Non-ISO containers are not supported.
 Encryption support has been intentionally omitted.
 .TP
 .B b5i2iso
-Salvatore Santagati (GPL-2.0-or-later).
+Salvatore Santagati (upstream GPL-2.0-or-later).
 Converts legacy BlindWrite B5I and BWI images with 2352-byte or
 2448-byte Mode 1 sectors, using the original BlindWrite signatures
 and pregap rules. Recognizes ISO 9660 and UDF data images.
@@ -396,7 +401,7 @@ When an ISO 9660 volume descriptor is present, its declared volume must
 fit the available complete sectors.
 .TP
 .B cdi2iso
-Salvatore Santagati (GPL-2.0-or-later).
+Salvatore Santagati (upstream GPL-2.0-or-later).
 Converts single-track DiscJuggler data images with 2048-byte cooked
 sectors or 2352-, 2368- or 2448-byte Mode 1 raw sectors, after the
 traditional 150-sector pregap. Recognized CDI 2.0, 3.0 and 3.5 footers
@@ -409,7 +414,7 @@ supported. When an ISO 9660 volume descriptor is present, its declared
 volume must fit the available complete sectors.
 .TP
 .B pdi2iso
-Salvatore Santagati (GPL-2.0-or-later).
+Salvatore Santagati (upstream GPL-2.0-or-later).
 Converts Pinnacle InstantCopy PDI images with a 304-byte header and
 2048-byte cooked or 2352-byte Mode 1 raw data sectors.
 Recognizes ISO 9660 and UDF data images. Extracts complete sectors only.

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Modified for ISO Commander; modified version dated 2026-11-30.
+// ISO Commander port: GPL-3.0-or-later.
+// The original GPL-2.0-or-later copyright and license notice below is retained for attribution.
+// Embedded tinflate retains its Zlib license; LZMA and x86 BCJ retain their public-domain provenance.
 
 /*
  * daa2iso.cpp  –  Convert PowerISO DAA / gBurner GBI disk images to ISO
@@ -14,7 +17,7 @@
  *    context for concurrent processing.
  *  - Removed legacy Windows dependencies and password/encryption logic.
  *
- * License: GPL-2.0 or (at your option) any later version (same as original)
+ * License of this port: GPL-3.0-or-later (upstream: GPL-2.0-or-later).
  *
  */
 
