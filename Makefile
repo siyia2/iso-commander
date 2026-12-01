@@ -218,7 +218,6 @@ UNITY_STANDALONE_LINES := 1000
 
 # Always compiled on their own:
 #   app/main.cpp           the test targets replace it
-#   converters/daa2iso.cpp is isolated from unity compilation
 #   input/editor/lineEditor.cpp is isolated for standalone module tests
 UNITY_EXCLUDE := $(SRC_DIR)/app/main.cpp $(SRC_DIR)/input/editor/lineEditor.cpp
 
