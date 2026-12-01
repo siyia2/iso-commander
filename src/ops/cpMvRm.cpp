@@ -998,8 +998,9 @@ void handleIsoFileOperation(
 		for (const auto& dst : destDirs) {
 			fs::path destPath = fs::path(dst) / srcPath.filename();
 
-			auto [_, destFile] =
-			    extractDirectoryAndFilename(destPath.native(), "cp_mv_rm");
+			// Use the joined path for display, including its directory separator.
+			const std::string_view displayDest = destPath.native();
+			const auto fileOffset = displayDest.find_last_of('/') + 1;
 
 			DestinationCheckParams destParams{
 				.paths = {
@@ -1007,8 +1008,8 @@ void handleIsoFileOperation(
 					.destPath = destPath,
 					.srcDir = srcDir,
 					.srcFile = srcFile,
-					.destDirProcessed = dst,
-					.destFile = destFile,
+					.destDirProcessed = displayDest.substr(0, fileOffset),
+					.destFile = displayDest.substr(fileOffset),
 				},
 				.op = op,
 				.overwriteExisting = options.overwriteExisting,

@@ -684,12 +684,14 @@ namespace isocmd_tests {
 			end = waitForRepaintedInput(term, begin);
 			CHECK(has(plain(std::string_view(term.output).substr(begin, end-begin)), "COMPLETED"));
 			auto frame = workflowStep(term, "y\n", pausePrompt);
-			CHECK(has(frame, "✓ cp: ") && has(frame, "groupalpha1.iso") && has(frame, " → "));
+			CHECK(has(frame, "✓ cp: ") && has(frame, " → "+(dest/"groupalpha1.iso").string()));
+			CHECK(has(frame, " → "+(other/"groupalpha1.iso").string()));
 			CHECK(!has(frame, "groupalpha2.iso"));
 			begin = term.output.size(); term.resize(24, 120);
 			end = term.waitFor(terminal_sync::pause, begin);
 			frame = listFrame(term, begin, end);
-			CHECK(has(frame, "✓ cp: ") && has(frame, "groupalpha1.iso") && has(frame, " → "));
+			CHECK(has(frame, "✓ cp: ") && has(frame, " → "+(dest/"groupalpha1.iso").string()));
+			CHECK(has(frame, " → "+(other/"groupalpha1.iso").string()));
 			CHECK(readFile(dest/"groupalpha1.iso") == readFile(source/"groupalpha1.iso"));
 			CHECK(readFile(other/"groupalpha1.iso") == readFile(source/"groupalpha1.iso"));
 			CHECK(fs::status(existingParent).permissions() == parentMode);
@@ -728,7 +730,7 @@ namespace isocmd_tests {
 			const auto begin = term.output.size(); term.send(dest.string()+"\n");
 			waitForNewInput(term, begin);
 			frame = workflowStep(term, "y\n", pausePrompt);
-			CHECK(has(frame, "✓ mv: ") && has(frame, "groupalpha2.iso") && has(frame, " → ") && !has(frame, "✓ rm: ") && !has(frame, "✓ cp: "));
+			CHECK(has(frame, "✓ mv: ") && has(frame, " → "+(dest/"groupalpha2.iso").string()) && !has(frame, "✓ rm: ") && !has(frame, "✓ cp: "));
 			frame = workflowStep(term, "\x04", selectPrompt);
 			CHECK(!has(frame, "✓ mv: ") && !fs::exists(source/"groupalpha2.iso"));
 			CHECK(readFile(dest/"groupalpha2.iso") == "fixture payload: groupalpha2.iso");
