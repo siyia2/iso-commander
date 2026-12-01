@@ -69,6 +69,10 @@ Mount ISOs, convert images, write bootable USB drives — done right
 > \* Boot compatibility depends on the source ISO\
 > ◇ Optional readback verification
 
+## Development
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the source layout, execution flows and developer guide, and [tests/README.md](tests/README.md) for regression testing.
+
 ## 🏆 Credits
 
 The following conversion tools were ported — special thanks to their original authors:
