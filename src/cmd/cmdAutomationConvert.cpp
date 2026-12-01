@@ -4,6 +4,7 @@ import std;
 import isocmd.cmd.cmdAutomation;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
+import isocmd.database.databaseOps;
 import isocmd.input.terminalControl;
 import isocmd.ops.convert;
 import isocmd.proc.process;
@@ -548,7 +549,8 @@ static int getConversionExitStatus(
  * which manages task distribution, conversion progress, and failures.
  *
  * Waits for all conversion workers and the progress-monitoring thread
- * to finish before optionally displaying detailed operation results.
+ * to finish, saves successfully converted ISO paths to the database,
+ * and optionally displays detailed operation results.
  *
  * @param args Parsed command-line arguments containing input paths,
  *             maximum scan depth, and silent-mode settings.
@@ -640,6 +642,10 @@ int handleConvert(const ParsedArgs& args) {
 
 	if (barThread.joinable())
 	    barThread.join();
+
+	// Import only completed outputs, even if other tasks failed or were cancelled.
+	if (!successfulOutputs.empty())
+	    saveToDatabase(successfulOutputs, nullptr);
 
 	// Display detailed results if requested.
 	displayConversionResults(

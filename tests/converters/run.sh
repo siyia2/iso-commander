@@ -30,6 +30,7 @@ dd if=sector-b of=images/nested/sample.img bs=1 seek=2368 conv=notrunc status=no
 cat sector-a sector-b > expected.iso
 sample="$PWD/images/nested/sample.img"
 output="$PWD/images/nested/sample_img.iso"
+database="$HOME/.local/share/isocmd/database/iso_commander_database.txt"
 # A complete second sector with mode zero makes conversion fail after writing
 # the first sector; the CLI must remove the partial ISO.
 cp "$sample" broken.img
@@ -47,7 +48,8 @@ cli_run 'c2iso: verbose success and depth 1' 0 c2iso -d1 "$PWD/images"
 cli_has stdout '(max depth: 1)...'; cli_has stdout 'Located 1 image file; Attempting to convert...'
 cli_has stdout "✓ c2iso: $output: IMG → ISO"
 cli_summary Conversion 1 0; cli_empty stderr
-cmp expected.iso "$output" || cli_fail 'incorrect ISO bytes'; cli_pass
+cmp expected.iso "$output" || cli_fail 'incorrect ISO bytes'
+grep -Fxq -- "$output" "$database" || cli_fail 'converted ISO missing from database'; cli_pass
 
 printf 'keep-existing-output' > "$output"
 cli_run 'c2iso: verbose existing output skip' 0 c2iso "$sample"
@@ -190,3 +192,44 @@ for ext in bin img ccd IMG; do
     cmp expected.iso "same.name/game_$ext.iso" || cli_fail 'incorrect suffixed ISO bytes'
 done
 [ "$(cat same.name/game.iso)" = 'keep old ISO' ] || cli_fail 'unsuffixed ISO overwritten'; cli_pass
+
+# Database import is independent of verbosity and aggregate exit status.
+# Retain the existing database so the checks also cover merging and deduplication.
+mkdir -p 'database; imports'
+import_dir="$PWD/database; imports"
+cp "$sample" "$import_dir/new.img"
+cp "$sample" "$import_dir/skip.img"
+cp expected.iso "$import_dir/skip_img.iso"
+cp broken.img "$import_dir/broken.img"
+sort "$database" > database-before
+cli_run 'c2iso: silent database import with success, skip and failure' 1 c2iso --silent "$import_dir"
+cli_quiet
+cmp expected.iso "$import_dir/new_img.iso" || cli_fail 'incorrect imported ISO bytes'
+[ ! -e "$import_dir/broken_img.iso" ] || cli_fail 'partial ISO retained'
+{ cat database-before; printf '%s\n' "$import_dir/new_img.iso"; } | sort > database-expected
+sort "$database" > database-actual
+cmp database-expected database-actual || cli_fail 'incorrect database entries after partial success'
+cli_pass
+
+# A successful reconversion of an already registered path must not duplicate it.
+rm "$import_dir/new_img.iso"
+cli_run 'c2iso: database deduplication on reconversion' 0 c2iso "$import_dir/new.img"
+cli_summary Conversion 1 0; cli_empty stderr
+sort "$database" > database-actual
+cmp database-expected database-actual || cli_fail 'database changed on reconversion'
+cli_pass
+
+# With no successful conversions the database must remain untouched.
+cli_run 'c2iso: database unchanged after skip and failure' 1 c2iso --silent "$import_dir"
+cli_quiet
+sort "$database" > database-actual
+cmp database-expected database-actual || cli_fail 'database changed without successful conversions'
+cli_pass
+
+cp "$sample" "$import_dir/validation.img"
+cli_run 'c2iso: database import despite input validation error' 1 c2iso --silent "$import_dir/missing.img" "$import_dir/validation.img"
+cli_quiet
+{ cat database-expected; printf '%s\n' "$import_dir/validation_img.iso"; } | sort > database-expected-next
+sort "$database" > database-actual
+cmp database-expected-next database-actual || cli_fail 'successful ISO not imported after validation error'
+cli_pass
