@@ -69,6 +69,7 @@ struct TransferPaths {
 struct MultiDestState {
 	int validDestinations = 0;                      ///< Incremented for each non-same-file destination
 	bool atLeastOneCopySucceeded = false;             ///< Set when at least one multi-dest move copy succeeds
+	bool sourceRenamed = false;                       ///< Final destination already consumed the source
 };
 
 /**
@@ -81,6 +82,7 @@ struct DestinationCheckParams {
 	bool overwriteExisting = false;                   ///< True if existing destinations may be overwritten
 	std::size_t fileSize = 0;                              ///< Source file size in bytes
 	std::size_t destDirCount = 0;                          ///< Number of destination directories targeted
+	bool tryFinalRename = false;                      ///< This destination is processed last and may consume the source
 	MultiDestState& state;                            ///< Mutable tracking state shared across a file's destinations
 	std::vector<std::string>* successfulDestPaths = nullptr; ///< Optional: collects destination paths of successful operations
 	std::mutex* destPathsMutex = nullptr;             ///< Optional: protects @c successfulDestPaths

@@ -170,7 +170,9 @@ Copy and move automatically create missing absolute destination directories,
 including parents, using normal filesystem permissions and umask. When
 invoked through sudo, new directories are assigned to the invoking user
 while preserving setgid group inheritance. Existing directory permissions
-and ownership remain unchanged.
+and ownership remain unchanged. Multi-destination moves copy to the other
+destinations before attempting a final same-filesystem rename when possible,
+falling back to buffered copying and source removal otherwise.
 .TP
 .B Convert2ISO
 Convert supported disc images to ISO using ported converters. Output naming

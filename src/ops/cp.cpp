@@ -257,8 +257,8 @@ bool bufferedCopyWithProgress(
  * @brief Buffered copy to a single destination, with reporting and ownership.
  *
  * Performs a buffered copy from @p paths.srcPath to @p paths.destPath. Used
- * for plain copies ("copying") and for each destination of a multi-destination
- * move ("moving"). It does not attempt a fast rename and does not delete the
+ * for plain copies ("copying") and for destinations of a multi-destination
+ * move ("moving") that cannot use the final rename. It does not attempt a fast rename and does not delete the
  * source. Source cleanup for multi-destination moves is handled by the caller
  * once at least one copy succeeds.
  *

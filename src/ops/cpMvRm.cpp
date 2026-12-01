@@ -4,6 +4,7 @@ import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor;
 import isocmd.core.globalMutexes;
+import isocmd.core.cancellation;
 import isocmd.input.history;
 import isocmd.input.inputHandling;
 import isocmd.input.terminalControl;
@@ -809,11 +810,75 @@ namespace {
 
 	}
 
+	// Keep the legacy buffered-copy behavior for symbolic links and multiply
+	// linked sources: renaming them would change the independence of the output.
+	bool canRenameMultiDestSource(const fs::path& srcPath, posix::Stat& st)
+	{
+		return posix::lstat(srcPath.c_str(), &st) == 0 &&
+		       posix::isRegular(st.st_mode) && st.st_nlink == 1;
+	}
+
+	// Prefer the last eligible destination on the source filesystem. st_dev
+	// is only a hint: rename can still fail across mount/subvolume boundaries.
+	std::optional<std::size_t> selectFinalRenameDestination(
+	    const fs::path& srcPath,
+	    const std::vector<std::string>& destDirs,
+	    bool overwriteExisting
+	)
+	{
+		posix::Stat sourceStat {};
+		if (!canRenameMultiDestSource(srcPath, sourceStat)) return std::nullopt;
+
+		for (std::size_t i = destDirs.size(); i > 0; --i) {
+			const fs::path dir(destDirs[i - 1]);
+			posix::Stat destStat {};
+			if (posix::stat(dir.c_str(), &destStat) != 0 ||
+			    destStat.st_dev != sourceStat.st_dev) continue;
+
+			const fs::path destPath = dir / srcPath.filename();
+			std::error_code ec;
+			const bool exists = fs::exists(destPath, ec);
+			if (ec || (exists && !overwriteExisting)) continue;
+			if (exists && (fs::equivalent(srcPath, destPath, ec) || ec)) continue;
+			if (exists && (fs::is_directory(destPath, ec) || ec)) continue;
+			return i - 1;
+		}
+		return std::nullopt;
+	}
+
+	// Unlike a single-destination move, leave a failed rename to the normal
+	// multi-destination copy/cleanup path so its error semantics stay unchanged.
+	bool tryFinalMultiDestRename(OperationContext& ctx, const DestinationCheckParams& params)
+	{
+		const auto& paths = params.paths;
+		posix::Stat sourceStat {};
+		if (!canRenameMultiDestSource(paths.srcPath, sourceStat)) return false;
+
+		std::error_code ec;
+		// A rename between equivalent paths can report success without removing
+		// the source. Never treat that case as a completed fast-path move.
+		if (fs::equivalent(paths.srcPath, paths.destPath, ec)) return false;
+		if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) return false;
+
+		ec.clear();
+		fs::rename(paths.srcPath, paths.destPath, ec);
+		if (ec) return false;
+
+		if (ctx.completedBytes) {
+			ctx.completedBytes->fetch_add(params.fileSize, std::memory_order_relaxed);
+		}
+		if (ctx.changeOwnership) ctx.changeOwnership(paths.destPath);
+		logOperationResult(ctx, true, false, {}, paths.srcDir, paths.srcFile,
+		                   paths.destDirProcessed, paths.destFile);
+		return true;
+	}
+
 	/**
 	 * @brief Validates and dispatches one copy/move operation.
 	 *
-	 * Multi-destination moves use buffered copies; the caller removes the source
-	 * once at least one destination copy succeeds.
+	 * Multi-destination moves copy all but the selected final destination,
+	 * which may consume the source by rename. Failed renames use the original
+	 * buffered-copy path; the caller cleans up any remaining source.
 	 */
 	void processCopyMoveDestination(
 	    OperationContext& ctx,
@@ -830,10 +895,12 @@ namespace {
 		bool success = false;
 
 		if (params.op == TransferOp::Move && params.destDirCount > 1) {
-			success = performBufferedCopyOperation(ctx, paths);
-
-			if (success) {
-				params.state.atLeastOneCopySucceeded = true;
+			if (params.tryFinalRename && tryFinalMultiDestRename(ctx, params)) {
+				success = true;
+				params.state.sourceRenamed = true;
+			} else {
+				success = performBufferedCopyOperation(ctx, paths);
+				if (success) params.state.atLeastOneCopySucceeded = true;
 			}
 		} else if (params.op == TransferOp::Move) {
 			success = performMoveOperation(ctx, paths, params.fileSize);
@@ -852,7 +919,7 @@ namespace {
 	 * @brief Removes the source after a successful multi-destination move.
 	 *
 	 * The source is removed only when at least one destination was valid and at
-	 * least one copy succeeded.
+	 * least one copy succeeded, unless the final rename already removed it.
 	 */
 	void removeSourceAfterMultiDestMove(
 	    OperationContext& ctx,
@@ -868,7 +935,8 @@ namespace {
 		if (!(op == TransferOp::Move &&
 		      destDirCount > 1 &&
 		      state.validDestinations > 0 &&
-		      state.atLeastOneCopySucceeded)) {
+		      state.atLeastOneCopySucceeded &&
+		      !state.sourceRenamed)) {
 			return;
 		}
 
@@ -995,8 +1063,16 @@ void handleIsoFileOperation(
 
 		MultiDestState state;
 
-		for (const auto& dst : destDirs) {
-			fs::path destPath = fs::path(dst) / srcPath.filename();
+		const auto renameIndex = op == TransferOp::Move && destDirs.size() > 1
+		    ? selectFinalRenameDestination(srcPath, destDirs, options.overwriteExisting)
+		    : std::nullopt;
+
+		// Keep the relative order of all other destinations and process the
+		// selected rename candidate only after every other copy was attempted.
+		for (std::size_t i = 0; i < destDirs.size(); ++i) {
+			const std::size_t index = !renameIndex || i < *renameIndex ? i :
+			    (i + 1 == destDirs.size() ? *renameIndex : i + 1);
+			fs::path destPath = fs::path(destDirs[index]) / srcPath.filename();
 
 			// Use the joined path for display, including its directory separator.
 			const std::string_view displayDest = destPath.native();
@@ -1015,6 +1091,7 @@ void handleIsoFileOperation(
 				.overwriteExisting = options.overwriteExisting,
 				.fileSize = fileSize,
 				.destDirCount = destDirs.size(),
+				.tryFinalRename = renameIndex && index == *renameIndex,
 				.state = state,
 				.successfulDestPaths = &progress.successfulDestPaths,
 				.destPathsMutex = &progress.destPathsMutex,

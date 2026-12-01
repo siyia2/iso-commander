@@ -15,6 +15,7 @@ namespace isocmd_tests {
 	int lineEditorGuardsTest(const char* binary);
 	void backgroundImport();
 	void filesystemOperations();
+	void multiDestinationMoves();
 	void directoryTraversal();
 	void cancellation();
 	void activeCancellation();
@@ -85,6 +86,7 @@ int main(int argc, char** argv) {
 	if (argc != 1) return 2;
 	return runTests("integration", {
 		{"copy, move, delete and failure cleanup", filesystemOperations},
+		{"multi-destination move rename optimization", multiDestinationMoves},
 		{"directory traversal and depth", directoryTraversal},
 		{"SIGINT cancellation and recovery", cancellation},
 		{"active copy cancellation and recovery", activeCancellation},

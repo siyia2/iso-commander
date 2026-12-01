@@ -8,6 +8,9 @@
 #include "../common/testHarness.h"
 
 import isocmd.ops.cpMvRm;
+import isocmd.proc.process;
+import isocmd.core.cancellation;
+import isocmd.ui.info.verbose;
 import isocmd.ui.display.themes;
 import isocmd.database.databaseOps;
 
@@ -88,6 +91,175 @@ namespace isocmd_tests {
 		checkCopyFailures(tmp.path, src, dst, payload, bytes);
 		checkCompactTransferErrors();
 
+	}
+
+	struct MultiMoveResult {
+		std::size_t done, failed, cancelled, bytes;
+		std::vector<std::string> paths;
+	};
+
+	static MultiMoveResult runMultiMove(const fs::path& src, const std::vector<fs::path>& dirs,
+	                                    bool overwrite = false, bool cancel = false) {
+		std::vector<std::string> sources{src.string()};
+		std::string destinations;
+		for (const auto& dir : dirs) {
+			if (!destinations.empty()) destinations += ';';
+			destinations += dir.string();
+		}
+		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, cancelled{0};
+		std::vector<std::string> paths; std::mutex mutex;
+		FileOperationOptions options{sources, destinations, true, false, false, overwrite};
+		FileOperationProgress progress{bytes, done, failed, paths, mutex, &cancelled};
+		clearGlobalVerboseSets();
+		GlobalState::g_operationCancelled.store(cancel);
+		handleIsoFileOperation(options, {1}, progress);
+		GlobalState::g_operationCancelled.store(false);
+		clearGlobalVerboseSets();
+		return {done.load(), failed.load(), cancelled.load(), bytes.load(), std::move(paths)};
+	}
+
+	static posix::Stat moveStat(const fs::path& path) {
+		posix::Stat st{};
+		CHECK(posix::lstat(path.c_str(), &st) == 0);
+		return st;
+	}
+
+	static void checkSameDeviceMultiMove(std::size_t count) {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso";
+		const std::string payload = "multi-destination payload";
+		writeFile(src, payload);
+		const auto original = moveStat(src);
+		std::vector<fs::path> dirs;
+		for (std::size_t i = 0; i < count; ++i) {
+			dirs.push_back(tmp.path/std::to_string(i));
+			fs::create_directory(dirs.back());
+		}
+		const auto result = runMultiMove(src, dirs);
+		CHECK(!fs::exists(src) && result.done == count && result.failed == 0 && result.cancelled == 0);
+		CHECK(result.bytes == count * payload.size() && result.paths.size() == count);
+		for (std::size_t i = 0; i < count; ++i) {
+			const auto dst = dirs[i]/src.filename();
+			CHECK(readFile(dst) == payload && !fs::exists(dst.string()+".part"));
+			const auto actual = moveStat(dst);
+			CHECK(actual.st_dev == original.st_dev && (actual.st_ino == original.st_ino) == (i + 1 == count));
+			CHECK(result.paths[i] == dst.string());
+		}
+	}
+
+	static void checkMultiMoveRetry(const fs::path& src, const fs::path& a,
+	                                const fs::path& b, const fs::path& c) {
+		writeFile(src, "next");
+		const auto failed = runMultiMove(src, {a, b, c});
+		CHECK(failed.done == 0 && failed.failed == 3 && failed.bytes == 0 && readFile(src) == "next");
+		const auto cancelled = runMultiMove(src, {a, b, c}, true, true);
+		CHECK(cancelled.done == 0 && cancelled.failed == 3 && cancelled.cancelled == 3 && cancelled.bytes == 0);
+		CHECK(readFile(src) == "next" && readFile(c/src.filename()) == "old");
+		const auto overwritten = runMultiMove(src, {a, b, c}, true);
+		CHECK(overwritten.done == 3 && overwritten.failed == 0 && overwritten.bytes == 12 && !fs::exists(src));
+		for (const auto& dir : {a, b, c}) CHECK(readFile(dir/src.filename()) == "next");
+	}
+
+	static void checkMultiMoveErrors() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", a = tmp.path/"a", b = tmp.path/"b", c = tmp.path/"c";
+		for (const auto& dir : {a, b, c}) fs::create_directory(dir);
+		writeFile(src, "new"); writeFile(c/src.filename(), "old");
+		const auto original = moveStat(src);
+		const auto partial = runMultiMove(src, {a, b, c});
+		CHECK(!fs::exists(src) && partial.done == 2 && partial.failed == 1 && partial.bytes == 6);
+		CHECK(readFile(a/src.filename()) == "new" && readFile(b/src.filename()) == "new" && readFile(c/src.filename()) == "old");
+		CHECK(moveStat(b/src.filename()).st_ino == original.st_ino);
+		checkMultiMoveRetry(src, a, b, c);
+	}
+
+	static void checkMultiMoveRenameFailure() {
+		// The native test runner is unprivileged. A non-writable source
+		// directory makes rename fail while still allowing buffered copies.
+		if (posix::geteuid() == 0) return;
+		TempDir tmp;
+		const auto sourceDir = tmp.path/"source", a = tmp.path/"a", b = tmp.path/"b";
+		for (const auto& dir : {sourceDir, a, b}) fs::create_directory(dir);
+		const auto src = sourceDir/"source.iso";
+		writeFile(src, "fallback");
+		struct RestorePermissions {
+			fs::path path;
+			~RestorePermissions() {
+				std::error_code ec;
+				fs::permissions(path, fs::perms::owner_all, fs::perm_options::add, ec);
+			}
+		} restore{sourceDir};
+		fs::permissions(sourceDir, fs::perms::owner_read | fs::perms::owner_exec);
+		const auto result = runMultiMove(src, {a, b});
+		// Both copies succeeded, but removing the source still fails just as
+		// in the original multi-destination copy/remove implementation.
+		CHECK(result.done == 2 && result.failed == 1 && result.bytes == 16 && result.paths.size() == 2);
+		CHECK(readFile(src) == "fallback" && readFile(a/src.filename()) == "fallback" && readFile(b/src.filename()) == "fallback");
+		CHECK(!fs::equivalent(src, a/src.filename()) && !fs::equivalent(src, b/src.filename()));
+	}
+
+	static void checkDuplicateMultiMoveDestinations() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", a = tmp.path/"a";
+		fs::create_directory(a);
+		writeFile(src, "duplicate");
+		const auto result = runMultiMove(src, {a, a, tmp.path});
+		CHECK(result.done == 1 && result.failed == 2 && result.bytes == 9 && result.paths.size() == 1);
+		CHECK(!fs::exists(src) && readFile(a/src.filename()) == "duplicate");
+	}
+
+	static void checkLinkedMultiMoveSources() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", target = tmp.path/"target.iso";
+		const auto a = tmp.path/"a", b = tmp.path/"b";
+		fs::create_directory(a); fs::create_directory(b);
+		writeFile(target, "target");
+		for (bool symlink : {true, false}) {
+			if (symlink) fs::create_symlink(target.filename(), src);
+			else fs::create_hard_link(target, src);
+			const auto result = runMultiMove(src, {a, b}, true);
+			CHECK(result.done == 2 && result.failed == 0 && !fs::exists(src) && readFile(target) == "target");
+			for (const auto& dir : {a, b}) {
+				const auto dst = dir/src.filename();
+				CHECK(!fs::is_symlink(dst) && !fs::equivalent(dst, target) && readFile(dst) == "target");
+			}
+		}
+	}
+
+	static void checkMixedDeviceMultiMove() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", local = tmp.path/"local";
+		fs::create_directory(local); writeFile(src, "mixed");
+		const auto original = moveStat(src);
+		posix::Stat shared{};
+		if (posix::stat("/dev/shm", &shared) != 0 || shared.st_dev == original.st_dev) return;
+		std::string pattern = "/dev/shm/isocmd-move-XXXXXX";
+		if (!posix::mkdtemp(pattern.data())) return;
+		struct Cleanup {
+			fs::path path;
+			~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
+		} remote{pattern};
+		const auto result = runMultiMove(src, {local, remote.path});
+		CHECK(result.done == 2 && result.failed == 0 && result.bytes == 10 && !fs::exists(src));
+		CHECK(result.paths.size() == 2 && result.paths.back() == (local/src.filename()).string());
+		CHECK(moveStat(local/src.filename()).st_ino == original.st_ino);
+		CHECK(readFile(remote.path/src.filename()) == "mixed" && readFile(local/src.filename()) == "mixed");
+		// With no same-filesystem destination, both copies must still succeed.
+		writeFile(src, "cross");
+		const auto secondRemote = remote.path/"second";
+		fs::create_directory(secondRemote);
+		const auto cross = runMultiMove(src, {remote.path, secondRemote}, true);
+		CHECK(cross.done == 2 && cross.failed == 0 && cross.bytes == 10 && !fs::exists(src));
+		CHECK(readFile(remote.path/src.filename()) == "cross" && readFile(secondRemote/src.filename()) == "cross");
+	}
+
+	void multiDestinationMoves() {
+		for (std::size_t count : {2, 3, 4}) checkSameDeviceMultiMove(count);
+		checkMultiMoveErrors();
+		checkMultiMoveRenameFailure();
+		checkDuplicateMultiMoveDestinations();
+		checkLinkedMultiMoveSources();
+		checkMixedDeviceMultiMove();
 	}
 
 	void directoryTraversal() {

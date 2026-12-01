@@ -288,8 +288,7 @@ void helpSearches(bool isCpMv, bool import2ISO, bool isCopy) {
 			        isCopy
 			            ? "   • Cannot copy a source file to itself\n"
 			              "   • Filename conflicts are queued sequentially"
-			            : "   • Same-device: instant (metadata update)\n"
-			              "   • Multi-destination: uses cp+rm (slower)\n"
+			            : "   • Same-device renames are instant\n"
 			              "   • Filename conflicts are queued sequentially");
 		} else {
 			std::string displayCmds =
