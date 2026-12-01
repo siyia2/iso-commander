@@ -85,7 +85,9 @@ All ISO Commander converter ports and their shared modules are distributed under
 - **ccd2iso** — Danny Kurniawan & Kerry Harris *(GPL-2.0-or-later)*
 - **nrg2iso** — Grégory Kokanosky *(GPL-3.0-or-later, as of 2021)*
 
-The shared decompression code also incorporates the following components, which retain their original licensing or public-domain status:
+The shared decompression code incorporates the following GPL-compatible
+components, distributed as part of ISO-Commander under GPL-3.0-or-later,
+with their original licensing, attribution and public-domain notices preserved:
 
 - **tinflate** — Joergen Ibsen (Jibz) *(Zlib; modified by Luigi Auriemma)*
 - **LZMA decoder & x86 BCJ filter** — Igor Pavlov *(public domain)*
