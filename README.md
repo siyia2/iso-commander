@@ -71,7 +71,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 
 ## Development
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the source layout, execution flows and developer guide, and [tests/README.md](tests/README.md) for regression testing.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the source layout, execution flows, and [tests/README.md](tests/README.md) for regression testing.
 
 ## 🏆 Credits
 
