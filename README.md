@@ -71,6 +71,11 @@ Mount ISOs, convert images, write bootable USB drives — done right
 
 ## Development
 
+### Development
+
+ISO Commander is independently developed and maintained by **Siyia2**, with AI-assisted implementation, refactoring, code review, testing and documentation. 
+Architectural decisions, feature scope, validation and release management remain under the maintainer's direction.
+
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the source layout, execution flows, and [tests/README.md](tests/README.md) for regression testing.
 
 ## 🏆 Credits
