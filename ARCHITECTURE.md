@@ -194,21 +194,20 @@ incomplete-output cleanup after failed or cancelled conversions where applicable
 The interactive and CLI controllers schedule conversion work and collect successful
 output paths for database import.
 
-| Input formats | Backend implementation | Converter-specific or shared module imports |
-| --- | --- | --- |
-| BIN / IMG / CCD (raw data, not textual descriptors) | [`ccd2iso.cpp`](src/converters/ccd2iso.cpp) | `isocmd.converters.ccd2iso` |
-| MDF | [`mdf2iso.cpp`](src/converters/mdf2iso.cpp) | `isocmd.converters.mdf2iso` |
-| NRG | [`nrg2iso.cpp`](src/converters/nrg2iso.cpp) | None |
-| DAA / GBI | [`daa2iso.cpp`](src/converters/daa2iso.cpp) | `isocmd.converters.daa2iso`, `isocmd.converters.decompressionShared` |
-| UIF | [`uif2iso.cpp`](src/converters/uif2iso.cpp) | `isocmd.converters.decompressionShared` |
-| B5I / BWI | [`b5i2iso.cpp`](src/converters/b5i2iso.cpp) | `isocmd.converters.legacySectorShared` |
-| CDI | [`cdi2iso.cpp`](src/converters/cdi2iso.cpp) | `isocmd.converters.legacySectorShared` |
-| PDI | [`pdi2iso.cpp`](src/converters/pdi2iso.cpp) | `isocmd.converters.legacySectorShared` |
+| **Input formats** | **Backend implementation** |
+| ----------------- | -------------------------- |
+| BIN / IMG / CCD (raw data, not textual descriptors) | [`ccd2iso.cpp`](src/converters/ccd2iso.cpp) |
+| MDF | [`mdf2iso.cpp`](src/converters/mdf2iso.cpp) |
+| NRG | [`nrg2iso.cpp`](src/converters/nrg2iso.cpp) |
+| DAA / GBI | [`daa2iso.cpp`](src/converters/daa2iso.cpp) |
+| UIF | [`uif2iso.cpp`](src/converters/uif2iso.cpp) |
+| B5I / BWI | [`b5i2iso.cpp`](src/converters/b5i2iso.cpp) |
+| CDI | [`cdi2iso.cpp`](src/converters/cdi2iso.cpp) |
+| PDI | [`pdi2iso.cpp`](src/converters/pdi2iso.cpp) |
 
-The table lists converter-specific dependencies, not all imports. The CCD, MDF
-and DAA named modules contain format-specific declarations and types. Each
-backend has its own source file, but the hybrid unity build may combine source
-files into a single translation unit.
+The CCD, MDF and DAA named modules contain format-specific declarations and
+types. Each backend has its own source file, but the hybrid unity build may
+combine source files into a single translation unit.
 
 Two named modules contain reusable implementations:
 
