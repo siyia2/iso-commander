@@ -775,6 +775,24 @@ namespace native_editor {
 
 	}
 
+	/// Processes input until submission, cancellation or end of input.
+	static void processSessionInput(Session& session) {
+
+		while (!editorDone) {
+			const int byte = inputByte();
+			if (byte < 0) {
+				if (!editorDone) {
+					session.eof = session.text.empty();
+					editorDone = 1;
+				}
+				break;
+			}
+			dispatch(readKey(byte));
+			if (!editorDone) redraw();
+		}
+
+	}
+
 	/**
 	 * @brief Finds the common prefix of a nonempty candidate vector.
 	 *
@@ -1384,18 +1402,7 @@ std::optional<std::string> editLine(std::string_view prompt, void (*afterInitial
 	if (editorStartupHook) editorStartupHook();
 	redraw();
 	if (afterInitialDraw) afterInitialDraw();
-	while (!editorDone) {
-		const int byte = inputByte();
-		if (byte < 0) {
-			if (!editorDone) {
-				session.eof = session.text.empty();
-				editorDone = 1;
-			}
-			break;
-		}
-		dispatch(readKey(byte));
-		if (!editorDone) redraw();
-	}
+	processSessionInput(session);
 	// FixedPrompt owns the successful-submit newline. EOF and the fallback
 	// renderer have no such wrapper responsibility.
 	if (session.eof || editorRedisplayHook == static_cast<EditorRedisplay*>(editorRedisplay) || !posix::isatty(posix::fileno(posix::outputStream()))) {
