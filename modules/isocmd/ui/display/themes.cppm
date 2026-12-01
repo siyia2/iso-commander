@@ -31,7 +31,7 @@ namespace UI {
 		inline constexpr std::string_view Brown    = "\033[1;38;2;150;70;20m";
 		inline constexpr std::string_view Amber    = "\033[1;38;2;232;166;64m";
 		inline constexpr std::string_view Rose     = "\033[1;38;2;232;118;170m";
-		inline constexpr std::string_view White    = "\033[1;38;2;222;222;222m";
+		inline constexpr std::string_view White    = "\033[1;38;2;198;208;245m";
 		inline constexpr std::string_view Gray     = "\033[1;38;2;140;140;148m";
 		inline constexpr std::string_view BGNavy   = "\033[1;37;48;2;20;20;150m";
 		inline constexpr std::string_view idxGreen    = "\033[1;38;2;120;220;160m";

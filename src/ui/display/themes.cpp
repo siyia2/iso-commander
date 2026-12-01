@@ -10,9 +10,9 @@ namespace UI::Palette {
 	/// Configured base foreground color name.
 	std::string defaultColor = "white";
 	/// Bold foreground sequence used to restore the configured base color.
-	std::string BoldReset = "\033[1;38;2;222;222;222m";
+	std::string BoldReset = "\033[1;38;2;198;208;245m";
 	/// Default bold foreground sequence with non-printing prompt markers.
-	std::string PromptBoldAlt = "\001\033[1;38;2;222;222;222m\002";
+	std::string PromptBoldAlt = "\001\033[1;38;2;198;208;245m\002";
 }
 
 /// Name of the selected main theme.
@@ -58,7 +58,7 @@ void UI::Palette::updateDefaultColors() {
 		{"gray",     "\033[1;38;2;146;146;152m"},
 		{"silver",   "\033[1;38;2;192;192;192m"},
 		{"steel",    "\033[1;38;2;106;128;154m"},
-		{"white",    "\033[1;38;2;222;222;222m"}
+		{"white",    "\033[1;38;2;198;208;245m"}
 	};
 
 	auto it = std::lower_bound(
@@ -75,7 +75,7 @@ void UI::Palette::updateDefaultColors() {
 	std::string_view code =
 	    (it != std::end(colorMap) && it->first == defaultColor)
 	        ? it->second
-	        : "\033[1;38;2;222;222;222m";
+	        : "\033[1;38;2;198;208;245m";
 
 	BoldReset = std::string(code);
 
