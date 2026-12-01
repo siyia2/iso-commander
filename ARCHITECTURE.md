@@ -60,7 +60,7 @@ interface path: `isocmd.ops.mount` is declared in
 | [`src/select/`](src/select/) | Interactive ISO and image selection sessions, staged selections and list state. |
 | [`src/proc/`](src/proc/) | Selection tokenization, batch scheduling, progress accounting and operation follow-up. |
 | [`src/ops/`](src/ops/) | Mounting, unmounting, copying, moving, deleting and conversion dispatch. |
-| [`src/converters/`](src/converters/) | Native disk-image conversion and decompression implementations. |
+| [`src/converters/`](src/converters/) | Format-specific native disk-image conversion implementations; shared decoder and sector extraction implementations reside in named modules. |
 | [`src/search/`](src/search/) | Directory traversal, ISO discovery and legacy image discovery. |
 | [`src/database/`](src/database/) | Persistent ISO list, cleanup, imports and background refresh. |
 | [`src/filter/`](src/filter/) | Query parsing, matching, filtered list synchronization and live preview. |
@@ -185,35 +185,55 @@ conversion and permitted file operations do not inherently require root.
 
 ## 6. Conversion pipeline
 
-[`src/ops/convert.cpp`](src/ops/convert.cpp) is the common conversion dispatcher.
-`ConversionMode` selects a backend and `ConversionBatchData` carries caller-owned
-progress counters and optional successful-output collection. The dispatcher
-validates inputs, derives the output path, skips existing destinations, serializes
-jobs targeting the same canonical output within the process, invokes the
-backend and records the outcome. It removes incomplete output on failed or
-cancelled conversions where applicable.
+[`isocmd.ops.convert`](modules/isocmd/ops/convert.cppm) exports the common
+conversion interface, including `convertToISO()`, `ConversionMode`,
+`ConversionBatchData`, backend entry points and selected size estimators.
+[`src/ops/convert.cpp`](src/ops/convert.cpp) implements batch dispatch, input
+validation, output naming, existing-destination checks, outcome reporting and
+incomplete-output cleanup after failed or cancelled conversions where applicable.
+The interactive and CLI controllers schedule conversion work and collect successful
+output paths for database import.
 
-| Input formats | Backend implementation |
-| --- | --- |
-| BIN / IMG / CCD (raw data, not textual descriptors) | `src/converters/ccd2iso.cpp` |
-| MDF | `src/converters/mdf2iso.cpp` |
-| NRG | `src/converters/nrg2iso.cpp` |
-| DAA / GBI | `src/converters/daa2iso.cpp` |
-| UIF | `src/converters/uif2iso.cpp` |
-| B5I / BWI, CDI, PDI | `src/converters/b5i2iso.cpp`, `cdi2iso.cpp`, `pdi2iso.cpp` (shared module `isocmd.converters.legacySectorShared`) |
+| Input formats | Backend implementation | Converter-specific or shared module imports |
+| --- | --- | --- |
+| BIN / IMG / CCD (raw data, not textual descriptors) | [`ccd2iso.cpp`](src/converters/ccd2iso.cpp) | `isocmd.converters.ccd2iso` |
+| MDF | [`mdf2iso.cpp`](src/converters/mdf2iso.cpp) | `isocmd.converters.mdf2iso` |
+| NRG | [`nrg2iso.cpp`](src/converters/nrg2iso.cpp) | None |
+| DAA / GBI | [`daa2iso.cpp`](src/converters/daa2iso.cpp) | `isocmd.converters.daa2iso`, `isocmd.converters.decompressionShared` |
+| UIF | [`uif2iso.cpp`](src/converters/uif2iso.cpp) | `isocmd.converters.decompressionShared` |
+| B5I / BWI | [`b5i2iso.cpp`](src/converters/b5i2iso.cpp) | `isocmd.converters.legacySectorShared` |
+| CDI | [`cdi2iso.cpp`](src/converters/cdi2iso.cpp) | `isocmd.converters.legacySectorShared` |
+| PDI | [`pdi2iso.cpp`](src/converters/pdi2iso.cpp) | `isocmd.converters.legacySectorShared` |
 
-The three legacy sector converters remain separate translation units and share
-sector layout validation and extraction logic through the single named module
-[`legacySectorShared.cppm`](modules/isocmd/converters/legacySectorShared.cppm).
-DAA/GBI and UIF independently import [`isocmd.converters.decompressionShared`](modules/isocmd/converters/decompressionShared.cppm),
-which exports caller-owned decoder state and the shared DEFLATE, LZMA, zlib and x86 BCJ
-interfaces. The decoder implementations reside in the same named module, with private helpers unexported.
-Container-specific framing and vendor filters remain in their respective backends.
-The shared decompression module imports only `std` and neither converter imports the other.
-Output names retain the source extension
-as a suffix (e.g. `disc.nrg` becomes `disc_nrg.iso`), allowing differently
-formatted images with the same basename to coexist. Successful paths are collected
-from the dispatcher, not rediscovered by scanning entire source directories.
+The table lists converter-specific dependencies, not all imports. The CCD, MDF
+and DAA named modules contain format-specific declarations and types. Each
+backend has its own source file, but the hybrid unity build may combine source
+files into a single translation unit.
+
+Two named modules contain reusable implementations:
+
+- [`legacySectorShared.cppm`](modules/isocmd/converters/legacySectorShared.cppm)
+  provides common sector layout and filesystem validation, output-size estimation
+  and cancellation-aware extraction for B5I/BWI, CDI and PDI. Format-specific
+  detection remains in each backend. The module imports `std` and
+  `isocmd.core.cancellation`.
+- [`decompressionShared.cppm`](modules/isocmd/converters/decompressionShared.cppm)
+  provides caller-owned DEFLATE and LZMA decoder state, zlib decoding and x86 BCJ
+  decoding. The decoder implementations reside in the module, with private helpers
+  unexported. It imports only `std`. DAA/GBI and UIF independently consume this
+  module; neither backend imports the other. Container parsing, framing and
+  vendor-specific processing remain in the respective backends.
+
+Output names retain the source extension as a suffix (e.g. `disc.nrg` becomes
+`disc_nrg.iso`), allowing differently formatted images with the same basename to
+coexist. Successful paths are collected from the dispatcher, not rediscovered
+by scanning entire source directories. The existing-output check is not an
+atomic destination reservation or a cross-process locking guarantee.
+
+[`src/util/sizeSpeedCalc.cpp`](src/util/sizeSpeedCalc.cpp) selects format-specific
+size estimators for progress accounting. NRG, UIF, B5I/BWI, CDI and PDI expose
+estimators from their backends; BIN/IMG/CCD, MDF and DAA/GBI use estimators in
+`sizeSpeedCalc.cpp`.
 
 Conversion targets ISO filesystem data, not preservation of every proprietary
 container feature, audio track or emulator-specific metadata. Keep backend
