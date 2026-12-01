@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Modified for ISO Commander; modified version dated 2026-11-30.
+// Modified for ISO Commander; modified version dated 2026-12-01.
 // ISO Commander port: GPL-3.0-or-later.
 // The original GPL-2.0-or-later copyright and license notice below is retained for attribution.
 
@@ -51,9 +51,5 @@ struct daa_t {
 void swap_daa_if_be(daa_t *d, int endian);
 
 static_assert(sizeof(daa_t) == 76);
-
-// Reuse the existing dependency-free DEFLATE and LZMA decoders for UIF.
-bool decodeUifDeflate(std::span<const std::uint8_t> input, std::span<std::uint8_t> output);
-bool decodeUifLzma(std::span<const std::uint8_t> input, std::span<std::uint8_t> output);
 
 } // extern "C++"

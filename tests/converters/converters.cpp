@@ -1092,6 +1092,38 @@ namespace isocmd_tests {
 
 	}
 
+	/** @brief Checks concurrent DAA and UIF use of the shared decoders. */
+	static void checkSharedDecompression(const fs::path& directory) {
+		const auto lzmaStream = fixtureHex(
+		    "00261685bc45f128cb99fc39e5a7deecbcdefa44ffee3d1fea411f2f85b7c86e26b0aac6f99d8c9ce81af49806b4a73503d950fe6b870ab0fc06dd452616a6f5176743b3575032289b847454b58567d978ffffc0c68000");
+		const auto fixedDeflate = fixtureHex("4bcbcc4bccd12d4e4d2ec92f62f89f36ca1b913c00");
+		const auto daaExpected = repeatPayload(std::string_view("LZMA regression payload\0\xff", 25), 16384) +
+		                         repeatPayload(std::string_view("final-sector\0\xff", 14), 518);
+		const auto uifExpected = std::string(100, 'A') + std::string(4096 - 100, '\0') + std::string(123, 'B');
+		const std::array<fs::path, 3> inputs{directory / "shared.daa", directory / "shared2.uif", directory / "shared3.uif"};
+		const std::array<fs::path, 3> outputs{directory / "shared-daa.iso", directory / "shared2.iso", directory / "shared3.iso"};
+		writeFile(inputs[0], makeDaaFixture(true, false, {{lzmaStream, 0}, {fixedDeflate, 1}}, daaExpected.size()));
+		writeFile(inputs[1], makeUifFixture(2, true));
+		writeFile(inputs[2], makeUifFixture(3, true));
+		std::array<bool, 3> results{};
+		std::array<std::atomic<std::size_t>, 3> completed{};
+		std::barrier start(3);
+		const auto convert = [&](std::size_t i) {
+			start.arrive_and_wait();
+			const auto backend = i == 0 ? &convertDaaToIso : &convertUifToIso;
+			results[i] = backend(inputs[i].string(), outputs[i].string(), &completed[i], nullptr);
+		};
+		{
+			std::jthread daa(convert, 0), uif2(convert, 1), uif3(convert, 2);
+		}
+		for (std::size_t i = 0; i < inputs.size(); ++i) {
+			const auto& expected = i == 0 ? daaExpected : uifExpected;
+			CHECK(results[i]);
+			CHECK(readFile(outputs[i]) == expected);
+			CHECK(completed[i] == expected.size());
+		}
+	}
+
 	void conversion() {
 
 		TempDir tmp;
@@ -1178,6 +1210,7 @@ namespace isocmd_tests {
 		checkUifFailures(tmp.path / "invalid.uif", output);
 		checkUifLayout(tmp.path / "layout.uif", output);
 		checkUifExtended(tmp.path / "extended.uif", output);
+		checkSharedDecompression(tmp.path);
 		fs::remove(output);
 		checkLegacySectorFixtures(tmp.path, output);
 		checkLegacyCdiFooter(tmp.path, output);

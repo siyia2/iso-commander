@@ -36,7 +36,7 @@ constexpr std::uint64_t legacyOffset = 307200;
 
 std::uint64_t nrgBe(std::span<const unsigned char> bytes) {
 	std::uint64_t value = 0;
-	for (auto byte : bytes) value = (value << 8) | byte;
+	for (std::size_t i = 0; i < bytes.size(); ++i) value = (value << 8) | bytes[i];
 	return value;
 }
 

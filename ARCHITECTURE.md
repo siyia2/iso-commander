@@ -205,7 +205,12 @@ cancelled conversions where applicable.
 The three legacy sector converters remain separate translation units and share
 sector layout validation and extraction logic through the single named module
 [`legacySectorShared.cppm`](modules/isocmd/converters/legacySectorShared.cppm).
-UIF reuses decompression code from the DAA/GBI implementation. Output names retain the source extension
+DAA/GBI and UIF independently import [`isocmd.converters.decompressionShared`](modules/isocmd/converters/decompressionShared.cppm),
+which exports caller-owned decoder state and the shared DEFLATE, LZMA, zlib and x86 BCJ
+interfaces. The decoder implementations reside in the same named module, with private helpers unexported.
+Container-specific framing and vendor filters remain in their respective backends.
+The shared decompression module imports only `std` and neither converter imports the other.
+Output names retain the source extension
 as a suffix (e.g. `disc.nrg` becomes `disc_nrg.iso`), allowing differently
 formatted images with the same basename to coexist. Successful paths are collected
 from the dispatcher, not rediscovered by scanning entire source directories.

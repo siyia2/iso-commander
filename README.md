@@ -85,6 +85,7 @@ All ISO Commander converter ports and their shared modules are distributed under
 - **ccd2iso** — Danny Kurniawan & Kerry Harris *(GPL-2.0-or-later)*
 - **nrg2iso** — Grégory Kokanosky *(GPL-3.0-or-later, as of 2021)*
 
+DAA/GBI and UIF use a common dependency-free decompression module.
 The shared decompression code incorporates the following GPL-compatible
 components, distributed as part of ISO-Commander under GPL-3.0-or-later,
 with their original licensing, attribution and public-domain notices preserved:

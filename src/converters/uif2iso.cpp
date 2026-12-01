@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Modified for ISO Commander; modified version dated 2026-11-30.
+// Modified for ISO Commander; modified version dated 2026-12-01.
 // Copyright 2007,2008 Luigi Auriemma (UIF2ISO).
 // Original GPL-2.0-or-later code ported under GPL-3.0-or-later.
 // ISO-only C++ port of the unencrypted data-image path in UIF2ISO 0.1.7a.
 // Reference: https://sources.debian.org/src/uif2iso/0.1.7a-1/src/uif2iso.c
-// Uses ISO Commander's existing DAA/GBI compression decoders.
+// Uses ISO Commander's shared dependency-free decompression module.
 // Supports zlib/DEFLATE and LZMA, including optional x86 BCJ filtering.
 // Encryption support has been intentionally omitted.
 // Non-ISO containers and multipart images are not supported.
@@ -12,8 +12,10 @@
 
 import std;
 import isocmd.ops.convert;
-import isocmd.converters.daa2iso;
+import isocmd.converters.decompressionShared;
 import isocmd.core.cancellation;
+
+namespace uif_codec = isocmd_decompression;
 
 namespace {
 
@@ -30,7 +32,7 @@ constexpr std::uint64_t uifFooterSize = 64;
  */
 std::uint64_t uifLe(std::span<const std::uint8_t> bytes) {
 	std::uint64_t result = 0;
-	for (auto it = bytes.rbegin(); it != bytes.rend(); ++it) result = (result << 8) | *it;
+	for (std::size_t i = bytes.size(); i != 0; --i) result = (result << 8) | bytes[i - 1];
 	return result;
 }
 
@@ -82,11 +84,26 @@ std::optional<UifHeader> readUifHeader(std::ifstream& input) {
 	return UifHeader{footer, index, sectors, tail ? tail : uifSector, static_cast<unsigned>(version)};
 }
 
+bool decodeUifLzma(std::span<const std::uint8_t> input, std::span<std::uint8_t> output) {
+
+	// UIF stores a filter byte, five LZMA properties and eight size bytes.
+	// Filter 1 is the x86 BCJ filter; other filter identifiers are unsupported.
+	if (input.size() < 19 || input[0] > 1 || output.empty()) return false;
+	uif_codec::CLzmaDec decoder{};
+	if (uif_codec::LzmaDec_Allocate(&decoder, input.data() + 1, uif_codec::LZMA_PROPS_SIZE) != uif_codec::SZ_OK) return false;
+	uif_codec::LzmaDec_Init(&decoder);
+	if (uif_codec::lzma_decode_full(&decoder, input.data() + 14, input.size() - 14,
+	                     output.data(), output.size()) != output.size()) return false;
+	if (input[0] == 1) uif_codec::decodeX86Bcj(output);
+	return true;
+
+}
+
 /**
  * @brief Decodes a compressed index or data block into its expected size.
  *
  * Versions below 3 use zlib-framed DEFLATE; versions 3 and above use LZMA,
- * optionally with the x86 BCJ filter. The shared decoders are in daa2iso.cpp.
+ * optionally with the x86 BCJ filter. The codecs are provided by the shared decompression module.
  *
  * @param[in] header Parsed UIF header selecting the compression algorithm.
  * @param[in] input Encoded bytes.
@@ -94,7 +111,7 @@ std::optional<UifHeader> readUifHeader(std::ifstream& input) {
  * @return true if the shared decoder succeeds.
  */
 bool uifDecode(const UifHeader& header, const UifBytes& input, UifBytes& output) {
-	return header.version < 3 ? decodeUifDeflate(input, output) : decodeUifLzma(input, output);
+	return header.version < 3 ? uif_codec::decodeZlib(input, output) : decodeUifLzma(input, output);
 }
 
 /** @brief Decoded 24-byte BLHR entry describing one input/output block. */
