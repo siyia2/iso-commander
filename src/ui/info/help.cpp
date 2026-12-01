@@ -279,17 +279,18 @@ void helpSearches(bool isCpMv, bool import2ISO, bool isCopy) {
 		std::string paths =
 		    "   • Single/Multiple : '/dir/' or '/dir1/;/dir2/'\n";
 		if (isCpMv)
-		    paths += "   • Overwrite       : Append -o (e.g., '/dir/ -o')";
+		    paths += "   • Overwrite       : Append -o (e.g., '/dir/ -o')\n"
+		             "   • Missing         : Created automatically";
 		printSection(tc, "\n2. Selecting FolderPaths (↵):", paths);
 
 		if (isCpMv) {
 			printSection(tc, "\n3. Tips:",
 			        isCopy
-			            ? "   • 'cp' cannot copy a source file to itself\n"
-			              "   • 'cp' filename conflicts are queued sequentially"
-			            : "   • 'mv' same-device: instant (metadata update)\n"
-			              "   • 'mv' multi-destination: uses cp+rm (slower)\n"
-			              "   • 'mv' filename conflicts are queued sequentially");
+			            ? "   • Cannot copy a source file to itself\n"
+			              "   • Filename conflicts are queued sequentially"
+			            : "   • Same-device: instant (metadata update)\n"
+			              "   • Multi-destination: uses cp+rm (slower)\n"
+			              "   • Filename conflicts are queued sequentially");
 		} else {
 			std::string displayCmds =
 			    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysYellow) +

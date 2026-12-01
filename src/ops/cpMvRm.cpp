@@ -84,13 +84,14 @@ std::vector<std::string> generateIsoEntries(
 /**
  * @brief Validates a Linux filesystem path.
  *
- * Checks absolute format, control characters, blank content, existence,
- * directory type, and read/execute accessibility.
+ * Checks absolute format, control characters, blank content, directory type,
+ * and read/execute accessibility. Missing paths may be accepted for creation.
  *
  * @param path Filesystem path to validate.
+ * @param allowMissing Accept a missing path before destination creation.
  * @return Empty if valid, otherwise a color-coded error message.
  */
-static std::string validateLinuxPath(const std::string& path)
+static std::string validateLinuxPath(const std::string& path, bool allowMissing = false)
 {
 
 	const CpMvRmColors colors = getCpMvRmColors();
@@ -138,7 +139,11 @@ static std::string validateLinuxPath(const std::string& path)
 	posix::Stat pathStat {};
 
 	if (posix::stat(path.c_str(), &pathStat) != 0) {
-		if (posix::error() == posix::kEACCES || posix::error() == posix::kEPERM) {
+		const int error = posix::error();
+		if (allowMissing && error == posix::kENOENT) {
+			return {};
+		}
+		if (error == posix::kEACCES || error == posix::kEPERM) {
 			return makeError(
 			    std::string(colors.error_label) +
 			    "Error: Permission denied accessing path " +
@@ -154,7 +159,7 @@ static std::string validateLinuxPath(const std::string& path)
 		    std::string(colors.error_path) +
 		    "'" + path + "'" +
 		    std::string(colors.error_label) +
-		    " does not exist."
+		    " cannot be accessed: " + std::error_code(error, std::generic_category()).message() + "."
 		);
 	}
 
@@ -263,11 +268,94 @@ static void trimPathToken(std::string& token)
 }
 
 /**
+ * @brief Assigns ownership of a newly created directory when invoked via sudo.
+ *
+ * Keep the inherited group on setgid directories. Never change existing
+ * directories or override the permissions selected by umask/default ACLs.
+ */
+static std::error_code setNewDestinationOwner(const fs::path& path,
+    posix::uid_t uid, posix::gid_t gid)
+{
+
+	if (posix::geteuid() != 0 ||
+	    (uid == posix::geteuid() && gid == posix::getegid())) {
+		return {};
+	}
+
+	const int fd = posix::open(path.c_str(),
+	    posix::kO_RDONLY | posix::kO_DIRECTORY | posix::kO_NOFOLLOW | posix::kO_CLOEXEC);
+	if (fd < 0) {
+		return {posix::error(), std::generic_category()};
+	}
+
+	std::error_code ec;
+	posix::Stat st{};
+	if (posix::fstat(fd, &st) != 0) {
+		ec = {posix::error(), std::generic_category()};
+	} else {
+		const auto inheritedGroup = (st.st_mode & static_cast<unsigned>(fs::perms::set_gid))
+		    ? st.st_gid : gid;
+		if ((st.st_uid != uid || st.st_gid != inheritedGroup) &&
+		    posix::fchown(fd, uid, inheritedGroup) != 0) {
+			ec = {posix::error(), std::generic_category()};
+		}
+	}
+	posix::close(fd);
+	return ec;
+
+}
+
+/**
+ * @brief Creates missing destination components from the nearest existing parent.
+ *
+ * create_directory uses normal mkdir permissions (0777 filtered by umask and
+ * default ACLs). Ownership is adjusted only for components created by this call.
+ */
+static std::error_code createDestinationDirectories(const fs::path& path,
+    posix::uid_t uid, posix::gid_t gid)
+{
+
+	std::vector<fs::path> missing;
+	std::error_code ec;
+	for (auto current = path; ; current = current.parent_path()) {
+		const auto status = fs::status(current, ec);
+		if (fs::is_directory(status)) {
+			break;
+		}
+		if (ec && ec != std::errc::no_such_file_or_directory) {
+			return ec;
+		}
+		if (fs::exists(status) || current.empty() || current == current.parent_path()) {
+			return std::make_error_code(std::errc::not_a_directory);
+		}
+		// A trailing slash denotes the same directory as its parent path.
+		if (current.has_filename()) {
+			missing.push_back(current);
+		}
+	}
+
+	for (auto it = missing.rbegin(); it != missing.rend(); ++it) {
+		const bool created = fs::create_directory(*it, ec);
+		if (ec) {
+			return ec;
+		}
+		if (created) {
+			if (auto ownerError = setNewDestinationOwner(*it, uid, gid); ownerError) {
+				return ownerError;
+			}
+		}
+	}
+	return {};
+
+}
+
+/**
  * @brief Parses and validates semicolon-delimited Linux destination paths.
  *
  * Trims each semicolon-separated token, validates it with validateLinuxPath(),
- * and rebuilds a normalized semicolon-joined path string. On the first invalid
- * token, records the error in @p invalidPathError and returns false.
+ * creates missing directories after validating the path list, and rebuilds a
+ * normalized semicolon-joined path string. Validation or creation errors are
+ * recorded in @p invalidPathError.
  *
  * @param rawPathsInput Raw path list with any trailing overwrite flag stripped.
  * @param normalizedPaths Output string receiving trimmed, valid paths joined by ';'.
@@ -285,21 +373,41 @@ static bool parseAndValidateDestPaths(
 
 	std::istringstream iss(rawPathsInput);
 	std::string token;
+	std::vector<std::string> paths;
 
 	while (std::getline(iss, token, ';')) {
 		trimPathToken(token);
 
-		std::string err = validateLinuxPath(token);
+		std::string err = validateLinuxPath(token, true);
 		if (!err.empty()) {
 			invalidPathError = std::move(err);
 			return false;
 		}
 
+		paths.push_back(std::move(token));
+	}
+
+	posix::uid_t uid;
+	posix::gid_t gid;
+	std::string username, groupname;
+	getRealUserId(uid, gid, username, groupname);
+	const auto colors = getCpMvRmColors();
+	for (const auto& path : paths) {
+		if (const auto ec = createDestinationDirectories(path, uid, gid); ec) {
+			invalidPathError = std::string(colors.error_label) +
+			    "Error: Cannot create destination " + std::string(colors.error_path) +
+			    "'" + path + "'" + std::string(colors.error_label) +
+			    ": " + ec.message() + "." + std::string(UI::Palette::PromptBoldAlt);
+			return false;
+		}
+		if (auto err = validateLinuxPath(path); !err.empty()) {
+			invalidPathError = std::move(err);
+			return false;
+		}
 		if (!normalizedPaths.empty()) {
 			normalizedPaths += ';';
 		}
-
-		normalizedPaths += token;
+		normalizedPaths += path;
 	}
 
 	return true;
@@ -427,7 +535,7 @@ static void handleCpMvIteration(
 /**
  * @brief Prompts for destination directories or routes to deletion confirmation.
  *
- * In Copy/Move mode, validates Linux paths, handles pagination, processes
+ * In Copy/Move mode, validates and creates destination directories, handles pagination, processes
  * overwrite flags (-o), and manages line-editor history.
  *
  * In Delete mode, delegates to handleDeleteOperation().

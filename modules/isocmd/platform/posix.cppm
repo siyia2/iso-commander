@@ -75,6 +75,7 @@ export namespace posix {
 	using ::dup2;
 	using ::execv;
 	using ::fchmod;
+	using ::fchown;
 	using ::fcntl;
 	using ::fdopen;
 	using ::fileno;

@@ -668,7 +668,16 @@ namespace isocmd_tests {
 
 			// Execute the original staged path, regardless of filter history.
 			workflowStep(term, "P", inputPrompt);
-			auto begin = term.output.size(); term.send(dest.string()+"\n");
+			const auto other = dest.parent_path().parent_path()/"second destination";
+			const auto existingParent = dest.parent_path().parent_path();
+			const auto parentMode = fs::status(existingParent).permissions();
+			const auto modeReference = existingParent/"mode-reference";
+			fs::create_directory(modeReference);
+			CHECK(!fs::exists(dest) && !fs::exists(other));
+			// Reject an invalid later token before creating any directories.
+			const auto rejected = workflowStep(term, dest.string()+";"+(source/"groupalpha1.iso").string()+"\n", inputPrompt);
+			CHECK(has(rejected, "is not a directory") && !fs::exists(dest));
+			auto begin = term.output.size(); term.send(dest.string()+"/;"+other.string()+"\n");
 			auto end = waitForNewInput(term, begin);
 			CHECK(has(plain(std::string_view(term.output).substr(begin, end-begin)), "COMPLETED"));
 			begin = term.output.size(); term.resize(20, 110);
@@ -682,6 +691,10 @@ namespace isocmd_tests {
 			frame = listFrame(term, begin, end);
 			CHECK(has(frame, "✓ cp: ") && has(frame, "groupalpha1.iso") && has(frame, " → "));
 			CHECK(readFile(dest/"groupalpha1.iso") == readFile(source/"groupalpha1.iso"));
+			CHECK(readFile(other/"groupalpha1.iso") == readFile(source/"groupalpha1.iso"));
+			CHECK(fs::status(existingParent).permissions() == parentMode);
+			CHECK(fs::status(dest).permissions() == fs::status(modeReference).permissions());
+			CHECK(fs::status(other).permissions() == fs::status(modeReference).permissions());
 			frame = workflowStep(term, "\n", selectPrompt);
 			CHECK(!has(frame, "✓ cp: "));
 
@@ -707,10 +720,11 @@ namespace isocmd_tests {
 		void checkWorkflowMove(TerminalSession& term, const fs::path& source, const fs::path& dest) {
 
 			// The source directory sorts before the destination; the deleted
-			// first row is now replaced by alpha2. Move it to the fixture dir.
+			// first row is now replaced by alpha2. Move it to a new nested dir.
 			workflowStep(term, "\x1b", inputPrompt);
 			auto frame = workflowStep(term, "4\n", selectPrompt); CHECK(has(frame, "groupalpha2.iso"));
 			workflowStep(term, "1\n", inputPrompt);
+			CHECK(!fs::exists(dest));
 			const auto begin = term.output.size(); term.send(dest.string()+"\n");
 			waitForNewInput(term, begin);
 			frame = workflowStep(term, "y\n", pausePrompt);
@@ -761,9 +775,9 @@ namespace isocmd_tests {
 				checkWorkflowCommittedFilters(term);
 				const auto filters = db.parent_path()/"iso_commander_filter_database.txt";
 				CHECK(has(readFile(filters), "groupalpha\n") && !has(readFile(filters), "groupbeta\n"));
-				checkWorkflowCopy(term, source, dest);
+				checkWorkflowCopy(term, source, dest/"copy"/"nested");
 				checkWorkflowDelete(term, source);
-				checkWorkflowMove(term, source, dest);
+				checkWorkflowMove(term, source, dest/"move"/"nested");
 				finishWorkflow(term);
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout<<"PASS: real menu pagination, filter preview, staged copy, move and delete workflows\n";

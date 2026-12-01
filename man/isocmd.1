@@ -166,6 +166,11 @@ Write an ISO and verify the result.
 .TP
 .B ManageISO
 Mount, unmount, delete, move, copy and write ISO files to USB.
+Copy and move automatically create missing absolute destination directories,
+including parents, using normal filesystem permissions and umask. When
+invoked through sudo, new directories are assigned to the invoking user
+while preserving setgid group inheritance. Existing directory permissions
+and ownership remain unchanged.
 .TP
 .B Convert2ISO
 Convert supported disc images to ISO using ported converters. Output naming
