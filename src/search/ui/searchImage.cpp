@@ -4,8 +4,7 @@ import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
-import isocmd.core.globalMutexes;
-import isocmd.core.lists;
+import isocmd.core.imageCacheStore;
 import isocmd.core.paths;
 import isocmd.database.databaseOps;
 import isocmd.input.history;
@@ -123,14 +122,14 @@ static void ramCacheList(std::vector<std::string>& files,
  */
 static std::pair<std::string_view, std::vector<std::string>&> selectMutableCache(CacheMode mode) {
 
-	if (mode.daa) return {"DAA/GBI", GlobalState::daaGbiFilesCache};
-	if (mode.uif) return {"UIF", GlobalState::uifFilesCache};
-	if (mode.b5i) return {"B5I/BWI", GlobalState::b5iFilesCache};
-	if (mode.cdi) return {"CDI", GlobalState::cdiFilesCache};
-	if (mode.pdi) return {"PDI", GlobalState::pdiFilesCache};
-	if (mode.mdf) return {"MDF", GlobalState::mdfMdsFilesCache};
-	if (mode.nrg) return {"NRG", GlobalState::nrgFilesCache};
-	return {"BIN/IMG", GlobalState::binImgFilesCache};
+	if (mode.daa) return {"DAA/GBI", imageCaches.entry(ImageCacheStore::Kind::daaGbi).files};
+	if (mode.uif) return {"UIF", imageCaches.entry(ImageCacheStore::Kind::uif).files};
+	if (mode.b5i) return {"B5I/BWI", imageCaches.entry(ImageCacheStore::Kind::b5i).files};
+	if (mode.cdi) return {"CDI", imageCaches.entry(ImageCacheStore::Kind::cdi).files};
+	if (mode.pdi) return {"PDI", imageCaches.entry(ImageCacheStore::Kind::pdi).files};
+	if (mode.mdf) return {"MDF", imageCaches.entry(ImageCacheStore::Kind::mdfMds).files};
+	if (mode.nrg) return {"NRG", imageCaches.entry(ImageCacheStore::Kind::nrg).files};
+	return {"BIN/IMG", imageCaches.entry(ImageCacheStore::Kind::binImg).files};
 
 }
 
@@ -225,14 +224,14 @@ static bool dispatchImageSearchCommand(const std::string& input,
 	if (input == "ls") {
 		list = true;
 		const RamCacheStore store{
-			GlobalState::binImgFilesCache,
-			GlobalState::mdfMdsFilesCache,
-			GlobalState::nrgFilesCache,
-			GlobalState::uifFilesCache,
-			GlobalState::b5iFilesCache,
-			GlobalState::cdiFilesCache,
-			GlobalState::pdiFilesCache,
-			GlobalState::daaGbiFilesCache,
+			imageCaches.entry(ImageCacheStore::Kind::binImg).files,
+			imageCaches.entry(ImageCacheStore::Kind::mdfMds).files,
+			imageCaches.entry(ImageCacheStore::Kind::nrg).files,
+			imageCaches.entry(ImageCacheStore::Kind::uif).files,
+			imageCaches.entry(ImageCacheStore::Kind::b5i).files,
+			imageCaches.entry(ImageCacheStore::Kind::cdi).files,
+			imageCaches.entry(ImageCacheStore::Kind::pdi).files,
+			imageCaches.entry(ImageCacheStore::Kind::daaGbi).files,
 		};
 
 		ramCacheList(files, list, fileExtension, store, mode, repaintHeader);

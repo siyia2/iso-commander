@@ -6,6 +6,7 @@ import std;
 import isocmd.platform.posix;
 import isocmd.core.caches;
 import isocmd.core.globalMutexes;
+import isocmd.core.imageCacheStore;
 import isocmd.core.lists;
 import isocmd.core.paths;
 import isocmd.core.threadCaps;
@@ -784,18 +785,18 @@ void displayDatabaseStatistics(
 
 			std::cout
 			    << "\n" << path << "BIN/IMG → RAM: "
-			    << data << GlobalState::binImgFilesCache.size() << "\n"
+			    << data << imageCaches.entry(ImageCacheStore::Kind::binImg).files.size() << "\n"
 			    << path << "DAA/GBI → RAM: "
-			    << data << GlobalState::daaGbiFilesCache.size() << "\n"
+			    << data << imageCaches.entry(ImageCacheStore::Kind::daaGbi).files.size() << "\n"
 			    << path << "MDF → RAM: "
-			    << data << GlobalState::mdfMdsFilesCache.size() << "\n"
+			    << data << imageCaches.entry(ImageCacheStore::Kind::mdfMds).files.size() << "\n"
 			    << path << "NRG → RAM: "
-			    << data << GlobalState::nrgFilesCache.size() << "\n"
+			    << data << imageCaches.entry(ImageCacheStore::Kind::nrg).files.size() << "\n"
 			    << path << "UIF → RAM: "
-			    << data << GlobalState::uifFilesCache.size() << "\n"
-			    << path << "B5I/BWI → RAM: " << data << GlobalState::b5iFilesCache.size() << "\n"
-			    << path << "CDI → RAM: " << data << GlobalState::cdiFilesCache.size() << "\n"
-			    << path << "PDI → RAM: " << data << GlobalState::pdiFilesCache.size() << "\n";
+			    << data << imageCaches.entry(ImageCacheStore::Kind::uif).files.size() << "\n"
+			    << path << "B5I/BWI → RAM: " << data << imageCaches.entry(ImageCacheStore::Kind::b5i).files.size() << "\n"
+			    << path << "CDI → RAM: " << data << imageCaches.entry(ImageCacheStore::Kind::cdi).files.size() << "\n"
+			    << path << "PDI → RAM: " << data << imageCaches.entry(ImageCacheStore::Kind::pdi).files.size() << "\n";
 
 		} catch (const std::filesystem::filesystem_error& e) {
 			std::cerr

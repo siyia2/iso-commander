@@ -6,6 +6,7 @@ import isocmd.input.lineEditor.lineEditor;
 import isocmd.app.main;
 import isocmd.settings.settings;
 import isocmd.core.cancellation;
+import isocmd.core.imageCacheStore;
 import isocmd.core.lists;
 import isocmd.core.paths;
 import isocmd.core.sharedRefreshState;
@@ -65,14 +66,11 @@ namespace {
 
 		// Generous reserves for future lists.
 		GlobalState::globalIsoFileList.reserve(1000);
-		GlobalState::binImgFilesCache.reserve(1000);
-		GlobalState::mdfMdsFilesCache.reserve(1000);
-		GlobalState::nrgFilesCache.reserve(1000);
-		GlobalState::daaGbiFilesCache.reserve(1000);
-		GlobalState::uifFilesCache.reserve(1000);
-		GlobalState::b5iFilesCache.reserve(1000);
-		GlobalState::cdiFilesCache.reserve(1000);
-		GlobalState::pdiFilesCache.reserve(1000);
+		using Kind = ImageCacheStore::Kind;
+		for (const auto kind : {Kind::binImg, Kind::mdfMds, Kind::nrg, Kind::daaGbi,
+		                        Kind::uif, Kind::b5i, Kind::cdi, Kind::pdi}) {
+			imageCaches.entry(kind).files.reserve(1000);
+		}
 
 		setupLineEditorToIgnoreCtrlC();
 

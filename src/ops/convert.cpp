@@ -4,7 +4,7 @@ import std;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
-import isocmd.core.lists;
+import isocmd.core.imageCacheStore;
 import isocmd.ops.convert;
 import isocmd.ui.display.display;
 import isocmd.ui.display.themes;
@@ -164,13 +164,15 @@ namespace {
 	void removeFromCache(const std::string& inputPath, const ConversionBatchContext& ctx) {
 
 		std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
-		auto& cache = ctx.mode.mdf ? GlobalState::mdfMdsFilesCache :
-		              (ctx.mode.nrg ? GlobalState::nrgFilesCache :
-		               (ctx.mode.daa ? GlobalState::daaGbiFilesCache :
-		                (ctx.mode.uif ? GlobalState::uifFilesCache :
-		         (ctx.mode.b5i ? GlobalState::b5iFilesCache :
-		          (ctx.mode.cdi ? GlobalState::cdiFilesCache :
-		           (ctx.mode.pdi ? GlobalState::pdiFilesCache : GlobalState::binImgFilesCache))))));
+		using Kind = ImageCacheStore::Kind;
+		const auto kind = ctx.mode.mdf ? Kind::mdfMds :
+		                  ctx.mode.nrg ? Kind::nrg :
+		                  ctx.mode.daa ? Kind::daaGbi :
+		                  ctx.mode.uif ? Kind::uif :
+		                  ctx.mode.b5i ? Kind::b5i :
+		                  ctx.mode.cdi ? Kind::cdi :
+		                  ctx.mode.pdi ? Kind::pdi : Kind::binImg;
+		auto& cache = imageCaches.entry(kind).files;
 		cache.erase(std::remove(cache.begin(), cache.end(), inputPath), cache.end());
 
 	}

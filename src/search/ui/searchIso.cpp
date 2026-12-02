@@ -3,7 +3,6 @@
 import std;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
-import isocmd.core.globalMutexes;
 import isocmd.database.databaseOps;
 import isocmd.input.history;
 import isocmd.input.lineEditor.inputHandling;

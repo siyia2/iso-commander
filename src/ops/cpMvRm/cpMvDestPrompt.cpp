@@ -5,7 +5,6 @@ import isocmd.ops.cpMvRm.cpMvDestPrompt;
 import isocmd.input.lineEditor.editorGuards;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.core.globalMutexes;
 import isocmd.core.cancellation;
 import isocmd.input.history;
 import isocmd.input.lineEditor.inputHandling;

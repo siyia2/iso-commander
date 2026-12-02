@@ -2,6 +2,7 @@
 
 import std;
 import isocmd.core.globalMutexes;
+import isocmd.core.imageCacheStore;
 import isocmd.core.lists;
 import isocmd.core.threadCaps;
 import isocmd.threadpool.threadpool;
@@ -268,14 +269,12 @@ void sortAfterFilenamesOnlyFlag() {
 
 	// Launch only nonempty cache sorts
 	launchSort(GlobalState::globalIsoFileList, GlobalMutexes::updateListMutex);
-	launchSort(GlobalState::binImgFilesCache, GlobalMutexes::binImgCacheMutex);
-	launchSort(GlobalState::mdfMdsFilesCache, GlobalMutexes::mdfMdsCacheMutex);
-	launchSort(GlobalState::nrgFilesCache, GlobalMutexes::nrgCacheMutex);
-	launchSort(GlobalState::daaGbiFilesCache, GlobalMutexes::daaGbiCacheMutex);
-	launchSort(GlobalState::uifFilesCache, GlobalMutexes::uifCacheMutex);
-	launchSort(GlobalState::b5iFilesCache, GlobalMutexes::b5iCacheMutex);
-	launchSort(GlobalState::cdiFilesCache, GlobalMutexes::cdiCacheMutex);
-	launchSort(GlobalState::pdiFilesCache, GlobalMutexes::pdiCacheMutex);
+	using Kind = ImageCacheStore::Kind;
+	for (const auto kind : {Kind::binImg, Kind::mdfMds, Kind::nrg, Kind::daaGbi,
+	                        Kind::uif, Kind::b5i, Kind::cdi, Kind::pdi}) {
+		auto& entry = imageCaches.entry(kind);
+		launchSort(entry.files, entry.mutex);
+	}
 
 	// Block here until every single thread is finished to ensure sorting correctness for large lists
 	for (auto& t : workers) {

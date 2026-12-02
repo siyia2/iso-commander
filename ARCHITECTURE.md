@@ -175,9 +175,10 @@ progress and cancellation integration is retained.
 
 [`isocmd.core.imageCacheStore`](modules/isocmd/core/imageCacheStore.cppm) owns
 `ImageCacheStore`, with eight typed cache entries, each containing a file vector
-and its mutex. `kindFor()` maps search modes to cache kinds. Existing consumers
-can use compatibility references in `core.lists` and `core.globalMutexes`;
-these refer to the same storage and mutexes, not independent caches.
+and its mutex. `kindFor()` maps search modes to cache kinds. Consumers import
+`core.imageCacheStore` directly and access the corresponding entry through
+`imageCaches.entry(kind)`. `core.lists` owns the ISO list interface;
+`core.globalMutexes` exposes the remaining shared mutexes.
 These are distinct from the persistent ISO database. Successful conversion output
 paths are passed back to the batch controller for database import; CLI conversion
 calls `saveToDatabase()` directly. Interactive copy/move processing also supplies

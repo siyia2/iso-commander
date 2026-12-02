@@ -185,7 +185,7 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
  * @brief Displays the conversion submenu for transforming non-ISO disk images
  * to ISO format.
  *
- * Renders a fixed seven-tool menu (CCD2ISO++, DAA2ISO++, MDF2ISO++,
+ * Renders a fixed eight-tool menu (CCD2ISO++, DAA2ISO++, MDF2ISO++,
  * NRG2ISO++, UIF2ISO++, B5I2ISO++, CDI2ISO++, PDI2ISO++) and dispatches single-digit choices (1-8) to
  * @c promptImageSearch with the corresponding format string
  * ("bin", "daa", "mdf", "nrg", "uif", "b5i", "cdi", "pdi"). Multi-character input is ignored and

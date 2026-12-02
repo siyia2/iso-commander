@@ -7,6 +7,7 @@
 
 #include "../common/testHarness.h"
 
+import isocmd.core.imageCacheStore;
 import isocmd.core.lists;
 import isocmd.ui.display.display;
 import isocmd.ui.display.stringListView;
@@ -14,14 +15,36 @@ import isocmd.util.sort;
 
 namespace isocmd_tests {
 
+	/** @brief Supported modes resolve to distinct entries; unknown modes do not resolve. */
+	static void checkImageCacheMapping() {
+		using Kind = ImageCacheStore::Kind;
+		const std::array<std::pair<std::string_view, Kind>, 8> mappings{{
+			{"bin", Kind::binImg}, {"mdf", Kind::mdfMds}, {"nrg", Kind::nrg},
+			{"daa", Kind::daaGbi}, {"uif", Kind::uif}, {"b5i", Kind::b5i},
+			{"cdi", Kind::cdi}, {"pdi", Kind::pdi}
+		}};
+		for (std::size_t i = 0; i < mappings.size(); ++i) {
+			const auto [mode, kind] = mappings[i];
+			CHECK(ImageCacheStore::kindFor(mode) == kind);
+			auto& entry = imageCaches.entry(kind);
+			for (std::size_t j = 0; j < i; ++j) {
+				auto& other = imageCaches.entry(mappings[j].second);
+				CHECK(&entry.files != &other.files);
+				CHECK(&entry.mutex != &other.mutex);
+			}
+		}
+		for (const std::string_view mode : {"", "img", "gbi", "bwi", "iso", "unknown"})
+			CHECK(!ImageCacheStore::kindFor(mode));
+	}
+
 	/** @brief Empty caches remain empty while populated caches are re-sorted. */
 	static void checkCacheSorting() {
 		const std::array caches{
-			&GlobalState::globalIsoFileList, &GlobalState::binImgFilesCache,
-			&GlobalState::mdfMdsFilesCache, &GlobalState::nrgFilesCache,
-			&GlobalState::daaGbiFilesCache, &GlobalState::uifFilesCache,
-			&GlobalState::b5iFilesCache, &GlobalState::cdiFilesCache,
-			&GlobalState::pdiFilesCache
+			&GlobalState::globalIsoFileList, &imageCaches.entry(ImageCacheStore::Kind::binImg).files,
+			&imageCaches.entry(ImageCacheStore::Kind::mdfMds).files, &imageCaches.entry(ImageCacheStore::Kind::nrg).files,
+			&imageCaches.entry(ImageCacheStore::Kind::daaGbi).files, &imageCaches.entry(ImageCacheStore::Kind::uif).files,
+			&imageCaches.entry(ImageCacheStore::Kind::b5i).files, &imageCaches.entry(ImageCacheStore::Kind::cdi).files,
+			&imageCaches.entry(ImageCacheStore::Kind::pdi).files
 		};
 		struct RestoreCaches {
 			decltype(caches)& targets;
@@ -94,6 +117,7 @@ namespace isocmd_tests {
 		for (std::size_t i = 0; i < fullView.size(); ++i) CHECK(&fullView[i] == &files[i]);
 		const std::vector<std::string> emptyFiles;
 		CHECK(StringListView(emptyFiles).empty());
+		checkImageCacheMapping();
 		checkCacheSorting();
 
 	}

@@ -3,7 +3,7 @@
 import std;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
-import isocmd.core.lists;
+import isocmd.core.imageCacheStore;
 import isocmd.settings.paginationState;
 import isocmd.filter.filter;
 import isocmd.input.terminalControl;
@@ -58,14 +58,8 @@ namespace {
 		 */
 		const std::vector<std::string>* imageCacheFor(const std::string& fileType) {
 
-			if (fileType == "bin") return &GlobalState::binImgFilesCache;
-			if (fileType == "mdf") return &GlobalState::mdfMdsFilesCache;
-			if (fileType == "nrg") return &GlobalState::nrgFilesCache;
-			if (fileType == "daa") return &GlobalState::daaGbiFilesCache;
-			if (fileType == "uif") return &GlobalState::uifFilesCache;
-			if (fileType == "b5i") return &GlobalState::b5iFilesCache;
-			if (fileType == "cdi") return &GlobalState::cdiFilesCache;
-			if (fileType == "pdi") return &GlobalState::pdiFilesCache;
+			if (const auto kind = ImageCacheStore::kindFor(fileType))
+				return &imageCaches.entry(*kind).files;
 			return nullptr;
 
 		}

@@ -4,6 +4,7 @@ import std;
 import isocmd.platform.posix;
 import isocmd.core.caches;
 import isocmd.core.globalMutexes;
+import isocmd.core.imageCacheStore;
 import isocmd.core.lists;
 import isocmd.core.sharedRefreshState;
 import isocmd.database.listState;
@@ -517,29 +518,9 @@ namespace {
  */
 CacheTarget resolveCacheTarget(const std::string& fileType) {
 
-	if (fileType == "bin") {
-		return {&GlobalState::binImgFilesCache, &GlobalMutexes::binImgCacheMutex};
-	}
-	if (fileType == "mdf") {
-		return {&GlobalState::mdfMdsFilesCache, &GlobalMutexes::mdfMdsCacheMutex};
-	}
-	if (fileType == "nrg") {
-		return {&GlobalState::nrgFilesCache, &GlobalMutexes::nrgCacheMutex};
-	}
-	if (fileType == "daa") {
-		return {&GlobalState::daaGbiFilesCache, &GlobalMutexes::daaGbiCacheMutex};
-	}
-	if (fileType == "uif") {
-		return {&GlobalState::uifFilesCache, &GlobalMutexes::uifCacheMutex};
-	}
-	if (fileType == "b5i") {
-		return {&GlobalState::b5iFilesCache, &GlobalMutexes::b5iCacheMutex};
-	}
-	if (fileType == "cdi") {
-		return {&GlobalState::cdiFilesCache, &GlobalMutexes::cdiCacheMutex};
-	}
-	if (fileType == "pdi") {
-		return {&GlobalState::pdiFilesCache, &GlobalMutexes::pdiCacheMutex};
+	if (const auto kind = ImageCacheStore::kindFor(fileType)) {
+		auto& entry = imageCaches.entry(*kind);
+		return {&entry.files, &entry.mutex};
 	}
 	return {nullptr, nullptr};
 
