@@ -63,7 +63,7 @@ static std::string getModeLabel(const std::string& mode) {
  * @brief Copies the active RAM cache for the given format mode into a lookup set.
  *
  * Acquires @c GlobalMutexes::globalSetsMutex while reading the corresponding
- * cache vector in @c GlobalState.
+ * cache vector owned by @c ImageCacheStore.
  *
  * @param mode Format category ("bin", "img", "mdf", "nrg", "daa", "uif", "b5i", "cdi", or "pdi").
  * @return Set of previously cached file paths for fast lookup.
@@ -408,4 +408,3 @@ std::vector<std::string> findFiles(const std::vector<std::string>& inputPaths,
 	return *currentCache;
 
 }
-
