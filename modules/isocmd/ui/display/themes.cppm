@@ -23,7 +23,7 @@ namespace UI {
 		inline constexpr std::string_view Yellow   = "\033[1;38;2;212;184;0m";
 		inline constexpr std::string_view Blue     = "\033[1;38;2;0;115;215m";
 		inline constexpr std::string_view Magenta  = "\033[1;38;2;235;50;245m";
-		inline constexpr std::string_view Cyan     = "\033[1;38;2;86;182;194m";
+		inline constexpr std::string_view Cyan     = "\033[1;38;2;92;194;200m";
 		inline constexpr std::string_view DarkCyan = "\033[1;38;2;0;160;160m";
 		inline constexpr std::string_view Black    = "\033[1;38;2;62;62;68m";
 		inline constexpr std::string_view Orange   = "\033[1;38;2;235;120;20m";
@@ -31,7 +31,7 @@ namespace UI {
 		inline constexpr std::string_view Brown    = "\033[1;38;2;150;70;20m";
 		inline constexpr std::string_view Amber    = "\033[1;38;2;232;166;64m";
 		inline constexpr std::string_view Rose     = "\033[1;38;2;232;118;170m";
-		inline constexpr std::string_view White    = "\033[1;38;2;198;208;245m";
+		inline constexpr std::string_view White    = "\033[1;38;2;205;213;237m";
 		inline constexpr std::string_view Gray     = "\033[1;38;2;140;140;148m";
 		inline constexpr std::string_view BGNavy   = "\033[1;37;48;2;20;20;150m";
 		inline constexpr std::string_view idxGreen    = "\033[1;38;2;120;220;160m";
