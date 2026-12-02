@@ -1000,7 +1000,7 @@ namespace isocmd_tests {
 
 		constexpr Appearance originalAppearance{
 			"\033[1;38;2;235;50;245m", "\033[1;38;2;0;115;215m", "\033[1;38;2;0;115;215m",
-			"\033[1;38;2;222;222;222m", "\033[1;38;2;222;222;222m"};
+			"\033[1;38;2;198;208;245m", "\033[1;38;2;198;208;245m"};
 		constexpr Appearance draculaAppearance{
 			"\033[1;38;2;80;250;123m", "\033[1;38;2;80;250;123m", "\033[1;38;2;110;128;185m",
 			"\033[1;38;2;86;182;194m", "\033[1;38;2;106;128;154m"};
@@ -1234,7 +1234,7 @@ namespace isocmd_tests {
 			// Execute the staged source index while another image is visible.
 			expectStep(term, "P", inputPrompt, "COMPLETED");
 			const auto raw = rawStep(term, "y\n", continuePrompt);
-			CHECK(has(raw, "\033[1;38;2;235;120;20mccd2iso\033[1;38;2;222;222;222m:"));
+			CHECK(has(raw, "\033[1;38;2;235;120;20mccd2iso\033[1;38;2;198;208;245m:"));
 			auto frame = plain(raw);
 			CHECK(has(frame, "✓ ccd2iso: ") && has(frame, "alpha_img.iso: IMG → ISO"));
 			CHECK(!has(frame, "beta_img.iso") && !has(frame, ": Failed"));
