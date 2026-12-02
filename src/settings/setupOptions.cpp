@@ -131,7 +131,7 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 
 	// --- History Settings ---
 	numericEntry("folder_path_history_lines", "30",
-	             "Max unique search FolderPaths (0 to disable)",
+	             "Max unique searched FolderPaths to persist in history (0 to disable)",
 	             "History Settings", 0, 5000),
 	numericEntry("filter_history_lines", "15",
 	             "Max unique FilterTerms to persist in history (0 to disable)",
