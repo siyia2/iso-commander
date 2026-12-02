@@ -143,7 +143,7 @@ namespace {
 			syncLine.append(disablePagination
 			    ? "[↻ Syncing: NewISO → Restructure]\n\n"
 			    : "\n\n[↻ Syncing: NewISO → Restructure]");
-			if (GlobalState::g_filteringIndicator) {
+			if (state->filteringIndicator.load()) {
 				syncLine.append(disablePagination
 				    ? "\033[1A\033[K[ℹ  Filtering locked during sync]\n\n"
 				    : "\n[ℹ  Filtering locked during sync]");
@@ -515,16 +515,16 @@ namespace {
 		std::size_t maxDigits;
 	};
 
-	/// Calculates pagination boundaries based on item count and global page constraints.
-	PaginationInfo computePagination(const StringListView& items, std::size_t currentPage) {
+	/// Calculates pagination boundaries using the caller-selected page size.
+	PaginationInfo computePagination(const StringListView& items, std::size_t currentPage, std::size_t pageSize) {
 
 		const std::size_t totalItems = items.size();
-		const bool disablePagination = (GlobalState::ITEMS_PER_PAGE == 0 || totalItems <= GlobalState::ITEMS_PER_PAGE);
-		const std::size_t totalPages = disablePagination ? 1 : (totalItems + GlobalState::ITEMS_PER_PAGE - 1) / GlobalState::ITEMS_PER_PAGE;
+		const bool disablePagination = (pageSize == 0 || totalItems <= pageSize);
+		const std::size_t totalPages = disablePagination ? 1 : (totalItems + pageSize - 1) / pageSize;
 
 		const std::size_t effectivePage = disablePagination ? 0 : (currentPage >= totalPages ? totalPages - 1 : currentPage);
-		const std::size_t startIndex = disablePagination ? 0 : (effectivePage * GlobalState::ITEMS_PER_PAGE);
-		const std::size_t endIndex = disablePagination ? totalItems : std::min(startIndex + GlobalState::ITEMS_PER_PAGE, totalItems);
+		const std::size_t startIndex = disablePagination ? 0 : (effectivePage * pageSize);
+		const std::size_t endIndex = disablePagination ? totalItems : std::min(startIndex + pageSize, totalItems);
 		const std::size_t maxDigits = digitCount(endIndex);
 
 		return {disablePagination, totalPages, effectivePage, startIndex, endIndex, maxDigits};
@@ -643,7 +643,7 @@ void printList(const StringListView& items,
                const PrintListContext& ctx) {
 
 	const ListConfig cfg = getListConfig(items, listType);
-	const PaginationInfo page = computePagination(items, ctx.currentPage);
+	const PaginationInfo page = computePagination(items, ctx.currentPage, ctx.unpaginated ? 0 : GlobalState::ITEMS_PER_PAGE);
 
 	const std::size_t displayMaxDigits =
 	    digitCount(ctx.displayIndexOffset + page.endIndex);
@@ -669,7 +669,8 @@ void printList(const StringListView& items,
 	    page.startIndex, page.endIndex, items.size(), cfg.colors);
 
 	const PrintFilterContext filterCtx =
-	    computePrintFilterContext(page.startIndex, page.endIndex);
+	    ctx.showSourceIndices ? computePrintFilterContext(page.startIndex, page.endIndex)
+	                          : PrintFilterContext{};
 
 	const RowConfig rowCfg{
 		cfg.isFileMode,

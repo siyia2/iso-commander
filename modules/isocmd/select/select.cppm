@@ -18,7 +18,7 @@ struct FilterEntryContext;
 /// list as it is right now. Returns false when no select screen is active, so
 /// the caller manages its own pending state. Called by the ISO / mounted-ISO
 /// loaders right before they print.
-bool syncIsoPendingDisplay(std::vector<std::string>& pendingIndices,
+bool syncIsoPendingDisplay(RefreshState* state, std::vector<std::string>& pendingIndices,
                            bool& hasPendingProcess,
                            bool importRunning);
 
@@ -115,7 +115,8 @@ bool processPaginationHelpAndDisplay(
     const std::string& operation,
     bool& need2Sort,
     std::atomic<bool>* isAtISOList,
-    std::vector<std::string>& filteredFiles
+    std::vector<std::string>& filteredFiles,
+    std::atomic<bool>* filteringIndicator = nullptr
 );
 
 /**

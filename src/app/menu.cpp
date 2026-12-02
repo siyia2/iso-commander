@@ -5,9 +5,7 @@
 import std;
 import isocmd.input.lineEditor;
 import isocmd.app.main;
-import isocmd.core.globalMutexes;
 import isocmd.core.sharedRefreshState;
-import isocmd.core.uiState;
 import isocmd.input.terminalControl;
 import isocmd.input.promptCompletion;
 import isocmd.select.select;
@@ -61,7 +59,6 @@ void print_ascii() {
 
 // Forward declaration; definition and documentation live in selectIso.cpp.
 void selectForIsoFiles(const std::string& operation,
-    std::atomic<bool>& isAtISOList,
     std::vector<std::thread>& backgroundThreads,
     std::shared_ptr<RefreshState> refreshState);
 
@@ -93,15 +90,12 @@ void selectForIsoFiles(const std::string& operation,
  * - @c clearScrollBuffer() is called before each @c selectForIsoFiles
  *   dispatch (once per switch arm).
  *
- * @param isAtISOList       Set to @c false each iteration; forwarded to
- *                          @c selectForIsoFiles.
  * @param refreshState      Shared @c RefreshState forwarded to each
  *                          @c selectForIsoFiles call for import coordination.
  * @param backgroundThreads Forwarded to each @c selectForIsoFiles call for
  *                          background worker lifetime management.
  */
-void submenu1(std::atomic<bool>& isAtISOList,
-    std::shared_ptr<RefreshState> refreshState,
+void submenu1(std::shared_ptr<RefreshState> refreshState,
     std::vector<std::thread>& backgroundThreads) {
 
 	// Draws the menu box, ending on the line after it (NOT the blank line
@@ -134,7 +128,7 @@ void submenu1(std::atomic<bool>& isAtISOList,
 		editorBindKey('\f', ignoreEditorKeybinding);
 		editorBindKey('\t', ignoreEditorKeybinding);
 
-		isAtISOList.store(false);
+		refreshState->isAtISOList.store(false);
 		SyncOutput promptFrame;
 		drawMenu();
 		std::cout << "\n";   // blank line before the prompt
@@ -155,27 +149,27 @@ void submenu1(std::atomic<bool>& isAtISOList,
 			switch (choice[0]) {
 				case '1':
 				    clearScrollBuffer();
-					selectForIsoFiles("mount", isAtISOList, backgroundThreads, refreshState);
+					selectForIsoFiles("mount", backgroundThreads, refreshState);
 					break;
 				case '2':
 				    clearScrollBuffer();
-					selectForIsoFiles("umount", isAtISOList, backgroundThreads, refreshState);
+					selectForIsoFiles("umount", backgroundThreads, refreshState);
 					break;
 				case '3':
 				    clearScrollBuffer();
-					selectForIsoFiles("rm", isAtISOList, backgroundThreads, refreshState);
+					selectForIsoFiles("rm", backgroundThreads, refreshState);
 					break;
 				case '4':
 				    clearScrollBuffer();
-					selectForIsoFiles("mv", isAtISOList, backgroundThreads, refreshState);
+					selectForIsoFiles("mv", backgroundThreads, refreshState);
 					break;
 				case '5':
 				    clearScrollBuffer();
-					selectForIsoFiles("cp", isAtISOList, backgroundThreads, refreshState);
+					selectForIsoFiles("cp", backgroundThreads, refreshState);
 					break;
 				case '6':
 				    clearScrollBuffer();
-					selectForIsoFiles("write2usb", isAtISOList, backgroundThreads, refreshState);
+					selectForIsoFiles("write2usb", backgroundThreads, refreshState);
 					break;
 			}
 		}
@@ -352,88 +346,57 @@ void drawMainMenu() {
 
 }
 
-/**
- * @brief Line editor event hook that performs deferred UI refreshes on the main
- * thread.
- *
- * the line editor is not thread-safe, so no background thread may call line editor
- * functions (@c editorRedisplay, ...) or write to the terminal
- * while a @c editLine() call may be active. Background threads instead publish
- * a @c PendingRefreshKind via @c GlobalState::g_pendingRefreshKind (see
- * @c monitorAndClearMessage, @c clearMessageAfterTimeoutInMain,
- * @c refreshListAfterAutoUpdate). This function is installed as
- * @c editorEventHook and invoked periodically by the line editor itself, on the main
- * thread, while idle and waiting for input. It drains any pending request
- * atomically via @c g_pendingRefreshKind.exchange(PendingRefreshKind::None)
- * and performs the corresponding redraw before restoring the user's current
- * input line.
- *
- * - **Suppression:** If @c GlobalState::g_suppressPendingRefresh is set, the
- *   hook returns immediately without consuming or acting on any pending
- *   request. Nested line-editor prompts (e.g. the FilterTerms prompt in
- *   @c runSharedFilterFlow) use a different prompt/keybinding context, and
- *   redrawing over them mid-call would desync the line editor's internal cursor/line
- *   state and crash. The pending request is left intact in
- *   @c g_pendingRefreshKind and retried on a later poll — refreshes are
- *   deferred, not dropped.
- * - **MainMenu:** Re-renders the main menu screen via @c drawMainMenu()
- *   (clear screen/scrollback, banner, menu), then prints a blank line and
- *   flushes before calling @c redisplayPrompt().
- * - **IsoList:** Copies @c GlobalState::g_pendingRefreshState under
- *   @c GlobalMutexes::editorMutex (the pointer handoff is not otherwise
- *   thread-safe), then re-renders the ISO list via @c loadAndDisplayIso using
- *   that state. If the copied state is null, no repaint or line editor restore
- *   is performed.
- * - **None:** No-op.
- * - In the MainMenu branch, and in the IsoList branch only when the copied
- *   state is non-null, the hook finishes by calling @c redisplayPrompt() to repaint the user's prompt/input line beneath the new
- *   output without discarding what they've typed.
- * - **Staleness:** After consuming a request, the hook verifies on the main
- *   thread that the target screen is still active (@c GlobalState::isAtMain
- *   for MainMenu, @c GlobalState::isAtISOList for IsoList); otherwise the
- *   request is discarded. The publisher-side checks are only an optimization,
- *   since they can go stale before this hook runs.
- * - **Resize independence:** A @c ListResizeWatcher uses a separate fast resize
- *   hook, leaving this background refresh hook and its cadence unchanged.
- *
- * @return Always 0, per the @c editorEventHook / @c EditorHook contract.
- */
-int checkPendingRefresh() {
+namespace {
 
-	if (GlobalState::g_suppressPendingRefresh.load()) return 0; // don't consume; retry later
+	// Only the editor thread touches this borrowed callback context. The scope
+	// owns a shared reference; workers never access the bridge.
+	const std::shared_ptr<RefreshState>* activeRefreshState = nullptr;
 
-	PendingRefreshKind kind = GlobalState::g_pendingRefreshKind.exchange(PendingRefreshKind::None);
-	if (kind == PendingRefreshKind::None) return 0;
+	/**
+	 * Consume a deferred redraw on the editor thread, never on a worker.
+	 * Suppression leaves the request pending. Check the active screen again
+	 * after consumption because a publisher's screen check can become stale.
+	 * The separate resize hook and its cadence are unaffected.
+	 */
+	int checkPendingRefresh() {
 
-	// Validate at consumption time: the publisher's flag check can go stale
-	// before this hook runs (e.g. the user left the screen in between).
-	if (kind == PendingRefreshKind::MainMenu && !GlobalState::isAtMain.load())    return 0;
-	if (kind == PendingRefreshKind::IsoList  && !GlobalState::isAtISOList.load()) return 0;
+		if (!activeRefreshState || !*activeRefreshState) return 0;
+		const auto& state = *activeRefreshState;
+		if (state->suppressPendingRefresh.load()) return 0;
 
-	if (kind == PendingRefreshKind::MainMenu) {
-		SyncOutput sync;
-		drawMainMenu();
-		std::cout << "\n" << std::flush;
+		const auto kind = state->pendingRefreshKind.exchange(PendingRefreshKind::None);
+		if (kind == PendingRefreshKind::None) return 0;
+		if (kind == PendingRefreshKind::MainMenu && !state->isAtMain.load()) return 0;
+		if (kind == PendingRefreshKind::IsoList && !state->isAtISOList.load()) return 0;
 
-		redisplayPrompt();
-	} else if (kind == PendingRefreshKind::IsoList) {
-		std::shared_ptr<RefreshState> state;
-		{
-			std::lock_guard<std::mutex> lk(GlobalMutexes::editorMutex);
-			state = GlobalState::g_pendingRefreshState;
-		}
-		if (state) {
+		if (kind == PendingRefreshKind::MainMenu) {
+			SyncOutput sync;
+			drawMainMenu();
+			std::cout << "\n" << std::flush;
+			redisplayPrompt();
+		} else if (kind == PendingRefreshKind::IsoList) {
 			SyncOutput sync;
 			loadAndDisplayIso(state->filteredFiles, state->isFiltered, state->listSubtype,
 			                  state->umountMvRmBreak, state->pendingIndices, state->hasPendingProcess,
 			                  state->currentPage, state->originalPage, state);
 			std::cout << "\n" << std::flush;
-
 			redisplayPrompt();
 		}
-	}
-	return 0;
+		return 0;
 
+	}
+
+} // namespace
+
+RefreshHookScope::RefreshHookScope(const std::shared_ptr<RefreshState>& state)
+    : state_(state), previousState_(activeRefreshState), previousHook_(editorEventHook) {
+	activeRefreshState = &state_;
+	editorEventHook = checkPendingRefresh;
+}
+
+RefreshHookScope::~RefreshHookScope() {
+	editorEventHook = previousHook_;
+	activeRefreshState = previousState_;
 }
 
 /**
@@ -446,7 +409,7 @@ int checkPendingRefresh() {
  * actually completed, the program is not shutting down, a temporary status
  * message is currently visible, and the user is at the main menu. In that case
  * it publishes @c PendingRefreshKind::MainMenu via
- * @c GlobalState::g_pendingRefreshKind. On shutdown it wakes and returns
+ * @c state->pendingRefreshKind. On shutdown it wakes and returns
  * without publishing anything.
  *
  * The actual redraw — clearing the "Auto-Update" status line, re-rendering the
@@ -462,11 +425,9 @@ int checkPendingRefresh() {
  *                      the refresh is published only when this is true.
  * @param stopSignal    Abort monitoring during program exit. When set, the
  *                      function returns without publishing a refresh.
- * @param isAtMain      Restricts the refresh to the primary menu; the refresh
- *                      is published only when this is true.
  */
 void monitorAndClearMessage(std::shared_ptr<RefreshState> state, std::atomic<bool>& messageActive,
-                            std::atomic<bool>& stopSignal, std::atomic<bool>& isAtMain) {
+                            std::atomic<bool>& stopSignal) {
 
 	if (state) {
 		std::unique_lock<std::mutex> lock(state->importMutex);
@@ -476,9 +437,9 @@ void monitorAndClearMessage(std::shared_ptr<RefreshState> state, std::atomic<boo
 
 		});
 	}
-	if (messageActive.load() && !stopSignal.load() && isAtMain.load()) {
+	if (state && messageActive.load() && !stopSignal.load() && state->isAtMain.load()) {
 		messageActive.store(false);
-		GlobalState::g_pendingRefreshKind.store(PendingRefreshKind::MainMenu);
+		state->pendingRefreshKind.store(PendingRefreshKind::MainMenu);
 	}
 
 }
@@ -492,15 +453,13 @@ void monitorAndClearMessage(std::shared_ptr<RefreshState> state, std::atomic<boo
  * tick (up to ~500 ms) rather than being immediate. If the full timeout
  * elapses without a stop, and no import is running, and a temporary message is
  * visible, and the user is at the main menu, it publishes
- * @c PendingRefreshKind::MainMenu via @c GlobalState::g_pendingRefreshKind so
+ * @c PendingRefreshKind::MainMenu via @c state->pendingRefreshKind so
  * @c checkPendingRefresh performs the actual redraw on the main thread. If a
  * stop is observed on the final tick, it returns without publishing. Makes no
  * line-editor calls and writes nothing to the terminal itself.
  *
  * @param timeoutTicks  Number of 500 ms ticks to wait before clearing
  *                      (e.g. 2 = 1s, 8 = 4s).
- * @param isAtMain      Tracks whether the user is on the main menu; required
- *                      for the refresh to be published.
  * @param state         Shared state with the import flag; suppresses the
  *                      clear while an import is running.
  * @param messageActive Flag indicating a temporary message is visible; the
@@ -508,7 +467,7 @@ void monitorAndClearMessage(std::shared_ptr<RefreshState> state, std::atomic<boo
  * @param stopMessage   Stop flag checked after every 500 ms tick; when set,
  *                      the function returns early without publishing.
  */
-void clearMessageAfterTimeoutInMain(int timeoutTicks, std::atomic<bool>& isAtMain,
+void clearMessageAfterTimeoutInMain(int timeoutTicks,
                                     std::shared_ptr<RefreshState> state,
                                     std::atomic<bool>& messageActive,
                                     std::atomic<bool>& stopMessage) {
@@ -519,10 +478,10 @@ void clearMessageAfterTimeoutInMain(int timeoutTicks, std::atomic<bool>& isAtMai
 		elapsed++;
 		if (stopMessage.load()) return;
 	}
-	if (!(state && state->isImportRunning.load())) {
-		if (messageActive.load() && isAtMain.load()) {
+	if (state && !state->isImportRunning.load()) {
+		if (messageActive.load() && state->isAtMain.load()) {
 			messageActive.store(false);
-			GlobalState::g_pendingRefreshKind.store(PendingRefreshKind::MainMenu);
+			state->pendingRefreshKind.store(PendingRefreshKind::MainMenu);
 		}
 	}
 

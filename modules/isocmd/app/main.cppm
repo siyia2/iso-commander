@@ -9,6 +9,20 @@ export extern "C++" {
 
 struct RefreshState;
 
+/// Binds the native editor's event hook to one interactive refresh session.
+/// Construct and destroy on the editor thread, with the session still alive.
+class RefreshHookScope {
+public:
+    explicit RefreshHookScope(const std::shared_ptr<RefreshState>& state);
+    ~RefreshHookScope();
+    RefreshHookScope(const RefreshHookScope&) = delete;
+    RefreshHookScope& operator=(const RefreshHookScope&) = delete;
+private:
+    std::shared_ptr<RefreshState> state_;
+    const std::shared_ptr<RefreshState>* previousState_;
+    int (*previousHook_)();
+};
+
 /**
  * CONFIGURATION & PERSISTENCE
  * Logic for reading, parsing, and validating user preferences and history.
@@ -37,7 +51,6 @@ void printMenu();
 
 // Primary navigation logic for the ISO list and scanning
 void submenu1(
-    std::atomic<bool>& isAtISOList,
     std::shared_ptr<RefreshState> state,
     std::vector<std::thread>& backgroundThreads
 );
@@ -55,7 +68,6 @@ void submenu2(
 // Clears the status bar after a timeout if the user is in the Main view
 void clearMessageAfterTimeoutInMain(
     int timeoutSeconds,
-    std::atomic<bool>& isAtMain,
     std::shared_ptr<RefreshState> state,
     std::atomic<bool>& messageActive,
     std::atomic<bool>& stopMessage
@@ -65,8 +77,7 @@ void clearMessageAfterTimeoutInMain(
 void monitorAndClearMessage(
     std::shared_ptr<RefreshState> state,
     std::atomic<bool>& messageActive,
-    std::atomic<bool>& stopSignal,
-    std::atomic<bool>& isAtMain
+    std::atomic<bool>& stopSignal
 );
 
 /**

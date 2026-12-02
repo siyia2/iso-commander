@@ -88,12 +88,12 @@ namespace {
 	 * @param isAtISOList Pointer to an atomic boolean tracking ISO list position state.
 	 * @param needsClrScrn Reference to the flag set to true if the screen needs to be cleared/redrawn.
 	 */
-	void handleHelpCommand(bool isUnmount, bool isMount, std::atomic<bool>* isAtISOList, bool& needsClrScrn) {
+	void handleHelpCommand(bool isUnmount, bool isMount, std::atomic<bool>* isAtISOList, bool& needsClrScrn, std::atomic<bool>* filteringIndicator) {
 
 		bool isAtISOListForHelp = isAtISOList ? isAtISOList->load() : false;
 		if (isAtISOList) isAtISOList->store(false);
 		helpSelections(isAtISOListForHelp, isUnmount, isMount);
-		GlobalState::g_filteringIndicator.store(false);
+		if (filteringIndicator) filteringIndicator->store(false);
 		needsClrScrn = true;
 
 	}
@@ -173,7 +173,7 @@ namespace {
 bool processPaginationHelpAndDisplay(const std::string& command, std::size_t& totalPages, std::size_t& currentPage,
                                      bool& isFiltered, bool& needsClrScrn, const std::string& operation,
                                      bool& need2Sort, std::atomic<bool>* isAtISOList,
-                                     std::vector<std::string>& filteredFiles) {
+                                     std::vector<std::string>& filteredFiles, std::atomic<bool>* filteringIndicator) {
 
 	const bool isMount      = (operation == "mount");
 	const bool isUnmount    = (operation == "umount");
@@ -197,7 +197,7 @@ bool processPaginationHelpAndDisplay(const std::string& command, std::size_t& to
 	    return true;
 
 	if (command == "?") {
-		handleHelpCommand(isUnmount, isMount, isAtISOList, needsClrScrn);
+		handleHelpCommand(isUnmount, isMount, isAtISOList, needsClrScrn, filteringIndicator);
 		return true;
 	}
 

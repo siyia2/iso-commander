@@ -410,70 +410,6 @@ namespace {
 
 	}
 
-	// ─── Rendering Guards ────────────────────────────────────────────────────────
-
-	/**
-	 * @brief Temporarily forces printList() into its unpaginated rendering path.
-	 *
-	 * Restores ITEMS_PER_PAGE even when rendering exits through an exception.
-	 */
-	struct UnpaginatedScope {
-		const std::size_t saved = GlobalState::ITEMS_PER_PAGE;
-
-		UnpaginatedScope()
-		{
-
-			GlobalState::ITEMS_PER_PAGE = 0;
-
-		}
-
-		~UnpaginatedScope()
-		{
-
-			GlobalState::ITEMS_PER_PAGE = saved;
-
-		}
-
-		UnpaginatedScope(const UnpaginatedScope&) = delete;
-		UnpaginatedScope& operator=(const UnpaginatedScope&) = delete;
-	};
-
-	/**
-	 * @brief Temporarily pushes preview indices for printList() index mapping.
-	 *
-	 * When @p push is true, installs a temporary FilteringState whose
-	 * originalIndices are the supplied globals, so printList()/appendRowIndexPrefix
-	 * map windowed view indices back to their original indices. When @p push is
-	 * false the guard is inert. The temporary state is popped in the destructor.
-	 */
-	struct PreviewStackGuard {
-		bool pushed;
-
-		PreviewStackGuard(std::vector<std::size_t>&& globals, bool push)
-		    : pushed(push)
-		{
-
-			if (!pushed)
-			    return;
-
-			FilteringState s;
-			s.originalIndices = std::move(globals);
-			filteringStack.push_back(std::move(s));
-
-		}
-
-		~PreviewStackGuard()
-		{
-
-			if (pushed)
-			    filteringStack.pop_back();
-
-		}
-
-		PreviewStackGuard(const PreviewStackGuard&) = delete;
-		PreviewStackGuard& operator=(const PreviewStackGuard&) = delete;
-	};
-
 	// ─── Preview Window Calculation ──────────────────────────────────────────────
 
 	/**
@@ -681,11 +617,10 @@ namespace {
 	/// Holds the data required for a windowed preview view.
 	struct PreviewWindowData {
 		std::vector<std::size_t> local;
-		std::vector<std::size_t> global;
 		bool useWindowedView = false;
 	};
 
-	/// Builds the local and global index mappings for a preview window.
+	/// Builds the local index mapping for a preview window.
 	PreviewWindowData buildPreviewWindowData(
 	    const LivePreviewResult& preview,
 	    const WindowSlice& win,
@@ -696,12 +631,9 @@ namespace {
 
 		if (!preview.identity) {
 			data.local.reserve(win.end - win.start);
-			data.global.reserve(win.end - win.start);
 
 			for (std::size_t i = win.start; i < win.end; ++i) {
 				data.local.push_back(preview.local[i]);
-
-				data.global.push_back(resolveGlobalIndex(preview.local[i]));
 			}
 
 			data.useWindowedView = true;
@@ -710,11 +642,9 @@ namespace {
 		    (win.end - win.start) < source.size())
 		{
 			data.local.reserve(win.end - win.start);
-			data.global.reserve(win.end - win.start);
 
 			for (std::size_t i = win.start; i < win.end; ++i) {
 				data.local.push_back(i);
-				data.global.push_back(resolveGlobalIndex(i));
 			}
 
 			data.useWindowedView = true;
@@ -781,10 +711,9 @@ namespace {
 	 *   - identity match set: a view over the identity range only when the source
 	 *     list is longer than the visible window (otherwise the full list is used).
 	 *
-	 * In both windowed cases a temporary FilteringState maps the windowed local
-	 * indices back to original globals; previewPage is always 0 because the
-	 * UnpaginatedScope disables pagination, and displayIndexOffset is win.start so
-	 * row numbering continues across pages.
+	 * Source-index badges and pending selections are hidden in the preview.
+	 * The render context disables pagination locally; displayIndexOffset is
+	 * win.start so row numbering continues across preview windows.
 	 *
 	 * @param preview Filtered preview result.
 	 * @param win Calculated visible window.
@@ -808,12 +737,6 @@ namespace {
 			    ? StringListView(source, windowData.local)
 			    : StringListView(source);
 
-			PreviewStackGuard stackGuard(
-			    std::move(windowData.global),
-			    windowData.useWindowedView);
-
-			UnpaginatedScope unpaginated;
-
 			printList(
 			    view,
 			    g_livePreview.listType,
@@ -826,7 +749,8 @@ namespace {
 					.clearFirst = true,
 					.showPendingIndices = false,
 					.showSourceIndices = false,
-					.displayIndexOffset = win.start
+					.displayIndexOffset = win.start,
+					.unpaginated = true
 				});
 		}
 

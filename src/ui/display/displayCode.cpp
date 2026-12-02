@@ -19,16 +19,6 @@ import isocmd.ui.display.themes;
 import isocmd.util.sort;
 
 // =============================================================================
-// External declarations
-// =============================================================================
-
-// Defined in selectIso.cpp. While an ISO select screen is active it owns the staged
-// selection as PATHS and projects it onto the display state (source indices,
-// merged into ranges) against the list as it is right now. Returns false when
-// no select screen is active; the caller then manages its own pending state.
-bool syncIsoPendingDisplay(std::vector<std::string>& pendingIndices, bool& hasPendingProcess, bool importRunning);
-
-// =============================================================================
 // Constants
 // =============================================================================
 
@@ -102,7 +92,7 @@ namespace {
 		// list. With no select screen active, keep the old behaviour of
 		// dropping pending state on a reload.
 		const bool pendingTracked = syncIsoPendingDisplay(
-		    pendingIndices, hasPendingProcess,
+		    state.get(), pendingIndices, hasPendingProcess,
 		    state && state->isImportRunning.load(std::memory_order_acquire));
 
 		if (!pendingTracked && needToReload) {
@@ -212,11 +202,6 @@ bool loadAndDisplayIso(std::vector<std::string>& filteredFiles,
 
 		if (needToReload) {
 			applyReloadedIsoList(freshList, filteredFiles, isFiltered, currentPage, originalPage);
-		}
-
-		if (GlobalState::needSortingAfterflno) {
-			sortFilesCaseInsensitive(GlobalState::globalIsoFileList);
-			GlobalState::needSortingAfterflno = false;
 		}
 
 		if (umountMvRmBreak) {
@@ -402,7 +387,7 @@ namespace {
 	                                   bool& hasPendingProcess,
 	                                   std::size_t currentPage,
 	                                   std::size_t& originalPage,
-	                                   bool dirsChanged) {
+	                                   bool dirsChanged, const std::shared_ptr<RefreshState>& state) {
 
 		if (filteredFiles.size() == isoDirs.size() || umountMvRmBreak) {
 			originalPage = currentPage;
@@ -411,7 +396,7 @@ namespace {
 			filteredFiles.clear();
 		}
 
-		const bool pendingTracked = syncIsoPendingDisplay(pendingIndices, hasPendingProcess, false);
+		const bool pendingTracked = syncIsoPendingDisplay(state.get(), pendingIndices, hasPendingProcess, false);
 
 		if (!pendingTracked && dirsChanged) {
 			pendingIndices.clear();
@@ -489,7 +474,7 @@ bool loadAndDisplayMountedISOs(std::vector<std::string>& isoDirs, std::vector<st
 
 	syncFilterAndPendingSelection(isoDirs, filteredFiles, isFiltered, umountMvRmBreak,
 	                              pendingIndices, hasPendingProcess, currentPage,
-	                              originalPage, dirsChanged);
+	                              originalPage, dirsChanged, state);
 
 	printList(
 	    isFiltered ? filteredFiles : isoDirs,
@@ -600,10 +585,9 @@ void restoreFromCacheIfNeeded(std::vector<std::string>& files, const CacheTarget
  *
  * Executes case-insensitive sorting on @p files and, if available, on
  * @p target.cache under @p target.mutex when @p need2Sort is set, then
- * resets pending sort flags.
+ * resets the pending sort flag.
  *
- * @note @c GlobalState::needSortingAfterflno is cleared unconditionally, and
- *       @p need2Sort is cleared unconditionally, even when @p need2Sort was
+ * @note @p need2Sort is cleared unconditionally, even when @p need2Sort was
  *       already @c false on entry.
  *
  * @param[in,out] files      Working file list to sort.
@@ -621,7 +605,6 @@ void applyPendingSort(std::vector<std::string>& files, const CacheTarget& target
 		}
 	}
 
-	GlobalState::needSortingAfterflno = false;
 	need2Sort = false;
 
 }
@@ -634,7 +617,7 @@ void applyPendingSort(std::vector<std::string>& files, const CacheTarget& target
  * (BIN/IMG, MDF, NRG, DAA, UIF, B5I/BWI, CDI, PDI). GBI shares the DAA/GBI cache storage but
  * retains its original behavior of not restoring from that cache here.
  *
- * If @p list is false, or a re-sort is pending (@c needSortingAfterflno), the
+ * If @p list is false, the
  * active list is sorted and the corresponding cache is sorted under its
  * format-specific mutex. The function then delegates to @c printList with
  * @c listType "IMAGE_FILES" and @c listSubType "convert2iso".
@@ -649,7 +632,7 @@ void applyPendingSort(std::vector<std::string>& files, const CacheTarget& target
  * @param need2Sort          [in/out] Set to @c true when a cache replacement
  *                           requires a re-sort; cleared after sorting.
  * @param isFiltered         [in] When @c true, cache restoration is skipped.
- * @param list               [in] When @c false, or when a re-sort is pending,
+ * @param list               [in] When @c false,
  *                           the sort block runs; otherwise it is skipped.
  * @param pendingIndices     [in/out] Files queued for processing or
  *                           convert2iso.
@@ -664,7 +647,7 @@ void loadAndDisplayImageFiles(std::vector<std::string>& files, const std::string
 
 	restoreFromCacheIfNeeded(files, target, isFiltered, need2Sort);
 
-	if (!list || GlobalState::needSortingAfterflno) {
+	if (!list) {
 		applyPendingSort(files, target, need2Sort);
 	}
 

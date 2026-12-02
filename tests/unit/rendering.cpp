@@ -151,6 +151,15 @@ namespace isocmd_tests {
 		};
 		auto has = [](const std::string& s, std::string_view text) { return s.find(text) != std::string::npos; };
 		checkListPages(render, has, files, page);
+		GlobalState::ITEMS_PER_PAGE = 2;
+		context.unpaginated = true;
+		const auto preview = render(files);
+		CHECK(has(preview, "alpha.iso") && has(preview, "gamma.iso") && !has(preview, "[PgDn]"));
+		CHECK(GlobalState::ITEMS_PER_PAGE == 2);
+		context.unpaginated = false;
+		page = 0;
+		CHECK(!has(render(files), "gamma.iso"));
+		GlobalState::ITEMS_PER_PAGE = 0;
 		checkFilteredList(render, has, files, context);
 
 	}

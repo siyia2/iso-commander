@@ -28,7 +28,6 @@ namespace GlobalMutexes {
 	inline std::mutex b5iCacheMutex;
 	inline std::mutex cdiCacheMutex;
 	inline std::mutex pdiCacheMutex;
-	inline std::mutex editorMutex;
 }
 
 } // extern "C++"

@@ -3,20 +3,13 @@
 export module isocmd.select.selectShared;
 
 import std;
+import isocmd.core.sharedRefreshState;
 
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
 
 // Internal helpers shared by selectIso.cpp and selectImage.cpp: scope guards
 // and the path-based pending-selection logic. Not for use outside src/select/.
-
-/// Pending state of the ISO select screen. Main-thread only.
-struct IsoPending {
-	std::vector<std::string>        paths;
-	const std::vector<std::string>* source = nullptr;   // list the screen's source indices refer to
-};
-
-extern IsoPending g_isoPending;
 
 // Scope guards restore terminal state, keybindings and UI flags on every exit path.
 
@@ -85,8 +78,10 @@ private:
 class IsoListStateGuard {
 public:
 	IsoListStateGuard(std::atomic<bool>& isAtISOList,
+	                   std::atomic<bool>& filteringIndicator,
 	                   const std::function<bool()>& isUnmountCheck)
 	    : isAtISOList_(isAtISOList),
+	      filteringIndicator_(filteringIndicator),
 	      wasAtList_(isAtISOList.load(std::memory_order_acquire)),
 	      isUnmountCheck_(isUnmountCheck) {}
 
@@ -97,6 +92,7 @@ public:
 
 private:
 	std::atomic<bool>& isAtISOList_;
+	std::atomic<bool>& filteringIndicator_;
 	bool wasAtList_;
 	std::function<bool()> isUnmountCheck_;
 };
@@ -202,21 +198,24 @@ namespace select_shared {
 		                  const std::vector<std::string>& viewList,
 		                  const std::vector<std::string>& sourceList);
 
-		/// Owns g_isoPending for the lifetime of one selectForIsoFiles() call, so the
+		/// Resets the session-owned pending selection for the lifetime of one selectForIsoFiles() call, so the
 		/// loaders only treat pending as path-based while an ISO select screen is
 		/// active (see syncIsoPendingDisplay).
 		struct IsoPendingScope {
-			explicit IsoPendingScope(const std::vector<std::string>* source) {
+			IsoPending& pending;
 
-				g_isoPending.paths.clear();
-				g_isoPending.source = source;
+			IsoPendingScope(IsoPending& selection, const std::vector<std::string>* source)
+			    : pending(selection) {
+
+				pending.paths.clear();
+				pending.source = source;
 
 			}
 
 			~IsoPendingScope() {
 
-				g_isoPending.paths.clear();
-				g_isoPending.source = nullptr;
+				pending.paths.clear();
+				pending.source = nullptr;
 
 			}
 

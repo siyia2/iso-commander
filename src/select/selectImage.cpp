@@ -488,7 +488,7 @@ namespace {
 
 				const bool handled = processPaginationHelpAndDisplay(
 				    input, totalPages, currentPage, isFiltered, needsClrScrn,
-				    operation, need2Sort, nullptr, files);
+				    operation, need2Sort, nullptr, files, state ? &state->filteringIndicator : nullptr);
 				return handled ? LoopAction::Continue : LoopAction::Proceed;
 
 			}

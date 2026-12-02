@@ -156,8 +156,19 @@ calls `saveToDatabase()` directly. Interactive copy/move processing also supplie
 successful destination paths for database updates.
 
 `GlobalState::globalIsoFileList` is the in-memory ISO list. `RefreshState` carries
-shared refresh coordination, pending selections and list-view state. The
-selection and filter code preserves the relationship between the displayed list
+shared refresh coordination, path-based pending selections and list-view state.
+The interactive entry point owns a shared `RefreshState` and passes it through
+menus, selectors and workers. Deferred redraw requests and their suppression,
+active-screen flags and the filtering indicator are session-owned atomics;
+workers retain the session and never access the terminal. `RefreshHookScope`
+binds the native editor's function-pointer callback to the active session on
+the editor thread, restoring the previous binding on exit. The staged paths
+and their borrowed source list are reset by a selection scope guard. Preview
+rendering uses a per-call unpaginated option and does not temporarily change
+the configured page size or the committed filter stack. Process-wide settings,
+cache invalidation and cancellation remain shared intentionally.
+
+The selection and filter code preserves the relationship between the displayed list
 and the underlying paths as lists are refreshed or reordered. Staged selections
 must not silently change targets when displayed indices change.
 

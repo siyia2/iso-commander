@@ -4,7 +4,7 @@ import std;
 import isocmd.input.lineEditor;
 import isocmd.core.lists;
 import isocmd.core.sharedRefreshState;
-import isocmd.core.uiState;
+import isocmd.select.selectShared;
 import isocmd.filter.filter;
 import isocmd.input.history;
 import isocmd.input.promptCompletion;
@@ -267,7 +267,7 @@ static void runFilterLoop(
  *
  * Only the literal @c "/" input is treated as a filter request; any other
  * input returns false without side effects. On the filter path, sets
- * @c g_suppressPendingRefresh for the duration (via a scope guard that clears
+ * the session refresh-suppression flag for the duration (via a scope guard that restores
  * it on exit), restores Page Up/Page Down to history navigation, resets custom
  * select keybindings, and binds Escape to exit_handler before running the
  * loop. The filter prompt is themed via getFilterTheme("", false).
@@ -285,15 +285,8 @@ static bool runSharedFilterFlow(
 	if (inputString != "/")
 	    return false;
 
-	GlobalState::g_suppressPendingRefresh.store(true);
-
-	std::shared_ptr<void> suppressGuard(
-	    nullptr,
-	    [](void*) {
-
-			GlobalState::g_suppressPendingRefresh.store(false);
-
-		});
+	std::optional<AtomicFlagGuard> suppressGuard;
+	if (cfg.state) suppressGuard.emplace(cfg.state->suppressPendingRefresh);
 
 	editorBindKeySequence(
 	    "\x1b[5~",

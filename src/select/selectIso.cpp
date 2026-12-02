@@ -91,36 +91,30 @@ namespace {
 		 * the line editor's event hook @c checkPendingRefresh — the only thread permitted to
 		 * call line editor functions or write to the terminal.
 		 *
-		 * - **Thread safety:** holds the shared @c RefreshState alive via
-		 *   @c std::shared_ptr; the handoff to @c GlobalState::g_pendingRefreshState is
-		 *   itself guarded by a mutex, since a bare @c shared_ptr is not safe to read
-		 *   and write concurrently.
+		 * - **Thread safety:** the worker retains the shared @c RefreshState and
+		 *   publishes only atomic flags; no global pointer handoff is needed.
 		 * - **Event-driven:** blocks on @c RefreshState::importCV rather than polling.
-		 * - **No direct line editor access:** only stores the target state and publishes
+		 * - **No direct line editor access:** only publishes
 		 *   @c PendingRefreshKind::IsoList; the redraw (including @c redisplayPrompt()
 		 *   and @c editorRedisplay()) happens later in @c checkPendingRefresh.
 		 * - **Pending selection:** the watcher never touches the staged selection.
 		 *   Staged paths survive the reload by construction; the index display is
 		 *   recomputed by the loader on the main thread when it redraws (see
 		 *   @c syncIsoPendingDisplay).
-		 * - **Indicator reset:** clears @c GlobalState::g_filteringIndicator so any
+		 * - **Indicator reset:** clears @c state->filteringIndicator so any
 		 *   active filter/sync status stops being displayed once the import/refresh
 		 *   flow finishes.
 		 * - **Auto-termination:** runs once and exits; not a loop.
 		 *
-		 * @param isAtISOList  Atomic flag; a refresh is only requested if the user is
-		 *                     in the list view.
 		 * @param state        Shared state providing @c isImportRunning (the CV
 		 *                     predicate), @c importMutex / @c importCV, the display
 		 *                     context (@c filteredFiles, @c isFiltered,
 		 *                     @c listSubtype), the list state (@c pendingIndices,
 		 *                     @c hasPendingProcess, @c umountMvRmBreak) and pagination
-		 *                     (@c currentPage, @c originalPage). Retained via
-		 *                     @c GlobalState::g_pendingRefreshState until consumed by
-		 *                     @c checkPendingRefresh on the main thread.
+		 *                     (@c currentPage, @c originalPage). The main thread
+		 *                     consumes the request from the same session.
 		 */
-		void refreshListAfterAutoUpdate(std::atomic<bool>& isAtISOList,
-		                                std::shared_ptr<RefreshState> state) {
+		void refreshListAfterAutoUpdate(const std::shared_ptr<RefreshState>& state) {
 
 			{
 				std::unique_lock<std::mutex> lock(state->importMutex);
@@ -130,14 +124,10 @@ namespace {
 
 				});
 			}
-			if (isAtISOList.load()) {
-				{
-					std::lock_guard<std::mutex> lk(GlobalMutexes::editorMutex);
-					GlobalState::g_pendingRefreshState = state;                        // set state first
-				}
-				GlobalState::g_pendingRefreshKind.store(PendingRefreshKind::IsoList); // then publish
+			if (state->isAtISOList.load()) {
+				state->pendingRefreshKind.store(PendingRefreshKind::IsoList);
 			}
-			GlobalState::g_filteringIndicator.store(false);
+			state->filteringIndicator.store(false);
 
 		}
 
@@ -190,7 +180,6 @@ namespace {
 			 *
 			 * @param op      Target action; also drives @c isUnmount and
 			 *                @c operationColor.
-			 * @param atList  Atomic flag set while the list view is active.
 			 * @param threads Background-thread vector shared with the caller.
 			 * @param state   Shared refresh state whose fields are bound by
 			 *                reference.
@@ -199,13 +188,12 @@ namespace {
 			 * @param guard   RAII keybinding guard owned by the caller.
 			 */
 			SelectSession(const std::string& op,
-			              std::atomic<bool>& atList,
 			              std::vector<std::thread>& threads,
 			              std::shared_ptr<RefreshState> state,
 			              std::vector<std::string>& dirs,
 			              LineEditorKeybindingGuard& guard)
 			    : operation(op),
-			      isAtISOList(atList),
+			      isAtISOList(state->isAtISOList),
 			      backgroundThreads(threads),
 			      refreshState(std::move(state)),
 			      isoDirs(dirs),
@@ -362,9 +350,9 @@ namespace {
 				if (!refreshState->isWatcherRunning.compare_exchange_strong(watcherExpected, true))
 				    return;
 
-				std::thread([&atList = isAtISOList, state = refreshState]() {
+				std::thread([state = refreshState]() {
 
-					refreshListAfterAutoUpdate(atList, state);
+					refreshListAfterAutoUpdate(state);
 					state->isWatcherRunning.store(false);
 
 				}).detach();
@@ -524,7 +512,7 @@ namespace {
 			 */
 			void clearPendingSelection() {
 
-				g_isoPending.paths.clear();
+				refreshState->isoPending.paths.clear();
 				pendingIndices.clear();
 				hasPendingProcess = false;
 
@@ -544,7 +532,7 @@ namespace {
 			 */
 			LoopAction stagedCommands(const std::string& input) {
 
-				if (input == "P" && g_isoPending.paths.empty()) {
+				if (input == "P" && refreshState->isoPending.paths.empty()) {
 					needsClrScrn = false;
 					hasPendingProcess = false;
 					return LoopAction::Continue;
@@ -597,7 +585,7 @@ namespace {
 				bool need2Sort = false;
 				const bool handled = processPaginationHelpAndDisplay(
 				    input, totalPages, currentPage, isFiltered, needsClrScrn,
-				    operation, need2Sort, &isAtISOList, filteredFiles);
+				    operation, need2Sort, &isAtISOList, filteredFiles, &refreshState->filteringIndicator);
 				return handled ? LoopAction::Continue : LoopAction::Proceed;
 
 			}
@@ -606,7 +594,7 @@ namespace {
 			 * @brief Handles filter-command input.
 			 *
 			 * Blocks filtering while a background import is running (sets
-			 * @c GlobalState::g_filteringIndicator to true and requests a
+			 * @c refreshState->filteringIndicator to true and requests a
 			 * redraw). Otherwise delegates to @c handleFilteringForISO() under
 			 * @c GlobalMutexes::updateListMutex, restoring keybindings and
 			 * clearing the filtering indicator on success.
@@ -621,7 +609,7 @@ namespace {
 
 				if (refreshState->isImportRunning.load()) {
 					// Filtering is locked while a background import is running.
-					GlobalState::g_filteringIndicator.store(true);
+					refreshState->filteringIndicator.store(true);
 					needsClrScrn = true;
 					return LoopAction::Continue;
 				}
@@ -642,7 +630,7 @@ namespace {
 				}
 				if (!handled) return LoopAction::Proceed;
 
-				GlobalState::g_filteringIndicator.store(false);
+				refreshState->filteringIndicator.store(false);
 				keybindingGuard.restore();
 				return LoopAction::Continue;
 
@@ -663,9 +651,9 @@ namespace {
 			LoopAction stageSelection(const std::string& input) {
 
 				std::lock_guard<std::mutex> lock(GlobalMutexes::updateListMutex);
-				const std::vector<std::string>& sourceList = *g_isoPending.source;
+				const std::vector<std::string>& sourceList = *refreshState->isoPending.source;
 				const std::vector<std::string>& viewList   = isFiltered ? filteredFiles : sourceList;
-				const bool staged = pending::stagePending(input, g_isoPending.paths, hasPendingProcess,
+				const bool staged = pending::stagePending(input, refreshState->isoPending.paths, hasPendingProcess,
 				                                          needsClrScrn, viewList, sourceList);
 				return staged ? LoopAction::Continue : LoopAction::Proceed;
 
@@ -687,7 +675,7 @@ namespace {
 
 				std::lock_guard<std::mutex> lock(GlobalMutexes::updateListMutex);
 				return pending::joinTokens(pending::compressRuns(
-				    pending::resolveIndices(g_isoPending.paths, *g_isoPending.source, true)));
+				    pending::resolveIndices(refreshState->isoPending.paths, *refreshState->isoPending.source, true)));
 
 			}
 
@@ -747,7 +735,7 @@ namespace {
 
 				// --- RAII: atomic flag guards for the processing block ---
 				AtomicFlagGuard processingGuard(isAtISOList, false);
-				AtomicFlagGuard filteringGuard(GlobalState::g_filteringIndicator, true);
+				AtomicFlagGuard filteringGuard(refreshState->filteringIndicator, true);
 
 				needsClrScrn = true;
 
@@ -822,17 +810,18 @@ namespace {
  *         is managed here); false if none is active, in which case the caller
  *         handles its own pending state.
  */
-bool syncIsoPendingDisplay(std::vector<std::string>& pendingIndices,
+bool syncIsoPendingDisplay(RefreshState* state, std::vector<std::string>& pendingIndices,
                            bool& hasPendingProcess,
                            bool importRunning) {
 
-	if (!g_isoPending.source) return false;
+	if (!state || !state->isoPending.source) return false;
+	auto& selection = state->isoPending;
 	if (importRunning) return true;
 	// A momentarily empty source list right after an import is still being
 	// repopulated; keep the last good display. (Vanished paths are pruned by "P".)
-	if (g_isoPending.source->empty() && !g_isoPending.paths.empty()) return true;
+	if (selection.source->empty() && !selection.paths.empty()) return true;
 	pendingIndices =
-	    pending::compressRuns(pending::resolveIndices(g_isoPending.paths, *g_isoPending.source, false));
+	    pending::compressRuns(pending::resolveIndices(selection.paths, *selection.source, false));
 	hasPendingProcess = !pendingIndices.empty();
 	return true;
 
@@ -856,7 +845,6 @@ bool syncIsoPendingDisplay(std::vector<std::string>& pendingIndices,
  * Line editor thread draws the screen. See selectShared.cppm for cursor rules.
  */
 void selectForIsoFiles(const std::string& operation,
-                       std::atomic<bool>& isAtISOList,
                        std::vector<std::thread>& backgroundThreads,
                        std::shared_ptr<RefreshState> refreshState) {
 
@@ -873,15 +861,15 @@ void selectForIsoFiles(const std::string& operation,
 
 	if (!refreshState) refreshState = std::make_shared<RefreshState>();
 
-	iso_select::SelectSession s(operation, isAtISOList, backgroundThreads, refreshState,
+	iso_select::SelectSession s(operation, backgroundThreads, refreshState,
 	                            isoDirs, keybindingGuard);
 
-	pending::IsoPendingScope pendingScope(s.isUnmount
+	pending::IsoPendingScope pendingScope(refreshState->isoPending, s.isUnmount
 	    ? static_cast<const std::vector<std::string>*>(&isoDirs)
 	    : &GlobalState::globalIsoFileList);
 
 	// --- RAII: isAtISOList state automatically managed ---
-	IsoListStateGuard isoListGuard(isAtISOList, [&s]() { return s.isUnmount; });
+	IsoListStateGuard isoListGuard(refreshState->isAtISOList, refreshState->filteringIndicator, [&s]() { return s.isUnmount; });
 
 	while (true) {
 		s.beginIteration();

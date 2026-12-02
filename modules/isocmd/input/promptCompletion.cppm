@@ -141,9 +141,6 @@ namespace SettingsEditorRepaint {
 	const std::function<void()>& get();
 }
 
-/** Hook for reloading line editor async style. */
-int checkPendingRefresh();
-
 /** @brief Clears line editor list completions on exact matches. */
 int completePrompt(int ignore, int invoking_key);
 

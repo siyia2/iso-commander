@@ -7,15 +7,32 @@ import std;
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
 
+/// Only the editor thread consumes refresh requests and renders the terminal.
+enum class PendingRefreshKind { None, MainMenu, IsoList };
+
+/// Path-based staging; only accessed by the editor thread.
+struct IsoPending {
+	std::vector<std::string> paths;
+	const std::vector<std::string>* source = nullptr;
+};
+
 struct RefreshState {
+	// Interactive-session state; workers retain this object while publishing.
+	std::atomic<PendingRefreshKind> pendingRefreshKind{PendingRefreshKind::None};
+	std::atomic<bool> suppressPendingRefresh{false};
+	std::atomic<bool> filteringIndicator{false};
+	std::atomic<bool> isAtMain{true};
+	std::atomic<bool> isAtISOList{false};
+
 	std::vector<std::string> filteredFiles;
 	std::vector<std::string> pendingIndices;
-	bool isFiltered;
-	bool hasPendingProcess;
-	bool umountMvRmBreak;
+	IsoPending isoPending;
+	bool isFiltered = false;
+	bool hasPendingProcess = false;
+	bool umountMvRmBreak = false;
 	std::string listSubtype;
-	std::size_t currentPage;
-	std::size_t originalPage;
+	std::size_t currentPage = 0;
+	std::size_t originalPage = 0;
 	std::mutex importMutex;
 	std::condition_variable importCV;
 	std::atomic<bool> isImportRunning{false};

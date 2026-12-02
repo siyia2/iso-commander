@@ -3,12 +3,8 @@
 // Shared selection state, pending index parsing and terminal prompt helpers.
 
 import std;
-import isocmd.core.uiState;
 import isocmd.input.promptCompletion;
 import isocmd.select.selectShared;
-
-/// Shared pending ISO selection state.
-IsoPending g_isoPending;
 
 /** @brief Installs the custom line-editor keybindings used during selection. */
 LineEditorKeybindingGuard::LineEditorKeybindingGuard() {
@@ -35,7 +31,7 @@ void LineEditorKeybindingGuard::restore() {
 /**
  * @brief Restores the previous ISO-list state unless the unmount check succeeds.
  *
- * Always clears the global filtering indicator when leaving the guarded scope.
+ * Always clears the session filtering indicator when leaving the guarded scope.
  */
 IsoListStateGuard::~IsoListStateGuard() {
 
@@ -43,7 +39,7 @@ IsoListStateGuard::~IsoListStateGuard() {
 		isAtISOList_.store(wasAtList_, std::memory_order_release);
 	}
 
-	GlobalState::g_filteringIndicator.store(false, std::memory_order_release);
+	filteringIndicator_.store(false, std::memory_order_release);
 
 }
 

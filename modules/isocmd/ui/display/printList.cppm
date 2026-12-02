@@ -22,6 +22,7 @@ struct PrintListContext {
 	bool showSourceIndices = true;
 
 	std::size_t displayIndexOffset = 0;
+	bool unpaginated = false;
 };
 
 /**

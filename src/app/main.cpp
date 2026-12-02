@@ -89,8 +89,6 @@ namespace {
 
 		paginationSet(GlobalState::configPath);
 
-		// Line editor refresh hook for pending UI refreshes.
-		editorEventHook = checkPendingRefresh;
 
 	}
 
@@ -150,7 +148,6 @@ namespace {
 	                      std::atomic<bool>& messageActive,
 	                      std::atomic<bool>& stopMessage,
 	                      std::atomic<bool>& monitorThreadSpawned,
-	                      std::atomic<bool>& isAtMain,
 	                      std::vector<std::thread>& backgroundThreads,
 	                      bool& messagePrinted,
 	                      std::string& statusLine) {
@@ -164,7 +161,7 @@ namespace {
 			if (!monitorThreadSpawned.exchange(true))
 			    backgroundThreads.emplace_back(monitorAndClearMessage,
 			                                   importState, std::ref(messageActive),
-			                                   std::ref(stopMessage), std::ref(isAtMain));
+			                                   std::ref(stopMessage));
 		} else if ((search.load() && !messagePrinted) &&
 		           (isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath))) {
 			statusLine = std::string(UI::Palette::Dim) +
@@ -172,7 +169,7 @@ namespace {
 			             std::string(UI::Palette::Reset);
 			messagePrinted = true;
 			messageActive = true;
-			backgroundThreads.emplace_back(clearMessageAfterTimeoutInMain, 4, std::ref(isAtMain),
+			backgroundThreads.emplace_back(clearMessageAfterTimeoutInMain, 4,
 			                               importState, std::ref(messageActive),
 			                               std::ref(stopMessage));
 		}
@@ -193,7 +190,7 @@ namespace {
 		if (choice == "1") {
 			isAtMain.store(false);
 			isAtISOList.store(false);
-			submenu1(isAtISOList, importState, backgroundThreads);
+			submenu1(importState, backgroundThreads);
 		} else if (choice.length() == 1) {
 			switch (choice[0]) {
 				case '2':
@@ -311,8 +308,9 @@ int main(int argc, char *argv[]) {
 	/// thread and background workers.
 	/// @{
 	std::atomic<bool> messageActive{false}, stopMessage{false}, monitorThreadSpawned{false};
-	std::atomic<bool>& isAtMain    = GlobalState::isAtMain;
-	std::atomic<bool>& isAtISOList = GlobalState::isAtISOList;
+	auto importState = std::make_shared<RefreshState>();
+	std::atomic<bool>& isAtMain    = importState->isAtMain;
+	std::atomic<bool>& isAtISOList = importState->isAtISOList;
 	/// @}
 
 	initializeEnvironment();
@@ -344,7 +342,7 @@ int main(int argc, char *argv[]) {
 
 	// Shared state for background import coordination (isImportRunning,
 	// stopImport, worker sync).
-	std::shared_ptr<RefreshState> importState = std::make_shared<RefreshState>();
+	RefreshHookScope refreshHook(importState);
 
 	initializeBackgroundImport(search, importState, backgroundThreads);
 
@@ -362,7 +360,7 @@ int main(int argc, char *argv[]) {
 		editorBindKey('\t', ignoreEditorKeybinding);
 
 		GlobalState::g_operationCancelled.store(false);
-		GlobalState::g_pendingRefreshKind.store(PendingRefreshKind::None);
+		importState->pendingRefreshKind.store(PendingRefreshKind::None);
 		isAtMain.store(true);
 		isAtISOList.store(false);
 
@@ -378,7 +376,7 @@ int main(int argc, char *argv[]) {
 		 */
 		std::string statusLine;
 		updateStatusLine(search, importState, messageActive, stopMessage,
-		                 monitorThreadSpawned, isAtMain, backgroundThreads,
+		                 monitorThreadSpawned, backgroundThreads,
 		                 messagePrinted, statusLine);
 
 		// Draws the main menu screen: clear, banner, status line (while the
