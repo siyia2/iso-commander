@@ -335,8 +335,10 @@ Important shared-state contracts:
 - Ordinary operation cancellation uses `GlobalState::g_operationCancelled`.
   `observeCancellation()` records whether an individual operation actually saw
   the stop request. Distinguish cancellation from failure, skip and success.
-- `GlobalMutexes` protects shared result sets, lists, caches and editor access.
-  `RefreshState` supplies worker/import condition variables and lifetime coordination.
+- `GlobalMutexes` protects shared result sets, lists and caches.
+  `RefreshState` coordinates background refreshes through atomic state,
+  worker/import condition variables and shared ownership.
+  Editor callback bindings are confined to the editor thread.
 - USB execution uses a latched batch `std::stop_source` in `WriteSync` and
   `std::stop_token` in each `ProgressInfo` row. Identity/settings are initialized
   before dispatch; workers update atomic telemetry. Active rows must not move.
