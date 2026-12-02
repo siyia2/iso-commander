@@ -83,7 +83,7 @@ std::vector<std::string> generateIsoEntries(
  * @param allowMissing Accept a missing path before destination creation.
  * @return Empty if valid, otherwise a color-coded error message.
  */
-static std::string validateLinuxPath(const std::string& path, bool allowMissing = false)
+static std::string validateDestinationPath(const std::string& path, bool allowMissing = false)
 {
 
 	const CpMvRmColors colors = getCpMvRmColors();
@@ -344,7 +344,7 @@ static std::error_code createDestinationDirectories(const fs::path& path,
 /**
  * @brief Parses and validates semicolon-delimited Linux destination paths.
  *
- * Trims each semicolon-separated token, validates it with validateLinuxPath(),
+ * Trims each semicolon-separated token, validates it with validateDestinationPath(),
  * creates missing directories after validating the path list, and rebuilds a
  * normalized semicolon-joined path string. Validation or creation errors are
  * recorded in @p invalidPathError.
@@ -370,7 +370,7 @@ static bool parseAndValidateDestPaths(
 	while (std::getline(iss, token, ';')) {
 		trimPathToken(token);
 
-		std::string err = validateLinuxPath(token, true);
+		std::string err = validateDestinationPath(token, true);
 		if (!err.empty()) {
 			invalidPathError = std::move(err);
 			return false;
@@ -392,7 +392,7 @@ static bool parseAndValidateDestPaths(
 			    ": " + ec.message() + "." + std::string(UI::Palette::PromptBoldAlt);
 			return false;
 		}
-		if (auto err = validateLinuxPath(path); !err.empty()) {
+		if (auto err = validateDestinationPath(path); !err.empty()) {
 			invalidPathError = std::move(err);
 			return false;
 		}

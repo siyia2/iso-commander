@@ -46,17 +46,17 @@ bool isHistoryFileEmpty(const std::string& filePath);
  */
 
 // Visual decorative elements
-void print_ascii();
+void printAsciiLogo();
 void printMenu();
 
 // Primary navigation logic for the ISO list and scanning
-void submenu1(
+void showIsoManagementMenu(
     std::shared_ptr<RefreshState> state,
     std::vector<std::thread>& backgroundThreads
 );
 
 // Secondary navigation logic for settings and global status
-void submenu2(
+void showConversionMenu(
     std::shared_ptr<RefreshState> state
 );
 

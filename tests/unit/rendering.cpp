@@ -68,14 +68,14 @@ namespace isocmd_tests {
 				CHECK(p.primary.front() == '\001' && p.primary.back() == '\002');
 				CHECK(getFilterTheme("", false).iso.empty());
 				CHECK(!getFilterTheme("", true).iso.empty());
-				for (const auto& s : ConfigValues::skin) { skin = s; CHECK(getskin() != Reset); }
+				for (const auto& s : ConfigValues::skin) { skin = s; CHECK(updateSkinColor() != Reset); }
 			}
 		}
 		defaultColor = "invalid"; updateDefaultColors(); CHECK(BoldReset == White);
-		skin = "invalid"; CHECK(getskin() == Reset);
+		skin = "invalid"; CHECK(updateSkinColor() == Reset);
 		globalTheme = "original"; const auto* original = getActiveTheme();
 		globalTheme = "invalid"; CHECK(getActiveTheme() == original);
-		globalTheme = "original"; defaultColor = "white"; skin = "white"; updateDefaultColors(); getskin();
+		globalTheme = "original"; defaultColor = "white"; skin = "white"; updateDefaultColors(); updateSkinColor();
 		CHECK(utf8Width("αβ日本語") == 5);
 		CHECK(visibleWidth("\033[31mαβ日本語\033[0m") == 5);
 		CHECK(clipToWidth("\033[31mαβ日本語\033[0m", 2) == "\033[31mαβ");

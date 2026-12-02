@@ -164,7 +164,7 @@ namespace isocmd_tests {
 
 		try {
 			setupLineEditorToIgnoreCtrlC(); editorBindKeySequence("\033", exit_handler);
-			getskin(); UI::Palette::updateDefaultColors();
+			updateSkinColor(); UI::Palette::updateDefaultColors();
 			const std::vector<IsoInfo> isos{{"/fixture/iso10.iso", "iso10.iso", 100, "100 B"},
 				                            {"/fixture/iso2.iso", "iso2.iso", 200, "200 B"}};
 			auto twoDevices = [] { return std::vector<std::string>{"/dev/zero", "/dev/null"}; };
@@ -229,7 +229,7 @@ namespace isocmd_tests {
 	int progressScreenChild() {
 
 		try {
-			getskin(); UI::Palette::updateDefaultColors();
+			updateSkinColor(); UI::Palette::updateDefaultColors();
 			auto rows = std::make_shared<std::vector<ProgressInfo>>();
 			rows->emplace_back("very-long-fixture-image-for-resize-testing.iso", "/dev/null", "1 MB", "fixture1");
 			rows->emplace_back("second-fixture.iso", "/dev/zero", "1 MB", "fixture2");

@@ -196,7 +196,7 @@ void selectForImageFiles(const std::string& fileType, std::vector<std::string>& 
  *                      resize.
  * @return true if @p input was handled, false otherwise.
  */
-static bool dispatchSpecialCommandForBinImgMdfNrgSearch(const std::string& input,
+static bool dispatchImageSearchCommand(const std::string& input,
                                                         CacheMode mode,
                                                         const std::string& fileExtension,
                                                         std::vector<std::string>& files,
@@ -407,7 +407,7 @@ static void parseAndValidateDirectories(
  * @param fileTypeChoice Format category: "bin", "img", "mdf", "nrg", "daa", "gbi", "uif", "b5i", "cdi", "pdi".
  * @param state          Shared refresh state forwarded to file selection.
  */
-void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state) {
+void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state) {
 
 	PendingLineEditorTextClearGuard pendingTextGuard;
 
@@ -478,7 +478,7 @@ void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_
 		if (inputSearch.find_first_not_of(" \t\n\r") == std::string::npos) continue;
 
 		bool list = false;
-		if (dispatchSpecialCommandForBinImgMdfNrgSearch(
+		if (dispatchImageSearchCommand(
 		        inputSearch,
 		        CacheMode{modeMdf, modeNrg, modeDaa, modeUif, modeB5i, modeCdi, modePdi},
 		        fileExtension,

@@ -23,7 +23,7 @@ import isocmd.ui.display.themes;
  * followed by "\n\n". The function does not clear the screen and does not
  * flush explicitly (later std::endl/std::flush calls flush the stream).
  */
-void print_ascii() {
+void printAsciiLogo() {
 
 	auto rgb = [](int r, int g, int b) -> std::string {
 
@@ -95,7 +95,7 @@ void selectForIsoFiles(const std::string& operation,
  * @param backgroundThreads Forwarded to each @c selectForIsoFiles call for
  *                          background worker lifetime management.
  */
-void submenu1(std::shared_ptr<RefreshState> refreshState,
+void showIsoManagementMenu(std::shared_ptr<RefreshState> refreshState,
     std::vector<std::thread>& backgroundThreads) {
 
 	// Draws the menu box, ending on the line after it (NOT the blank line
@@ -179,7 +179,7 @@ void submenu1(std::shared_ptr<RefreshState> refreshState,
 
 // Forward declaration; definition and documentation live in the conversion
 // prompt translation unit.
-void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state);
+void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state);
 
 /**
  * @brief Displays the conversion submenu for transforming non-ISO disk images
@@ -187,7 +187,7 @@ void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_
  *
  * Renders a fixed seven-tool menu (CCD2ISO++, DAA2ISO++, MDF2ISO++,
  * NRG2ISO++, UIF2ISO++, B5I2ISO++, CDI2ISO++, PDI2ISO++) and dispatches single-digit choices (1-8) to
- * @c promptSearchBinImgDaaMdfNrg with the corresponding format string
+ * @c promptImageSearch with the corresponding format string
  * ("bin", "daa", "mdf", "nrg", "uif", "b5i", "cdi", "pdi"). Multi-character input is ignored and
  * the menu redraws.
  *
@@ -201,16 +201,16 @@ void promptSearchBinImgDaaMdfNrg(const std::string& fileTypeChoice, std::shared_
  *   prints that line itself, and the resize watcher prints it after a
  *   repaint.
  * - The prompt is rebuilt from @c getPromptTheme() every iteration.
- * - Unlike @c submenu1, this function does NOT call @c clearScrollBuffer()
- *   before dispatching to @c promptSearchBinImgDaaMdfNrg; clearing is
+ * - Unlike @c showIsoManagementMenu, this function does NOT call @c clearScrollBuffer()
+ *   before dispatching to @c promptImageSearch; clearing is
  *   left to the callee.
  *
  * @param state Shared @c RefreshState forwarded to each
- *              @c promptSearchBinImgDaaMdfNrg call; not read directly here.
+ *              @c promptImageSearch call; not read directly here.
  */
-void submenu2(std::shared_ptr<RefreshState> state) {
+void showConversionMenu(std::shared_ptr<RefreshState> state) {
 
-	// Same layout rule as submenu1: ends one line short of the blank line.
+	// Same layout rule as showIsoManagementMenu: ends one line short of the blank line.
 	auto drawMenu = [] {
 
 		SyncOutput sync;
@@ -263,35 +263,35 @@ void submenu2(std::shared_ptr<RefreshState> state) {
 			switch (choice[0]) {
 				case '1':
 				    operation = "bin";
-					promptSearchBinImgDaaMdfNrg(operation, state);
+					promptImageSearch(operation, state);
 					break;
 				case '2':
 				    operation = "daa";
-					promptSearchBinImgDaaMdfNrg(operation, state);
+					promptImageSearch(operation, state);
 					break;
 				case '3':
 				    operation = "mdf";
-					promptSearchBinImgDaaMdfNrg(operation, state);
+					promptImageSearch(operation, state);
 					break;
 				case '4':
 				    operation = "nrg";
-					promptSearchBinImgDaaMdfNrg(operation, state);
+					promptImageSearch(operation, state);
 					break;
 				case '5':
 				    operation = "uif";
-					promptSearchBinImgDaaMdfNrg(operation, state);
+					promptImageSearch(operation, state);
 					break;
 				case '6':
 				    operation = "b5i";
-					promptSearchBinImgDaaMdfNrg(operation, state);
+					promptImageSearch(operation, state);
 					break;
 				case '7':
 				    operation = "cdi";
-					promptSearchBinImgDaaMdfNrg(operation, state);
+					promptImageSearch(operation, state);
 					break;
 				case '8':
 				    operation = "pdi";
-					promptSearchBinImgDaaMdfNrg(operation, state);
+					promptImageSearch(operation, state);
 					break;
 			}
 		}
@@ -329,7 +329,7 @@ void printMenu() {
  * @brief Draws the main menu screen (clear, banner, menu).
  *
  * Wraps output in @c SyncOutput, clears the screen/scrollback via
- * @c clearScrollBuffer(), then calls @c print_ascii() and @c printMenu().
+ * @c clearScrollBuffer(), then calls @c printAsciiLogo() and @c printMenu().
  * Ends right after the menu's last line, so the caller (or the resize watcher)
  * supplies the blank line before the prompt. Shared by the main prompt's
  * resize repaint (@c editLineWithResize) and @c checkPendingRefresh().
@@ -341,7 +341,7 @@ void drawMainMenu() {
 
 	SyncOutput sync;
 	clearScrollBuffer();
-	print_ascii();
+	printAsciiLogo();
 	printMenu();
 
 }

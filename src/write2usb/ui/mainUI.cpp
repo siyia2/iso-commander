@@ -89,7 +89,7 @@ namespace MappingPrompt {
 	 * @return true If the selection limit has been exceeded.
 	 * @return false If within safe execution limits.
 	 */
-	bool checkThreadPoolLimit(ThreadPool& pool, const std::vector<IsoInfo>& selectedIsos, const WriteTheme& wt) {
+	bool checkWriteJobsExceedThreadPool(ThreadPool& pool, const std::vector<IsoInfo>& selectedIsos, const WriteTheme& wt) {
 
 		if (selectedIsos.size() <= pool.threadCount()) return false;
 		auto render = [&] {
@@ -530,7 +530,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 	while (true) {
 		TerminalStateGuard termGuard;
 		ThreadPool& pool = getStaticThreadPool();
-		if (MappingPrompt::checkThreadPoolLimit(pool, selectedIsos, wt)) {
+		if (MappingPrompt::checkWriteJobsExceedThreadPool(pool, selectedIsos, wt)) {
 			return {};
 		}
 

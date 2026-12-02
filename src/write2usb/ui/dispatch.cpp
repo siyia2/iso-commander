@@ -36,7 +36,7 @@ namespace WriteExecution {
 	 * drain threads that may outlive this function.
 	 */
 	std::shared_ptr<std::vector<ProgressInfo>>
-	prepareWriteData(const std::vector<std::pair<IsoInfo, std::string>>& validPairsIn) {
+	buildSortedProgressRows(const std::vector<std::pair<IsoInfo, std::string>>& validPairsIn) {
 
 		std::vector<std::size_t> order(validPairsIn.size());
 		std::iota(order.begin(), order.end(), std::size_t{0});
@@ -111,7 +111,7 @@ namespace WriteExecution {
  *
  * @see g_drainingCancelled, g_drainingManager
  */
-void drainManagerForWrite2UsbUI(
+void drainCancelledWriteTasks(
     std::vector<std::future<void>> futures,
     const std::vector<ProgressInfo>& progressData,
     std::shared_ptr<std::vector<ProgressInfo>> progressDataPtr)
@@ -217,7 +217,7 @@ namespace {
  * @brief Executes validated ISO-to-device writes and manages the progress
  * screen plus completion / cancellation handling.
  *
- * Creates the per-task progress vector with WriteExecution::prepareWriteData, which
+ * Creates the per-task progress vector with WriteExecution::buildSortedProgressRows, which
  * establishes the ordering by natural, case-insensitive ISO filename sort,
  * device path as tie-breaker. Task index and display-row index stay aligned.
  *
@@ -245,7 +245,7 @@ namespace {
  * When cancellation is detected, the batch stop state is latched permanently
  * before the result screen is painted and terminal
  * input state is restored. Any tasks still running are transferred to
- * drainManagerForWrite2UsbUI, which keeps their futures alive while they
+ * drainCancelledWriteTasks, which keeps their futures alive while they
  * finish in the background.
  *
  * The result screen reflects task states at the time it is painted; tasks
@@ -281,7 +281,7 @@ std::shared_ptr<WriteScreen> WriteExecution::performWithWriter(
 	// One call builds the sorted per-task progress vector and establishes the
 	// ordering invariant (task i ↔ progress row i). No sorted-pair vector is
 	// materialised, so only one shared pointer travels through the tasks and drain.
-	auto progressDataPtr = WriteExecution::prepareWriteData(validPairsIn);
+	auto progressDataPtr = WriteExecution::buildSortedProgressRows(validPairsIn);
 	auto& progressData   = *progressDataPtr;
 
 	const std::size_t totalTasks = progressData.size();
@@ -322,7 +322,7 @@ std::shared_ptr<WriteScreen> WriteExecution::performWithWriter(
 	restoreInput();
 
 	if (cancelled) {
-		drainManagerForWrite2UsbUI(
+		drainCancelledWriteTasks(
 		    std::move(futures),
 		    progressData,
 		    progressDataPtr);

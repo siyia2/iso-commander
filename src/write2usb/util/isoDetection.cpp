@@ -395,7 +395,7 @@ namespace iso_detect {
 	 *
 	 * @note Acceptance does not validate the full filesystem or imply bootability.
 	 */
-	bool isValidIso9660(int fd) {
+	bool hasIso9660OrUdfDescriptor(int fd) {
 
 		using namespace iso_layout;
 
@@ -433,7 +433,7 @@ namespace iso_detect {
 	 * @note Read-only; the file is not modified. Matching signatures do not
 	 *       establish the Windows version or bootability.
 	 */
-	bool isWindowsIsoInitialCheck(int fd, posix::off_t fileSize) {
+	bool hasWindowsInstallSignatures(int fd, posix::off_t fileSize) {
 
 		constexpr posix::off_t       kMinFileSize = 0x9000;
 		constexpr std::size_t kMaxWindow   = 32 * 1024 * 1024;

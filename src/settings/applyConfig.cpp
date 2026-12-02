@@ -85,7 +85,7 @@ namespace {
 
 		if (const std::string* val = matches("skin")) {
 			skin = *val;
-			color = getskin();
+			color = updateSkinColor();
 		}
 		if (const std::string* val = matches("theme")) {
 			globalTheme = *val;

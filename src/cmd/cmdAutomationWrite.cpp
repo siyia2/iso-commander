@@ -281,7 +281,7 @@ static std::shared_ptr<std::vector<ProgressInfo>> buildProgressData(
  * @param pool Worker thread pool whose capacity limits parallel jobs.
  * @return bool `true` if `jobCount` is within `pool.threadCount()`; `false` otherwise.
  */
-static bool checkThreadPoolLimit(const WriteTheme& wt,
+static bool checkWriteJobsFitThreadPool(const WriteTheme& wt,
                                  std::size_t jobCount,
                                  const ThreadPool& pool) {
 
@@ -369,7 +369,7 @@ int handleWriteUsb(const ParsedArgs& args) {
 	auto pairsPtr = std::make_shared<std::vector<std::pair<IsoInfo, std::string>>>(
 	    buildWritePairs(isos, devices));
 
-	if (!checkThreadPoolLimit(wt, pairsPtr->size(), pool)) {
+	if (!checkWriteJobsFitThreadPool(wt, pairsPtr->size(), pool)) {
 		return 1;
 	}
 

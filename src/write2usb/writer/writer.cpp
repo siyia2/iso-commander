@@ -119,7 +119,7 @@ namespace {
 		 */
 		bool prepareIso(int isoFd, posix::Stat& sb) {
 
-			return iso_detect::isValidIso9660(isoFd)
+			return iso_detect::hasIso9660OrUdfDescriptor(isoFd)
 			    && posix::lseek(isoFd, 0, posix::kSEEK_SET) != -1
 			    && posix::fstat(isoFd, &sb) != -1;
 
@@ -786,8 +786,8 @@ namespace {
  * @brief Writes an ISO image to a raw block device, using a dedicated Windows
  *        writer or raw sector copy for other images (including hybrid ISOs).
  *
- * Opens the ISO once, validates it with iso_detect::isValidIso9660, then checks
- * for Windows media with iso_detect::isWindowsIsoInitialCheck. Windows images
+ * Opens the ISO once, validates it with iso_detect::hasIso9660OrUdfDescriptor, then checks
+ * for Windows media with iso_detect::hasWindowsInstallSignatures. Windows images
  * are handed to writeWindowsIsoToDevice (multi-partition layout, FAT32+NTFS,
  * cluster tuning). Everything else is written as a raw image using O_DIRECT.
  *
@@ -819,8 +819,8 @@ namespace {
  *         error, validation failure, cancellation or requested checksum failure.
  *         Optional direct readback includes the final sector padding.
  *
- * @see iso_detect::isValidIso9660
- * @see iso_detect::isWindowsIsoInitialCheck
+ * @see iso_detect::hasIso9660OrUdfDescriptor
+ * @see iso_detect::hasWindowsInstallSignatures
  * @see writeWindowsIsoToDevice
  */
 bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std::size_t progressIndex, std::vector<ProgressInfo>& progressData) {
@@ -836,7 +836,7 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	posix::Stat sb;
 	if (!io::prepareIso(iso.fd, sb)) return fail();
 
-	if (iso_detect::isWindowsIsoInitialCheck(iso.fd, sb.st_size))
+	if (iso_detect::hasWindowsInstallSignatures(iso.fd, sb.st_size))
 	    return writeWindowsIsoToDevice(isoPath, device, progressIndex, progressData);
 
 	if (posix::lseek(iso.fd, 0, posix::kSEEK_SET) == -1) return fail();

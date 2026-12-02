@@ -191,13 +191,13 @@ namespace {
 		if (choice == "1") {
 			isAtMain.store(false);
 			isAtISOList.store(false);
-			submenu1(importState, backgroundThreads);
+			showIsoManagementMenu(importState, backgroundThreads);
 		} else if (choice.length() == 1) {
 			switch (choice[0]) {
 				case '2':
 				    isAtMain.store(false);
 					isAtISOList.store(false);
-					submenu2(importState);
+					showConversionMenu(importState);
 					break;
 				case '3': {
 					isAtMain.store(false);
@@ -389,7 +389,7 @@ int main(int argc, char *argv[]) {
 
 			SyncOutput sync;
 			clearScrollBuffer();
-			print_ascii();
+			printAsciiLogo();
 			if (!statusLine.empty() && messageActive.load())
 			    std::cout << statusLine;
 			printMenu();
@@ -411,8 +411,8 @@ int main(int argc, char *argv[]) {
 
 		/**
 		 * @brief Menu dispatch.
-		 * - 1: Browse/select ISOs (submenu1)
-		 * - 2: Select image files for ISO conversion (submenu2)
+		 * - 1: Browse/select ISOs (showIsoManagementMenu)
+		 * - 2: Select image files for ISO conversion (showConversionMenu)
 		 * - 3: Refresh ISO database from filesystem
 		 * - 4: Settings editor
 		 * - 5: Exit

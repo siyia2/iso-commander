@@ -393,7 +393,7 @@ std::map<std::string, std::string> readUserConfigLists(const std::string& filePa
 	displayConfig::toggleNamesOnly             = (ConfigCaches::g_configCache["filenames_only"]      == "on");
 
 	skin          = ConfigCaches::g_configCache["skin"];
-	color         = getskin();
+	color         = updateSkinColor();
 	globalTheme   = ConfigCaches::g_configCache["theme"];
 
 	// --- New: Update Default Text Color ---

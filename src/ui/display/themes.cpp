@@ -89,7 +89,7 @@ void UI::Palette::updateDefaultColors() {
  *
  * @return ANSI color sequence for the selected skin, or Reset if unrecognized.
  */
-std::string_view getskin() {
+std::string_view updateSkinColor() {
 
 	using namespace UI::Palette;
 	static constexpr std::pair<std::string_view, std::string_view> skinMap[] = {

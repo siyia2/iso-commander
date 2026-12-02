@@ -129,7 +129,7 @@ namespace isocmd_tests {
 	int sharedProgressChild() {
 
 		try {
-			getskin(); UI::Palette::updateDefaultColors();
+			updateSkinColor(); UI::Palette::updateDefaultColors();
 			editorClearHistory();
 			editorAddHistory("older history entry");
 			editorAddHistory("recent history entry");

@@ -99,7 +99,7 @@ inline std::string_view skin = "white";
 extern std::string globalTheme;
 inline std::string_view color;
 
-std::string_view getskin();
+std::string_view updateSkinColor();
 
 // --- FUNCTION DECLARATIONS ---
 

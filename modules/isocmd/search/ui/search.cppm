@@ -21,7 +21,7 @@ export extern "C++" {
  * @c reset_custom_keybindingsForSearches() to clean up search-specific configurations.
  *
  * @note Designed for search-focused logic (e.g., @c refreshForDatabase and
- * @c promptSearchBinImgDaaMdfNrg). Do not use this for selection
+ * @c promptImageSearch). Do not use this for selection
  * menus, which require @c reset_custom_keybindingsForSelect.
  */
 class SearchLineEditorGuard {

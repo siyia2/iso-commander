@@ -22,7 +22,7 @@ namespace iso_detect {
 	 * @note Uses pread() without changing the file offset. Does not validate the
 	 *       entire filesystem or establish bootability.
 	 */
-	bool isValidIso9660(int fd);
+	bool hasIso9660OrUdfDescriptor(int fd);
 
 	/**
 	 * @brief Probes an optical image for Windows installation-media signatures.
@@ -33,7 +33,7 @@ namespace iso_detect {
 	 * @note This case-insensitive byte-pattern heuristic does not establish
 	 *       the Windows version, file existence or bootability.
 	 */
-	bool isWindowsIsoInitialCheck(int fd, posix::off_t fileSize);
+	bool hasWindowsInstallSignatures(int fd, posix::off_t fileSize);
 
 } // namespace iso_detect
 
