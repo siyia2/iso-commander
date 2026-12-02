@@ -9,7 +9,7 @@ import isocmd.core.globalMutexes;
 import isocmd.core.lists;
 import isocmd.core.paths;
 import isocmd.core.threadCaps;
-import isocmd.core.uiState;
+import isocmd.database.listState;
 import isocmd.input.history;
 import isocmd.input.terminalControl;
 import isocmd.threadpool.threadpool;
@@ -19,14 +19,6 @@ import isocmd.ui.display.themes;
 
 namespace GlobalState {
 	std::vector<std::string> globalIsoFileList;
-	std::vector<std::string> binImgFilesCache;
-	std::vector<std::string> mdfMdsFilesCache;
-	std::vector<std::string> nrgFilesCache;
-	std::vector<std::string> daaGbiFilesCache;
-	std::vector<std::string> uifFilesCache;
-	std::vector<std::string> b5iFilesCache;
-	std::vector<std::string> cdiFilesCache;
-	std::vector<std::string> pdiFilesCache;
 
 	extern const std::string databaseDirectory = std::string(std::getenv("HOME") ? std::getenv("HOME") : "").append("/.local/share/isocmd/database/");
 	extern const std::string databaseFilename  = "iso_commander_database.txt";

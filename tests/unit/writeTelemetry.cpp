@@ -7,10 +7,11 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.input.lineEditor;
-import isocmd.input.promptCompletion;
+import isocmd.input.editor.lineEditor;
+import isocmd.input.editor.promptCompletion;
 import isocmd.write2usb.util.telemetry;
-import isocmd.write2usb.ui.write2usbUI;
+import isocmd.write2usb.util.formatting;
+import isocmd.write2usb.device.validation;
 import isocmd.write2usb.util.writeTypes;
 import isocmd.ui.display.themes;
 

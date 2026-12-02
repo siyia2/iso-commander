@@ -3,6 +3,8 @@
 // Resolves selected rows for mounting or unmounting and dispatches the operation.
 
 import std;
+import isocmd.ops.operationResults;
+import isocmd.ops.batchExecution;
 import isocmd.platform.posix;
 
 import isocmd.core.cancellation;
@@ -138,11 +140,10 @@ static void runWorkerChunks(ThreadPool& pool,
                             std::atomic<std::size_t>& cancelledTasks,
                             bool isUnmount) {
 
-	std::vector<std::future<void>> futures;
-	futures.reserve(indexChunks.size());
+	BatchExecution batchExecution(pool, indexChunks.size());
 
 	for (const auto& idxChunk : indexChunks) {
-		futures.emplace_back(pool.enqueue([idxChunk, &files, &completedTasks, &failedTasks, &skippedTasks, &cancelledTasks, isUnmount]() {
+		batchExecution.submit([idxChunk, &files, &completedTasks, &failedTasks, &skippedTasks, &cancelledTasks, isUnmount]() {
 
 			std::vector<std::string> chunkStr;
 			chunkStr.reserve(idxChunk.size());
@@ -155,12 +156,10 @@ static void runWorkerChunks(ThreadPool& pool,
 				mountIsoFiles(chunkStr, &completedTasks, &failedTasks, &skippedTasks, false, &cancelledTasks);
 			}
 
-		}));
+		});
 	}
 
-	for (auto& future : futures) {
-		future.wait();
-	}
+	batchExecution.wait();
 
 }
 
@@ -215,10 +214,11 @@ void processInputForMountOrUmount(const std::string& input,
 	const std::vector<std::vector<int>> indexChunks =
 	    partitionIndexChunks(selectedIndices.size(), pool.threadCount(), cap, selectedIndices);
 
-	std::atomic<std::size_t> completedTasks(0);
-	std::atomic<std::size_t> failedTasks(0);
-	std::atomic<std::size_t> skippedTasks(0);
-	std::atomic<std::size_t> cancelledTasks(0);
+	OperationBatchResults batchResults;
+	auto& completedTasks = batchResults.completedTasks;
+	auto& failedTasks = batchResults.failedTasks;
+	auto& skippedTasks = batchResults.skippedTasks;
+	auto& cancelledTasks = batchResults.cancelledTasks;
 	std::atomic<bool> isProcessingComplete(false);
 
 	std::thread progressThread = launchProgressBar(

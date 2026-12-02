@@ -11,7 +11,7 @@ import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.settings.settings;
 import isocmd.write2usb.ui.textWidth;
-import isocmd.core.uiState;
+import isocmd.settings.paginationState;
 import isocmd.core.sharedRefreshState;
 import isocmd.filter.filter;
 import isocmd.ui.display.printList;

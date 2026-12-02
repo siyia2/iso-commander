@@ -4,7 +4,7 @@ import std;
 import isocmd.settings.settings;
 import isocmd.core.paths;
 import isocmd.core.threadCaps;
-import isocmd.core.uiState;
+import isocmd.settings.paginationState;
 import isocmd.ui.display.display;
 import isocmd.ui.display.themes;
 

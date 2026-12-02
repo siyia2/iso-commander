@@ -7,6 +7,8 @@
 
 #include "../common/testHarness.h"
 
+import isocmd.ops.batchExecution;
+import isocmd.ops.operationResults;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.moveOnlyTask;
 
@@ -324,6 +326,19 @@ namespace isocmd_tests {
 		}
 
 		checkPendingShutdown();
+
+        ThreadPool pool(2);
+        OperationBatchResults results;
+        {
+            BatchExecution batch(pool, 4);
+            batch.submit([&] { ++results.completedTasks; });
+            batch.submit([&] { ++results.failedTasks; });
+            batch.submit([&] { ++results.skippedTasks; });
+            batch.submit([&] { ++results.cancelledTasks; });
+        }
+        const auto counts = results.snapshot();
+        CHECK(counts.successful == 1 && counts.failed == 1 &&
+              counts.skipped == 1 && counts.cancelled == 1);
 
 	}
 

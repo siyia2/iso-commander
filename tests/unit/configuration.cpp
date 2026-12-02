@@ -9,7 +9,7 @@
 
 import isocmd.settings.settings;
 import isocmd.app.main;
-import isocmd.core.uiState;
+import isocmd.settings.paginationState;
 
 namespace isocmd_tests {
 

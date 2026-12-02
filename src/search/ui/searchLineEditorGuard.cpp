@@ -2,10 +2,10 @@
 
 // Restores line-editor session state when a directory-search prompt ends.
 
-import isocmd.input.lineEditor;
+import isocmd.input.editor.lineEditor;
 import isocmd.input.inputHandling;
-import isocmd.input.promptCompletion;
-import isocmd.search.search;
+import isocmd.input.editor.promptCompletion;
+import isocmd.search.ui.search;
 
 /**
  * @brief Saves the current line-editor completion hook for later restoration.

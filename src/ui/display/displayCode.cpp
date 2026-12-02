@@ -6,7 +6,7 @@ import isocmd.core.caches;
 import isocmd.core.globalMutexes;
 import isocmd.core.lists;
 import isocmd.core.sharedRefreshState;
-import isocmd.core.uiState;
+import isocmd.database.listState;
 import isocmd.database.databaseOps;
 import isocmd.filter.filter;
 import isocmd.input.terminalControl;

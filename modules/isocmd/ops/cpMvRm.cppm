@@ -11,30 +11,6 @@ export extern "C++" {
 namespace fs = std::filesystem;
 
 /**
- * @struct CpMvPromptContext
- * @brief Holds inputs, prompt configuration, and mutable loop state for copy,
- *        move, and remove prompts.
- */
-struct CpMvPromptContext {
-	// Inputs
-	const std::vector<std::string>& isoFiles;        ///< Candidate ISO file paths or names
-	const std::vector<std::vector<int>>& indexChunks; ///< Index chunks used to build the displayed entries
-
-	// Prompt appearance & operation flags
-	std::string operationColor;                       ///< ANSI color code for the active operation
-	std::string operationDescription;                 ///< Human-readable operation label for prompts
-	bool isDelete = false;                            ///< True when performing a delete/remove operation
-	bool isCopy = false;                              ///< True when performing a copy operation
-
-	// Mutable state & outputs updated during the prompt loop
-	std::string userDestDir;                          ///< Destination directory entered by the user
-	bool umountMvRmBreak = false;                     ///< Set when an unmount condition aborts the prompt
-	bool filterHistory = false;                       ///< Enables history filtering for destination input
-	bool abortDel = false;                            ///< Set when the user aborts a delete prompt
-	bool overwriteExisting = false;                   ///< Allows overwriting existing destination files
-};
-
-/**
  * @enum TransferOp
  * @brief Kind of file transfer performed by the copy/move pipeline.
  *
@@ -86,47 +62,6 @@ struct DestinationCheckParams {
 	MultiDestState& state;                            ///< Mutable tracking state shared across a file's destinations
 	std::vector<std::string>* successfulDestPaths = nullptr; ///< Optional: collects destination paths of successful operations
 	std::mutex* destPathsMutex = nullptr;             ///< Optional: protects @c successfulDestPaths
-};
-
-/**
- * @struct EditorFormFeedGuard
- * @brief scope guard to restore the '\f' key binding to @c ignoreEditorKeybinding.
- *
- * Use in functions that bind '\f' but do not modify '\t' to ensure scope integrity.
- */
-struct EditorFormFeedGuard {
-	~EditorFormFeedGuard();
-};
-
-/**
- * @struct EditorKeyBindGuard
- * @brief scope guard that restores the '\f' and '\t' bindings and rebinds Esc to
- *        @c exit_handler, undoing the Esc hijack left by a completion list.
- *
- * Fires only when the guarded call returns, not on in-loop page turns.
- */
-struct EditorKeyBindGuard {
-	~EditorKeyBindGuard();
-};
-
-/**
- * @struct EditorCompletionModeGuard
- * @brief scope guard to preserve the state of @c g_editorCompletionMode.
- */
-struct EditorCompletionModeGuard {
-	int saved; ///< Saved value of @c RetainAndRestoreLineEditorBuffer::g_editorCompletionMode
-	EditorCompletionModeGuard();
-	~EditorCompletionModeGuard();
-};
-
-/**
- * @struct EditorStartupHookGuard
- * @brief scope guard to clear @c editorStartupHook on scope exit.
- *
- * Prevents stale hooks from persisting into subsequent line-editor calls.
- */
-struct EditorStartupHookGuard {
-	~EditorStartupHookGuard();
 };
 
 // ======================================================================
@@ -225,16 +160,6 @@ struct OperationContext {
  * @return The formatted display string.
  */
 std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile);
-
-/**
- * @brief Builds formatted display entries for the selected ISO files.
- *
- * Shared by the copy/move destination prompt and the remove confirmation.
- */
-std::vector<std::string> generateIsoEntries(
-    const std::vector<std::vector<int>>& indexChunks,
-    const std::vector<std::string>& isoFiles
-);
 
 /// Resolves the real (invoking) user and group IDs and names.
 void getRealUserId(

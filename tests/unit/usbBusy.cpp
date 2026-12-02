@@ -7,9 +7,10 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.core.uiState;
+import isocmd.app.executionMode;
 import isocmd.ui.display.themes;
-import isocmd.write2usb.ui.write2usbUI;
+import isocmd.write2usb.device.deviceDiscovery;
+import isocmd.write2usb.device.validation;
 import isocmd.write2usb.util.drainingState;
 
 namespace isocmd_tests {

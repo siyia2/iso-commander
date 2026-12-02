@@ -8,14 +8,16 @@
 #include "../common/testHarness.h"
 
 import isocmd.platform.posix;
-import isocmd.input.lineEditor;
+import isocmd.input.editor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.input.terminalControl;
-import isocmd.input.promptCompletion;
+import isocmd.input.editor.promptCompletion;
 import isocmd.settings.settings;
 import isocmd.ui.display.themes;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.write2usb.ui.write2usbUI;
+import isocmd.write2usb.ui.execution;
+import isocmd.write2usb.ui.screen;
 import isocmd.write2usb.util.writeTypes;
 import isocmd.write2usb.util.drainingState;
 

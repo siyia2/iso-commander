@@ -2,18 +2,19 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.input.lineEditor;
+import isocmd.input.editor.lineEditor;
 import isocmd.app.main;
 import isocmd.settings.settings;
 import isocmd.core.cancellation;
 import isocmd.core.lists;
 import isocmd.core.paths;
 import isocmd.core.sharedRefreshState;
-import isocmd.core.uiState;
+import isocmd.app.executionMode;
+import isocmd.app.instanceLockState;
 import isocmd.database.databaseOps;
 import isocmd.input.inputHandling;
 import isocmd.input.terminalControl;
-import isocmd.input.promptCompletion;
+import isocmd.input.editor.promptCompletion;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;

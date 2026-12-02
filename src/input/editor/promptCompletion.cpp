@@ -2,11 +2,11 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.input.lineEditor;
-import isocmd.core.uiState;
+import isocmd.input.editor.lineEditor;
+import isocmd.settings.paginationState;
 import isocmd.input.inputHandling;
 import isocmd.input.terminalControl;
-import isocmd.input.promptCompletion;
+import isocmd.input.editor.promptCompletion;
 import isocmd.ui.display.themes;
 import isocmd.write2usb.util.writeTypes;
 

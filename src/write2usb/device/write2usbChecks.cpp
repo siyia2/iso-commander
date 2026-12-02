@@ -3,9 +3,11 @@
 // Validates USB targets and ISO-to-device mappings before any destructive operation.
 
 import std;
-import isocmd.core.uiState;
+import isocmd.app.executionMode;
 import isocmd.ui.display.themes;
-import isocmd.write2usb.ui.write2usbUI;
+import isocmd.write2usb.device.validation;
+import isocmd.write2usb.device.deviceDiscovery;
+import isocmd.write2usb.util.formatting;
 import isocmd.write2usb.util.writeTypes;
 import isocmd.write2usb.util.drainingState;
 

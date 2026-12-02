@@ -3,6 +3,8 @@
 // Resolves selected disc images and dispatches conversion jobs with shared progress state.
 
 import std;
+import isocmd.ops.operationResults;
+import isocmd.ops.batchExecution;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
@@ -210,10 +212,12 @@ void processInputForConversions(const std::string& input,
 	const std::string header = hdr.str();
 	std::cout << header;
 
-	std::atomic<std::size_t> completedBytes(0);
-	std::atomic<std::size_t> completedTasks(0);
-	std::atomic<std::size_t> failedTasks(0), cancelledTasks(0);
-	std::atomic<std::size_t> skippedTasks(0);
+	OperationBatchResults batchResults;
+	auto& completedBytes = batchResults.completedBytes;
+	auto& completedTasks = batchResults.completedTasks;
+	auto& failedTasks = batchResults.failedTasks;
+	auto& cancelledTasks = batchResults.cancelledTasks;
+	auto& skippedTasks = batchResults.skippedTasks;
 	std::atomic<bool>   isProcessingComplete(false);
 
 	std::thread progressThread = launchProgressBar(
@@ -224,8 +228,6 @@ void processInputForConversions(const std::string& input,
 	const std::vector<int> indices(processedIndices.begin(), processedIndices.end());
 	std::atomic<std::size_t> nextIndex(0);
 
-	std::vector<std::future<void>> futures;
-	futures.reserve(numThreads);
 
 	const ConversionMode mode{
 		.mdf = modeMdf,
@@ -247,17 +249,17 @@ void processInputForConversions(const std::string& input,
 		.cancelledTasks = &cancelledTasks
 	};
 
+	BatchExecution batchExecution(pool, numThreads);
 	for (std::size_t t = 0; t < numThreads; ++t) {
-		futures.emplace_back(pool.enqueue(
+		batchExecution.submit(
 		    [&fileList, &indices, &nextIndex, mode, batchData]() {
 
 				conversionWorker(fileList, indices, nextIndex, mode, batchData);
 
-			}));
+			});
 	}
 
-	for (auto& future : futures)
-	    future.wait();
+	batchExecution.wait();
 
 	isProcessingComplete.store(true);
 	std::signal(posix::kSIGINT, posix::ignoreSignal());

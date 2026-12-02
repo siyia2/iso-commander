@@ -5,7 +5,8 @@ import isocmd.converters.ccd2iso;
 import isocmd.converters.daa2iso;
 import isocmd.converters.mdf2iso;
 import isocmd.ops.convert;
-import isocmd.write2usb.ui.write2usbUI;
+import isocmd.write2usb.util.formatting;
+import isocmd.write2usb.device.deviceDiscovery;
 
 //=============================================================================
 // Write2Usb Section

@@ -5,7 +5,7 @@ import isocmd.app.main;
 import isocmd.core.lists;
 import isocmd.core.paths;
 import isocmd.core.sharedRefreshState;
-import isocmd.core.uiState;
+import isocmd.settings.paginationState;
 import isocmd.filter.filter;
 import isocmd.ui.display.display;
 import isocmd.ui.display.printList;

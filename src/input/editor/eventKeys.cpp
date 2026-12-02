@@ -2,9 +2,9 @@
 
 // Handles interactive line editor hotkeys and turns them into commands for the active screen.
 
-import isocmd.input.lineEditor;
+import isocmd.input.editor.lineEditor;
 import isocmd.input.inputHandling;
-import isocmd.input.promptCompletion;
+import isocmd.input.editor.promptCompletion;
 
 //=============================================================================
 // Event Driven Keys

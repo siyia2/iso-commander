@@ -4,7 +4,7 @@
 
 import std;
 
-import isocmd.write2usb.ui.write2usbUI;
+import isocmd.write2usb.device.deviceDiscovery;
 
 namespace fs = std::filesystem;
 

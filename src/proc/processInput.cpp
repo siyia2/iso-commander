@@ -3,6 +3,9 @@
 // Turns a selection of ISO rows into file-operation tasks and coordinates progress reporting.
 
 import std;
+import isocmd.ops.operationResults;
+import isocmd.ops.batchExecution;
+import isocmd.ops.fileOperationPrompt;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
@@ -146,20 +149,17 @@ static void executeFileOperations(ThreadPool& pool,
                                   const FileOperationOptions& options,
                                   FileOperationProgress& progress) {
 
-	std::vector<std::future<void>> futures;
-	futures.reserve(indexChunks.size());
+	BatchExecution batchExecution(pool, indexChunks.size());
 
 	for (const auto& chunk : indexChunks) {
-		futures.emplace_back(pool.enqueue([chunk = chunk, &options, &progress]() {
+		batchExecution.submit([chunk = chunk, &options, &progress]() {
 
 			handleIsoFileOperation(options, chunk, progress);
 
-		}));
+		});
 	}
 
-	for (auto& future : futures) {
-		future.wait();
-	}
+	batchExecution.wait();
 
 }
 
@@ -367,9 +367,11 @@ void processInputForCpMvRm(const std::string& input,
 	const std::string header = printCpMvRmOperationHeader(totalTasks, operationColor, process);
 	const std::string coloredProcess = getColoredProcess(process, isDelete, isMove, isCopy);
 
-	std::atomic<std::size_t> completedBytes(0);
-	std::atomic<std::size_t> completedTasks(0);
-	std::atomic<std::size_t> failedTasks(0), cancelledTasks(0);
+	OperationBatchResults batchResults;
+	auto& completedBytes = batchResults.completedBytes;
+	auto& completedTasks = batchResults.completedTasks;
+	auto& failedTasks = batchResults.failedTasks;
+	auto& cancelledTasks = batchResults.cancelledTasks;
 	std::atomic<bool> isProcessingComplete(false);
 
 	std::thread progressThread = launchProgressBar(

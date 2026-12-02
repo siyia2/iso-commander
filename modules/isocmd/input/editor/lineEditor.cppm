@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-export module isocmd.input.lineEditor;
+export module isocmd.input.editor.lineEditor;
 
 import std;
 

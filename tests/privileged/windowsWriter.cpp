@@ -9,7 +9,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.platform.posix;
-import isocmd.write2usb.ui.write2usbUI;
+import isocmd.write2usb.writer.writer;
 import isocmd.write2usb.util.writeTypes;
 import isocmd.core.cancellation;
 import isocmd.settings.settings;

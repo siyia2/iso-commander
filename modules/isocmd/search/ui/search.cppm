@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-export module isocmd.search.search;
+export module isocmd.search.ui.search;
 
 import std;
 

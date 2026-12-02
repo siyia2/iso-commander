@@ -69,7 +69,7 @@ options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `FAST=1` and
 
 The standalone PTY regression test compiles the native editor, its fixture
 driver and their required modules (`std`, `isocmd.platform.posix` and
-`isocmd.input.lineEditor`), without other application modules or third-party
+`isocmd.input.editor.lineEditor`), without other application modules or third-party
 input libraries. It requires GCC 15 or newer:
 
 ```sh
@@ -106,6 +106,16 @@ pause repaint callback. Tests distinguish restoration of previous state from
 resetting to application defaults. In particular, the USB mapping guard's
 intentional SIGINT-ignore and disabled-VEOF policy is asserted, not changed.
 No external dependencies or production code changes are required.
+
+### Shared batch execution and result counters
+
+The unit thread-pool suite (`tests/unit/threadPool.cpp`) also exercises
+`BatchExecution` and `OperationBatchResults`. A two-worker pool runs four tasks
+that increment the successful, failed, skipped and cancelled counters separately.
+The worker group leaves scope without an explicit wait; the test then takes a
+final snapshot and checks that each outcome count is exactly one. This covers
+scope-bound waiting and final outcome accounting together. It does not establish
+exhaustive cancellation, exception or concurrency behavior for every controller.
 
 ### Shared progress-bar cancellation regression coverage
 
@@ -268,7 +278,7 @@ tests/
 │   ├── rendering.cpp
 │   ├── converters.cpp
 │   ├── database.cpp
-│   ├── threadPool.cpp
+│   ├── threadPool.cpp     # worker pool, batch lifetime and result counters
 │   ├── deviceDiscovery.cpp
 │   ├── history.cpp
 │   ├── writeTelemetry.cpp
@@ -320,7 +330,7 @@ tests/
 | Unit: USB mappings | Multiple targets per ISO, duplicate canonical paths, malformed and missing mappings, permissions, non-USB rejection and capacity checks |
 | Unit / dedicated converters | Byte-exact CCD, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI output, sector layouts, DAA chunk types, counters and pre-cancellation |
 | Unit: database | Persistence, duplicate rejection, overlapping concurrent writers, stale-entry removal |
-| Unit: thread pool | Exactly-once execution, 1–16 workers, concurrent producers, move-only values, inline/heap callable lifetime and ownership, throwing-move fallback, futures, exceptions, nested tasks and shutdown |
+| Unit: thread pool | Exactly-once execution, 1–16 workers, concurrent producers, move-only values, inline/heap callable lifetime and ownership, throwing-move fallback, futures, exceptions, nested tasks and shutdown; shared batch scope-exit waiting and successful/failed/skipped/cancelled snapshot counts |
 | Unit: USB utilities | ISO 9660/UDF and Windows signature detection, CRC-64 reference vector and readback, latched cancellation, progress moves and aligned buffers |
 | Unit: USB busy | Synthetic in-flight counters, mounted/busy status priority, validation and drain reservations |
 | Unit: scope guards | Atomic flag restoration, nesting and release; selection cleanup and unmount-sensitive list restoration |

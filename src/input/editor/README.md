@@ -1,7 +1,7 @@
 # Native input backend
 
-`lineEditor.cpp` implements `isocmd.input.lineEditor`, declared in
-`modules/isocmd/input/lineEditor.cppm`. It requires only the C++ standard library and Linux /
+`lineEditor.cpp` implements `isocmd.input.editor.lineEditor`, declared in
+`modules/isocmd/input/editor/lineEditor.cppm`. It requires only the C++ standard library and Linux /
 POSIX terminal APIs, exposed by `isocmd.platform.posix`. Production and standalone
 editor builds both use `import std;` and require GCC 15 or newer.
 

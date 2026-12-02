@@ -4,13 +4,15 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.input.lineEditor;
+import isocmd.input.editor.lineEditor;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
 import isocmd.ui.display.themes;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.write2usb.ui.textWidth;
-import isocmd.write2usb.ui.write2usbUI;
+import isocmd.write2usb.ui.screen;
+import isocmd.write2usb.util.formatting;
+import isocmd.write2usb.device.deviceDiscovery;
 import isocmd.write2usb.util.writeTypes;
 
 namespace fs = std::filesystem;
@@ -1048,7 +1050,7 @@ private:
 	std::thread         thread_;
 };
 
-// Opaque WriteScreen interface declared in the write2usbUI module.
+// Opaque WriteScreen interface declared in the write2usb.ui.screen module.
 std::shared_ptr<WriteScreen> createWriteScreen(
     std::shared_ptr<std::vector<ProgressInfo>> progressData,
     std::shared_ptr<WriteSync> sync, WriteTheme theme) {

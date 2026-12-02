@@ -7,7 +7,6 @@ import std;
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
 
-struct CpMvPromptContext;
 
 /// Input options and operation mode flags for an ISO file operation batch.
 struct FileOperationOptions {
@@ -109,6 +108,6 @@ std::size_t calculateTotalBytesForConversions(
 /**
 - Prompts user for destination directory and sets up operational flags for Cp/Mv/Rm.
  */
-std::string userDestDirCpMv(CpMvPromptContext& ctx);
+
 
 } // extern "C++"

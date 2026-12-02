@@ -7,7 +7,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.input.lineEditor;
+import isocmd.input.editor.lineEditor;
 import isocmd.app.main;
 import isocmd.core.paths;
 import isocmd.input.history;

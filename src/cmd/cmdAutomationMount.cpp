@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import std;
+import isocmd.ops.operationResults;
+import isocmd.ops.batchExecution;
 import isocmd.platform.posix;
 import isocmd.cmd.cmdAutomation;
 import isocmd.core.cancellation;
@@ -256,11 +258,10 @@ static std::size_t runMountThreadPool(const std::vector<std::string>& files,
 	});
 
 	std::atomic<std::size_t> nextTask{0};
-	std::vector<std::future<void>> futures;
-	futures.reserve(numThreads);
+	BatchExecution batchExecution(pool, numThreads);
 
 	for (std::size_t t = 0; t < numThreads; ++t) {
-		futures.emplace_back(pool.enqueue(
+		batchExecution.submit(
 		    [&files, &nextTask,
 		     &completedBytes, &completedTasks, &failedTasks, &skippedTasks, &cancelledTasks,
 		     silentMode]() {
@@ -278,11 +279,10 @@ static std::size_t runMountThreadPool(const std::vector<std::string>& files,
 					completedBytes.fetch_add(1);
 				}
 
-			}));
+			});
 	}
 
-	for (auto& future : futures)
-	    future.wait();
+	batchExecution.wait();
 
 	return nextTask.load();
 
@@ -430,7 +430,12 @@ int handleMount(const ParsedArgs& args) {
 	            .append(isoFiles.size() == 1 ? "" : "s")
 	            .append("; Attempting to mount...\n"));
 
-	std::atomic<std::size_t> completedBytes{0}, completedTasks{0}, failedTasks{0}, skippedTasks{0}, cancelledTasks{0};
+	OperationBatchResults batchResults;
+	auto& completedBytes = batchResults.completedBytes;
+	auto& completedTasks = batchResults.completedTasks;
+	auto& failedTasks = batchResults.failedTasks;
+	auto& skippedTasks = batchResults.skippedTasks;
+	auto& cancelledTasks = batchResults.cancelledTasks;
 	std::atomic<bool> isComplete{false};
 	bool showVerbose = false;
 
@@ -473,6 +478,6 @@ int handleMount(const ParsedArgs& args) {
 
 	showMountSummary(args.silentMode, showVerbose, completedTasks, failedTasks, skippedTasks);
 
-	return (failedTasks.load() == 0 && !hasErrors) ? 0 : 1;
+	return (batchResults.snapshot().failed == 0 && !hasErrors) ? 0 : 1;
 
 }

@@ -8,7 +8,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.core.cancellation;
-import isocmd.write2usb.ui.write2usbUI;
+import isocmd.write2usb.writer.writer;
 import isocmd.write2usb.util.writeTypes;
 import isocmd.write2usb.windows.windowsWriterEngine;
 import isocmd.write2usb.util.checksum;

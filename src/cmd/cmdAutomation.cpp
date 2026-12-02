@@ -3,7 +3,7 @@
 import std;
 import isocmd.cmd.cmdAutomation;
 import isocmd.core.cancellation;
-import isocmd.core.uiState;
+import isocmd.app.executionMode;
 import isocmd.input.terminalControl;
 import isocmd.ui.display.themes;
 

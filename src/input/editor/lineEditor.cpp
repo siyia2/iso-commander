@@ -15,7 +15,7 @@
 #endif
 import std;
 import isocmd.platform.posix;
-import isocmd.input.lineEditor;
+import isocmd.input.editor.lineEditor;
 
 const char* editorLineBuffer = nullptr;
 const char* editorPrompt = nullptr;

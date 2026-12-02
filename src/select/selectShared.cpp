@@ -3,7 +3,7 @@
 // Shared selection state, pending index parsing and terminal prompt helpers.
 
 import std;
-import isocmd.input.promptCompletion;
+import isocmd.input.editor.promptCompletion;
 import isocmd.select.selectShared;
 
 /** @brief Installs the custom line-editor keybindings used during selection. */

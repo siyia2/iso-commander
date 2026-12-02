@@ -2,12 +2,12 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.input.lineEditor;
+import isocmd.input.editor.lineEditor;
 import isocmd.core.cancellation;
-import isocmd.core.uiState;
+import isocmd.app.executionMode;
 import isocmd.input.inputHandling;
 import isocmd.input.terminalControl;
-import isocmd.input.promptCompletion;
+import isocmd.input.editor.promptCompletion;
 import isocmd.proc.process;
 import isocmd.ui.bar.progressBarSizeWatcher;
 import isocmd.ui.cli.syncOutput;

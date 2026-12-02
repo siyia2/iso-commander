@@ -2,10 +2,10 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.input.lineEditor;
+import isocmd.input.editor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.input.terminalControl;
-import isocmd.input.promptCompletion;
+import isocmd.input.editor.promptCompletion;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.display;
 import isocmd.ui.interface.pausePrompts;
@@ -17,6 +17,11 @@ import isocmd.util.stringManipulation;
 import isocmd.write2usb.util.terminalGuards;
 import isocmd.write2usb.ui.textWidth;
 import isocmd.write2usb.ui.write2usbUI;
+import isocmd.write2usb.device.deviceDiscovery;
+import isocmd.write2usb.device.validation;
+import isocmd.write2usb.util.formatting;
+import isocmd.write2usb.ui.screen;
+import isocmd.write2usb.util.writeTypes;
 
 namespace fs = std::filesystem;
 

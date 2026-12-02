@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import std;
+import isocmd.ops.operationResults;
+import isocmd.ops.batchExecution;
 import isocmd.platform.posix;
 import isocmd.cmd.cmdAutomation;
 import isocmd.core.cancellation;
@@ -36,11 +38,10 @@ static void runUnmountWorkers(const std::vector<std::string>& paths,
 		poolSize
 	});
 
-	std::vector<std::future<void>> futures;
-	futures.reserve(numThreads);
+	BatchExecution batchExecution(pool, numThreads);
 
 	for (std::size_t t = 0; t < numThreads; ++t) {
-		futures.emplace_back(pool.enqueue(
+		batchExecution.submit(
 		    [&paths, &nextTask,
 		     &completedBytes, &completedTasks, &failedTasks, &cancelledTasks,
 		     silentMode]() {
@@ -60,11 +61,10 @@ static void runUnmountWorkers(const std::vector<std::string>& paths,
 					completedBytes.fetch_add(1);
 				}
 
-			}));
+			});
 	}
 
-	for (auto& future : futures)
-	    future.wait();
+	batchExecution.wait();
 
 }
 
@@ -395,7 +395,11 @@ static int executeUnmounts(const std::unordered_set<std::string>& mountPoints,
 	            .append(mountPoints.size() == 1 ? "" : "s")
 	            .append("; Attempting to unmount...\n"));
 
-	std::atomic<std::size_t> completedBytes{0}, completedTasks{0}, failedTasks{0}, cancelledTasks{0};
+	OperationBatchResults batchResults;
+	auto& completedBytes = batchResults.completedBytes;
+	auto& completedTasks = batchResults.completedTasks;
+	auto& failedTasks = batchResults.failedTasks;
+	auto& cancelledTasks = batchResults.cancelledTasks;
 	std::atomic<bool> isComplete{false};
 	bool showVerbose = false;
 
@@ -439,7 +443,7 @@ static int executeUnmounts(const std::unordered_set<std::string>& mountPoints,
 		printVerboseUnmountSummary(completedTasks, failedTasks);
 	}
 
-	return computeUnmountExitCode(failedTasks.load(), hasErrors);
+	return computeUnmountExitCode(batchResults.snapshot().failed, hasErrors);
 
 }
 

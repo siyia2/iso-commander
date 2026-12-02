@@ -11,7 +11,8 @@ commands and options, see the [manual](man/isocmd.1).
 ISO Commander is a terminal-first Linux application built as a single C++23
 executable. It has an interactive, line-oriented interface and a non-interactive
 command-line interface. Both use the same low-level operation implementations,
-but have separate input validation, batch orchestration and presentation paths.
+and share synchronous worker-group execution and batch result counters. Input
+validation, scheduling policies and presentation remain specific to each interface.
 There is no separate GUI, service, plugin runtime or converter subprocess per image.
 
 ```mermaid
@@ -19,20 +20,25 @@ flowchart TD
     Main[app/main.cpp] --> Menu[Interactive menus]
     Main --> CLI[cmd/ CLI handlers]
     Menu --> Select[select/ selection sessions]
-    Menu --> Search[search/ discovery]
+    Menu --> SearchUI[search/ui/ prompts]
+    SearchUI --> Search[search/backend/ discovery]
+    Search --> Cache[ImageCacheStore]
     Select --> Proc[proc/ batch processing]
     Select --> USB[USB mapping and execution]
     Select --> Filter[filter/ list filtering]
     Search --> DB[database/ persistence]
-    Proc --> Ops[ops/ operation backends]
-    CLI --> Ops
+    Proc --> Batch[Shared batch execution]
+    CLI --> Batch
+    Batch --> Ops[ops/ operation backends]
+    Proc --> Counts[Structured batch counters]
+    CLI --> Counts
+    Counts --> Results
     CLI --> USB
     Ops --> Conv[converters/ image extraction]
     Proc --> DB
     CLI --> DB
     USB --> Writer[Raw / Windows writer]
-    Proc --> Pool[threadpool/ workers]
-    CLI --> Pool
+    Batch --> Pool[threadpool/ workers]
     USB --> Pool
     Proc --> Results[ui/ progress and results]
     CLI --> Results
@@ -58,19 +64,19 @@ interface path: `isocmd.ops.mount` is declared in
 | [`src/app/`](src/app/) | Program startup, menus, interactive lifecycle and shutdown. |
 | [`src/cmd/`](src/cmd/) | CLI argument parsing, action dispatch, batch handlers and exit status. |
 | [`src/select/`](src/select/) | Interactive ISO and image selection sessions, staged selections and list state. |
-| [`src/proc/`](src/proc/) | Selection tokenization, batch scheduling, progress accounting and operation follow-up. |
+| [`src/proc/`](src/proc/) | Batch scheduling, progress accounting and operation follow-up. |
 | [`src/ops/`](src/ops/) | Mounting, unmounting, copying, moving, deleting and conversion dispatch. |
 | [`src/converters/`](src/converters/) | Format-specific native disk-image conversion implementations; shared decoder and sector extraction implementations reside in named modules. |
-| [`src/search/`](src/search/) | Directory traversal, ISO discovery and legacy image discovery. |
+| [`src/search/`](src/search/) | Backend directory traversal and image discovery, with separate interactive prompt controllers. |
 | [`src/database/`](src/database/) | Persistent ISO list, cleanup, imports and background refresh. |
 | [`src/filter/`](src/filter/) | Query parsing, matching, filtered list synchronization and live preview. |
-| [`src/input/`](src/input/) | Native line editor, completion, history, signal and terminal handling. |
+| [`src/input/`](src/input/) | Native line editor, completion, history, selection tokenization, signal and terminal handling. |
 | [`src/ui/`](src/ui/) | Shared list rendering, pagination, themes, progress bars and verbose results. |
 | [`src/write2usb/`](src/write2usb/) | Device discovery, mapping, USB execution, telemetry, raw and Windows writers. |
 | [`src/threadpool/`](src/threadpool/) | Reusable worker pool, task queue and completion machinery. |
 | [`src/settings/`](src/settings/) | Configuration defaults, loading, validation and interactive settings. |
 | [`src/util/`](src/util/) | Natural sorting, string handling, size calculation and ownership helpers. |
-| [`modules/isocmd/core/`](modules/isocmd/core/) | Shared paths, caches, UI state, mutexes, cancellation and thread limits. |
+| [`modules/isocmd/core/`](modules/isocmd/core/) | Shared paths, image cache storage, lists, mutexes, cancellation and thread limits. |
 | [`modules/isocmd/platform/posix.cppm`](modules/isocmd/platform/posix.cppm) | Linux/POSIX types, constants and direct libc declarations. |
 | [`tests/`](tests/) | Native C++ regression tests and shell runners. |
 
@@ -128,6 +134,18 @@ The `src/proc/` controllers generally resolve selection tokens, group or distrib
 jobs, schedule workers, track completion and publish results. CLI handlers perform
 analogous orchestration from filesystem paths rather than interactive list indices.
 
+Mount, unmount and conversion controllers in both modes, as well as interactive
+file operations, use [`isocmd.ops.batchExecution`](modules/isocmd/ops/batchExecution.cppm)
+for synchronous worker submission and waiting. Worker partitioning, cancellation,
+validation and reporting policies remain with the callers. USB execution retains
+its separate lifetime and drain contracts.
+
+[`isocmd.ops.operationResults`](modules/isocmd/ops/operationResults.cppm) provides
+`OperationBatchResults`, which owns atomic byte and outcome counters, and
+`OperationResultCounts`, a plain snapshot of successful, failed, skipped and
+cancelled counts. Take the final snapshot after workers finish. Existing progress
+interfaces and per-item verbose formatting remain unchanged.
+
 At shutdown the interactive application stops the static pool and background
 work, joins outstanding threads and USB drain tasks, restores terminal output
 formatting and releases the lock. See `cleanupAndExit()` in `main.cpp`.
@@ -142,14 +160,24 @@ database. Paths are derived from `HOME` and declared in
 - Configuration: `~/.config/isocmd/config`
 - Scan-path history and filter history reside in the database directory.
 
-[`src/search/searchIso.cpp`](src/search/searchIso.cpp) handles ISO discovery and
+[`src/search/ui/searchIso.cpp`](src/search/ui/searchIso.cpp) handles ISO discovery and
 manual refresh. [`src/database/isoDatabaseOps.cpp`](src/database/isoDatabaseOps.cpp)
 loads, saves and removes stale database entries using locking and temporary-file
 replacement. `isoBackgroundImport.cpp` handles optional automatic import from
 stored search paths.
 
-Legacy-image discovery uses [`src/search/searchImage.cpp`](src/search/searchImage.cpp)
-and format-specific in-memory caches declared in `isocmd.core.caches`.
+ISO traversal (`isoTraversal.cpp`) and legacy-image scanning
+(`imageSearchBackend.cpp`) live in `src/search/backend/`; interactive search
+controllers and the search editor guard live in `src/search/ui/`. The backend
+interface for legacy-image scanning is `isocmd.search.backend.imageSearchBackend`.
+The separation is not a completely terminal-independent search layer: existing
+progress and cancellation integration is retained.
+
+[`isocmd.core.imageCacheStore`](modules/isocmd/core/imageCacheStore.cppm) owns
+`ImageCacheStore`, with eight typed cache entries, each containing a file vector
+and its mutex. `kindFor()` maps search modes to cache kinds. Existing consumers
+can use compatibility references in `core.lists` and `core.globalMutexes`;
+these refer to the same storage and mutexes, not independent caches.
 These are distinct from the persistent ISO database. Successful conversion output
 paths are passed back to the batch controller for database import; CLI conversion
 calls `saveToDatabase()` directly. Interactive copy/move processing also supplies
@@ -168,6 +196,19 @@ rendering uses a per-call unpaginated option and does not temporarily change
 the configured page size or the committed filter stack. Process-wide settings,
 cache invalidation and cancellation remain shared intentionally.
 
+Process-wide state is assigned to responsibility-specific modules rather than a
+miscellaneous UI state module:
+
+| State | Owning module |
+| --- | --- |
+| `isoListDirty` | `isocmd.database.listState` |
+| `isNonInteractive` | `isocmd.app.executionMode` |
+| `ITEMS_PER_PAGE` | `isocmd.settings.paginationState` |
+| `lockFileDescriptor` | `isocmd.app.instanceLockState` |
+
+These variables retain their process-wide storage duration, initial values and
+existing synchronization contracts.
+
 The selection and filter code preserves the relationship between the displayed list
 and the underlying paths as lists are refreshed or reordered. Staged selections
 must not silently change targets when displayed indices change.
@@ -184,8 +225,9 @@ using libmount. Mount targets are created under `/mnt/ISOs/`, with a determinist
 path-derived suffix to distinguish identical filenames. `ops/umount.cpp` handles
 unmounting and mount-directory cleanup.
 
-[`src/ops/cpMvRm.cpp`](src/ops/cpMvRm.cpp) contains destination prompting and
-validation, common dispatch and verbose result reporting. The actual copy, move
+[`src/ops/cpMvRm.cpp`](src/ops/cpMvRm.cpp) contains common dispatch and verbose result reporting. Destination prompting and validation live in `src/ops/fileOperationPrompt.cpp`
+(`isocmd.ops.fileOperationPrompt`); reusable editor scope guards live in
+`src/input/editor/editorGuards.cpp` (`isocmd.input.editor.editorGuards`). The actual copy, move
 and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`.
 Copying uses temporary output and finalization; cancellation and errors must not
 be reported as successful copies. Use filesystem paths rather than string
@@ -285,8 +327,8 @@ execution path but calls the same writer entry point.
 
 ### Main components
 
-- `ui/write2usbDeviceDiscovery.cpp`: Linux sysfs device discovery and mounted-device checks.
-- `ui/write2usbChecks.cpp`: mapping validation and capacity checks.
+- `device/write2usbDeviceDiscovery.cpp`: Linux sysfs device discovery and mounted-device checks.
+- `device/write2usbChecks.cpp`: mapping validation and capacity checks.
 - `ui/write2usbUI.cpp`: interactive mapping, confirmation and error presentation.
 - `ui/write2usbExecution.cpp`: task submission, batch synchronization and cancellation/draining.
 - `ui/write2usbScreen.cpp`: per-device progress rows, screen repaint and resize handling.
@@ -297,6 +339,24 @@ execution path but calls the same writer entry point.
   and direct I/O, alignment, short-write recovery and exact-length finalization.
 - `util/`: media detection, checksum, telemetry, aligned buffers, terminal guards
   and asynchronous drain state.
+
+### Module interfaces
+
+Under `modules/isocmd/write2usb/`, the public interfaces are organized by
+responsibility:
+
+- `writer/writer.cppm`: common writer entry point.
+- `device/deviceDiscovery.cppm`: device discovery and device information.
+- `device/validation.cppm`: mapping and device validation.
+- `util/formatting.cppm`: size and speed formatting.
+- `ui/screen.cppm`: progress screen interface and lifecycle.
+- `ui/execution.cppm`: batch execution interface.
+- `ui/write2usbUI.cppm`: interactive mapping and workflow entry points;
+  callers import the separated interfaces directly as needed.
+
+Module names follow these paths (for example,
+`isocmd.write2usb.device.deviceDiscovery` and `isocmd.write2usb.device.validation`).
+The writer and discovery implementations import their own interfaces directly.
 
 ### Raw and Windows write paths
 
@@ -330,12 +390,18 @@ loaded from configuration (`src/settings/setupOptions.cpp`). Not every subsystem
 uses only this pool: USB streaming, progress rendering and background imports
 also coordinate dedicated threads.
 
+`BatchExecution` owns submitted futures and waits for them on explicit `wait()`
+or scope exit. It borrows the pool; the pool and worker-referenced state must
+outlive the group. Waiting does not itself request cancellation or propagate
+worker exceptions through `future::get()`.
+
 Important shared-state contracts:
 
 - Ordinary operation cancellation uses `GlobalState::g_operationCancelled`.
   `observeCancellation()` records whether an individual operation actually saw
   the stop request. Distinguish cancellation from failure, skip and success.
 - `GlobalMutexes` protects shared result sets, lists and caches.
+  Image cache mutexes belong to their corresponding `ImageCacheStore` entries.
   `RefreshState` coordinates background refreshes through atomic state,
   worker/import condition variables and shared ownership.
   Editor callback bindings are confined to the editor thread.
@@ -353,7 +419,7 @@ Important shared-state contracts:
 ## 9. Terminal input and presentation
 
 The native editor (`src/input/editor/`) supplies `editLine()` via
-`isocmd.input.lineEditor`. It returns an optional string, distinguishing a
+`isocmd.input.editor.lineEditor`. It returns an optional string, distinguishing a
 submitted empty line from EOF. The editor owns per-prompt text/cursor state;
 application controllers install context-specific hooks and bindings. These hooks
 are UI-thread-owned and guards restore them on exit. See the detailed
@@ -421,7 +487,7 @@ rules, coverage and known limitations.
 | Selection, filtering or sorting | `src/select/`, `src/filter/`, `src/util/naturalSort.cpp` | Unit and integration |
 | File operations or database updates | `src/proc/processInput.cpp`, `src/ops/`, `src/database/` | Unit and integration; privileged for mounts |
 | Image compatibility | `src/ops/convert.cpp`, `src/converters/`, size estimation helpers | Converter suite; real-image comparisons |
-| USB validation or writing | `src/write2usb/ui/`, `writer/`, `windows/` within the USB subsystem | Unit, integration and privileged |
+| USB validation or writing | `src/write2usb/device/`, `writer/`, `windows/` within the USB subsystem | Unit, integration and privileged |
 | Cancellation or progress | Operation batch controller, `core/cancellation.cppm`, UI reporting | Unit and integration; relevant privileged tests |
 | Native input or terminal behavior | `src/input/editor/`, `src/input/signalsAndTermios.cpp`, `src/ui/` | Native editor PTY and integration |
 | Configuration or build behavior | `src/settings/`, `Makefile` | Unit and affected build variants |

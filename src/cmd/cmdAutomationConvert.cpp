@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import std;
+import isocmd.ops.operationResults;
+import isocmd.ops.batchExecution;
 import isocmd.cmd.cmdAutomation;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
@@ -175,11 +177,10 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 
 	std::atomic<std::size_t> nextTask{0};
 
-	std::vector<std::future<void>> futures;
-	futures.reserve(numThreads);
+	BatchExecution batchExecution(pool, numThreads);
 
 	for (std::size_t t = 0; t < numThreads; ++t) {
-		futures.emplace_back(pool.enqueue(
+		batchExecution.submit(
 		    [&tasks, &nextTask,
 		     &completedBytes, &completedTasks, &failedTasks, &skippedTasks, &cancelledTasks,
 		     &successfulOutputs, &outMutex]() {
@@ -215,11 +216,10 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 					convertToISO({task.path}, mode, batchData);
 				}
 
-			}));
+			});
 	}
 
-	for (auto& future : futures)
-	    future.wait();
+	batchExecution.wait();
 
 }
 
@@ -600,7 +600,12 @@ int handleConvert(const ParsedArgs& args) {
 	            .append(images.size() == 1 ? "" : "s")
 	            .append("; Attempting to convert...\n"));
 
-	std::atomic<std::size_t> completedBytes{0}, completedTasks{0}, failedTasks{0}, skippedTasks{0}, cancelledTasks{0};
+	OperationBatchResults batchResults;
+	auto& completedBytes = batchResults.completedBytes;
+	auto& completedTasks = batchResults.completedTasks;
+	auto& failedTasks = batchResults.failedTasks;
+	auto& skippedTasks = batchResults.skippedTasks;
+	auto& cancelledTasks = batchResults.cancelledTasks;
 	std::atomic<bool> isComplete{false};
 
 	std::vector<std::string> successfulOutputs;
@@ -655,9 +660,10 @@ int handleConvert(const ParsedArgs& args) {
 	    failedTasks,
 	    skippedTasks);
 
+	const auto results = batchResults.snapshot();
 	return getConversionExitStatus(
-	    failedTasks.load(),
+	    results.failed,
 	    hasErrors,
-	    cancelledTasks.load() != 0);
+	    results.cancelled != 0);
 
 }

@@ -10,7 +10,9 @@ import isocmd.write2usb.util.checksum;
 import isocmd.write2usb.util.writeTypes;
 import isocmd.write2usb.util.isoDetect;
 import isocmd.write2usb.windows.windowsWriter;
-import isocmd.write2usb.ui.write2usbUI;
+import isocmd.write2usb.writer.writer;
+import isocmd.write2usb.device.deviceDiscovery;
+import isocmd.write2usb.util.formatting;
 
 namespace {
 
