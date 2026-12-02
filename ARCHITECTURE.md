@@ -159,12 +159,16 @@ database. Paths are derived from `HOME` and declared in
 - Database: `~/.local/share/isocmd/database/iso_commander_database.txt`
 - Configuration: `~/.config/isocmd/config`
 - Scan-path history and filter history reside in the database directory.
+  Import2ISO and Convert2ISO searches persist entries in a single shared
+  FolderPath history. Copy/move destination prompts load that history for
+  recall without saving paths or edits. Explicit history clearing remains
+  available. Existing entries are retained across upgrades.
 
 [`src/search/ui/searchIso.cpp`](src/search/ui/searchIso.cpp) handles ISO discovery and
 manual refresh. [`src/database/isoDatabaseOps.cpp`](src/database/isoDatabaseOps.cpp)
 loads, saves and removes stale database entries using locking and temporary-file
 replacement. `isoBackgroundImport.cpp` handles optional automatic import from
-stored search paths.
+stored FolderPaths, including those from conversion searches.
 
 ISO traversal (`isoTraversal.cpp`) and legacy-image scanning
 (`imageSearchBackend.cpp`) live in `src/search/backend/`; interactive search

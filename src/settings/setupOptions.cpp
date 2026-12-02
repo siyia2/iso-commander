@@ -108,7 +108,7 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 
 	// --- General Settings ---
 	enumEntry("auto_update", "off",
-	          "Refresh ISO DB on startup using folder path history",
+	          "Refresh ISO DB on startup using FolderPath history",
 	          "General Settings",
 	          ConfigValues::onOff),
 	enumEntry("filenames_only", "off",
@@ -131,7 +131,7 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 
 	// --- History Settings ---
 	numericEntry("folder_path_history_lines", "30",
-	             "Max unique FolderPaths to persist in history (0 to disable)",
+	             "Max unique search FolderPaths (0 to disable)",
 	             "History Settings", 0, 5000),
 	numericEntry("filter_history_lines", "15",
 	             "Max unique FilterTerms to persist in history (0 to disable)",

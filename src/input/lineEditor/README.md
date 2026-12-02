@@ -24,8 +24,10 @@ contracts and pointer-identity tests remain applicable.
   Ctrl+K (delete from the cursor to the end).
   Ctrl+D returns EOF on empty input and deletes forward otherwise.
   Editing or clearing a recalled history entry and navigating away retains the
-  change when the prompt is submitted; the existing history writer omits cleared
-  entries. Submitting a recalled entry directly preserves its original value.
+  change in memory when the prompt is submitted; the history writer omits cleared
+  entries when a caller saves history. FolderPath edits are persisted only by
+  Import2ISO and Convert2ISO searches; copy/move prompts recall paths without
+  saving edits. Submitting a recalled entry directly preserves its original value.
 - Fixed 256-entry single-byte dispatch and a fixed nine-entry escape-sequence
   table; ordinary UTF-8 characters are inserted directly. CSI/SS3 aliases,
   context-specific hotkeys, bracketed paste (including literal line breaks),

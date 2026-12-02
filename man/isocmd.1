@@ -218,7 +218,7 @@ Toggle full and compact display modes.
 Toggle filename-only display where supported (not in the unmount list).
 .TP
 .B R
-Refresh the ISO list from folder path history in supported ISO lists.
+Refresh the ISO list from shared Import2ISO and Convert2ISO folder path history in supported ISO lists.
 .TP
 .BR PgUp ", " PgDn ", " gN
 Navigate to the previous, next or specified page.
@@ -342,7 +342,9 @@ Configuration file.
 ISO database.
 .TP
 .I ~/.local/share/isocmd/database/iso_commander_path_database.txt
-Persistent folder path history.
+Persistent folder path history, populated only by Import2ISO and Convert2ISO searches.
+Copy/move destination prompts may recall these paths but do not save new paths
+or edits. Existing entries are retained on upgrade.
 .TP
 .I ~/.local/share/isocmd/database/iso_commander_filter_database.txt
 Persistent filter history.

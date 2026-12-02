@@ -181,9 +181,9 @@ static std::string validateDestinationPath(const std::string& path, bool allowMi
 }
 
 /**
- * @brief Configures line-editor keybindings, signal handlers, and history for a prompt iteration.
+ * @brief Configures keybindings, signal handlers, and read-only path history recall.
  *
- * @param ctx Prompt context containing operation flags and history settings.
+ * @param ctx Prompt context containing operation flags and history selection.
  * @param isPageTurn Indicates whether the current line editor invocation is a page turn.
  */
 static void configureCpMvLineEditorEnv(CpMvPromptContext& ctx, const bool& isPageTurn)
@@ -200,7 +200,6 @@ static void configureCpMvLineEditorEnv(CpMvPromptContext& ctx, const bool& isPag
 	}
 
 	if (!isPageTurn) {
-		editorClearHistory();
 		ctx.filterHistory = false;
 		loadHistory(ctx.filterHistory);
 	}
@@ -406,7 +405,7 @@ static bool parseAndValidateDestPaths(
 }
 
 /**
- * @brief Handles non-control Copy/Move input, path validation, and history persistence.
+ * @brief Handles non-control Copy/Move input and path validation.
  *
  * @param ctx Prompt context updated with validated paths and overwrite flag.
  * @param userInput Raw line returned by paginated line editor display.
@@ -448,9 +447,6 @@ static void processCpMvInput(
 
 	ctx.overwriteExisting = hasOverwriteFlag;
 	ctx.userDestDir = pathsInput;
-
-	editorAddHistory(pathsInput);
-	saveHistory(ctx.filterHistory);
 
 	shouldContinue = false;
 
@@ -527,7 +523,7 @@ static void handleCpMvIteration(
  * @brief Prompts for destination directories or routes to deletion confirmation.
  *
  * In Copy/Move mode, validates and creates destination directories, handles pagination, processes
- * overwrite flags (-o), and manages line-editor history.
+ * overwrite flags (-o), and recalls shared search history without saving changes.
  *
  * In Delete mode, delegates to handleDeleteOperation().
  *
@@ -577,6 +573,7 @@ std::string userDestDirCpMv(CpMvPromptContext& ctx)
 		}
 	}
 
+	if (!ctx.isDelete) editorClearHistory();
 	resetLineEditorPagination();
 	return ctx.userDestDir;
 

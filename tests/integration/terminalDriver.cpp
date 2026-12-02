@@ -714,7 +714,8 @@ namespace isocmd_tests {
 			// Reject an invalid later token before creating any directories.
 			const auto rejected = workflowStep(term, dest.string()+";"+(source/"groupalpha1.iso").string()+"\n", inputPrompt);
 			CHECK(has(rejected, "is not a directory") && !fs::exists(dest));
-			auto begin = term.output.size(); term.send(dest.string()+"/;"+other.string()+"\n");
+			// Clearing a recalled import path must not delete it from disk.
+			auto begin = term.output.size(); term.send("\x1b[A\x15\x1b[B"+dest.string()+"/;"+other.string()+"\n");
 			auto end = waitForNewInput(term, begin);
 			CHECK(has(plain(std::string_view(term.output).substr(begin, end-begin)), "COMPLETED"));
 			begin = term.output.size(); term.resize(20, 110);
@@ -804,9 +805,11 @@ namespace isocmd_tests {
 				database += (source/name).string()+"\n";
 			}
 			const auto db = fs::path(home)/".local/share/isocmd/database/iso_commander_database.txt";
+			const auto paths = db.parent_path()/"iso_commander_path_database.txt";
+			const std::string importHistory = source.string()+"\n";
 			const auto config = fs::path(home)/".config/isocmd/config";
 			fs::create_directories(db.parent_path()); fs::create_directories(config.parent_path());
-			writeFile(db, database); writeFile(config, "pagination = 2\nauto_update = off\nfilenames_only = off\n");
+			writeFile(db, database); writeFile(paths, importHistory); writeFile(config, "pagination = 2\nauto_update = off\nfilenames_only = off\n");
 			TerminalSession term(binary, nullptr, 120);
 			try {
 				checkWorkflowPagination(term);
@@ -815,9 +818,12 @@ namespace isocmd_tests {
 				const auto filters = db.parent_path()/"iso_commander_filter_database.txt";
 				CHECK(has(readFile(filters), "groupalpha\n") && !has(readFile(filters), "groupbeta\n"));
 				checkWorkflowCopy(term, source, dest/"copy"/"nested");
+				CHECK(readFile(paths) == importHistory);
 				checkWorkflowDelete(term, source);
 				checkWorkflowMove(term, source, dest/"move"/"nested");
+				CHECK(readFile(paths) == importHistory);
 				finishWorkflow(term);
+				CHECK(readFile(paths) == importHistory);
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout<<"PASS: real menu pagination, filter preview, staged copy, move and delete workflows\n";
 			return 0;
@@ -1207,7 +1213,10 @@ namespace isocmd_tests {
 			step(term, "1\n", inputPrompt);
 			expectStep(term, "ls\n", continuePrompt, "entries to display.");
 			step(term, "\n", inputPrompt);
-			auto frame = step(term, source.string()+"\n", continuePrompt);
+			// Recall the existing import path, then submit a mixed conversion search.
+			const auto missing = source/"missing-directory";
+			auto frame = step(term, "\x1b[A\x1b[B"+source.string()+";"+missing.string()+"\n", continuePrompt);
+			CHECK(has(frame, "Invalid paths omitted from search:"));
 			CHECK(has(frame, "3 {.bin/.img} files found"));
 			frame = step(term, "\n", selectionPrompt);
 			CHECK(has(frame, "alpha.img") && has(frame, "beta.img") && has(frame, "broken.img"));
@@ -1299,7 +1308,14 @@ namespace isocmd_tests {
 			const auto db = home/".local/share/isocmd/database/iso_commander_database.txt";
 			TempDir fixture;
 			const auto source = fixture.path/"images";
+			const auto importSource = fixture.path/"import-source";
+			const auto paths = db.parent_path()/"iso_commander_path_database.txt";
+			const std::string importHistory = importSource.string()+"\n";
+			const std::string expectedHistory = importHistory + source.string()+"\n";
 			fs::create_directories(source);
+			fs::create_directories(importSource);
+			fs::create_directories(db.parent_path());
+			writeFile(paths, importHistory);
 			const std::string alpha(2048, 'A'), beta(2048, 'B');
 			auto rawSector = [](const std::string& payload, char mode) {
 
@@ -1313,13 +1329,16 @@ namespace isocmd_tests {
 			runMenuWorkflow(binary, [&](TerminalSession& term) {
 
 				discoverConversionImages(term, source);
+				CHECK(readFile(paths) == expectedHistory);
 				stageFilteredConversion(term);
 				checkSuccessfulConversions(term, source, alpha, beta);
 				checkFailedConversion(term, source, db);
 				checkSkippedConversion(term, source);
 				checkConversionCache(term);
+				CHECK(readFile(paths) == expectedHistory);
 
 			});
+			CHECK(readFile(paths) == expectedHistory);
 			CHECK(readFile(source/"alpha.img") == rawSector(alpha, 1));
 			CHECK(readFile(source/"beta.img") == rawSector(beta, 1));
 			CHECK(readFile(source/"broken.img") == rawSector(alpha, 3));

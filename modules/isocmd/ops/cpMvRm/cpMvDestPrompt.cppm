@@ -25,7 +25,7 @@ struct CpMvPromptContext {
 	// Mutable state & outputs updated during the prompt loop
 	std::string userDestDir;                          ///< Destination directory entered by the user
 	bool umountMvRmBreak = false;                     ///< Set when an unmount condition aborts the prompt
-	bool filterHistory = false;                       ///< Enables history filtering for destination input
+	bool filterHistory = false;                       ///< History selector; false for read-only FolderPath recall
 	bool abortDel = false;                            ///< Set when the user aborts a delete prompt
 	bool overwriteExisting = false;                   ///< Allows overwriting existing destination files
 };
