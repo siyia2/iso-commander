@@ -3,11 +3,11 @@
 // Renders and controls the interactive menus, including background status messages.
 
 import std;
-import isocmd.input.editor.lineEditor;
+import isocmd.input.lineEditor.lineEditor;
 import isocmd.app.main;
 import isocmd.core.sharedRefreshState;
 import isocmd.input.terminalControl;
-import isocmd.input.editor.promptCompletion;
+import isocmd.input.lineEditor.promptCompletion;
 import isocmd.select.select;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;

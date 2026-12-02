@@ -2,7 +2,7 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.input.editor.lineEditor;
+import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.app.instanceLockState;
 import isocmd.input.terminalControl;

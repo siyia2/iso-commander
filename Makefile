@@ -218,8 +218,8 @@ UNITY_STANDALONE_LINES := 1000
 
 # Always compiled on their own:
 #   app/main.cpp           the test targets replace it
-#   input/editor/lineEditor.cpp is isolated for standalone module tests
-UNITY_EXCLUDE := $(SRC_DIR)/app/main.cpp $(SRC_DIR)/input/editor/lineEditor.cpp
+#   input/lineEditor/lineEditor.cpp is isolated for standalone module tests
+UNITY_EXCLUDE := $(SRC_DIR)/app/main.cpp $(SRC_DIR)/input/lineEditor/lineEditor.cpp
 
 ifneq ($(UNITY),0)
     UNITY_CANDIDATES := $(filter-out $(UNITY_EXCLUDE),$(SRCS))
@@ -367,7 +367,7 @@ $(MODDEPS_MK): $(MODSRCS) $(SRCS) $(TEST_SCAN_SRCS) Makefile $(CONFIG_STAMP) $(U
 	      n = substr(file, length(src) + 1); sub(/\.cpp$$/, "", n); \
 	      o = (file in unit) ? unit[file] : obj "/" n ".o"; \
 	      if (n == "app/main") printf "%s/tests/menuApp.o: %s\n", obj, deps; \
-	      if (n == "input/editor/lineEditor") printf "%s/tests/lineEditor.o: %s\n", obj, deps; \
+	      if (n == "input/lineEditor/lineEditor") printf "%s/tests/lineEditor.o: %s\n", obj, deps; \
 	    } \
 	    printf "%s: %s\n", o, deps; \
 	    if (!(o in cost)) objects[++count] = o; \
@@ -550,7 +550,7 @@ TEST_MENU_BIN := $(OBJ_DIR)/tests/isocmd-menu-test
 TEST_PRIVILEGED_BIN := $(OBJ_DIR)/tests/isocmd-privileged-tests
 TEST_LIB_OBJS := $(filter-out $(OBJ_DIR)/app/main.o,$(OBJS))
 # Only PTY test binaries use the instrumented editor; release and other tests do not.
-TEST_SYNC_LIB_OBJS := $(filter-out $(OBJ_DIR)/input/editor/lineEditor.o,$(TEST_LIB_OBJS)) $(TEST_EDITOR_OBJ)
+TEST_SYNC_LIB_OBJS := $(filter-out $(OBJ_DIR)/input/lineEditor/lineEditor.o,$(TEST_LIB_OBJS)) $(TEST_EDITOR_OBJ)
 
 # Most test sources import std and isocmd.platform.posix through testHarness.h
 # (directly or via ioFaults.h). The platform CMI is also an explicit prerequisite.
@@ -564,7 +564,7 @@ $(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h Makefile $(CONFIG_S
 
 # Test-only prompt-entry instrumentation remains reliable with LTO and does
 # not rely on the mangled name of a C++ standard-library return type.
-$(TEST_EDITOR_OBJ): src/input/editor/lineEditor.cpp tests/common/terminalSync.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
+$(TEST_EDITOR_OBJ): src/input/lineEditor/lineEditor.cpp tests/common/terminalSync.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
 	@echo "  TEST CXX $< (PTY synchronization)"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -DISOCMD_TEST_TERMINAL_SYNC -c $< -o $@

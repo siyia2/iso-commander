@@ -4,7 +4,7 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.input.editor.lineEditor;
+import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;
 import isocmd.filter.filter;

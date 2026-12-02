@@ -3,8 +3,8 @@
 // Resolves selected disc images and dispatches conversion jobs with shared progress state.
 
 import std;
-import isocmd.ops.operationResults;
-import isocmd.ops.batchExecution;
+import isocmd.ops.shared.operationResults;
+import isocmd.ops.shared.batchExecution;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;

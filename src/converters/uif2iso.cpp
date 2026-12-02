@@ -12,7 +12,7 @@
 
 import std;
 import isocmd.ops.convert;
-import isocmd.converters.decompressionShared;
+import isocmd.converters.shared.decompression;
 import isocmd.core.cancellation;
 
 namespace uif_codec = isocmd_decompression;

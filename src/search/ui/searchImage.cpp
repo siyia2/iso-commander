@@ -2,7 +2,7 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.input.editor.lineEditor;
+import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
 import isocmd.core.lists;
@@ -10,7 +10,7 @@ import isocmd.core.paths;
 import isocmd.database.databaseOps;
 import isocmd.input.history;
 import isocmd.input.terminalControl;
-import isocmd.input.editor.promptCompletion;
+import isocmd.input.lineEditor.promptCompletion;
 import isocmd.search.ui.search;
 import isocmd.search.backend.imageSearchBackend;
 import isocmd.threadpool.threadpool;

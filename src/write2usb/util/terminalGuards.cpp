@@ -7,10 +7,10 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.input.editor.lineEditor;
-import isocmd.input.inputHandling;
+import isocmd.input.lineEditor.lineEditor;
+import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
-import isocmd.input.editor.promptCompletion;
+import isocmd.input.lineEditor.promptCompletion;
 import isocmd.write2usb.util.terminalGuards;
 
 namespace {

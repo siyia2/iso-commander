@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import std;
-import isocmd.ops.operationResults;
-import isocmd.ops.batchExecution;
+import isocmd.ops.shared.operationResults;
+import isocmd.ops.shared.batchExecution;
 import isocmd.cmd.cmdAutomation;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;

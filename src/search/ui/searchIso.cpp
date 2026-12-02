@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import std;
-import isocmd.input.editor.lineEditor;
+import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
 import isocmd.database.databaseOps;
 import isocmd.input.history;
-import isocmd.input.inputHandling;
+import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
-import isocmd.input.editor.promptCompletion;
+import isocmd.input.lineEditor.promptCompletion;
 import isocmd.search.ui.search;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.interface.pausePrompts;

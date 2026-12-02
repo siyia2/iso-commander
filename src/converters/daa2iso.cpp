@@ -2,7 +2,7 @@
 // Modified for ISO Commander; modified version dated 2026-12-01.
 // ISO Commander port: GPL-3.0-or-later.
 // The original GPL-2.0-or-later copyright and license notice below is retained for attribution.
-// Shared decompression and its third-party notices are in decompressionShared.cppm.
+// Shared decompression and its third-party notices are in decompression.cppm.
 
 /*
  * daa2iso.cpp  –  Convert PowerISO DAA / gBurner GBI disk images to ISO
@@ -43,7 +43,7 @@
 
 import std;
 import isocmd.converters.daa2iso;
-import isocmd.converters.decompressionShared;
+import isocmd.converters.shared.decompression;
 import isocmd.core.cancellation;
 
 namespace daa_codec = isocmd_decompression;

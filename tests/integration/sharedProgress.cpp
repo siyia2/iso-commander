@@ -9,7 +9,7 @@
 
 import isocmd.core.cancellation;
 import isocmd.platform.posix;
-import isocmd.input.editor.lineEditor;
+import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.terminalControl;
 import isocmd.proc.process;
 import isocmd.ui.display.themes;

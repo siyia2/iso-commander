@@ -9,15 +9,15 @@
 #include "../common/terminalSync.h"
 
 import isocmd.platform.posix;
-import isocmd.input.editor.lineEditor;
+import isocmd.input.lineEditor.lineEditor;
 import isocmd.filter.filter;
 import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;
-import isocmd.input.inputHandling;
+import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
-import isocmd.input.editor.promptCompletion;
-import isocmd.ops.cpMvRm;
-import isocmd.input.editor.editorGuards;
+import isocmd.input.lineEditor.promptCompletion;
+import isocmd.ops.cpMvRm.cpMvRm;
+import isocmd.input.lineEditor.editorGuards;
 import isocmd.search.ui.search;
 import isocmd.select.selectShared;
 import isocmd.settings.settings;

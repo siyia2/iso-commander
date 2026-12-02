@@ -125,22 +125,22 @@ Copy, move and delete are interactive operations, not CLI actions.
 
 | Operation | Interactive entry point | Shared backend |
 | --- | --- | --- |
-| Mount / unmount | `processInputForMountOrUmount()` (`proc/processMountInput.cpp`) | `mountIsoFiles()` / `unmountISO()` |
-| Copy / move / delete | `processInputForCpMvRm()` (`proc/processInput.cpp`) | `handleIsoFileOperation()` and `ops/cp.cpp`, `mv.cpp`, `rm.cpp` |
+| Mount / unmount | `processInputForMountOrUmount()` (`proc/processMountUmount.cpp`) | `mountIsoFiles()` / `unmountISO()` |
+| Copy / move / delete | `processInputForCpMvRm()` (`proc/processCpMvRm.cpp`) | `handleIsoFileOperation()` and `ops/cpMvRm/{cp,mv,rm}.cpp` |
 | Convert to ISO | `processInputForConversions()` (`proc/processConversions.cpp`) | `convertToISO()` |
-| Write to USB | `writeToUsb()` (`write2usb/ui/write2usbExecution.cpp`) | `writeIsoToDevice()` |
+| Write to USB | `writeToUsb()` (`write2usb/ui/dispatch.cpp`) | `writeIsoToDevice()` |
 
 The `src/proc/` controllers generally resolve selection tokens, group or distribute
 jobs, schedule workers, track completion and publish results. CLI handlers perform
 analogous orchestration from filesystem paths rather than interactive list indices.
 
 Mount, unmount and conversion controllers in both modes, as well as interactive
-file operations, use [`isocmd.ops.batchExecution`](modules/isocmd/ops/batchExecution.cppm)
+file operations, use [`isocmd.ops.shared.batchExecution`](modules/isocmd/ops/shared/batchExecution.cppm)
 for synchronous worker submission and waiting. Worker partitioning, cancellation,
 validation and reporting policies remain with the callers. USB execution retains
 its separate lifetime and drain contracts.
 
-[`isocmd.ops.operationResults`](modules/isocmd/ops/operationResults.cppm) provides
+[`isocmd.ops.shared.operationResults`](modules/isocmd/ops/shared/operationResults.cppm) provides
 `OperationBatchResults`, which owns atomic byte and outcome counters, and
 `OperationResultCounts`, a plain snapshot of successful, failed, skipped and
 cancelled counts. Take the final snapshot after workers finish. Existing progress
@@ -202,7 +202,7 @@ miscellaneous UI state module:
 | State | Owning module |
 | --- | --- |
 | `isoListDirty` | `isocmd.database.listState` |
-| `isNonInteractive` | `isocmd.app.executionMode` |
+| `isNonInteractive` | `isocmd.app.execMode` |
 | `ITEMS_PER_PAGE` | `isocmd.settings.paginationState` |
 | `lockFileDescriptor` | `isocmd.app.instanceLockState` |
 
@@ -225,10 +225,12 @@ using libmount. Mount targets are created under `/mnt/ISOs/`, with a determinist
 path-derived suffix to distinguish identical filenames. `ops/umount.cpp` handles
 unmounting and mount-directory cleanup.
 
-[`src/ops/cpMvRm.cpp`](src/ops/cpMvRm.cpp) contains common dispatch and verbose result reporting. Destination prompting and validation live in `src/ops/fileOperationPrompt.cpp`
-(`isocmd.ops.fileOperationPrompt`); reusable editor scope guards live in
-`src/input/editor/editorGuards.cpp` (`isocmd.input.editor.editorGuards`). The actual copy, move
-and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`.
+[`src/ops/cpMvRm/cpMvRm.cpp`](src/ops/cpMvRm/cpMvRm.cpp) contains common dispatch and verbose result reporting. Destination prompting and validation live in `src/ops/cpMvRm/cpMvDestPrompt.cpp`
+(`isocmd.ops.cpMvRm.cpMvDestPrompt`); reusable editor scope guards live in
+`src/input/lineEditor/editorGuards.cpp` (`isocmd.input.lineEditor.editorGuards`). The actual copy, move
+and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`
+within `src/ops/cpMvRm/`. Their common module interface is
+`isocmd.ops.cpMvRm.cpMvRm`.
 Copying uses temporary output and finalization; cancellation and errors must not
 be reported as successful copies. Use filesystem paths rather than string
 concatenation when constructing destination paths.
@@ -262,14 +264,14 @@ The CCD, MDF and DAA named modules contain format-specific declarations and
 types. Each backend has its own source file, but the hybrid unity build may
 combine source files into a single translation unit.
 
-Two named modules contain reusable implementations:
+Two named modules in `modules/isocmd/converters/shared/` contain reusable implementations:
 
-- [`legacySectorShared.cppm`](modules/isocmd/converters/legacySectorShared.cppm)
+- [`legacySector.cppm`](modules/isocmd/converters/shared/legacySector.cppm)
   provides common sector layout and filesystem validation, output-size estimation
   and cancellation-aware extraction for B5I/BWI, CDI and PDI. Format-specific
   detection remains in each backend. The module imports `std` and
   `isocmd.core.cancellation`.
-- [`decompressionShared.cppm`](modules/isocmd/converters/decompressionShared.cppm)
+- [`decompression.cppm`](modules/isocmd/converters/shared/decompression.cppm)
   provides caller-owned DEFLATE and LZMA decoder state, zlib decoding and x86 BCJ
   decoding. The decoder implementations reside in the module, with private helpers
   unexported. It imports only `std`. DAA/GBI and UIF independently consume this
@@ -327,12 +329,12 @@ execution path but calls the same writer entry point.
 
 ### Main components
 
-- `device/write2usbDeviceDiscovery.cpp`: Linux sysfs device discovery and mounted-device checks.
-- `device/write2usbChecks.cpp`: mapping validation and capacity checks.
-- `ui/write2usbUI.cpp`: interactive mapping, confirmation and error presentation.
-- `ui/write2usbExecution.cpp`: task submission, batch synchronization and cancellation/draining.
-- `ui/write2usbScreen.cpp`: per-device progress rows, screen repaint and resize handling.
-- `writer/write2usb.cpp`: common `writeIsoToDevice()` entry point and raw ISO streaming.
+- `device/deviceDiscovery.cpp`: Linux sysfs device discovery and mounted-device checks.
+- `device/pairValidation.cpp`: mapping validation and capacity checks.
+- `ui/mainUI.cpp`: interactive mapping, confirmation and error presentation.
+- `ui/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
+- `ui/resizeAndProgress.cpp`: per-device progress rows, screen repaint and resize handling.
+- `writer/writer.cpp`: common `writeIsoToDevice()` entry point and raw ISO streaming.
 - `windows/windowsWriter.cpp`: Windows media classification, partitioning, formatting,
   mount lifecycle, copy orchestration and verification.
 - `windows/windowsWriterEngine.cpp`: actual file and directory copy engine, buffered
@@ -347,15 +349,15 @@ responsibility:
 
 - `writer/writer.cppm`: common writer entry point.
 - `device/deviceDiscovery.cppm`: device discovery and device information.
-- `device/validation.cppm`: mapping and device validation.
+- `device/pairValidation.cppm`: mapping and device validation.
 - `util/formatting.cppm`: size and speed formatting.
-- `ui/screen.cppm`: progress screen interface and lifecycle.
-- `ui/execution.cppm`: batch execution interface.
-- `ui/write2usbUI.cppm`: interactive mapping and workflow entry points;
+- `ui/resizeAndProgress.cppm`: progress screen interface and lifecycle.
+- `ui/dispatch.cppm`: batch execution interface.
+- `ui/mainUI.cppm`: interactive mapping and workflow entry points;
   callers import the separated interfaces directly as needed.
 
 Module names follow these paths (for example,
-`isocmd.write2usb.device.deviceDiscovery` and `isocmd.write2usb.device.validation`).
+`isocmd.write2usb.device.deviceDiscovery` and `isocmd.write2usb.device.pairValidation`).
 The writer and discovery implementations import their own interfaces directly.
 
 ### Raw and Windows write paths
@@ -418,12 +420,14 @@ Important shared-state contracts:
 
 ## 9. Terminal input and presentation
 
-The native editor (`src/input/editor/`) supplies `editLine()` via
-`isocmd.input.editor.lineEditor`. It returns an optional string, distinguishing a
+The native editor (`src/input/lineEditor/`) and its module interfaces
+(`modules/isocmd/input/lineEditor/`) supply `editLine()` via
+`isocmd.input.lineEditor.lineEditor`. It returns an optional string, distinguishing a
 submitted empty line from EOF. The editor owns per-prompt text/cursor state;
-application controllers install context-specific hooks and bindings. These hooks
+application controllers install context-specific hooks and bindings, including
+through `isocmd.input.lineEditor.inputHandling`. These hooks
 are UI-thread-owned and guards restore them on exit. See the detailed
-[native editor architecture](src/input/editor/README.md).
+[native editor architecture](src/input/lineEditor/README.md).
 
 The generic UI in `src/ui/` handles list output, pagination, themes, terminal
 resizing, synchronized output, operation progress and verbose results. The USB
@@ -485,11 +489,11 @@ rules, coverage and known limitations.
 | --- | --- | --- |
 | CLI syntax or exit status | `src/cmd/cmdAutomation.cpp` and action handler | `make test-unit`; action-specific suites |
 | Selection, filtering or sorting | `src/select/`, `src/filter/`, `src/util/naturalSort.cpp` | Unit and integration |
-| File operations or database updates | `src/proc/processInput.cpp`, `src/ops/`, `src/database/` | Unit and integration; privileged for mounts |
+| File operations or database updates | `src/proc/processCpMvRm.cpp`, `src/ops/`, `src/database/` | Unit and integration; privileged for mounts |
 | Image compatibility | `src/ops/convert.cpp`, `src/converters/`, size estimation helpers | Converter suite; real-image comparisons |
 | USB validation or writing | `src/write2usb/device/`, `writer/`, `windows/` within the USB subsystem | Unit, integration and privileged |
 | Cancellation or progress | Operation batch controller, `core/cancellation.cppm`, UI reporting | Unit and integration; relevant privileged tests |
-| Native input or terminal behavior | `src/input/editor/`, `src/input/signalsAndTermios.cpp`, `src/ui/` | Native editor PTY and integration |
+| Native input or terminal behavior | `src/input/lineEditor/`, `src/input/signalsAndTermios.cpp`, `src/ui/` | Native editor PTY and integration |
 | Configuration or build behavior | `src/settings/`, `Makefile` | Unit and affected build variants |
 
 Prefer small changes within the responsible subsystem. Trace the interactive

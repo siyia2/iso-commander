@@ -7,7 +7,7 @@ import isocmd.core.lists;
 import isocmd.settings.paginationState;
 import isocmd.filter.filter;
 import isocmd.input.terminalControl;
-import isocmd.input.editor.promptCompletion;
+import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.interface.pagination;
 import isocmd.select.select;
 import isocmd.ui.display.display;

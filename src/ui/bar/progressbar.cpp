@@ -2,14 +2,14 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.input.editor.lineEditor;
+import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
-import isocmd.app.executionMode;
-import isocmd.input.inputHandling;
+import isocmd.app.execMode;
+import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
-import isocmd.input.editor.promptCompletion;
+import isocmd.input.lineEditor.promptCompletion;
 import isocmd.proc.process;
-import isocmd.ui.bar.progressBarSizeWatcher;
+import isocmd.ui.bar.progressBarResizeWatcher;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
 import isocmd.ui.display.themes;
@@ -993,7 +993,7 @@ namespace {
 		std::string cachedCompletedBytesFormatted_ = "0.00 B";
 		std::string cachedSpeedFormatted_ = "0.00 B/s";
 
-		ProgressBarSizeWatcher watcher_;
+		ProgressBarResizeWatcher watcher_;
 
 		TermSize curSize_;
 		TermSize lastSize_;
@@ -1032,7 +1032,7 @@ namespace {
  * resize.
  *
  * @par Terminal resize
- * A ProgressBarSizeWatcher installs a SIGWINCH handler (chained to the
+ * A ProgressBarResizeWatcher installs a SIGWINCH handler (chained to the
  * previously installed one) that writes to a self-pipe polled together with
  * stdin, so a resize is repainted immediately and no polling thread is
  * needed. The loop also still renders every 100 ms for live values. The

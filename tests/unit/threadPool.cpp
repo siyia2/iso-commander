@@ -7,8 +7,8 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.ops.batchExecution;
-import isocmd.ops.operationResults;
+import isocmd.ops.shared.batchExecution;
+import isocmd.ops.shared.operationResults;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.moveOnlyTask;
 

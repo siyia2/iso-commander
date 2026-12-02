@@ -29,7 +29,7 @@ bool isDeviceMounted(const std::string&, const DeviceDiscoveryPaths&);
 
 // --- Device discovery, validation and mapping APIs ---
 
-/** @brief Enumerates removable USB block devices visible to the system (write2usbDeviceDiscovery.cpp). */
+/** @brief Enumerates removable USB block devices visible to the system (deviceDiscovery.cpp). */
 std::vector<std::string> getRemovableDevices();
 
 /**

@@ -6,7 +6,7 @@
 
 import std;
 import isocmd.ops.convert;
-import isocmd.converters.legacySectorShared;
+import isocmd.converters.shared.legacySector;
 
 namespace {
 

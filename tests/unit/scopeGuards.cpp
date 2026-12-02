@@ -9,12 +9,12 @@
 
 import isocmd.core.sharedRefreshState;
 import isocmd.app.main;
-import isocmd.input.editor.lineEditor;
+import isocmd.input.lineEditor.lineEditor;
 import isocmd.select.select;
 import isocmd.select.selectShared;
-import isocmd.input.editor.promptCompletion;
-import isocmd.ops.cpMvRm;
-import isocmd.input.editor.editorGuards;
+import isocmd.input.lineEditor.promptCompletion;
+import isocmd.ops.cpMvRm.cpMvRm;
+import isocmd.input.lineEditor.editorGuards;
 
 namespace isocmd_tests {
 

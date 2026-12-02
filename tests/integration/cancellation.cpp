@@ -10,7 +10,7 @@
 import isocmd.platform.posix;
 import isocmd.input.terminalControl;
 import isocmd.core.cancellation;
-import isocmd.ops.cpMvRm;
+import isocmd.ops.cpMvRm.cpMvRm;
 import isocmd.ui.display.themes;
 import isocmd.database.databaseOps;
 

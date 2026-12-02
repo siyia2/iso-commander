@@ -28,9 +28,9 @@ $cxx -std=c++23 "$module_flag" -Wall -Wextra ${CXXFLAGS:-} \
 $cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
     -fno-sanitize=all -x c++ -c "$root/modules/isocmd/platform/posix.cppm" -o posixModule.o
 $cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
-    -fno-sanitize=all -x c++ -c "$root/modules/isocmd/input/editor/lineEditor.cppm" -o editorModule.o
+    -fno-sanitize=all -x c++ -c "$root/modules/isocmd/input/lineEditor/lineEditor.cppm" -o editorModule.o
 $cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
-    "$root/src/input/editor/lineEditor.cpp" "$root/tests/nativeEditor/driver.cpp" \
+    "$root/src/input/lineEditor/lineEditor.cpp" "$root/tests/nativeEditor/driver.cpp" \
     stdModule.o editorModule.o posixModule.o -lutil -o test-editor
 mkdir "folder name"
 ln -s "folder name" "linked folder"
