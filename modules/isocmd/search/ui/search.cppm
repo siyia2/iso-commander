@@ -54,9 +54,9 @@ void helpSearches(bool isCpMv, bool import2ISO, bool isCopy = true);
  */
 
 /**
- * @brief Retrieves and prints statistics about the SQLite database.
- * @param databaseFilePath Path to the .db file.
- * @param maxDatabaseSize Size limit for warning thresholds.
+ * @brief Displays persistent database, history and RAM-cache statistics.
+ * @param databaseFilePath Path to the ISO database text file.
+ * @param maxDatabaseSize Maximum database size in bytes.
  */
 void displayDatabaseStatistics(
     const std::string& databaseFilePath,
@@ -64,13 +64,13 @@ void displayDatabaseStatistics(
 );
 
 /**
- * @brief Processes special CLI switches related to database maintenance.
+ * @brief Dispatches interactive database maintenance commands.
  *
- * Handles internal commands like *stats or !clean passed via the
- * importISO search input field.
+ * Handles *stats, !clr, !clr_paths and !clr_filter from the
+ * Import2ISO search input field.
  */
 void dispatchDatabaseCommands(
-    std::string& inputSearch,
+    const std::string& inputSearch,
     const std::function<void()>& repaintHeader
 );
 

@@ -69,6 +69,12 @@ void removeNonExistentPathsFromDatabase(
 	std::vector<std::string>& globalIsoFileList
 );
 
+/** Truncates the ISO database and clears transformed entries on success. */
+bool clearIsoDatabase();
+
+/** Releases the in-memory ISO list after interactive confirmation. */
+void clearIsoDatabaseList();
+
 // --- Background Import ---
 
 /**

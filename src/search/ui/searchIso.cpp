@@ -53,8 +53,7 @@ static bool handleDatabaseCommands(const std::string& input, const std::function
 		return true;
 	}
 	if (input == "*stats" || input == "!clr" || input == "!clr_paths" || input == "!clr_filter") {
-		std::string mutableInput = input; // Create a non-const copy for dispatchDatabaseCommands
-		dispatchDatabaseCommands(mutableInput, repaintCallerPrompt);
+		dispatchDatabaseCommands(input, repaintCallerPrompt);
 		return true;
 	}
 	if (input.find_first_not_of(" \t\n\r") == std::string::npos) {
