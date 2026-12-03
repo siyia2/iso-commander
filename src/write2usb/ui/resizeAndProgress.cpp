@@ -9,7 +9,8 @@ import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
 import isocmd.ui.display.themes;
 import isocmd.ui.display.lineEditorResize;
-import isocmd.write2usb.ui.textWidth;
+import isocmd.ui.cli.textWidth;
+import isocmd.write2usb.ui.isoName;
 import isocmd.write2usb.ui.resizeAndProgress;
 import isocmd.write2usb.util.formatting;
 import isocmd.write2usb.device.deviceDiscovery;
@@ -669,7 +670,7 @@ private:
 		for (const auto& prog : progressData_) {
 			rowShortNames_.push_back(deviceNames[prog.device]);
 			maxDeviceLen_ = std::max(maxDeviceLen_, prog.device.size());
-			maxNameWidth_ = std::max(maxNameWidth_, utf8Width(rowShortNames_.back()));
+			maxNameWidth_ = std::max(maxNameWidth_, utf8Cols(rowShortNames_.back()));
 		}
 
 	}
@@ -889,12 +890,12 @@ private:
 
 
 		std::string paddedFilename = shortFile;
-		paddedFilename.append(maxFilenameWidth - utf8Width(shortFile), ' ');
+		paddedFilename.append(maxFilenameWidth - utf8Cols(shortFile), ' ');
 
 		const std::string paddedDevice = padRight(prog.device, maxDeviceLen_);
 
 		const std::string& name = rowShortNames_[i];
-		const std::string namePad(maxNameWidth_ - utf8Width(name), ' ');
+		const std::string namePad(maxNameWidth_ - utf8Cols(name), ' ');
 
 		// Writing uses half blocks; verification uses Braille patterns.
 		// Both advance in 10% steps. Successful verification retains
@@ -932,7 +933,7 @@ private:
 
 		appendRowStatus(row, prog, isCompleted, failed, cancelled, pct);
 
-		const std::string speedPad(maxSpeedWidth - utf8Width(speedStr), ' ');
+		const std::string speedPad(maxSpeedWidth - utf8Cols(speedStr), ' ');
 		row << color << speedPad << speedStr;
 		if (isCompleted)
 		    row << " (avg)";
@@ -965,7 +966,7 @@ private:
 			const double speed = !completed && prog.verifying.load()
 			    ? prog.verificationSpeed.load() : prog.speed.load();
 			speeds.push_back({formatSpeed(speed), completed});
-			maxSpeedWidth = std::max(maxSpeedWidth, utf8Width(speeds.back().text));
+			maxSpeedWidth = std::max(maxSpeedWidth, utf8Cols(speeds.back().text));
 			anyCompleted |= completed;
 		}
 		const std::size_t avgExtra = anyCompleted ? 6 : 0;
@@ -984,7 +985,7 @@ private:
 		shortFiles.reserve(rowsData.size());
 		for (const auto& prog : rowsData) {
 			shortFiles.push_back(truncateIsoName(prog.filename, allowedFilenameWidth));
-			maxFilenameWidth = std::max(maxFilenameWidth, utf8Width(shortFiles.back()));
+			maxFilenameWidth = std::max(maxFilenameWidth, utf8Cols(shortFiles.back()));
 		}
 
 		std::string frame = buildHeaderFrame(finished, resized, cols, rows);

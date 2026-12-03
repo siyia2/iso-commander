@@ -5,16 +5,30 @@ import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.lists;
 import isocmd.core.sharedRefreshState;
 import isocmd.select.selectShared;
-import isocmd.filter.filter;
+import isocmd.filter.backend.filterState;
+import isocmd.filter.ui.filterPrompt;
+import isocmd.filter.ui.filterPreview;
 import isocmd.input.history;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.select.select;
 import isocmd.ui.display.display;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.stringListView;
 import isocmd.ui.display.themes;
+
+namespace {
+
+struct FilterPromptContext {
+	FilterCommitContext commit;
+	bool& filterHistory;
+	bool isUnmount = false;
+	bool toggleFullListUmount = false;
+	std::function<void()> repaintList = nullptr;
+	FilterPreviewContext preview;
+};
+
+} // namespace
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -82,7 +96,7 @@ static void saveQueryToHistory(
  *
  * Fallback order:
  *   1. Live preview repaint (repaintLivePreviewOnResizeIfConfigured).
- *   2. Full printList() render when @c ctx has a listType and the pending
+ *   2. Full printList() render when @c ctx.preview has a listType and the pending
  *      selection wiring (pendingIndices / hasPendingProcess / state) is set;
  *      renders @p previewSource with showPendingIndices=true and clearFirst.
  *   3. @c ctx.repaintList callback, if provided. The line-editor buffer and
@@ -93,28 +107,28 @@ static void saveQueryToHistory(
  * @param previewSource Source list displayed by the current operation.
  */
 static void repaintOnResize(
-    FilterContext& ctx,
+    FilterPromptContext& ctx,
     const std::vector<std::string>& previewSource)
 {
 
 	if (repaintLivePreviewOnResizeIfConfigured())
 	    return;
 
-	if (ctx.pendingIndices &&
-	    ctx.hasPendingProcess &&
-	    ctx.state &&
-	    !ctx.listType.empty()) {
-		std::size_t page = ctx.currentPage;
+	if (ctx.preview.pendingIndices &&
+	    ctx.preview.hasPendingProcess &&
+	    ctx.preview.state &&
+	    !ctx.preview.listType.empty()) {
+		std::size_t page = ctx.commit.currentPage;
 
 		printList(
 		    StringListView(previewSource),
-		    ctx.listType,
-		    ctx.listSubType,
+		    ctx.preview.listType,
+		    ctx.preview.listSubType,
 		    PrintListContext{
-				.pendingIndices = *ctx.pendingIndices,
-				.hasPendingProcess = *ctx.hasPendingProcess,
+				.pendingIndices = *ctx.preview.pendingIndices,
+				.hasPendingProcess = *ctx.preview.hasPendingProcess,
 				.currentPage = page,
-				.state = ctx.state,
+				.state = ctx.preview.state,
 				.clearFirst = true,
 				.showPendingIndices = true,
 				.showSourceIndices = false
@@ -151,14 +165,14 @@ static void repaintOnResize(
  */
 static void handleFilterCancel(
     const EditorLine& raw,
-    FilterContext& ctx)
+    FilterPromptContext& ctx)
 {
 
 	if (!raw)
 	    std::cout << "\n";
 
 	if (livePreviewWasRepainted())
-	    ctx.needsClrScrn = true;
+	    ctx.commit.needsClrScrn = true;
 
 	editorClearHistory();
 
@@ -174,45 +188,22 @@ static void handleFilterCancel(
  *
  * Loop contract: on each iteration, resetLivePreviewIteration() primes a fresh
  * preview session, editLineWithResize() reads one line, and
- * deactivateLivePreview() ends the session. A null/empty line editor result or a
+ * deactivateLivePreview() ends the session. A null line editor result or a
  * leading Escape (0x1B) cancels via handleFilterCancel(). Otherwise the query
  * is committed by applyFilterCore(); on success the query is saved to history
  * and @p onSuccess runs; on failure the prompt row is rewound and the loop
- * repeats. Line-editor history is loaded once, before the loop, so the
+ * repeats (including empty submissions). Line-editor history is loaded once, before the loop, so the
  * alreadyLoaded=true save path is used.
- *
- * @note @p onEmptyInput is currently resolved and cast to void but not
- *       otherwise used inside this function; empty-input handling is owned by
- *       the caller via applyFilterCore/callbacks.
  *
  * @param promptText Single-line prompt displayed by the line editor.
  * @param ctx Mutable filter context.
  * @param onSuccess Callback invoked after a successful filter commit.
- * @param onEmptyInput Optional callback associated with empty-input handling.
  */
 static void runFilterLoop(
     const std::string& promptText,
-    FilterContext& ctx,
-    const std::function<void()>& onSuccess,
-    const std::function<void()>& onEmptyInput = nullptr)
+    FilterPromptContext& ctx,
+    const std::function<void()>& onSuccess)
 {
-
-	auto tryFilter = [&](const std::string& query) -> bool {
-
-		return applyFilterCore(query, ctx);
-
-	};
-
-	auto defaultEmptyInput = [&]() {
-
-		ctx.needsClrScrn = false;
-
-	};
-
-	const auto& handleEmpty =
-	    onEmptyInput ? onEmptyInput : defaultEmptyInput;
-
-	(void)handleEmpty;
 
 	ctx.filterHistory = true;
 	loadHistory(ctx.filterHistory);
@@ -221,9 +212,11 @@ static void runFilterLoop(
 	LivePreviewLineEditorGuard livePreviewGuard;
 
 	const std::vector<std::string>& previewSource =
-	    ctx.sourceOverride ? *ctx.sourceOverride : ctx.files;
+	    ctx.commit.sourceOverride ? *ctx.commit.sourceOverride : ctx.commit.files;
 
-	configureLivePreview(ctx, previewSource);
+	configureLivePreview(ctx.preview, previewSource,
+	                     displayConfig::toggleNamesOnly && !ctx.isUnmount,
+	                     ctx.isUnmount && !ctx.toggleFullListUmount);
 
 	const auto resizeRepaint = [&]() {
 
@@ -247,7 +240,9 @@ static void runFilterLoop(
 
 		std::string query(*raw);
 
-		if (tryFilter(query)) {
+		if (applyFilterCore(query, ctx.commit,
+		                    displayConfig::toggleNamesOnly && !ctx.isUnmount,
+		                    ctx.isUnmount && !ctx.toggleFullListUmount)) {
 			saveQueryToHistory(query, ctx.filterHistory, true);
 			onSuccess();
 			break;
@@ -265,28 +260,23 @@ static void runFilterLoop(
  * Configures line editor, constructs the filter context, and runs the interactive
  * filter workflow for the requested operation.
  *
- * Only the literal @c "/" input is treated as a filter request; any other
- * input returns false without side effects. On the filter path, sets
- * the session refresh-suppression flag for the duration (via a scope guard that restores
+ * The entry points validate the filter command before constructing the context.
+ * Sets the session refresh-suppression flag for the duration (via a scope guard that restores
  * it on exit), restores Page Up/Page Down to history navigation, resets custom
  * select keybindings, and binds Escape to exit_handler before running the
  * loop. The filter prompt is themed via getFilterTheme("", false).
  *
- * @param inputString Original command input.
- * @param cfg Configuration describing the filter operation.
- *
- * @return True when the input was handled as a filter request.
+ * @param ctx Caller-owned commit state and prompt rendering context.
+ * @param need2Sort Optional flag requesting resort after a successful filter.
  */
-static bool runSharedFilterFlow(
-    const std::string& inputString,
-    const FilterCallConfig& cfg)
+static void runSharedFilterFlow(
+    FilterPromptContext& ctx,
+    bool* need2Sort)
 {
 
-	if (inputString != "/")
-	    return false;
-
 	std::optional<AtomicFlagGuard> suppressGuard;
-	if (cfg.state) suppressGuard.emplace(cfg.state->suppressPendingRefresh);
+	if (ctx.preview.state)
+	    suppressGuard.emplace(ctx.preview.state->suppressPendingRefresh);
 
 	editorBindKeySequence(
 	    "\x1b[5~",
@@ -305,43 +295,14 @@ static bool runSharedFilterFlow(
 	std::string prompt(ft.filter);
 	prompt.append("Filter: ").append(ft.reset);
 
-	FilterContext ctx{
-		*cfg.files,
-		*cfg.isFiltered,
-		*cfg.needsClrScrn,
-		*cfg.filterHistory,
-		*cfg.currentPage
-	};
-
-	if (cfg.sourceOverride) {
-		ctx.sourceOverride = cfg.sourceOverride;
-		ctx.isUnmount = cfg.isUnmount;
-		ctx.toggleFullListUmount = cfg.toggleFullList;
-	}
-
-	ctx.listType = cfg.listType;
-	ctx.listSubType = cfg.listSubType;
-	ctx.pendingIndices = cfg.pendingIndices;
-	ctx.hasPendingProcess = cfg.hasPendingProcess;
-	ctx.state = cfg.state;
-	ctx.repaintList = cfg.repaintList;
-
-	auto onEmptyInput = [&]() {
-
-		*cfg.needsClrScrn = *cfg.isFiltered;
-
-	};
-
 	auto onSort = [&]() {
 
-		if (cfg.need2Sort)
-		    *cfg.need2Sort = true;
+		if (need2Sort)
+		    *need2Sort = true;
 
 	};
 
-	runFilterLoop(prompt, ctx, onSort, onEmptyInput);
-
-	return true;
+	runFilterLoop(prompt, ctx, onSort);
 
 }
 
@@ -363,7 +324,6 @@ static bool runSharedFilterFlow(
  *
  * @param inputString Original command input.
  * @param filteredFiles Destination filtered list.
- * @param operationColor Operation display color.
  * @param isoDirs Mounted ISO directories.
  * @param isUnmount Whether this is an unmount operation.
  * @param ctx Optional caller-owned filter state and callbacks.
@@ -373,41 +333,40 @@ static bool runSharedFilterFlow(
 bool handleFilteringForISO(
     const std::string& inputString,
     std::vector<std::string>& filteredFiles,
-    const std::string& operation,
-    const std::string& operationColor,
     const std::vector<std::string>& isoDirs,
     bool isUnmount,
     FilterEntryContext ctx)
 {
 
+	if (inputString != "/")
+	    return false;
+
 	// Always search the original list, never the previous filter's result.
 	const std::vector<std::string>& baseSource =
 	    isUnmount ? isoDirs : GlobalState::globalIsoFileList;
 
-	FilterCallConfig cfg{
-		.files = &filteredFiles,
-		.sourceOverride = &baseSource,
-		.operation = operation,
-		.operationColor = operationColor,
-		.isFiltered = ctx.isFiltered,
-		.needsClrScrn = ctx.needsClrScrn,
-		.filterHistory = ctx.filterHistory,
-		.currentPage = ctx.currentPage,
+	FilterPromptContext promptContext{
+		.commit = {filteredFiles, *ctx.isFiltered, *ctx.needsClrScrn,
+		           *ctx.currentPage, &baseSource},
+		.filterHistory = *ctx.filterHistory,
 		.isUnmount = isUnmount,
-		.toggleFullList = displayConfig::toggleFullListUmount
+		.toggleFullListUmount = displayConfig::toggleFullListUmount,
+		.repaintList = std::move(ctx.repaintList),
+		.preview = {}
 	};
 
 	if (ctx.state) {
-		cfg.listType = isUnmount ? "MOUNTED_ISOS" : "ISO_FILES";
-		cfg.listSubType = isUnmount ? "" : ctx.state->listSubtype;
-		cfg.pendingIndices = &ctx.state->pendingIndices;
-		cfg.hasPendingProcess = &ctx.state->hasPendingProcess;
-		cfg.state = ctx.state;
+		promptContext.preview = {
+			.listType = isUnmount ? "MOUNTED_ISOS" : "ISO_FILES",
+			.listSubType = isUnmount ? "" : ctx.state->listSubtype,
+			.pendingIndices = &ctx.state->pendingIndices,
+			.hasPendingProcess = &ctx.state->hasPendingProcess,
+			.state = ctx.state
+		};
 	}
 
-	cfg.repaintList = std::move(ctx.repaintList);
-
-	return runSharedFilterFlow(inputString, cfg);
+	runSharedFilterFlow(promptContext, nullptr);
+	return true;
 
 }
 
@@ -423,9 +382,7 @@ bool handleFilteringForISO(
  * result instead of narrowing it.
  *
  * When @c ctx.state is present, rendering is wired as "IMAGE_FILES" with
- * sub-type "convert2iso". The operation color is fixed to
- * UI::Palette::Orange. The return value of runSharedFilterFlow is discarded
- * (this entry point is void).
+ * sub-type "convert2iso".
  *
  * @param inputString Original command input.
  * @param files Image files to filter (the current display list).
@@ -437,32 +394,30 @@ void handleFilteringConvert2ISO(
     const std::string& inputString,
     std::vector<std::string>& files,
     const std::vector<std::string>& sourceFiles,
-    const std::string& operation,
     FilterEntryContext ctx)
 {
 
-	FilterCallConfig cfg{
-		.files = &files,
-		.sourceOverride = &sourceFiles,
-		.operation = operation,
-		.operationColor = UI::Palette::Orange,
-		.isFiltered = ctx.isFiltered,
-		.needsClrScrn = ctx.needsClrScrn,
-		.filterHistory = ctx.filterHistory,
-		.need2Sort = ctx.need2Sort,
-		.currentPage = ctx.currentPage
+	if (inputString != "/")
+	    return;
+
+	FilterPromptContext promptContext{
+		.commit = {files, *ctx.isFiltered, *ctx.needsClrScrn,
+		           *ctx.currentPage, &sourceFiles},
+		.filterHistory = *ctx.filterHistory,
+		.repaintList = std::move(ctx.repaintList),
+		.preview = {}
 	};
 
 	if (ctx.state) {
-		cfg.listType = "IMAGE_FILES";
-		cfg.listSubType = "convert2iso";
-		cfg.pendingIndices = ctx.pendingIndices;
-		cfg.hasPendingProcess = ctx.hasPendingProcess;
-		cfg.state = ctx.state;
+		promptContext.preview = {
+			.listType = "IMAGE_FILES",
+			.listSubType = "convert2iso",
+			.pendingIndices = ctx.pendingIndices,
+			.hasPendingProcess = ctx.hasPendingProcess,
+			.state = ctx.state
+		};
 	}
 
-	cfg.repaintList = std::move(ctx.repaintList);
-
-	runSharedFilterFlow(inputString, cfg);
+	runSharedFilterFlow(promptContext, ctx.need2Sort);
 
 }

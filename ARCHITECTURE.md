@@ -227,9 +227,22 @@ The selection and filter code preserves the relationship between the displayed l
 and the underlying paths as lists are refreshed or reordered. Staged selections
 must not silently change targets when displayed indices change.
 
-Natural sorting lives in `src/util/naturalSort.cpp`; filtering is split into
-query parsing/matching, synchronization and preview in `src/filter/`. Keep these
-independent of destructive operation logic.
+Natural sorting lives in `src/util/naturalSort.cpp`. Filtering has separate
+interfaces for backend and interactive responsibilities:
+
+| Module (`isocmd.filter.…`) | Responsibility |
+| --- | --- |
+| `backend.filterQuery` | Query grammar, matching, subset matching and borrowed path projections; no display state. |
+| `backend.filterState` | Committed filter, original source indices, list commit and synchronization across refreshes (`filterEngine.cpp` and `filterSync.cpp`). |
+| `ui.filterPrompt` | Selection-facing filter entry points, history, display-mode selection and prompt orchestration. |
+| `ui.filterPreview` | Live preview, incremental matching, editor hooks and preview lifetime. |
+
+The prompt passes the chosen path projection explicitly to both the commit
+backend and preview. The matcher and committed-state backend do not import
+interactive modules. Live preview does not modify the committed filter; a
+non-trivial Enter submission replaces it. No-match and all-match submissions
+retain the existing view. Keep filtering independent of destructive operation
+logic.
 
 ## 5. Mounting and filesystem operations
 
@@ -348,6 +361,7 @@ execution path but calls the same writer entry point.
 - `ui/mainUI.cpp`: interactive mapping, confirmation and error presentation.
 - `ui/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
 - `ui/resizeAndProgress.cpp`: per-device progress rows, screen repaint and resize handling.
+- `ui/isoName.cpp`: ISO filename truncation with extension preservation and a minimum stem length.
 - `writer/writer.cpp`: common `writeIsoToDevice()` entry point and raw ISO streaming.
 - `windows/windowsWriter.cpp`: Windows media classification, partitioning, formatting,
   mount lifecycle, copy orchestration and verification.
@@ -366,6 +380,8 @@ responsibility:
 - `device/pairValidation.cppm`: mapping and device validation.
 - `util/formatting.cppm`: size and speed formatting.
 - `ui/resizeAndProgress.cppm`: progress screen interface and lifecycle.
+- `ui/isoName.cppm`: USB-specific filename shortening; imports of shared text width
+  helpers are explicit in the implementation and rendering callers.
 - `ui/dispatch.cppm`: batch execution interface.
 - `ui/mainUI.cppm`: interactive mapping and workflow entry points;
   callers import the separated interfaces directly as needed.
@@ -446,7 +462,13 @@ are UI-thread-owned and guards restore them on exit. See the detailed
 The generic UI in `src/ui/` handles list output, pagination, themes, terminal
 resizing, synchronized output, operation progress and verbose results. The USB
 writer has specialized rendering and telemetry because each device has an
-independent progress row and verification phase. Keep list/preview, report and
+independent progress row and verification phase. Shared UTF-8 code-point counting,
+ANSI CSI width measurement, clipping and list-row fitting live in
+`isocmd.ui.cli.textWidth` (`src/ui/cli/textWidth.cpp`), used directly by list,
+ordinary progress and USB rendering. Widths remain code-point approximations,
+not grapheme or terminal-cell measurements. `termSize` retains terminal size
+queries and prompt-header extraction; USB filename truncation remains in
+`isocmd.write2usb.ui.isoName`. Keep list/preview, report and
 prompt repaints inside a single nesting-aware `SyncOutput` scope. Construct
 buffered progress and USB frames before opening the scope; overwrite progress
 rows before clearing their tails. Do not retain a synchronized frame while

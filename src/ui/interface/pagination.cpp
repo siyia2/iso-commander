@@ -5,7 +5,7 @@ import std;
 // Third-Party Library Headers
 import isocmd.core.lists;
 import isocmd.settings.paginationState;
-import isocmd.filter.filter;
+import isocmd.filter.backend.filterState;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.interface.pagination;

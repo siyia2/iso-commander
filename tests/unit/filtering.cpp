@@ -7,10 +7,41 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.filter.filter;
+import isocmd.filter.backend.filterState;
+import isocmd.filter.backend.filterQuery;
 import isocmd.util.stringManipulation;
 
 namespace isocmd_tests {
+
+	/** @brief Checks caller-selected projections without reading display globals. */
+	static void filterProjectionCommit() {
+
+		const std::vector<std::string> source{
+		    "/iso/Alpha/Game.iso", "/iso/Beta/Other.iso", "/iso/Gamma/Game~old~hash"};
+		std::vector<std::string> displayed = source;
+		bool filtered = false, clear = false;
+		std::size_t page = 2;
+		FilterCommitContext ctx{displayed, filtered, clear, page, &source};
+		filteringStack.clear();
+		CHECK(!applyFilterCore("Alpha", ctx, true, false));
+		CHECK(displayed == source && !filtered && !clear && page == 2);
+		CHECK(applyFilterCore("Alpha", ctx, false, false));
+		CHECK(displayed == std::vector<std::string>{source[0]});
+		CHECK(filteringStack.back().originalIndices == Indices{0});
+		CHECK(!filteringStack.back().namesOnly);
+		CHECK(applyFilterCore("Other", ctx, true, false));
+		CHECK(displayed == std::vector<std::string>{source[1]});
+		CHECK(filteringStack.back().originalIndices == Indices{1});
+		CHECK(filteringStack.back().namesOnly);
+		CHECK(!applyFilterCore("hash", ctx, false, true));
+		CHECK(displayed == std::vector<std::string>{source[1]});
+		CHECK(applyFilterCore("Game~old", ctx, false, true));
+		CHECK(displayed == std::vector<std::string>{source[2]});
+		CHECK(filteringStack.back().originalIndices == Indices{2});
+		CHECK(!filteringStack.back().namesOnly);
+		filteringStack.clear();
+
+	}
 
 	/**
 	 * @brief Checks deterministic filter grammar and matching cases.
@@ -74,17 +105,17 @@ namespace isocmd_tests {
 		// No-match and all-match commits must leave an existing view untouched.
 		const std::vector<std::string> source{"/iso/Alpha.iso", "/iso/beta.iso", "/iso/gamma.iso"};
 		std::vector<std::string> displayed{source[1]};
-		bool filtered = true, clear = false, history = false;
+		bool filtered = true, clear = false;
 		std::size_t page = 2;
-		FilterContext ctx{displayed, filtered, clear, history, page, &source};
+		FilterCommitContext ctx{displayed, filtered, clear, page, &source};
 		filteringStack = {FilteringState{{1}, "beta", false}};
-		CHECK(!applyFilterCore("unmatched", ctx));
-		CHECK(applyFilterCore("iso", ctx));
+		CHECK(!applyFilterCore("unmatched", ctx, false, false));
+		CHECK(applyFilterCore("iso", ctx, false, false));
 		CHECK(displayed == std::vector<std::string>{source[1]});
 		CHECK(filtered && !clear && page == 2 && filteringStack.size() == 1);
 		CHECK(filteringStack.back().originalIndices == Indices{1});
 		CHECK(filteringStack.back().query == "beta");
-		CHECK(applyFilterCore("gamma", ctx));
+		CHECK(applyFilterCore("gamma", ctx, false, false));
 		CHECK(displayed == std::vector<std::string>{source[2]});
 		CHECK(filtered && clear && page == 0);
 		CHECK(filteringStack.back().originalIndices == Indices{2});
@@ -98,6 +129,8 @@ namespace isocmd_tests {
 		CHECK(!trailing);
 		buildQueryGroups("ubuntu;;fedora", &trailing);
 		CHECK(!trailing);
+
+		filterProjectionCommit();
 
 	}
 

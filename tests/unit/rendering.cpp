@@ -10,10 +10,11 @@
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.settings.settings;
-import isocmd.write2usb.ui.textWidth;
+import isocmd.ui.cli.textWidth;
+import isocmd.write2usb.ui.isoName;
 import isocmd.settings.paginationState;
 import isocmd.core.sharedRefreshState;
-import isocmd.filter.filter;
+import isocmd.filter.backend.filterState;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.stringListView;
 import isocmd.select.select;
@@ -53,7 +54,66 @@ namespace isocmd_tests {
 
 	}
 
-	void themeAndWidth() {
+	void textWidth() {
+
+		CHECK(utf8Cols("αβ日本語") == 5);
+		CHECK(visibleWidth("\033[31mαβ日本語\033[0m") == 5);
+		CHECK(clipToWidth("\033[31mαβ日本語\033[0m", 2) == "\033[31mαβ");
+		CHECK(clipToWidth("abc", 0).empty());
+		CHECK(clipToWidth("\033[31mabc", 0) == "\033[31m");
+		CHECK(clipToWidth("αβ\033[0m", 2) == "αβ\033[0m");
+		for (std::size_t w = 0; w < 40; ++w)
+		    CHECK(visibleWidth(clipToWidth("\033[31mαβ日本語abcdefghijklmnop\033[0m", w)) <= w);
+
+	}
+
+	void textWidthEdges() {
+
+		CHECK(visibleWidth("prefix\033[31mαβ\033[0m", 6) == 2);
+		CHECK(visibleWidth("αβ", 1) == 1); // Offset in a continuation byte.
+		CHECK(visibleWidth("abc", 100) == 0);
+		CHECK(visibleWidth("α\033[31") == 1);
+		CHECK(clipToWidth("α\033[31", 1) == "α\033[31");
+		CHECK(clipToWidth("\033[31m\033[0m", 0) == "\033[31m\033[0m");
+		CHECK(clipToWidth("", 10).empty());
+		CHECK(utf8Cols("\033[0m") == 4); // Plain text does not interpret CSI.
+		CHECK(tailColumns("αβ日本語", 2) == "本語");
+		CHECK(tailColumns("αβ", 0).empty());
+		CHECK(tailColumns("αβ", 5) == "αβ");
+
+	}
+
+	void isoNameWidth() {
+
+		CHECK(truncateIsoName("abcdefghijk.ISO", 10) == "abcde….ISO");
+		CHECK(truncateIsoName("αβγδεζηθ.iso", 9) == "αβγδ….iso");
+		CHECK(truncateIsoName("abc.iso", 20) == "abc.iso");
+		CHECK(truncateIsoName("abcdefghijk.iso", 0) == "abcd….iso");
+		CHECK(truncateIsoName("abcdef", 2) == "abcd…");
+		CHECK(truncateIsoName("abc.ISO", 2) == "abc.ISO");
+
+	}
+
+	void rowWidth() {
+
+		std::string row = "prefix\033[31mαβγδ\033[0m";
+		fitRowToWidth(row, 6, 3);
+		CHECK(row == "prefix\033[31mαβ…");
+		CHECK(visibleWidth(row, 6) == 3);
+		row = "prefixαβ\033[0m";
+		fitRowToWidth(row, 6, 2);
+		CHECK(row == "prefixαβ\033[0m");
+		fitRowToWidth(row, 6, 1);
+		CHECK(row == "prefixαβ\033[0m");
+		fitRowToWidth(row, 100, 2);
+		CHECK(row == "prefixαβ\033[0m");
+		row = "α\033[31mβγδ";
+		fitRowToWidth(row, 0, 2);
+		CHECK(row == "α\033[31m…");
+
+	}
+
+	void themes() {
 
 		using namespace UI::Palette;
 		for (const auto& base : ConfigValues::base) {
@@ -76,18 +136,6 @@ namespace isocmd_tests {
 		globalTheme = "original"; const auto* original = getActiveTheme();
 		globalTheme = "invalid"; CHECK(getActiveTheme() == original);
 		globalTheme = "original"; defaultColor = "white"; skin = "white"; updateDefaultColors(); updateSkinColor();
-		CHECK(utf8Width("αβ日本語") == 5);
-		CHECK(visibleWidth("\033[31mαβ日本語\033[0m") == 5);
-		CHECK(clipToWidth("\033[31mαβ日本語\033[0m", 2) == "\033[31mαβ");
-		CHECK(clipToWidth("abc", 0).empty());
-		CHECK(clipToWidth("\033[31mabc", 0) == "\033[31m");
-		CHECK(clipToWidth("αβ\033[0m", 2) == "αβ\033[0m");
-		CHECK(truncateIsoName("abcdefghijk.ISO", 10) == "abcde….ISO");
-		CHECK(truncateIsoName("αβγδεζηθ.iso", 9) == "αβγδ….iso");
-		CHECK(truncateIsoName("abc.iso", 20) == "abc.iso");
-		CHECK(truncateIsoName("abcdefghijk.iso", 0) == "abcd….iso");
-		for (std::size_t w = 0; w < 40; ++w)
-		    CHECK(visibleWidth(clipToWidth("\033[31mαβ日本語abcdefghijklmnop\033[0m", w)) <= w);
 
 	}
 

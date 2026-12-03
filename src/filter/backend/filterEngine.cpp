@@ -2,51 +2,10 @@
 
 import std;
 
-import isocmd.filter.filter;
-import isocmd.ui.display.display;
+import isocmd.filter.backend.filterState;
+import isocmd.filter.backend.filterQuery;
 
 std::vector<FilteringState> filteringStack;
-
-/**
- * @brief Maps an index in the filtered view to its source-list index.
- *
- * Each committed filter searches the full source list and replaces the
- * previous result. The current filter stores source indices directly, so
- * only one lookup is needed. With no valid mapping, return localIdx unchanged.
- */
-std::size_t resolveGlobalIndex(std::size_t localIdx) {
-
-	if (!filteringStack.empty()) {
-		const auto& top = filteringStack.back().originalIndices;
-		if (localIdx < top.size())
-		    return top[localIdx];
-	}
-	return localIdx;
-
-}
-
-/**
- * @brief Borrows the full path, basename, or basename without its final ~hash.
- * @note The returned view must not outlive the source path.
- */
-std::string_view filterTargetView(std::string_view path, bool namesOnly, bool unmountKey) {
-
-	if (!namesOnly && !unmountKey)
-	    return path;
-
-	const auto slash = path.find_last_of('/');
-	if (slash != std::string_view::npos)
-	    path.remove_prefix(slash + 1);
-
-	if (unmountKey) {
-		const auto tilde = path.find_last_of('~');
-		if (tilde != std::string_view::npos)
-		    path = path.substr(0, tilde);
-	}
-
-	return path;
-
-}
 
 /**
  * @brief Collects matching source indices without copying candidate strings.
@@ -75,19 +34,18 @@ static std::vector<std::size_t> collectFilterMatches(
  *
  * Each commit REPLACES the active filter rather than stacking on top of it,
  * so the stack is cleared before the new level is pushed. Resets pagination,
- * requests a screen clear, replaces @c ctx.files, maps local indices back to
- * global database indices, and pushes a new @c FilteringState entry onto
- * @c filteringStack.
+ * requests a screen clear, replaces @c ctx.files, records original source
+ * indices, and pushes a new @c FilteringState entry onto @c filteringStack.
  *
  * @param searchString  Original filter query stored for state recovery.
  * @param[in,out] ctx   Filter context updated in place.
  * @param useNameOnly   Recorded in the pushed @c FilteringState.
  * @param filteredFiles Matched entries moved into @c ctx.files.
- * @param matchedIndices Local indices to resolve into global indices.
+ * @param matchedIndices Indices in the original source list.
  */
 static void commitFilteredResults(
     const std::string& searchString,
-    FilterContext& ctx,
+    FilterCommitContext& ctx,
     bool useNameOnly,
     std::vector<std::string>&& filteredFiles,
     const std::vector<std::size_t>& matchedIndices)
@@ -103,12 +61,9 @@ static void commitFilteredResults(
 	filteringStack.clear();
 
 	FilteringState newState;
-	newState.originalIndices.reserve(matchedIndices.size());
+	newState.originalIndices = matchedIndices;
 	newState.query      = searchString;
 	newState.namesOnly  = useNameOnly;
-
-	for (std::size_t idx : matchedIndices)
-	    newState.originalIndices.push_back(resolveGlobalIndex(idx));
 
 	filteringStack.push_back(std::move(newState));
 	ctx.isFiltered = true;
@@ -132,21 +87,21 @@ static void commitFilteredResults(
  * list instead of narrowing the previous result.
  *
  * @param searchString The query to filter by (saved for state recovery).
- * @param ctx FilterContext providing source lists, unmount flags, and UI state.
+ * @param ctx FilterCommitContext providing source lists and caller-owned commit state.
+ * @param useNameOnly Search basenames.
+ * @param useUnmountKey Search mount basenames without their final hash.
  * @return True if matches were found and the filter stack was updated; false
  *         if the query is empty or no matches exist. Also returns true,
  *         without pushing a new level, when the query matches every entry.
  */
-bool applyFilterCore(const std::string& searchString, FilterContext& ctx) {
+bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
+                     bool useNameOnly, bool useUnmountKey) {
 
 	if (searchString.empty())
 	    return false;
 
 	const std::vector<std::string>& sourceList =
 	    ctx.sourceOverride ? *ctx.sourceOverride : ctx.files;
-
-	const bool useNameOnly   = displayConfig::toggleNamesOnly && !ctx.isUnmount;
-	const bool useUnmountKey = ctx.isUnmount && !ctx.toggleFullListUmount;
 
 	const auto tempIndices = collectFilterMatches(
 	    sourceList, searchString, useNameOnly, useUnmountKey);

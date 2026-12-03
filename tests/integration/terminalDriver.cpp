@@ -9,7 +9,7 @@
 #include "../common/terminalSync.h"
 
 import isocmd.platform.posix;
-import isocmd.write2usb.ui.textWidth;
+import isocmd.ui.cli.textWidth;
 
 namespace isocmd_tests {
 

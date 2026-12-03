@@ -15,7 +15,11 @@ namespace isocmd_tests {
 	void compactVerboseResults();
 	void sortingAndViews();
 	void configuration();
-	void themeAndWidth();
+	void themes();
+	void textWidth();
+	void textWidthEdges();
+	void isoNameWidth();
+	void rowWidth();
 	void listRendering();
 	void paginationCommands();
 	void isoDetection();
@@ -45,7 +49,9 @@ int main() {
 		{"filter grammar", filterGrammar}, {"randomized filter oracle", filterRandom},
 		{"selection parsing", selection},
 		{"compact mount and unmount results", compactVerboseResults}, {"natural sorting and views", sortingAndViews},
-		{"configuration and self-repair", configuration}, {"themes and text width", themeAndWidth},
+		{"configuration and self-repair", configuration}, {"themes", themes},
+		{"shared text width", textWidth}, {"text width edge cases", textWidthEdges},
+		{"USB ISO filename width", isoNameWidth}, {"list row width", rowWidth},
 		{"ISO signature detection", isoDetection},
 		{"progress state and aligned buffers", progressAndBuffer},
 		{"CRC-64 and readback verification", checksumVerification},

@@ -9,7 +9,6 @@ export extern "C++" {
 
 // Forward declarations
 struct RefreshState;
-struct FilterEntryContext;
 
 /// Opens the interactive image selection screen for conversion.
 void selectForImageFiles(const std::string& fileType, std::vector<std::string>& files,
@@ -107,7 +106,7 @@ void writeToUsb(
     const std::vector<std::string> &isoFiles
 );
 
-// --- Filtering & Pagination ---
+// --- Pagination ---
 
 /// Handles pagination keys, help ('?'), and display toggles ('*', '~').
 bool processPaginationHelpAndDisplay(
@@ -122,57 +121,6 @@ bool processPaginationHelpAndDisplay(
     std::vector<std::string>& filteredFiles,
     std::atomic<bool>* filteringIndicator = nullptr
 );
-
-/**
- * @brief Filter entry point for ISO file operations (mount, unmount, etc.).
- * @details Resolves the correct source list based on the current filter and
- * unmount state, then forwards to @c runSharedFilterFlow. Source list
- * priority:
- * -# @p filteredFiles — if a filter is already active (@c ctx.isFiltered && @c *ctx.isFiltered)
- * -# @p isoDirs       — if in unmount mode with no active filter
- * -# @c GlobalState::globalIsoFileList — otherwise
- *
- * When @p ctx.state is provided it also enables the live main-list preview: the
- * list type is @c "MOUNTED_ISOS" in unmount mode and @c "ISO_FILES" otherwise,
- * and @c pendingIndices / @c hasPendingProcess / the list subtype are taken
- * from the shared @c RefreshState.
- *
- * @param inputString    Raw user input; must be exactly @c "/" to trigger filtering.
- * @param filteredFiles  The currently displayed (possibly already filtered) file list.
- * @param operation      Name of the ISO operation shown in the prompt (e.g. "Mount").
- * @param operationColor Raw ANSI escape code used to colorise @p operation in the prompt.
- * @param isoDirs        Mounted ISO paths used as the source list in unmount mode.
- * @param isUnmount      True when the caller is performing an unmount operation.
- * @param ctx            Shared filter/display state pointers, refresh state, and repaint callback.
- * @return @c true if @p inputString was handled as a filter command, @c false otherwise.
- */
-bool handleFilteringForISO(const std::string& inputString,
-                           std::vector<std::string>& filteredFiles,
-                           const std::string& operation,
-                           const std::string& operationColor,
-                           const std::vector<std::string>& isoDirs,
-                           bool isUnmount,
-                           FilterEntryContext ctx);
-
-/**
- * @brief Filter entry point for convert-to-ISO operations.
- *
- * Filtering is single-level and non-incremental: every prompt filters from
- * @p sourceFiles (the original unfiltered image list), never from @p files
- * (which may already be the current filtered view). A second filter
- * therefore replaces the previous result instead of narrowing it.
- *
- * @param inputString Original command input.
- * @param files       Image files to filter (the current display list).
- * @param sourceFiles Original unfiltered image list used as the filter
- *                    corpus on every prompt.
- * @param ctx         Optional caller-owned filter state and callbacks.
- */
-void handleFilteringConvert2ISO(const std::string& inputString,
-                                std::vector<std::string>& files,
-                                const std::vector<std::string>& sourceFiles,
-                                const std::string& operation,
-                                FilterEntryContext ctx);
 
 // --- Utility & Cleanup ---
 

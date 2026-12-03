@@ -5,7 +5,8 @@ import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.imageCacheStore;
 import isocmd.settings.paginationState;
-import isocmd.filter.filter;
+import isocmd.filter.backend.filterState;
+import isocmd.filter.ui.filterPrompt;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.select.select;
@@ -556,7 +557,7 @@ namespace {
 					.state             = state,
 					.repaintList       = [this] { repaintList(); }
 				};
-				handleFilteringConvert2ISO(input, files, filterSourceList(), operation, ctx);
+				handleFilteringConvert2ISO(input, files, filterSourceList(), ctx);
 				keybindingGuard.restore();
 				return LoopAction::Continue;
 

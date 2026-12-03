@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+export module isocmd.filter.backend.filterState;
+
+import std;
+
+// C++ linkage keeps declarations compatible with definitions in the .cpp files.
+export extern "C++" {
+
+/// The current committed filter and its source-list indices.
+struct FilteringState {
+	std::vector<std::size_t> originalIndices;
+	std::string query;
+	bool namesOnly = false;
+};
+
+/// Caller-owned state updated only when a non-trivial filter is committed.
+struct FilterCommitContext {
+	std::vector<std::string>& files;
+	bool& isFiltered;
+	bool& needsClrScrn;
+	std::size_t& currentPage;
+	const std::vector<std::string>* sourceOverride = nullptr;
+};
+
+/// Applies a query using the caller-selected path projection.
+/// No-match returns false; all-match returns true without changing the view.
+bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
+                     bool namesOnly, bool unmountKey);
+
+/// Stores the current committed filter (zero or one entry).
+extern std::vector<FilteringState> filteringStack;
+
+/**
+ * @brief Refreshes an active filter after a list reload, preserving results.
+ *
+ * Entries already shown are kept if they still exist; newly discovered ISOs
+ * are tested using the committed query and its saved text mode.
+ * Clears the filter if nothing remains.
+ */
+void refreshFilterKeepingResults(
+    const std::vector<std::string>& newGlobal,
+    const std::unordered_set<std::string>& oldPaths,
+    std::vector<FilteringState>& filteringStack,
+    std::vector<std::string>& filteredFiles,
+    bool& isFiltered);
+
+/// Rebuilds the source indices for the current filtered results.
+void refreshFilteredSourceIndices(
+    const std::vector<std::string>& globalIsoFileList,
+    std::vector<FilteringState>& filteringStack,
+    const std::vector<std::string>& filteredFiles);
+
+} // extern "C++"

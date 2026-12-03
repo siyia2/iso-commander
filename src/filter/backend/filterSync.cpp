@@ -4,8 +4,8 @@
 
 import std;
 
-import isocmd.core.lists;
-import isocmd.filter.filter;
+import isocmd.filter.backend.filterState;
+import isocmd.filter.backend.filterQuery;
 
 // ─── Filter stack sync ───────────────────────────────────────────────────
 

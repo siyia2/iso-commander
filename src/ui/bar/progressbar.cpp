@@ -12,6 +12,7 @@ import isocmd.proc.process;
 import isocmd.ui.bar.progressBarResizeWatcher;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
+import isocmd.ui.cli.textWidth;
 import isocmd.ui.display.themes;
 import isocmd.ui.display.lineEditorResize;
 
@@ -126,79 +127,6 @@ namespace {
 		std::ostringstream o;
 		o << std::fixed << std::setprecision(precision) << value;
 		return o.str();
-
-	}
-
-	/**
-	 * @brief Finds the end of a CSI escape sequence.
-	 *
-	 * If s[i] starts a CSI escape sequence, returns the index just past it;
-	 * otherwise returns i.
-	 */
-	std::size_t escapeSequenceEnd(const std::string& s, std::size_t i) {
-
-		if (static_cast<unsigned char>(s[i]) != 0x1B ||
-		    i + 1 >= s.size() || s[i + 1] != '[') {
-			return i;
-		}
-
-		std::size_t j = i + 2;
-
-		while (j < s.size() && !(s[j] >= 0x40 && s[j] <= 0x7E)) {
-			++j;
-		}
-
-		if (j < s.size()) {
-			++j;
-		}
-
-		return j;
-
-	}
-
-	/// Returns the byte length of the UTF-8 character starting at s[i].
-	std::size_t utf8CharLength(const std::string& s, std::size_t i) {
-
-		std::size_t len = 1;
-
-		while (i + len < s.size() &&
-		       (static_cast<unsigned char>(s[i + len]) & 0xC0) == 0x80) {
-			++len;
-		}
-
-		return len;
-
-	}
-
-	/// Clips one line to maxCols visible columns, keeping ANSI escapes intact.
-	std::string clipToWidth(const std::string& s, std::size_t maxCols) {
-
-		std::string out;
-		out.reserve(s.size());
-
-		std::size_t w = 0;
-
-		for (std::size_t i = 0; i < s.size();) {
-			const std::size_t escEnd = escapeSequenceEnd(s, i);
-
-			if (escEnd != i) {
-				out.append(s, i, escEnd - i);
-				i = escEnd;
-				continue;
-			}
-
-			const std::size_t len = utf8CharLength(s, i);
-
-			if (w >= maxCols) {
-				break;
-			}
-
-			out.append(s, i, len);
-			i += len;
-			++w;
-		}
-
-		return out;
 
 	}
 

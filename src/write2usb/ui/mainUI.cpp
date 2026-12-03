@@ -15,7 +15,8 @@ import isocmd.ui.cli.termSize;
 import isocmd.ui.display.themes;
 import isocmd.util.stringManipulation;
 import isocmd.write2usb.util.terminalGuards;
-import isocmd.write2usb.ui.textWidth;
+import isocmd.ui.cli.textWidth;
+import isocmd.write2usb.ui.isoName;
 import isocmd.write2usb.ui.mainUI;
 import isocmd.write2usb.device.deviceDiscovery;
 import isocmd.write2usb.device.pairValidation;
@@ -268,12 +269,12 @@ namespace MappingPrompt {
 		          << UI::Palette::Red << "*ERASE ALL DATA*"
 		          << wt.colorWarning << " on:" << wt.editorResetCol << "\n\n";
 		widths.push_back(0);
-		widths.push_back(utf8Width("WARNING: This will *ERASE ALL DATA* on:"));
+		widths.push_back(utf8Cols("WARNING: This will *ERASE ALL DATA* on:"));
 		widths.push_back(0);
 		editorBindKeySequence("?", editorInsertKey);
 		for (const auto& r : warnRows) {
-			const std::size_t fixedWidth = 17 + r.device.size() + utf8Width(r.driveName)
-			                        + utf8Width(r.deviceSizeStr) + utf8Width(r.isoSizeStr);
+			const std::size_t fixedWidth = 17 + r.device.size() + utf8Cols(r.driveName)
+			                        + utf8Cols(r.deviceSizeStr) + utf8Cols(r.isoSizeStr);
 			const std::size_t availForName = usableCols > fixedWidth ? usableCols - fixedWidth : 0;
 			const std::string shownName = truncateIsoName(r.filename, availForName);
 

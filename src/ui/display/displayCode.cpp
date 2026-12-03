@@ -9,7 +9,7 @@ import isocmd.core.lists;
 import isocmd.core.sharedRefreshState;
 import isocmd.database.listState;
 import isocmd.database.databaseOps;
-import isocmd.filter.filter;
+import isocmd.filter.backend.filterState;
 import isocmd.input.terminalControl;
 import isocmd.select.select;
 import isocmd.ui.interface.pausePrompts;

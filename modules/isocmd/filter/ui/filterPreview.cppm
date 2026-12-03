@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+export module isocmd.filter.ui.filterPreview;
+
+import std;
+
+// C++ linkage keeps declarations compatible with definitions in the .cpp files.
+export extern "C++" {
+
+struct RefreshState;
+
+/// Optional live list rendering inputs; all referenced objects must remain
+/// valid until the preview guard restores the editor and releases the session.
+struct FilterPreviewContext {
+	std::string listType{};
+	std::string listSubType{};
+	std::vector<std::string>* pendingIndices = nullptr;
+	bool* hasPendingProcess = nullptr;
+	std::shared_ptr<RefreshState> state = nullptr;
+};
+
+/**
+ * @brief Configures live-preview state for an interactive filter session.
+ *
+ * @param ctx Filter context supplying list-rendering configuration.
+ * @param previewSource Source list displayed by the preview.
+ * @param namesOnly Search basenames instead of full paths.
+ * @param unmountKey Search mount basenames without their final hash.
+ */
+void configureLivePreview(
+    const FilterPreviewContext& ctx,
+    const std::vector<std::string>& previewSource,
+    bool namesOnly, bool unmountKey);
+
+/**
+ * @brief Repaints the live preview after a terminal resize when enabled.
+ *
+ * @return True if the live preview handled the repaint; otherwise false.
+ */
+bool repaintLivePreviewOnResizeIfConfigured();
+
+/// Resets incremental matching and scrolling state before a prompt read.
+void resetLivePreviewIteration();
+
+/// Marks the current live-preview session as inactive.
+void deactivateLivePreview();
+
+/**
+ * @brief Reports whether the live preview has repainted at least once.
+ *
+ * @return True if a preview frame has been rendered during the current
+ *         preview session; otherwise false.
+ */
+bool livePreviewWasRepainted();
+
+/**
+ * @brief Manages line editor hooks and keybindings for a live-preview session.
+ *
+ * Installs the preview redisplay hook and Page Up/Page Down bindings on
+ * construction, then restores the original line editor configuration and
+ * resets preview state on destruction.
+ */
+class LivePreviewLineEditorGuard {
+public:
+	LivePreviewLineEditorGuard();
+	~LivePreviewLineEditorGuard();
+
+	LivePreviewLineEditorGuard(const LivePreviewLineEditorGuard&) = delete;
+	LivePreviewLineEditorGuard& operator=(const LivePreviewLineEditorGuard&) = delete;
+};
+
+} // extern "C++"

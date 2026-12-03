@@ -10,7 +10,8 @@
 
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.filter.filter;
+import isocmd.filter.backend.filterState;
+import isocmd.filter.ui.filterPreview;
 import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;
 import isocmd.input.lineEditor.inputHandling;
@@ -211,14 +212,13 @@ namespace isocmd_tests {
 					std::vector<std::string> files{"/sample/alpha.iso"};
 					auto state = std::make_shared<RefreshState>();
 					owner = state;
-					bool history = false, redraw = false;
-					FilterContext ctx{files, state->isFiltered, redraw, history, state->currentPage};
+					FilterPreviewContext ctx;
 					ctx.listType = "ISO_FILES"; ctx.listSubType = "cp";
 					ctx.pendingIndices = &state->pendingIndices;
 					ctx.hasPendingProcess = &state->hasPendingProcess;
 					ctx.state = state;
 					LivePreviewLineEditorGuard guard;
-					configureLivePreview(ctx, files);
+					configureLivePreview(ctx, files, false, false);
 					if (!previewUp) {
 						previewUp = binding(pgUp); previewDown = binding(pgDown);
 						previewDisplay = editorRedisplayHook;

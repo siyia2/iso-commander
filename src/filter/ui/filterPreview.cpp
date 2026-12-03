@@ -7,9 +7,9 @@ import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;
-import isocmd.filter.filter;
+import isocmd.filter.backend.filterQuery;
+import isocmd.filter.ui.filterPreview;
 import isocmd.ui.cli.syncOutput;
-import isocmd.ui.display.display;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.display.stringListView;
@@ -987,27 +987,26 @@ bool livePreviewWasRepainted()
  * Copies the rendering configuration from the filter context and prepares
  * searchable labels when live preview is enabled.
  *
- * The name-only and unmount-key modes are mutually exclusive and derived from
- * @p ctx: useNameOnly is set when names-only display is toggled and the filter
- * is not an unmount filter; useUnmountKey is set for unmount filters that are
- * not showing the full list. One of these (or neither) selects the search
+ * The caller selects the mutually exclusive name-only and unmount-key modes.
+ * One of these (or neither) selects the search
  * corpus primed by primeLivePreviewCaches().
  * The source list and its strings must remain stable during the active preview;
  * the ISO selection caller holds updateListMutex while filtering.
  *
  * @param ctx Filter context supplying list-rendering configuration.
  * @param previewSource Source list displayed by the preview.
+ * @param namesOnly Search basenames instead of full paths.
+ * @param unmountKey Search mount basenames without their final hash.
  */
 void configureLivePreview(
-    FilterContext& ctx,
-    const std::vector<std::string>& previewSource)
+    const FilterPreviewContext& ctx,
+    const std::vector<std::string>& previewSource,
+    bool namesOnly, bool unmountKey)
 {
 
 	g_livePreview.sourceList = &previewSource;
-	g_livePreview.useNameOnly =
-	    displayConfig::toggleNamesOnly && !ctx.isUnmount;
-	g_livePreview.useUnmountKey =
-	    ctx.isUnmount && !ctx.toggleFullListUmount;
+	g_livePreview.useNameOnly = namesOnly;
+	g_livePreview.useUnmountKey = unmountKey;
 
 	g_livePreview.listType = ctx.listType;
 	g_livePreview.listSubType = ctx.listSubType;

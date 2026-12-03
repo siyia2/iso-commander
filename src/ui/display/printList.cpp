@@ -6,12 +6,13 @@ import isocmd.core.lists;
 import isocmd.core.paths;
 import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;
-import isocmd.filter.filter;
+import isocmd.filter.backend.filterState;
 import isocmd.ui.display.display;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.stringListView;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
+import isocmd.ui.cli.textWidth;
 import isocmd.ui.display.themes;
 import isocmd.util.stringManipulation;
 
@@ -304,7 +305,7 @@ namespace {
 		bool dirDrop = cfg.showNamesOnly;
 
 		if (!cfg.showNamesOnly && cfg.usableCols > 0) {
-			const std::size_t prefixW = visibleWidthFrom(output, rowStart);
+			const std::size_t prefixW = visibleWidth(output, rowStart);
 			const std::size_t nameW = utf8Cols(nameView);
 			if (prefixW + utf8Cols(dirView) + 1 + nameW > cfg.usableCols) {
 				const std::size_t fixed = prefixW + 1 + nameW;

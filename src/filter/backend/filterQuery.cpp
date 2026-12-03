@@ -6,9 +6,32 @@
 
 import std;
 import isocmd.core.threadCaps;
-import isocmd.filter.filter;
+import isocmd.filter.backend.filterQuery;
 import isocmd.threadpool.threadpool;
 import isocmd.util.stringManipulation;
+
+/**
+ * @brief Borrows the full path, basename, or basename without its final ~hash.
+ * @note The returned view must not outlive the source path.
+ */
+std::string_view filterTargetView(std::string_view path, bool namesOnly, bool unmountKey) {
+
+	if (!namesOnly && !unmountKey)
+	    return path;
+
+	const auto slash = path.find_last_of('/');
+	if (slash != std::string_view::npos)
+	    path.remove_prefix(slash + 1);
+
+	if (unmountKey) {
+		const auto tilde = path.find_last_of('~');
+		if (tilde != std::string_view::npos)
+		    path = path.substr(0, tilde);
+	}
+
+	return path;
+
+}
 
 // ─── SIMD Search Implementation (SSE2) ───────────────────────────────────────
 

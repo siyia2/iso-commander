@@ -8,7 +8,8 @@ import isocmd.core.lists;
 import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;
 import isocmd.database.databaseOps;
-import isocmd.filter.filter;
+import isocmd.filter.backend.filterState;
+import isocmd.filter.ui.filterPrompt;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.select.select;
@@ -625,8 +626,7 @@ namespace {
 						.state         = refreshState,
 						.repaintList   = [this] { repaintList(); }
 					};
-					handled = handleFilteringForISO(input, filteredFiles, operation, operationColor,
-					                                  isoDirs, isUnmount, ctx);
+					handled = handleFilteringForISO(input, filteredFiles, isoDirs, isUnmount, ctx);
 				}
 				if (!handled) return LoopAction::Proceed;
 
