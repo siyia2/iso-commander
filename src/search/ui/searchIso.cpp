@@ -32,38 +32,6 @@ namespace fs = std::filesystem;
  */
 
 /**
- * @brief Handles special user commands such as help (?) and database statistics or clear commands.
- *
- * Recognizes "?" (help), "*stats"/"!clr"/"!clr_paths"/"!clr_filter" (delegated
- * to @c dispatchDatabaseCommands), and whitespace-only input (swallowed). Any other
- * input is treated as regular path data.
- *
- * @param input               The trimmed user input string.
- * @param repaintCallerPrompt Passed through to @c dispatchDatabaseCommands; invoked on
- *                            resize repaints of the statistics/clear
- *                            confirmation screens.
- * @return true if a command was recognized and handled (signaling the loop to
- *         continue), false if the input is regular path data.
- */
-static bool handleDatabaseCommands(const std::string& input, const std::function<void()>& repaintCallerPrompt) {
-
-	if (input == "?") {
-		bool isCpMv = false, import2ISO = true;
-		helpSearches(isCpMv, import2ISO, false);
-		return true;
-	}
-	if (input == "*stats" || input == "!clr" || input == "!clr_paths" || input == "!clr_filter") {
-		dispatchDatabaseCommands(input, repaintCallerPrompt);
-		return true;
-	}
-	if (input.find_first_not_of(" \t\n\r") == std::string::npos) {
-		return true;
-	}
-	return false;
-
-}
-
-/**
  * @brief Parses semicolon-delimited directory paths from the input, validates,
  *        normalizes, removes duplicates, and filters out parent-covered paths.
  *
@@ -430,7 +398,7 @@ void refreshForDatabase(bool promptFlag, int maxDepth, bool filterHistory, bool&
 			std::string input = trimWhitespace(*searchQuery);
 			if (input == "\x1b") return;
 
-			if (handleDatabaseCommands(input, repaintCallerPrompt)) {
+			if (dispatchIsoSearchCommand(input, repaintCallerPrompt)) {
 				continue;
 			}
 

@@ -3,9 +3,12 @@
 export module isocmd.search.ui.search;
 
 import std;
+import isocmd.core.imageCacheStore;
 
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
+
+struct RefreshState;
 
 /**
  * @brief scope guard for line-editor session state during search operations.
@@ -49,29 +52,23 @@ private:
  */
 void helpSearches(bool isCpMv, bool import2ISO, bool isCopy = true);
 
-/**
- * DATABASE MANAGEMENT & TELEMETRY
+/** @brief Handles ISO search commands and consumes whitespace-only input.
+ * @return True when the input was handled; false for ordinary path input.
  */
+bool dispatchIsoSearchCommand(const std::string& input,
+                              const std::function<void()>& repaintHeader);
 
-/**
- * @brief Displays persistent database, history and RAM-cache statistics.
- * @param databaseFilePath Path to the ISO database text file.
- * @param maxDatabaseSize Maximum database size in bytes.
+/** @brief Handles image search commands, including cache clearing and listing.
+ * @return True when the input was handled; false for ordinary path input.
  */
-void displayDatabaseStatistics(
-    const std::string& databaseFilePath,
-    std::uintmax_t maxDatabaseSize
-);
-
-/**
- * @brief Dispatches interactive database maintenance commands.
- *
- * Handles *stats, !clr, !clr_paths and !clr_filter from the
- * Import2ISO search input field.
- */
-void dispatchDatabaseCommands(
-    const std::string& inputSearch,
-    const std::function<void()>& repaintHeader
-);
+bool dispatchImageSearchCommand(const std::string& input,
+                                ImageCacheStore::Kind kind,
+                                std::string_view formatLabel,
+                                const std::string& fileExtension,
+                                std::vector<std::string>& files,
+                                const std::string& fileType,
+                                bool& list,
+                                std::shared_ptr<RefreshState> state,
+                                const std::function<void()>& repaintHeader);
 
 } // extern "C++"

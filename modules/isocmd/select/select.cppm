@@ -11,6 +11,10 @@ export extern "C++" {
 struct RefreshState;
 struct FilterEntryContext;
 
+/// Opens the interactive image selection screen for conversion.
+void selectForImageFiles(const std::string& fileType, std::vector<std::string>& files,
+                         bool& list, std::shared_ptr<RefreshState> state);
+
 // --- Data Loading & List Display ---
 
 /// While an ISO select screen is active, projects its staged selection (held as

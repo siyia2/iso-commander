@@ -1287,9 +1287,27 @@ namespace isocmd_tests {
 
 		}
 
-		void checkConversionCache(TerminalSession& term) {
+		void checkImageSearchSharedCommands(TerminalSession& term, const fs::path& db) {
+
+			const auto filters = db.parent_path()/"iso_commander_filter_database.txt";
+			const auto paths = db.parent_path()/"iso_commander_path_database.txt";
+			const auto originalDb = readFile(db);
+			const auto originalPaths = readFile(paths);
+			writeFile(filters, "fixture-filter\n");
+			const auto frame = step(term, "*stats\n", returnPrompt);
+			CHECK(has(frame, "=== ISO Database ===") && has(frame, "BIN/IMG → RAM: 3"));
+			step(term, "\n", inputPrompt);
+			expectStep(term, "!clr_filter\n", continuePrompt, "FilterTerm database cleared successfully.");
+			CHECK(readFile(filters).empty());
+			step(term, "\n", inputPrompt);
+			CHECK(readFile(db) == originalDb && readFile(paths) == originalPaths);
+
+		}
+
+		void checkConversionCache(TerminalSession& term, const fs::path& db) {
 
 			step(term, "\x1b", inputPrompt);
+			checkImageSearchSharedCommands(term, db);
 			const auto frame = step(term, "ls\n", selectionPrompt);
 			CHECK(has(frame, "alpha.img") && has(frame, "beta.img"));
 			step(term, "\x1b", inputPrompt);
@@ -1337,7 +1355,7 @@ namespace isocmd_tests {
 				checkSuccessfulConversions(term, source, alpha, beta);
 				checkFailedConversion(term, source, db);
 				checkSkippedConversion(term, source);
-				checkConversionCache(term);
+				checkConversionCache(term, db);
 				CHECK(readFile(paths) == expectedHistory);
 
 			});

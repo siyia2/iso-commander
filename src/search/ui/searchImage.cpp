@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import std;
-import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
 import isocmd.core.imageCacheStore;
-import isocmd.core.paths;
 import isocmd.database.databaseOps;
 import isocmd.input.history;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.search.ui.search;
+import isocmd.select.select;
 import isocmd.search.backend.imageSearchBackend;
 import isocmd.search.backend.searchObservers;
-import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
@@ -29,171 +27,6 @@ import isocmd.util.stringManipulation;
  * file-selection UIs. ISO scanning and database import live in the companion
  * ISO source file.
  */
-
-/**
- * @brief Copies the selected disc-image cache for listing.
- *
- * Selects the cache according to the active format mode. When @p list is true,
- * copies its contents into @p files; if the selected cache is empty, displays
- * a message, waits for input, and clears @p files.
- *
- * If the cache is empty, the message screen is repainted through
- * @p repaintHeader on a terminal resize, so the prompt header and the line
- * the user typed stay visible above the message.
- *
- * @param files         Receives the selected cache contents.
- * @param list          Enables listing and its user interaction.
- * @param fileExtension Format label used in the empty-cache message.
- * @param kind          Active cache kind.
- * @param repaintHeader Optional callback that prints the prompt header and
- *                      typed line; invoked only on resize repaints, not on
- *                      the first draw.
- */
-static void ramCacheList(std::vector<std::string>& files,
-                         bool list,
-                         const std::string& fileExtension,
-                         ImageCacheStore::Kind kind,
-                         const std::function<void()>& repaintHeader) {
-
-	std::signal(posix::kSIGINT, posix::ignoreSignal());
-	disable_ctrl_d();
-
-	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
-	const auto& activeCache = imageCaches.entry(kind).files;
-
-	if (!list) {
-		return;
-	}
-
-	if (activeCache.empty()) {
-		bool firstDraw = true;
-
-		auto render = [&] {
-
-			SyncOutput sync;
-
-			if (!firstDraw && repaintHeader) repaintHeader();
-			firstDraw = false;
-
-			std::cout << "\n" << dt.yellow << "No cached " << fileExtension
-			          << " entries to display.\033[J"
-			          << dt.reset << "\n";
-
-		};
-		pressEnterToContinueWithRepaint(render);
-
-		files.clear();
-		clearScrollBuffer();
-		return;
-	}
-
-	files = activeCache;
-
-}
-
-/**
- * @brief Clears the selected disc-image cache and displays the result.
- * @param kind Active cache kind.
- * @param cacheType Display label for the cache.
- * @param repaintHeader Optional callback that redraws the caller's prompt.
- */
-static void clearRamCache(ImageCacheStore::Kind kind, std::string_view cacheType,
-                          const std::function<void()>& repaintHeader) {
-
-	std::signal(posix::kSIGINT, posix::ignoreSignal());
-	disable_ctrl_d();
-
-	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
-	auto& cache = imageCaches.entry(kind).files;
-	const bool cacheIsEmpty = cache.empty();
-	if (!cacheIsEmpty) std::vector<std::string>().swap(cache);
-
-	bool firstDraw = true;
-
-	auto render = [&, cacheType, cacheIsEmpty] {
-
-		SyncOutput sync;
-
-		if (!firstDraw && repaintHeader) repaintHeader();
-		firstDraw = false;
-
-		if (cacheIsEmpty) {
-			std::cout << "\n" << dt.yellow << cacheType
-			          << " cache is empty. Nothing to clear.\033[J"
-			          << dt.reset << "\n";
-		} else {
-			std::cout << "\n" << dt.green << cacheType
-			          << " cache cleared.\033[J"
-			          << dt.reset << "\n";
-		}
-
-	};
-
-	pressEnterToContinueWithRepaint(render);
-
-	clearScrollBuffer();
-
-}
-
-void selectForImageFiles(const std::string& fileType, std::vector<std::string>& files, bool& list, std::shared_ptr<RefreshState> state);
-
-/**
- * @brief Handles special commands in the disc-image search interface.
- *
- * Dispatches database statistics, history clearing, help, cache clearing, and
- * cache listing commands. Listing may proceed to the interactive file
- * selection interface.
- *
- * @param input         Raw user input to test against the special-command set.
- * @param kind          Active cache kind.
- * @param formatLabel   Display label for the format.
- * @param fileExtension Format label used for listing and messages.
- * @param files         Receives cached files when @c ls is handled.
- * @param fileType      Format category forwarded to file selection.
- * @param list          Set to true when the @c ls command is handled.
- * @param state         Shared refresh state forwarded to file selection.
- * @param repaintHeader Optional callback that repaints the caller's prompt on
- *                      resize.
- * @return true if @p input was handled, false otherwise.
- */
-static bool dispatchImageSearchCommand(const std::string& input,
-                                                        ImageCacheStore::Kind kind,
-                                                        std::string_view formatLabel,
-                                                        const std::string& fileExtension,
-                                                        std::vector<std::string>& files,
-                                                        const std::string& fileType,
-                                                        bool& list,
-                                                        std::shared_ptr<RefreshState> state,
-                                                        const std::function<void()>& repaintHeader) {
-
-	if (input == "*stats") {
-		displayDatabaseStatistics(GlobalState::databaseFilePath, GlobalState::maxDatabaseSize);
-		return true;
-	}
-	if (input == "!clr_paths" || input == "!clr_filter") {
-		clearHistory(input, repaintHeader);
-		return true;
-	}
-	if (input == "?") {
-		bool isCpMv = false, import2ISO = false;
-		helpSearches(isCpMv, import2ISO, false);
-		return true;
-	}
-	if (input == "!clr") {
-		clearRamCache(kind, formatLabel, repaintHeader);
-		return true;
-	}
-	if (input == "ls") {
-		list = true;
-		ramCacheList(files, list, fileExtension, kind, repaintHeader);
-		if (!files.empty()) {
-			selectForImageFiles(fileType, files, list, state);
-		}
-		return true;
-	}
-	return false;
-
-}
 
 /// Configuration structure representing a disc-image file type and its extension.
 struct FileTypeConfig {

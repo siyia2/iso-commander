@@ -169,9 +169,9 @@ database. Paths are derived from `HOME` and declared in
 [`src/search/ui/searchIso.cpp`](src/search/ui/searchIso.cpp) handles ISO discovery and
 manual refresh. [`src/database/isoDatabaseOps.cpp`](src/database/isoDatabaseOps.cpp)
 loads, saves and removes stale database entries using locking and temporary-file
-replacement. `src/search/ui/searchCommands.cpp` owns interactive database
-maintenance commands and statistics rendering; database clearing is delegated
-to the persistence backend. `isoBackgroundImport.cpp` handles optional automatic import from
+replacement. `src/search/ui/searchCommands.cpp` owns ISO and disc-image search command dispatch, shared help and history
+commands, statistics rendering, and image cache clearing/listing; ISO database
+clearing is delegated to the persistence backend. `isoBackgroundImport.cpp` handles optional automatic import from
 stored FolderPaths, including those from conversion searches.
 
 ISO traversal (`isoTraversal.cpp`) and legacy-image scanning
