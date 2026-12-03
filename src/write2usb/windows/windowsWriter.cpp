@@ -507,29 +507,43 @@ namespace {
 
 		}
 
-		/// Erase all filesystem/partition signatures on @p device.
+		/// Erase all detectable filesystem/partition signatures on @p device.
 		bool wipeDeviceSignatures(const std::string& device) {
 
 			if (windowsCancelled()) return false;
-			blkid_probe pr =
-			    blkid_new_probe_from_filename(device.c_str());
-			if (!pr) return false;
 
-			blkid_probe_enable_superblocks(pr, true);
-			blkid_probe_set_superblocks_flags(
-			    pr, BLKID_SUBLKS_MAGIC | BLKID_SUBLKS_TYPE);
+			const int fd = posix::open(device.c_str(), posix::kO_RDWR | posix::kO_CLOEXEC);
+			if (fd < 0) return false;
 
-			blkid_probe_enable_partitions(pr, true);
-			blkid_probe_set_partitions_flags(pr, BLKID_PARTS_MAGIC);
+			blkid_probe pr = blkid_new_probe();
+			struct WipeResources {
+				int fd;
+				blkid_probe probe;
 
-			// Loop until no more signatures are found.
-			while (!windowsCancelled() && blkid_do_probe(pr) == 0) {
-				if (windowsCancelled()) break;
-				blkid_do_wipe(pr, false /* not dry-run */);
+				~WipeResources() {
+					if (probe) blkid_free_probe(probe);
+					posix::close(fd);
+				}
+			} resources{fd, pr};
+
+			if (!pr || blkid_probe_set_device(pr, fd, 0, 0) != 0 ||
+			    blkid_probe_enable_superblocks(pr, true) != 0 ||
+			    blkid_probe_set_superblocks_flags(
+			        pr, BLKID_SUBLKS_MAGIC | BLKID_SUBLKS_TYPE) != 0 ||
+			    blkid_probe_enable_partitions(pr, true) != 0 ||
+			    blkid_probe_set_partitions_flags(pr, BLKID_PARTS_MAGIC) != 0)
+				return false;
+
+			// Only exhaustion of the probe is success; do not ignore I/O errors.
+			while (!windowsCancelled()) {
+				const int rc = blkid_do_probe(pr);
+				if (windowsCancelled()) return false;
+				if (rc == 1) return true;
+				if (rc != 0 || blkid_do_wipe(pr, false /* not dry-run */) != 0)
+					return false;
 			}
 
-			blkid_free_probe(pr);
-			return !windowsCancelled();
+			return false;
 
 		}
 
