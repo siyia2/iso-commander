@@ -102,8 +102,9 @@ attempted-completion, redisplay and event hooks, including scope unwinding.
 The PTY tests compare terminal flags, control characters, speeds, SIGINT and
 SIGWINCH dispositions (including masks and flags), and the process signal
 mask after Esc, Ctrl+D, a resize followed by cancellation, and a throwing
-pause repaint callback. Tests distinguish restoration of previous state from
-resetting to application defaults. In particular, the USB mapping guard's
+pause repaint callback. A directed SIGWINCH on a worker thread immediately
+before the pause wait must also repaint without keyboard input. Tests
+distinguish restoration of previous state from resetting to application defaults. In particular, the USB mapping guard's
 intentional SIGINT-ignore and disabled-VEOF policy is asserted, not changed.
 No external dependencies or production code changes are required.
 
@@ -329,7 +330,7 @@ tests/
 | Unit: write telemetry | Raw and Windows EMA, 1 s sample floor, exact 60/300 s stall thresholds, recovery, counter regression, 99% cap, speed formatting |
 | Unit: USB mappings | Multiple targets per ISO, duplicate canonical paths, malformed and missing mappings, permissions, non-USB rejection and capacity checks |
 | Unit / dedicated converters | Byte-exact CCD, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI output, sector layouts, DAA chunk types, counters and pre-cancellation |
-| Unit: database | Persistence, duplicate rejection, overlapping concurrent writers, stale-entry removal |
+| Unit: database | Persistence, duplicate rejection, overlapping concurrent writers, stale-entry removal, serialized 1 MiB limit and oldest-entry eviction |
 | Unit: search backends | All eight image cache kinds, case-insensitive extensions, nested and repeated paths, cache deduplication, progress cadence, raw filesystem error and cancellation notifications, headless ISO traversal |
 | Unit: thread pool | Exactly-once execution, 1–16 workers, concurrent producers, move-only values, inline/heap callable lifetime and ownership, throwing-move fallback, futures, exceptions, nested tasks and shutdown; shared batch scope-exit waiting and successful/failed/skipped/cancelled snapshot counts |
 | Unit: USB utilities | ISO 9660/UDF and Windows signature detection, CRC-64 reference vector and readback, latched cancellation, progress moves and aligned buffers |

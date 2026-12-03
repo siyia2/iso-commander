@@ -23,7 +23,7 @@ namespace GlobalState {
 	inline int MAX_HISTORY_LINES         = 30;
 	inline int MAX_HISTORY_PATTERN_LINES = 15;
 
-	inline constexpr std::uintmax_t maxDatabaseSize = 1024 * 1024 * 1; // 1MB
+	inline constexpr std::uintmax_t maxDatabaseSize = 1024 * 1024 * 1; // 1 MiB, including newline separators
 
 } // namespace GlobalState
 

@@ -30,7 +30,8 @@ void loadFromDatabase(std::vector<std::string>& globalIsoFileList);
 /**
  * @brief Adds discovered ISO paths to the persistent database.
  *
- * Existing entries are preserved and duplicate paths are ignored.
+ * Duplicate paths are ignored. Oldest entries are evicted as needed to keep
+ * the serialized database within its 1 MiB byte limit.
  *
  * @param globalIsoFileList Paths to add to the database.
  * @param newISOFound Optional output flag set to true if new paths were saved.

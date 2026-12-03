@@ -492,6 +492,9 @@ namespace isocmd_tests {
 				terminal.resize(21, 70);
 				terminal.waitFor(terminal_sync::pause, terminal.waitFor("RAII-PAUSE", pause));
 				terminal.send("\x1b");
+				const auto workerRepaint = terminal.waitFor("RAII-WORKER-REPAINT", pause);
+				terminal.waitFor(terminal_sync::pause, workerRepaint);
+				terminal.send("\x1b");
 				const char* inputs[] = {"5 6\n", "\x1b[6~", "\x1b", "r", "n\n", "\x1b"};
 				for (std::size_t stage = 0; stage < std::size(inputs); ++stage) {
 					terminal.waitFor("RAII-SETTINGS-" + std::to_string(stage) + "-READY");

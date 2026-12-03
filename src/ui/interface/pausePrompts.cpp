@@ -15,13 +15,53 @@ void pressEnterToWithRepaint(const std::string& prompt,
 
 namespace {
 
-	/** @brief Set to 1 by the SIGWINCH handler; checked on the main loop. */
-	volatile std::sig_atomic_t g_winch = 0;
+	// SIGWINCH can be delivered to any unblocked thread. Keep the wake pipe
+	// for the process lifetime so an in-flight handler cannot write to a
+	// closed or recycled descriptor after a prompt exits.
+	std::atomic<bool> g_pauseResizePending{false};
+	int g_pauseResizeReadFd = -1;
+	std::atomic<int> g_pauseResizeWriteFd{-1};
+	static_assert(std::atomic<bool>::is_always_lock_free && std::atomic<int>::is_always_lock_free);
 
-	/** @brief SIGWINCH handler: just flags that the terminal was resized. */
-	void handle_winch(int) {
+	void ensurePauseResizePipe() {
 
-		g_winch = 1;
+		if (g_pauseResizeReadFd >= 0) return;
+		int fds[2];
+		if (posix::pipe2(fds, posix::kO_NONBLOCK | posix::kO_CLOEXEC) != 0) return;
+		g_pauseResizeReadFd = fds[0];
+		g_pauseResizeWriteFd.store(fds[1], std::memory_order_release);
+
+	}
+
+	/** @brief Flags a resize and wakes the UI even if another thread received SIGWINCH. */
+	void handle_winch(int) noexcept {
+
+		const int savedErrno = posix::error();
+		g_pauseResizePending.store(true, std::memory_order_relaxed);
+		const int fd = g_pauseResizeWriteFd.load(std::memory_order_acquire);
+		if (fd >= 0) {
+			const char byte = 1;
+			posix::ssize_t n;
+			do {
+				n = posix::write(fd, &byte, 1);
+			} while (n < 0 && posix::error() == posix::kEINTR);
+			// EAGAIN means the pipe is already readable.
+		}
+		posix::error() = savedErrno;
+
+	}
+
+	/** @brief Drain notifications before atomically consuming the pending flag. */
+	bool takePauseResize() {
+
+		if (g_pauseResizeReadFd >= 0) {
+			char bytes[64];
+			posix::ssize_t n;
+			do {
+				n = posix::read(g_pauseResizeReadFd, bytes, sizeof bytes);
+			} while (n > 0 || (n < 0 && posix::error() == posix::kEINTR));
+		}
+		return g_pauseResizePending.exchange(false, std::memory_order_relaxed);
 
 	}
 
@@ -214,18 +254,25 @@ namespace {
 			return 1;
 		}
 
-		posix::pollfd pfd{posix::kSTDIN_FILENO, posix::kPOLLIN, 0};
-		const int r = posix::ppoll(&pfd, 1, nullptr, &waitMask);
+		posix::pollfd fds[] = {
+			{posix::kSTDIN_FILENO, posix::kPOLLIN, 0},
+			{g_pauseResizeReadFd, posix::kPOLLIN, 0}
+		};
+		// If pipe creation failed, periodically check the atomic flag instead.
+		const posix::timespec fallback{0, 100'000'000};
+		const int r = posix::ppoll(fds, 2, g_pauseResizeReadFd < 0 ? &fallback : nullptr, &waitMask);
 
 		if (r < 0) {
 			return (posix::error() == posix::kEINTR) ? -1 : 0;
 		}
 
-		if (pfd.revents & (posix::kPOLLERR | posix::kPOLLHUP | posix::kPOLLNVAL)) {
+		if (fds[1].revents & posix::kPOLLIN) return -1;
+
+		if (fds[0].revents & (posix::kPOLLERR | posix::kPOLLHUP | posix::kPOLLNVAL)) {
 			return 0;
 		}
 
-		if (!(pfd.revents & posix::kPOLLIN)) {
+		if (!(fds[0].revents & posix::kPOLLIN)) {
 			return -1;
 		}
 
@@ -245,7 +292,7 @@ namespace {
 	 * so that special keys such as Enter, Esc, and Ctrl+D are caught immediately.
 	 * Resize events trigger a full redraw using escape sequences (\033[H\033[2J\033[3J)
 	 * wrapped in synchronized updates (SyncOutput) to prevent flicker. SIGWINCH
-	 * signals are safely handled without race conditions using atomic unmasking via ppoll().
+	 * signals wake ppoll() through a nonblocking pipe even when delivered to another thread.
 	 *
 	 * @param prompt  Text to display after a leading newline.
 	 * @param repaint Optional callback function to redraw content preceding the prompt. May be null.
@@ -263,12 +310,12 @@ namespace {
 			return;
 		}
 
+		ensurePauseResizePipe();
+		// Discard notifications from a previous prompt before installing our handler.
+		takePauseResize();
 		if (!sigGuard.activate(handle_winch)) {
 			return;
 		}
-
-		// SIGWINCH is now blocked, so resetting the flag is race-free.
-		g_winch = 0;
 
 		posix::sigset_t waitMask = sigGuard.getOldMask();
 		posix::sigdelset(&waitMask, posix::kSIGWINCH);
@@ -280,8 +327,7 @@ namespace {
 		while (!done) {
 			recoverCoutIfNeeded();
 
-			if (g_winch) {
-				g_winch = 0;
+			if (takePauseResize()) {
 				renderPromptFrame(prompt, repaint, true);
 			}
 

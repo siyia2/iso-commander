@@ -12,6 +12,63 @@ import isocmd.database.databaseOps;
 
 namespace isocmd_tests {
 
+	static void testDatabaseByteLimit() {
+
+		// Each synthetic path occupies exactly 1024 serialized bytes, including
+		// the newline. The UTF-8 character must count as bytes, not code points.
+		std::vector<std::string> paths;
+		for (std::size_t i = 0; i < GlobalState::maxDatabaseSize / 1024; ++i) {
+			std::string path = "/" + std::to_string(i) + "/β";
+			path.append(1023 - path.size() - 4, 'x');
+			paths.push_back(path + ".iso");
+		}
+		CHECK(saveToDatabase(paths, nullptr));
+		CHECK(fs::file_size(GlobalState::databaseFilePath) == GlobalState::maxDatabaseSize);
+		std::vector<std::string> loaded;
+		loadFromDatabase(loaded);
+		CHECK(loaded == paths);
+
+		// Any additional entry would exceed the limit. Evict a whole oldest
+		// entry, keeping insertion order and all newer paths intact.
+		const std::string added = "/new.iso";
+		CHECK(saveToDatabase({added}, nullptr));
+		paths.erase(paths.begin());
+		paths.push_back(added);
+		loadFromDatabase(loaded);
+		CHECK(loaded == paths);
+		CHECK(fs::file_size(GlobalState::databaseFilePath) ==
+		      GlobalState::maxDatabaseSize - 1024 + added.size() + 1);
+		CHECK(!saveToDatabase({added}, nullptr));
+		fs::remove(GlobalState::databaseFilePath);
+
+	}
+
+	static void testOversizedDatabaseCleanup() {
+
+		TempDir tmp;
+		const std::string oldest = (tmp.path / "oldest.iso").string();
+		const std::string newest = (tmp.path / "newest.iso").string();
+		writeFile(oldest, "oldest");
+		writeFile(newest, "newest");
+		const std::string missing = (tmp.path / "missing.iso").string();
+		const std::string line = newest + '\n';
+		const auto count = GlobalState::maxDatabaseSize / line.size();
+		// Simulate an oversized file created by an older release. A repeated
+		// valid path keeps the fixture small while exercising the cleanup writer.
+		std::string seed = oldest + '\n' + missing + '\n';
+		for (std::size_t i = 0; i < count + 1; ++i) seed += line;
+		writeFile(GlobalState::databaseFilePath, seed);
+		std::vector<std::string> loaded;
+		removeNonExistentPathsFromDatabase(loaded);
+		CHECK(loaded == std::vector<std::string>(count, newest));
+		CHECK(fs::file_size(GlobalState::databaseFilePath) == count * line.size());
+		std::vector<std::string> persisted;
+		loadFromDatabase(persisted);
+		CHECK(persisted == loaded);
+		fs::remove(GlobalState::databaseFilePath);
+
+	}
+
 	void database() {
 
 		// The runner sets HOME before process startup. Refuse to touch any other DB.
@@ -60,6 +117,8 @@ namespace isocmd_tests {
 		loadFromDatabase(loaded);
 		CHECK(loaded == std::vector<std::string>({a, longPath, b, "/another.iso"}));
 		fs::remove(GlobalState::databaseFilePath);
+		testDatabaseByteLimit();
+		testOversizedDatabaseCleanup();
 
 	}
 

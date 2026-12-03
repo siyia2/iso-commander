@@ -14,4 +14,5 @@ namespace isocmd_tests::terminal_sync {
 	inline constexpr char pause[] = "\033]777;ISOCMD-TEST-PAUSE\007";
 	unsigned long lineEditorSession() noexcept;
 	void lineEditorStarted() noexcept;
+	void deliverWorkerResizeOnNextPause() noexcept;
 }

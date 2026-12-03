@@ -100,9 +100,30 @@ static std::size_t checkPathsParallel(
 }
 
 /**
+ * @brief Keeps the newest complete entries within the serialized database byte limit.
+ * @return Serialized size, including one newline per retained path.
+ */
+static std::size_t trimCacheToByteLimit(std::vector<std::string>& cache) {
+
+	std::size_t remaining = GlobalState::maxDatabaseSize;
+	auto first = cache.end();
+	while (first != cache.begin()) {
+		const auto previous = std::prev(first);
+		if (previous->size() >= remaining) break;
+		remaining -= previous->size() + 1;
+		first = previous;
+	}
+
+	cache.erase(cache.begin(), first);
+	return GlobalState::maxDatabaseSize - remaining;
+
+}
+
+/**
  * @brief Filters surviving entries, serializes them, and atomically replaces the database file.
  *
- * Writes the surviving paths to a secure temporary file using mkstemp, sets permissions (0644),
+ * Trims surviving paths to the serialized byte limit, then writes them to a secure
+ * temporary file using mkstemp, sets permissions (0644),
  * flushes buffers using fsync, and performs an atomic rename over the target database file
  * to guarantee read consistency.
  *
@@ -112,7 +133,7 @@ static std::size_t checkPathsParallel(
  *                            are unspecified on return.
  * @param[in]  pathExists     Vector flags denoting which cache items survived.
  * @param[in]  survivingCount Number of set flags in pathExists (used to reserve).
- * @param[out] retained       Vector populated exclusively with the surviving path entries.
+ * @param[out] retained       Surviving path entries retained within the byte limit.
  * @return true               If the temp file creation, writing, syncing, and atomic rename succeed.
  * @return false              If any I/O, permissions, or system call fails.
  */
@@ -127,17 +148,14 @@ static bool writeAndRenameDatabase(
 	retained.clear();
 	retained.reserve(survivingCount);
 
-	std::size_t totalBufferSize = 0;
-
 	for (std::size_t i = 0; i < cache.size(); ++i) {
 		if (pathExists[i]) {
-			totalBufferSize += cache[i].size() + 1;
 			retained.push_back(std::move(cache[i]));
 		}
 	}
 
 	std::string buf;
-	buf.reserve(totalBufferSize);
+	buf.reserve(trimCacheToByteLimit(retained));
 
 	for (const auto& path : retained) {
 		buf += path;
@@ -415,7 +433,7 @@ namespace {
 	/**
 	 * @brief Atomically replaces the database cache using a temporary file and rename.
 	 *
-	 * Trims the cache to GlobalState::maxDatabaseSize if necessary, serializes entries
+	 * Trims the cache to GlobalState::maxDatabaseSize bytes if necessary, serializes entries
 	 * with newline separators, and writes them to a uniquely created temporary file
 	 * in the destination directory using mkstemp with permissions 0644.
 	 *
@@ -433,18 +451,8 @@ namespace {
 	    std::vector<std::string>& cache
 	) {
 
-		if (cache.size() > GlobalState::maxDatabaseSize) {
-			cache.erase(
-			    cache.begin(),
-			    cache.begin() + (cache.size() - GlobalState::maxDatabaseSize)
-			);
-		}
-
 		std::string output;
-		std::size_t totalBufferSize = 0;
-		for (const auto& entry : cache)
-		    totalBufferSize += entry.size() + 1;
-		output.reserve(totalBufferSize);
+		output.reserve(trimCacheToByteLimit(cache));
 
 		for (const auto& entry : cache) {
 			output += entry;
@@ -533,7 +541,7 @@ namespace {
  * and reads existing entries from the database under a shared flock.
  * Deduplicates incoming paths against the existing cache and against each other
  * via an unordered_set of string_views, then appends new entries directly to
- * the cache and trims it to GlobalState::maxDatabaseSize.
+ * the cache and trims it to GlobalState::maxDatabaseSize bytes, including newlines.
  *
  * @param discoveredISO Vector of ISO file paths to add.
  * @param newISOFound Set to true if at least one new entry was added.

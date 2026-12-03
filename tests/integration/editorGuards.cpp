@@ -392,6 +392,19 @@ namespace isocmd_tests {
 			editorStartupHook = nullptr;
 
 		}
+
+		void workerResizePrompt() {
+
+			const TerminalSnapshot before;
+			bool initial = true;
+			terminal_sync::deliverWorkerResizeOnNextPause();
+			pressEnterToReturnWithRepaint([&] {
+				std::cout << (std::exchange(initial, false) ? "RAII-WORKER-INITIAL" : "RAII-WORKER-REPAINT") << std::flush;
+			});
+			sameTerminal(before, TerminalSnapshot{});
+
+		}
+
 		int settingsStage = 0;
 		Binding numericTab = nullptr;
 		std::string settingsFailure;
@@ -499,6 +512,7 @@ namespace isocmd_tests {
 			} catch (const Unwind&) { sameTerminal(before, TerminalSnapshot{}); }
 			pressEnterToReturnWithRepaint([] { std::cout << "RAII-PAUSE" << std::flush; });
 			sameTerminal(before, TerminalSnapshot{});
+			workerResizePrompt();
 			settingsBindings();
 			std::cout << "RAII-GUARDS-PASS\n" << std::flush;
 			return 0;
