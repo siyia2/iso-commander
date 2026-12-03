@@ -9,7 +9,7 @@
 
 import isocmd.platform.posix;
 import isocmd.write2usb.writer.writer;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 import isocmd.core.cancellation;
 
 using namespace isocmd_tests;

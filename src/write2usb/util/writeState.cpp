@@ -7,7 +7,7 @@
 
 import std;
 import isocmd.core.cancellation;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 
 /**
  * @brief Checks whether immediate or latched USB write cancellation is requested.

@@ -22,7 +22,7 @@ import isocmd.write2usb.device.deviceDiscovery;
 import isocmd.write2usb.device.pairValidation;
 import isocmd.write2usb.util.formatting;
 import isocmd.write2usb.ui.resizeAndProgress;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 
 namespace fs = std::filesystem;
 

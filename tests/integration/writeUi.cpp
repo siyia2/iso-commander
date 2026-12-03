@@ -18,7 +18,7 @@ import isocmd.ui.interface.pausePrompts;
 import isocmd.write2usb.ui.mainUI;
 import isocmd.write2usb.ui.dispatch;
 import isocmd.write2usb.ui.resizeAndProgress;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 import isocmd.write2usb.util.drainingState;
 
 namespace isocmd_tests {

@@ -6,7 +6,7 @@ import std;
 import isocmd.platform.posix;
 import isocmd.write2usb.windows.windowsWriterEngine;
 import isocmd.write2usb.util.checksum;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 import isocmd.write2usb.util.alignedBuffer;
 
 namespace fs = std::filesystem;

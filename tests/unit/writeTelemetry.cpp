@@ -12,7 +12,7 @@ import isocmd.input.lineEditor.promptCompletion;
 import isocmd.write2usb.util.telemetry;
 import isocmd.write2usb.util.formatting;
 import isocmd.write2usb.device.pairValidation;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 import isocmd.ui.display.themes;
 
 namespace isocmd_tests {

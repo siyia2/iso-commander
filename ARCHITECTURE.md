@@ -395,6 +395,8 @@ responsibility:
 - `device/deviceDiscovery.cppm`: device discovery and device information.
 - `device/pairValidation.cppm`: mapping and device validation.
 - `util/formatting.cppm`: size and speed formatting.
+- `util/writeState.cppm`: USB task identity, settings, progress state and batch
+  synchronization and cancellation contracts.
 - `ui/resizeAndProgress.cppm`: progress screen interface and lifecycle.
 - `ui/isoName.cppm`: USB-specific filename shortening; imports of shared text width
   helpers are explicit in the implementation and rendering callers.

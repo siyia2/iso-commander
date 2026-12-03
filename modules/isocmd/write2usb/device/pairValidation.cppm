@@ -3,7 +3,7 @@
 export module isocmd.write2usb.device.pairValidation;
 
 import std;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 import isocmd.write2usb.device.deviceDiscovery;
 
 export extern "C++" {

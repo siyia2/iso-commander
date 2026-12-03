@@ -3,7 +3,7 @@
 export module isocmd.write2usb.ui.resizeAndProgress;
 
 import std;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 
 export extern "C++" {
 // --- Write theme forward declaration (used by WriteScreen + WriteValidation) ---

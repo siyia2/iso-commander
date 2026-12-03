@@ -11,7 +11,7 @@ import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.write2usb.windows.windowsWriterEngine;
 import isocmd.write2usb.util.checksum;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 
 namespace isocmd_tests {
 

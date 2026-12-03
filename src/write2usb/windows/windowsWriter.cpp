@@ -14,7 +14,7 @@ import isocmd.write2usb.util.checksum;
 import isocmd.write2usb.util.threadGuard;
 import isocmd.write2usb.windows.windowsWriter;
 import isocmd.write2usb.windows.windowsWriterEngine;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 
 namespace fs = std::filesystem;
 

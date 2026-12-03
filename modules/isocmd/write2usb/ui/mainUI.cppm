@@ -3,7 +3,7 @@
 export module isocmd.write2usb.ui.mainUI;
 
 import std;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 
 export extern "C++" {
 /** @brief Runs the interactive ISO-to-device mapping and confirmation flow. */

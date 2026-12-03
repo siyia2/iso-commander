@@ -5,7 +5,7 @@
  * @brief USB task identity, settings, cancellation and progress synchronization types.
  */
 
-export module isocmd.write2usb.util.writeTypes;
+export module isocmd.write2usb.util.writeState;
 
 import std;
 

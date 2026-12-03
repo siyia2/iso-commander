@@ -8,7 +8,7 @@ import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.display.themes;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 
 /**
  * @brief Retains pending editor input across prompt redraws and restoration.

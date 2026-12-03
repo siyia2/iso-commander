@@ -10,7 +10,7 @@ export extern "C++" {
 // ------------------- Forward declarations -------------------
 
 /**
- * @brief Per-device progress state; defined in isocmd.write2usb.util.writeTypes.
+ * @brief Per-device progress state; defined in isocmd.write2usb.util.writeState.
  * Import that module when accessing its members.
  */
 struct ProgressInfo;

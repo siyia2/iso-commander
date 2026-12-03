@@ -3,7 +3,7 @@
 export module isocmd.write2usb.util.formatting;
 
 import std;
-import isocmd.write2usb.util.writeTypes;
+import isocmd.write2usb.util.writeState;
 
 export extern "C++" {
 // --- Filesystem & Formatting Utilities ---
