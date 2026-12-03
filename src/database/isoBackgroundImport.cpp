@@ -7,6 +7,7 @@ import std;
 import isocmd.core.paths;
 import isocmd.core.sharedRefreshState;
 import isocmd.database.databaseOps;
+import isocmd.search.backend.isoTraversal;
 import isocmd.threadpool.threadpool;
 
 namespace {
@@ -287,12 +288,9 @@ namespace {
 	 * @param finalPaths Vector of hierarchical path reduction results to traverse.
 	 * @param state Shared refresh state containing synchronization variables.
 	 * @param allIsoFiles Output container accumulating discovered ISO file paths.
-	 * @param uniqueErrorMessages Output container accumulating unique traversal errors.
 	 * @param totalFiles Atomic counter tracking total discovered files.
 	 * @param processMutex Mutex protecting shared collection writes during traversal.
-	 * @param traverseErrorMutex Mutex protecting unique error message insertion.
 	 * @param localMaxDepth Maximum recursion depth limit (-1 for unlimited).
-	 * @param localPromptFlag Flag controlling internal prompt behavior during traversal.
 	 * @return true If traversal completed successfully for all groups.
 	 * @return false If execution was aborted early due to cancellation.
 	 */
@@ -300,12 +298,9 @@ namespace {
 	    const std::vector<std::string>& finalPaths,
 	    const std::shared_ptr<RefreshState>& state,
 	    std::vector<std::string>& allIsoFiles,
-	    std::unordered_set<std::string>& uniqueErrorMessages,
 	    std::atomic<std::size_t>& totalFiles,
 	    std::mutex& processMutex,
-	    std::mutex& traverseErrorMutex,
-	    int localMaxDepth,
-	    bool localPromptFlag
+	    int localMaxDepth
 	) {
 
 		const std::size_t groupSize = std::max<std::size_t>(
@@ -345,12 +340,10 @@ namespace {
 						traverse(
 						    path,
 						    allIsoFiles,
-						    uniqueErrorMessages,
 						    totalFiles,
 						    processMutex,
-						    traverseErrorMutex,
 						    localMaxDepth,
-						    localPromptFlag
+						    false
 						);
 
 						if (
@@ -445,24 +438,18 @@ void backgroundDatabaseImport(std::shared_ptr<RefreshState> state) {
 
 	std::vector<std::string> allIsoFiles;
 	std::atomic<std::size_t> totalFiles{0};
-	std::unordered_set<std::string> uniqueErrorMessages;
 
 	std::mutex processMutex;
-	std::mutex traverseErrorMutex;
 
 	int localMaxDepth = -1;
-	bool localPromptFlag = false;
 
 	if (!executeDirectoryTraversal(
 	        finalPaths,
 	        state,
 	        allIsoFiles,
-	        uniqueErrorMessages,
 	        totalFiles,
 	        processMutex,
-	        traverseErrorMutex,
-	        localMaxDepth,
-	        localPromptFlag
+	        localMaxDepth
 	    )) {
 		signalDone();
 		return;

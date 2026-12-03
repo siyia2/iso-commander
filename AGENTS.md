@@ -28,6 +28,7 @@ Inspect the actual implementation and relevant callers before editing. Documenta
 - Preserve the hybrid unity build and separate compilation support (`UNITY=0`). Avoid relying on declarations made available only by unity grouping.
 - Keep CLI and interactive orchestration distinct, reusing shared operation backends, batch execution and structured result counters. Do not force USB execution into the synchronous batch abstraction.
 - Keep subsystem state with its current owner. Preserve `ImageCacheStore`, `RefreshState`, existing mutex ownership and thread-affinity contracts. Do not introduce new mutable globals without a demonstrated need.
+- Keep cyclomatic complexity (Lizard CCN) at 15 or lower per function, including tests. Split complex functions into focused helpers without changing behavior or weakening validation. Do not suppress complexity warnings to bypass this limit.
 - Follow local naming, indentation, ownership and error-handling conventions. Prefer RAII, explicit ownership and narrow interfaces. Avoid unnecessary copies, allocations and filesystem traversal in hot paths.
 - Preserve the native editor and native converter implementations. Do not introduce Readline, converter subprocesses or additional runtime dependencies as shortcuts.
 

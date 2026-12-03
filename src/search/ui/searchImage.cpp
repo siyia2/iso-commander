@@ -4,6 +4,7 @@ import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
+import isocmd.core.globalMutexes;
 import isocmd.core.imageCacheStore;
 import isocmd.core.paths;
 import isocmd.database.databaseOps;
@@ -12,7 +13,7 @@ import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.search.ui.search;
 import isocmd.search.backend.imageSearchBackend;
-import isocmd.threadpool.threadpool;
+import isocmd.search.backend.searchObservers;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;
@@ -21,8 +22,6 @@ import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;
 
-namespace fs = std::filesystem;
-
 /**
  * @brief Scanning and RAM caching for disc-image files.
  *
@@ -30,27 +29,6 @@ namespace fs = std::filesystem;
  * file-selection UIs. ISO scanning and database import live in the companion
  * ISO source file.
  */
-
-/**
- * @brief Selects the cache vector for the active disc-image format mode.
- *
- * @param store RAM cache snapshot containing every format's cache.
- * @param mode  Format selection flags; checked in priority order
- *              DAA/GBI → UIF → B5I/BWI → CDI → PDI → MDF → NRG → BIN/IMG.
- * @return Const reference to the selected cache vector.
- */
-static const std::vector<std::string>& selectCache(const RamCacheStore& store, CacheMode mode) {
-
-	if (mode.daa) return store.daaGbi;
-	if (mode.uif) return store.uif;
-	if (mode.b5i) return store.b5i;
-	if (mode.cdi) return store.cdi;
-	if (mode.pdi) return store.pdi;
-	if (mode.mdf) return store.mdfMds;
-	if (mode.nrg) return store.nrg;
-	return store.binImg;
-
-}
 
 /**
  * @brief Copies the selected disc-image cache for listing.
@@ -66,8 +44,7 @@ static const std::vector<std::string>& selectCache(const RamCacheStore& store, C
  * @param files         Receives the selected cache contents.
  * @param list          Enables listing and its user interaction.
  * @param fileExtension Format label used in the empty-cache message.
- * @param store         RAM cache snapshot containing every format's cache.
- * @param mode          Format selection flags used to pick the active cache.
+ * @param kind          Active cache kind.
  * @param repaintHeader Optional callback that prints the prompt header and
  *                      typed line; invoked only on resize repaints, not on
  *                      the first draw.
@@ -75,15 +52,14 @@ static const std::vector<std::string>& selectCache(const RamCacheStore& store, C
 static void ramCacheList(std::vector<std::string>& files,
                          bool list,
                          const std::string& fileExtension,
-                         const RamCacheStore& store,
-                         CacheMode mode,
+                         ImageCacheStore::Kind kind,
                          const std::function<void()>& repaintHeader) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
-	const auto& activeCache = selectCache(store, mode);
+	const auto& activeCache = imageCaches.entry(kind).files;
 
 	if (!list) {
 		return;
@@ -116,35 +92,19 @@ static void ramCacheList(std::vector<std::string>& files,
 }
 
 /**
- * @brief Selects a mutable cache and its display label in cache-list priority order.
- * @param mode Active format flags (BIN/IMG is the fallback).
- * @return Label and reference to the selected global cache.
- */
-static std::pair<std::string_view, std::vector<std::string>&> selectMutableCache(CacheMode mode) {
-
-	if (mode.daa) return {"DAA/GBI", imageCaches.entry(ImageCacheStore::Kind::daaGbi).files};
-	if (mode.uif) return {"UIF", imageCaches.entry(ImageCacheStore::Kind::uif).files};
-	if (mode.b5i) return {"B5I/BWI", imageCaches.entry(ImageCacheStore::Kind::b5i).files};
-	if (mode.cdi) return {"CDI", imageCaches.entry(ImageCacheStore::Kind::cdi).files};
-	if (mode.pdi) return {"PDI", imageCaches.entry(ImageCacheStore::Kind::pdi).files};
-	if (mode.mdf) return {"MDF", imageCaches.entry(ImageCacheStore::Kind::mdfMds).files};
-	if (mode.nrg) return {"NRG", imageCaches.entry(ImageCacheStore::Kind::nrg).files};
-	return {"BIN/IMG", imageCaches.entry(ImageCacheStore::Kind::binImg).files};
-
-}
-
-/**
  * @brief Clears the selected disc-image cache and displays the result.
- * @param mode Active format flags.
+ * @param kind Active cache kind.
+ * @param cacheType Display label for the cache.
  * @param repaintHeader Optional callback that redraws the caller's prompt.
  */
-static void clearRamCache(CacheMode mode, const std::function<void()>& repaintHeader) {
+static void clearRamCache(ImageCacheStore::Kind kind, std::string_view cacheType,
+                          const std::function<void()>& repaintHeader) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
-	const auto [cacheType, cache] = selectMutableCache(mode);
+	auto& cache = imageCaches.entry(kind).files;
 	const bool cacheIsEmpty = cache.empty();
 	if (!cacheIsEmpty) std::vector<std::string>().swap(cache);
 
@@ -185,7 +145,8 @@ void selectForImageFiles(const std::string& fileType, std::vector<std::string>& 
  * selection interface.
  *
  * @param input         Raw user input to test against the special-command set.
- * @param mode          Format selection flags forwarded to cache-clearing/list.
+ * @param kind          Active cache kind.
+ * @param formatLabel   Display label for the format.
  * @param fileExtension Format label used for listing and messages.
  * @param files         Receives cached files when @c ls is handled.
  * @param fileType      Format category forwarded to file selection.
@@ -196,7 +157,8 @@ void selectForImageFiles(const std::string& fileType, std::vector<std::string>& 
  * @return true if @p input was handled, false otherwise.
  */
 static bool dispatchImageSearchCommand(const std::string& input,
-                                                        CacheMode mode,
+                                                        ImageCacheStore::Kind kind,
+                                                        std::string_view formatLabel,
                                                         const std::string& fileExtension,
                                                         std::vector<std::string>& files,
                                                         const std::string& fileType,
@@ -218,23 +180,12 @@ static bool dispatchImageSearchCommand(const std::string& input,
 		return true;
 	}
 	if (input == "!clr") {
-		clearRamCache(mode, repaintHeader);
+		clearRamCache(kind, formatLabel, repaintHeader);
 		return true;
 	}
 	if (input == "ls") {
 		list = true;
-		const RamCacheStore store{
-			imageCaches.entry(ImageCacheStore::Kind::binImg).files,
-			imageCaches.entry(ImageCacheStore::Kind::mdfMds).files,
-			imageCaches.entry(ImageCacheStore::Kind::nrg).files,
-			imageCaches.entry(ImageCacheStore::Kind::uif).files,
-			imageCaches.entry(ImageCacheStore::Kind::b5i).files,
-			imageCaches.entry(ImageCacheStore::Kind::cdi).files,
-			imageCaches.entry(ImageCacheStore::Kind::pdi).files,
-			imageCaches.entry(ImageCacheStore::Kind::daaGbi).files,
-		};
-
-		ramCacheList(files, list, fileExtension, store, mode, repaintHeader);
+		ramCacheList(files, list, fileExtension, kind, repaintHeader);
 		if (!files.empty()) {
 			selectForImageFiles(fileType, files, list, state);
 		}
@@ -421,13 +372,9 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 
 	const std::string& fileType      = fileTypeChoice;
 	const std::string& fileExtension = configIt->second.extension;
-	const bool modeMdf = (fileType == "mdf");
-	const bool modeNrg = (fileType == "nrg");
-	const bool modeDaa = (fileType == "daa");
-	const bool modeUif = (fileType == "uif");
-	const bool modeB5i = (fileType == "b5i");
-	const bool modeCdi = (fileType == "cdi");
-	const bool modePdi = (fileType == "pdi");
+	const auto kind = ImageCacheStore::kindFor(fileType);
+	if (!kind) return;
+	const auto& formatLabel = configIt->second.name;
 
 	std::vector<std::string> files;
 	files.reserve(1000);
@@ -479,7 +426,8 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		bool list = false;
 		if (dispatchImageSearchCommand(
 		        inputSearch,
-		        CacheMode{modeMdf, modeNrg, modeDaa, modeUif, modeB5i, modeCdi, modePdi},
+		        *kind,
+		        formatLabel,
 		        fileExtension,
 		        files,
 		        fileType,
@@ -492,13 +440,39 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 
 		parseAndValidateDirectories(inputSearch, directoryPaths, invalidDirectoryPaths, cleanedInput);
 
-		bool newFilesFound = false;
 		const auto start_time = monotonicNowNs();
-
 		std::unordered_set<std::string> fileNames;
-		files = findFiles(directoryPaths, fileNames, currentCacheOld, fileType,
-		                  [&](const std::string&, const std::string&) { newFilesFound = true; },
-		                  processedErrorsFind, totalFiles);
+		const SearchObservers observers{
+			.progress = [](std::size_t count) {
+				std::lock_guard<std::mutex> lock(GlobalMutexes::couNtMutex);
+				std::cout << "\r" << color << "Total files processed: " << count << std::flush;
+			},
+			.error = [&](std::string_view path, std::string_view detail) {
+				std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
+				processedErrorsFind.insert(dt.red + "Error traversing path: " + std::string(path) +
+				                           " - " + std::string(detail) + dt.reset);
+			},
+			.cancelled = [&] {
+				std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
+				processedErrorsFind.clear();
+				processedErrorsFind.insert(dt.yellow + formatLabel +
+				                           " search interrupted by user\n\n" + dt.reset);
+			},
+		};
+
+		setupSignalHandlerCancellations();
+		GlobalState::g_operationCancelled.store(false);
+		disableInput();
+		try {
+			files = findFiles(directoryPaths, fileNames, currentCacheOld, *kind, observers, totalFiles);
+		} catch (...) {
+			flushStdin();
+			restoreInput();
+			throw;
+		}
+		flushStdin();
+		restoreInput();
+		const bool newFilesFound = !fileNames.empty();
 
 		try {
 			if (!directoryPaths.empty()) {

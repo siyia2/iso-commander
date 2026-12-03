@@ -330,6 +330,7 @@ tests/
 | Unit: USB mappings | Multiple targets per ISO, duplicate canonical paths, malformed and missing mappings, permissions, non-USB rejection and capacity checks |
 | Unit / dedicated converters | Byte-exact CCD, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI output, sector layouts, DAA chunk types, counters and pre-cancellation |
 | Unit: database | Persistence, duplicate rejection, overlapping concurrent writers, stale-entry removal |
+| Unit: search backends | All eight image cache kinds, case-insensitive extensions, nested and repeated paths, cache deduplication, progress cadence, raw filesystem error and cancellation notifications, headless ISO traversal |
 | Unit: thread pool | Exactly-once execution, 1–16 workers, concurrent producers, move-only values, inline/heap callable lifetime and ownership, throwing-move fallback, futures, exceptions, nested tasks and shutdown; shared batch scope-exit waiting and successful/failed/skipped/cancelled snapshot counts |
 | Unit: USB utilities | ISO 9660/UDF and Windows signature detection, CRC-64 reference vector and readback, latched cancellation, progress moves and aligned buffers |
 | Unit: USB busy | Synthetic in-flight counters, mounted/busy status priority, validation and drain reservations |

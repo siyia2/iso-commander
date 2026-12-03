@@ -26,7 +26,9 @@ flowchart TD
     Select --> Proc[proc/ batch processing]
     Select --> USB[USB mapping and execution]
     Select --> Filter[filter/ list filtering]
-    Search --> DB[database/ persistence]
+    SearchUI --> DB[database/ persistence]
+    Background[Background ISO import] --> Search
+    Background --> DB
     Proc --> Batch[Shared batch execution]
     CLI --> Batch
     Batch --> Ops[ops/ operation backends]
@@ -173,9 +175,14 @@ stored FolderPaths, including those from conversion searches.
 ISO traversal (`isoTraversal.cpp`) and legacy-image scanning
 (`imageSearchBackend.cpp`) live in `src/search/backend/`; interactive search
 controllers and the search editor guard live in `src/search/ui/`. The backend
-interface for legacy-image scanning is `isocmd.search.backend.imageSearchBackend`.
-The separation is not a completely terminal-independent search layer: existing
-progress and cancellation integration is retained.
+interfaces are `isocmd.search.backend.isoTraversal` and
+`isocmd.search.backend.imageSearchBackend`. Both report raw progress, filesystem
+errors and observed cancellation through optional `SearchObservers` callbacks.
+Interactive controllers own terminal input, signal setup and themed output;
+background ISO import uses traversal without presentation callbacks. Callbacks
+may run on worker threads, so callers serialize shared output and retain captures
+until all tasks finish. Legacy-image discovery uses `ImageCacheStore::Kind`
+directly for format matching and cache selection.
 
 [`isocmd.core.imageCacheStore`](modules/isocmd/core/imageCacheStore.cppm) owns
 `ImageCacheStore`, with eight typed cache entries, each containing a file vector

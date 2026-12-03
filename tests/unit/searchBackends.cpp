@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "../common/testHarness.h"
+
+import isocmd.core.cancellation;
+import isocmd.core.imageCacheStore;
+import isocmd.search.backend.imageSearchBackend;
+import isocmd.search.backend.isoTraversal;
+import isocmd.search.backend.searchObservers;
+
+namespace isocmd_tests {
+
+	namespace {
+
+		using Kind = ImageCacheStore::Kind;
+
+		struct SearchCacheRestore {
+			bool cancelled = GlobalState::g_operationCancelled.exchange(false);
+			std::array<std::vector<std::string>, 8> saved;
+
+			SearchCacheRestore() {
+				for (std::size_t i = 0; i < saved.size(); ++i)
+					saved[i].swap(imageCaches.entry(static_cast<Kind>(i)).files);
+			}
+
+			~SearchCacheRestore() {
+				for (std::size_t i = 0; i < saved.size(); ++i)
+					saved[i].swap(imageCaches.entry(static_cast<Kind>(i)).files);
+				GlobalState::g_operationCancelled.store(cancelled);
+			}
+		};
+
+		struct SearchBackendFixture {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const fs::path nested = tmp.path / "nested";
+			const std::string missing = (tmp.path / "missing").string();
+			const std::array<std::pair<Kind, std::vector<std::string>>, 8> formats{{
+				{Kind::binImg, {"a.BIN", "b.IMG"}},
+				{Kind::mdfMds, {"a.MDF"}},
+				{Kind::nrg, {"a.NRG"}},
+				{Kind::daaGbi, {"a.DAA", "b.GBI"}},
+				{Kind::uif, {"a.UIF"}},
+				{Kind::b5i, {"a.B5I", "b.BWI"}},
+				{Kind::cdi, {"a.CDI"}},
+				{Kind::pdi, {"a.PDI"}},
+			}};
+			std::size_t count = 0;
+			std::vector<std::size_t> progress;
+			std::vector<std::pair<std::string, std::string>> errors;
+			std::size_t cancellations = 0;
+			std::mutex eventsMutex;
+			const SearchObservers observers{
+				.progress = [this](std::size_t value) {
+					std::lock_guard lock(eventsMutex); progress.push_back(value);
+				},
+				.error = [this](std::string_view path, std::string_view detail) {
+					std::lock_guard lock(eventsMutex); errors.emplace_back(path, detail);
+				},
+				.cancelled = [this] { std::lock_guard lock(eventsMutex); ++cancellations; },
+			};
+			std::atomic<std::size_t> total{0};
+			std::unordered_set<std::string> discovered;
+			int oldSize = -1;
+
+			SearchBackendFixture() {
+				fs::create_directory(nested);
+				for (const auto& [kind, names] : formats) {
+					for (const auto& name : names) { writeFile(nested / name, "image"); ++count; }
+				}
+				writeFile(tmp.path / "a.ISO", "iso"); ++count;
+				writeFile(tmp.path / "ignore.mds", "descriptor"); ++count;
+				for (int i = 0; i < 100; ++i) { writeFile(tmp.path / (std::to_string(i) + ".txt"), "x"); ++count; }
+			}
+
+			void resetScan() {
+				progress.clear(); total = 0; discovered.clear();
+			}
+		};
+
+		void testImageFormatDiscovery(SearchBackendFixture& f) {
+
+			const std::vector<std::string> paths{f.tmp.path.string(), f.nested.string(), f.tmp.path.string() + "/."};
+			for (const auto& [kind, names] : f.formats) {
+				std::unordered_set<std::string> expected;
+				for (const auto& name : names) expected.insert((f.nested / name).string());
+				f.resetScan();
+				const auto cache = findFiles(paths, f.discovered, f.oldSize, kind, f.observers, f.total);
+				CHECK(f.oldSize == 0 && f.discovered == expected && f.total == f.count);
+				CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
+				CHECK(f.progress == std::vector<std::size_t>({100, f.count}));
+				f.resetScan();
+				CHECK(findFiles(paths, f.discovered, f.oldSize, kind, f.observers, f.total) == cache);
+				CHECK(f.oldSize == static_cast<int>(names.size()) && f.discovered.empty() && f.total == f.count);
+			}
+			CHECK(f.errors.empty() && f.cancellations == 0);
+			f.resetScan();
+			CHECK(findFiles({}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total).size() == 1);
+			CHECK(f.progress.empty() && f.total == 0 && f.oldSize == 1);
+
+		}
+
+		void testImageSearchNotifications(SearchBackendFixture& f) {
+
+			findFiles({f.missing}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total);
+			CHECK(f.errors.size() == 1 && f.errors.front().first == f.missing && !f.errors.front().second.empty());
+			CHECK(f.progress == std::vector<std::size_t>({0}));
+			f.errors.clear(); f.progress.clear();
+			GlobalState::g_operationCancelled.store(true);
+			findFiles({f.tmp.path.string()}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total);
+			CHECK(f.cancellations == 1 && f.discovered.empty() && f.total == 0 && f.errors.empty());
+			CHECK(GlobalState::g_operationCancelled.load());
+			GlobalState::g_operationCancelled.store(false);
+
+		}
+
+		void testIsoTraversal(SearchBackendFixture& f) {
+
+			std::vector<std::string> isoFiles;
+			std::mutex filesMutex;
+			f.progress.clear(); f.total = 0;
+			traverse(f.tmp.path, isoFiles, f.total, filesMutex, -1, true, f.observers);
+			CHECK(isoFiles == std::vector<std::string>{(f.tmp.path / "a.ISO").string()});
+			CHECK(f.total == f.count && f.progress == std::vector<std::size_t>({100}));
+			isoFiles.clear(); f.progress.clear(); f.total = 0;
+			traverse(f.tmp.path, isoFiles, f.total, filesMutex, -1, false);
+			CHECK(isoFiles.size() == 1 && f.total == 0 && f.progress.empty());
+			traverse(f.missing, isoFiles, f.total, filesMutex, -1, false, f.observers);
+			CHECK(f.errors.empty());
+			traverse(f.missing, isoFiles, f.total, filesMutex, -1, true, f.observers);
+			CHECK(f.errors.size() == 1 && f.errors.front().first == f.missing && !f.errors.front().second.empty());
+			isoFiles.clear();
+			GlobalState::g_operationCancelled.store(true);
+			traverse(f.tmp.path, isoFiles, f.total, filesMutex, -1, false, f.observers);
+			CHECK(isoFiles.empty() && f.cancellations == 2 && f.total == 0);
+
+		}
+
+	} // namespace
+
+	void searchBackends() {
+
+		SearchBackendFixture fixture;
+		testImageFormatDiscovery(fixture);
+		testImageSearchNotifications(fixture);
+		testIsoTraversal(fixture);
+
+	}
+
+} // namespace isocmd_tests

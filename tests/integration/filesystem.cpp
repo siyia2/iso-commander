@@ -13,6 +13,8 @@ import isocmd.core.cancellation;
 import isocmd.ui.info.verbose;
 import isocmd.ui.display.themes;
 import isocmd.database.databaseOps;
+import isocmd.search.backend.isoTraversal;
+import isocmd.search.backend.searchObservers;
 
 namespace isocmd_tests {
 
@@ -271,13 +273,14 @@ namespace isocmd_tests {
 		CHECK(isValidDirectory(tmp.path.string()) && !isValidDirectory((tmp.path/"a.ISO").string()));
 		for (int depth : {0, 1, -1}) {
 			std::vector<std::string> files; std::unordered_set<std::string> errors;
-			std::atomic<std::size_t> total{0}; std::mutex fm, em;
-			traverse(tmp.path, files, errors, total, fm, em, depth, false);
+			std::atomic<std::size_t> total{0}; std::mutex fm;
+			const SearchObservers observers{.error = [&](std::string_view path, std::string_view) { errors.emplace(path); }};
+			traverse(tmp.path, files, total, fm, depth, false, observers);
 			std::vector<std::string> expected{(tmp.path/"a.ISO").string()};
 			if (depth != 0) expected.push_back((tmp.path/"nested/b.iso").string());
 			if (depth == -1) expected.push_back((tmp.path/"nested/deeper/c.iso").string());
 			std::sort(files.begin(), files.end()); std::sort(expected.begin(), expected.end());
-			CHECK(files == expected && errors.empty());
+			CHECK(files == expected && errors.empty() && total == 0);
 		}
 
 	}

@@ -12,7 +12,8 @@ import isocmd.input.terminalControl;
 import isocmd.core.cancellation;
 import isocmd.ops.cpMvRm.cpMvRm;
 import isocmd.ui.display.themes;
-import isocmd.database.databaseOps;
+import isocmd.search.backend.isoTraversal;
+import isocmd.search.backend.searchObservers;
 
 namespace isocmd_tests {
 
@@ -51,9 +52,10 @@ namespace isocmd_tests {
 			CHECK(error.contains(std::string(resolveVerboseTheme().label) + ": " +
 			      std::string(getCpMvRmColors().error_label) + "Cancelled") && !error.contains('\n'));
 		}
-		std::vector<std::string> files; std::unordered_set<std::string> scanErrors; std::mutex fm, em;
-		traverse(tmp.path, files, scanErrors, bytes, fm, em, -1, false);
-		CHECK(files.empty() && scanErrors.size() == 1);
+		std::vector<std::string> files; std::size_t scanCancellations = 0; std::mutex fm;
+		const SearchObservers observers{.cancelled = [&] { ++scanCancellations; }};
+		traverse(tmp.path, files, bytes, fm, -1, false, observers);
+		CHECK(files.empty() && scanCancellations == 1);
 		GlobalState::g_operationCancelled = false;
 		ec.clear(); CHECK(bufferedCopyWithProgress(src, dst, &bytes, ec)); CHECK(readFile(dst) == "source" && bytes == 6);
 

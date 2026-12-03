@@ -3,12 +3,23 @@
 export module isocmd.search.backend.imageSearchBackend;
 
 import std;
+import isocmd.core.imageCacheStore;
+import isocmd.search.backend.searchObservers;
 
 export extern "C++" {
+
+/**
+ * @brief Scans paths in parallel and returns the selected cache after merging.
+ *
+ * The caller owns cancellation setup/reset and terminal state. All workers
+ * finish before return. fileNames receives newly discovered paths;
+ * currentCacheOld records the previous cache size. Progress is reported every
+ * 100 regular files and once at the end of a nonempty scan.
+ */
 std::vector<std::string> findFiles(const std::vector<std::string>& inputPaths,
                                    std::unordered_set<std::string>& fileNames,
-                                   int& currentCacheOld, const std::string& mode,
-                                   const std::function<void(const std::string&, const std::string&)>& callback,
-                                   std::unordered_set<std::string>& processedErrorsFind,
+                                   int& currentCacheOld, ImageCacheStore::Kind kind,
+                                   const SearchObservers& observers,
                                    std::atomic<std::size_t>& totalFiles);
+
 } // extern "C++"

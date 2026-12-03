@@ -50,43 +50,6 @@ private:
 void helpSearches(bool isCpMv, bool import2ISO, bool isCopy = true);
 
 /**
- * SEARCH FOR IMAGES
- */
-
-/**
- * @brief Non-owning view of cached disc image file paths per supported format.
- *
- * Holds const references to existing cache vectors so callers can pass all
- * format caches together without copying large path lists. The referenced
- * vectors must remain valid for the entire lifetime of this struct.
- */
-struct RamCacheStore {
-	const std::vector<std::string>& binImg; ///< Cached BIN/IMG file paths (default fallback).
-	const std::vector<std::string>& mdfMds; ///< Cached MDF/MDS file paths.
-	const std::vector<std::string>& nrg;    ///< Cached NRG file paths.
-	const std::vector<std::string>& uif;
-	const std::vector<std::string>& b5i;
-	const std::vector<std::string>& cdi;
-	const std::vector<std::string>& pdi;
-	const std::vector<std::string>& daaGbi; ///< Cached DAA/GBI file paths.
-};
-
-/**
- * @brief Active disc image format mode flags for cache lookup and clearing.
- *
- * When all flags are `false`, BIN/IMG mode is treated as the default.
- */
-struct CacheMode {
-	bool mdf = false; ///< Select MDF/MDS cache when `true`.
-	bool nrg = false; ///< Select NRG cache when `true`.
-	bool daa = false; ///< Select DAA/GBI cache when `true`.
-	bool uif = false; ///< Select UIF cache when `true`.
-	bool b5i = false; ///< Select BlindWrite cache.
-	bool cdi = false; ///< Select DiscJuggler cache.
-	bool pdi = false; ///< Select InstantCopy cache.
-};
-
-/**
  * DATABASE MANAGEMENT & TELEMETRY
  */
 

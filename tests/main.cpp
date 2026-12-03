@@ -25,6 +25,7 @@ namespace isocmd_tests {
 	void threadPool();
 	void taskLifetime();
 	void database();
+	void searchBackends();
 	void deviceDiscovery();
 	void usbBusyIndicators();
 	void usbBusyValidation();
@@ -52,6 +53,7 @@ int main() {
 		{"thread pool stress and shutdown", threadPool},
 		{"move-only task ownership and lifetime", taskLifetime},
 		{"database persistence and concurrent updates", database},
+		{"headless search backends and notifications", searchBackends},
 		{"USB discovery and mount classification", deviceDiscovery},
 		{"USB mounted and busy indicators", usbBusyIndicators},
 		{"USB busy rejection in interactive and CLI modes", usbBusyValidation},

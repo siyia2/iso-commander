@@ -18,33 +18,6 @@ struct RefreshState;
  */
 bool isValidDirectory(const std::string& path);
 
-// --- Filesystem Traversal ---
-
-/**
- * @brief Recursively traverses a directory and collects ISO file paths.
- *
- * Uses the supplied mutexes to protect shared file and error collections.
- *
- * @param path                  Directory path to traverse.
- * @param isoFiles              Output collection of discovered ISO file paths.
- * @param uniqueErrorMessages   Collection of unique traversal error messages.
- * @param totalFiles            Atomic counter tracking discovered files.
- * @param traverseFilesMutex    Mutex protecting updates to @p isoFiles.
- * @param traverseErrorsMutex   Mutex protecting updates to @p uniqueErrorMessages.
- * @param maxDepth              Maximum traversal depth; -1 means unlimited.
- * @param promptFlag            Whether interactive prompts are enabled.
- */
-void traverse(
-	const std::filesystem::path& path,
-	std::vector<std::string>& isoFiles,
-	std::unordered_set<std::string>& uniqueErrorMessages,
-	std::atomic<std::size_t>& totalFiles,
-	std::mutex& traverseFilesMutex,
-	std::mutex& traverseErrorsMutex,
-	int maxDepth,
-	bool promptFlag
-);
-
 // --- Database Synchronization ---
 
 /**

@@ -3,12 +3,15 @@
 import std;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
+import isocmd.core.globalMutexes;
 import isocmd.database.databaseOps;
 import isocmd.input.history;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.search.ui.search;
+import isocmd.search.backend.isoTraversal;
+import isocmd.search.backend.searchObservers;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.display.lineEditorResize;
@@ -162,17 +165,39 @@ static void executeParallelTraversal(
 	std::mutex processMutex;
 	std::mutex traverseErrorMutex;
 	GlobalState::g_operationCancelled.store(false);
+	const auto dt = getDatabaseTheme();
+	const SearchObservers observers{
+		.progress = [](std::size_t count) {
+			std::lock_guard<std::mutex> lock(GlobalMutexes::couNtMutex);
+			std::cout << "\r" << color << "Total files processed: " << count << std::flush;
+		},
+		.error = [&](std::string_view path, std::string_view detail) {
+			std::lock_guard<std::mutex> lock(traverseErrorMutex);
+			uniqueErrorMessages.insert("\n" + dt.red + "Error: " + std::string(path) +
+			                           " - " + std::string(detail) + dt.reset);
+		},
+		.cancelled = [&] {
+			std::lock_guard<std::mutex> lock(traverseErrorMutex);
+			uniqueErrorMessages.clear();
+			uniqueErrorMessages.insert("\n" + dt.yellow + "ISO search interrupted by user" + dt.reset);
+		},
+	};
 
-	for (const auto& validPath : validPaths) {
-		futures.emplace_back(
-		    pool.enqueue([path = validPath, &allIsoFiles, &uniqueErrorMessages, &totalFiles,
-		                  &processMutex, &traverseErrorMutex, maxDepth, promptFlag]() {
+	futures.reserve(validPaths.size());
+	try {
+		for (const auto& validPath : validPaths) {
+			futures.emplace_back(
+			    pool.enqueue([path = validPath, &allIsoFiles, &totalFiles,
+			                  &processMutex, &observers, maxDepth, promptFlag]() {
 
-				traverse(path, allIsoFiles, uniqueErrorMessages, totalFiles,
-				         processMutex, traverseErrorMutex, maxDepth, promptFlag);
+					traverse(path, allIsoFiles, totalFiles, processMutex, maxDepth, promptFlag, observers);
 
-			})
-		);
+				})
+			);
+		}
+	} catch (...) {
+		for (auto& future : futures) future.wait();
+		throw;
 	}
 
 	for (auto& future : futures) {
