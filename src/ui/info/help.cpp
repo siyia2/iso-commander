@@ -236,7 +236,7 @@ void helpSettingsEditor() {
  * ISO import/convert flows).
  *
  * The content adapts to @p isCpMv (copy/move vs import/convert), to
- * @p import2ISO (ISO import vs image-cache convert), and, for copy/move, to
+ * @p ImportISO (ISO import vs image-cache convert), and, for copy/move, to
  * @p isCopy (tips and overwrite guidance differ between cp and mv). Uses the
  * same `render` lambda + pressEnterToReturnWithRepaint pattern as the other
  * help screens; a fresh ThemeColors is constructed per replay.
@@ -245,9 +245,9 @@ void helpSettingsEditor() {
  *   • When @p isCpMv is false, an extra "Cancel Search : Ctrl+c" hotkey line
  *     is inserted, and a Cleanup/Display Commands section is shown instead of
  *     the copy/move tips. In that section, the '!clr' description is
- *     "Clear IsoDatabase" when @p import2ISO is true and "Clear corresponding
+ *     "Clear IsoDatabase" when @p ImportISO is true and "Clear corresponding
  *     ImageCache" otherwise; the display line is "'ls'|'*stats'" when
- *     @p import2ISO is false and "'*stats'" only when it is true.
+ *     @p ImportISO is false and "'*stats'" only when it is true.
  *   • When @p isCpMv is true, an Overwrite line is added to section 2, and
  *     the tips section differs between cp and mv (self-copy vs same-device /
  *     multi-destination behavior); @p isCopy selects between them.
@@ -256,10 +256,10 @@ void helpSettingsEditor() {
  * copy/move; 1,2,3,4 for import/convert).
  *
  * @param isCpMv     True for copy/move flows; false for import/convert.
- * @param import2ISO True when the flow imports ISOs into the database.
+ * @param ImportISO True when the flow imports ISOs into the database.
  * @param isCopy     True for copy (cp); ignored unless @p isCpMv is true.
  */
-void helpSearches(bool isCpMv, bool import2ISO, bool isCopy) {
+void helpSearches(bool isCpMv, bool ImportISO, bool isCopy) {
 
 	auto render = [&] {
 
@@ -295,13 +295,13 @@ void helpSearches(bool isCpMv, bool import2ISO, bool isCopy) {
 			std::string displayCmds =
 			    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysYellow) +
 			    "'!clr'       " + std::string(UI::Palette::BoldReset) +
-			    (import2ISO ? " : Clear IsoDatabase\n" : " : Clear corresponding ImageCache\n") +
+			    (ImportISO ? " : Clear IsoDatabase\n" : " : Clear corresponding ImageCache\n") +
 			    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysYellow) +
 			    "'!clr_paths' " + std::string(UI::Palette::BoldReset) + " : Clear FolderPath history\n" +
 			    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysYellow) +
 			    "'!clr_filter'" + std::string(UI::Palette::BoldReset) + " : Clear FilterTerm history\n";
 
-			if (!import2ISO) {
+			if (!ImportISO) {
 				displayCmds +=
 				    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysBlue) +
 				    "'ls'|'*stats'" + std::string(UI::Palette::BoldReset) + " : Display entries|stats";

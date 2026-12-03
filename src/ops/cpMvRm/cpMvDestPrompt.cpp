@@ -499,10 +499,10 @@ static void handleCpMvIteration(
 	}
 
 	if (userInput == "?") {
-		constexpr bool import2ISO = false;
+		constexpr bool ImportISO = false;
 		constexpr bool isCpMv = true;
 
-		helpSearches(isCpMv, import2ISO, ctx.isCopy);
+		helpSearches(isCpMv, ImportISO, ctx.isCopy);
 		ctx.userDestDir.clear();
 		return;
 	}
@@ -578,4 +578,3 @@ std::string userDestDirCpMv(CpMvPromptContext& ctx)
 	return ctx.userDestDir;
 
 }
-

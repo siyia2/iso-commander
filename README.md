@@ -49,7 +49,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 
 🖥️ **Terminal Interface**
 - Tab completion, pagination, and command history
-- Shared FolderPath recall, with persistent paths saved only by Import2ISO and Convert2ISO searches
+- Shared FolderPath recall, with persistent paths saved only by ImportISO and Convert2ISO searches
 - Real-time progress tracking and non-interactive mode
 - Built-in theme engine with full RGB color support
 

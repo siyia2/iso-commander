@@ -166,7 +166,7 @@ database. Paths are derived from `HOME` and declared in
 - Database: `~/.local/share/isocmd/database/iso_commander_database.txt`
 - Configuration: `~/.config/isocmd/config`
 - Scan-path history and filter history reside in the database directory.
-  Import2ISO and Convert2ISO searches persist entries in a single shared
+  ImportISO and Convert2ISO searches persist entries in a single shared
   FolderPath history. Copy/move destination prompts load that history for
   recall without saving paths or edits. Explicit history clearing remains
   available. Existing entries are retained across upgrades.

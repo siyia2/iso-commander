@@ -47,10 +47,10 @@ private:
 /**
  * @brief Displays usage help for directory-related prompts.
  * @param isCpMv     True for Copy/Move prompts, false for ISO search prompts.
- * @param import2ISO True for database import, false for image conversion (ignored if @p isCpMv).
+ * @param ImportISO True for database import, false for image conversion (ignored if @p isCpMv).
  * @param isCopy     True for Copy, false for Move; selects the tips (only used if @p isCpMv).
  */
-void helpSearches(bool isCpMv, bool import2ISO, bool isCopy = true);
+void helpSearches(bool isCpMv, bool ImportISO, bool isCopy = true);
 
 /** @brief Handles ISO search commands and consumes whitespace-only input.
  * @return True when the input was handled; false for ordinary path input.

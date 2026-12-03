@@ -40,7 +40,7 @@ Inspect the actual implementation and relevant callers before editing. Documenta
 - Keep success, failure, skip and cancellation distinct. A skipped item is not a success; a cancellation request does not prove that an operation observed it or finished cleanup.
 - Preserve path-based selections across filtering, sorting and refresh. Never silently change the target of an already staged operation.
 - Preserve database locking, atomic replacement and successful-output imports, including partial batches and cancellation. Do not import failed or incomplete outputs.
-- Preserve FolderPath history semantics: Import2ISO and Convert2ISO save searched paths; copy/move prompts recall paths without persisting edits.
+- Preserve FolderPath history semantics: ImportISO and Convert2ISO save searched paths; copy/move prompts recall paths without persisting edits.
 - Keep automatic destination directory creation, filesystem permission behavior, conflict handling and same-device move semantics. Use filesystem paths rather than manual string concatenation.
 
 ### Concurrency and terminal behavior

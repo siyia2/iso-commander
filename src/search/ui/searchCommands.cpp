@@ -175,22 +175,22 @@ static void prepareIsoDatabaseCommand() {
 }
 
 /** @brief Handles commands common to both interactive search interfaces. */
-static bool dispatchSharedSearchCommand(const std::string& input, bool import2ISO,
+static bool dispatchSharedSearchCommand(const std::string& input, bool ImportISO,
                                         const std::function<void()>& repaintHeader) {
 	if (input == "?") {
-		helpSearches(false, import2ISO, false);
+		helpSearches(false, ImportISO, false);
 		return true;
 	}
 	if (input == "*stats") {
 		// Preserve the ISO dispatcher's additional terminal setup.
-		if (import2ISO) {
+		if (ImportISO) {
 			prepareIsoDatabaseCommand();
 		}
 		displayStatistics(GlobalState::databaseFilePath, GlobalState::maxDatabaseSize);
 		return true;
 	}
 	if (input == "!clr_paths" || input == "!clr_filter") {
-		if (import2ISO) {
+		if (ImportISO) {
 			prepareIsoDatabaseCommand();
 		}
 		clearHistory(input, repaintHeader);
@@ -414,4 +414,3 @@ bool dispatchImageSearchCommand(const std::string& input,
 	return false;
 
 }
-
