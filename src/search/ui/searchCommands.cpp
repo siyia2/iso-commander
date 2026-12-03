@@ -2,12 +2,12 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.core.lists;
+import isocmd.core.isoList;
 import isocmd.core.paths;
 import isocmd.database.databaseOps;
 import isocmd.search.ui.search;
 import isocmd.select.select;
-import isocmd.core.caches;
+import isocmd.core.stringCaches;
 import isocmd.core.imageCacheStore;
 import isocmd.input.history;
 import isocmd.input.terminalControl;

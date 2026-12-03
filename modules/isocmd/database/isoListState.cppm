@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-export module isocmd.database.listState;
+export module isocmd.database.isoListState;
 
 import std;
 

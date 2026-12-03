@@ -90,7 +90,7 @@ rendering together with the native editor.
 
 ### RAII and native editor restoration regressions
 
-`make test-unit` checks nested `AtomicFlagGuard` instances, `release()`,
+`make test-unit` checks the shared prompt-row rewind escape sequence, nested `AtomicFlagGuard` instances, `release()`,
 normal and exceptional scope exit, unmount-sensitive ISO-list restoration,
 and cleanup of filtering indicators, staged paths, pending input and
 completion mode. `make test-integration` runs an isolated PTY child that
@@ -321,7 +321,7 @@ tests/
 | Suite | Coverage |
 | --- | --- |
 | Unit: filtering | Smart case, AND/OR, exclusions, escaped delimiters, subset order, caches, explicit path/basename/unmount projections, committed source indices and fixed-seed scalar oracle for SIMD filtering |
-| Unit: selection | Indices, reversed ranges, duplicates, malformed input and overflow |
+| Unit: selection | Shared strict index/range parser, malformed-versus-overflow precedence, caret suffixes, invalid staging tokens, duplicates, path stability across reordering and pruning |
 | Unit: sorting | Natural ordering, path/name modes, parallel cache sorting, cache mode mapping and distinct cache/mutex ownership, list views |
 | Unit: configuration | Validators, defaults, self-repair, on-disk order and pagination |
 | Unit: rendering | Themes, fallback colors, ANSI/line-editor markers, shared UTF-8 and ANSI CSI width/clipping (including offsets, incomplete CSI and zero budgets), list-row ellipsis fitting, ISO extension and minimum stem preservation, actual list pagination and filtered pending-index rendering |

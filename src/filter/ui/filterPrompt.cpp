@@ -2,9 +2,10 @@
 
 import std;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.core.lists;
+import isocmd.core.isoList;
 import isocmd.core.sharedRefreshState;
-import isocmd.select.selectShared;
+import isocmd.util.scopeGuards;
+import isocmd.ui.cli.promptRow;
 import isocmd.filter.backend.filterState;
 import isocmd.filter.ui.filterPrompt;
 import isocmd.filter.ui.filterPreview;
@@ -29,15 +30,6 @@ struct FilterPromptContext {
 };
 
 } // namespace
-
-// ─── Constants ───────────────────────────────────────────────────────────────
-
-namespace AnsiEscape {
-
-	// From the row below a prompt back onto the prompt row, cleared.
-	constexpr const char* REWIND_TO_PROMPT_ROW = "\033[1A\r\033[K";
-
-} // namespace AnsiEscape
 
 // ─── Prompt-row Convention ───────────────────────────────────────────────────
 //
@@ -226,7 +218,7 @@ static void runFilterLoop(
 
 	while (true) {
 		SyncOutput promptFrame;
-		std::cout << AnsiEscape::REWIND_TO_PROMPT_ROW;
+		rewindToPromptRow();
 		resetLivePreviewIteration();
 
 		EditorLine raw = editLineWithResize(promptText, resizeRepaint);

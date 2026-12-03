@@ -78,7 +78,7 @@ interface path: `isocmd.ops.mount` is declared in
 | [`src/threadpool/`](src/threadpool/) | Reusable worker pool, task queue and completion machinery. |
 | [`src/settings/`](src/settings/) | Configuration defaults, loading, validation and interactive settings. |
 | [`src/util/`](src/util/) | Natural sorting, string handling, size calculation and ownership helpers. |
-| [`modules/isocmd/core/`](modules/isocmd/core/) | Shared paths, image cache storage, lists, mutexes, cancellation and thread limits. |
+| [`modules/isocmd/core/`](modules/isocmd/core/) | Shared paths, image cache storage, thread-local string caches, lists, mutexes, cancellation and thread limits. |
 | [`modules/isocmd/platform/posix.cppm`](modules/isocmd/platform/posix.cppm) | Linux/POSIX types, constants and direct libc declarations. |
 | [`tests/`](tests/) | Native C++ regression tests and shell runners. |
 
@@ -110,7 +110,12 @@ background database import and enters the main menu.
 image conversion, database refresh or settings. The selection controllers in
 `selectIso.cpp` and `selectImage.cpp` maintain the active list, filtering,
 pagination and pending selections. They dispatch selected entries to the relevant
-batch processor or the USB writer interface.
+batch processor or the USB writer interface. The `isocmd.select.select` module
+exports only the two selection entry points. List loading is owned by
+`isocmd.ui.display.listLoader` (`src/ui/display/listLoader.cpp`); pagination,
+operation input processing, USB dispatch and result reporting are imported
+from their respective interfaces (`ui.interface.pagination`, `proc.process`,
+`write2usb.ui.mainUI` and `ui.info.verbose`).
 
 ### Non-interactive mode
 
@@ -190,7 +195,7 @@ directly for format matching and cache selection.
 `ImageCacheStore`, with eight typed cache entries, each containing a file vector
 and its mutex. `kindFor()` maps search modes to cache kinds. Consumers import
 `core.imageCacheStore` directly and access the corresponding entry through
-`imageCaches.entry(kind)`. `core.lists` owns the ISO list interface;
+`imageCaches.entry(kind)`. `core.isoList` owns the ISO list interface;
 `core.globalMutexes` exposes the remaining shared mutexes.
 These are distinct from the persistent ISO database. Successful conversion output
 paths are passed back to the batch controller for database import; CLI conversion
@@ -215,7 +220,7 @@ miscellaneous UI state module:
 
 | State | Owning module |
 | --- | --- |
-| `isoListDirty` | `isocmd.database.listState` |
+| `isoListDirty` | `isocmd.database.isoListState` |
 | `isNonInteractive` | `isocmd.app.execMode` |
 | `ITEMS_PER_PAGE` | `isocmd.settings.paginationState` |
 | `lockFileDescriptor` | `isocmd.app.instanceLockState` |
@@ -226,6 +231,17 @@ existing synchronization contracts.
 The selection and filter code preserves the relationship between the displayed list
 and the underlying paths as lists are refreshed or reordered. Staged selections
 must not silently change targets when displayed indices change.
+
+The `isocmd.select.pendingSelection` module owns path staging, index resolution,
+range compression and ISO pending-display projection (`pendingSelection.cpp`).
+The `selectShared` module contains selection-specific scope guards and event-loop
+helpers only. Both ordinary tokenization and pending selection use
+`isocmd.input.indexParsing` for strict positive indices and inclusive ranges;
+ordinary tokenization retains its diagnostic categories, while pending selection
+handles the caret suffix and silently ignores invalid tokens. Generic atomic
+flag restoration lives in `isocmd.util.scopeGuards`, and both selection and
+filter prompts use `isocmd.ui.cli.promptRow` to rewind onto the fixed prompt row.
+The filter prompt does not depend on selection-specific helpers.
 
 Natural sorting lives in `src/util/naturalSort.cpp`. Filtering has separate
 interfaces for backend and interactive responsibilities:

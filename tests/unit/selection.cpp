@@ -8,11 +8,58 @@
 #include "../common/testHarness.h"
 
 import isocmd.input.tokenize;
+import isocmd.input.indexParsing;
+import isocmd.select.pendingSelection;
 import isocmd.ui.info.verbose;
 
 namespace isocmd_tests {
 
+	static void strictIndexParsing() {
+
+		using namespace index_parsing;
+		int lo = 0, hi = 0;
+		CHECK(parseIndexRange("7-3", lo, hi) == ParseResult::Ok && lo == 3 && hi == 7);
+		CHECK(parseIndexRange("1", lo, hi) == ParseResult::Ok && lo == 1 && hi == 1);
+		const auto max = std::to_string(std::numeric_limits<int>::max());
+		CHECK(parseIndexRange(max, lo, hi) == ParseResult::Ok && hi == std::numeric_limits<int>::max());
+		const auto overflow = max + "0";
+		CHECK(parseIndexRange(overflow, lo, hi) == ParseResult::OutOfRange);
+		CHECK(parseIndexRange("1-" + overflow, lo, hi) == ParseResult::OutOfRange);
+		CHECK(parseIndexRange(overflow + "-x", lo, hi) == ParseResult::Malformed);
+		CHECK(parseIndexRange("x-" + overflow, lo, hi) == ParseResult::Malformed);
+		for (std::string_view token : {"", "0", "01", "-1", "+1", "1-", "1-2-3", "1^", "1-02", "1x"})
+		    CHECK(parseIndexRange(token, lo, hi) == ParseResult::Malformed);
+
+	}
+
+	static void pendingSelection() {
+
+		using namespace select_shared::pending;
+		const std::vector<std::string> source{"a.iso", "b.iso", "c.iso", "d.iso"};
+		const std::vector<std::string> view{"d.iso", "b.iso"};
+		std::vector<std::string> paths;
+		bool hasPending = false, redraw = false;
+		CHECK(!stagePending("0 01 1-3 999999999999 2^^ 1-4-2;", paths, hasPending, redraw, view, source));
+		CHECK(paths.empty() && !hasPending && !redraw);
+		CHECK(!stagePending("/1;", paths, hasPending, redraw, view, source));
+		CHECK(!stagePending("1", paths, hasPending, redraw, view, source));
+		CHECK(stagePending("2-1 3-2^ 1^; 4^", paths, hasPending, redraw, view, source));
+		CHECK(hasPending && redraw);
+		CHECK(paths == std::vector<std::string>({"d.iso", "b.iso", "c.iso", "a.iso"}));
+		CHECK(stagePending("1 1^;", paths, hasPending, redraw, view, source));
+		CHECK(paths.size() == 4);
+		const std::vector<std::string> reordered{"c.iso", "a.iso", "a.iso", "d.iso"};
+		CHECK(resolveIndices(paths, reordered, false) == std::vector<std::size_t>({1, 2, 4}));
+		CHECK(paths.size() == 4);
+		CHECK(joinTokens(compressRuns(resolveIndices(paths, reordered, true))) == "1-2 4");
+		CHECK(paths == std::vector<std::string>({"d.iso", "c.iso", "a.iso"}));
+
+	}
+
 	void selection() {
+
+		strictIndexParsing();
+		pendingSelection();
 
 		const std::vector<std::string> files(10, "image.iso");
 		std::unordered_set<int> selected;

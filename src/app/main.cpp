@@ -7,7 +7,7 @@ import isocmd.app.main;
 import isocmd.settings.settings;
 import isocmd.core.cancellation;
 import isocmd.core.imageCacheStore;
-import isocmd.core.lists;
+import isocmd.core.isoList;
 import isocmd.core.paths;
 import isocmd.core.sharedRefreshState;
 import isocmd.app.execMode;

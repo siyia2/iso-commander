@@ -12,7 +12,6 @@ import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.ops.convert;
 import isocmd.proc.process;
-import isocmd.select.select;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.cli.syncOutput;

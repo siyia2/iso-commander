@@ -2,7 +2,7 @@
 
 import std;
 import isocmd.app.main;
-import isocmd.core.lists;
+import isocmd.core.isoList;
 import isocmd.core.paths;
 import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;

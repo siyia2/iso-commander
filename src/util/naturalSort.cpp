@@ -3,7 +3,7 @@
 import std;
 import isocmd.core.globalMutexes;
 import isocmd.core.imageCacheStore;
-import isocmd.core.lists;
+import isocmd.core.isoList;
 import isocmd.core.threadCaps;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.display;

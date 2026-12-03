@@ -4,13 +4,13 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.core.caches;
+import isocmd.core.stringCaches;
 import isocmd.core.globalMutexes;
-import isocmd.core.lists;
+import isocmd.core.isoList;
 import isocmd.database.databaseOps;
 import isocmd.core.paths;
 import isocmd.core.threadCaps;
-import isocmd.database.listState;
+import isocmd.database.isoListState;
 import isocmd.threadpool.threadpool;
 
 namespace GlobalState {

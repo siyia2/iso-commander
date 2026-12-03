@@ -14,7 +14,6 @@ import isocmd.input.tokenize;
 import isocmd.ops.mount;
 import isocmd.ops.umount;
 import isocmd.proc.process;
-import isocmd.select.select;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.themes;
 

@@ -9,18 +9,36 @@ import std;
 import isocmd.core.cancellation;
 import isocmd.write2usb.util.writeTypes;
 
+/**
+ * @brief Checks whether immediate or latched USB write cancellation is requested.
+ * @param token Batch stop token; an empty token leaves only the global flag check.
+ * @return true if either cancellation source requests a stop.
+ */
 bool isUsbWriteCancelled(const std::stop_token& token) noexcept {
 	// Read the UI flag first: observing its reset must not be followed by
 	// a stale pre-latch token check.
 	return GlobalState::g_operationCancelled.load() || token.stop_requested();
 }
 
+/**
+ * @brief Records a cancellation request actually observed by the worker.
+ * @param token Batch stop token.
+ * @param observed Optional flag recording observed cancellation.
+ * @return true if cancellation is requested, otherwise false.
+ */
 bool observeUsbWriteCancellation(const std::stop_token& token, std::atomic<bool>* observed) noexcept {
 	if (!isUsbWriteCancelled(token)) return false;
 	if (observed) observed->store(true, std::memory_order_relaxed);
 	return true;
 }
 
+/**
+ * @brief Constructs a progress row with initial task identity and default telemetry.
+ * @param filename Display name of the source image.
+ * @param device Target device path.
+ * @param totalSize Formatted source image size.
+ * @param sourcePath Full path of the source image.
+ */
 ProgressInfo::ProgressInfo(std::string filename, std::string device, std::string totalSize,
                            std::string sourcePath)
     : filename(std::move(filename)),
@@ -28,6 +46,12 @@ ProgressInfo::ProgressInfo(std::string filename, std::string device, std::string
       totalSize(std::move(totalSize)),
       sourcePath(std::move(sourcePath)) {}
 
+/**
+ * @brief Move-constructs a progress row, transferring metadata and loading atomic values.
+ * @param other Source progress row.
+ * @note Atomic values are loaded individually, not as a coherent snapshot.
+ *       Active rows must remain at stable addresses while workers use them.
+ */
 ProgressInfo::ProgressInfo(ProgressInfo&& other) noexcept
     : filename(std::move(other.filename)),
       device(std::move(other.device)),
@@ -47,6 +71,12 @@ ProgressInfo::ProgressInfo(ProgressInfo&& other) noexcept
       speed(other.speed.load()),
       verificationSpeed(other.verificationSpeed.load()) {}
 
+/**
+ * @brief Move-assigns task metadata and individually copies atomic telemetry values.
+ * @param other Source progress row.
+ * @return Reference to this progress row.
+ * @note Handles self-assignment; not intended for concurrent use on active rows.
+ */
 ProgressInfo& ProgressInfo::operator=(ProgressInfo&& other) noexcept {
 
 	if (this != &other) {

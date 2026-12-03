@@ -3,6 +3,7 @@
 import std;
 
 import isocmd.input.tokenize;
+import isocmd.input.indexParsing;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 
@@ -26,33 +27,8 @@ namespace {
 
 	}
 
-	/// Result of strictly parsing one index (or one half of a range).
-	enum class ParseResult { Ok, Malformed, OutOfRange };
-
-	/**
-	 * @brief Strictly parses a positive decimal index.
-	 * @details Accepts digits only: no sign, no whitespace, no leading zero, no
-	 * trailing garbage, non-empty. Unlike std::stoi, "5abc" is rejected rather
-	 * than parsed as 5. Does not throw.
-	 * @param s   The text to parse.
-	 * @param out Receives the value when the result is Ok.
-	 * @return Ok, Malformed (bad format), or OutOfRange (too large for int).
-	 */
-	ParseResult parseIndex(std::string_view s, int& out) {
-
-		if (s.empty() || s.front() == '0') return ParseResult::Malformed;
-
-		for (unsigned char c : s) {
-			if (!std::isdigit(c)) return ParseResult::Malformed;
-		}
-
-		auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), out);
-
-		if (ec == std::errc::result_out_of_range) return ParseResult::OutOfRange;
-
-		return ec == std::errc{} ? ParseResult::Ok : ParseResult::Malformed;
-
-	}
+	using index_parsing::ParseResult;
+	using index_parsing::parseIndex;
 
 	/**
 	 * @brief Parses and validates a range token (e.g., "1-10", "10-1") and updates processed indices or error collections.
@@ -69,39 +45,24 @@ namespace {
 	                       std::unordered_set<std::string>& invalidInputs,
 	                       std::unordered_set<std::string>& invalidRanges) {
 
-		std::size_t dashPos = token.find('-');
-
-		// More than one dash, e.g. "1-2-3"
-		if (token.find('-', dashPos + 1) != std::string::npos) {
-			invalidInputs.insert(token);
-			return;
-		}
-
-		int start = 0, end = 0;
-		std::string_view sv(token);
-
-		ParseResult a = parseIndex(sv.substr(0, dashPos), start);
-		ParseResult b = parseIndex(sv.substr(dashPos + 1), end);
+		int lo = 0, hi = 0;
+		const auto result = index_parsing::parseIndexRange(token, lo, hi);
 
 		// "5abc-3", "1-2x", "+5-3", "-5", "5-", "0-3"
-		if (a == ParseResult::Malformed || b == ParseResult::Malformed) {
+		if (result == ParseResult::Malformed) {
 			invalidInputs.insert(token);
 			return;
 		}
 
 		// "1-99999999999", or "1-5000" when only 100 files exist
-		if (a == ParseResult::OutOfRange || b == ParseResult::OutOfRange ||
-		    static_cast<std::size_t>(start) > isoFiles.size() ||
-		    static_cast<std::size_t>(end) > isoFiles.size()) {
+		if (result == ParseResult::OutOfRange ||
+		    static_cast<std::size_t>(lo) > isoFiles.size() ||
+		    static_cast<std::size_t>(hi) > isoFiles.size()) {
 			invalidRanges.insert(token);
 			return;
 		}
 
-		// start and end are guaranteed >= 1 here (digits only, no leading zero).
-		// Ascending and descending ranges both work.
-		int lo = std::min(start, end);
-		int hi = std::max(start, end);
-
+		// The parser guarantees positive, normalized endpoints.
 		for (int i = lo; i <= hi; ++i) {
 			processedIndices.insert(i);
 		}

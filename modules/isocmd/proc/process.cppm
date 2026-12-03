@@ -105,9 +105,39 @@ std::size_t calculateTotalBytesForConversions(
     bool modePdi = false
 );
 
-/**
-- Prompts user for destination directory and sets up operational flags for Cp/Mv/Rm.
- */
+// --- Interactive selection input processing ---
 
+/// Processes a user selection for Mount or Unmount.
+void processInputForMountOrUmount(
+    const std::string &input,
+    const std::vector<std::string> &files,
+    bool &umountMvRmBreak,
+    bool &verbose,
+    bool isUnmount
+);
+
+/// Processes a user selection for Copy, Move, or Remove.
+void processInputForCpMvRm(
+    const std::string &input,
+    const std::vector<std::string> &isoFiles,
+    const std::string &process,
+    bool &umountMvRmBreak,
+    bool &filterHistory,
+    bool &verbose
+);
+
+/// Processes a user selection for converting images to ISO.
+void processInputForConversions(
+    const std::string &input,
+    std::vector<std::string> &fileList,
+    const bool &modeMdf,
+    const bool &modeNrg,
+    const bool &modeDaa,
+    bool &verbose,
+    const bool &modeUif = false,
+    const bool &modeB5i = false,
+    const bool &modeCdi = false,
+    const bool &modePdi = false
+);
 
 } // extern "C++"

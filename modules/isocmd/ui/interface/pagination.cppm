@@ -17,4 +17,18 @@ std::string handlePaginatedDisplay(
 	bool disableTabCompletion = false
 );
 
+/// Handles pagination keys, help ('?'), and display toggles ('*', '~').
+bool processPaginationHelpAndDisplay(
+    const std::string& inputString,
+    std::size_t& totalPages,
+    std::size_t& currentPage,
+    bool& isFiltered,
+    bool& needsClrScrn,
+    const std::string& operation,
+    bool& need2Sort,
+    std::atomic<bool>* isAtISOList,
+    std::vector<std::string>& filteredFiles,
+    std::atomic<bool>* filteringIndicator = nullptr
+);
+
 } // extern "C++"

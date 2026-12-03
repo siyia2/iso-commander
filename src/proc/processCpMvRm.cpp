@@ -13,7 +13,6 @@ import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.ops.cpMvRm.cpMvRm;
 import isocmd.proc.process;
-import isocmd.select.select;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;

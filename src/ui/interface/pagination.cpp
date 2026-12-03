@@ -3,13 +3,12 @@
 import std;
 
 // Third-Party Library Headers
-import isocmd.core.lists;
+import isocmd.core.isoList;
 import isocmd.settings.paginationState;
 import isocmd.filter.backend.filterState;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.interface.pagination;
-import isocmd.select.select;
 import isocmd.ui.display.display;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;

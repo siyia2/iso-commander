@@ -9,6 +9,7 @@ import isocmd.core.sharedRefreshState;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.select.select;
+import isocmd.ui.display.listLoader;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
@@ -56,11 +57,6 @@ void printAsciiLogo() {
 	std::cout << rows[7] << R"(|___|___/ \___/   \___\___/|_|  |_|_|  |_/_/ \_\|_|\_||___/|___|_|_\ )" << "\n\n" << reset;
 
 }
-
-// Forward declaration; definition and documentation live in selectIso.cpp.
-void selectForIsoFiles(const std::string& operation,
-    std::vector<std::thread>& backgroundThreads,
-    std::shared_ptr<RefreshState> refreshState);
 
 /**
  * @brief Displays the ISO management submenu and routes user input to file

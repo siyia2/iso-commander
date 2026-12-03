@@ -11,13 +11,14 @@ import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.settings.settings;
 import isocmd.ui.cli.textWidth;
+import isocmd.ui.cli.promptRow;
 import isocmd.write2usb.ui.isoName;
 import isocmd.settings.paginationState;
 import isocmd.core.sharedRefreshState;
 import isocmd.filter.backend.filterState;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.stringListView;
-import isocmd.select.select;
+import isocmd.ui.interface.pagination;
 
 namespace isocmd_tests {
 
@@ -67,7 +68,21 @@ namespace isocmd_tests {
 
 	}
 
+	static void checkPromptRewind() {
+
+		std::ostringstream out;
+		struct Redirect {
+			std::streambuf* old;
+			~Redirect() { std::cout.rdbuf(old); }
+		} redirect{std::cout.rdbuf(out.rdbuf())};
+		rewindToPromptRow();
+		CHECK(out.str() == "\033[1A\r\033[K");
+
+	}
+
 	void textWidthEdges() {
+
+		checkPromptRewind();
 
 		CHECK(visibleWidth("prefix\033[31mαβ\033[0m", 6) == 2);
 		CHECK(visibleWidth("αβ", 1) == 1); // Offset in a continuation byte.

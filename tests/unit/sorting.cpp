@@ -8,7 +8,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.core.imageCacheStore;
-import isocmd.core.lists;
+import isocmd.core.isoList;
 import isocmd.ui.display.display;
 import isocmd.ui.display.stringListView;
 import isocmd.util.sort;

@@ -10,7 +10,8 @@
 import isocmd.core.sharedRefreshState;
 import isocmd.app.main;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.select.select;
+import isocmd.select.pendingSelection;
+import isocmd.util.scopeGuards;
 import isocmd.select.selectShared;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ops.cpMvRm.cpMvRm;

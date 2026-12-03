@@ -4,7 +4,7 @@ import std;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
-import isocmd.core.lists;
+import isocmd.core.isoList;
 import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;
 import isocmd.database.databaseOps;
@@ -14,6 +14,13 @@ import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.select.select;
 import isocmd.select.selectShared;
+import isocmd.select.pendingSelection;
+import isocmd.proc.process;
+import isocmd.ui.display.listLoader;
+import isocmd.ui.interface.pagination;
+import isocmd.ui.cli.promptRow;
+import isocmd.util.scopeGuards;
+import isocmd.write2usb.ui.mainUI;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
@@ -315,7 +322,7 @@ namespace {
 			 *
 			 * Redraw path (@c needsClrScrn is true): draw the list, print one
 			 * blank separator row, and reset @c umountMvRmBreak. No-redraw
-			 * path: a single @c term::rewindToPromptRow() call returns to the
+			 * path: a single @c rewindToPromptRow() call returns to the
 			 * prompt row below the previous prompt. See the prompt-row cursor
 			 * invariant documented at the top of the select screen.
 			 *
@@ -324,7 +331,7 @@ namespace {
 			bool showListOrRewind() {
 
 				if (!needsClrScrn) {
-					term::rewindToPromptRow();
+					rewindToPromptRow();
 					return true;
 				}
 				if (!drawList()) return false;
@@ -793,41 +800,6 @@ namespace {
 // ---------------------------------------------------------------------------
 
 /**
- * @brief Projects the staged ISO selection onto the display state
- * (@p pendingIndices / @p hasPendingProcess) as 1-based SOURCE indices merged
- * into ranges, for the "Pending Indices" line. Does not prune staged paths.
- *
- * Called by @c loadAndDisplayIso and @c loadAndDisplayMountedISOs right
- * before they print (under @c updateListMutex), i.e. against the final,
- * reloaded and sorted list. Every redraw path therefore shows correct
- * numbers: loop redraws, resize repaints and asynchronous import refreshes.
- *
- * @param pendingIndices    Receives the 1-based source indices compressed into ranges for display.
- * @param hasPendingProcess Set to true if there are active pending selections, otherwise false.
- * @param importRunning     True while a background import is rebuilding the list;
- *                          the last good display is kept then.
- * @return true if an ISO select screen owns the selection (the display state
- *         is managed here); false if none is active, in which case the caller
- *         handles its own pending state.
- */
-bool syncIsoPendingDisplay(RefreshState* state, std::vector<std::string>& pendingIndices,
-                           bool& hasPendingProcess,
-                           bool importRunning) {
-
-	if (!state || !state->isoPending.source) return false;
-	auto& selection = state->isoPending;
-	if (importRunning) return true;
-	// A momentarily empty source list right after an import is still being
-	// repopulated; keep the last good display. (Vanished paths are pruned by "P".)
-	if (selection.source->empty() && !selection.paths.empty()) return true;
-	pendingIndices =
-	    pending::compressRuns(pending::resolveIndices(selection.paths, *selection.source, false));
-	hasPendingProcess = !pendingIndices.empty();
-	return true;
-
-}
-
-/**
  * @brief Runs the interactive ISO selection screen and dispatches operations.
  *
  * The screen uses the database's ISO list or the mounted-ISO list for unmount.
@@ -842,7 +814,7 @@ bool syncIsoPendingDisplay(RefreshState* state, std::vector<std::string>& pendin
  *
  * SelectSession handles input and redraws. Scope guards restore keybindings
  * and UI flags on exit. Background workers request refreshes, but the main
- * Line editor thread draws the screen. See selectShared.cppm for cursor rules.
+ * Line editor thread draws the screen. See promptRow.cppm for cursor rules.
  */
 void selectForIsoFiles(const std::string& operation,
                        std::vector<std::thread>& backgroundThreads,

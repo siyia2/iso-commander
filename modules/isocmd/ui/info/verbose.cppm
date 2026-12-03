@@ -243,4 +243,12 @@ void saveAndReportResultsForDatabase(
     const std::function<void()>& repaintCallerHeader = {}
 );
 
+/// Displays the results of a selection session.
+void handleSelectIsoFilesResults(
+    const std::string &operation,
+    bool &verbose,
+    bool &isFiltered,
+    bool &umountMvRmBreak
+);
+
 } // extern "C++"

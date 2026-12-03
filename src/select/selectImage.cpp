@@ -4,6 +4,7 @@ import std;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.imageCacheStore;
+import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;
 import isocmd.filter.backend.filterState;
 import isocmd.filter.ui.filterPrompt;
@@ -11,6 +12,11 @@ import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.select.select;
 import isocmd.select.selectShared;
+import isocmd.select.pendingSelection;
+import isocmd.proc.process;
+import isocmd.ui.display.listLoader;
+import isocmd.ui.interface.pagination;
+import isocmd.ui.cli.promptRow;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
@@ -292,7 +298,7 @@ namespace {
 			 *
 			 * Redraw path (@c needsClrScrn is true): recompute the pending
 			 * display, draw the list, and print one blank separator row.
-			 * No-redraw path: a single @c term::rewindToPromptRow() call
+			 * No-redraw path: a single @c rewindToPromptRow() call
 			 * returns to the prompt row below the previous prompt. See the
 			 * prompt-row cursor invariant documented at the top of the select
 			 * screen.
@@ -300,7 +306,7 @@ namespace {
 			void showListOrRewind() {
 
 				if (!needsClrScrn) {
-					term::rewindToPromptRow();
+					rewindToPromptRow();
 					return;
 				}
 				syncPendingDisplay();
@@ -664,7 +670,7 @@ namespace {
  * rows; a '^' suffix selects source-list indices. P runs the staged paths
  * without clearing the filter. Direct conversion clears staged paths even
  * on failure or cancellation. Keybinding guards and resize callbacks keep
- * the terminal state consistent; see selectShared.cppm for cursor rules.
+ * the terminal state consistent; see promptRow.cppm for cursor rules.
  */
 void selectForImageFiles(const std::string& fileType, std::vector<std::string>& files,
                          bool& list, std::shared_ptr<RefreshState> state) {

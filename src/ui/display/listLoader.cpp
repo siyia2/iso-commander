@@ -2,16 +2,17 @@
 
 import std;
 import isocmd.platform.posix;
-import isocmd.core.caches;
+import isocmd.core.stringCaches;
 import isocmd.core.globalMutexes;
 import isocmd.core.imageCacheStore;
-import isocmd.core.lists;
+import isocmd.core.isoList;
 import isocmd.core.sharedRefreshState;
-import isocmd.database.listState;
+import isocmd.database.isoListState;
 import isocmd.database.databaseOps;
 import isocmd.filter.backend.filterState;
 import isocmd.input.terminalControl;
-import isocmd.select.select;
+import isocmd.select.pendingSelection;
+import isocmd.ui.display.listLoader;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.stringListView;

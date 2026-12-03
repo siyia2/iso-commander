@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import std;
-import isocmd.core.caches;
+import isocmd.core.stringCaches;
 import isocmd.ui.display.display;
 
 namespace GlobalCaches {
