@@ -10,6 +10,35 @@ export extern "C++" {
 
 namespace fs = std::filesystem;
 
+enum class FileOperation { Copy, Move, Remove };
+
+/// Input options for an ISO file operation batch.
+struct FileOperationOptions {
+	const std::vector<std::string>& isoFiles; ///< Source ISO file paths to operate on.
+	std::string destinationInput;                  ///< Raw destination directory string from user input.
+	FileOperation operation;
+	bool overwriteExisting = false;           ///< True to overwrite existing destination files.
+};
+
+/// Shared progress counters and recorded destination paths for an ISO operation.
+struct FileOperationProgress {
+	std::atomic<std::size_t>& completedBytes;          ///< Total bytes processed across operations.
+	std::atomic<std::size_t>& completedTasks;          ///< Count of completed tasks.
+	std::atomic<std::size_t>& failedTasks;             ///< Count of failed tasks.
+	std::vector<std::string>& importableDestPaths;  ///< Successful destinations and existing regular-file conflicts.
+	std::mutex& destPathsMutex;                   ///< Mutex guarding @c importableDestPaths.
+	std::atomic<std::size_t>* cancelledTasks = nullptr; ///< Subset of failed tasks that were cancelled.
+};
+
+/**
+- Orchestrates high-level ISO file operations (Copy, Move, or Delete).
+- Tracks progress via atomic counters and ensures thread-safe path recording.
+ */
+void executeFileOperationChunk(const FileOperationOptions& options,
+                            const std::vector<int>& chunk,
+                            FileOperationProgress& progress);
+
+
 /**
  * @enum TransferOp
  * @brief Kind of file transfer performed by the copy/move pipeline.
@@ -206,8 +235,8 @@ bool performMoveOperation(
 bool handleDeleteOperation(
     const std::vector<std::string>& isoFiles,
     const std::vector<std::vector<int>>& indexChunks,
-    bool& umountMvRmBreak,
-    bool& abortDel
+    bool& resetFilterAfterOperation,
+    bool& deleteAborted
 );
 
 /// Performs a single-file deletion and reports its result.

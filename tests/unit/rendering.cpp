@@ -170,7 +170,7 @@ namespace isocmd_tests {
 	static void checkFilteredList(const auto& render, const auto& has, const std::vector<std::string>& files, PrintListContext& context) {
 
 		const std::vector<std::size_t> indices{1, 2};
-		filteringStack.push_back(FilteringState{{1, 2}, "test", false});
+		activeFilter = FilteringState{{1, 2}, "test", false};
 		auto filtered = render(StringListView(files, indices));
 		CHECK(!has(filtered, "alpha.iso") && has(filtered, "beta.iso") && has(filtered, "2^") && has(filtered, "(1-2)^ 3^"));
 		context.showPendingIndices = false; context.showSourceIndices = false;
@@ -185,15 +185,15 @@ namespace isocmd_tests {
 
 		struct Restore {
 			std::size_t pageSize = GlobalState::ITEMS_PER_PAGE;
-			std::vector<FilteringState> stack = std::move(filteringStack);
+			std::optional<FilteringState> savedFilter = std::move(activeFilter);
 
 			~Restore() {
 
-				GlobalState::ITEMS_PER_PAGE = pageSize; filteringStack = std::move(stack);
+				GlobalState::ITEMS_PER_PAGE = pageSize; activeFilter = std::move(savedFilter);
 
 			}
 		} restore;
-		filteringStack.clear();
+		activeFilter.reset();
 		const std::vector<std::string> files{"/sample/alpha.iso", "/sample/beta.iso", "/sample/gamma.iso"};
 		std::vector<std::string> pending{"1-2", "3"}; bool hasPending = true;
 		std::size_t page = 0; auto state = std::make_shared<RefreshState>();

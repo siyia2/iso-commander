@@ -820,7 +820,7 @@ namespace {
 			fails.reserve(isoFiles.size());
 			for (const auto& isoFile : isoFiles)
 			    fails.push_back({isoFile, "needsRoot", MountRecKind::Failed});
-			std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
+			std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
 			verboseSets.mountRecords.insert(verboseSets.mountRecords.end(),
 			                                std::make_move_iterator(fails.begin()),
 			                                std::make_move_iterator(fails.end()));
@@ -832,7 +832,7 @@ namespace {
 	void reportContextFailure(bool silentMode) {
 
 		if (silentMode) return;
-		std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
+		std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
 		const auto tc = resolveVerboseTheme();
 		verboseSets.operationFailed.insert(std::string(tc.error) + "✗ Failed to create mount context" + std::string(tc.reset));
 
@@ -904,7 +904,7 @@ namespace {
 	/**
 	 * @brief State of one mountIsoFiles() batch: the libmount context, the dedup
 	 * caches, and the buffered verbose results (flushed to verboseSets in batches to
-	 * limit contention on GlobalMutexes::globalSetsMutex).
+	 * limit contention on GlobalMutexes::resultSetsMutex).
 	 */
 	class MountBatch {
 	public:
@@ -972,7 +972,7 @@ namespace {
 		void flush() {
 
 			if (silentMode_ || tempRecords_.empty()) return;
-			std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
+			std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
 			verboseSets.mountRecords.insert(verboseSets.mountRecords.end(),
 			                                std::make_move_iterator(tempRecords_.begin()),
 			                                std::make_move_iterator(tempRecords_.end()));
@@ -1110,7 +1110,7 @@ namespace {
  * 2. **Inode-based:** Inspects `/sys/block/loopN/loop/backing_file` to detect files that have
  * been renamed or hard-linked but are already active, ensuring idempotency.
  * - **Concurrency Strategy:** Results are buffered in thread-local vectors and flushed to
- * `globalSets` periodically to minimize lock contention on `GlobalMutexes::globalSetsMutex`.
+ * `globalSets` periodically to minimize lock contention on `GlobalMutexes::resultSetsMutex`.
  *
  * ### Mount Path Schema:
  * `/mnt/ISOs/<stem>~<5-char base-36 FNV-1a suffix>`

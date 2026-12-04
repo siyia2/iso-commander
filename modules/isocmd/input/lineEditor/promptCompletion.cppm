@@ -9,32 +9,32 @@ export extern "C++" {
 
 // Native C++ prompt callbacks.
 // Bridge function for line-editor tab-completion
-std::vector<std::string> my_special_completion_entry(std::string_view text, int start, int end);
+std::vector<std::string> completeSpecialCommands(std::string_view text, int start, int end);
 
 // Callback invoked by the line editor for context-aware completions
-std::vector<std::string> completion_cb(std::string_view text, int start, int end);
+std::vector<std::string> completeUsbMapping(std::string_view text, int start, int end);
 
 /// Tab handler for mapping prompts, where consecutive presses continue completion.
 int completeMappingPrompt(int count, int key);
 
 // Keybinding utility functions
 int ignoreEditorKeybinding(int count, int key);
-int clear_screen_and_buffer(int count, int key);
+int clearScreenAndBuffer(int count, int key);
 
 /**
  * @brief Clears the screen and dismisses any visible completion list.
  *
  * Drops the saved completion-repaint snapshot first, then delegates to
- * @c clear_screen_and_buffer. Use it (instead of @c clear_screen_and_buffer)
+ * @c clearScreenAndBuffer. Use it (instead of @c clearScreenAndBuffer)
  * wherever a visible completion list must disappear while a body-repaint hook
  * (@c SettingsEditorRepaint::g_fn) is active: otherwise the hook's call to
  * @c repaintCompletionListing() would redraw the list that is being dismissed.
  *
  * Bound to <kbd>Esc</kbd> while a completion list is shown, and to
  * <kbd>Ctrl+L</kbd> on the Settings Editor's value prompt. The search prompt
- * keeps @c clear_screen_and_buffer on <kbd>Ctrl+L</kbd>.
+ * keeps @c clearScreenAndBuffer on <kbd>Ctrl+L</kbd>.
  */
-int clear_list_and_screen(int count, int key);
+int dismissCompletionListAndClearScreen(int count, int key);
 
 /**
  * C++ DATA STRUCTURES
@@ -78,7 +78,7 @@ struct PendingLineEditorTextClearGuard {
  *
  * Populated by the Settings Editor (see @c editSetting) immediately before a
  * value-entry @c editLineWithResize call and cleared afterwards. When non-null
- * and non-empty, @c setting_value_completion_entry consumes it as the match
+ * and non-empty, @c completeSettingValue consumes it as the match
  * source. Using a pointer keeps switching per setting cheap.
  */
 inline std::vector<std::string>* g_activeSettingValues;
@@ -96,14 +96,14 @@ inline std::vector<std::string>* g_activeSettingValues;
  * @param end   End index in the line buffer (unused).
  * @return Vector of matches (empty if no match).
  */
-std::vector<std::string> setting_value_completion_entry(std::string_view text, int start, int end);
+std::vector<std::string> completeSettingValue(std::string_view text, int start, int end);
 
 /**
  * @namespace SettingsEditorRepaint
  * @brief Body-repaint hook for the Settings Editor's line editor prompts.
  *
  * The completion subsystem's <kbd>Esc</kbd> / <kbd>Ctrl+L</kbd> path
- * (@c clear_screen_and_buffer, reached through @c clear_list_and_screen)
+ * (@c clearScreenAndBuffer, reached through @c dismissCompletionListAndClearScreen)
  * normally only clears the terminal and redraws the line editor prompt line. On
  * the Settings Editor screens that is not enough: the header, current value,
  * description and navigation footer are printed by the editor's own draw
@@ -114,7 +114,7 @@ std::vector<std::string> setting_value_completion_entry(std::string_view text, i
  *
  * While a @c editLineWithRepaint call in the Settings Editor is active, the
  * draw lambda that was supplied as its repaint callback is stored in
- * @c g_fn. @c clear_screen_and_buffer consults it before clearing and — when
+ * @c g_fn. @c clearScreenAndBuffer consults it before clearing and — when
  * set — uses it to repaint the whole screen body instead of just clearing.
  *
  * The hook is installed and removed around each Settings Editor prompt by
@@ -126,9 +126,9 @@ std::vector<std::string> setting_value_completion_entry(std::string_view text, i
  * ONE LINE SHORT of the prompt's input line (the caller of the hook prints the
  * final '\n'). If it repaints the completion listing, it must first step onto
  * the input line and back (see @c repaintCompletionListing). Because
- * @c clear_screen_and_buffer clears the listing snapshot only after the hook
+ * @c clearScreenAndBuffer clears the listing snapshot only after the hook
  * returns, handlers that mean to dismiss a visible list must clear the
- * snapshot first (@c clear_list_and_screen).
+ * snapshot first (@c dismissCompletionListAndClearScreen).
  */
 namespace SettingsEditorRepaint {
 	/// Active body-repaint callback; empty when no editor prompt is live.
@@ -150,7 +150,7 @@ int completePrompt(int ignore, int invoking_key);
  */
 
 // --- Restore Prompt After Completions ---
-void RestoreLineEditorBuffer();
+void restoreLineEditorBuffer();
 
 // --- Arms a one-shot line editor startup hook that restores stashed input ---
 void armPendingInputRestore();

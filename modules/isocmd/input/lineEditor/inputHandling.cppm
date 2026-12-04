@@ -15,7 +15,7 @@ export extern "C++" {
 // --- Line Editor Interface & UI Customization ---
 // High-level wrapper functions for the line editor interactive prompt.
 /// Displays paginated completion candidates using the active UI theme.
-void customListingsFunction(const std::vector<std::string>& matches, int num_matches, int max_length);
+void displayCompletionMatches(const std::vector<std::string>& matches, int num_matches, int max_length);
 
 /// Resets completion pagination, the cached common prefix and the repaint snapshot.
 void resetLineEditorPagination();

@@ -11,7 +11,7 @@ export extern "C++" {
 enum class PendingRefreshKind { None, MainMenu, IsoList };
 
 /// Path-based staging; only accessed by the editor thread.
-struct IsoPending {
+struct PendingIsoSelection {
 	std::vector<std::string> paths;
 	const std::vector<std::string>* source = nullptr;
 };
@@ -26,10 +26,10 @@ struct RefreshState {
 
 	std::vector<std::string> filteredFiles;
 	std::vector<std::string> pendingIndices;
-	IsoPending isoPending;
+	PendingIsoSelection isoPending;
 	bool isFiltered = false;
-	bool hasPendingProcess = false;
-	bool umountMvRmBreak = false;
+	bool hasPendingSelection = false;
+	bool resetFilterAfterOperation = false;
 	std::string listSubtype;
 	std::size_t currentPage = 0;
 	std::size_t originalPage = 0;

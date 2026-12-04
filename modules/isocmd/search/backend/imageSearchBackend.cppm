@@ -12,13 +12,13 @@ export extern "C++" {
  * @brief Scans paths in parallel and returns the selected cache after merging.
  *
  * The caller owns cancellation setup/reset and terminal state. All workers
- * finish before return. fileNames receives newly discovered paths;
- * currentCacheOld records the previous cache size. Progress is reported every
+ * finish before return. discoveredImagePaths receives newly discovered paths;
+ * previousCacheSize records the previous cache size. Progress is reported every
  * 100 regular files and once at the end of a nonempty scan.
  */
-std::vector<std::string> findFiles(const std::vector<std::string>& inputPaths,
-                                   std::unordered_set<std::string>& fileNames,
-                                   int& currentCacheOld, ImageCacheStore::Kind kind,
+std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::string>& inputPaths,
+                                   std::unordered_set<std::string>& discoveredImagePaths,
+                                   int& previousCacheSize, ImageCacheStore::Kind kind,
                                    const SearchObservers& observers,
                                    std::atomic<std::size_t>& totalFiles);
 

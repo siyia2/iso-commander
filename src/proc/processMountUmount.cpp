@@ -13,7 +13,8 @@ import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.ops.mount;
 import isocmd.ops.umount;
-import isocmd.proc.process;
+import isocmd.proc.processMountUmount;
+import isocmd.ui.bar.progressBar;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.themes;
 
@@ -171,14 +172,14 @@ static void runWorkerChunks(ThreadPool& pool,
  * threads, and a per-chunk cap of 100 indices), enqueues one worker per chunk
  * on the shared static pool, and drives a live progress bar on a dedicated
  * thread. Blocks until every worker finishes and the progress thread has been
- * joined. On unmount, sets @p umountMvRmBreak to false if no task completed,
+ * joined. On unmount, sets @p resetFilterAfterOperation to false if no task completed,
  * so the caller's loop can react. Removes /mnt/ISOs after processing if it
  * has become empty.
  *
  * @param input           Raw user input string (comma/space separated indices
  *                        or "00" for all).
  * @param files           The master list of available ISO file paths.
- * @param umountMvRmBreak [out] Set to `false` when the selection is empty or
+ * @param resetFilterAfterOperation [out] Set to `false` when the selection is empty or
  *                        when an unmount operation completes zero tasks, so the
  *                        caller's execution loop can react.
  * @param verbose         Toggle for detailed per-file progress output; forwarded
@@ -188,7 +189,7 @@ static void runWorkerChunks(ThreadPool& pool,
  */
 void processInputForMountOrUmount(const std::string& input,
                                   const std::vector<std::string>& files,
-                                  bool& umountMvRmBreak,
+                                  bool& resetFilterAfterOperation,
                                   bool& verbose,
                                   bool isUnmount) {
 
@@ -198,7 +199,7 @@ void processInputForMountOrUmount(const std::string& input,
 	const std::vector<int> selectedIndices = resolveSelectedIndices(input, files);
 	if (selectedIndices.empty()) {
 		if (isUnmount) {
-			umountMvRmBreak = false;
+			resetFilterAfterOperation = false;
 		}
 		return;
 	}
@@ -236,7 +237,7 @@ void processInputForMountOrUmount(const std::string& input,
 	runWorkerChunks(pool, indexChunks, files, completedTasks, failedTasks, skippedTasks, cancelledTasks, isUnmount);
 
 	if (completedTasks == 0 && isUnmount) {
-		umountMvRmBreak = false;
+		resetFilterAfterOperation = false;
 	}
 
 	isProcessingComplete.store(true);

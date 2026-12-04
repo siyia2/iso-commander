@@ -7,7 +7,7 @@ import std;
 import isocmd.filter.backend.filterState;
 import isocmd.filter.backend.filterQuery;
 
-// ─── Filter stack sync ───────────────────────────────────────────────────
+// ─── Committed filter sync ───────────────────────────────────────────────────
 
 /**
  * @brief Builds a lookup table mapping each path in @p globalList to its index.
@@ -32,20 +32,20 @@ static std::unordered_map<std::string, std::size_t> buildPathIndexMap(
 
 /**
  * @brief Collects new global indices that were not present before reload and
- *        satisfies every filter level in @p filteringStack.
+ *        satisfies the committed filter in @p activeFilter.
  *
  * Evaluates one batched search per filter level using the @c namesOnly setting
  * recorded on each @c FilteringState.
  *
  * @param newGlobal      Freshly loaded, sorted global list.
  * @param oldPaths       Set of paths present prior to the reload.
- * @param filteringStack Active filter stack applied sequentially to new candidates.
+ * @param activeFilter Committed filter applied to new candidates.
  * @return Indices in @p newGlobal of newly added paths matching all filter levels.
  */
 static std::vector<std::size_t> evaluateNewCandidates(
     const std::vector<std::string>& newGlobal,
     const std::unordered_set<std::string>& oldPaths,
-    const std::vector<FilteringState>& filteringStack)
+    const std::optional<FilteringState>& activeFilter)
 {
 
 	std::vector<std::size_t> candidates;
@@ -55,10 +55,8 @@ static std::vector<std::size_t> evaluateNewCandidates(
 		}
 	}
 
-	for (const auto& lvl : filteringStack) {
-		if (candidates.empty()) {
-			break;
-		}
+	if (activeFilter && !candidates.empty()) {
+		const auto& lvl = *activeFilter;
 
 		std::vector<std::string_view> texts;
 		texts.reserve(candidates.size());
@@ -95,12 +93,12 @@ static std::vector<std::size_t> evaluateNewCandidates(
 void refreshFilterKeepingResults(
     const std::vector<std::string>& newGlobal,
     const std::unordered_set<std::string>& oldPaths,
-    std::vector<FilteringState>& filteringStack,
+    std::optional<FilteringState>& activeFilter,
     std::vector<std::string>& filteredFiles,
     bool& isFiltered)
 {
 
-	if (!isFiltered || filteringStack.empty()) {
+	if (!isFiltered || !activeFilter.has_value()) {
 		return;
 	}
 
@@ -117,9 +115,8 @@ void refreshFilterKeepingResults(
 		}
 	}
 
-	// 2) Newly discovered ISOs: must pass every level, each level using the
-	//    text mode it was committed with. One batched search per level.
-	std::vector<std::size_t> candidates = evaluateNewCandidates(newGlobal, oldPaths, filteringStack);
+	// 2) Newly discovered ISOs: must pass the committed query using its saved text mode.
+	std::vector<std::size_t> candidates = evaluateNewCandidates(newGlobal, oldPaths, activeFilter);
 	result.insert(result.end(), candidates.begin(), candidates.end());
 
 	// Global list is sorted, so ascending index == display order.
@@ -127,7 +124,7 @@ void refreshFilterKeepingResults(
 	result.erase(std::unique(result.begin(), result.end()), result.end());
 
 	if (result.empty()) {
-		filteringStack.clear();
+		activeFilter.reset();
 		filteredFiles.clear();
 		isFiltered = false;
 		return;
@@ -139,7 +136,7 @@ void refreshFilterKeepingResults(
 		filteredFiles.push_back(newGlobal[idx]);
 	}
 
-	filteringStack.back().originalIndices = std::move(result);
+	activeFilter->originalIndices = std::move(result);
 
 }
 
@@ -148,10 +145,10 @@ void refreshFilterKeepingResults(
  *
  * Maps each path in @p filteredFiles to its position in that list, then scans
  * @p globalIsoFileList once to find each path's current index there. The
- * resulting indices replace @c originalIndices of the last filtering state,
+ * resulting indices replace @c originalIndices of the committed filter,
  * in the same order as @p filteredFiles. No filter queries are reapplied.
  *
- * The stack is left unmodified if @p filteringStack or @p filteredFiles is
+ * The filter is left unmodified if @p activeFilter or @p filteredFiles is
  * empty, or if any filtered path is not found in @p globalIsoFileList (which
  * includes an empty global list).
  *
@@ -163,19 +160,18 @@ void refreshFilterKeepingResults(
  *       @p globalIsoFileList. Only the first occurrence of a path in the
  *       global list is used.
  *
- * @param filteringStack    The stack of active filtering states; only the
- *                          last state's source indices are updated.
+ * @param activeFilter    The committed filter whose source indices are updated.
  * @param filteredFiles     The currently filtered ISO file paths. Must
  *                          outlive the call, since the lookup map holds
  *                          views into it.
  */
 void refreshFilteredSourceIndices(
     const std::vector<std::string>& globalIsoFileList,
-    std::vector<FilteringState>& filteringStack,
+    std::optional<FilteringState>& activeFilter,
     const std::vector<std::string>& filteredFiles)
 {
 
-	if (filteringStack.empty() || filteredFiles.empty()) return;
+	if (!activeFilter.has_value() || filteredFiles.empty()) return;
 
 	// Only the F filtered paths are stored; views avoid copying strings.
 	std::unordered_map<std::string_view, std::size_t> wanted;
@@ -194,8 +190,8 @@ void refreshFilteredSourceIndices(
 		}
 	}
 
-	if (found != wanted.size()) return;   // incomplete mapping, leave stack alone
+	if (found != wanted.size()) return;   // incomplete mapping, leave filter alone
 
-	filteringStack.back().originalIndices = std::move(currentIndices);
+	activeFilter->originalIndices = std::move(currentIndices);
 
 }

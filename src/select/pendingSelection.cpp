@@ -130,15 +130,15 @@ namespace select_shared {
 		 *
 		 * @param inputString Selection input containing a semicolon.
 		 * @param paths Existing pending paths, extended with valid new selections.
-		 * @param hasPendingProcess Set to true when a nonempty pending list remains.
-		 * @param needsClrScrn Set to true when a nonempty pending list remains.
+		 * @param hasPendingSelection Set to true when a nonempty pending list remains.
+		 * @param needsScreenClear Set to true when a nonempty pending list remains.
 		 * @param viewList Current visible selection list.
 		 * @param sourceList Source list used for tokens with a trailing caret.
 		 * @return True if staging input is accepted and pending paths remain,
 		 *         even if no new paths were added; false otherwise.
 		 */
 		bool stagePending(const std::string &inputString, std::vector<std::string> &paths,
-		                  bool &hasPendingProcess, bool &needsClrScrn,
+		                  bool &hasPendingSelection, bool &needsScreenClear,
 		                  const std::vector<std::string> &viewList,
 		                  const std::vector<std::string> &sourceList) {
 
@@ -174,8 +174,8 @@ namespace select_shared {
 
 			if (paths.empty())
 			    return false;
-			hasPendingProcess = true;
-			needsClrScrn = true;
+			hasPendingSelection = true;
+			needsScreenClear = true;
 			return true;
 
 		}
@@ -186,16 +186,16 @@ namespace select_shared {
 
 /**
  * @brief Projects the staged ISO selection onto the display state
- * (@p pendingIndices / @p hasPendingProcess) as 1-based SOURCE indices merged
+ * (@p pendingIndices / @p hasPendingSelection) as 1-based SOURCE indices merged
  * into ranges, for the "Pending Indices" line. Does not prune staged paths.
  *
  * Called by @c loadAndDisplayIso and @c loadAndDisplayMountedISOs right
- * before they print (under @c updateListMutex), i.e. against the final,
+ * before they print (under @c isoListMutex), i.e. against the final,
  * reloaded and sorted list. Every redraw path therefore shows correct
  * numbers: loop redraws, resize repaints and asynchronous import refreshes.
  *
  * @param pendingIndices    Receives the 1-based source indices compressed into ranges for display.
- * @param hasPendingProcess Set to true if there are active pending selections, otherwise false.
+ * @param hasPendingSelection Set to true if there are active pending selections, otherwise false.
  * @param importRunning     True while a background import is rebuilding the list;
  *                          the last good display is kept then.
  * @return true if an ISO select screen owns the selection (the display state
@@ -203,7 +203,7 @@ namespace select_shared {
  *         handles its own pending state.
  */
 bool syncIsoPendingDisplay(RefreshState* state, std::vector<std::string>& pendingIndices,
-                           bool& hasPendingProcess,
+                           bool& hasPendingSelection,
                            bool importRunning) {
 
 	if (!state || !state->isoPending.source) return false;
@@ -214,7 +214,7 @@ bool syncIsoPendingDisplay(RefreshState* state, std::vector<std::string>& pendin
 	if (selection.source->empty() && !selection.paths.empty()) return true;
 	pendingIndices =
 	    select_shared::pending::compressRuns(select_shared::pending::resolveIndices(selection.paths, *selection.source, false));
-	hasPendingProcess = !pendingIndices.empty();
+	hasPendingSelection = !pendingIndices.empty();
 	return true;
 
 }

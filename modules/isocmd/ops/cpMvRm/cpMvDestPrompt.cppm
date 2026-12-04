@@ -23,10 +23,10 @@ struct CpMvPromptContext {
 	bool isCopy = false;                              ///< True when performing a copy operation
 
 	// Mutable state & outputs updated during the prompt loop
-	std::string userDestDir;                          ///< Destination directory entered by the user
-	bool umountMvRmBreak = false;                     ///< Set when an unmount condition aborts the prompt
+	std::string destinationInput;                          ///< Destination directory entered by the user
+	bool resetFilterAfterOperation = false;                     ///< Controls post-operation filter reset
 	bool filterHistory = false;                       ///< History selector; false for read-only FolderPath recall
-	bool abortDel = false;                            ///< Set when the user aborts a delete prompt
+	bool deleteAborted = false;                            ///< Set when the user aborts a delete prompt
 	bool overwriteExisting = false;                   ///< Allows overwriting existing destination files
 };
 
@@ -40,5 +40,5 @@ std::vector<std::string> generateIsoEntries(
     const std::vector<std::string>& isoFiles
 );
 
-std::string userDestDirCpMv(CpMvPromptContext& ctx);
+std::string promptForFileOperation(CpMvPromptContext& ctx);
 } // extern "C++"

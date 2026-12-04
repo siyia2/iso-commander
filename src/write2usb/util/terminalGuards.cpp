@@ -24,9 +24,9 @@ namespace {
 
 		editorCompletionDisplayHook = [](const std::vector<std::string>&, int, int) {};
 
-		editorCompletionHook = completion_cb;
+		editorCompletionHook = completeUsbMapping;
 		editorBindKey('\t', completeMappingPrompt);
-		editorBindKey('\f', clear_screen_and_buffer);
+		editorBindKey('\f', clearScreenAndBuffer);
 		editorBindKeySequence("\033[A", editorPreviousHistory);
 		editorBindKeySequence("\033[B", editorNextHistory);
 		editorBindKeySequence("\033[5~", editorPreviousHistory);

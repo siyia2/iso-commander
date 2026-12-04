@@ -14,7 +14,7 @@ export extern "C++" {
  * regular-file counting and filesystem error notifications. Cancellation is
  * observed regardless of collectDetails and is never reset by this function.
  */
-void traverse(const std::filesystem::path& path,
+void discoverIsoFiles(const std::filesystem::path& path,
               std::vector<std::string>& isoFiles,
               std::atomic<std::size_t>& totalFiles,
               std::mutex& traverseFilesMutex, int maxDepth, bool collectDetails,

@@ -70,7 +70,7 @@ bool isHistoryFileEmpty(const std::string& filePath) {
  *
  * Always calls editorClearHistory() on entry, so the in-memory list is reset
  * regardless of the max-lines setting. Selects the path-history or
- * filter-history file based on @p filterHistory and reads it under a shared
+ * filter-history file based on @p kind and reads it under a shared
  * advisory lock (flock). If the configured max lines for this history type
  * is 0, history is disabled: the (already cleared) in-memory list is left
  * empty and the file on disk is not touched. If the file does not exist,
@@ -79,13 +79,13 @@ bool isHistoryFileEmpty(const std::string& filePath) {
  * Lines longer than 4095 bytes are effectively split across multiple
  * editorAddHistory() calls because fgets() reads at most sizeof(buf)-1 bytes.
  *
- * @param filterHistory True for filter history, false for path history.
+ * @param kind Selects folder-path or filter-term history.
  */
-void loadHistory(bool& filterHistory) {
+void loadHistory(HistoryKind kind) {
 
 	editorClearHistory();
-	std::string targetFilePath = !filterHistory ? GlobalState::historyFilePath : GlobalState::filterHistoryFilePath;
-	std::size_t maxLines = !filterHistory ? GlobalState::MAX_HISTORY_LINES : GlobalState::MAX_HISTORY_PATTERN_LINES;
+	std::string targetFilePath = kind == HistoryKind::FolderPath ? GlobalState::historyFilePath : GlobalState::filterHistoryFilePath;
+	std::size_t maxLines = kind == HistoryKind::FolderPath ? GlobalState::MAX_HISTORY_LINES : GlobalState::MAX_HISTORY_PATTERN_LINES;
 	if (maxLines == 0) return;
 
 	if (!std::filesystem::exists(targetFilePath)) {
@@ -244,7 +244,7 @@ static void writeLinesAndUnlock(int fd, const std::vector<std::string>& lines) {
 /**
  * @brief Saves the current line-editor history to a persistent file.
  *
- * Selects the path-history or filter-history file based on @p filterHistory.
+ * Selects the path-history or filter-history file based on @p kind.
  * If the configured max lines for this history type is 0, history is
  * disabled: the in-memory list is cleared and the file on disk is left
  * untouched. Otherwise creates the parent directory if absent, opens the
@@ -259,14 +259,14 @@ static void writeLinesAndUnlock(int fd, const std::vector<std::string>& lines) {
  * Any failure in open(), flock(), or ftruncate() returns without modifying
  * the file or the in-memory history.
  *
- * @param filterHistory True for filter history, false for path history.
+ * @param kind Selects folder-path or filter-term history.
  */
-void saveHistory(bool& filterHistory) {
+void saveHistory(HistoryKind kind) {
 
 	const std::string& targetFilePath =
-	    !filterHistory ? GlobalState::historyFilePath : GlobalState::filterHistoryFilePath;
+	    kind == HistoryKind::FolderPath ? GlobalState::historyFilePath : GlobalState::filterHistoryFilePath;
 	const std::size_t maxLines =
-	    !filterHistory ? GlobalState::MAX_HISTORY_LINES : GlobalState::MAX_HISTORY_PATTERN_LINES;
+	    kind == HistoryKind::FolderPath ? GlobalState::MAX_HISTORY_LINES : GlobalState::MAX_HISTORY_PATTERN_LINES;
 
 	if (maxLines == 0) {
 		editorClearHistory();

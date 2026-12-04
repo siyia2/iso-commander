@@ -11,7 +11,7 @@ import isocmd.core.cancellation;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.terminalControl;
-import isocmd.proc.process;
+import isocmd.ui.bar.progressBar;
 import isocmd.ui.display.themes;
 
 namespace isocmd_tests {

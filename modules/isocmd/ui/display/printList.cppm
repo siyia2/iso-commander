@@ -13,7 +13,7 @@ class StringListView;
 /// Holds the state and options required for printList.
 struct PrintListContext {
 	std::vector<std::string>& pendingIndices;
-	bool& hasPendingProcess;
+	bool& hasPendingSelection;
 	std::size_t& currentPage;
 	std::shared_ptr<RefreshState> state;
 

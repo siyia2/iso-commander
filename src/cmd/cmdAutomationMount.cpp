@@ -9,7 +9,7 @@ import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
 import isocmd.input.terminalControl;
 import isocmd.ops.mount;
-import isocmd.proc.process;
+import isocmd.ui.bar.progressBar;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;

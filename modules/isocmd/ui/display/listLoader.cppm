@@ -13,9 +13,9 @@ bool loadAndDisplayIso(
     std::vector<std::string> &filteredFiles,
     bool &isFiltered,
     const std::string &listSubType,
-    bool &umountMvRmBreak,
+    bool &resetFilterAfterOperation,
     std::vector<std::string> &pendingIndices,
-    bool &hasPendingProcess,
+    bool &hasPendingSelection,
     std::size_t &currentPage,
     std::size_t &originalPage,
     std::shared_ptr<RefreshState> state
@@ -26,9 +26,9 @@ bool loadAndDisplayMountedISOs(
     std::vector<std::string> &isoDirs,
     std::vector<std::string> &filteredFiles,
     bool &isFiltered,
-    bool &umountMvRmBreak,
+    bool &resetFilterAfterOperation,
     std::vector<std::string> &pendingIndices,
-    bool &hasPendingProcess,
+    bool &hasPendingSelection,
     std::size_t &currentPage,
     std::size_t &originalPage,
     std::shared_ptr<RefreshState> state
@@ -39,11 +39,11 @@ bool loadAndDisplayMountedISOs(
 void loadAndDisplayImageFiles(
     std::vector<std::string> &files,
     const std::string &fileType,
-    bool &need2Sort,
+    bool &needsSorting,
     bool &isFiltered,
     bool &list,
     std::vector<std::string> &pendingIndices,
-    bool &hasPendingProcess,
+    bool &hasPendingSelection,
     std::size_t &currentPage,
     std::shared_ptr<RefreshState> state
 );

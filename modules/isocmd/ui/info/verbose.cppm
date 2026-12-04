@@ -3,6 +3,8 @@
 export module isocmd.ui.info.verbose;
 
 import std;
+import isocmd.database.refreshReport;
+import isocmd.ui.display.themes;
 
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
@@ -76,7 +78,7 @@ void forEachMountLine(MountRecKind kind, const std::function<void(std::string_vi
  *   - uniqueErrorTokenMessages  Deduplicated user-input validation error tokens.
  *
  * The single instance is defined in verbose.cpp.
- * All concurrent writes must be protected by GlobalMutexes::globalSetsMutex.
+ * All concurrent writes must be protected by GlobalMutexes::resultSetsMutex.
  */
 struct VerboseSets {
 	std::unordered_set<std::string> operationCompleted;
@@ -106,8 +108,10 @@ std::string formatVerboseLine(std::string_view operation, std::string_view line)
 /**
  * Prints categorized results with a status symbol and inline operation label on each entry.
  */
+enum class VerboseLayout { Umount, Basic, Mount, Conversion };
+
 void verbosePrint(std::unordered_set<std::string>& primarySet, std::unordered_set<std::string>& secondarySet,
-std::unordered_set<std::string>& tertiarySet, std::unordered_set<std::string>& errorSet, int printType, std::string_view operation);
+std::unordered_set<std::string>& tertiarySet, std::unordered_set<std::string>& errorSet, VerboseLayout layout, std::string_view operation);
 
 /**
  * Outputs a list of unique error messages collected during execution.
@@ -128,33 +132,18 @@ void displayErrors();
  *          `verboseImageSearchResults`. Treat the struct as
  *          "consumed" after the call.
  */
-struct ImageSearchRequest {
+struct ImageSearchReportContext {
 	std::string fileExtension;                                    ///< Target format label (e.g. ".bin/.img").
-	std::unordered_set<std::string>& fileNames;                   ///< Files discovered this run.
+	std::unordered_set<std::string>& discoveredImagePaths;                   ///< Files discovered this run.
 	std::unordered_set<std::string>& invalidDirectoryPaths;       ///< Invalid paths; cleared by the call.
-	std::unordered_set<std::string>& processedErrorsFind;         ///< Deduplicated traversal errors; cleared by the call.
+	std::unordered_set<std::string>& searchErrors;         ///< Deduplicated traversal errors; cleared by the call.
 	const std::vector<std::string>& directoryPaths;               ///< Base directories traversed.
 	const std::vector<std::string>& files;                        ///< Current working cache.
 	bool newFilesFound;                                           ///< Whether the scan produced new files.
 	bool list;                                                    ///< Suppresses the "no new files" / "cache empty" branches.
-	int currentCacheOld;                                          ///< Cache count before this search.
-	const std::atomic<std::size_t>& totalFiles;                        ///< Aggregate regular-file count from findFiles().
+	int previousCacheSize;                                          ///< Cache count before this search.
+	const std::atomic<std::size_t>& totalFiles;                        ///< Aggregate regular-file count from discoverAndCacheImageFiles().
 	std::int64_t start_time_ns;                                   ///< Search start (see monotonicNowNs()); used for elapsed time.
-};
-
-struct DatabaseRefreshReport {
-	std::size_t totalProcessed = 0;
-	int deltaCount = 0;
-	double totalElapsed = 0.0;
-
-	bool hasValidPaths = false;
-	bool hasIsoFiles = false;
-	bool newISOFound = false;
-	bool saveSuccess = false;
-	bool cancelled = false;
-
-	std::unordered_set<std::string> invalidPaths;
-	std::unordered_set<std::string> uniqueErrorMessages;
 };
 
 /**
@@ -184,71 +173,27 @@ struct DatabaseRefreshReport {
  *                            When empty, the block starts from a cleared
  *                            screen with no caller context.
  *
- * @warning `req.invalidDirectoryPaths` and `req.processedErrorsFind` are
+ * @warning `req.invalidDirectoryPaths` and `req.searchErrors` are
  *          cleared unconditionally before this function returns.
  */
 void verboseImageSearchResults(
-    ImageSearchRequest& req,
+    ImageSearchReportContext& req,
     const std::function<void()>& repaintCallerHeader = {}
 );
 
 // --- Database ---
 
-/**
- * @brief Inputs to a completed ISO database refresh.
- *
- * Bundles the scan outputs that `saveAndReportResultsForDatabase` needs to
- * persist, reconcile, and report. `newISOFound` is passed by pointer to
- * `saveToDatabase()` and may be mutated.
- */
-struct DatabaseRefreshResult {
-	std::vector<std::string>& allIsoFiles;                     ///< Discovered ISO paths to be saved.
-	std::vector<std::string>& validPaths;                      ///< Base directories successfully traversed.
-	std::unordered_set<std::string>& invalidPaths;             ///< Directories skipped due to permissions or existence errors.
-	std::unordered_set<std::string>& uniqueErrorMessages;      ///< Deduplicated system-level I/O errors.
-	std::atomic<std::size_t>& totalFiles;                           ///< Atomic count of files scanned.
-	bool& newISOFound;                                         ///< On entry, whether the scan produced delta changes; may be mutated by the save step.
-	std::int64_t start_time_ns;                                ///< Refresh origin (see monotonicNowNs()); used for elapsed time.
-};
-
-/**
- * Finalizes an ISO database refresh: reports results and syncs global state.
- *
- * Last stage of the database update pipeline. Reconciles
- * `GlobalState::globalIsoFileList` with disk if `result.newISOFound` was
- * set by the caller, persists the new list via `saveToDatabase()`, computes
- * the delta count, and prints a color-coded outcome from one of five
- * branches: Cancelled; save failed with files and delta; no valid paths;
- * files present but no delta; no ISOs found; or successful import with the
- * delta count.
- *
- * All one-shot side effects (`loadFromDatabase`, `saveToDatabase`, elapsed
- * time, delta count) run before the wait. Only the on-screen block is
- * produced by an internal render lambda, which clears the screen first and
- * then prints everything. The caller must therefore NOT print any part of
- * the block itself — the lambda is the sole producer of the screen.
- *
- * If `repaintCallerHeader` is non-empty, the render lambda calls it before
- * printing the block. Both the early-save path (all paths invalid) and the
- * post-scan path in `refreshForDatabase()` pass a callback.
- *
- * @param result              Refresh inputs and scan outputs (see struct docs).
- * @param repaintCallerHeader Optional callback that reprints the caller's
- *                            screen header on a resize during the wait.
- *                            When empty, the block starts from a cleared
- *                            screen with no caller context.
- */
-void saveAndReportResultsForDatabase(
-    DatabaseRefreshResult& result,
-    const std::function<void()>& repaintCallerHeader = {}
-);
+/// Displays a prepared refresh report and waits for Enter with resize repaint.
+void displayDatabaseRefreshReport(const DatabaseRefreshReport& report,
+                                  const VerboseAndDatabaseTheme& theme,
+                                  const std::function<void()>& repaintCallerHeader = {});
 
 /// Displays the results of a selection session.
 void handleSelectIsoFilesResults(
     const std::string &operation,
     bool &verbose,
     bool &isFiltered,
-    bool &umountMvRmBreak
+    bool &resetFilterAfterOperation
 );
 
 } // extern "C++"

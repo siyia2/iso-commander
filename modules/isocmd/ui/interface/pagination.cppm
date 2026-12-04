@@ -27,9 +27,9 @@ bool processPaginationHelpAndDisplay(
     const std::string& inputString,
     PaginationPosition position,
     bool& isFiltered,
-    bool& needsClrScrn,
+    bool& needsScreenClear,
     const std::string& operation,
-    bool& need2Sort,
+    bool& needsSorting,
     std::atomic<bool>* isAtISOList,
     std::vector<std::string>& filteredFiles,
     std::atomic<bool>* filteringIndicator = nullptr

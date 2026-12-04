@@ -285,7 +285,7 @@ namespace {
 	 * directories before processing, tracks active workers, handles thread
 	 * construction safety, and supports mid-group cancellation via stopImport.
 	 *
-	 * @param finalPaths Vector of hierarchical path reduction results to traverse.
+	 * @param finalPaths Vector of hierarchical path reduction results to scan.
 	 * @param state Shared refresh state containing synchronization variables.
 	 * @param allIsoFiles Output container accumulating discovered ISO file paths.
 	 * @param totalFiles Atomic counter tracking total discovered files.
@@ -337,7 +337,7 @@ namespace {
 				try {
 					threads.emplace_back([&, path = finalPaths[j]] {
 
-						traverse(
+						discoverIsoFiles(
 						    path,
 						    allIsoFiles,
 						    totalFiles,

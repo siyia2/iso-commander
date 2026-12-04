@@ -2,7 +2,6 @@
 
 import std;
 import isocmd.core.cancellation;
-import isocmd.core.globalMutexes;
 import isocmd.core.imageCacheStore;
 import isocmd.search.backend.imageSearchBackend;
 import isocmd.search.backend.searchObservers;
@@ -32,24 +31,15 @@ static bool matchesImageFormat(const fs::path& entry, ImageCacheStore::Kind kind
 
 }
 
-/** @brief Copies the selected RAM cache into a per-task lookup set. */
-static std::unordered_set<std::string> buildCacheLookupSet(ImageCacheStore::Kind kind) {
-
-	std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
-	const auto& cache = imageCaches.entry(kind).files;
-	return {cache.begin(), cache.end()};
-
-}
-
 /** @brief Scans one directory, reporting progress and raw diagnostic events. */
-static std::unordered_set<std::string> processPaths(const std::string& path, ImageCacheStore::Kind kind,
+static std::unordered_set<std::string> scanImageDirectory(const std::string& path, ImageCacheStore::Kind kind,
                                                     const SearchObservers& observers,
                                                     std::atomic<std::size_t>& totalFiles) {
 
 	std::unordered_set<std::string> localFileNames;
 
 	try {
-		const auto cacheSet = buildCacheLookupSet(kind);
+		const auto cacheSet = imageCaches.lookupSnapshot(kind);
 		for (const auto& entry : fs::recursive_directory_iterator(path)) {
 			if (GlobalState::g_operationCancelled.load()) {
 				if (observers.cancelled) observers.cancelled();
@@ -118,7 +108,7 @@ static void scanPathsParallel(const std::vector<std::string>& filteredPaths,
                               ImageCacheStore::Kind kind,
                               const SearchObservers& observers,
                               std::atomic<std::size_t>& totalFiles,
-                              std::unordered_set<std::string>& fileNames) {
+                              std::unordered_set<std::string>& discoveredImagePaths) {
 
 	auto& pool = getStaticThreadPool();
 	std::vector<std::future<std::unordered_set<std::string>>> threadFutures;
@@ -128,7 +118,7 @@ static void scanPathsParallel(const std::vector<std::string>& filteredPaths,
 		for (const auto& path : filteredPaths) {
 			threadFutures.push_back(pool.enqueue(
 			    [path, kind, &observers, &totalFiles]() {
-				    return processPaths(path, kind, observers, totalFiles);
+				    return scanImageDirectory(path, kind, observers, totalFiles);
 			    }));
 		}
 	} catch (...) {
@@ -141,7 +131,7 @@ static void scanPathsParallel(const std::vector<std::string>& filteredPaths,
 	for (auto& future : threadFutures) {
 		if (future.valid()) {
 			const auto threadResult = future.get();
-			fileNames.insert(threadResult.begin(), threadResult.end());
+			discoveredImagePaths.insert(threadResult.begin(), threadResult.end());
 		}
 	}
 
@@ -149,12 +139,12 @@ static void scanPathsParallel(const std::vector<std::string>& filteredPaths,
 
 /** @brief Appends newly discovered paths without duplicating cached entries. */
 static void updateImageSearchCache(std::vector<std::string>& currentCache,
-                                   const std::unordered_set<std::string>& fileNames) {
+                                   const std::unordered_set<std::string>& discoveredImagePaths) {
 
 	std::unordered_set<std::string> currentCacheSet(currentCache.begin(), currentCache.end());
 	std::vector<std::string> newFiles;
 
-	for (const auto& fileName : fileNames) {
+	for (const auto& fileName : discoveredImagePaths) {
 		if (currentCacheSet.insert(fileName).second) newFiles.push_back(fileName);
 	}
 
@@ -162,22 +152,29 @@ static void updateImageSearchCache(std::vector<std::string>& currentCache,
 
 }
 
-std::vector<std::string> findFiles(const std::vector<std::string>& inputPaths,
-                                   std::unordered_set<std::string>& fileNames,
-                                   int& currentCacheOld, ImageCacheStore::Kind kind,
+std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::string>& inputPaths,
+                                   std::unordered_set<std::string>& discoveredImagePaths,
+                                   int& previousCacheSize, ImageCacheStore::Kind kind,
                                    const SearchObservers& observers,
                                    std::atomic<std::size_t>& totalFiles) {
 
-	auto& currentCache = imageCaches.entry(kind).files;
-	currentCacheOld = currentCache.size();
+	auto& entry = imageCaches.entry(kind);
+	{
+		std::lock_guard lock(entry.mutex);
+		previousCacheSize = entry.files.size();
+	}
 
 	const auto filteredPaths = normalizeAndFilterPaths(inputPaths);
-	if (filteredPaths.empty()) return currentCache;
+	if (filteredPaths.empty()) {
+		std::lock_guard lock(entry.mutex);
+		return entry.files;
+	}
 
-	scanPathsParallel(filteredPaths, kind, observers, totalFiles, fileNames);
+	scanPathsParallel(filteredPaths, kind, observers, totalFiles, discoveredImagePaths);
 	if (observers.progress) observers.progress(totalFiles.load());
-	updateImageSearchCache(currentCache, fileNames);
+	std::lock_guard lock(entry.mutex);
+	updateImageSearchCache(entry.files, discoveredImagePaths);
 
-	return currentCache;
+	return entry.files;
 
 }

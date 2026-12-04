@@ -77,7 +77,8 @@ interface path: `isocmd.ops.mount` is declared in
 | [`src/write2usb/`](src/write2usb/) | Device discovery, mapping, USB execution, telemetry, raw and Windows writers. |
 | [`src/threadpool/`](src/threadpool/) | Reusable worker pool, task queue and completion machinery. |
 | [`src/settings/`](src/settings/) | Configuration defaults, loading, validation and interactive settings. |
-| [`src/util/`](src/util/) | Natural sorting, string handling, size calculation and ownership helpers. |
+| [`src/util/`](src/util/) | Natural sorting, string handling and ownership helpers. |
+| [`src/core/`](src/core/) | Shared image cache operations. |
 | [`modules/isocmd/core/`](modules/isocmd/core/) | Shared paths, image cache storage, thread-local string caches, lists, mutexes, cancellation and thread limits. |
 | [`modules/isocmd/platform/posix.cppm`](modules/isocmd/platform/posix.cppm) | Linux/POSIX types, constants and direct libc declarations. |
 | [`tests/`](tests/) | Native C++ regression tests and shell runners. |
@@ -95,6 +96,15 @@ interface path: `isocmd.ops.mount` is declared in
   preserve native ABI and allow test-only linker wrapping of system calls.
   Specialized library headers (e.g. libmount) remain in the relevant implementation.
 
+The operation processing interfaces are split into `processConversions`,
+`processCpMvRm` and `processMountUmount`; file-operation worker inputs and
+execution are declared in `isocmd.ops.cpMvRm.cpMvRm`. The shared progress renderer has its
+own `isocmd.ui.bar.progressBar` interface. The mount and conversion CLI handlers
+keep their own directory scanners.
+Database refresh persistence and report construction are in
+`isocmd.database.refreshReport`; the search controller calls the verbose renderer
+only after finalization. The committed filter is a single optional state.
+
 ## 3. Application lifecycle and execution paths
 
 Start with [`src/app/main.cpp`](src/app/main.cpp). It initializes the locale and
@@ -110,7 +120,7 @@ background database import and enters the main menu.
 image conversion, database refresh or settings. The selection controllers in
 `selectIso.cpp` and `selectImage.cpp` maintain the active list, filtering,
 pagination and pending selections. They dispatch selected entries to the relevant
-batch processor or the USB writer interface. The `isocmd.select.select` module
+batch processor or the USB writer interface. The `isocmd.select.selectEntry` module
 exports only the two selection entry points. List loading is owned by
 `isocmd.ui.display.listLoader` (`src/ui/display/listLoader.cpp`); pagination,
 operation input processing, USB dispatch and result reporting are imported
@@ -133,7 +143,7 @@ Copy, move and delete are interactive operations, not CLI actions.
 | Operation | Interactive entry point | Shared backend |
 | --- | --- | --- |
 | Mount / unmount | `processInputForMountOrUmount()` (`proc/processMountUmount.cpp`) | `mountIsoFiles()` / `unmountISO()` |
-| Copy / move / delete | `processInputForCpMvRm()` (`proc/processCpMvRm.cpp`) | `handleIsoFileOperation()` and `ops/cpMvRm/{cp,mv,rm}.cpp` |
+| Copy / move / delete | `processInputForCpMvRm()` (`proc/processCpMvRm.cpp`) | `executeFileOperationChunk()` and `ops/cpMvRm/{cp,mv,rm}.cpp` |
 | Convert to ISO | `processInputForConversions()` (`proc/processConversions.cpp`) | `convertToISO()` |
 | Write to USB | `writeToUsb()` (`write2usb/ui/dispatch.cpp`) | `writeIsoToDevice()` |
 
@@ -155,7 +165,7 @@ interfaces and per-item verbose formatting remain unchanged.
 
 Shared progress rendering receives a `ProgressBarContext` with owned display text
 and borrowed counters/flags; the caller joins the renderer before those objects
-expire. Interactive conversion dispatch reuses `ConversionMode`. Pagination
+expire. Interactive conversion dispatch reuses `ImageFormat`. Pagination
 uses `PaginationPosition` for borrowed page indices. Raw USB streaming groups
 transfer geometry in `StreamGeometry`; Windows copying groups optional checksum,
 write mode and cancellation inputs in `CopyOptions`. These are interface-only
@@ -197,13 +207,17 @@ Interactive controllers own terminal input, signal setup and themed output;
 background ISO import uses traversal without presentation callbacks. Callbacks
 may run on worker threads, so callers serialize shared output and retain captures
 until all tasks finish. Legacy-image discovery uses `ImageCacheStore::Kind`
-directly for format matching and cache selection.
+directly for format matching and cache selection. Conversion dispatch uses the shared
+`ImageFormat` type; CLI classification additionally accepts `.ccd`, unlike interactive discovery.
 
 [`isocmd.core.imageCacheStore`](modules/isocmd/core/imageCacheStore.cppm) owns
 `ImageCacheStore`, with eight typed cache entries, each containing a file vector
 and its mutex. `kindFor()` maps search modes to cache kinds. Consumers import
 `core.imageCacheStore` directly and access the corresponding entry through
-`imageCaches.entry(kind)`. `core.isoList` owns the ISO list interface;
+`imageCaches.entry(kind)` on the UI thread after workers join, or while holding the
+entry mutex. Parallel discovery takes `lookupSnapshot()` and conversion cleanup
+uses `erasePath()`; both lock the owning entry. Cache merges occur after discovery
+workers join. `core.isoList` owns the ISO list interface;
 `core.globalMutexes` exposes the remaining shared mutexes.
 These are distinct from the persistent ISO database. New conversion outputs and
 existing regular ISO destinations are passed back to the batch controller for
@@ -224,7 +238,7 @@ binds the native editor's function-pointer callback to the active session on
 the editor thread, restoring the previous binding on exit. The staged paths
 and their borrowed source list are reset by a selection scope guard. Preview
 rendering uses a per-call unpaginated option and does not temporarily change
-the configured page size or the committed filter stack. Process-wide settings,
+the configured page size or the committed committed filter. Process-wide settings,
 cache invalidation and cancellation remain shared intentionally.
 
 Process-wide state is assigned to responsibility-specific modules rather than a
@@ -296,7 +310,7 @@ conversion and permitted file operations do not inherently require root.
 ## 6. Conversion pipeline
 
 [`isocmd.ops.convert`](modules/isocmd/ops/convert.cppm) exports the common
-conversion interface, including `convertToISO()`, `ConversionMode`,
+conversion interface, including `convertToISO()`, `ImageFormat`,
 `ConversionBatchData`, backend entry points and selected size estimators.
 [`src/ops/convert.cpp`](src/ops/convert.cpp) implements batch dispatch, input
 validation, output naming, existing-destination checks, outcome reporting and
@@ -339,10 +353,12 @@ coexist. Successful paths are collected from the dispatcher, not rediscovered
 by scanning entire source directories. The existing-output check is not an
 atomic destination reservation or a cross-process locking guarantee.
 
-[`src/util/sizeSpeedCalc.cpp`](src/util/sizeSpeedCalc.cpp) selects format-specific
+[`src/converters/shared/sizeEstimation.cpp`](src/converters/shared/sizeEstimation.cpp) selects format-specific
 size estimators for progress accounting. NRG, UIF, B5I/BWI, CDI and PDI expose
 estimators from their backends; BIN/IMG/CCD, MDF and DAA/GBI use estimators in
-`sizeSpeedCalc.cpp`.
+`sizeEstimation.cpp`. Its separate module accepts one format or an explicit set of
+formats. USB byte/speed formatting lives in `src/write2usb/util/formatting.cpp`,
+and sysfs device size queries live in `deviceDiscovery.cpp`.
 
 Conversion targets ISO filesystem data, not preservation of every proprietary
 container feature, audio track or emulator-specific metadata. Keep backend
@@ -462,7 +478,7 @@ Important shared-state contracts:
 - Ordinary operation cancellation uses `GlobalState::g_operationCancelled`.
   `observeCancellation()` records whether an individual operation actually saw
   the stop request. Distinguish cancellation from failure, skip and success.
-- `GlobalMutexes` protects shared result sets, lists and caches.
+- `GlobalMutexes` protects shared result sets and the ISO list.
   Image cache mutexes belong to their corresponding `ImageCacheStore` entries.
   `RefreshState` coordinates background refreshes through atomic state,
   worker/import condition variables and shared ownership.

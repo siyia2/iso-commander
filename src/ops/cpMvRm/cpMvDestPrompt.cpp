@@ -11,7 +11,7 @@ import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ops.cpMvRm.cpMvRm;
-import isocmd.proc.process;
+
 import isocmd.search.ui.search;
 import isocmd.ui.display.display;
 import isocmd.ui.interface.pagination;
@@ -192,16 +192,16 @@ static void configureCpMvLineEditorEnv(CpMvPromptContext& ctx, const bool& isPag
 	enable_ctrl_d();
 	setupSignalHandlerCancellations();
 
-	RestoreLineEditorBuffer();
+	restoreLineEditorBuffer();
 	editorBindKeySequence("\033", exit_handler);
 
 	if (!ctx.isCopy) {
-		ctx.umountMvRmBreak = true;
+		ctx.resetFilterAfterOperation = true;
 	}
 
 	if (!isPageTurn) {
 		ctx.filterHistory = false;
-		loadHistory(ctx.filterHistory);
+		loadHistory(HistoryKind::FolderPath);
 	}
 
 }
@@ -434,19 +434,19 @@ static void processCpMvInput(
 
 	if (!parseAndValidateDestPaths(rawPathsInput, pathsInput, invalidPathError)) {
 		verboseSets.uniqueErrorTokenMessages.insert(invalidPathError);
-		ctx.userDestDir.clear();
+		ctx.destinationInput.clear();
 		resetLineEditorPagination();
 		return;
 	}
 
 	// Input such as " -o" leaves no paths at all.
 	if (pathsInput.empty()) {
-		ctx.userDestDir.clear();
+		ctx.destinationInput.clear();
 		return;
 	}
 
 	ctx.overwriteExisting = hasOverwriteFlag;
-	ctx.userDestDir = pathsInput;
+	ctx.destinationInput = pathsInput;
 
 	shouldContinue = false;
 
@@ -503,13 +503,13 @@ static void handleCpMvIteration(
 		constexpr bool isCpMv = true;
 
 		helpSearches(isCpMv, ImportISO, ctx.isCopy);
-		ctx.userDestDir.clear();
+		ctx.destinationInput.clear();
 		return;
 	}
 
 	if (userInput == "\x1b") {
-		ctx.umountMvRmBreak = false;
-		ctx.userDestDir.clear();
+		ctx.resetFilterAfterOperation = false;
+		ctx.destinationInput.clear();
 		editorClearHistory();
 		shouldContinue = false;
 		return;
@@ -530,7 +530,7 @@ static void handleCpMvIteration(
  * @param ctx Prompt context.
  * @return Validated destination path(s), or an empty string if canceled.
  */
-std::string userDestDirCpMv(CpMvPromptContext& ctx)
+std::string promptForFileOperation(CpMvPromptContext& ctx)
 {
 
 	PendingLineEditorTextClearGuard pendingTextGuard;
@@ -561,12 +561,12 @@ std::string userDestDirCpMv(CpMvPromptContext& ctx)
 			const bool proceedWithDelete = handleDeleteOperation(
 			    ctx.isoFiles,
 			    ctx.indexChunks,
-			    ctx.umountMvRmBreak,
-			    ctx.abortDel
+			    ctx.resetFilterAfterOperation,
+			    ctx.deleteAborted
 			);
 
 			if (!proceedWithDelete) {
-				ctx.userDestDir.clear();
+				ctx.destinationInput.clear();
 			}
 
 			shouldContinue = false;
@@ -575,6 +575,6 @@ std::string userDestDirCpMv(CpMvPromptContext& ctx)
 
 	if (!ctx.isDelete) editorClearHistory();
 	resetLineEditorPagination();
-	return ctx.userDestDir;
+	return ctx.destinationInput;
 
 }

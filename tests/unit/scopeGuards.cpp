@@ -106,10 +106,10 @@ namespace isocmd_tests {
 			const std::vector<std::string> paths{"/first.iso", "/second.iso"};
 			select_shared::pending::IsoPendingScope pending(first->isoPending, &paths);
 			first->isoPending.paths = {paths[1]};
-			CHECK(syncIsoPendingDisplay(first.get(), first->pendingIndices, first->hasPendingProcess, false));
-			CHECK(first->hasPendingProcess && first->pendingIndices == std::vector<std::string>{"2"});
-			CHECK(!syncIsoPendingDisplay(second.get(), second->pendingIndices, second->hasPendingProcess, false));
-			CHECK(second->isoPending.paths.empty() && !second->hasPendingProcess);
+			CHECK(syncIsoPendingDisplay(first.get(), first->pendingIndices, first->hasPendingSelection, false));
+			CHECK(first->hasPendingSelection && first->pendingIndices == std::vector<std::string>{"2"});
+			CHECK(!syncIsoPendingDisplay(second.get(), second->pendingIndices, second->hasPendingSelection, false));
+			CHECK(second->isoPending.paths.empty() && !second->hasPendingSelection);
 			const auto original = editorEventHook;
 			{
 				RefreshHookScope outer(first);

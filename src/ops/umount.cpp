@@ -176,7 +176,7 @@ void unmountISO(
 	auto flushTemporaryBuffers = [&]() {
 
 		if (silentMode || tempRecords.empty()) return;
-		std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
+		std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
 		verboseSets.umountRecords.insert(verboseSets.umountRecords.end(),
 		                                 std::make_move_iterator(tempRecords.begin()),
 		                                 std::make_move_iterator(tempRecords.end()));

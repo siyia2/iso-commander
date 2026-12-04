@@ -203,7 +203,7 @@ static bool writeAndRenameDatabase(
  *
  * Acquires dbFileMutex, opens the database with O_RDONLY, and applies a shared file lock (LOCK_SH).
  * - If the database file is missing (ENOENT), clears globalIsoFileList under
- *   GlobalMutexes::updateListMutex and returns.
+ *   GlobalMutexes::isoListMutex and returns.
  * - Reads all valid lines, validates path existence in parallel via the static thread pool, and if
  *   any paths are missing, atomically replaces the database file.
  * - Sets GlobalState::isoListDirty to true upon a successful rewrite and updates
@@ -228,7 +228,7 @@ void removeNonExistentPathsFromDatabase(
 
 		if (fd == -1) {
 			if (posix::error() == posix::kENOENT) {
-				std::lock_guard<std::mutex> lock(GlobalMutexes::updateListMutex);
+				std::lock_guard<std::mutex> lock(GlobalMutexes::isoListMutex);
 				globalIsoFileList.clear();
 			}
 			return;
@@ -310,7 +310,7 @@ void removeNonExistentPathsFromDatabase(
 	}
 
 	if (anyRemoved) {
-		std::lock_guard<std::mutex> lock(GlobalMutexes::updateListMutex);
+		std::lock_guard<std::mutex> lock(GlobalMutexes::isoListMutex);
 		globalIsoFileList = std::move(retained);
 	}
 

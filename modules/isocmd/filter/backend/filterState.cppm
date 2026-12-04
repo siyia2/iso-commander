@@ -18,7 +18,7 @@ struct FilteringState {
 struct FilterCommitContext {
 	std::vector<std::string>& files;
 	bool& isFiltered;
-	bool& needsClrScrn;
+	bool& needsScreenClear;
 	std::size_t& currentPage;
 	const std::vector<std::string>* sourceOverride = nullptr;
 };
@@ -29,7 +29,7 @@ bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
                      bool namesOnly, bool unmountKey);
 
 /// Stores the current committed filter (zero or one entry).
-extern std::vector<FilteringState> filteringStack;
+extern std::optional<FilteringState> activeFilter;
 
 /**
  * @brief Refreshes an active filter after a list reload, preserving results.
@@ -41,14 +41,14 @@ extern std::vector<FilteringState> filteringStack;
 void refreshFilterKeepingResults(
     const std::vector<std::string>& newGlobal,
     const std::unordered_set<std::string>& oldPaths,
-    std::vector<FilteringState>& filteringStack,
+    std::optional<FilteringState>& activeFilter,
     std::vector<std::string>& filteredFiles,
     bool& isFiltered);
 
 /// Rebuilds the source indices for the current filtered results.
 void refreshFilteredSourceIndices(
     const std::vector<std::string>& globalIsoFileList,
-    std::vector<FilteringState>& filteringStack,
+    std::optional<FilteringState>& activeFilter,
     const std::vector<std::string>& filteredFiles);
 
 } // extern "C++"

@@ -15,7 +15,7 @@ struct FilterPreviewContext {
 	std::string listType{};
 	std::string listSubType{};
 	std::vector<std::string>* pendingIndices = nullptr;
-	bool* hasPendingProcess = nullptr;
+	bool* hasPendingSelection = nullptr;
 	std::shared_ptr<RefreshState> state = nullptr;
 };
 

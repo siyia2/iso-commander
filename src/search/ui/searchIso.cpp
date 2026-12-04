@@ -5,6 +5,8 @@ import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
 import isocmd.database.databaseOps;
+import isocmd.database.refreshReport;
+import isocmd.platform.posix;
 import isocmd.input.history;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
@@ -22,6 +24,16 @@ import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;
 
 namespace fs = std::filesystem;
+
+static void finalizeAndDisplayDatabaseRefresh(DatabaseRefreshResult& result,
+                                              const std::function<void()>& repaintCallerHeader) {
+    std::signal(posix::kSIGINT, posix::ignoreSignal());
+    disable_ctrl_d();
+    const auto theme = getVerboseTheme();
+    const auto report = finalizeDatabaseRefresh(result);
+    displayDatabaseRefreshReport(report, theme, repaintCallerHeader);
+}
+
 
 /**
  * @brief Database operations and file scanning for ISO files.
@@ -106,14 +118,14 @@ static std::string parseAndFilterPaths(
  * @brief Dispatches and executes parallel directory scans across the static thread pool
  *        for all validated paths.
  *
- * Resets @c GlobalState::g_operationCancelled before enqueuing one @c traverse
+ * Resets @c GlobalState::g_operationCancelled before enqueuing one @c discoverIsoFiles
  * task per path, then blocks until every submitted future completes. Each
  * task shares @p allIsoFiles, @p uniqueErrorMessages, @p totalFiles, and the
  * two output mutexes.
  *
- * @param validPaths           The filtered list of valid directory paths to traverse.
+ * @param validPaths           The filtered list of valid directory paths to scan.
  * @param maxDepth             Maximum directory recursion depth (-1 for unlimited).
- * @param promptFlag           Passed to traverse() to control progress and error reporting.
+ * @param promptFlag           Passed to discoverIsoFiles() to control progress and error reporting.
  * @param allIsoFiles          Output vector collecting all discovered ISO files.
  * @param uniqueErrorMessages  Output set collecting unique traversal error messages.
  * @param totalFiles           Atomic counter tracking the total number of files processed.
@@ -135,7 +147,7 @@ static void executeParallelTraversal(
 	const auto dt = getDatabaseTheme();
 	const SearchObservers observers{
 		.progress = [](std::size_t count) {
-			std::lock_guard<std::mutex> lock(GlobalMutexes::couNtMutex);
+			std::lock_guard<std::mutex> lock(GlobalMutexes::searchCountMutex);
 			std::cout << "\r" << color << "Total files processed: " << count << std::flush;
 		},
 		.error = [&](std::string_view path, std::string_view detail) {
@@ -157,7 +169,7 @@ static void executeParallelTraversal(
 			    pool.enqueue([path = validPath, &allIsoFiles, &totalFiles,
 			                  &processMutex, &observers, maxDepth, promptFlag]() {
 
-					traverse(path, allIsoFiles, totalFiles, processMutex, maxDepth, promptFlag, observers);
+					discoverIsoFiles(path, allIsoFiles, totalFiles, processMutex, maxDepth, promptFlag, observers);
 
 				})
 			);
@@ -206,19 +218,19 @@ static std::string constructDatabasePrompt(const VerboseAndDatabaseTheme& dt) {
  *
  * Parses and filters input paths, and if any valid paths remain, runs a
  * parallel traversal, restores input state, and reports the results through
- * saveAndReportResultsForDatabase(). When no valid paths remain but invalid
+ * finalizeAndDisplayDatabaseRefresh(). When no valid paths remain but invalid
  * ones were provided, reports the invalid-path-only result directly. Always
  * resets the cancellation flag before reporting so the results screen is not
  * immediately suppressed.
  *
  * @param input              Cleaned and trimmed user input string.
- * @param promptFlag         Passed to traverse() to control progress and error reporting.
+ * @param promptFlag         Passed to discoverIsoFiles() to control progress and error reporting.
  * @param maxDepth           Maximum directory recursion depth (-1 for unlimited).
  * @param filterHistory      Whether to load and save line editor history.
  * @param newISOFound        Reference to flag indicating if new ISOs were found.
  * @param repaintCallerPrompt Callback that reprints the caller's prompt header and
  *                           typed line. Forwarded to
- *                           @c saveAndReportResultsForDatabase as
+ *                           @c finalizeAndDisplayDatabaseRefresh as
  *                           @c repaintCallerHeader, so the question the user
  *                           answered survives a SIGWINCH during the
  *                           confirmation wait. Not invoked on the first draw.
@@ -258,7 +270,7 @@ static void processPathTraversalAndReporting(const std::string& input,
 				.newISOFound          = newISOFound,
 				.start_time_ns        = start_time,
 			};
-			saveAndReportResultsForDatabase(refreshResult, repaintCallerPrompt);
+			finalizeAndDisplayDatabaseRefresh(refreshResult, repaintCallerPrompt);
 		}
 		return;
 	}
@@ -276,7 +288,7 @@ static void processPathTraversalAndReporting(const std::string& input,
 	}
 
 	if (!validPaths.empty() && !input.empty()) {
-		saveHistory(filterHistory);
+		saveHistory(filterHistory ? HistoryKind::FilterTerm : HistoryKind::FolderPath);
 	}
 
 	DatabaseRefreshResult refreshResult{
@@ -288,7 +300,7 @@ static void processPathTraversalAndReporting(const std::string& input,
 		.newISOFound         = newISOFound,
 		.start_time_ns       = start_time,
 	};
-	saveAndReportResultsForDatabase(refreshResult, repaintCallerPrompt);
+	finalizeAndDisplayDatabaseRefresh(refreshResult, repaintCallerPrompt);
 
 }
 
@@ -299,7 +311,7 @@ static void processPathTraversalAndReporting(const std::string& input,
  * removes duplicate normalized paths and paths covered by an earlier parent
  * directory, then scans the remaining directories in parallel up to
  * @p maxDepth. Discovered files and scan errors are passed to
- * saveAndReportResultsForDatabase().
+ * finalizeAndDisplayDatabaseRefresh().
  *
  * The prompt supports line editor history, help and database commands. Invalid
  * paths are excluded from the history entry; valid paths are stored trimmed
@@ -316,11 +328,11 @@ static void processPathTraversalAndReporting(const std::string& input,
  * fresh line and the question the user answered stays visible. The typed
  * line is not restored into the next prompt, which always starts empty.
  *
- * @param promptFlag    Passed to traverse() to control progress and error
+ * @param promptFlag    Passed to discoverIsoFiles() to control progress and error
  *                      reporting.
  * @param maxDepth      Maximum directory recursion depth (-1 for unlimited).
  * @param filterHistory Whether to load and save line editor history.
- * @param newISOFound   Passed to saveAndReportResultsForDatabase(), which
+ * @param newISOFound   Passed to finalizeAndDisplayDatabaseRefresh(), which
  *                      forwards it to saveToDatabase().
  */
 void refreshForDatabase(bool promptFlag, int maxDepth, bool filterHistory, bool& newISOFound) {
@@ -332,7 +344,7 @@ void refreshForDatabase(bool promptFlag, int maxDepth, bool filterHistory, bool&
 		enable_ctrl_d();
 		setupSignalHandlerCancellations();
 		setup_custom_keybindingsForSearches();
-		editorCompletionHook = my_special_completion_entry;
+		editorCompletionHook = completeSpecialCommands;
 		GlobalState::g_operationCancelled.store(false);
 		RetainAndRestoreLineEditorBuffer::g_editorCompletionMode = 1;
 
@@ -346,8 +358,8 @@ void refreshForDatabase(bool promptFlag, int maxDepth, bool filterHistory, bool&
 		try {
 			const VerboseAndDatabaseTheme dt = getDatabaseTheme();
 
-			loadHistory(filterHistory);
-			RestoreLineEditorBuffer();
+			loadHistory(filterHistory ? HistoryKind::FilterTerm : HistoryKind::FolderPath);
+			restoreLineEditorBuffer();
 
 			const std::string prompt = constructDatabasePrompt(dt);
 

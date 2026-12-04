@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import std;
+import isocmd.converters.shared.imageFormat;
+import isocmd.converters.shared.sizeEstimation;
 import isocmd.ops.shared.operationResults;
 import isocmd.ops.shared.batchExecution;
 import isocmd.cmd.cmdAutomation;
@@ -9,7 +11,7 @@ import isocmd.core.threadCaps;
 import isocmd.database.databaseOps;
 import isocmd.input.terminalControl;
 import isocmd.ops.convert;
-import isocmd.proc.process;
+import isocmd.ui.bar.progressBar;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
@@ -21,13 +23,11 @@ using namespace IsoCli;
 
 // ─── Image file discovery (for c2iso) ───────────────────────────────────────────
 
-enum class ImgKind { None, BinImg, Mdf, Nrg, Daa, Uif, B5i, Cdi, Pdi };
-
 /**
  * @brief Map a file extension to the conversion backend that handles it.
  *        BIN/IMG/CCD share the default backend (convertCcdToIso).
  */
-static ImgKind classifyImage(const fs::path& p) {
+static std::optional<ImageFormat> classifyImage(const fs::path& p) {
 
 	std::string ext = p.extension().string();
 	std::transform(ext.begin(), ext.end(), ext.begin(),
@@ -36,15 +36,15 @@ static ImgKind classifyImage(const fs::path& p) {
 			return static_cast<char>(std::tolower(c));
 
 		});
-	if (ext == ".bin" || ext == ".img" || ext == ".ccd") return ImgKind::BinImg;
-	if (ext == ".mdf") return ImgKind::Mdf;
-	if (ext == ".nrg") return ImgKind::Nrg;
-	if (ext == ".daa" || ext == ".gbi") return ImgKind::Daa;
-	if (ext == ".uif") return ImgKind::Uif;
-	if (ext == ".b5i" || ext == ".bwi") return ImgKind::B5i;
-	if (ext == ".cdi") return ImgKind::Cdi;
-	if (ext == ".pdi") return ImgKind::Pdi;
-	return ImgKind::None;
+	if (ext == ".bin" || ext == ".img" || ext == ".ccd") return ImageFormat::Ccd;
+	if (ext == ".mdf") return ImageFormat::Mdf;
+	if (ext == ".nrg") return ImageFormat::Nrg;
+	if (ext == ".daa" || ext == ".gbi") return ImageFormat::Daa;
+	if (ext == ".uif") return ImageFormat::Uif;
+	if (ext == ".b5i" || ext == ".bwi") return ImageFormat::B5i;
+	if (ext == ".cdi") return ImageFormat::Cdi;
+	if (ext == ".pdi") return ImageFormat::Pdi;
+	return std::nullopt;
 
 }
 
@@ -65,7 +65,7 @@ static void scanDirectoryForImages(const fs::path& dir,
 			if (entry.is_symlink()) continue;
 
 			if (entry.is_regular_file()) {
-				if (classifyImage(entry.path()) != ImgKind::None)
+				if (classifyImage(entry.path()).has_value())
 				    out.insert(fs::canonical(entry.path()).string());
 			} else if (entry.is_directory() &&
 			           (maxDepth == -1 || currentDepth < maxDepth)) {
@@ -88,7 +88,7 @@ static void scanDirectoryForImages(const fs::path& dir,
 /// Represents a conversion task with its target file path and backend kind.
 struct ConversionTask {
 	std::string path;
-	ImgKind kind;
+	ImageFormat kind;
 };
 
 /// Collects and validates disk image paths from command-line arguments and directories.
@@ -113,7 +113,7 @@ static bool collectAndValidateImages(const ParsedArgs& args,
 				hasErrors = true;
 
 			} else if (fs::is_regular_file(path)) {
-				if (classifyImage(path) == ImgKind::None) {
+				if (classifyImage(path) == std::nullopt) {
 					warnMsg(args.silentMode,
 					        "is not a supported image (bin/img/ccd/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping.",
 					        rawPath);
@@ -164,7 +164,7 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
                               std::atomic<std::size_t>& skippedTasks,
                               std::atomic<std::size_t>& cancelledTasks,
                               std::vector<std::string>& importableOutputs,
-                              std::mutex& outMutex) {
+                              std::mutex& importableOutputsMutex) {
 
 	ThreadPool& pool = getStaticThreadPool();
 	const std::size_t poolSize = pool.threadCount();
@@ -183,7 +183,7 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 		batchExecution.submit(
 		    [&tasks, &nextTask,
 		     &completedBytes, &completedTasks, &failedTasks, &skippedTasks, &cancelledTasks,
-		     &importableOutputs, &outMutex]() {
+		     &importableOutputs, &importableOutputsMutex]() {
 
 				while (true) {
 					const std::size_t i = nextTask.fetch_add(1);
@@ -193,15 +193,7 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 
 					const auto& task = tasks[i];
 
-					const ConversionMode mode{
-						.mdf = task.kind == ImgKind::Mdf,
-						.nrg = task.kind == ImgKind::Nrg,
-						.daa = task.kind == ImgKind::Daa,
-						.uif = task.kind == ImgKind::Uif,
-						.b5i = task.kind == ImgKind::B5i,
-						.cdi = task.kind == ImgKind::Cdi,
-						.pdi = task.kind == ImgKind::Pdi
-					};
+					const ImageFormat mode = task.kind;
 
 					const ConversionBatchData batchData{
 						.completedBytes = &completedBytes,
@@ -209,7 +201,7 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 						.failedTasks = &failedTasks,
 						.skippedTasks = &skippedTasks,
 						.importableOutputPaths = &importableOutputs,
-						.outPathsMutex = &outMutex,
+						.outPathsMutex = &importableOutputsMutex,
 						.cancelledTasks = &cancelledTasks
 					};
 
@@ -258,15 +250,17 @@ static void groupConversionImages(
     std::vector<std::string>& pdi) {
 
 	for (const auto& file : images) {
-		switch (classifyImage(file)) {
-			case ImgKind::BinImg: binImg.push_back(file); break;
-			case ImgKind::Mdf:    mdf.push_back(file); break;
-			case ImgKind::Nrg:    nrg.push_back(file); break;
-			case ImgKind::Daa:    daa.push_back(file); break;
-			case ImgKind::Uif:    uif.push_back(file); break;
-			case ImgKind::B5i:    b5i.push_back(file); break;
-			case ImgKind::Cdi:    cdi.push_back(file); break;
-			case ImgKind::Pdi:    pdi.push_back(file); break;
+		const auto format = classifyImage(file);
+		if (!format) continue;
+		switch (*format) {
+			case ImageFormat::Ccd: binImg.push_back(file); break;
+			case ImageFormat::Mdf:    mdf.push_back(file); break;
+			case ImageFormat::Nrg:    nrg.push_back(file); break;
+			case ImageFormat::Daa:    daa.push_back(file); break;
+			case ImageFormat::Uif:    uif.push_back(file); break;
+			case ImageFormat::B5i:    b5i.push_back(file); break;
+			case ImageFormat::Cdi:    cdi.push_back(file); break;
+			case ImageFormat::Pdi:    pdi.push_back(file); break;
 			default: break;
 		}
 	}
@@ -310,18 +304,18 @@ static std::size_t calculateConversionTotalBytes(
 
 	std::size_t totalBytes = 0;
 
-	totalBytes += calculateTotalBytesForConversions(
-	    binImg, false, false, false);
-	totalBytes += calculateTotalBytesForConversions(
-	    mdf, true, false, false);
-	totalBytes += calculateTotalBytesForConversions(
-	    nrg, false, true, false);
-	totalBytes += calculateTotalBytesForConversions(
-	    daa, false, false, true);
-	totalBytes += calculateTotalBytesForConversions(uif, false, false, false, true);
-	totalBytes += calculateTotalBytesForConversions(b5i, false, false, false, false, true);
-	totalBytes += calculateTotalBytesForConversions(cdi, false, false, false, false, false, true);
-	totalBytes += calculateTotalBytesForConversions(pdi, false, false, false, false, false, false, true);
+	totalBytes += estimateConversionBatchBytes(
+	    binImg, ImageFormat::Ccd);
+	totalBytes += estimateConversionBatchBytes(
+	    mdf, ImageFormat::Mdf);
+	totalBytes += estimateConversionBatchBytes(
+	    nrg, ImageFormat::Nrg);
+	totalBytes += estimateConversionBatchBytes(
+	    daa, ImageFormat::Daa);
+	totalBytes += estimateConversionBatchBytes(uif, ImageFormat::Uif);
+	totalBytes += estimateConversionBatchBytes(b5i, ImageFormat::B5i);
+	totalBytes += estimateConversionBatchBytes(cdi, ImageFormat::Cdi);
+	totalBytes += estimateConversionBatchBytes(pdi, ImageFormat::Pdi);
 
 	return totalBytes == 0 ? 1 : totalBytes;
 
@@ -431,21 +425,21 @@ static std::vector<ConversionTask> buildConversionTasks(
 	tasks.reserve(totalTasks);
 
 	auto appendTasks = [&](const std::vector<std::string>& files,
-	                       ImgKind kind) {
+	                       ImageFormat kind) {
 
 		for (const auto& file : files)
 		    tasks.push_back({file, kind});
 
 	};
 
-	appendTasks(binImg, ImgKind::BinImg);
-	appendTasks(mdf,    ImgKind::Mdf);
-	appendTasks(nrg,    ImgKind::Nrg);
-	appendTasks(daa,    ImgKind::Daa);
-	appendTasks(uif,    ImgKind::Uif);
-	appendTasks(b5i,    ImgKind::B5i);
-	appendTasks(cdi,    ImgKind::Cdi);
-	appendTasks(pdi,    ImgKind::Pdi);
+	appendTasks(binImg, ImageFormat::Ccd);
+	appendTasks(mdf,    ImageFormat::Mdf);
+	appendTasks(nrg,    ImageFormat::Nrg);
+	appendTasks(daa,    ImageFormat::Daa);
+	appendTasks(uif,    ImageFormat::Uif);
+	appendTasks(b5i,    ImageFormat::B5i);
+	appendTasks(cdi,    ImageFormat::Cdi);
+	appendTasks(pdi,    ImageFormat::Pdi);
 
 	return tasks;
 
@@ -605,7 +599,7 @@ int handleConvert(const ParsedArgs& args) {
 	std::atomic<bool> isComplete{false};
 
 	std::vector<std::string> importableOutputs;
-	std::mutex outMutex;
+	std::mutex importableOutputsMutex;
 	bool showVerbose = false;
 
 	// Calculate estimated output size.
@@ -627,7 +621,7 @@ int handleConvert(const ParsedArgs& args) {
 	    skippedTasks,
 	    cancelledTasks,
 	    importableOutputs,
-	    outMutex);
+	    importableOutputsMutex);
 
 	isComplete.store(true, std::memory_order_release);
 

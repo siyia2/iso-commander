@@ -9,7 +9,8 @@
 
 import isocmd.ops.convert;
 import isocmd.core.cancellation;
-import isocmd.proc.process;
+import isocmd.converters.shared.imageFormat;
+import isocmd.converters.shared.sizeEstimation;
 
 namespace isocmd_tests {
 
@@ -72,7 +73,7 @@ namespace isocmd_tests {
 			const auto convert = blindwrite ? &convertB5iToIso : &convertCdiToIso;
 			const auto estimate = blindwrite ? &estimateB5iIsoBytes : &estimateCdiIsoBytes;
 			CHECK(estimate(input.string()) == expected.size());
-			CHECK(calculateTotalBytesForConversions({input.string()}, false, false, false, false, blindwrite, !blindwrite) == expected.size());
+			CHECK(estimateConversionBatchBytes({input.string()}, blindwrite ? ImageFormat::B5i : ImageFormat::Cdi) == expected.size());
 			CHECK(convert(input.string(), output.string(), &completed, nullptr));
 			CHECK(readFile(output) == expected && completed.load() == expected.size());
 			fs::remove(output);
@@ -93,7 +94,7 @@ namespace isocmd_tests {
 			writeFile(input, header + image);
 			std::atomic<std::size_t> completed{0};
 			CHECK(estimatePdiIsoBytes(input.string()) == expected.size());
-			CHECK(calculateTotalBytesForConversions({input.string()}, false, false, false, false, false, false, true) == expected.size());
+			CHECK(estimateConversionBatchBytes({input.string()}, ImageFormat::Pdi) == expected.size());
 			CHECK(convertPdiToIso(input.string(), output.string(), &completed));
 			CHECK(readFile(output) == expected && completed.load() == expected.size());
 			fs::remove(output);
@@ -347,16 +348,16 @@ namespace isocmd_tests {
 		                               .failedTasks = &failed, .skippedTasks = &skipped,
 		                               .importableOutputPaths = &paths, .outPathsMutex = &pathsMutex};
 		std::barrier start(3);
-		std::jthread first([&] { start.arrive_and_wait(); convertToISO({bwiPath.string()}, {.b5i = true}, data); });
-		std::jthread second([&] { start.arrive_and_wait(); convertToISO({cdiPath.string()}, {.cdi = true}, data); });
-		std::jthread third([&] { start.arrive_and_wait(); convertToISO({pdiPath.string()}, {.pdi = true}, data); });
+		std::jthread first([&] { start.arrive_and_wait(); convertToISO({bwiPath.string()}, ImageFormat::B5i, data); });
+		std::jthread second([&] { start.arrive_and_wait(); convertToISO({cdiPath.string()}, ImageFormat::Cdi, data); });
+		std::jthread third([&] { start.arrive_and_wait(); convertToISO({pdiPath.string()}, ImageFormat::Pdi, data); });
 		first.join(); second.join(); third.join();
 		CHECK(done == 3 && skipped == 0 && failed == 0 && bytes == 3 * expected.size());
 		CHECK(readFile(bwiOutput) == expected && readFile(cdiOutput) == cdiExpected);
 		CHECK(readFile(pdiOutput) == expected && !fs::exists(dir / "collision.iso"));
 		std::sort(paths.begin(), paths.end());
 		CHECK(paths == (std::vector<std::string>{bwiOutput.string(), pdiOutput.string(), cdiOutput.string()}));
-		convertToISO({cdiPath.string()}, {.cdi = true}, data);
+		convertToISO({cdiPath.string()}, ImageFormat::Cdi, data);
 		CHECK(skipped == 1 && readFile(cdiOutput) == cdiExpected);
 		CHECK(paths.size() == 4 && paths.back() == cdiOutput.string());
 		fs::remove(bwiOutput);
@@ -364,19 +365,19 @@ namespace isocmd_tests {
 		auto broken = bwi;
 		broken[19 * 2352 + 15] = 2;
 		writeFile(bwiPath, broken);
-		convertToISO({bwiPath.string()}, {.b5i = true}, data);
+		convertToISO({bwiPath.string()}, ImageFormat::B5i, data);
 		CHECK(failed == 1 && !fs::exists(bwiOutput));
 		CHECK(readFile(cdiOutput) == cdiExpected && readFile(pdiOutput) == expected);
 		fs::remove(cdiOutput);
 		const auto missing = dir / "missing.iso";
 		fs::create_symlink(missing, cdiOutput);
-		convertToISO({cdiPath.string()}, {.cdi = true}, data);
+		convertToISO({cdiPath.string()}, ImageFormat::Cdi, data);
 		CHECK(skipped == 2 && fs::is_symlink(cdiOutput) && !fs::exists(missing));
 		CHECK(paths.size() == 4);
 		// Case-distinct source extensions must remain distinct on case-sensitive filesystems.
 		const auto upperCdi = dir / "collision.CDI";
 		writeFile(upperCdi, cdi);
-		convertToISO({upperCdi.string()}, {.cdi = true}, data);
+		convertToISO({upperCdi.string()}, ImageFormat::Cdi, data);
 		CHECK(done == 4 && readFile(dir / "collision_CDI.iso") == cdiExpected);
 	}
 
@@ -401,13 +402,13 @@ namespace isocmd_tests {
 			}
 			writeFile(input, fixture);
 			std::atomic<std::size_t> completed{0};
-			CHECK(calculateTotalBytesForConversions({input.string()}, true, false, false) == expected.size());
+			CHECK(estimateConversionBatchBytes({input.string()}, ImageFormat::Mdf) == expected.size());
 			CHECK(convertMdfToIso(input.string(), output.string(), &completed));
 			CHECK(readFile(output) == expected && completed.load() == expected.size());
 			// Ignore an incomplete trailing sector when estimating the total.
 			const auto trailing = input.parent_path() / "trailing.mdf";
 			writeFile(trailing, fixture + std::string(13, '\0'));
-			CHECK(calculateTotalBytesForConversions({trailing.string()}, true, false, false) == expected.size());
+			CHECK(estimateConversionBatchBytes({trailing.string()}, ImageFormat::Mdf) == expected.size());
 		}
 		fs::remove(output);
 		std::atomic<std::size_t> completed{0};
@@ -419,11 +420,11 @@ namespace isocmd_tests {
 		CHECK(!cancelled && completed.load() == 0 && !fs::exists(output));
 		CHECK(!convertMdfToIso(input.string() + ".missing", output.string(), nullptr));
 		writeFile(input, "short MDF");
-		CHECK(calculateTotalBytesForConversions({input.string()}, true, false, false) == 0);
+		CHECK(estimateConversionBatchBytes({input.string()}, ImageFormat::Mdf) == 0);
 		// A sync header without the second required sync-pattern read is invalid.
 		const auto truncated = input.parent_path() / "truncated.mdf";
 		writeFile(truncated, mdfSync);
-		CHECK(calculateTotalBytesForConversions({truncated.string()}, true, false, false) == 0);
+		CHECK(estimateConversionBatchBytes({truncated.string()}, ImageFormat::Mdf) == 0);
 		CHECK(!convertMdfToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
 		CHECK(!convertMdfToIso(truncated.string(), output.string(), nullptr) && !fs::exists(output));
 
@@ -444,7 +445,7 @@ namespace isocmd_tests {
 		for (const auto& fixture : {blank, std::string(blank.size(), '\xa5'), firstSync, secondSync, wrongAudio, wrongData}) {
 			writeFile(input, fixture);
 			std::atomic<std::size_t> completed{0};
-			CHECK(calculateTotalBytesForConversions({input.string()}, true, false, false) == 0);
+			CHECK(estimateConversionBatchBytes({input.string()}, ImageFormat::Mdf) == 0);
 			CHECK(!convertMdfToIso(input.string(), output.string(), &completed));
 			CHECK(completed.load() == 0 && !fs::exists(output));
 		}
@@ -520,7 +521,7 @@ namespace isocmd_tests {
 					if (wide && dao) CHECK(fixture.size() == offset + payload.size() + 156);
 					writeFile(input, fixture);
 					std::atomic<std::size_t> completed{0};
-					CHECK(calculateTotalBytesForConversions({input.string()}, false, true, false) == payload.size());
+					CHECK(estimateConversionBatchBytes({input.string()}, ImageFormat::Nrg) == payload.size());
 					CHECK(convertNrgToIso(input.string(), output.string(), &completed));
 					CHECK(readFile(output) == payload && completed.load() == payload.size());
 				}
@@ -664,8 +665,8 @@ namespace isocmd_tests {
 				writeFile(input, makeUifFixture(version, compressedIndex));
 				std::atomic<std::size_t> completed{0};
 				CHECK(estimateUifIsoBytes(input.string()) == expected.size());
-				CHECK(calculateTotalBytesForConversions({input.string()}, false, false, false, true) == expected.size());
-				CHECK(calculateTotalBytesForConversions({input.string()}, false, false, false) == 0);
+				CHECK(estimateConversionBatchBytes({input.string()}, ImageFormat::Uif) == expected.size());
+				CHECK(estimateConversionBatchBytes({input.string()}, ImageFormat::Ccd) == 0);
 				CHECK(convertUifToIso(input.string(), output.string(), &completed));
 				CHECK(readFile(output) == expected && completed.load() == expected.size());
 				fs::remove(output);
@@ -859,7 +860,7 @@ namespace isocmd_tests {
 			const auto second = directory / names[1];
 			const auto third = directory / names[2];
 			writeFile(first, fixture.substr(0, firstEnd));
-			CHECK(calculateTotalBytesForConversions({first.string()}, false, false, true) == expected.size());
+			CHECK(estimateConversionBatchBytes({first.string()}, ImageFormat::Daa) == expected.size());
 			writeFile(second, volumeHeader + fixture.substr(firstEnd, secondEnd - firstEnd));
 			writeFile(third, volumeHeader + fixture.substr(secondEnd));
 			std::atomic<std::size_t> completed{0};
@@ -1044,7 +1045,7 @@ namespace isocmd_tests {
 			const auto archive = gbi ? input.parent_path() / "image.gbi" : input;
 			writeFile(archive, makeDaaFixture(modern, gbi, chunks, expected.size()));
 			std::atomic<std::size_t> completed{0};
-			CHECK(calculateTotalBytesForConversions({archive.string()}, false, false, true) == expected.size());
+			CHECK(estimateConversionBatchBytes({archive.string()}, ImageFormat::Daa) == expected.size());
 			CHECK(convertDaaToIso(archive.string(), output.string(), &completed));
 			CHECK(readFile(output) == expected && completed.load() == expected.size());
 		};
@@ -1065,7 +1066,7 @@ namespace isocmd_tests {
 		CHECK(!cancelled && completed.load() == 0 && !fs::exists(output));
 		CHECK(!convertDaaToIso(input.string() + ".missing", output.string(), nullptr));
 		writeFile(input, std::string(76, '\0'));
-		CHECK(calculateTotalBytesForConversions({input.string()}, false, false, true) == 0);
+		CHECK(estimateConversionBatchBytes({input.string()}, ImageFormat::Daa) == 0);
 		CHECK(!convertDaaToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
 
 		// These errors occur after allocating the index table. ASan/LSan must
@@ -1154,7 +1155,7 @@ namespace isocmd_tests {
 		raw.replace(2352 + 24, 2048, second);
 		write(raw);
 		std::atomic<std::size_t> completed{0};
-		CHECK(calculateTotalBytesForConversions({input}, false, false, false) == first.size() + second.size());
+		CHECK(estimateConversionBatchBytes({input}, ImageFormat::Ccd) == first.size() + second.size());
 		CHECK(convertCcdToIso(input, output, &completed));
 		CHECK(read() == first + second && completed.load() == 4096);
 		// The end marker stops conversion without writing subsequent sectors.
@@ -1180,7 +1181,7 @@ namespace isocmd_tests {
 		write(header + payload); completed = 0;
 		const auto nrg = tmp.path / "image.nrg";
 		writeFile(nrg, header + payload);
-		CHECK(calculateTotalBytesForConversions({nrg.string()}, false, true, false) == payload.size());
+		CHECK(estimateConversionBatchBytes({nrg.string()}, ImageFormat::Nrg) == payload.size());
 		CHECK(convertNrgToIso(input, output, &completed));
 		CHECK(read() == payload && completed.load() == payload.size());
 		fs::remove(output);
@@ -1255,37 +1256,38 @@ namespace isocmd_tests {
 		writeFile(noExtension, std::string(2352, '\0'));
 
 		const std::vector<std::string> files{bin, img, ccd, nrg, mdf, daa, gbi, unknown, noExtension};
-		CHECK(calculateTotalBytesForConversions({bin}, false, false, false) == 4096);
-		CHECK(calculateTotalBytesForConversions({img}, false, false, false) == 2048);
-		CHECK(calculateTotalBytesForConversions({ccd}, false, false, false) == 6144);
-		CHECK(calculateTotalBytesForConversions(files, false, false, false) == 12288);
-		CHECK(calculateTotalBytesForConversions(files, true, false, false) == 4704);
-		CHECK(calculateTotalBytesForConversions(files, false, true, false) == 12288);
-		CHECK(calculateTotalBytesForConversions(files, false, false, true) == 98304);
-		CHECK(calculateTotalBytesForConversions(files, true, true, true) == 4704 + 12288 + 98304);
-		CHECK(calculateTotalBytesForConversions({}, true, true, true) == 0);
-		CHECK(calculateTotalBytesForConversions({unknown, noExtension}, false, false, false) == 0);
+		CHECK(estimateConversionBatchBytes({bin}, ImageFormat::Ccd) == 4096);
+		CHECK(estimateConversionBatchBytes({img}, ImageFormat::Ccd) == 2048);
+		CHECK(estimateConversionBatchBytes({ccd}, ImageFormat::Ccd) == 6144);
+		CHECK(estimateConversionBatchBytes(files, ImageFormat::Ccd) == 12288);
+		CHECK(estimateConversionBatchBytes(files, {ImageFormat::Mdf, ImageFormat::Mdf}) == 4704);
+		CHECK(estimateConversionBatchBytes(files, ImageFormat::Mdf) == 4704);
+		CHECK(estimateConversionBatchBytes(files, ImageFormat::Nrg) == 12288);
+		CHECK(estimateConversionBatchBytes(files, ImageFormat::Daa) == 98304);
+		CHECK(estimateConversionBatchBytes(files, {ImageFormat::Mdf, ImageFormat::Nrg, ImageFormat::Daa}) == 4704 + 12288 + 98304);
+		CHECK(estimateConversionBatchBytes({}, {ImageFormat::Mdf, ImageFormat::Nrg, ImageFormat::Daa}) == 0);
+		CHECK(estimateConversionBatchBytes({unknown, noExtension}, ImageFormat::Ccd) == 0);
 
 		// Missing files with supported extensions must contribute nothing.
 		for (const auto& extension : {"bin", "img", "ccd", "nrg", "mdf", "daa", "gbi"}) {
 			const auto missing = (tmp.path / (std::string("missing.") + extension)).string();
-			CHECK(calculateTotalBytesForConversions({missing}, false, false, false) == 0);
-			CHECK(calculateTotalBytesForConversions({missing}, true, true, true) == 0);
+			CHECK(estimateConversionBatchBytes({missing}, ImageFormat::Ccd) == 0);
+			CHECK(estimateConversionBatchBytes({missing}, {ImageFormat::Mdf, ImageFormat::Nrg, ImageFormat::Daa}) == 0);
 		}
 
 		// Boundary sizes must not underflow or count incomplete raw sectors.
 		for (const std::size_t size : {0, 307199, 307200}) {
 			writeFile(nrg, std::string(size, '\0'));
-			CHECK(calculateTotalBytesForConversions({nrg}, false, true, false) == 0);
+			CHECK(estimateConversionBatchBytes({nrg}, ImageFormat::Nrg) == 0);
 		}
 		writeFile(nrg, std::string(307201, '\0'));
-		CHECK(calculateTotalBytesForConversions({nrg}, false, true, false) == 0);
+		CHECK(estimateConversionBatchBytes({nrg}, ImageFormat::Nrg) == 0);
 		for (const std::size_t size : {0, 2351}) {
 			writeFile(bin, std::string(size, '\0'));
-			CHECK(calculateTotalBytesForConversions({bin}, false, false, false) == 0);
+			CHECK(estimateConversionBatchBytes({bin}, ImageFormat::Ccd) == 0);
 		}
 		writeFile(daa, "short DAA");
-		CHECK(calculateTotalBytesForConversions({daa}, false, false, true) == 0);
+		CHECK(estimateConversionBatchBytes({daa}, ImageFormat::Daa) == 0);
 
 	}
 

@@ -8,7 +8,7 @@ import isocmd.app.main;
 import isocmd.core.sharedRefreshState;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.select.select;
+import isocmd.select.selectEntry;
 import isocmd.ui.display.listLoader;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;
@@ -373,7 +373,7 @@ namespace {
 		} else if (kind == PendingRefreshKind::IsoList) {
 			SyncOutput sync;
 			loadAndDisplayIso(state->filteredFiles, state->isFiltered, state->listSubtype,
-			                  state->umountMvRmBreak, state->pendingIndices, state->hasPendingProcess,
+			                  state->resetFilterAfterOperation, state->pendingIndices, state->hasPendingSelection,
 			                  state->currentPage, state->originalPage, state);
 			std::cout << "\n" << std::flush;
 			redisplayPrompt();

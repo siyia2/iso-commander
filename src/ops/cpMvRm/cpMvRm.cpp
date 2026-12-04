@@ -5,7 +5,6 @@ import isocmd.platform.posix;
 import isocmd.core.globalMutexes;
 import isocmd.core.cancellation;
 import isocmd.ops.cpMvRm.cpMvRm;
-import isocmd.proc.process;
 import isocmd.search.ui.search;
 import isocmd.ui.display.display;
 import isocmd.ui.interface.pagination;
@@ -163,17 +162,17 @@ namespace {
 	 * Empty entries produced by a trailing semicolon are preserved, matching
 	 * the original inline parsing behaviour.
 	 *
-	 * @param userDestDir Semicolon-separated destination directory string.
+	 * @param destinationInput Semicolon-separated destination directory string.
 	 * @return Normalized destination directory strings in input order.
 	 */
 	std::vector<std::string> parseDestinationDirs(
-	    const std::string& userDestDir
+	    const std::string& destinationInput
 	)
 	{
 
 		std::vector<std::string> destDirs;
 
-		std::istringstream iss(userDestDir);
+		std::istringstream iss(destinationInput);
 		std::string destDir;
 
 		while (std::getline(iss, destDir, ';')) {
@@ -421,7 +420,7 @@ namespace {
  * @param chunk 1-based indices into options.isoFiles.
  * @param progress Progress and accounting object.
  */
-void handleIsoFileOperation(
+void executeFileOperationChunk(
     const FileOperationOptions& options,
     const std::vector<int>& chunk,
     FileOperationProgress& progress
@@ -432,7 +431,7 @@ void handleIsoFileOperation(
 	BatchReporter reporter(
 	    verboseSets.operationCompleted,
 	    verboseSets.operationFailed,
-	    GlobalMutexes::globalSetsMutex,
+	    GlobalMutexes::resultSetsMutex,
 	    50
 	);
 
@@ -468,10 +467,10 @@ void handleIsoFileOperation(
 
 	// Parse destinations.
 	const std::vector<std::string> destDirs =
-	    parseDestinationDirs(options.userDestDir);
+	    parseDestinationDirs(options.destinationInput);
 
 	const TransferOp op =
-	    options.isMove ? TransferOp::Move : TransferOp::Copy;
+	    options.operation == FileOperation::Move ? TransferOp::Move : TransferOp::Copy;
 
 	// Process each selected file.
 	for (const int chunkIdx : chunk) {
@@ -502,7 +501,7 @@ void handleIsoFileOperation(
 		        ? static_cast<std::size_t>(st.st_size)
 		        : 0;
 
-		if (options.isDelete) {
+		if (options.operation == FileOperation::Remove) {
 			performDeleteOperation(
 			    ctx,
 			    srcPath,

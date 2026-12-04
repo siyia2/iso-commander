@@ -80,7 +80,7 @@ namespace isocmd_tests {
 		g_completerData = {&isos, &devices};
 		auto complete = [](const std::string& line, int start, int end) {
 			editorLineBuffer = line.c_str();
-			auto result = completion_cb(std::string_view(line).substr(start, end - start), start, end);
+			auto result = completeUsbMapping(std::string_view(line).substr(start, end - start), start, end);
 			editorLineBuffer = nullptr;
 			CHECK(editorCompletionHandled == 1);
 			return result;

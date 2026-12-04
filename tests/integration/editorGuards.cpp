@@ -144,11 +144,11 @@ namespace isocmd_tests {
 				auto run = [&] {
 					SearchLineEditorGuard guard;
 					setup_custom_keybindingsForSearches();
-					editorCompletionHook = my_special_completion_entry;
-					RestoreLineEditorBuffer();
+					editorCompletionHook = completeSpecialCommands;
+					restoreLineEditorBuffer();
 					historyKeys(); key("?", help_handler); key(esc, exit_handler);
-					key("\t", completePrompt); key("\f", clear_screen_and_buffer);
-					CHECK(editorCompletionHook == my_special_completion_entry);
+					key("\t", completePrompt); key("\f", clearScreenAndBuffer);
+					CHECK(editorCompletionHook == completeSpecialCommands);
 					editorAddHistory("temporary search");
 					if (path == 1) return;
 					leave(path);
@@ -170,11 +170,11 @@ namespace isocmd_tests {
 					EditorKeyBindGuard keys;
 					EditorCompletionModeGuard mode;
 					EditorStartupHookGuard startup;
-					RestoreLineEditorBuffer();
+					restoreLineEditorBuffer();
 					editorBindKeySequence("\033", sentinelKey);
 					editorStartupHook = sentinelHook;
 					g_editorCompletionMode = 1;
-					key("\f", clear_screen_and_buffer); key("\t", completePrompt);
+					key("\f", clearScreenAndBuffer); key("\t", completePrompt);
 					key(esc, sentinelKey); CHECK(editorStartupHook == sentinelHook);
 					if (path == 1) return;
 					leave(path);
@@ -215,7 +215,7 @@ namespace isocmd_tests {
 					FilterPreviewContext ctx;
 					ctx.listType = "ISO_FILES"; ctx.listSubType = "cp";
 					ctx.pendingIndices = &state->pendingIndices;
-					ctx.hasPendingProcess = &state->hasPendingProcess;
+					ctx.hasPendingSelection = &state->hasPendingSelection;
 					ctx.state = state;
 					LivePreviewLineEditorGuard guard;
 					configureLivePreview(ctx, files, false, false);
@@ -230,7 +230,7 @@ namespace isocmd_tests {
 					CHECK(editorRedisplayHook == previewDisplay);
 					resetLivePreviewIteration();
 					CHECK(repaintLivePreviewOnResizeIfConfigured() && livePreviewWasRepainted());
-					CHECK(GlobalState::ITEMS_PER_PAGE == pageSize && filteringStack.empty());
+					CHECK(GlobalState::ITEMS_PER_PAGE == pageSize && !activeFilter.has_value());
 					if (path == 1) return;
 					leave(path);
 				};
@@ -284,9 +284,9 @@ namespace isocmd_tests {
 
 		void mappingKeys() {
 
-			key("\t", completeMappingPrompt); key("\f", clear_screen_and_buffer);
+			key("\t", completeMappingPrompt); key("\f", clearScreenAndBuffer);
 			key(up, editorPreviousHistory); key(down, editorNextHistory); historyKeys();
-			CHECK(editorCompletionHook == completion_cb);
+			CHECK(editorCompletionHook == completeUsbMapping);
 
 		}
 
@@ -298,11 +298,11 @@ namespace isocmd_tests {
 					TerminalStateGuard mapping;
 					mappingKeys();
 					const auto display = editorCompletionDisplayHook;
-					CHECK(display && display != customListingsFunction);
+					CHECK(display && display != displayCompletionMatches);
 					allExitPaths([&](int exit) {
 						ConfirmationModeGuard confirm;
 						for (auto k : {"\t", "\f", up, down, pgUp, pgDown}) key(k, ignoreEditorKeybinding);
-						CHECK(editorCompletionHook == completion_cb);
+						CHECK(editorCompletionHook == completeUsbMapping);
 						CHECK(editorCompletionDisplayHook == display);
 						if (exit == 1) return;
 						leave(exit);
@@ -312,7 +312,7 @@ namespace isocmd_tests {
 				};
 				try { run(); CHECK(path != 2); } catch (const Unwind&) { CHECK(path == 2); }
 				CHECK(!editorCompletionHook);
-				CHECK(editorCompletionDisplayHook == customListingsFunction);
+				CHECK(editorCompletionDisplayHook == displayCompletionMatches);
 				key("\t", ignoreEditorKeybinding); key("\f", ignoreEditorKeybinding);
 				key(up, editorPreviousHistory); key(down, editorNextHistory); historyKeys();
 				// The USB guard deliberately leaves SIGINT ignored and VEOF disabled.
@@ -413,11 +413,11 @@ namespace isocmd_tests {
 
 		void checkSettingsValue() {
 
-			key("\f", clear_list_and_screen);
+			key("\f", dismissCompletionListAndClearScreen);
 			key(pgUp, pgup_handler); key(pgDown, pgdn_handler);
 			CHECK(g_editorCompletionMode == 0);
 			if (settingsStage == 1) {
-				CHECK(editorCompletionHook == setting_value_completion_entry);
+				CHECK(editorCompletionHook == completeSettingValue);
 				key("\t", completePrompt);
 			} else {
 				CHECK(!editorCompletionHook);
@@ -445,7 +445,7 @@ namespace isocmd_tests {
 			lastSettingsSession = session;
 			try {
 				CHECK(settingsStage < 6);
-				CHECK(editorCompletionDisplayHook == customListingsFunction);
+				CHECK(editorCompletionDisplayHook == displayCompletionMatches);
 				CHECK(!editorStartupHook && SettingsEditorRepaint::get());
 				key(esc, exit_handler);
 				if (settingsStage == 1 || settingsStage == 2) {
@@ -472,7 +472,7 @@ namespace isocmd_tests {
 			if (!settingsFailure.empty()) throw std::runtime_error(settingsFailure);
 			CHECK(settingsStage == 6);
 			CHECK(!g_activeSettingValues && !editorCompletionHook);
-			CHECK(editorCompletionDisplayHook == customListingsFunction);
+			CHECK(editorCompletionDisplayHook == displayCompletionMatches);
 			CHECK(!editorStartupHook && g_editorPendingText.empty() && g_editorCompletionMode == 1);
 			CHECK(!SettingsEditorRepaint::get());
 			key("r", editorInsertKey); key("?", editorInsertKey); key(esc, exit_handler);

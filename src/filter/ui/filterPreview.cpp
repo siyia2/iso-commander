@@ -72,7 +72,7 @@ namespace {
 		std::string listType{};
 		std::string listSubType{};
 		std::vector<std::string>* pendingIndices = nullptr;
-		bool* hasPendingProcess = nullptr;
+		bool* hasPendingSelection = nullptr;
 		std::shared_ptr<RefreshState> state = nullptr;
 
 		// Derived-label and lowercased search corpora for sourceList.
@@ -226,7 +226,7 @@ namespace {
 		return g_livePreview.sourceList
 		    && !g_livePreview.listType.empty()
 		    && g_livePreview.pendingIndices
-		    && g_livePreview.hasPendingProcess
+		    && g_livePreview.hasPendingSelection
 		    && g_livePreview.state;
 
 	}
@@ -341,7 +341,7 @@ namespace {
 	}
 
 	/**
-	 * @brief Computes matching indices without modifying filteringStack.
+	 * @brief Computes matching indices without modifying activeFilter.
 	 *
 	 * Strict query extensions can reuse the previous result for incremental
 	 * narrowing. Backspacing, OR queries, negation, and incomplete escapes
@@ -743,7 +743,7 @@ namespace {
 			    g_livePreview.listSubType,
 			    PrintListContext{
 					.pendingIndices = *g_livePreview.pendingIndices,
-					.hasPendingProcess = *g_livePreview.hasPendingProcess,
+					.hasPendingSelection = *g_livePreview.hasPendingSelection,
 					.currentPage = previewPage,
 					.state = g_livePreview.state,
 					.clearFirst = true,
@@ -991,7 +991,7 @@ bool livePreviewWasRepainted()
  * One of these (or neither) selects the search
  * corpus primed by primeLivePreviewCaches().
  * The source list and its strings must remain stable during the active preview;
- * the ISO selection caller holds updateListMutex while filtering.
+ * the ISO selection caller holds isoListMutex while filtering.
  *
  * @param ctx Filter context supplying list-rendering configuration.
  * @param previewSource Source list displayed by the preview.
@@ -1011,7 +1011,7 @@ void configureLivePreview(
 	g_livePreview.listType = ctx.listType;
 	g_livePreview.listSubType = ctx.listSubType;
 	g_livePreview.pendingIndices = ctx.pendingIndices;
-	g_livePreview.hasPendingProcess = ctx.hasPendingProcess;
+	g_livePreview.hasPendingSelection = ctx.hasPendingSelection;
 	g_livePreview.state = ctx.state;
 
 	refreshPreviewWindowHeight();

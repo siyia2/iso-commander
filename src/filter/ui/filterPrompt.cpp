@@ -69,10 +69,10 @@ static void saveQueryToHistory(
 	filterHistory = true;
 
 	if (!alreadyLoaded)
-	    loadHistory(filterHistory);
+	    loadHistory(HistoryKind::FilterTerm);
 
 	editorAddHistory(query);
-	saveHistory(filterHistory);
+	saveHistory(HistoryKind::FilterTerm);
 	editorClearHistory();
 
 }
@@ -89,7 +89,7 @@ static void saveQueryToHistory(
  * Fallback order:
  *   1. Live preview repaint (repaintLivePreviewOnResizeIfConfigured).
  *   2. Full printList() render when @c ctx.preview has a listType and the pending
- *      selection wiring (pendingIndices / hasPendingProcess / state) is set;
+ *      selection wiring (pendingIndices / hasPendingSelection / state) is set;
  *      renders @p previewSource with showPendingIndices=true and clearFirst.
  *   3. @c ctx.repaintList callback, if provided. The line-editor buffer and
  *      cursor are saved/restored around the callback so the user's in-progress
@@ -107,7 +107,7 @@ static void repaintOnResize(
 	    return;
 
 	if (ctx.preview.pendingIndices &&
-	    ctx.preview.hasPendingProcess &&
+	    ctx.preview.hasPendingSelection &&
 	    ctx.preview.state &&
 	    !ctx.preview.listType.empty()) {
 		std::size_t page = ctx.commit.currentPage;
@@ -118,7 +118,7 @@ static void repaintOnResize(
 		    ctx.preview.listSubType,
 		    PrintListContext{
 				.pendingIndices = *ctx.preview.pendingIndices,
-				.hasPendingProcess = *ctx.preview.hasPendingProcess,
+				.hasPendingSelection = *ctx.preview.hasPendingSelection,
 				.currentPage = page,
 				.state = ctx.preview.state,
 				.clearFirst = true,
@@ -164,7 +164,7 @@ static void handleFilterCancel(
 	    std::cout << "\n";
 
 	if (livePreviewWasRepainted())
-	    ctx.commit.needsClrScrn = true;
+	    ctx.commit.needsScreenClear = true;
 
 	editorClearHistory();
 
@@ -198,7 +198,7 @@ static void runFilterLoop(
 {
 
 	ctx.filterHistory = true;
-	loadHistory(ctx.filterHistory);
+	loadHistory(HistoryKind::FilterTerm);
 
 	// Installs the preview line editor hook and restores it on scope exit.
 	LivePreviewLineEditorGuard livePreviewGuard;
@@ -259,11 +259,11 @@ static void runFilterLoop(
  * loop. The filter prompt is themed via getFilterTheme("", false).
  *
  * @param ctx Caller-owned commit state and prompt rendering context.
- * @param need2Sort Optional flag requesting resort after a successful filter.
+ * @param needsSorting Optional flag requesting resort after a successful filter.
  */
 static void runSharedFilterFlow(
     FilterPromptContext& ctx,
-    bool* need2Sort)
+    bool* needsSorting)
 {
 
 	std::optional<AtomicFlagGuard> suppressGuard;
@@ -289,8 +289,8 @@ static void runSharedFilterFlow(
 
 	auto onSort = [&]() {
 
-		if (need2Sort)
-		    *need2Sort = true;
+		if (needsSorting)
+		    *needsSorting = true;
 
 	};
 
@@ -338,7 +338,7 @@ bool handleFilteringForISO(
 	    isUnmount ? isoDirs : GlobalState::globalIsoFileList;
 
 	FilterPromptContext promptContext{
-		.commit = {filteredFiles, *ctx.isFiltered, *ctx.needsClrScrn,
+		.commit = {filteredFiles, *ctx.isFiltered, *ctx.needsScreenClear,
 		           *ctx.currentPage, &baseSource},
 		.filterHistory = *ctx.filterHistory,
 		.isUnmount = isUnmount,
@@ -352,7 +352,7 @@ bool handleFilteringForISO(
 			.listType = isUnmount ? "MOUNTED_ISOS" : "ISO_FILES",
 			.listSubType = isUnmount ? "" : ctx.state->listSubtype,
 			.pendingIndices = &ctx.state->pendingIndices,
-			.hasPendingProcess = &ctx.state->hasPendingProcess,
+			.hasPendingSelection = &ctx.state->hasPendingSelection,
 			.state = ctx.state
 		};
 	}
@@ -393,7 +393,7 @@ void handleFilteringConvert2ISO(
 	    return;
 
 	FilterPromptContext promptContext{
-		.commit = {files, *ctx.isFiltered, *ctx.needsClrScrn,
+		.commit = {files, *ctx.isFiltered, *ctx.needsScreenClear,
 		           *ctx.currentPage, &sourceFiles},
 		.filterHistory = *ctx.filterHistory,
 		.repaintList = std::move(ctx.repaintList),
@@ -405,11 +405,11 @@ void handleFilteringConvert2ISO(
 			.listType = "IMAGE_FILES",
 			.listSubType = "convert2iso",
 			.pendingIndices = ctx.pendingIndices,
-			.hasPendingProcess = ctx.hasPendingProcess,
+			.hasPendingSelection = ctx.hasPendingSelection,
 			.state = ctx.state
 		};
 	}
 
-	runSharedFilterFlow(promptContext, ctx.need2Sort);
+	runSharedFilterFlow(promptContext, ctx.needsSorting);
 
 }

@@ -123,7 +123,7 @@ namespace WriteValidation {
 	 * @brief Runs the device-level checks, independent of the paired ISO.
 	 *
 	 * Checks, in order:
-	 * -# The device is a removable USB flash drive (isFlashDrive).
+	 * -# The device is a removable USB flash drive (isRemovableUsbDevice).
 	 * -# The device is not reserved by the drain manager, which tracks writes still
 	 *    being drained by this process after cancellation.
 	 * -# The device and its partitions are not mounted (isDeviceMounted).
@@ -144,7 +144,7 @@ namespace WriteValidation {
 	                                       const std::string& shown, std::uint64_t& size,
 	                                       const DeviceDiscoveryPaths& paths) {
 
-		if (!isFlashDrive(device, paths))
+		if (!isRemovableUsbDevice(device, paths))
 		    return pathErr(wt, shown, " is not a removable USB flash device");
 
 		if (g_drainingManager.isDeviceDraining(device))

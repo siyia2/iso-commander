@@ -5,7 +5,7 @@ import std;
 import isocmd.filter.backend.filterState;
 import isocmd.filter.backend.filterQuery;
 
-std::vector<FilteringState> filteringStack;
+std::optional<FilteringState> activeFilter;
 
 /**
  * @brief Collects matching source indices without copying candidate strings.
@@ -30,16 +30,15 @@ static std::vector<std::size_t> collectFilterMatches(
 }
 
 /**
- * @brief Commits a non-trivial filtered result set to UI and stack state.
+ * @brief Commits a non-trivial filtered result set to UI and committed filter state.
  *
- * Each commit REPLACES the active filter rather than stacking on top of it,
- * so the stack is cleared before the new level is pushed. Resets pagination,
+ * Each commit replaces the active filter. Resets pagination,
  * requests a screen clear, replaces @c ctx.files, records original source
- * indices, and pushes a new @c FilteringState entry onto @c filteringStack.
+ * indices, and stores a new @c FilteringState in @c activeFilter.
  *
  * @param searchString  Original filter query stored for state recovery.
  * @param[in,out] ctx   Filter context updated in place.
- * @param useNameOnly   Recorded in the pushed @c FilteringState.
+ * @param useNameOnly   Recorded in the new @c FilteringState.
  * @param filteredFiles Matched entries moved into @c ctx.files.
  * @param matchedIndices Indices in the original source list.
  */
@@ -52,20 +51,18 @@ static void commitFilteredResults(
 {
 
 	ctx.currentPage  = 0;
-	ctx.needsClrScrn = true;
+	ctx.needsScreenClear = true;
 	ctx.files        = std::move(filteredFiles);
 
-	// Every commit searches the original source, so previous levels are no
-	// longer part of the current match. Drop them to keep the stack a single
-	// description of the active filter.
-	filteringStack.clear();
+	// Every commit searches the original source, not the previous result.
+	activeFilter.reset();
 
 	FilteringState newState;
 	newState.originalIndices = matchedIndices;
 	newState.query      = searchString;
 	newState.namesOnly  = useNameOnly;
 
-	filteringStack.push_back(std::move(newState));
+	activeFilter = std::move(newState);
 	ctx.isFiltered = true;
 
 }
@@ -73,12 +70,12 @@ static void commitFilteredResults(
 /**
  * @brief Executes the core filter commit: transforms source paths into
  * searchable strings (filename only, unmount keys, or raw paths), runs the
- * query, and records the result in @c filteringStack so local indices map
+ * query, and records the result in @c activeFilter so local indices map
  * back to global database indices. Resets pagination and marks the screen for
  * refresh.
  *
  * This is the COMMIT path, run when the user presses Enter. It is separate
- * from the live preview, which never touches @c filteringStack or @c ctx.files.
+ * from the live preview, which never touches @c activeFilter or @c ctx.files.
  * It does no terminal output or cursor movement; the caller owns that.
  *
  * The search source is @c ctx.sourceOverride when set (the original,
@@ -90,9 +87,9 @@ static void commitFilteredResults(
  * @param ctx FilterCommitContext providing source lists and caller-owned commit state.
  * @param useNameOnly Search basenames.
  * @param useUnmountKey Search mount basenames without their final hash.
- * @return True if matches were found and the filter stack was updated; false
+ * @return True if matches were found and the committed filter was updated; false
  *         if the query is empty or no matches exist. Also returns true,
- *         without pushing a new level, when the query matches every entry.
+ *         without replacing the committed filter, when the query matches every entry.
  */
 bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
                      bool useNameOnly, bool useUnmountKey) {

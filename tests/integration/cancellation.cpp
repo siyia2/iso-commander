@@ -54,7 +54,7 @@ namespace isocmd_tests {
 		}
 		std::vector<std::string> files; std::size_t scanCancellations = 0; std::mutex fm;
 		const SearchObservers observers{.cancelled = [&] { ++scanCancellations; }};
-		traverse(tmp.path, files, bytes, fm, -1, false, observers);
+		discoverIsoFiles(tmp.path, files, bytes, fm, -1, false, observers);
 		CHECK(files.empty() && scanCancellations == 1);
 		GlobalState::g_operationCancelled = false;
 		ec.clear(); CHECK(bufferedCopyWithProgress(src, dst, &bytes, ec)); CHECK(readFile(dst) == "source" && bytes == 6);

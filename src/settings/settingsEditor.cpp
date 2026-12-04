@@ -246,10 +246,10 @@ namespace {
 			reset_custom_keybindingsForSettingsEditor();
 
 			g_activeSettingValues = validValues.empty() ? nullptr : &validValues;
-			editorCompletionHook = isNumeric ? nullptr : setting_value_completion_entry;
-			editorCompletionDisplayHook = customListingsFunction;
+			editorCompletionHook = isNumeric ? nullptr : completeSettingValue;
+			editorCompletionDisplayHook = displayCompletionMatches;
 			editorBindKey('\t', isNumeric ? noopTabHandler : completePrompt);
-			editorBindKey('\f', clear_list_and_screen);
+			editorBindKey('\f', dismissCompletionListAndClearScreen);
 
 			editorBindKeySequence("\033", exit_handler);
 			if (total > 1) {
@@ -280,7 +280,7 @@ namespace {
 
 				g_activeSettingValues = nullptr;
 				editorCompletionHook = nullptr;
-				editorCompletionDisplayHook = customListingsFunction;
+				editorCompletionDisplayHook = displayCompletionMatches;
 				editorBindKey('\t', noopTabHandler);
 				editorBindKey('\f', ignoreEditorKeybinding);
 

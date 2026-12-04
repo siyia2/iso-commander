@@ -23,14 +23,14 @@ struct DeviceDiscoveryPaths {
 	std::filesystem::path mounts = "/proc/mounts";
 };
 std::string getDriveName(const std::string&, const DeviceDiscoveryPaths&);
-bool isFlashDrive(const std::string&, const DeviceDiscoveryPaths&);
-std::vector<std::string> getRemovableDevices(const DeviceDiscoveryPaths&);
+bool isRemovableUsbDevice(const std::string&, const DeviceDiscoveryPaths&);
+std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths&);
 bool isDeviceMounted(const std::string&, const DeviceDiscoveryPaths&);
 
 // --- Device discovery, validation and mapping APIs ---
 
 /** @brief Enumerates removable USB block devices visible to the system (deviceDiscovery.cpp). */
-std::vector<std::string> getRemovableDevices();
+std::vector<std::string> getRemovableUsbDevices();
 
 /**
  * Queries the kernel for the total capacity of a block device.

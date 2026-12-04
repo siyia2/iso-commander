@@ -30,21 +30,21 @@ namespace isocmd_tests {
 			}
 		} restore;
 		editorClearHistory();
-		bool mode = false; GlobalState::MAX_HISTORY_LINES = 2;
+		HistoryKind mode = HistoryKind::FolderPath; GlobalState::MAX_HISTORY_LINES = 2;
 		CHECK(isHistoryFileEmpty(path.string()));
 		editorAddHistory("/first"); editorAddHistory("/second"); editorAddHistory("/third"); editorAddHistory("/second");
 		saveHistory(mode); CHECK(readFile(path) == "/third\n/second\n");
 		editorClearHistory(); editorAddHistory("stale"); loadHistory(mode);
 		CHECK(editorHistoryList().size() == 2 && std::string(editorHistoryList()[0]) == "/third" && std::string(editorHistoryList()[1]) == "/second");
 		CHECK(!isHistoryFileEmpty(path.string()));
-		mode = true; GlobalState::MAX_HISTORY_PATTERN_LINES = 1;
+		mode = HistoryKind::FilterTerm; GlobalState::MAX_HISTORY_PATTERN_LINES = 1;
 		editorClearHistory(); editorAddHistory("foo"); editorAddHistory("bar"); saveHistory(mode);
 		CHECK(readFile(filter) == "bar\n" && readFile(path) == "/third\n/second\n");
 		loadHistory(mode); CHECK(editorHistoryList().size() == 1 && std::string(editorHistoryList()[0]) == "bar");
 		GlobalState::MAX_HISTORY_PATTERN_LINES = 0; editorAddHistory("ignored"); saveHistory(mode);
 		CHECK(editorHistoryList().size() == 0 && readFile(filter) == "bar\n");
 		editorAddHistory("ignored"); loadHistory(mode); CHECK(editorHistoryList().size() == 0);
-		mode = false; writeFile(path, " \nrelative\n /leading-space\n"); CHECK(isHistoryFileEmpty(path.string()));
+		mode = HistoryKind::FolderPath; writeFile(path, " \nrelative\n /leading-space\n"); CHECK(isHistoryFileEmpty(path.string()));
 		editorClearHistory(); saveHistory(mode); CHECK(readFile(path).empty());
 		fs::remove(path); fs::remove(filter); editorAddHistory("stale"); loadHistory(mode); CHECK(editorHistoryList().size() == 0);
 

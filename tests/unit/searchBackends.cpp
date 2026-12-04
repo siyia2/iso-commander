@@ -70,6 +70,7 @@ namespace isocmd_tests {
 				}
 				writeFile(tmp.path / "a.ISO", "iso"); ++count;
 				writeFile(tmp.path / "ignore.mds", "descriptor"); ++count;
+				writeFile(tmp.path / "ignore.ccd", "descriptor"); ++count;
 				for (int i = 0; i < 100; ++i) { writeFile(tmp.path / (std::to_string(i) + ".txt"), "x"); ++count; }
 			}
 
@@ -85,29 +86,29 @@ namespace isocmd_tests {
 				std::unordered_set<std::string> expected;
 				for (const auto& name : names) expected.insert((f.nested / name).string());
 				f.resetScan();
-				const auto cache = findFiles(paths, f.discovered, f.oldSize, kind, f.observers, f.total);
+				const auto cache = discoverAndCacheImageFiles(paths, f.discovered, f.oldSize, kind, f.observers, f.total);
 				CHECK(f.oldSize == 0 && f.discovered == expected && f.total == f.count);
 				CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
 				CHECK(f.progress == std::vector<std::size_t>({100, f.count}));
 				f.resetScan();
-				CHECK(findFiles(paths, f.discovered, f.oldSize, kind, f.observers, f.total) == cache);
+				CHECK(discoverAndCacheImageFiles(paths, f.discovered, f.oldSize, kind, f.observers, f.total) == cache);
 				CHECK(f.oldSize == static_cast<int>(names.size()) && f.discovered.empty() && f.total == f.count);
 			}
 			CHECK(f.errors.empty() && f.cancellations == 0);
 			f.resetScan();
-			CHECK(findFiles({}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total).size() == 1);
+			CHECK(discoverAndCacheImageFiles({}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total).size() == 1);
 			CHECK(f.progress.empty() && f.total == 0 && f.oldSize == 1);
 
 		}
 
 		void testImageSearchNotifications(SearchBackendFixture& f) {
 
-			findFiles({f.missing}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total);
+			discoverAndCacheImageFiles({f.missing}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total);
 			CHECK(f.errors.size() == 1 && f.errors.front().first == f.missing && !f.errors.front().second.empty());
 			CHECK(f.progress == std::vector<std::size_t>({0}));
 			f.errors.clear(); f.progress.clear();
 			GlobalState::g_operationCancelled.store(true);
-			findFiles({f.tmp.path.string()}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total);
+			discoverAndCacheImageFiles({f.tmp.path.string()}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total);
 			CHECK(f.cancellations == 1 && f.discovered.empty() && f.total == 0 && f.errors.empty());
 			CHECK(GlobalState::g_operationCancelled.load());
 			GlobalState::g_operationCancelled.store(false);
@@ -119,22 +120,34 @@ namespace isocmd_tests {
 			std::vector<std::string> isoFiles;
 			std::mutex filesMutex;
 			f.progress.clear(); f.total = 0;
-			traverse(f.tmp.path, isoFiles, f.total, filesMutex, -1, true, f.observers);
+			discoverIsoFiles(f.tmp.path, isoFiles, f.total, filesMutex, -1, true, f.observers);
 			CHECK(isoFiles == std::vector<std::string>{(f.tmp.path / "a.ISO").string()});
 			CHECK(f.total == f.count && f.progress == std::vector<std::size_t>({100}));
 			isoFiles.clear(); f.progress.clear(); f.total = 0;
-			traverse(f.tmp.path, isoFiles, f.total, filesMutex, -1, false);
+			discoverIsoFiles(f.tmp.path, isoFiles, f.total, filesMutex, -1, false);
 			CHECK(isoFiles.size() == 1 && f.total == 0 && f.progress.empty());
-			traverse(f.missing, isoFiles, f.total, filesMutex, -1, false, f.observers);
+			discoverIsoFiles(f.missing, isoFiles, f.total, filesMutex, -1, false, f.observers);
 			CHECK(f.errors.empty());
-			traverse(f.missing, isoFiles, f.total, filesMutex, -1, true, f.observers);
+			discoverIsoFiles(f.missing, isoFiles, f.total, filesMutex, -1, true, f.observers);
 			CHECK(f.errors.size() == 1 && f.errors.front().first == f.missing && !f.errors.front().second.empty());
 			isoFiles.clear();
 			GlobalState::g_operationCancelled.store(true);
-			traverse(f.tmp.path, isoFiles, f.total, filesMutex, -1, false, f.observers);
+			discoverIsoFiles(f.tmp.path, isoFiles, f.total, filesMutex, -1, false, f.observers);
 			CHECK(isoFiles.empty() && f.cancellations == 2 && f.total == 0);
 
 		}
+
+        void testCacheOwnership(SearchBackendFixture& f) {
+            auto& cache = imageCaches.entry(Kind::binImg);
+            const auto paths = imageCaches.lookupSnapshot(Kind::binImg);
+            CHECK(paths.size() == 2);
+            const auto removed = (f.nested / "a.BIN").string();
+            imageCaches.erasePath(Kind::binImg, removed);
+            imageCaches.erasePath(Kind::binImg, removed);
+            CHECK(!imageCaches.lookupSnapshot(Kind::binImg).contains(removed));
+            CHECK(cache.files.size() == 1 && paths.contains(removed));
+            CHECK(imageCaches.lookupSnapshot(Kind::uif).size() == 1);
+        }
 
 	} // namespace
 
@@ -144,6 +157,7 @@ namespace isocmd_tests {
 		testImageFormatDiscovery(fixture);
 		testImageSearchNotifications(fixture);
 		testIsoTraversal(fixture);
+		testCacheOwnership(fixture);
 
 	}
 

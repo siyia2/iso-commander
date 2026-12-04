@@ -12,14 +12,14 @@ export extern "C++" {
 //=======================================
 namespace GlobalMutexes {
 
-	// Protects verbose result sets.
-	inline std::mutex globalSetsMutex;
+	// Protects operation result and search diagnostic sets.
+	inline std::mutex resultSetsMutex;
 
 	// Protects file counts in searchImage.cpp and searchIso.cpp.
-	inline std::mutex couNtMutex;
+	inline std::mutex searchCountMutex;
 
 	// --- Global State Mutexes ---
-	inline std::mutex updateListMutex;
+	inline std::mutex isoListMutex;
 
 }
 

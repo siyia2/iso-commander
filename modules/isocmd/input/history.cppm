@@ -7,8 +7,10 @@ import std;
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
 
-void loadHistory(bool& filterHistory);
-void saveHistory(bool& filterHistory);
+enum class HistoryKind { FolderPath, FilterTerm };
+
+void loadHistory(HistoryKind kind);
+void saveHistory(HistoryKind kind);
 void clearHistory(const std::string& inputSearch,
 				  const std::function<void()>& repaintHeader);
 

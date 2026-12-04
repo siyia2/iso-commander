@@ -50,8 +50,8 @@ namespace select_shared {
 		 */
 		bool stagePending(const std::string& inputString,
 		                  std::vector<std::string>& paths,
-		                  bool& hasPendingProcess,
-		                  bool& needsClrScrn,
+		                  bool& hasPendingSelection,
+		                  bool& needsScreenClear,
 		                  const std::vector<std::string>& viewList,
 		                  const std::vector<std::string>& sourceList);
 
@@ -59,9 +59,9 @@ namespace select_shared {
 		/// loaders only treat pending as path-based while an ISO select screen is
 		/// active (see syncIsoPendingDisplay).
 		struct IsoPendingScope {
-			IsoPending& pending;
+			PendingIsoSelection& pending;
 
-			IsoPendingScope(IsoPending& selection, const std::vector<std::string>* source)
+			IsoPendingScope(PendingIsoSelection& selection, const std::vector<std::string>* source)
 			    : pending(selection) {
 
 				pending.paths.clear();
@@ -90,7 +90,7 @@ namespace select_shared {
 /// the caller manages its own pending state. Called by the ISO / mounted-ISO
 /// loaders right before they print.
 bool syncIsoPendingDisplay(RefreshState* state, std::vector<std::string>& pendingIndices,
-                           bool& hasPendingProcess,
+                           bool& hasPendingSelection,
                            bool importRunning);
 
 } // extern "C++"

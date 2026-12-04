@@ -4,8 +4,7 @@ import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
-import isocmd.core.isoList;
-import isocmd.database.databaseOps;
+import isocmd.database.refreshReport;
 import isocmd.input.terminalControl;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.cli.syncOutput;
@@ -101,14 +100,13 @@ std::string formatVerboseLine(std::string_view operation, std::string_view line)
  * @param tertiarySet  Additional context (e.g. specific warning categories).
  * @param errorSet     Explicit failure strings.
  * @param operation    Short operation label on each result.
- * @param printType    Layout mode: 0 (Umount), 1 (Basic Ops), 2 (Mount),
- *                     3 (Conversion).
+ * @param layout       Result presentation layout.
  */
 void verbosePrint(std::unordered_set<std::string>& primarySet,
             std::unordered_set<std::string>& secondarySet,
             std::unordered_set<std::string>& tertiarySet,
             std::unordered_set<std::string>& errorSet,
-            int printType, std::string_view operation) {
+            VerboseLayout layout, std::string_view operation) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
@@ -197,24 +195,24 @@ void verbosePrint(std::unordered_set<std::string>& primarySet,
 		const RecordSource umountCompleted = umountSource(true);
 		const RecordSource umountFailed    = umountSource(false);
 
-		switch (printType) {
-			case 0:
+		switch (layout) {
+			case VerboseLayout::Umount:
 			    printSortedSet(primarySet);
 				printSortedSet(secondarySet);
 				printSortedSet(errorSet, true);
 				break;
-			case 1: // everything but mount; unmount results also come from umount records
+			case VerboseLayout::Basic: // everything but mount; unmount results also come from umount records
 			    printSortedSet(primarySet, false, &umountCompleted);
 				printSortedSet(secondarySet, false, &umountFailed);
 				printSortedSet(errorSet);
 				break;
-			case 2: // mount: completed / skipped / failed also come from mount records
+			case VerboseLayout::Mount: // mount: completed / skipped / failed also come from mount records
 			    printSortedSet(primarySet, false, &mountCompleted);
 				printSortedSet(tertiarySet, false, &mountSkipped);
 				printSortedSet(secondarySet, true, &mountFailed);
 				printSortedSet(errorSet, true);
 				break;
-			case 3:
+			case VerboseLayout::Conversion:
 			    printSortedSet(secondarySet);
 				printSortedSet(tertiarySet);
 				printSortedSet(errorSet);
@@ -307,7 +305,7 @@ static void printVerboseResults(const std::string& operation) {
 	    verboseSets.operationFailed,
 	    isMount ? verboseSets.operationSkipped : emptySet,
 	    verboseSets.uniqueErrorTokenMessages,
-	    isMount ? 2 : 1, operation
+	    isMount ? VerboseLayout::Mount : VerboseLayout::Basic, operation
 	);
 
 }
@@ -318,19 +316,19 @@ static void printVerboseResults(const std::string& operation) {
  *
  * @param operation       Action string ("mv", "rm", "umount", ...).
  * @param isFiltered      Whether a search filter is active.
- * @param umountMvRmBreak Whether a destructive operation occurred prior to this
+ * @param resetFilterAfterOperation Whether a destructive operation occurred prior to this
  *                        results pass.
  * @return true if operation is "mv", "rm", or "umount" and both isFiltered
- *         and umountMvRmBreak are true; false otherwise.
+ *         and resetFilterAfterOperation are true; false otherwise.
  */
 static bool shouldClearLineEditorHistory(const std::string& operation,
                                        bool isFiltered,
-                                       bool umountMvRmBreak) {
+                                       bool resetFilterAfterOperation) {
 
 	const bool isDestructive = (operation == "mv" ||
 	                            operation == "rm" ||
 	                            operation == "umount");
-	return isDestructive && isFiltered && umountMvRmBreak;
+	return isDestructive && isFiltered && resetFilterAfterOperation;
 
 }
 
@@ -348,7 +346,7 @@ static bool shouldClearLineEditorHistory(const std::string& operation,
  *   calls verbosePrint. Mount operations pass operationSkipped and use layout
  *   mode 2; all others pass an empty set and use mode 1.
  * - **History clear:** after a destructive operation (mv, rm, umount), if
- *   @p isFiltered and @p umountMvRmBreak are both true, line-editor history is
+ *   @p isFiltered and @p resetFilterAfterOperation are both true, line-editor history is
  *   cleared so stale indices cannot be re-run.
  *
  * @param operation       Action string ("mount", "mv", "rm", "umount", ...);
@@ -356,12 +354,12 @@ static bool shouldClearLineEditorHistory(const std::string& operation,
  *                        history-clear gate.
  * @param verbose         If true, triggers the detailed results screen.
  * @param isFiltered      Whether a search filter is active; gates the
- *                        history-clear path with @p umountMvRmBreak.
- * @param umountMvRmBreak True after a destructive operation; triggers the
+ *                        history-clear path with @p resetFilterAfterOperation.
+ * @param resetFilterAfterOperation True after a destructive operation; triggers the
  *                        history clear on the next results pass.
  */
 void handleSelectIsoFilesResults(const std::string& operation, bool& verbose,
-                                 bool& isFiltered, bool& umountMvRmBreak) {
+                                 bool& isFiltered, bool& resetFilterAfterOperation) {
 
 	if (hasNoValidInput()) {
 		renderNoValidInputNotice();
@@ -369,38 +367,9 @@ void handleSelectIsoFilesResults(const std::string& operation, bool& verbose,
 		printVerboseResults(operation);
 	}
 
-	if (shouldClearLineEditorHistory(operation, isFiltered, umountMvRmBreak)) {
+	if (shouldClearLineEditorHistory(operation, isFiltered, resetFilterAfterOperation)) {
 		editorClearHistory();
 	}
-
-}
-
-/**
- * @brief Counts entries in @p allIsoFiles that are not in
- * @p globalIsoFileList.
- *
- * @param allIsoFiles      Newly discovered ISO file list to test against the cache.
- * @param globalIsoFileList Current cached ISO file list (previous database state).
- * @return Number of new entries in @p allIsoFiles not present in
- *         @p globalIsoFileList.
- */
-static int countDifferentEntries(const std::vector<std::string>& allIsoFiles, const std::vector<std::string>& globalIsoFileList) {
-
-	std::unordered_set<std::string_view> globalSet;
-	globalSet.reserve(globalIsoFileList.size());
-
-	for (const auto& file : globalIsoFileList) {
-		globalSet.insert(file);
-	}
-
-	int count = 0;
-	for (const auto& file : allIsoFiles) {
-		if (globalSet.find(file) == globalSet.end()) {
-			count++;
-		}
-	}
-
-	return count;
 
 }
 
@@ -540,78 +509,14 @@ namespace {
 
 } // namespace
 
-/**
- * @brief Finalizes an ISO database refresh: reports results and syncs global
- * state.
- *
- * See the header declaration for the full behavioral contract; this
- * definition documents only implementation-level sequencing.
- *
- * Sequencing:
- *   1. Ignore SIGINT and disable Ctrl+D (never restored).
- *   2. If `result.newISOFound`, reconcile `GlobalState::globalIsoFileList`
- *      via `loadFromDatabase`.
- *   3. Call `saveToDatabase(result.allIsoFiles, &result.newISOFound)` unless
- *      cancelled. The save may mutate `result.newISOFound`.
- *   4. Capture elapsed time from `result.start_time`.
- *   5. Compute `deltaCount` only on a successful save with `newISOFound`.
- *   6. Snapshot `totalProcessed` / `hasValidPaths` / `hasIsoFiles`.
- *   7. Hand a render lambda to `pressEnterToContinueWithRepaint`. The
- *      lambda is the sole producer of on-screen output; the caller must not
- *      print the block itself.
- *
- * @param result              Refresh inputs and scan outputs (see struct docs).
- * @param repaintCallerHeader Optional callback that reprints the caller's
- *                            screen header on a resize during the wait.
- *                            When empty, the block starts from a cleared
- *                            screen with no caller context.
- */
-void saveAndReportResultsForDatabase(DatabaseRefreshResult& result,
-                                     const std::function<void()>& repaintCallerHeader) {
-
-	std::signal(posix::kSIGINT, posix::ignoreSignal());
-	disable_ctrl_d();
-
-	if (result.newISOFound) {
-		loadFromDatabase(GlobalState::globalIsoFileList);
-	}
-
-	const VerboseAndDatabaseTheme vt = getVerboseTheme();
-
-	const bool saveSuccess = GlobalState::g_operationCancelled
-	                             ? false
-	                             : saveToDatabase(result.allIsoFiles, &result.newISOFound);
-	const double total_elapsed = static_cast<double>(monotonicNowNs() - result.start_time_ns) / 1e9;
-
-	const int deltaCount =
-	    (!result.allIsoFiles.empty() && saveSuccess && result.newISOFound)
-	        ? countDifferentEntries(result.allIsoFiles, GlobalState::globalIsoFileList)
-	        : 0;
-
-	const std::size_t totalProcessed = result.totalFiles.load();
-	const bool hasValidPaths = !result.validPaths.empty();
-	const bool hasIsoFiles = !result.allIsoFiles.empty();
-
-	pressEnterToContinueWithRepaint([&] {
-
-		renderDatabaseRefreshReport(
-		    DatabaseRefreshReport{
-				.totalProcessed = totalProcessed,
-				.deltaCount = deltaCount,
-				.totalElapsed = total_elapsed,
-				.hasValidPaths = hasValidPaths,
-				.hasIsoFiles = hasIsoFiles,
-				.newISOFound = result.newISOFound,
-				.saveSuccess = saveSuccess,
-				.cancelled = GlobalState::g_operationCancelled,
-				.invalidPaths = result.invalidPaths,
-				.uniqueErrorMessages = result.uniqueErrorMessages,
-			},
-		    vt,
-		    repaintCallerHeader);
-
-	});
-
+void displayDatabaseRefreshReport(const DatabaseRefreshReport& report,
+                                  const VerboseAndDatabaseTheme& vt,
+                                  const std::function<void()>& repaintCallerHeader) {
+    pressEnterToContinueWithRepaint([&] {
+        auto frame = report;
+        frame.cancelled = GlobalState::g_operationCancelled;
+        renderDatabaseRefreshReport(frame, vt, repaintCallerHeader);
+    });
 }
 
 /**
@@ -627,20 +532,20 @@ void saveAndReportResultsForDatabase(DatabaseRefreshResult& result,
  * - **Invalid path output:** the header "Invalid paths omitted from search: "
  *   goes to std::cout; the path values and trailing "." go to std::cerr.
  *   Paths are stored uncolored; the red set by the header applies to them.
- * - **Error message output:** entries in @p processedErrorsFind go to
+ * - **Error message output:** entries in @p searchErrors go to
  *   std::cout, separated by newlines (no trailing newline after the last
  *   entry).
- * - **Cleanup:** both @p processedErrorsFind and @p invalidDirectoryPaths are
+ * - **Cleanup:** both @p searchErrors and @p invalidDirectoryPaths are
  *   cleared unconditionally before return.
  *
  * @param invalidDirectoryPaths Inaccessible or invalid paths; cleared on exit.
  * @param directoryPaths        Source directories from the crawl; only
  *                              .empty() is checked, to gate the
  *                              "Total files processed: 0" line.
- * @param processedErrorsFind   Deduplicated formatted error strings; cleared on
+ * @param searchErrors   Deduplicated formatted error strings; cleared on
  *                              exit.
  */
-void verboseFind(std::unordered_set<std::string>& invalidDirectoryPaths, const std::vector<std::string>& directoryPaths, std::unordered_set<std::string>& processedErrorsFind) {
+void verboseFind(std::unordered_set<std::string>& invalidDirectoryPaths, const std::vector<std::string>& directoryPaths, std::unordered_set<std::string>& searchErrors) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
@@ -660,19 +565,19 @@ void verboseFind(std::unordered_set<std::string>& invalidDirectoryPaths, const s
 		std::cerr << color;
 	}
 
-	if (!processedErrorsFind.empty()) {
+	if (!searchErrors.empty()) {
 		std::cout << "\n\n";
-		auto it = processedErrorsFind.begin();
-		while (it != processedErrorsFind.end()) {
+		auto it = searchErrors.begin();
+		while (it != searchErrors.end()) {
 			std::cout << *it;
 			++it;
-			if (it != processedErrorsFind.end()) {
+			if (it != searchErrors.end()) {
 				std::cout << "\n";
 			}
 		}
 	}
 
-	processedErrorsFind.clear();
+	searchErrors.clear();
 	invalidDirectoryPaths.clear();
 
 }
@@ -688,14 +593,14 @@ void verboseFind(std::unordered_set<std::string>& invalidDirectoryPaths, const s
  * @param hadDirectories Whether `req.directoryPaths` was non-empty before search.
  * @return Captured and normalized diagnostic output from `verboseFind`.
  */
-static std::string captureVerboseFindOutput(ImageSearchRequest& req,
+static std::string captureVerboseFindOutput(ImageSearchReportContext& req,
                                             const bool hadDirectories) {
 
 	std::ostringstream verboseFindBuf;
 	{
 		std::streambuf* oldOut = std::cout.rdbuf(verboseFindBuf.rdbuf());
 		std::streambuf* oldErr = std::cerr.rdbuf(verboseFindBuf.rdbuf());
-		verboseFind(req.invalidDirectoryPaths, req.directoryPaths, req.processedErrorsFind);
+		verboseFind(req.invalidDirectoryPaths, req.directoryPaths, req.searchErrors);
 		std::cout.rdbuf(oldOut);
 		std::cerr.rdbuf(oldErr);
 	}
@@ -717,7 +622,7 @@ static std::string captureVerboseFindOutput(ImageSearchRequest& req,
  * @param vt             Theme color and style tokens.
  * @param hasFindContent Whether `verboseFind` produced more than a single character.
  */
-static void printDiscoveryStatusBlocks(const ImageSearchRequest& req,
+static void printDiscoveryStatusBlocks(const ImageSearchReportContext& req,
                                        const VerboseAndDatabaseTheme& vt,
                                        const bool hasFindContent) {
 
@@ -727,12 +632,12 @@ static void printDiscoveryStatusBlocks(const ImageSearchRequest& req,
 
 	const char* const sectionPrefix = hasFindContent ? "\n\n" : "\n";
 
-	if (!req.fileNames.empty()) {
+	if (!req.discoveredImagePaths.empty()) {
 		std::cout << sectionPrefix
-		          << vt.green << req.fileNames.size() << " "
+		          << vt.green << req.discoveredImagePaths.size() << " "
 		          << vt.orange << "{" << req.fileExtension << "} "
 		          << vt.green << "files found" << vt.yellow << "\n"
-		          << req.currentCacheOld << " "
+		          << req.previousCacheSize << " "
 		          << vt.orange << "{" << req.fileExtension << "} "
 		          << vt.yellow << "cached entries" << vt.reset << vt.bold << "\n\n";
 	}
@@ -772,7 +677,7 @@ static void printDiscoveryStatusBlocks(const ImageSearchRequest& req,
  * @param hadDirectories      Whether valid directories were scanned.
  * @param hasFindContent      Whether `verboseFindOutput` has substantial content.
  */
-static void renderImageSearchSummary(const ImageSearchRequest& req,
+static void renderImageSearchSummary(const ImageSearchReportContext& req,
                                      const VerboseAndDatabaseTheme& vt,
                                      const std::function<void()>& repaintCallerHeader,
                                      const std::string& verboseFindOutput,
@@ -828,10 +733,10 @@ static void renderImageSearchSummary(const ImageSearchRequest& req,
  *                            When empty, the block starts from a cleared
  *                            screen with no caller context.
  *
- * @warning `req.invalidDirectoryPaths` and `req.processedErrorsFind` are
+ * @warning `req.invalidDirectoryPaths` and `req.searchErrors` are
  *          cleared unconditionally before this function returns.
  */
-void verboseImageSearchResults(ImageSearchRequest& req,
+void verboseImageSearchResults(ImageSearchReportContext& req,
                                const std::function<void()>& repaintCallerHeader) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());

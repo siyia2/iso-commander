@@ -37,13 +37,16 @@ namespace isocmd_tests {
 		const auto a = (paths.dev/"sda").string();
 		const auto alias = paths.dev/"disk/by-id/usb-test";
 		fs::create_symlink(paths.dev/"sda", alias);
-		CHECK(isFlashDrive(a, paths) && isFlashDrive(alias.string(), paths));
+		CHECK(isRemovableUsbDevice(a, paths) && isRemovableUsbDevice(alias.string(), paths));
 		for (const auto* name : {"sdb", "sdc", "sdd", "sde", "missing"})
-		    CHECK(!isFlashDrive((paths.dev/name).string(), paths));
-		CHECK(!isFlashDrive("/outside/sda", paths));
+		    CHECK(!isRemovableUsbDevice((paths.dev/name).string(), paths));
+		CHECK(!isRemovableUsbDevice("/outside/sda", paths));
 		CHECK(getDriveName(a, paths) == "Test Drive");
+		writeFile(paths.sysBlock / "sda" / "size", "4096\n");
+		CHECK(getBlockDeviceSize(a, paths) == 4096ULL * 512);
+		CHECK(getBlockDeviceSize((paths.dev / "missing").string(), paths) == 0);
 		CHECK(getDriveName((paths.dev/"missing").string(), paths) == "Unknown Drive");
-		CHECK(getRemovableDevices(paths) == std::vector<std::string>{a});
+		CHECK(getRemovableUsbDevices(paths) == std::vector<std::string>{a});
 		writeFile(paths.mounts, a+"1 /mnt/test ext4 rw 0 0\n"+(paths.dev/"sdbx").string()+" /other ext4 rw 0 0\n");
 		CHECK(isDeviceMounted(a, paths));
 		CHECK(!isDeviceMounted((paths.dev/"sdb").string(), paths));

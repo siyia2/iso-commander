@@ -3,6 +3,8 @@
 // Resolves selected disc images and dispatches conversion jobs with shared progress state.
 
 import std;
+import isocmd.converters.shared.imageFormat;
+import isocmd.converters.shared.sizeEstimation;
 import isocmd.ops.shared.operationResults;
 import isocmd.ops.shared.batchExecution;
 import isocmd.platform.posix;
@@ -12,47 +14,27 @@ import isocmd.database.databaseOps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.ops.convert;
-import isocmd.proc.process;
+import isocmd.proc.processConversions;
+import isocmd.ui.bar.progressBar;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
 
-/**
- * @brief Builds the colorized operation label (e.g. "mdf2iso") for the header.
- *
- * Falls back to "ccd2iso" when no other mode flag is set.
- *
- * @param modeMdf True if converting MDF images.
- * @param modeNrg True if converting NRG images.
- * @param modeDaa True if converting DAA/GBI images.
- * @param modeUif True if converting UIF-supported images.
- * @param modeB5i True if converting BlindWrite images.
- * @param modeCdi True if converting DiscJuggler images.
- * @param modePdi True if converting InstantCopy images.
- * @return Orange-highlighted operation name followed by the base color code.
- */
-static std::string buildOperationLabel(const bool modeMdf, const bool modeNrg,
-                                       const bool modeDaa, const bool modeUif, const bool modeB5i, const bool modeCdi, const bool modePdi)
-{
-
-	const std::pair<bool, const char*> modes[] = {
-		{modeMdf, "mdf2iso"},
-		{modeNrg, "nrg2iso"},
-		{modeDaa, "daa2iso"},
-		{modeUif, "uif2iso"},
-		{modeB5i, "b5i2iso"},
-		{modeCdi, "cdi2iso"},
-		{modePdi, "pdi2iso"},
-	};
-
-	const char* name = "ccd2iso";
-	for (const auto& [enabled, label] : modes) {
-		if (enabled) { name = label; break; }
-	}
-
-	return std::string(UI::Palette::Orange) + name + std::string(color);
-
+/// Builds the colorized operation label for the selected conversion backend.
+static std::string buildOperationLabel(ImageFormat mode) {
+    const char* name = "ccd2iso";
+    switch (mode) {
+        case ImageFormat::Ccd: break;
+        case ImageFormat::Mdf: name = "mdf2iso"; break;
+        case ImageFormat::Nrg: name = "nrg2iso"; break;
+        case ImageFormat::Daa: name = "daa2iso"; break;
+        case ImageFormat::Uif: name = "uif2iso"; break;
+        case ImageFormat::B5i: name = "b5i2iso"; break;
+        case ImageFormat::Cdi: name = "cdi2iso"; break;
+        case ImageFormat::Pdi: name = "pdi2iso"; break;
+    }
+    return std::string(UI::Palette::Orange) + name + std::string(color);
 }
 
 /**
@@ -65,13 +47,13 @@ static std::string buildOperationLabel(const bool modeMdf, const bool modeNrg,
  * @param fileList  Master list of image files.
  * @param indices   1-based indices of the selected files.
  * @param nextIndex Shared atomic counter of the next unclaimed position.
- * @param mode      Conversion mode flags.
+ * @param mode      Conversion backend.
  * @param batchData Shared progress counters and output-path collection.
  */
 static void conversionWorker(const std::vector<std::string>& fileList,
                              const std::vector<int>& indices,
                              std::atomic<std::size_t>& nextIndex,
-                             const ConversionMode& mode,
+                             ImageFormat mode,
                              const ConversionBatchData& batchData)
 {
 
@@ -99,7 +81,7 @@ static void conversionWorker(const std::vector<std::string>& fileList,
  *    smallest of the selected file count, CONV_THREAD_CAP, and the static
  *    pool size (with a floor of 2).
  * 3. **Progress estimation:** computes the total byte size of the selected
- *    files via calculateTotalBytesForConversions() and the task count (one per
+ *    files via estimateConversionBatchBytes() and the task count (one per
  *    file).
  * 4. **Execution:** spawns a dedicated thread for the live progress bar and
  *    enqueues at most numThreads workers into the static thread pool. Each
@@ -120,7 +102,7 @@ static void conversionWorker(const std::vector<std::string>& fileList,
  */
 void processInputForConversions(const std::string& input,
                                 std::vector<std::string>& fileList,
-                                const ConversionMode& mode, bool& verbose)
+                                ImageFormat mode, bool& verbose)
 {
 
 	std::vector<std::string> importableOutputPaths;
@@ -163,13 +145,13 @@ void processInputForConversions(const std::string& input,
 	filesToProcess.reserve(processedIndices.size());
 	for (int idx : processedIndices)
 	    filesToProcess.push_back(fileList[idx - 1]);
-	const std::size_t totalBytes = calculateTotalBytesForConversions(
-	    filesToProcess, mode.mdf, mode.nrg, mode.daa, mode.uif, mode.b5i, mode.cdi, mode.pdi);
+	const std::size_t totalBytes = estimateConversionBatchBytes(
+	    filesToProcess, mode);
 
 	const std::size_t totalTasks = processedIndices.size();
 	const std::string suffix = (totalTasks > 1 ? "tasks" : "task");
 	const std::string operation =
-	    buildOperationLabel(mode.mdf, mode.nrg, mode.daa, mode.uif, mode.b5i, mode.cdi, mode.pdi);
+	    buildOperationLabel(mode);
 
 	clearScrollBuffer();
 	std::ostringstream hdr;

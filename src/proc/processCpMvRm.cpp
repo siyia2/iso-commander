@@ -13,7 +13,8 @@ import isocmd.database.databaseOps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.ops.cpMvRm.cpMvRm;
-import isocmd.proc.process;
+import isocmd.proc.processCpMvRm;
+import isocmd.ui.bar.progressBar;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
@@ -136,7 +137,7 @@ static std::string getColoredProcess(const std::string& process, bool isDelete, 
  *        for completion.
  *
  * Distributes the provided @p indexChunks across the pool, invoking
- * `handleIsoFileOperation` for each chunk with the shared @p options and
+ * `executeFileOperationChunk` for each chunk with the shared @p options and
  * @p progress state, then blocks until every submitted future completes.
  *
  * @param pool        Reference to the static thread pool instance.
@@ -154,7 +155,7 @@ static void executeFileOperations(ThreadPool& pool,
 	for (const auto& chunk : indexChunks) {
 		batchExecution.submit([chunk = chunk, &options, &progress]() {
 
-			handleIsoFileOperation(options, chunk, progress);
+			executeFileOperationChunk(options, chunk, progress);
 
 		});
 	}
@@ -191,7 +192,7 @@ namespace {
 	 *
 	 * @param[in]  indexChunks          Grouped file indices per worker chunk.
 	 * @param[in]  isoFiles             Master list of ISO file paths.
-	 * @param[in]  processedUserDestDir Semicolon-separated destination directory string.
+	 * @param[in]  validatedDestinationInput Semicolon-separated destination directory string.
 	 * @param[in]  taskCount            Base count of selected indices.
 	 * @param[in]  isCopyOrMove         True for `cp` or `mv`; false for `rm`.
 	 * @param[out] totalBytes           Computed total byte size across all tasks and destinations.
@@ -199,7 +200,7 @@ namespace {
 	 */
 	void computeWorkloadTotals(const std::vector<std::vector<int>>& indexChunks,
 	                                  const std::vector<std::string>& isoFiles,
-	                                  const std::string& processedUserDestDir,
+	                                  const std::string& validatedDestinationInput,
 	                                  std::size_t taskCount,
 	                                  bool isCopyOrMove,
 	                                  std::size_t& totalBytes,
@@ -210,7 +211,7 @@ namespace {
 
 		if (isCopyOrMove) {
 			const std::size_t destCount = static_cast<std::size_t>(
-			    std::count(processedUserDestDir.begin(), processedUserDestDir.end(), ';')) + 1;
+			    std::count(validatedDestinationInput.begin(), validatedDestinationInput.end(), ';')) + 1;
 			totalBytes *= destCount;
 			totalTasks *= destCount;
 		}
@@ -260,14 +261,14 @@ namespace {
  * @param[in]     input           Raw user input string (indices, ranges, or keywords).
  * @param[in]     isoFiles        Master list of files used for index mapping.
  * @param[in]     process         Operation type string: "cp", "mv", or "rm".
- * @param[out]    umountMvRmBreak Set to false if no tasks were successfully processed.
+ * @param[out]    resetFilterAfterOperation Set to false if no tasks were successfully processed.
  * @param[in,out] filterHistory   Indicates if the current file list is a filtered view.
  * @param[out]    verbose         Toggle for detailed per-file progress output; receives user prompt answers.
  */
 void processInputForCpMvRm(const std::string& input,
                            const std::vector<std::string>& isoFiles,
                            const std::string& process,
-                           bool& umountMvRmBreak, bool& filterHistory,
+                           bool& resetFilterAfterOperation, bool& filterHistory,
                            bool& verbose) {
 
 	setupSignalHandlerCancellations();
@@ -280,7 +281,7 @@ void processInputForCpMvRm(const std::string& input,
 	tokenizeInput(input, isoFiles, processedIndices);
 
 	if (processedIndices.empty()) {
-		umountMvRmBreak = false;
+		resetFilterAfterOperation = false;
 		return;
 	}
 
@@ -292,8 +293,8 @@ void processInputForCpMvRm(const std::string& input,
 	std::vector<std::vector<int>> indexChunks = groupFilesIntoChunksForCpMvRm(processedIndices, isoFiles, numThreads, isDelete);
 
 	bool overwriteExisting = false;
-	std::string userDestDir;
-	bool abortDel = false;
+	std::string destinationInput;
+	bool deleteAborted = false;
 
 	CpMvPromptContext promptCtx{
 		.isoFiles = isoFiles,
@@ -302,25 +303,25 @@ void processInputForCpMvRm(const std::string& input,
 		.operationDescription = operationDescription,
 		.isDelete = isDelete,
 		.isCopy = isCopy,
-		.userDestDir = userDestDir,
-		.umountMvRmBreak = umountMvRmBreak,
+		.destinationInput = destinationInput,
+		.resetFilterAfterOperation = resetFilterAfterOperation,
 		.filterHistory = filterHistory,
-		.abortDel = abortDel,
+		.deleteAborted = deleteAborted,
 		.overwriteExisting = overwriteExisting,
 	};
-	const std::string processedUserDestDir = userDestDirCpMv(promptCtx);
+	const std::string validatedDestinationInput = promptForFileOperation(promptCtx);
 
 	// CpMvPromptContext holds copies of these in/out values; propagate the
 	// results back to this function's variables.
-	umountMvRmBreak   = promptCtx.umountMvRmBreak;
+	resetFilterAfterOperation   = promptCtx.resetFilterAfterOperation;
 	filterHistory     = promptCtx.filterHistory;
-	abortDel          = promptCtx.abortDel;
+	deleteAborted          = promptCtx.deleteAborted;
 	overwriteExisting = promptCtx.overwriteExisting;
 
 	GlobalState::g_operationCancelled.store(false);
 	verboseSets.uniqueErrorTokenMessages.clear();
 
-	if ((processedUserDestDir.empty() && (isCopy || isMove)) || abortDel) {
+	if ((validatedDestinationInput.empty() && (isCopy || isMove)) || deleteAborted) {
 		return;
 	}
 
@@ -328,7 +329,7 @@ void processInputForCpMvRm(const std::string& input,
 
 	std::size_t totalBytes = 0;
 	std::size_t totalTasks = 0;
-	computeWorkloadTotals(indexChunks, isoFiles, processedUserDestDir,
+	computeWorkloadTotals(indexChunks, isoFiles, validatedDestinationInput,
 	                      processedIndices.size(), isCopy || isMove,
 	                      totalBytes, totalTasks);
 
@@ -360,10 +361,8 @@ void processInputForCpMvRm(const std::string& input,
 
 	FileOperationOptions options{
 		isoFiles,
-		processedUserDestDir,
-		isMove,
-		isCopy,
-		isDelete,
+		validatedDestinationInput,
+		isDelete ? FileOperation::Remove : (isMove ? FileOperation::Move : FileOperation::Copy),
 		overwriteExisting
 	};
 
@@ -380,7 +379,7 @@ void processInputForCpMvRm(const std::string& input,
 
 	const std::size_t finalCompletedTasks = completedTasks.load();
 	if (finalCompletedTasks == 0) {
-		umountMvRmBreak = false;
+		resetFilterAfterOperation = false;
 	}
 
 	isProcessingComplete.store(true);

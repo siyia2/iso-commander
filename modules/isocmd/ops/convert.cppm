@@ -3,6 +3,7 @@
 export module isocmd.ops.convert;
 
 import std;
+import isocmd.converters.shared.imageFormat;
 
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
@@ -28,27 +29,6 @@ struct ConversionBatchData {
 };
 
 /**
- * @brief Selects which disk-image conversion backend a job should use.
- *
- * Exactly one flag is expected to be set per conversion. If several are set,
- * the dispatcher picks the first in the order MDF, NRG, DAA, UIF, B5I/BWI, CDI, PDI. When all
- * flags are @c false, the CCD backend is selected (mirroring the historical
- * fallthrough behavior of the internal `runConversion` dispatcher).
- *
- * @note This struct is intentionally dependency-free so it can be included
- *       from any translation unit without pulling in project globals.
- */
-struct ConversionMode {
-	bool mdf = false; ///< @c true selects the MDF/MDS backend (@c convertMdfToIso).
-	bool nrg = false; ///< @c true selects the NRG backend (@c convertNrgToIso).
-	bool daa = false; ///< @c true selects the DAA/GBI backend (@c convertDaaToIso).
-	bool uif = false; ///< Selects the UIF backend.
-	bool b5i = false; ///< Selects the BlindWrite backend.
-	bool cdi = false; ///< Selects the DiscJuggler backend.
-	bool pdi = false; ///< Selects the InstantCopy backend.
-};
-
-/**
  * @brief Batch-converts disk images into ISO format.
  *
  * For each source path the ISO is written next to the source with the
@@ -66,7 +46,7 @@ struct ConversionMode {
  */
 void convertToISO(
     const std::vector<std::string>& imageFiles,
-    const ConversionMode& mode,
+    ImageFormat mode,
     const ConversionBatchData& batchData);
 
 /**

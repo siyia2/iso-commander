@@ -9,7 +9,12 @@ struct ImageCacheEntry { std::vector<std::string> files; std::mutex mutex; };
 class ImageCacheStore {
 public:
  enum class Kind { binImg, mdfMds, nrg, daaGbi, uif, b5i, cdi, pdi };
+ /// Direct access is for the UI thread after workers have joined, or under the entry mutex.
  ImageCacheEntry& entry(Kind kind) { return entries_[static_cast<std::size_t>(kind)]; }
+ /// Copies the cached paths while holding the owning entry mutex.
+ std::unordered_set<std::string> lookupSnapshot(Kind kind);
+ /// Removes all occurrences of a path under the owning entry mutex.
+ void erasePath(Kind kind, const std::string& path);
  static std::optional<Kind> kindFor(std::string_view mode) {
   if (mode == "bin") return Kind::binImg;
   if (mode == "mdf") return Kind::mdfMds;

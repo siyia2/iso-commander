@@ -610,6 +610,6 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 std::vector<std::pair<IsoInfo, std::string>> collectDeviceMappings(
     const std::vector<IsoInfo>& selectedIsos) {
 
-	return WriteMapping::collectWithDevices(selectedIsos, getRemovableDevices, validateDevices, posix::geteuid() != 0);
+	return WriteMapping::collectWithDevices(selectedIsos, getRemovableUsbDevices, validateDevices, posix::geteuid() != 0);
 
 }

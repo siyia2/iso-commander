@@ -33,21 +33,21 @@ namespace {
 	 * @param command The input command string from the user.
 	 * @param totalPages The total number of available pages.
 	 * @param currentPage Reference to the current page index, updated if navigation occurs.
-	 * @param needsClrScrn Reference to the flag set to true if the screen needs to be cleared/redrawn.
+	 * @param needsScreenClear Reference to the flag set to true if the screen needs to be cleared/redrawn.
 	 * @return true if the command was a pagination command and successfully handled; false otherwise.
 	 */
-	bool handlePaginationCommand(const std::string& command, std::size_t totalPages, std::size_t& currentPage, bool& needsClrScrn) {
+	bool handlePaginationCommand(const std::string& command, std::size_t totalPages, std::size_t& currentPage, bool& needsScreenClear) {
 
 		if (command == "PgDn") {
 			if (totalPages > 0 && currentPage < totalPages - 1)
 			    currentPage++;
-			needsClrScrn = true;
+			needsScreenClear = true;
 			return true;
 		}
 		if (command == "PgUp") {
 			if (currentPage > 0)
 			    currentPage--;
-			needsClrScrn = true;
+			needsScreenClear = true;
 			return true;
 		}
 		return false;
@@ -60,17 +60,17 @@ namespace {
 	 * @param command The input command string from the user.
 	 * @param totalPages The total number of available pages.
 	 * @param currentPage Reference to the current page index, updated if jump is valid.
-	 * @param needsClrScrn Reference to the flag set to true if the screen needs to be cleared/redrawn.
+	 * @param needsScreenClear Reference to the flag set to true if the screen needs to be cleared/redrawn.
 	 * @return true if the command matched the go-to pattern and was handled; false otherwise.
 	 */
-	bool handleGoToCommand(const std::string& command, std::size_t totalPages, std::size_t& currentPage, bool& needsClrScrn) {
+	bool handleGoToCommand(const std::string& command, std::size_t totalPages, std::size_t& currentPage, bool& needsScreenClear) {
 
 		if (command.size() >= 2 && command[0] == 'g' && std::isdigit(command[1])) {
 			try {
 				int pageNum = std::stoi(command.substr(1)) - 1;
 				if (totalPages > 0 && pageNum >= 0 && pageNum < static_cast<int>(totalPages)) {
 					currentPage = pageNum;
-					needsClrScrn = true;
+					needsScreenClear = true;
 				}
 			} catch (...) {}
 			return true;
@@ -85,15 +85,15 @@ namespace {
 	 * @param isUnmount Flag indicating whether the current operation is 'umount'.
 	 * @param isMount Flag indicating whether the current operation is 'mount'.
 	 * @param isAtISOList Pointer to an atomic boolean tracking ISO list position state.
-	 * @param needsClrScrn Reference to the flag set to true if the screen needs to be cleared/redrawn.
+	 * @param needsScreenClear Reference to the flag set to true if the screen needs to be cleared/redrawn.
 	 */
-	void handleHelpCommand(bool isUnmount, bool isMount, std::atomic<bool>* isAtISOList, bool& needsClrScrn, std::atomic<bool>* filteringIndicator) {
+	void handleHelpCommand(bool isUnmount, bool isMount, std::atomic<bool>* isAtISOList, bool& needsScreenClear, std::atomic<bool>* filteringIndicator) {
 
 		bool isAtISOListForHelp = isAtISOList ? isAtISOList->load() : false;
 		if (isAtISOList) isAtISOList->store(false);
 		helpSelections(isAtISOListForHelp, isUnmount, isMount);
 		if (filteringIndicator) filteringIndicator->store(false);
-		needsClrScrn = true;
+		needsScreenClear = true;
 
 	}
 
@@ -103,28 +103,28 @@ namespace {
 	 * @param isUnmount Flag indicating whether the current operation is 'umount' (disables toggle).
 	 * @param isFiltered Flag indicating if the current file list is filtered.
 	 * @param isConversion Flag indicating if the current operation is an ISO conversion.
-	 * @param need2Sort Reference to a flag indicating whether sorting needs to be re-run.
-	 * @param needsClrScrn Reference to the flag set to true if the screen needs to be cleared/redrawn.
+	 * @param needsSorting Reference to a flag indicating whether sorting needs to be re-run.
+	 * @param needsScreenClear Reference to the flag set to true if the screen needs to be cleared/redrawn.
 	 */
-	void handleToggleNamesCommand(bool isUnmount, bool isFiltered, bool isConversion, bool& need2Sort, bool& needsClrScrn, std::vector<std::string>& filteredFiles) {
+	void handleToggleNamesCommand(bool isUnmount, bool isFiltered, bool isConversion, bool& needsSorting, bool& needsScreenClear, std::vector<std::string>& filteredFiles) {
 
 		if (!isUnmount) {
 			displayConfig::toggleNamesOnly = !displayConfig::toggleNamesOnly;
 			sortAfterFilenamesOnlyFlag();
 
-			if (isFiltered && !filteringStack.empty()) {
+			if (isFiltered && activeFilter.has_value()) {
 				refreshFilteredSourceIndices(
 				    GlobalState::globalIsoFileList,
-				    filteringStack,
+				    activeFilter,
 				    filteredFiles
 				);
 			}
 		}
 
 		if (isConversion) {
-			need2Sort = true;
+			needsSorting = true;
 		}
-		needsClrScrn = true;
+		needsScreenClear = true;
 
 	}
 
@@ -135,16 +135,16 @@ namespace {
 	 * @param isUnmount Flag indicating whether the current operation is 'umount'.
 	 * @param isWrite Flag indicating whether the current operation is 'write2usb'.
 	 * @param isConversion Flag indicating whether the current operation is an ISO conversion.
-	 * @param needsClrScrn Reference to the flag set to true if the screen needs to be cleared/redrawn.
+	 * @param needsScreenClear Reference to the flag set to true if the screen needs to be cleared/redrawn.
 	 */
-	void handleToggleFullListCommand(bool isMount, bool isUnmount, bool isWrite, bool isConversion, bool& needsClrScrn) {
+	void handleToggleFullListCommand(bool isMount, bool isUnmount, bool isWrite, bool isConversion, bool& needsScreenClear) {
 
 		if      (isMount      && !displayConfig::toggleNamesOnly) displayConfig::toggleFullListMount       = !displayConfig::toggleFullListMount;
 		else if (isUnmount)                                       displayConfig::toggleFullListUmount      = !displayConfig::toggleFullListUmount;
 		else if (isWrite      && !displayConfig::toggleNamesOnly) displayConfig::toggleFullListWrite2usb   = !displayConfig::toggleFullListWrite2usb;
 		else if (isConversion && !displayConfig::toggleNamesOnly) displayConfig::toggleFullListConvert2iso = !displayConfig::toggleFullListConvert2iso;
 		else if               (!displayConfig::toggleNamesOnly)   displayConfig::toggleFullListCpMvRm      = !displayConfig::toggleFullListCpMvRm;
-		needsClrScrn = true;
+		needsScreenClear = true;
 
 	}
 
@@ -160,17 +160,17 @@ namespace {
  * @param command The command string entered by the user.
  * @param position References to total pages and current page.
  * @param isFiltered Flag indicating if the file list is currently filtered.
- * @param needsClrScrn Flag set to true if the screen requires a refresh/clear.
+ * @param needsScreenClear Flag set to true if the screen requires a refresh/clear.
  * @param operation The current operation context (e.g., "mount", "umount", "write2usb").
- * @param need2Sort Flag set to true if re-sorting is required after a toggle.
+ * @param needsSorting Flag set to true if re-sorting is required after a toggle.
  * @param isAtISOList Pointer to an atomic boolean tracking ISO list state.
  * @param filteredFiles Vector containing filtered filenames.
  * @return true if the command was handled (caller should usually continue the loop);
  *         false if it was not recognized.
  */
 bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosition position,
-                                     bool& isFiltered, bool& needsClrScrn, const std::string& operation,
-                                     bool& need2Sort, std::atomic<bool>* isAtISOList,
+                                     bool& isFiltered, bool& needsScreenClear, const std::string& operation,
+                                     bool& needsSorting, std::atomic<bool>* isAtISOList,
                                      std::vector<std::string>& filteredFiles, std::atomic<bool>* filteringIndicator) {
 
 	auto& [totalPages, currentPage] = position;
@@ -190,24 +190,24 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
 	if (totalPages > 0 && currentPage >= totalPages)
 	    currentPage = totalPages - 1;
 
-	if (handlePaginationCommand(command, totalPages, currentPage, needsClrScrn))
+	if (handlePaginationCommand(command, totalPages, currentPage, needsScreenClear))
 	    return true;
 
-	if (handleGoToCommand(command, totalPages, currentPage, needsClrScrn))
+	if (handleGoToCommand(command, totalPages, currentPage, needsScreenClear))
 	    return true;
 
 	if (command == "?") {
-		handleHelpCommand(isUnmount, isMount, isAtISOList, needsClrScrn, filteringIndicator);
+		handleHelpCommand(isUnmount, isMount, isAtISOList, needsScreenClear, filteringIndicator);
 		return true;
 	}
 
 	if (command == "*") {
-		handleToggleNamesCommand(isUnmount, isFiltered, isConversion, need2Sort, needsClrScrn, filteredFiles);
+		handleToggleNamesCommand(isUnmount, isFiltered, isConversion, needsSorting, needsScreenClear, filteredFiles);
 		return true;
 	}
 
 	if (command == "~") {
-		handleToggleFullListCommand(isMount, isUnmount, isWrite, isConversion, needsClrScrn);
+		handleToggleFullListCommand(isMount, isUnmount, isWrite, isConversion, needsScreenClear);
 		return true;
 	}
 

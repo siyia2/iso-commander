@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import std;
+import isocmd.converters.shared.imageFormat;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.imageCacheStore;
@@ -10,10 +11,10 @@ import isocmd.filter.backend.filterState;
 import isocmd.filter.ui.filterPrompt;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.select.select;
+import isocmd.select.selectEntry;
 import isocmd.select.selectShared;
 import isocmd.select.pendingSelection;
-import isocmd.proc.process;
+import isocmd.proc.processConversions;
 import isocmd.ops.convert;
 import isocmd.ui.display.listLoader;
 import isocmd.ui.interface.pagination;
@@ -79,7 +80,7 @@ namespace {
 		 * Owns every mutable field needed by one invocation of
 		 * selectForImageFiles(): the active file list, filter state,
 		 * pagination, staged selection (paths plus the display-projected
-		 * indices), and the mode flags that pick the conversion operation.
+		 * indices), and the format that picks the conversion operation.
 		 * Exposes the loop's input handlers as member functions; the
 		 * dispatcher tries them in a fixed order (ESC, staged commands,
 		 * ignored input, pagination/help, "P", filtering, staging, then
@@ -93,13 +94,7 @@ namespace {
 			LineEditorKeybindingGuard&        keybindingGuard;
 
 			const std::string               operation;
-			const bool                      isMdf;
-			const bool                      isNrg;
-			const bool                      isDaa;
-			const bool                      isUif;
-			const bool                      isB5i;
-			const bool                      isCdi;
-			const bool                      isPdi;
+			const ImageFormat imageFormat;
 
 			// The unfiltered list for this file type (what ESC restores). While a
 			// filter is active, source indices ("n^") refer to this list, and
@@ -108,23 +103,23 @@ namespace {
 
 			std::vector<std::string> pendingIndices;   // display projection only
 			std::vector<std::string> pendingPaths;     // the real staged selection
-			bool   hasPendingProcess = false;
+			bool   hasPendingSelection = false;
 
 			std::size_t currentPage  = 0;
 			std::size_t originalPage = 0;
 
 			bool isFiltered    = false;
-			bool needsClrScrn  = true;
+			bool needsScreenClear  = true;
 			bool filterHistory = false;
-			bool need2Sort     = true;
+			bool needsSorting     = true;
 			bool verbose       = false;   // reset at the top of every iteration
 
 			/**
 			 * @brief Binds per-session state to the caller's file list and
-			 *        derives the mode flags from @p type.
+			 *        derives the conversion format from @p type.
 			 *
 			 * Sets @c operation to the mapped conversion name and the
-			 * @c isMdf/@c isNrg/@c isDaa flags from @p type;
+			 * conversion format from @p type;
 			 * resolves the backing cache pointer used for ESC restores and as
 			 * the filter corpus.
 			 *
@@ -149,13 +144,7 @@ namespace {
 			      state(std::move(refreshState)),
 			      keybindingGuard(guard),
 			      operation(operationForFileType(type)),
-			      isMdf(type == "mdf"),
-			      isNrg(type == "nrg"),
-			      isDaa(type == "daa"),
-			      isUif(type == "uif"),
-			      isB5i(type == "b5i"),
-			      isCdi(type == "cdi"),
-			      isPdi(type == "pdi"),
+			      imageFormat(imageFormatForKey(type)),
 			      cache(imageCacheFor(type)) {}
 
 			// ----- helpers ---------------------------------------------------------
@@ -202,7 +191,7 @@ namespace {
 
 				pendingIndices = pending::compressRuns(
 				    pending::resolveIndices(pendingPaths, sourceList(), false));
-				hasPendingProcess = !pendingIndices.empty();
+				hasPendingSelection = !pendingIndices.empty();
 
 			}
 
@@ -210,16 +199,16 @@ namespace {
 			 * @brief Restores the unfiltered list for the active file type.
 			 *
 			 * Copies the backing cache (if any) back into @c files, drops the
-			 * filter stack, restores @c currentPage from @c originalPage, and
-			 * clears @c need2Sort. Shares behavior with the ESC handler.
+			 * committed filter, restores @c currentPage from @c originalPage, and
+			 * clears @c needsSorting. Shares behavior with the ESC handler.
 			 */
 			void restoreUnfilteredList() {
 
 				if (cache) files = *cache;
 				isFiltered = false;
-				filteringStack.clear();
+				activeFilter.reset();
 				currentPage = originalPage;
-				need2Sort = false;
+				needsSorting = false;
 
 			}
 
@@ -235,7 +224,7 @@ namespace {
 				bool sortNow = false;
 				syncPendingDisplay();
 				loadAndDisplayImageFiles(files, fileType, sortNow, isFiltered, list,
-				                         pendingIndices, hasPendingProcess, currentPage,
+				                         pendingIndices, hasPendingSelection, currentPage,
 				                         state);
 
 			}
@@ -252,7 +241,7 @@ namespace {
 				verbosePrint(verboseSets.uniqueErrorTokenMessages,
 				             verboseSets.operationCompleted,
 				             verboseSets.operationSkipped,
-				             verboseSets.operationFailed, 3, operation);
+				             verboseSets.operationFailed, VerboseLayout::Conversion, operation);
 
 			}
 
@@ -264,8 +253,7 @@ namespace {
 			 */
 			void convert(const std::string& input, std::vector<std::string>& target) {
 
-				processInputForConversions(input, target, ConversionMode{.mdf = isMdf, .nrg = isNrg, .daa = isDaa,
-				    .uif = isUif, .b5i = isB5i, .cdi = isCdi, .pdi = isPdi}, verbose);
+				processInputForConversions(input, target, imageFormat, verbose);
 
 			}
 
@@ -298,7 +286,7 @@ namespace {
 			 * @brief Puts the cursor on the prompt row and prepares for the
 			 *        next editLine().
 			 *
-			 * Redraw path (@c needsClrScrn is true): recompute the pending
+			 * Redraw path (@c needsScreenClear is true): recompute the pending
 			 * display, draw the list, and print one blank separator row.
 			 * No-redraw path: a single @c rewindToPromptRow() call
 			 * returns to the prompt row below the previous prompt. See the
@@ -307,13 +295,13 @@ namespace {
 			 */
 			void showListOrRewind() {
 
-				if (!needsClrScrn) {
+				if (!needsScreenClear) {
 					rewindToPromptRow();
 					return;
 				}
 				syncPendingDisplay();
-				loadAndDisplayImageFiles(files, fileType, need2Sort, isFiltered, list,
-				                         pendingIndices, hasPendingProcess, currentPage,
+				loadAndDisplayImageFiles(files, fileType, needsSorting, isFiltered, list,
+				                         pendingIndices, hasPendingSelection, currentPage,
 				                         state);
 				std::cout << "\n";
 
@@ -363,17 +351,17 @@ namespace {
 			 * @brief Handles Ctrl-D / EOF on the prompt.
 			 *
 			 * If a filter is active, marks the screen for redraw, drops the
-			 * filter stack, restores @c currentPage from @c originalPage, and
-			 * clears @c need2Sort. The caller then leaves the loop.
+			 * committed filter, restores @c currentPage from @c originalPage, and
+			 * clears @c needsSorting. The caller then leaves the loop.
 			 */
 			void onEndOfInput() {
 
 				if (!isFiltered) return;
-				needsClrScrn = true;
+				needsScreenClear = true;
 				isFiltered = false;
-				filteringStack.clear();
+				activeFilter.reset();
 				currentPage = originalPage;
-				need2Sort = false;
+				needsSorting = false;
 
 			}
 
@@ -398,11 +386,11 @@ namespace {
 				if (isFiltered) {
 					// Restore original unfiltered file list.
 					restoreUnfilteredList();
-					needsClrScrn = true;
+					needsScreenClear = true;
 					return LoopAction::Continue;
 				}
 				currentPage = 0;
-				need2Sort = false;
+				needsSorting = false;
 				return LoopAction::Return;
 
 			}
@@ -417,7 +405,7 @@ namespace {
 
 				pendingPaths.clear();
 				pendingIndices.clear();
-				hasPendingProcess = false;
+				hasPendingSelection = false;
 
 			}
 
@@ -436,13 +424,13 @@ namespace {
 			LoopAction stagedCommands(const std::string& input) {
 
 				if (input == "P" && pendingPaths.empty()) {
-					hasPendingProcess = false;
-					needsClrScrn = false;
+					hasPendingSelection = false;
+					needsScreenClear = false;
 					return LoopAction::Continue;
 				}
 				if (input == "clr") {
 					clearPendingSelection();
-					needsClrScrn = true;
+					needsScreenClear = true;
 					return LoopAction::Continue;
 				}
 				return LoopAction::Proceed;
@@ -467,7 +455,7 @@ namespace {
 				                     input[0] == ';' ||
 				                     input.find(";;") != std::string::npos;
 				if (!ignored) return LoopAction::Proceed;
-				needsClrScrn = false;
+				needsScreenClear = false;
 				return LoopAction::Continue;
 
 			}
@@ -491,7 +479,7 @@ namespace {
 
 				const bool handled = processPaginationHelpAndDisplay(input, PaginationPosition{totalPages, currentPage},
 
-				    isFiltered, needsClrScrn, operation, need2Sort, nullptr, files, state ? &state->filteringIndicator : nullptr);
+				    isFiltered, needsScreenClear, operation, needsSorting, nullptr, files, state ? &state->filteringIndicator : nullptr);
 				return handled ? LoopAction::Continue : LoopAction::Proceed;
 
 			}
@@ -520,11 +508,11 @@ namespace {
 
 				const std::string batch = pending::joinTokens(pending::compressRuns(
 				    pending::resolveIndices(pendingPaths, target, true)));   // drops vanished files
-				needsClrScrn = true;
+				needsScreenClear = true;
 
 				if (batch.empty()) {
 					pendingIndices.clear();
-					hasPendingProcess = false;
+					hasPendingSelection = false;
 					return LoopAction::Continue;
 				}
 
@@ -556,12 +544,12 @@ namespace {
 				if (!isFilterCommand(input)) return LoopAction::Proceed;
 				FilterEntryContext ctx {
 					.isFiltered        = &isFiltered,
-					.needsClrScrn      = &needsClrScrn,
+					.needsScreenClear      = &needsScreenClear,
 					.filterHistory     = &filterHistory,
 					.currentPage       = &currentPage,
-					.need2Sort         = &need2Sort,
+					.needsSorting         = &needsSorting,
 					.pendingIndices    = &pendingIndices,
-					.hasPendingProcess = &hasPendingProcess,
+					.hasPendingSelection = &hasPendingSelection,
 					.state             = state,
 					.repaintList       = [this] { repaintList(); }
 				};
@@ -587,7 +575,7 @@ namespace {
 			LoopAction stageSelection(const std::string& input) {
 
 				if (input.find(';') == std::string::npos) return LoopAction::Proceed;
-				pending::stagePending(input, pendingPaths, hasPendingProcess, needsClrScrn,
+				pending::stagePending(input, pendingPaths, hasPendingSelection, needsScreenClear,
 				                      files, sourceList());
 				return LoopAction::Continue;
 
@@ -607,7 +595,7 @@ namespace {
 			void convertDirect(const std::string& input) {
 
 				convert(input, files);
-				needsClrScrn = true;
+				needsScreenClear = true;
 				if (verbose) printVerboseResults();
 				keybindingGuard.restore();
 				clearPendingSelection();

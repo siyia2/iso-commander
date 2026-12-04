@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import std;
+import isocmd.converters.shared.imageFormat;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
@@ -52,7 +53,7 @@ namespace {
 	struct ConversionBatchContext {
 		// Configuration
 		ConversionThemeStrings themes; ///< Localized label/path strings used in log messages.
-		ConversionMode mode;           ///< Which backend to invoke for each job.
+		ImageFormat mode;           ///< Which backend to invoke for each job.
 
 		// File ownership
 		posix::uid_t real_uid = 0; ///< Real UID applied to produced ISO files via `chown`.
@@ -78,13 +79,13 @@ namespace {
 		/**
 		 * @brief Flushes all buffered messages into the shared verbose sets.
 		 *
-		 * Takes `GlobalMutexes::globalSetsMutex` once and inserts every
+		 * Takes `GlobalMutexes::resultSetsMutex` once and inserts every
 		 * pending message, then clears the local buffers. Safe to call at
 		 * any time; a no-op when all buffers are empty.
 		 */
 		void flushMessages() {
 
-			std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
+			std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
 			if (!localSuccessMsgs.empty()) {
 				verboseSets.operationCompleted.insert(localSuccessMsgs.begin(), localSuccessMsgs.end());
 				localSuccessMsgs.clear();
@@ -150,30 +151,25 @@ namespace {
 	/**
 	 * @brief Removes an invalid or missing image path from the active format cache.
 	 *
-	 * Selects the cache matching the batch's active mode flag and erases all
+	 * Selects the cache matching the batch's selected format and erases all
 	 * occurrences of @p inputPath. Locking is handled internally via
-	 * `GlobalMutexes::globalSetsMutex`.
+	 * the cache entry mutex.
 	 *
 	 * @param inputPath Path to erase from the cache.
-	 * @param ctx       Batch context providing the active `ConversionMode`.
+	 * @param ctx       Batch context providing the active `ImageFormat`.
 	 *
-	 * @note When multiple mode flags are set (which callers should not do),
-	 *       the MDF cache wins, then NRG, DAA, UIF, B5I/BWI, CDI, PDI and finally BIN/IMG
-	 *       (same precedence as `runConversion`).
 	 */
 	void removeFromCache(const std::string& inputPath, const ConversionBatchContext& ctx) {
 
-		std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
 		using Kind = ImageCacheStore::Kind;
-		const auto kind = ctx.mode.mdf ? Kind::mdfMds :
-		                  ctx.mode.nrg ? Kind::nrg :
-		                  ctx.mode.daa ? Kind::daaGbi :
-		                  ctx.mode.uif ? Kind::uif :
-		                  ctx.mode.b5i ? Kind::b5i :
-		                  ctx.mode.cdi ? Kind::cdi :
-		                  ctx.mode.pdi ? Kind::pdi : Kind::binImg;
-		auto& cache = imageCaches.entry(kind).files;
-		cache.erase(std::remove(cache.begin(), cache.end(), inputPath), cache.end());
+		const auto kind = ctx.mode == ImageFormat::Mdf ? Kind::mdfMds :
+		                  ctx.mode == ImageFormat::Nrg ? Kind::nrg :
+		                  ctx.mode == ImageFormat::Daa ? Kind::daaGbi :
+		                  ctx.mode == ImageFormat::Uif ? Kind::uif :
+		                  ctx.mode == ImageFormat::B5i ? Kind::b5i :
+		                  ctx.mode == ImageFormat::Cdi ? Kind::cdi :
+		                  ctx.mode == ImageFormat::Pdi ? Kind::pdi : Kind::binImg;
+		imageCaches.erasePath(kind, inputPath);
 
 	}
 
@@ -181,22 +177,21 @@ namespace {
 	 * @brief Dispatches a single conversion to the backend selected by the batch mode.
 	 *
 	 * @param file Per-file paths (input and output) to convert.
-	 * @param ctx  Batch context supplying mode flags and the completed-bytes counter.
+	 * @param ctx  Batch context supplying format and the completed-bytes counter.
 	 * @return @c true when the selected backend reports success; @c false otherwise.
 	 *
-	 * @note Falls through to the CCD backend when no mode flag is set, matching
-	 *       the historical behavior of the pre-refactor dispatcher.
+	 * @note CCD is the raw-image backend.
 	 */
 	bool runConversion(const ConversionFileContext& file, const ConversionBatchContext& ctx, std::atomic<bool>* cancelled) {
 
 		const auto& mode = ctx.mode;
-		if (mode.mdf) return convertMdfToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode.nrg) return convertNrgToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode.daa) return convertDaaToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode.uif) return convertUifToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode.b5i) return convertB5iToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode.cdi) return convertCdiToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode.pdi) return convertPdiToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
+		if (mode == ImageFormat::Mdf) return convertMdfToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
+		if (mode == ImageFormat::Nrg) return convertNrgToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
+		if (mode == ImageFormat::Daa) return convertDaaToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
+		if (mode == ImageFormat::Uif) return convertUifToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
+		if (mode == ImageFormat::B5i) return convertB5iToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
+		if (mode == ImageFormat::Cdi) return convertCdiToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
+		if (mode == ImageFormat::Pdi) return convertPdiToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
 		return convertCcdToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
 
 	}
@@ -458,7 +453,7 @@ namespace {
  */
 void convertToISO(
     const std::vector<std::string>& imageFiles,
-    const ConversionMode& mode,
+    ImageFormat mode,
     const ConversionBatchData& batchData) {
 
 	ConversionBatchContext ctx;

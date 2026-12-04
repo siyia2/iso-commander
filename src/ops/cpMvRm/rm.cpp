@@ -22,15 +22,15 @@ namespace fs = std::filesystem;
  *
  * @param isoFiles Full list of ISO paths.
  * @param indexChunks Chunks used to format the displayed selection.
- * @param umountMvRmBreak Set according to whether deletion was confirmed.
- * @param abortDel Set when the user cancels or sends EOF.
+ * @param resetFilterAfterOperation Set according to whether deletion was confirmed.
+ * @param deleteAborted Set when the user cancels or sends EOF.
  * @return True if deletion was confirmed.
  */
 bool handleDeleteOperation(
     const std::vector<std::string>& isoFiles,
     const std::vector<std::vector<int>>& indexChunks,
-    bool& umountMvRmBreak,
-    bool& abortDel
+    bool& resetFilterAfterOperation,
+    bool& deleteAborted
 )
 {
 
@@ -64,11 +64,11 @@ bool handleDeleteOperation(
 
 	auto setupEnv = [&]() {
 
-		RestoreLineEditorBuffer();
+		restoreLineEditorBuffer();
 
 		editorBindKey('\f', [](int count, int key) -> int {
 
-			clear_screen_and_buffer(count, key);
+			clearScreenAndBuffer(count, key);
 
 			editorReplaceLine("");
 			editorDone = 1;
@@ -98,8 +98,8 @@ bool handleDeleteOperation(
 		}
 
 		if (userInput == "EOF_SIGNAL") {
-			umountMvRmBreak = false;
-			abortDel = true;
+			resetFilterAfterOperation = false;
+			deleteAborted = true;
 			return false;
 		}
 
@@ -107,12 +107,12 @@ bool handleDeleteOperation(
 			const std::string choice = trimWhitespace(userInput);
 
 			if (choice == "Y" || choice == "y") {
-				umountMvRmBreak = true;
+				resetFilterAfterOperation = true;
 				return true;
 			}
 
-			umountMvRmBreak = false;
-			abortDel = true;
+			resetFilterAfterOperation = false;
+			deleteAborted = true;
 			return false;
 		}
 	}

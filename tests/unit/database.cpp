@@ -8,6 +8,9 @@
 #include "../common/testHarness.h"
 
 import isocmd.core.paths;
+import isocmd.core.isoList;
+import isocmd.core.cancellation;
+import isocmd.database.refreshReport;
 import isocmd.database.databaseOps;
 
 namespace isocmd_tests {
@@ -69,6 +72,38 @@ namespace isocmd_tests {
 
 	}
 
+    static void testRefreshReport() {
+        TempDir tmp;
+        const std::string first = (tmp.path / "first.iso").string();
+        const std::string second = (tmp.path / "second.iso").string();
+        writeFile(first, "first"); writeFile(second, "second");
+        CHECK(saveToDatabase({first}, nullptr));
+        std::vector<std::string> files{first, second}, valid{tmp.path.string()};
+        std::unordered_set<std::string> invalid{"missing"}, errors{"diagnostic"};
+        std::atomic<std::size_t> total{2};
+        bool found = true;
+        const auto start = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        DatabaseRefreshResult input{files, valid, invalid, errors, total, found, start};
+        const auto report = finalizeDatabaseRefresh(input);
+        CHECK(report.saveSuccess && report.newISOFound && report.deltaCount == 1);
+        CHECK(report.totalProcessed == 2 && report.totalElapsed >= 0.0 && report.hasValidPaths && report.hasIsoFiles);
+        CHECK(report.invalidPaths == invalid && report.uniqueErrorMessages == errors);
+        CHECK(!report.cancelled && GlobalState::globalIsoFileList == std::vector<std::string>{first});
+        const auto repeated = finalizeDatabaseRefresh(input);
+        CHECK(!repeated.saveSuccess && !repeated.newISOFound && repeated.deltaCount == 0);
+        files.push_back((tmp.path / "cancelled.iso").string()); found = true;
+        GlobalState::g_operationCancelled.store(true);
+        const auto cancelled = finalizeDatabaseRefresh(input);
+        GlobalState::g_operationCancelled.store(false);
+        CHECK(cancelled.cancelled && !cancelled.saveSuccess && cancelled.deltaCount == 0);
+        std::vector<std::string> persisted;
+        loadFromDatabase(persisted);
+        CHECK(persisted == std::vector<std::string>({first, second}));
+        GlobalState::globalIsoFileList.clear();
+        fs::remove(GlobalState::databaseFilePath);
+    }
+
 	void database() {
 
 		// The runner sets HOME before process startup. Refuse to touch any other DB.
@@ -119,6 +154,7 @@ namespace isocmd_tests {
 		fs::remove(GlobalState::databaseFilePath);
 		testDatabaseByteLimit();
 		testOversizedDatabaseCleanup();
+		testRefreshReport();
 
 	}
 

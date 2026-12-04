@@ -268,7 +268,7 @@ void sortAfterFilenamesOnlyFlag() {
 	};
 
 	// Launch only nonempty cache sorts
-	launchSort(GlobalState::globalIsoFileList, GlobalMutexes::updateListMutex);
+	launchSort(GlobalState::globalIsoFileList, GlobalMutexes::isoListMutex);
 	using Kind = ImageCacheStore::Kind;
 	for (const auto kind : {Kind::binImg, Kind::mdfMds, Kind::nrg, Kind::daaGbi,
 	                        Kind::uif, Kind::b5i, Kind::cdi, Kind::pdi}) {

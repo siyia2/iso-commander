@@ -136,7 +136,7 @@ namespace {
  * @param devicePath Block-device path (must start with /dev/).
  * @return true if the device is a removable USB block device.
  */
-bool isFlashDrive(const std::string& devicePath, const DeviceDiscoveryPaths& paths) {
+bool isRemovableUsbDevice(const std::string& devicePath, const DeviceDiscoveryPaths& paths) {
 
 	try {
 		std::error_code ec;
@@ -168,12 +168,12 @@ bool isFlashDrive(const std::string& devicePath, const DeviceDiscoveryPaths& pat
  *
  * Skips loop devices, RAM disks, zram devices, and any name ending in a
  * digit. A device is included only when its removable sysfs
- * attribute reads "1" and isFlashDrive() confirms it is USB-attached.
+ * attribute reads "1" and isRemovableUsbDevice() confirms it is USB-attached.
  *
  * @param paths Filesystem roots for device discovery.
  * @return Device paths under paths.dev (normally /dev).
  */
-std::vector<std::string> getRemovableDevices(const DeviceDiscoveryPaths& paths) {
+std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& paths) {
 
 	std::vector<std::string> devices;
 
@@ -199,7 +199,7 @@ std::vector<std::string> getRemovableDevices(const DeviceDiscoveryPaths& paths) 
 
 			const std::string devPath = (paths.dev / deviceName).string();
 
-			if (isFlashDrive(devPath, paths)) {
+			if (isRemovableUsbDevice(devPath, paths)) {
 				devices.push_back(devPath);
 			}
 		}
@@ -267,15 +267,15 @@ std::string getDriveName(const std::string& device) {
 
 }
 
-bool isFlashDrive(const std::string& device) {
+bool isRemovableUsbDevice(const std::string& device) {
 
-	return isFlashDrive(device, {});
+	return isRemovableUsbDevice(device, {});
 
 }
 
-std::vector<std::string> getRemovableDevices() {
+std::vector<std::string> getRemovableUsbDevices() {
 
-	return getRemovableDevices({});
+	return getRemovableUsbDevices({});
 
 }
 
@@ -284,3 +284,37 @@ bool isDeviceMounted(const std::string& device) {
 	return isDeviceMounted(device, {});
 
 }
+
+/**
+ * @brief Queries the size of a block device in bytes.
+ *
+ * Reads @c /sys/block/<name>/size from sysfs, which reports the device
+ * size in 512-byte units. This avoids opening the block device
+ * directly, preventing thread blocking during active kernel I/O flushes.
+ *
+ * @param device Absolute path to the block device (e.g. @c /dev/sdb).
+ * @param paths Filesystem roots (defaults used by the one-argument overload).
+ * @return Size in bytes, or @c 0 on failure or if the sysfs entry is absent.
+ */
+std::uint64_t getBlockDeviceSize(const std::string& device, const DeviceDiscoveryPaths& paths) {
+
+	std::string deviceName = device.substr(device.find_last_of('/') + 1);
+	std::ifstream sizeFile(paths.sysBlock / deviceName / "size");
+
+	std::uint64_t sectors = 0;
+	if (!(sizeFile >> sectors)) {
+		return 0;
+	}
+
+	// sysfs /size is always in 512-byte units regardless of
+	// the drive's physical sector size
+	return sectors * 512ULL;
+
+}
+
+std::uint64_t getBlockDeviceSize(const std::string& device) {
+
+	return getBlockDeviceSize(device, {});
+
+}
+

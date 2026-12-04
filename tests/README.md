@@ -438,3 +438,9 @@ all suites. Only the explicitly invoked privileged runner may create loop device
 ### USB checksum verification
 
 The unit suite checks the CRC-64/ECMA-182 reference vector, chunked updates, file sizes, corruption, cancellation and progress-state moves. Integration tests exercise checksum capture in the Windows copy engine and the interactive USB flow with the persistent checksum setting enabled and disabled, without a second confirmation prompt. Settings tests cover migration, invalid values, persistence and reset. The privileged suite tests verified raw writes on its disposable loop fixture, including readback EINTR, short reads, corruption, EIO and cancellation. The real CLI suite also exercises `--verify` in verbose and silent modes (including multiple devices, partial batches, invalid images and sector padding). The optional privileged Windows tests now exercise the complete FAT-only and FAT32 + NTFS partition/format/copy/flush/unmount/read-only-remount/checksum workflow in both direct and buffered modes and independently compare the resulting file contents. Windows checksum mismatch and cancellation remain covered at the file/copy-engine level, not by the full partitioned workflow.
+
+The filter and search backend tests also cover committed-filter refresh and
+source-index remapping, cache snapshot/erase isolation, and sysfs device size
+queries using synthetic roots. CLI conversion discovery and depth handling,
+including symlink exclusion, remain covered by `tests/converters/run.sh`. Conversion estimates are checked with explicit
+single- and multi-format selections.

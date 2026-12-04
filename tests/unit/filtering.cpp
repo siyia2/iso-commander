@@ -22,26 +22,45 @@ namespace isocmd_tests {
 		bool filtered = false, clear = false;
 		std::size_t page = 2;
 		FilterCommitContext ctx{displayed, filtered, clear, page, &source};
-		filteringStack.clear();
+		activeFilter.reset();
 		CHECK(!applyFilterCore("Alpha", ctx, true, false));
 		CHECK(displayed == source && !filtered && !clear && page == 2);
 		CHECK(applyFilterCore("Alpha", ctx, false, false));
 		CHECK(displayed == std::vector<std::string>{source[0]});
-		CHECK(filteringStack.back().originalIndices == Indices{0});
-		CHECK(!filteringStack.back().namesOnly);
+		CHECK(activeFilter->originalIndices == Indices{0});
+		CHECK(!activeFilter->namesOnly);
 		CHECK(applyFilterCore("Other", ctx, true, false));
 		CHECK(displayed == std::vector<std::string>{source[1]});
-		CHECK(filteringStack.back().originalIndices == Indices{1});
-		CHECK(filteringStack.back().namesOnly);
+		CHECK(activeFilter->originalIndices == Indices{1});
+		CHECK(activeFilter->namesOnly);
 		CHECK(!applyFilterCore("hash", ctx, false, true));
 		CHECK(displayed == std::vector<std::string>{source[1]});
 		CHECK(applyFilterCore("Game~old", ctx, false, true));
 		CHECK(displayed == std::vector<std::string>{source[2]});
-		CHECK(filteringStack.back().originalIndices == Indices{2});
-		CHECK(!filteringStack.back().namesOnly);
-		filteringStack.clear();
+		CHECK(activeFilter->originalIndices == Indices{2});
+		CHECK(!activeFilter->namesOnly);
+		activeFilter.reset();
 
 	}
+
+    static void filterRefreshPreservesSelection() {
+        std::optional<FilteringState> committed = FilteringState{{1}, "beta", true};
+        std::vector<std::string> displayed{"/iso/beta.iso"};
+        const std::unordered_set<std::string> oldPaths{"/iso/alpha.iso", "/iso/beta.iso"};
+        const std::vector<std::string> refreshed{"/iso/alpha.iso", "/iso/beta-new.iso", "/iso/beta.iso", "/beta/other.iso"};
+        bool filtered = true;
+        refreshFilterKeepingResults(refreshed, oldPaths, committed, displayed, filtered);
+        CHECK(filtered && committed.has_value());
+        CHECK(displayed == std::vector<std::string>({"/iso/beta-new.iso", "/iso/beta.iso"}));
+        CHECK(committed->originalIndices == Indices({1, 2}));
+        const std::vector<std::string> reordered{"/iso/beta.iso", "/iso/beta-new.iso", "/iso/alpha.iso"};
+        refreshFilteredSourceIndices(reordered, committed, displayed);
+        CHECK(committed->originalIndices == Indices({1, 0}));
+        refreshFilteredSourceIndices({"/iso/beta.iso"}, committed, displayed);
+        CHECK(committed->originalIndices == Indices({1, 0}));
+        refreshFilterKeepingResults({"/iso/alpha.iso"}, oldPaths, committed, displayed, filtered);
+        CHECK(!filtered && !committed.has_value() && displayed.empty());
+    }
 
 	/**
 	 * @brief Checks deterministic filter grammar and matching cases.
@@ -108,18 +127,18 @@ namespace isocmd_tests {
 		bool filtered = true, clear = false;
 		std::size_t page = 2;
 		FilterCommitContext ctx{displayed, filtered, clear, page, &source};
-		filteringStack = {FilteringState{{1}, "beta", false}};
+		activeFilter = FilteringState{{1}, "beta", false};
 		CHECK(!applyFilterCore("unmatched", ctx, false, false));
 		CHECK(applyFilterCore("iso", ctx, false, false));
 		CHECK(displayed == std::vector<std::string>{source[1]});
-		CHECK(filtered && !clear && page == 2 && filteringStack.size() == 1);
-		CHECK(filteringStack.back().originalIndices == Indices{1});
-		CHECK(filteringStack.back().query == "beta");
+		CHECK(filtered && !clear && page == 2 && activeFilter.has_value());
+		CHECK(activeFilter->originalIndices == Indices{1});
+		CHECK(activeFilter->query == "beta");
 		CHECK(applyFilterCore("gamma", ctx, false, false));
 		CHECK(displayed == std::vector<std::string>{source[2]});
 		CHECK(filtered && clear && page == 0);
-		CHECK(filteringStack.back().originalIndices == Indices{2});
-		filteringStack.clear();
+		CHECK(activeFilter->originalIndices == Indices{2});
+		activeFilter.reset();
 
 		bool trailing = false;
 		buildQueryGroups("ubuntu;", &trailing);
@@ -131,6 +150,7 @@ namespace isocmd_tests {
 		CHECK(!trailing);
 
 		filterProjectionCommit();
+		filterRefreshPreservesSelection();
 
 	}
 

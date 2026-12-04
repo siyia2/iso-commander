@@ -18,7 +18,7 @@ static void reportIsoTraversalProgress(const std::filesystem::directory_entry& e
 }
 
 /** @brief Traverses ISO files without formatting output or managing terminal state. */
-void traverse(const std::filesystem::path& path, std::vector<std::string>& isoFiles,
+void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string>& isoFiles,
               std::atomic<std::size_t>& totalFiles, std::mutex& traverseFilesMutex,
               int maxDepth, bool collectDetails, const SearchObservers& observers) {
 

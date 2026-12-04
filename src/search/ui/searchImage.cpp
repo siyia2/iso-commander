@@ -10,7 +10,7 @@ import isocmd.input.history;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.search.ui.search;
-import isocmd.select.select;
+import isocmd.select.selectEntry;
 import isocmd.search.backend.imageSearchBackend;
 import isocmd.search.backend.searchObservers;
 import isocmd.ui.display.lineEditorResize;
@@ -132,12 +132,11 @@ static void initializeIterationState() {
 
 	enable_ctrl_d();
 	setupSignalHandlerCancellations();
-	editorCompletionHook = my_special_completion_entry;
+	editorCompletionHook = completeSpecialCommands;
 	setup_custom_keybindingsForSearches();
 	GlobalState::g_operationCancelled.store(false);
 	clearScrollBuffer();
-	bool filterHistory = false;
-	loadHistory(filterHistory);
+	loadHistory(HistoryKind::FolderPath);
 	RetainAndRestoreLineEditorBuffer::g_editorCompletionMode = 1;
 
 }
@@ -213,17 +212,16 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 	files.reserve(1000);
 
 	while (true) {
-		int currentCacheOld = 0;
+		int previousCacheSize = 0;
 		std::vector<std::string> directoryPaths;
-		std::unordered_set<std::string> invalidDirectoryPaths, processedErrorsFind;
+		std::unordered_set<std::string> invalidDirectoryPaths, searchErrors;
 		std::atomic<std::size_t> totalFiles{0};
 		std::string cleanedInput;
-		bool filterHistory = false;
 
 		SyncOutput promptFrame;
 		initializeIterationState();
 		SearchLineEditorGuard guard;
-		RestoreLineEditorBuffer();
+		restoreLineEditorBuffer();
 
 		const std::string prompt = buildSearchPrompt(dt, fileExtension);
 
@@ -274,21 +272,21 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		parseAndValidateDirectories(inputSearch, directoryPaths, invalidDirectoryPaths, cleanedInput);
 
 		const auto start_time = monotonicNowNs();
-		std::unordered_set<std::string> fileNames;
+		std::unordered_set<std::string> discoveredImagePaths;
 		const SearchObservers observers{
 			.progress = [](std::size_t count) {
-				std::lock_guard<std::mutex> lock(GlobalMutexes::couNtMutex);
+				std::lock_guard<std::mutex> lock(GlobalMutexes::searchCountMutex);
 				std::cout << "\r" << color << "Total files processed: " << count << std::flush;
 			},
 			.error = [&](std::string_view path, std::string_view detail) {
-				std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
-				processedErrorsFind.insert(dt.red + "Error traversing path: " + std::string(path) +
+				std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
+				searchErrors.insert(dt.red + "Error traversing path: " + std::string(path) +
 				                           " - " + std::string(detail) + dt.reset);
 			},
 			.cancelled = [&] {
-				std::lock_guard<std::mutex> lock(GlobalMutexes::globalSetsMutex);
-				processedErrorsFind.clear();
-				processedErrorsFind.insert(dt.yellow + formatLabel +
+				std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
+				searchErrors.clear();
+				searchErrors.insert(dt.yellow + formatLabel +
 				                           " search interrupted by user\n\n" + dt.reset);
 			},
 		};
@@ -297,7 +295,7 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		GlobalState::g_operationCancelled.store(false);
 		disableInput();
 		try {
-			files = findFiles(directoryPaths, fileNames, currentCacheOld, *kind, observers, totalFiles);
+			files = discoverAndCacheImageFiles(directoryPaths, discoveredImagePaths, previousCacheSize, *kind, observers, totalFiles);
 		} catch (...) {
 			flushStdin();
 			restoreInput();
@@ -305,28 +303,28 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		}
 		flushStdin();
 		restoreInput();
-		const bool newFilesFound = !fileNames.empty();
+		const bool newFilesFound = !discoveredImagePaths.empty();
 
 		try {
 			if (!directoryPaths.empty()) {
 				editorAddHistory(cleanedInput);
-				saveHistory(filterHistory);
+				saveHistory(HistoryKind::FolderPath);
 			}
 		} catch (const std::exception& e) {
 			std::cerr << "\n\n" << dt.red << "Unable to access local database: " << e.what()
 			          << dt.reset << std::endl;
 		}
 
-		ImageSearchRequest req{
+		ImageSearchReportContext req{
 			.fileExtension         = fileExtension,
-			.fileNames             = fileNames,
+			.discoveredImagePaths             = discoveredImagePaths,
 			.invalidDirectoryPaths = invalidDirectoryPaths,
-			.processedErrorsFind   = processedErrorsFind,
+			.searchErrors   = searchErrors,
 			.directoryPaths        = directoryPaths,
 			.files                 = files,
 			.newFilesFound         = newFilesFound,
 			.list                  = list,
-			.currentCacheOld       = currentCacheOld,
+			.previousCacheSize       = previousCacheSize,
 			.totalFiles            = totalFiles,
 			.start_time_ns         = start_time,
 		};

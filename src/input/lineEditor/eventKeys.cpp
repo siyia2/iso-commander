@@ -113,18 +113,18 @@ int exit_handler(int, int) {
 /**
  * @brief Installs the custom completion display hook and restores history navigation keybindings.
  *
- * Sets @c editorCompletionDisplayHook to @c customListingsFunction,
+ * Sets @c editorCompletionDisplayHook to @c displayCompletionMatches,
  * clears @c editorCompletionHook, and rebinds the Up/Down arrows and
  * Page Up/Page Down to history navigation.
  *
  * @note Ctrl+L (@c '\\f') and Tab (@c '\\t') are bound to
  *       @c ignoreEditorKeybinding here, i.e. they are disabled. Use
- *       @c RestoreLineEditorBuffer to bind them to @c clear_screen_and_buffer and
+ *       @c restoreLineEditorBuffer to bind them to @c clearScreenAndBuffer and
  *       @c completePrompt for prompts that support completion.
  */
 void restoreLineEditor() {
 
-	editorCompletionDisplayHook = customListingsFunction;
+	editorCompletionDisplayHook = displayCompletionMatches;
 	editorCompletionHook = nullptr;
 	editorBindKeySequence("\033[A", editorPreviousHistory);
 	editorBindKeySequence("\033[B", editorNextHistory);

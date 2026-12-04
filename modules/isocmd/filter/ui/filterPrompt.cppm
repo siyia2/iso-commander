@@ -18,12 +18,12 @@ struct RefreshState;
  */
 struct FilterEntryContext {
 	bool* isFiltered = nullptr;                        /**< Points to caller's flag indicating whether the list is filtered. */
-	bool* needsClrScrn = nullptr;                      /**< Points to caller's flag requesting a full screen redraw. */
+	bool* needsScreenClear = nullptr;                      /**< Points to caller's flag requesting a full screen redraw. */
 	bool* filterHistory = nullptr;                     /**< Points to caller's flag indicating filter history should be saved. */
 	std::size_t* currentPage = nullptr;                     /**< Points to caller's page index; may be reset after filtering. */
-	bool* need2Sort = nullptr;                         /**< Optional pointer to flag requesting resort after filtering. */
+	bool* needsSorting = nullptr;                         /**< Optional pointer to flag requesting resort after filtering. */
 	std::vector<std::string>* pendingIndices = nullptr;/**< Optional pointer to caller's pending-selection indices. */
-	bool* hasPendingProcess = nullptr;                 /**< Optional pointer to flag indicating a staged process action. */
+	bool* hasPendingSelection = nullptr;                 /**< Optional pointer to flag indicating a staged process action. */
 	std::shared_ptr<RefreshState> state = nullptr;     /**< Optional shared refresh state enabling live main-list preview. */
 	std::function<void()> repaintList = nullptr;       /**< Optional callback to repaint normal list on resize when not previewing. */
 };

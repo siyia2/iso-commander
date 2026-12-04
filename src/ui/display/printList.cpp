@@ -396,14 +396,14 @@ namespace {
 	 *
 	 * The pagination footer ("[PgUp] Prev | [PgDn] Next | [g#] GoTo") is
 	 * suppressed entirely when @p disablePagination is true. The pending-index
-	 * block is emitted only when @p showPendingIndices, @p hasPendingProcess,
+	 * block is emitted only when @p showPendingIndices, @p hasPendingSelection,
 	 * and the queue is non-empty; its indices are colored with c.img in image
 	 * mode and c.iso otherwise. When filtering is active, pending indices are
 	 * marked with '^'; ranges are enclosed in parentheses before the marker
 	 * (e.g. (1-4)^), while individual indices use the standard notation (e.g. 7^).
 	 */
 	void appendFooterAndPending(std::string& output, bool disablePagination, std::size_t effectivePage,
-	                            std::size_t totalPages, bool showPendingIndices, bool hasPendingProcess,
+	                            std::size_t totalPages, bool showPendingIndices, bool hasPendingSelection,
 	                            const std::vector<std::string>& pendingIndices, bool isImgMode, const PrintListTheme& c)
 	{
 
@@ -414,7 +414,7 @@ namespace {
 			output.append("[g#] ↵ GoTo").append(UI::Palette::BoldReset).append("\n");
 		}
 
-		if (showPendingIndices && hasPendingProcess && !pendingIndices.empty()) {
+		if (showPendingIndices && hasPendingSelection && !pendingIndices.empty()) {
 			output.append("\n");
 			output.append(c.bracketBg).append("Pending Indices [")
 			      .append(c.procText).append("P")
@@ -422,7 +422,7 @@ namespace {
 
 			output.append(!isImgMode ? c.iso : c.img);
 
-			const bool isFiltered = !filteringStack.empty();
+			const bool isFiltered = activeFilter.has_value();
 
 			for (std::size_t i = 0; i < pendingIndices.size(); ++i) {
 				const std::string& index = pendingIndices[i];
@@ -568,7 +568,7 @@ namespace {
 	/// Computes original index mappings and padding digit bounds when a filter is active.
 	PrintFilterContext computePrintFilterContext(std::size_t startIndex, std::size_t endIndex) {
 
-		const auto* origIdx = filteringStack.empty() ? nullptr : &filteringStack.back().originalIndices;
+		const auto* origIdx = !activeFilter.has_value() ? nullptr : &activeFilter->originalIndices;
 		const std::size_t origSize = origIdx ? origIdx->size() : 0;
 
 		std::size_t maxOrigDigits = 0;
@@ -634,7 +634,7 @@ namespace {
  * @param ctx          Rendering state and display options. Notable fields:
  *                     clearFirst (emit clear-screen), displayIndexOffset
  *                     (numbering offset), showSourceIndices (emit "orig^"
- *                     badge), showPendingIndices / hasPendingProcess /
+ *                     badge), showPendingIndices / hasPendingSelection /
  *                     pendingIndices (pending queue block), currentPage,
  *                     and state (shared refresh state / print mutex).
  */
@@ -702,7 +702,7 @@ void printList(const StringListView& items,
 	    page.effectivePage,
 	    page.totalPages,
 	    ctx.showPendingIndices,
-	    ctx.hasPendingProcess,
+	    ctx.hasPendingSelection,
 	    ctx.pendingIndices,
 	    cfg.isImgMode,
 	    cfg.colors);

@@ -12,10 +12,11 @@ import isocmd.filter.backend.filterState;
 import isocmd.filter.ui.filterPrompt;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.select.select;
+import isocmd.select.selectEntry;
 import isocmd.select.selectShared;
 import isocmd.select.pendingSelection;
-import isocmd.proc.process;
+import isocmd.proc.processCpMvRm;
+import isocmd.proc.processMountUmount;
 import isocmd.ui.display.listLoader;
 import isocmd.ui.interface.pagination;
 import isocmd.ui.cli.promptRow;
@@ -51,7 +52,7 @@ namespace {
 		 * @param isoDirs       Mounted ISO directory list (used for unmount operations).
 		 * @param operation     Target action ("mount", "umount", "cp", "mv", "rm",
 		 *                      "write2usb").
-		 * @param umountMvRmBreak Set true for unmount and forwarded/updated by the
+		 * @param resetFilterAfterOperation Set true for unmount and forwarded/updated by the
 		 *                      cp/mv/rm and mount/umount pipelines.
 		 * @param filterHistory Whether to load/save line editor history for cp/mv/rm.
 		 * @param useSourceList When true, indices refer to the full source list even
@@ -63,7 +64,7 @@ namespace {
 		                      const std::vector<std::string>& filteredFiles,
 		                      std::vector<std::string>& isoDirs,
 		                      const std::string& operation,
-		                      bool& umountMvRmBreak,
+		                      bool& resetFilterAfterOperation,
 		                      bool& filterHistory,
 		                      bool useSourceList) {
 
@@ -77,15 +78,15 @@ namespace {
 			    (isFiltered && !useSourceList) ? filteredFiles : sourceList;
 
 			if (operation == "mount" || isUnmount) {
-				if (isUnmount) umountMvRmBreak = true;
-				processInputForMountOrUmount(inputString, activeList, umountMvRmBreak, verbose, isUnmount);
+				if (isUnmount) resetFilterAfterOperation = true;
+				processInputForMountOrUmount(inputString, activeList, resetFilterAfterOperation, verbose, isUnmount);
 			} else if (operation == "write2usb") {
 				writeToUsb(inputString, activeList);
 			} else {
-				processInputForCpMvRm(inputString, activeList, operation, umountMvRmBreak, filterHistory, verbose);
+				processInputForCpMvRm(inputString, activeList, operation, resetFilterAfterOperation, filterHistory, verbose);
 			}
 
-			handleSelectIsoFilesResults(operation, verbose, isFiltered, umountMvRmBreak);
+			handleSelectIsoFilesResults(operation, verbose, isFiltered, resetFilterAfterOperation);
 
 		}
 
@@ -118,7 +119,7 @@ namespace {
 		 *                     predicate), @c importMutex / @c importCV, the display
 		 *                     context (@c filteredFiles, @c isFiltered,
 		 *                     @c listSubtype), the list state (@c pendingIndices,
-		 *                     @c hasPendingProcess, @c umountMvRmBreak) and pagination
+		 *                     @c hasPendingSelection, @c resetFilterAfterOperation) and pagination
 		 *                     (@c currentPage, @c originalPage). The main thread
 		 *                     consumes the request from the same session.
 		 */
@@ -144,7 +145,7 @@ namespace {
 		 *        screen.
 		 *
 		 * Owns every mutable field needed by one invocation of
-		 * selectForIsoFiles() — the active list view, filter stack, pagination,
+		 * selectForIsoFiles() — the active list view, committed filter, pagination,
 		 * staged selection, and background-thread bookkeeping — and exposes
 		 * the loop's input handlers as member functions. The dispatcher
 		 * tries those handlers in a fixed order (ignore, manual refresh,
@@ -169,13 +170,13 @@ namespace {
 			std::vector<std::string>& filteredFiles;
 			std::vector<std::string>& pendingIndices;
 			bool&                     isFiltered;
-			bool&                     hasPendingProcess;
-			bool&                     umountMvRmBreak;
+			bool&                     hasPendingSelection;
+			bool&                     resetFilterAfterOperation;
 			std::string&              listSubtype;
 			std::size_t&                   currentPage;
 			std::size_t&                   originalPage;
 
-			bool needsClrScrn  = true;
+			bool needsScreenClear  = true;
 			bool filterHistory = false;
 
 			/**
@@ -211,16 +212,16 @@ namespace {
 			      filteredFiles(refreshState->filteredFiles),
 			      pendingIndices(refreshState->pendingIndices),
 			      isFiltered(refreshState->isFiltered),
-			      hasPendingProcess(refreshState->hasPendingProcess),
-			      umountMvRmBreak(refreshState->umountMvRmBreak),
+			      hasPendingSelection(refreshState->hasPendingSelection),
+			      resetFilterAfterOperation(refreshState->resetFilterAfterOperation),
 			      listSubtype(refreshState->listSubtype),
 			      currentPage(refreshState->currentPage),
 			      originalPage(refreshState->originalPage) {
 
 				filteredFiles.reserve(1000);
 				isFiltered        = false;
-				hasPendingProcess = false;
-				umountMvRmBreak   = false;
+				hasPendingSelection = false;
+				resetFilterAfterOperation   = false;
 				currentPage       = 0;
 				originalPage      = 0;
 
@@ -239,15 +240,15 @@ namespace {
 			/**
 			 * @brief Drops every active filter and restores the pre-filter page.
 			 *
-			 * Clears the filter stack, marks the screen for redraw, and returns
+			 * Clears the committed filter, marks the screen for redraw, and returns
 			 * @c currentPage to @c originalPage.
 			 */
 			void clearFilter() {
 
 				isFiltered = false;
-				filteringStack.clear();
+				activeFilter.reset();
 				currentPage = originalPage;
-				needsClrScrn = true;
+				needsScreenClear = true;
 
 			}
 
@@ -262,12 +263,12 @@ namespace {
 			bool drawList() {
 
 				if (!isUnmount) {
-					return loadAndDisplayIso(filteredFiles, isFiltered, listSubtype, umountMvRmBreak,
-					                         pendingIndices, hasPendingProcess, currentPage,
+					return loadAndDisplayIso(filteredFiles, isFiltered, listSubtype, resetFilterAfterOperation,
+					                         pendingIndices, hasPendingSelection, currentPage,
 					                         originalPage, refreshState);
 				}
-				return loadAndDisplayMountedISOs(isoDirs, filteredFiles, isFiltered, umountMvRmBreak,
-				                                 pendingIndices, hasPendingProcess, currentPage,
+				return loadAndDisplayMountedISOs(isoDirs, filteredFiles, isFiltered, resetFilterAfterOperation,
+				                                 pendingIndices, hasPendingSelection, currentPage,
 				                                 originalPage, refreshState);
 
 			}
@@ -277,13 +278,13 @@ namespace {
 			 *
 			 * Runs on the line editor thread (@c editorResizeHook) and uses the same
 			 * display step as the main loop. Saves and restores
-			 * @c umountMvRmBreak so the resize repaint cannot clobber loop state.
+			 * @c resetFilterAfterOperation so the resize repaint cannot clobber loop state.
 			 */
 			void repaintList() {
 
-				const bool savedBreak = umountMvRmBreak;
+				const bool savedBreak = resetFilterAfterOperation;
 				drawList();
-				umountMvRmBreak = savedBreak;
+				resetFilterAfterOperation = savedBreak;
 
 			}
 
@@ -320,8 +321,8 @@ namespace {
 			 * @brief Puts the cursor on the prompt row and prepares for the
 			 *        next editLine().
 			 *
-			 * Redraw path (@c needsClrScrn is true): draw the list, print one
-			 * blank separator row, and reset @c umountMvRmBreak. No-redraw
+			 * Redraw path (@c needsScreenClear is true): draw the list, print one
+			 * blank separator row, and reset @c resetFilterAfterOperation. No-redraw
 			 * path: a single @c rewindToPromptRow() call returns to the
 			 * prompt row below the previous prompt. See the prompt-row cursor
 			 * invariant documented at the top of the select screen.
@@ -330,13 +331,13 @@ namespace {
 			 */
 			bool showListOrRewind() {
 
-				if (!needsClrScrn) {
+				if (!needsScreenClear) {
 					rewindToPromptRow();
 					return true;
 				}
 				if (!drawList()) return false;
 				std::cout << "\n";
-				umountMvRmBreak = false;
+				resetFilterAfterOperation = false;
 				return true;
 
 			}
@@ -444,7 +445,7 @@ namespace {
 				    input.find(";;") != std::string::npos ||
 				    (input[0] == 'R' && refreshState->isImportRunning.load());
 				if (!ignored) return LoopAction::Proceed;
-				needsClrScrn = false;
+				needsScreenClear = false;
 				return LoopAction::Continue;
 
 			}
@@ -478,7 +479,7 @@ namespace {
 						}),
 				    backgroundThreads.end());
 
-				needsClrScrn = true;
+				needsScreenClear = true;
 				refreshState->isImportRunning.store(true);
 				backgroundThreads.emplace_back([state = refreshState] {
 
@@ -522,7 +523,7 @@ namespace {
 
 				refreshState->isoPending.paths.clear();
 				pendingIndices.clear();
-				hasPendingProcess = false;
+				hasPendingSelection = false;
 
 			}
 
@@ -541,13 +542,13 @@ namespace {
 			LoopAction stagedCommands(const std::string& input) {
 
 				if (input == "P" && refreshState->isoPending.paths.empty()) {
-					needsClrScrn = false;
-					hasPendingProcess = false;
+					needsScreenClear = false;
+					hasPendingSelection = false;
 					return LoopAction::Continue;
 				}
 				if (input == "clr") {
 					clearPendingSelection();
-					needsClrScrn = true;
+					needsScreenClear = true;
 					return LoopAction::Continue;
 				}
 				return LoopAction::Proceed;
@@ -560,14 +561,14 @@ namespace {
 			 *
 			 * Uses @c filteredFiles when a filter is active, otherwise the
 			 * unmount directory list or the global ISO list. Protected by
-			 * @c GlobalMutexes::updateListMutex. Returns 0 when
+			 * @c GlobalMutexes::isoListMutex. Returns 0 when
 			 * @c GlobalState::ITEMS_PER_PAGE is zero (pagination disabled).
 			 *
 			 * @return Total number of pages in the active list.
 			 */
 			std::size_t countPages() {
 
-				std::lock_guard<std::mutex> lock(GlobalMutexes::updateListMutex);
+				std::lock_guard<std::mutex> lock(GlobalMutexes::isoListMutex);
 				const std::vector<std::string>& currentList =
 				    isFiltered ? filteredFiles
 				               : (isUnmount ? isoDirs : GlobalState::globalIsoFileList);
@@ -590,9 +591,9 @@ namespace {
 			LoopAction pagination(const std::string& input) {
 
 				std::size_t totalPages = countPages();
-				bool need2Sort = false;
+				bool needsSorting = false;
 				const bool handled = processPaginationHelpAndDisplay(input, PaginationPosition{totalPages, currentPage},
-				    isFiltered, needsClrScrn, operation, need2Sort, &isAtISOList, filteredFiles, &refreshState->filteringIndicator);
+				    isFiltered, needsScreenClear, operation, needsSorting, &isAtISOList, filteredFiles, &refreshState->filteringIndicator);
 				return handled ? LoopAction::Continue : LoopAction::Proceed;
 
 			}
@@ -603,7 +604,7 @@ namespace {
 			 * Blocks filtering while a background import is running (sets
 			 * @c refreshState->filteringIndicator to true and requests a
 			 * redraw). Otherwise delegates to @c handleFilteringForISO() under
-			 * @c GlobalMutexes::updateListMutex, restoring keybindings and
+			 * @c GlobalMutexes::isoListMutex, restoring keybindings and
 			 * clearing the filtering indicator on success.
 			 *
 			 * @param input Raw user input.
@@ -617,16 +618,16 @@ namespace {
 				if (refreshState->isImportRunning.load()) {
 					// Filtering is locked while a background import is running.
 					refreshState->filteringIndicator.store(true);
-					needsClrScrn = true;
+					needsScreenClear = true;
 					return LoopAction::Continue;
 				}
 
 				bool handled = false;
 				{
-					std::lock_guard<std::mutex> lock(GlobalMutexes::updateListMutex);
+					std::lock_guard<std::mutex> lock(GlobalMutexes::isoListMutex);
 					FilterEntryContext ctx {
 						.isFiltered    = &isFiltered,
-						.needsClrScrn  = &needsClrScrn,
+						.needsScreenClear  = &needsScreenClear,
 						.filterHistory = &filterHistory,
 						.currentPage   = &currentPage,
 						.state         = refreshState,
@@ -648,7 +649,7 @@ namespace {
 			 * Bare numbers resolve against the current view (filtered or
 			 * source list); "n^" numbers are source indices. Delegates to
 			 * @c pending::stagePending() under
-			 * @c GlobalMutexes::updateListMutex.
+			 * @c GlobalMutexes::isoListMutex.
 			 *
 			 * @param input Raw user input containing an index expression.
 			 * @return @c Continue when the input was staged, @c Proceed
@@ -656,11 +657,11 @@ namespace {
 			 */
 			LoopAction stageSelection(const std::string& input) {
 
-				std::lock_guard<std::mutex> lock(GlobalMutexes::updateListMutex);
+				std::lock_guard<std::mutex> lock(GlobalMutexes::isoListMutex);
 				const std::vector<std::string>& sourceList = *refreshState->isoPending.source;
 				const std::vector<std::string>& viewList   = isFiltered ? filteredFiles : sourceList;
-				const bool staged = pending::stagePending(input, refreshState->isoPending.paths, hasPendingProcess,
-				                                          needsClrScrn, viewList, sourceList);
+				const bool staged = pending::stagePending(input, refreshState->isoPending.paths, hasPendingSelection,
+				                                          needsScreenClear, viewList, sourceList);
 				return staged ? LoopAction::Continue : LoopAction::Proceed;
 
 			}
@@ -672,14 +673,14 @@ namespace {
 			 * Returns the resolved indices compressed into a semicolon-
 			 * terminated token list suitable for passing to
 			 * @c processOperation(). Runs under
-			 * @c GlobalMutexes::updateListMutex.
+			 * @c GlobalMutexes::isoListMutex.
 			 *
 			 * @return Semicolon-terminated index string; empty if nothing
 			 *         resolves.
 			 */
 			std::string resolveStagedBatch() {
 
-				std::lock_guard<std::mutex> lock(GlobalMutexes::updateListMutex);
+				std::lock_guard<std::mutex> lock(GlobalMutexes::isoListMutex);
 				return pending::joinTokens(pending::compressRuns(
 				    pending::resolveIndices(refreshState->isoPending.paths, *refreshState->isoPending.source, true)));
 
@@ -697,11 +698,11 @@ namespace {
 				const std::string batch = resolveStagedBatch();
 				if (batch.empty()) {
 					pendingIndices.clear();
-					hasPendingProcess = false;
+					hasPendingSelection = false;
 					return;
 				}
 				processOperation(batch, isFiltered, filteredFiles, isoDirs,
-				                 operation, umountMvRmBreak, filterHistory,
+				                 operation, resetFilterAfterOperation, filterHistory,
 				                 /*useSourceList=*/true);
 				clearPendingSelection();
 
@@ -722,7 +723,7 @@ namespace {
 			void runDirect(const std::string& input) {
 
 				processOperation(input, isFiltered, filteredFiles, isoDirs,
-				                 operation, umountMvRmBreak, filterHistory,
+				                 operation, resetFilterAfterOperation, filterHistory,
 				                 /*useSourceList=*/false);
 				clearPendingSelection();
 
@@ -743,7 +744,7 @@ namespace {
 				AtomicFlagGuard processingGuard(isAtISOList, false);
 				AtomicFlagGuard filteringGuard(refreshState->filteringIndicator, true);
 
-				needsClrScrn = true;
+				needsScreenClear = true;
 
 				if (input == "P") runPending();
 				else              runDirect(input);

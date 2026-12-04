@@ -75,7 +75,7 @@ namespace {
 		setupLineEditorToIgnoreCtrlC();
 
 		// Line editor completion behavior.
-		editorCompletionDisplayHook = customListingsFunction;
+		editorCompletionDisplayHook = displayCompletionMatches;
 
 		// Esc as universal exit handler; PgUp/PgDn as history navigation.
 		editorBindKeySequence("\033", exit_handler);

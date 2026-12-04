@@ -8,7 +8,6 @@
 #include "../common/testHarness.h"
 
 import isocmd.ops.cpMvRm.cpMvRm;
-import isocmd.proc.process;
 import isocmd.core.cancellation;
 import isocmd.ui.info.verbose;
 import isocmd.ui.display.themes;
@@ -110,11 +109,11 @@ namespace isocmd_tests {
 		}
 		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, cancelled{0};
 		std::vector<std::string> paths; std::mutex mutex;
-		FileOperationOptions options{sources, destinations, isMove, !isMove, false, overwrite};
+		FileOperationOptions options{sources, destinations, isMove ? FileOperation::Move : FileOperation::Copy, overwrite};
 		FileOperationProgress progress{bytes, done, failed, paths, mutex, &cancelled};
 		clearGlobalVerboseSets();
 		GlobalState::g_operationCancelled.store(cancel);
-		handleIsoFileOperation(options, {1}, progress);
+		executeFileOperationChunk(options, {1}, progress);
 		GlobalState::g_operationCancelled.store(false);
 		clearGlobalVerboseSets();
 		return {done.load(), failed.load(), cancelled.load(), bytes.load(), std::move(paths)};
@@ -340,7 +339,7 @@ namespace isocmd_tests {
 			std::vector<std::string> files; std::unordered_set<std::string> errors;
 			std::atomic<std::size_t> total{0}; std::mutex fm;
 			const SearchObservers observers{.error = [&](std::string_view path, std::string_view) { errors.emplace(path); }};
-			traverse(tmp.path, files, total, fm, depth, false, observers);
+			discoverIsoFiles(tmp.path, files, total, fm, depth, false, observers);
 			std::vector<std::string> expected{(tmp.path/"a.ISO").string()};
 			if (depth != 0) expected.push_back((tmp.path/"nested/b.iso").string());
 			if (depth == -1) expected.push_back((tmp.path/"nested/deeper/c.iso").string());

@@ -77,14 +77,14 @@ const char* special_cmds[] = {
  * @c editorCompletionHandled; when no trigger is present it returns
  * an empty vector so the line editor falls back to its default
  * filename completion. This is the opposite of
- * @c setting_value_completion_entry(), which suppresses the default.
+ * @c completeSettingValue(), which suppresses the default.
  *
  * @param text The partial text.
  * @param start Start index in line buffer (unused).
  * @param end End index in line buffer (unused).
  * @return Vector of matches (empty if no match).
  */
-std::vector<std::string> my_special_completion_entry(std::string_view text, int start, int end) {
+std::vector<std::string> completeSpecialCommands(std::string_view text, int start, int end) {
 
 	(void)start;
 	(void)end;
@@ -99,33 +99,33 @@ std::vector<std::string> my_special_completion_entry(std::string_view text, int 
 }
 
 /**
- * @brief Rebinds Esc to @c clear_list_and_screen while a completion list is shown.
+ * @brief Rebinds Esc to @c dismissCompletionListAndClearScreen while a completion list is shown.
  *
  * A first Esc after a completion list clears/repaints, and a second Esc
  * exits. This applies to every prompt that uses @c completePrompt, including
- * the Settings Editor's value prompt. @c clear_list_and_screen drops the
+ * the Settings Editor's value prompt. @c dismissCompletionListAndClearScreen drops the
  * repaint snapshot before the screen is redrawn, so the Settings Editor's
  * repaint callback cannot redraw the list that is being dismissed.
  */
-static void install_esc_hijack() {
+static void installCompletionEscapeBinding() {
 
-	editorBindKeySequence("\033", clear_list_and_screen);
+	editorBindKeySequence("\033", dismissCompletionListAndClearScreen);
 
 }
 
 /// Rebinds Esc back to @c exit_handler.
-static void restore_esc_default() {
+static void restoreDefaultEscapeBinding() {
 
 	editorBindKeySequence("\033", exit_handler);
 
 }
 
 /**
- * @brief True while @c customListingsFunction is displaying a completion
+ * @brief True while @c displayCompletionMatches is displaying a completion
  *        list for the current @c completePrompt() call.
  *
  * If the line editor inserts a common prefix while also displaying matches, the
- * subsequent @c clear_screen_and_buffer() call restores the default Esc
+ * subsequent @c clearScreenAndBuffer() call restores the default Esc
  * binding and, because this flag is set, preserves the repaint snapshot.
  * @c completePrompt() uses this flag to re-install the Esc hijack so the
  * first Esc still clears the list and the second exits.
@@ -133,7 +133,7 @@ static void restore_esc_default() {
 static bool list_shown_during_completion = false;
 
 //=============================================================================
-// Completion list display (helpers for customListingsFunction and
+// Completion list display (helpers for displayCompletionMatches and
 // repaintCompletionListing)
 //=============================================================================
 
@@ -225,7 +225,7 @@ namespace {
 
 	// Characters that mark a match as a special (command-style) entry for
 	// display purposes. Note: '?' is recognized here for display/coloring only;
-	// my_special_completion_entry() only generates matches for '!' and '*'.
+	// completeSpecialCommands() only generates matches for '!' and '*'.
 	bool isSpecialPrefix(char c) {
 
 		return c != '\0' && std::strchr("!?*", c) != nullptr;
@@ -745,7 +745,7 @@ void repaintCompletionListing() {
  *                     Unused by this implementation — column widths are computed
  *                     directly from the match vector.
  */
-void customListingsFunction(const std::vector<std::string>& matches, int num_matches, int max_length) {
+void displayCompletionMatches(const std::vector<std::string>& matches, int num_matches, int max_length) {
 
 	(void)max_length;
 
@@ -754,7 +754,7 @@ void customListingsFunction(const std::vector<std::string>& matches, int num_mat
 	const int hook_cursor_row = queryCursorRow();
 
 	list_shown_during_completion = true;
-	install_esc_hijack();
+	installCompletionEscapeBinding();
 
 	const CompletionKind kind = detectCompletionKind(matches, num_matches);
 
@@ -801,11 +801,11 @@ CompleterData g_completerData = {nullptr, nullptr};
 /**
  * @brief Completion entry for the Settings Editor.
  *
- * Mirrors @c my_special_completion_entry in shape, but differs in two
+ * Mirrors @c completeSpecialCommands in shape, but differs in two
  * deliberate ways: it sets @c editorCompletionHandled = 1 (so the line editor
  * does not fall back to filename completion on this prompt) and forces the
  * append character to a single space. When matches exist, the line editor hands the
- * list to @c customListingsFunction (installed as
+ * list to @c displayCompletionMatches (installed as
  * @c editorCompletionDisplayHook by @c restoreLineEditor), so pagination,
  * colors, column layout, resize repaints and the Esc handling (first Esc
  * clears the list, second Esc exits) all behave exactly like the search prompt.
@@ -814,7 +814,7 @@ CompleterData g_completerData = {nullptr, nullptr};
  *       the Settings Editor (see @c editSetting / the scope guard in
  *       settingsEditor.cpp); this function only consumes it.
  */
-std::vector<std::string> setting_value_completion_entry(std::string_view text, int /*start*/, int /*end*/) {
+std::vector<std::string> completeSettingValue(std::string_view text, int /*start*/, int /*end*/) {
 
 	if (!g_activeSettingValues || g_activeSettingValues->empty()) return {};
 	editorCompletionHandled = 1;
@@ -931,7 +931,7 @@ static std::vector<std::string> appendRemainingMapping(std::string_view text, Ma
  * @param assignments Completed mappings outside the current token.
  * @return Vector of matches (empty if no match).
  */
-static std::vector<std::string> handle_iso_completion(std::string_view text, int start, const std::string& full_line,
+static std::vector<std::string> completeIsoIndex(std::string_view text, int start, const std::string& full_line,
                                                       const MappingAssignments& assignments) {
 
 	if (!g_completerData.sortedIsos) {
@@ -975,7 +975,7 @@ static std::vector<std::string> handle_iso_completion(std::string_view text, int
  * @param assignments Completed mappings outside the current token.
  * @return Vector of matches (empty if no match).
  */
-static std::vector<std::string> handle_device_completion(std::string_view text, int start, const std::string& full_line,
+static std::vector<std::string> completeUsbDevice(std::string_view text, int start, const std::string& full_line,
                                                          const MappingAssignments& assignments) {
 
 	if (!g_completerData.usbDevices) {
@@ -1038,7 +1038,7 @@ static std::vector<std::string> handle_device_completion(std::string_view text, 
  * @param end End index of the current word in the line buffer.
  * @return Vector of matches (empty if no match).
  */
-std::vector<std::string> completion_cb(std::string_view text, int start, int end) {
+std::vector<std::string> completeUsbMapping(std::string_view text, int start, int end) {
 
 	current_page = 0;
 	last_common_prefix[0] = '\0';
@@ -1060,14 +1060,14 @@ std::vector<std::string> completion_cb(std::string_view text, int start, int end
 			auto remaining = appendRemainingMapping(text, assignments);
 			if (!remaining.empty()) return remaining;
 		}
-		return handle_device_completion(text, start, full_line, assignments);
+		return completeUsbDevice(text, start, full_line, assignments);
 	}
 
-	auto matches = handle_iso_completion(text, start, full_line, assignments);
+	auto matches = completeIsoIndex(text, start, full_line, assignments);
 	// Once the ISO index is unambiguous, complete the device in the same Tab.
 	// Keep the index-only match when there are no available devices.
 	if (matches.size() == 1) {
-		auto devices = handle_device_completion(matches.front(), start, full_line, assignments);
+		auto devices = completeUsbDevice(matches.front(), start, full_line, assignments);
 		if (!devices.empty()) return devices;
 	}
 	return matches;
@@ -1093,9 +1093,9 @@ int completeMappingPrompt(int, int) {
  * repaint snapshot (@c lastCompletion).
  *
  * This is the callable form of a reset that is also performed inline elsewhere
- * in this file: @c completion_cb resets all three at the start of each
+ * in this file: @c completeUsbMapping resets all three at the start of each
  * completion attempt, @c completePrompt clears the snapshot at the start of each
- * attempt, and @c clear_screen_and_buffer resets the page and prefix (and the
+ * attempt, and @c clearScreenAndBuffer resets the page and prefix (and the
  * snapshot, unless a list was just shown during completion). External callers,
  * such as the Settings Editor's per-setting loop, call this function so a
  * snapshot from a previous prompt can never be repainted on a different screen.
@@ -1127,7 +1127,7 @@ int ignoreEditorKeybinding(int, int) {
  * instead of @c clearScrollBuffer so the header/value/description/footer are
  * repainted along with the prompt. Otherwise the scrollback is cleared. Line editor
  * is then asked to redraw, the page counter and cached common prefix are reset,
- * and the default Esc binding is restored via @c restore_esc_default.
+ * and the default Esc binding is restored via @c restoreDefaultEscapeBinding.
  *
  * The completion snapshot (@c lastCompletion) is cleared only when
  * @c list_shown_during_completion is false. When @c completePrompt calls this
@@ -1139,7 +1139,7 @@ int ignoreEditorKeybinding(int, int) {
  * @note The snapshot is cleared (when it is) only AFTER the repaint hook runs.
  *       A caller that wants a visible completion list dismissed (Esc, or Ctrl+L
  *       in the Settings Editor) must drop the snapshot first; use
- *       @c clear_list_and_screen for that.
+ *       @c dismissCompletionListAndClearScreen for that.
  *
  * When @c RetainAndRestoreLineEditorBuffer::g_editorCompletionMode is active, the
  * current input line is captured, the line editor is forced to exit its loop, and the
@@ -1149,7 +1149,7 @@ int ignoreEditorKeybinding(int, int) {
  * Both key-handler parameters are unused.
  * @return Always 0.
  */
-int clear_screen_and_buffer(int, int) {
+int clearScreenAndBuffer(int, int) {
 
 	if (SettingsEditorRepaint::g_fn) {
 		SettingsEditorRepaint::g_fn();
@@ -1168,7 +1168,7 @@ int clear_screen_and_buffer(int, int) {
 	// terminal-resize repaints.
 	//
 	// Ordinary screen clears invalidate the snapshot. Explicit dismissal
-	// clears it before reaching this function via clear_list_and_screen().
+	// clears it before reaching this function via dismissCompletionListAndClearScreen().
 	if (!list_shown_during_completion)
 	    lastCompletion.clear();
 
@@ -1176,7 +1176,7 @@ int clear_screen_and_buffer(int, int) {
 	// list is currently visible, completePrompt() re-installs the hijack
 	// right after this returns (tracked by list_shown_during_completion), so
 	// the first Esc still clears the list and the second exits.
-	restore_esc_default();
+	restoreDefaultEscapeBinding();
 
 	const std::string new_text = editorCopyText(0, editorBufferEnd);
 
@@ -1196,24 +1196,24 @@ int clear_screen_and_buffer(int, int) {
  * @brief Clears the screen and dismisses any visible completion list.
  *
  * Drops the repaint snapshot first, then delegates to
- * @c clear_screen_and_buffer. Without this, the Settings Editor's repaint
- * callback (invoked by @c clear_screen_and_buffer via
+ * @c clearScreenAndBuffer. Without this, the Settings Editor's repaint
+ * callback (invoked by @c clearScreenAndBuffer via
  * @c SettingsEditorRepaint::g_fn) would call @c repaintCompletionListing()
  * while the snapshot is still valid and redraw the very list being dismissed.
  *
- * Bound to Esc while a list is shown (see @c install_esc_hijack) and to
+ * Bound to Esc while a list is shown (see @c installCompletionEscapeBinding) and to
  * Ctrl+L in the Settings Editor's value prompt. The search prompt keeps
- * @c clear_screen_and_buffer on Ctrl+L, since its repaint path never goes
+ * @c clearScreenAndBuffer on Ctrl+L, since its repaint path never goes
  * through @c g_fn.
  *
  * @param a Unused numeric argument, forwarded.
  * @param b Unused invoking key, forwarded.
  * @return Always 0.
  */
-int clear_list_and_screen(int a, int b) {
+int dismissCompletionListAndClearScreen(int a, int b) {
 
 	lastCompletion.clear();
-	return clear_screen_and_buffer(a, b);
+	return clearScreenAndBuffer(a, b);
 
 }
 
@@ -1227,7 +1227,7 @@ int clear_list_and_screen(int a, int b) {
  * default Esc binding. After completion, if the input changed and the result is
  * a directory, it appends a trailing slash.
  *
- * It then repaints via @c clear_screen_and_buffer (which uses the Settings
+ * It then repaints via @c clearScreenAndBuffer (which uses the Settings
  * Editor's repaint hook when one is installed, and clears the scroll buffer
  * otherwise) in two cases: when the input changed, or when a previously
  * displayed listing needs dismissing because this attempt did not display a new
@@ -1235,14 +1235,14 @@ int clear_list_and_screen(int a, int b) {
  * and cached common prefix.
  *
  * When a completion list is displayed, Esc is rebound to
- * @c clear_list_and_screen (see @c install_esc_hijack): the first Esc
+ * @c dismissCompletionListAndClearScreen (see @c installCompletionEscapeBinding): the first Esc
  * clears/repaints the list and restores the default binding, and a second Esc
  * exits. This applies to every prompt using this handler, including the
  * Settings Editor value prompt. If a repaint follows a displayed list (e.g. a
  * common prefix was inserted), the hijack is re-installed afterwards.
  *
  * @note When @c RetainAndRestoreLineEditorBuffer::g_editorCompletionMode is 1, the
- *       repaint path (@c clear_screen_and_buffer) stashes the current input in
+ *       repaint path (@c clearScreenAndBuffer) stashes the current input in
  *       @c g_editorPendingText, clears the buffer and sets @c editorDone so the next
  *       loop iteration can restore the text. This function does not handle that
  *       mode itself.
@@ -1262,7 +1262,7 @@ int completePrompt(int ignore, int invoking_key)
 	// Start a fresh completion attempt.
 	list_shown_during_completion = false;
 	lastCompletion.clear();
-	restore_esc_default();
+	restoreDefaultEscapeBinding();
 
 	editorCompletionAppendCharacter = '\0';
 
@@ -1296,12 +1296,12 @@ int completePrompt(int ignore, int invoking_key)
 			}
 		}
 
-		clear_screen_and_buffer(0, 0);
+		clearScreenAndBuffer(0, 0);
 
 		// The redraw restores the default Esc binding. Reinstate the
 		// completion-list binding only if this attempt displayed a list.
 		if (list_shown_during_completion)
-		    install_esc_hijack();
+		    installCompletionEscapeBinding();
 	}
 
 	list_shown_during_completion = false;
@@ -1319,7 +1319,7 @@ int completePrompt(int ignore, int invoking_key)
  * displayed. If no pending text exists, the startup hook is cleared.
  *
  * Key bindings set:
- * - `Ctrl+L` (`\f`): Clears/repaints the screen via @p clear_screen_and_buffer.
+ * - `Ctrl+L` (`\f`): Clears/repaints the screen via @p clearScreenAndBuffer.
  *   The input buffer is only cleared (and stashed for restoration) when
  *   @c g_editorCompletionMode is active.
  * - `Tab`    (`\t`): Invokes custom completion via @p completePrompt.
@@ -1328,12 +1328,12 @@ int completePrompt(int ignore, int invoking_key)
  *       clearing it after insertion to prevent repeated re-insertion.
  *
  * @see RetainAndRestoreLineEditorBuffer::g_editorPendingText
- * @see clear_screen_and_buffer()
+ * @see clearScreenAndBuffer()
  * @see completePrompt()
  */
-void RestoreLineEditorBuffer() {
+void restoreLineEditorBuffer() {
 
-	editorBindKey('\f', clear_screen_and_buffer);
+	editorBindKey('\f', clearScreenAndBuffer);
 	editorBindKey('\t', completePrompt);
 
 	if (!RetainAndRestoreLineEditorBuffer::g_editorPendingText.empty()) {
@@ -1362,7 +1362,7 @@ void RestoreLineEditorBuffer() {
  * then clears both the stash and the hook so the text is restored exactly once.
  * If the stash is empty, the function does nothing.
  *
- * Call immediately before @c editLine(). Unlike @c RestoreLineEditorBuffer(),
+ * Call immediately before @c editLine(). Unlike @c restoreLineEditorBuffer(),
  * it does not rebind any keys, so prompts that disable Tab completion and
  * Ctrl+L keep that behavior.
  *
@@ -1370,7 +1370,7 @@ void RestoreLineEditorBuffer() {
  *       cleared by @c LineEditorKeybindingGuard on scope exit.
  *
  * @see RetainAndRestoreLineEditorBuffer::g_editorPendingText
- * @see RestoreLineEditorBuffer()
+ * @see restoreLineEditorBuffer()
  */
 void armPendingInputRestore() {
 
