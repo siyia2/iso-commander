@@ -32,8 +32,9 @@ struct ConversionBatchData {
  * @brief Batch-converts disk images into ISO format.
  *
  * For each source path the ISO is written next to the source with the
- * extension replaced by `.iso`. Missing or unreadable sources are recorded as
- * failures, and jobs whose destination ISO already exists are counted
+ * source extension retained as a filename suffix (e.g. `disc_daa.iso` for
+ * `disc.daa`). Missing or unreadable sources are recorded as failures, and
+ * jobs whose destination ISO already exists are counted
  * separately as skipped. Concurrent jobs in this process targeting the same
  * canonical destination are serialized through conversion and cleanup; unrelated
  * destinations remain parallel. Remaining jobs are recorded as cancelled after a stop request.
@@ -50,9 +51,9 @@ void convertToISO(
     const ConversionBatchData& batchData);
 
 /**
- * @brief Converts a CCD/CUE-based image set into a plain ISO.
+ * @brief Converts a binary sector image into a plain ISO by extracting sector payloads.
  *
- * @param ccdPath         Path to the source CCD (or associated cue/bin) descriptor.
+ * @param ccdPath         Path to the source binary sector image (not a textual descriptor).
  * @param isoPath         Destination ISO path. The backend itself overwrites an
  *                        existing file; @ref convertToISO skips such jobs beforehand.
  * @param completedBytes  Optional atomic counter incremented by the number of

@@ -428,8 +428,7 @@ namespace {
  * cancelled without starting conversion, then buffered messages are flushed.
  *
  * @param imageFiles              Source image paths to convert.
- * @param mode                    Selects the backend (MDF/MDS, NRG, DAA/GBI, UIF, B5I/BWI, CDI, PDI).
- *                                When all flags are @c false, the CCD backend is used.
+ * @param mode                    Selects the conversion backend through @ref ImageFormat.
  * @param batchData               Caller-owned counters and optional output collection:
  *                                - @c completedBytes: optional; may be @c nullptr.
  *                                - @c completedTasks: incremented per success; must

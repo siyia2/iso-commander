@@ -124,7 +124,8 @@ batch processor or the USB writer interface. The `isocmd.select.selectEntry` mod
 exports only the two selection entry points. List loading is owned by
 `isocmd.ui.display.listLoader` (`src/ui/display/listLoader.cpp`); pagination,
 operation input processing, USB dispatch and result reporting are imported
-from their respective interfaces (`ui.interface.pagination`, `proc.process`,
+from their respective interfaces (`ui.interface.pagination`,
+`proc.processConversions`, `proc.processCpMvRm`, `proc.processMountUmount`,
 `write2usb.ui.mainUI` and `ui.info.verbose`).
 
 ### Non-interactive mode
@@ -238,7 +239,7 @@ binds the native editor's function-pointer callback to the active session on
 the editor thread, restoring the previous binding on exit. The staged paths
 and their borrowed source list are reset by a selection scope guard. Preview
 rendering uses a per-call unpaginated option and does not temporarily change
-the configured page size or the committed committed filter. Process-wide settings,
+the configured page size or the committed filter. Process-wide settings,
 cache invalidation and cancellation remain shared intentionally.
 
 Process-wide state is assigned to responsibility-specific modules rather than a
@@ -310,8 +311,10 @@ conversion and permitted file operations do not inherently require root.
 ## 6. Conversion pipeline
 
 [`isocmd.ops.convert`](modules/isocmd/ops/convert.cppm) exports the common
-conversion interface, including `convertToISO()`, `ImageFormat`,
-`ConversionBatchData`, backend entry points and selected size estimators.
+conversion interface, including `convertToISO()`, `ConversionBatchData`,
+backend entry points and selected size estimators. The `ImageFormat` enumeration
+is exported by [`isocmd.converters.shared.imageFormat`](modules/isocmd/converters/shared/imageFormat.cppm)
+and imported by the conversion interface.
 [`src/ops/convert.cpp`](src/ops/convert.cpp) implements batch dispatch, input
 validation, output naming, existing-destination checks, outcome reporting and
 incomplete-output cleanup after failed or cancelled conversions where applicable.
