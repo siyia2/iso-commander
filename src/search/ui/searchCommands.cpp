@@ -51,10 +51,10 @@ static int countNonEmptyLines(const std::string& filePath) {
 /**
  * @brief Displays on-disk database and in-memory cache statistics.
  *
- * Ignores SIGINT, disables Ctrl-D handling, and creates the ISO database,
- * history, and filter-history files if absent. Then prints capacity, entry
- * counts, and locations for the ISO and history databases, followed by
- * RAM-buffered entry counts for the various caches.
+ * Ignores SIGINT, disables Ctrl-D handling, and creates missing
+ * database and history files. Displays capacity, entry counts,
+ * file locations, and buffered cache statistics with consistent
+ * section formatting and converter menu ordering.
  *
  * @param databaseFilePath Path to the ISO database file.
  * @param maxDatabaseSize Maximum allowed database size, in bytes.
@@ -63,109 +63,151 @@ static void displayStatistics(
     const std::string& databaseFilePath,
     std::uintmax_t maxDatabaseSize
 ) {
+    std::signal(posix::kSIGINT, posix::ignoreSignal());
+    disable_ctrl_d();
 
-	std::signal(posix::kSIGINT, posix::ignoreSignal());
-	disable_ctrl_d();
+    auto render = [&] {
+        SyncOutput sync;
+        clearScrollBuffer();
 
-	auto render = [&] {
+        auto [label, accent, warning, error, reset, path,
+              highlight, data, str] = resolveDatabaseTheme();
 
-		SyncOutput sync;
-		clearScrollBuffer();
+        (void)highlight;
 
-		auto [label, accent, warning, error, reset, path,
-		      highlight, data, str] = resolveDatabaseTheme();
+        auto printHeading = [&](std::string_view heading) {
+            std::cout << "\n" << accent << "=== "
+                      << heading << " ==="
+                      << reset << "\n\n";
+        };
 
-		(void)highlight;
+        auto printLabel = [&](std::string_view name, int width) {
+            std::cout << label
+                      << std::left << std::setw(width) << name
+                      << std::right << data;
+        };
 
-		try {
-			for (const auto& filePath : {
-					databaseFilePath,
-					GlobalState::historyFilePath,
-					GlobalState::filterHistoryFilePath
-				}) {
-				if (!std::filesystem::exists(filePath)) {
-					std::ofstream createFile(filePath);
-				}
-			}
+        auto printCache = [&](std::string_view name,
+                              std::string_view color,
+                              std::size_t count) {
+            std::cout << color
+                      << std::left << std::setw(9) << name
+                      << std::right << "→ RAM: "
+                      << data << count << reset << "\n";
+        };
 
-			std::cout << "\n" << accent << "=== ISO Database ==="
-			          << reset << "\n";
+        try {
+            for (const auto& filePath : {
+                    databaseFilePath,
+                    GlobalState::historyFilePath,
+                    GlobalState::filterHistoryFilePath
+                }) {
+                if (!std::filesystem::exists(filePath)) {
+                    std::ofstream createFile(filePath);
+                }
+            }
 
-			std::uintmax_t fileSizeInBytes =
-			    std::filesystem::file_size(databaseFilePath);
+            // ISO database
+            printHeading("ISO Database");
 
-			double fileSizeInKB = fileSizeInBytes / 1024.0;
-			double maxDatabaseSizeInKB = maxDatabaseSize / 1024.0;
-			double usagePercentage =
-			    (fileSizeInBytes * 100.0) / maxDatabaseSize;
+            const auto fileSizeInBytes =
+                std::filesystem::file_size(databaseFilePath);
 
-			std::cout
-			    << "\n" << label << "Capacity: "
-			    << data << std::fixed << std::setprecision(0)
-			    << fileSizeInKB << "KB/" << maxDatabaseSizeInKB
-			    << "KB (" << std::setprecision(1)
-			    << usagePercentage << "%)"
-			    << "\n" << label << "Entries:  "
-			    << data << countNonEmptyLines(databaseFilePath)
-			    << "\n" << label << "Location: "
-			    << data << "'" << databaseFilePath << "'"
-			    << reset << "\n";
+            const double fileSizeInKB =
+                fileSizeInBytes / 1024.0;
 
-			std::cout
-			    << "\n" << accent << "=== History Database ==="
-			    << reset << "\n"
-			    << "\n" << label << "FolderPath Entries: "
-			    << data << countNonEmptyLines(GlobalState::historyFilePath)
-			    << "/" << GlobalState::MAX_HISTORY_LINES
-			    << "\n" << label << "Location: "
-			    << data << "'" << GlobalState::historyFilePath << "'"
-			    << "\n\n" << label << "FilterTerm Entries: "
-			    << data << countNonEmptyLines(GlobalState::filterHistoryFilePath)
-			    << "/" << GlobalState::MAX_HISTORY_PATTERN_LINES
-			    << "\n" << label << "Location: "
-			    << data << "'" << GlobalState::filterHistoryFilePath << "'"
-			    << std::endl;
+            const double maxDatabaseSizeInKB =
+                maxDatabaseSize / 1024.0;
 
-			std::cout << "\n" << accent << "=== Buffered Entries ==="
-			          << reset << "\n";
+            const double usagePercentage =
+                (fileSizeInBytes * 100.0) / maxDatabaseSize;
 
-			std::cout
-			    << str << "\nSTR → RAM: " << data
-			    << (GlobalCaches::transformationCache.size() +
-			        GlobalCaches::cachedParsesForUmount.size())
-			    << "\n";
+            constexpr int isoLabelWidth = 10;
 
-			std::cout
-			    << "\n" << label << "ISO → RAM: "
-			    << data << GlobalState::globalIsoFileList.size() << "\n";
+            printLabel("Capacity:", isoLabelWidth);
+            std::cout << std::fixed << std::setprecision(0)
+                      << fileSizeInKB << "KB/"
+                      << maxDatabaseSizeInKB << "KB ("
+                      << std::setprecision(1)
+                      << usagePercentage << "%)"
+                      << reset << "\n";
 
-			std::cout
-			    << "\n" << path << "BIN/IMG → RAM: "
-			    << data << imageCaches.entry(ImageCacheStore::Kind::binImg).files.size() << "\n"
-			    << path << "DAA/GBI → RAM: "
-			    << data << imageCaches.entry(ImageCacheStore::Kind::daaGbi).files.size() << "\n"
-				<< path << "B5I/BWI → RAM: " << data << imageCaches.entry(ImageCacheStore::Kind::b5i).files.size() << "\n"
-			    << path << "MDF → RAM: "
-			    << data << imageCaches.entry(ImageCacheStore::Kind::mdfMds).files.size() << "\n"
-			    << path << "NRG → RAM: "
-			    << data << imageCaches.entry(ImageCacheStore::Kind::nrg).files.size() << "\n"
-			    << path << "UIF → RAM: "
-			    << data << imageCaches.entry(ImageCacheStore::Kind::uif).files.size() << "\n"
-			    << path << "CDI → RAM: " << data << imageCaches.entry(ImageCacheStore::Kind::cdi).files.size() << "\n"
-			    << path << "PDI → RAM: " << data << imageCaches.entry(ImageCacheStore::Kind::pdi).files.size() << "\n";
+            printLabel("Entries:", isoLabelWidth);
+            std::cout << countNonEmptyLines(databaseFilePath)
+                      << reset << "\n";
 
-		} catch (const std::filesystem::filesystem_error& e) {
-			std::cerr
-			    << "\n" << error
-			    << "Error: Unable to access database file: "
-			    << warning << "'" << e.path1().string() << "'"
-			    << error << ".\n" << reset;
-		}
+            printLabel("Location:", isoLabelWidth);
+            std::cout << "'" << databaseFilePath << "'"
+                      << reset << "\n";
 
-	};
+            // History database
+            printHeading("History Database");
 
-	pressEnterToReturnWithRepaint(render);
+            std::cout
+                << label << "FolderPath Entries: "
+                << data << countNonEmptyLines(GlobalState::historyFilePath)
+                << "/" << GlobalState::MAX_HISTORY_LINES
+                << reset << "\n"
+                << label << "Location: "
+                << data << "'" << GlobalState::historyFilePath << "'"
+                << reset << "\n\n";
 
+            std::cout
+                << label << "FilterTerm Entries: "
+                << data << countNonEmptyLines(GlobalState::filterHistoryFilePath)
+                << "/" << GlobalState::MAX_HISTORY_PATTERN_LINES
+                << reset << "\n"
+                << label << "Location: "
+                << data << "'" << GlobalState::filterHistoryFilePath << "'"
+                << reset << "\n";
+
+            // Buffered entries
+            printHeading("Buffered Entries");
+
+            printCache(
+                "STR", str,
+                GlobalCaches::transformationCache.size() +
+                GlobalCaches::cachedParsesForUmount.size()
+            );
+
+            printCache(
+                "ISO", label,
+                GlobalState::globalIsoFileList.size()
+            );
+
+            std::cout << "\n";
+
+            using Kind = ImageCacheStore::Kind;
+
+            // Matches the Convert2ISO menu ordering.
+            constexpr std::pair<std::string_view, Kind> caches[] = {
+                {"BIN/IMG", Kind::binImg},
+                {"DAA/GBI", Kind::daaGbi},
+                {"MDF",     Kind::mdfMds},
+                {"NRG",     Kind::nrg},
+                {"UIF",     Kind::uif},
+                {"B5I/BWI", Kind::b5i},
+                {"CDI",     Kind::cdi},
+                {"PDI",     Kind::pdi}
+            };
+
+            for (const auto& [name, kind] : caches) {
+                printCache(
+                    name, path,
+                    imageCaches.entry(kind).files.size()
+                );
+            }
+
+        } catch (const std::filesystem::filesystem_error& e) {
+            std::cerr
+                << "\n" << error
+                << "Error: Unable to access database file: "
+                << warning << "'" << e.path1().string() << "'"
+                << error << ".\n" << reset;
+        }
+    };
+
+    pressEnterToReturnWithRepaint(render);
 }
 
 /** @brief Prepares the terminal for an ISO database maintenance command. */
