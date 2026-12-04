@@ -197,8 +197,8 @@ and its mutex. `kindFor()` maps search modes to cache kinds. Consumers import
 `core.imageCacheStore` directly and access the corresponding entry through
 `imageCaches.entry(kind)`. `core.isoList` owns the ISO list interface;
 `core.globalMutexes` exposes the remaining shared mutexes.
-These are distinct from the persistent ISO database. Successful conversion output
-paths are passed back to the batch controller for database import; CLI conversion
+These are distinct from the persistent ISO database. New conversion outputs and existing regular ISO destinations
+are passed back to the batch controller for database import; CLI conversion
 calls `saveToDatabase()` directly. Interactive copy/move processing also supplies
 successful destination paths for database updates.
 
@@ -289,7 +289,7 @@ conversion interface, including `convertToISO()`, `ConversionMode`,
 [`src/ops/convert.cpp`](src/ops/convert.cpp) implements batch dispatch, input
 validation, output naming, existing-destination checks, outcome reporting and
 incomplete-output cleanup after failed or cancelled conversions where applicable.
-The interactive and CLI controllers schedule conversion work and collect successful
+The interactive and CLI controllers schedule conversion work and collect new and existing regular ISO
 output paths for database import.
 
 | **Input formats** | **Backend implementation** |

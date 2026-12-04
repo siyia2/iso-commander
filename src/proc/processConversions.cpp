@@ -8,6 +8,7 @@ import isocmd.ops.shared.batchExecution;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
+import isocmd.database.databaseOps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.ops.convert;
@@ -84,29 +85,6 @@ static void conversionWorker(const std::vector<std::string>& fileList,
 }
 
 /**
- * @brief Joins the successful output paths with ';' and triggers a
- *        synchronous database update.
- *
- * Does nothing if no conversion succeeded.
- *
- * @param successfulOutputPaths Output paths of successfully converted files.
- */
-static void updateDatabaseForSuccessfulPaths(
-    const std::vector<std::string>& successfulOutputPaths)
-{
-
-	if (successfulOutputPaths.empty()) return;
-
-	std::string exactPaths;
-	for (const auto& outPath : successfulOutputPaths) {
-		if (!exactPaths.empty()) exactPaths += ';';
-		exactPaths += outPath;
-	}
-	updateDatabaseAfterOperations(exactPaths);
-
-}
-
-/**
  * @brief Handles bulk image-to-ISO conversions with threading and progress
  *        visualization.
  *
@@ -130,7 +108,7 @@ static void updateDatabaseForSuccessfulPaths(
  *    CONV_THREAD_CAP while keeping load balanced, regardless of whether the
  *    file count divides evenly or individual files vary widely in size.
  * 5. **Post-processing & cleanup:** disables signal handlers, joins the
- *    progress thread, and — if any conversion succeeded — triggers a
+ *    progress thread, and — if importable ISO paths were collected — triggers a
  *    synchronous database update for the output paths before returning.
  *
  * @param input    Raw user input string (indices, ranges, or keywords).
@@ -154,7 +132,7 @@ void processInputForConversions(const std::string& input,
                                  )
 {
 
-	std::vector<std::string> successfulOutputPaths;
+	std::vector<std::string> importableOutputPaths;
 	std::mutex outPathsMutex;
 
 	setupSignalHandlerCancellations();
@@ -243,7 +221,7 @@ void processInputForConversions(const std::string& input,
 		.completedTasks = &completedTasks,
 		.failedTasks = &failedTasks,
 		.skippedTasks = &skippedTasks,
-		.successfulOutputPaths = &successfulOutputPaths,
+		.importableOutputPaths = &importableOutputPaths,
 		.outPathsMutex = &outPathsMutex,
 		.cancelledTasks = &cancelledTasks
 	};
@@ -264,6 +242,7 @@ void processInputForConversions(const std::string& input,
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	progressThread.join();
 
-	updateDatabaseForSuccessfulPaths(successfulOutputPaths);
+	if (!importableOutputPaths.empty())
+		saveToDatabase(importableOutputPaths, nullptr);
 
 }

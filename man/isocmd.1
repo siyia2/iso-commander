@@ -59,7 +59,8 @@ Convert individual disc images or recursively scan directories for supported
 images. Supported extensions are BIN, IMG, CCD, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI.
 Output files are saved alongside the source as name_extension.iso,
 preserving the source extension case (for example, game.bin becomes game_bin.iso).
-Successfully converted ISO files are automatically registered in the
+Newly converted ISO files and existing regular ISO outputs skipped during conversion
+are automatically registered in the
 local ISO database, including in silent mode and partially successful
 batches.
 .TP
@@ -179,7 +180,7 @@ falling back to buffered copying and source removal otherwise.
 .TP
 .B Convert2ISO
 Convert supported disc images to ISO using ported converters. Output naming
-follows the same convention as the c2iso action.
+and database registration follow the same conventions as the c2iso action.
 Conversion is intended for archival use; disc-specific data needed by
 emulators may not be preserved.
 .TP

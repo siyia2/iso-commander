@@ -10,10 +10,10 @@ export extern "C++" {
 /**
  * @brief Shared dependencies and output collection for a conversion batch.
  *
- * Supplies caller-owned counters and optional successful-output collection.
+ * Supplies caller-owned counters and optional new/existing regular ISO output collection.
  * All pointed-to objects must outlive the conversion batch.
  *
- * @note When @ref successfulOutputPaths is non-null, @ref outPathsMutex
+ * @note When @ref importableOutputPaths is non-null, @ref outPathsMutex
  *       must also be non-null.
  */
 struct ConversionBatchData {
@@ -22,7 +22,7 @@ struct ConversionBatchData {
 	std::atomic<std::size_t>* failedTasks = nullptr;
 	std::atomic<std::size_t>* skippedTasks = nullptr;
 
-	std::vector<std::string>* successfulOutputPaths = nullptr;
+	std::vector<std::string>* importableOutputPaths = nullptr;
 	std::mutex* outPathsMutex = nullptr;
 	std::atomic<std::size_t>* cancelledTasks = nullptr; ///< Cancelled subset of failures.
 };

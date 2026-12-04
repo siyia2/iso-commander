@@ -163,7 +163,7 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
                               std::atomic<std::size_t>& failedTasks,
                               std::atomic<std::size_t>& skippedTasks,
                               std::atomic<std::size_t>& cancelledTasks,
-                              std::vector<std::string>& successfulOutputs,
+                              std::vector<std::string>& importableOutputs,
                               std::mutex& outMutex) {
 
 	ThreadPool& pool = getStaticThreadPool();
@@ -183,7 +183,7 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 		batchExecution.submit(
 		    [&tasks, &nextTask,
 		     &completedBytes, &completedTasks, &failedTasks, &skippedTasks, &cancelledTasks,
-		     &successfulOutputs, &outMutex]() {
+		     &importableOutputs, &outMutex]() {
 
 				while (true) {
 					const std::size_t i = nextTask.fetch_add(1);
@@ -208,7 +208,7 @@ static void runConvertWorkers(const std::vector<ConversionTask>& tasks,
 						.completedTasks = &completedTasks,
 						.failedTasks = &failedTasks,
 						.skippedTasks = &skippedTasks,
-						.successfulOutputPaths = &successfulOutputs,
+						.importableOutputPaths = &importableOutputs,
 						.outPathsMutex = &outMutex,
 						.cancelledTasks = &cancelledTasks
 					};
@@ -549,7 +549,7 @@ static int getConversionExitStatus(
  * which manages task distribution, conversion progress, and failures.
  *
  * Waits for all conversion workers and the progress-monitoring thread
- * to finish, saves successfully converted ISO paths to the database,
+ * to finish, saves new and existing regular ISO output paths to the database,
  * and optionally displays detailed operation results.
  *
  * @param args Parsed command-line arguments containing input paths,
@@ -608,7 +608,7 @@ int handleConvert(const ParsedArgs& args) {
 	auto& cancelledTasks = batchResults.cancelledTasks;
 	std::atomic<bool> isComplete{false};
 
-	std::vector<std::string> successfulOutputs;
+	std::vector<std::string> importableOutputs;
 	std::mutex outMutex;
 	bool showVerbose = false;
 
@@ -640,7 +640,7 @@ int handleConvert(const ParsedArgs& args) {
 	    failedTasks,
 	    skippedTasks,
 	    cancelledTasks,
-	    successfulOutputs,
+	    importableOutputs,
 	    outMutex);
 
 	isComplete.store(true, std::memory_order_release);
@@ -649,8 +649,8 @@ int handleConvert(const ParsedArgs& args) {
 	    barThread.join();
 
 	// Import only completed outputs, even if other tasks failed or were cancelled.
-	if (!successfulOutputs.empty())
-	    saveToDatabase(successfulOutputs, nullptr);
+	if (!importableOutputs.empty())
+	    saveToDatabase(importableOutputs, nullptr);
 
 	// Display detailed results if requested.
 	displayConversionResults(

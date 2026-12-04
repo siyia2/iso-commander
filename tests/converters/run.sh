@@ -52,17 +52,21 @@ cmp expected.iso "$output" || cli_fail 'incorrect ISO bytes'
 grep -Fxq -- "$output" "$database" || cli_fail 'converted ISO missing from database'; cli_pass
 
 printf 'keep-existing-output' > "$output"
+: > "$database"
 cli_run 'c2iso: verbose existing output skip' 0 c2iso "$sample"
 cli_record stdout '– c2iso: ' 'sample.img: ISOalrExists' ': ISOalrExists'
 cli_lacks stdout 'IMG → ISO'; cli_summary Conversion 0 0 1; cli_empty stderr
 cli_has stdout "] 100% (0/1)"; cli_has stdout "Processed: 0.00 B/"
-[ "$(cat "$output")" = 'keep-existing-output' ] || cli_fail 'existing ISO overwritten'; cli_pass
+[ "$(cat "$output")" = 'keep-existing-output' ] || cli_fail 'existing ISO overwritten'
+grep -Fxq -- "$output" "$database" || cli_fail 'skipped ISO missing from database'; cli_pass
 
+: > "$database"
 cli_run 'c2iso: mixed skip and failure' 1 c2iso "$sample" "$PWD/broken.img"
 cli_summary Conversion 0 1 1; cli_has stdout '] 100% (0/2)'
 cli_record stdout '– c2iso: ' 'sample.img: ISOalrExists' ': ISOalrExists'
 cli_record stdout '✗ c2iso: ' 'broken.img: Failed' ': Failed'
-[ ! -e broken_img.iso ] || cli_fail 'partial ISO retained'; cli_pass
+[ ! -e broken_img.iso ] || cli_fail 'partial ISO retained'
+[ "$(cat "$database")" = "$output" ] || cli_fail 'incorrect mixed skip/failure database'; cli_pass
 
 cp "$sample" other.img
 cli_run 'c2iso: mixed success and skip' 0 c2iso "$sample" "$PWD/other.img"
@@ -126,8 +130,10 @@ rm "$output"
 cli_run 'c2iso: negative depth before silent and success' 0 c2iso -d-1 --silent "$PWD/images"
 cli_quiet; cmp expected.iso "$output" || cli_fail 'incorrect ISO bytes'; cli_pass
 printf 'keep-existing-output' > "$output"
+: > "$database"
 cli_run 'c2iso: silent existing output' 0 c2iso --silent "$sample"
-cli_quiet; [ "$(cat "$output")" = 'keep-existing-output' ] || cli_fail 'existing ISO overwritten'; cli_pass
+cli_quiet; [ "$(cat "$output")" = 'keep-existing-output' ] || cli_fail 'existing ISO overwritten'
+grep -Fxq -- "$output" "$database" || cli_fail 'silent skipped ISO missing from database'; cli_pass
 rm "$output"
 cli_run 'c2iso: silent mixed validation and success' 1 c2iso --silent "$PWD/missing.img" "$sample"
 cli_quiet; cmp expected.iso "$output" || cli_fail 'valid job failed'; cli_pass
@@ -206,7 +212,7 @@ cli_run 'c2iso: silent database import with success, skip and failure' 1 c2iso -
 cli_quiet
 cmp expected.iso "$import_dir/new_img.iso" || cli_fail 'incorrect imported ISO bytes'
 [ ! -e "$import_dir/broken_img.iso" ] || cli_fail 'partial ISO retained'
-{ cat database-before; printf '%s\n' "$import_dir/new_img.iso"; } | sort > database-expected
+{ cat database-before; printf '%s\n' "$import_dir/new_img.iso" "$import_dir/skip_img.iso"; } | sort > database-expected
 sort "$database" > database-actual
 cmp database-expected database-actual || cli_fail 'incorrect database entries after partial success'
 cli_pass
@@ -219,11 +225,11 @@ sort "$database" > database-actual
 cmp database-expected database-actual || cli_fail 'database changed on reconversion'
 cli_pass
 
-# With no successful conversions the database must remain untouched.
+# Already registered skipped outputs must not duplicate database entries.
 cli_run 'c2iso: database unchanged after skip and failure' 1 c2iso --silent "$import_dir"
 cli_quiet
 sort "$database" > database-actual
-cmp database-expected database-actual || cli_fail 'database changed without successful conversions'
+cmp database-expected database-actual || cli_fail 'database changed after already registered skips'
 cli_pass
 
 cp "$sample" "$import_dir/validation.img"

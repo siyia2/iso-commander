@@ -345,7 +345,7 @@ namespace isocmd_tests {
 		std::mutex pathsMutex;
 		const ConversionBatchData data{.completedBytes = &bytes, .completedTasks = &done,
 		                               .failedTasks = &failed, .skippedTasks = &skipped,
-		                               .successfulOutputPaths = &paths, .outPathsMutex = &pathsMutex};
+		                               .importableOutputPaths = &paths, .outPathsMutex = &pathsMutex};
 		std::barrier start(3);
 		std::jthread first([&] { start.arrive_and_wait(); convertToISO({bwiPath.string()}, {.b5i = true}, data); });
 		std::jthread second([&] { start.arrive_and_wait(); convertToISO({cdiPath.string()}, {.cdi = true}, data); });
@@ -358,6 +358,7 @@ namespace isocmd_tests {
 		CHECK(paths == (std::vector<std::string>{bwiOutput.string(), pdiOutput.string(), cdiOutput.string()}));
 		convertToISO({cdiPath.string()}, {.cdi = true}, data);
 		CHECK(skipped == 1 && readFile(cdiOutput) == cdiExpected);
+		CHECK(paths.size() == 4 && paths.back() == cdiOutput.string());
 		fs::remove(bwiOutput);
 		// Failure cleanup must not remove another format's ISO.
 		auto broken = bwi;
@@ -371,6 +372,7 @@ namespace isocmd_tests {
 		fs::create_symlink(missing, cdiOutput);
 		convertToISO({cdiPath.string()}, {.cdi = true}, data);
 		CHECK(skipped == 2 && fs::is_symlink(cdiOutput) && !fs::exists(missing));
+		CHECK(paths.size() == 4);
 		// Case-distinct source extensions must remain distinct on case-sensitive filesystems.
 		const auto upperCdi = dir / "collision.CDI";
 		writeFile(upperCdi, cdi);

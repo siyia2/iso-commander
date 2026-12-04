@@ -1273,10 +1273,11 @@ namespace isocmd_tests {
 
 		}
 
-		void checkSkippedConversion(TerminalSession& term, const fs::path& source) {
+		void checkSkippedConversion(TerminalSession& term, const fs::path& source, const fs::path& db) {
 
 			// Existing output is a skip and must never be overwritten.
 			writeFile(source/"alpha_img.iso", "keep existing ISO");
+			writeFile(db, (source/"beta_img.iso").string()+"\n");
 			const auto progress = step(term, "1\n", inputPrompt);
 			CHECK(has(progress, "SKIPPED") && has(progress, "100% (0/1)") && !has(progress, "Skipped:"));
 			const auto frame = step(term, "y\n", continuePrompt);
@@ -1284,6 +1285,8 @@ namespace isocmd_tests {
 			CHECK(!has(frame, ": Failed") && !has(frame, "→ ISO"));
 			step(term, "\x04", selectionPrompt);
 			CHECK(readFile(source/"alpha_img.iso") == "keep existing ISO");
+			const auto entries = fileLines(db);
+			CHECK(entries.size() == 2 && std::ranges::find(entries, (source/"alpha_img.iso").string()) != entries.end());
 
 		}
 
@@ -1354,7 +1357,7 @@ namespace isocmd_tests {
 				stageFilteredConversion(term);
 				checkSuccessfulConversions(term, source, alpha, beta);
 				checkFailedConversion(term, source, db);
-				checkSkippedConversion(term, source);
+				checkSkippedConversion(term, source, db);
 				checkConversionCache(term, db);
 				CHECK(readFile(paths) == expectedHistory);
 

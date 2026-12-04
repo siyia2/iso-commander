@@ -66,8 +66,8 @@ namespace {
 		std::atomic<std::size_t>* skippedTasks   = nullptr; ///< Incremented per skip (must be non-null).
 
 		// Optional output collection
-		std::vector<std::string>* successfulOutputPaths = nullptr; ///< Optional sink for produced ISO paths.
-		std::mutex* outPathsMutex = nullptr;                       ///< Guards @ref successfulOutputPaths when set.
+		std::vector<std::string>* importableOutputPaths = nullptr; ///< Optional sink for new or existing regular ISO paths.
+		std::mutex* outPathsMutex = nullptr;                       ///< Guards @ref importableOutputPaths when set.
 
 		// Message batching
 		std::vector<std::string> localSuccessMsgs; ///< Buffered success lines awaiting flush.
@@ -319,10 +319,19 @@ namespace {
 
 	}
 
+	/** @brief Collects an ISO path for database import under the batch mutex. */
+	void collectImportableOutput(const ConversionFileContext& file, ConversionBatchContext& ctx) {
+		if (ctx.importableOutputPaths && ctx.outPathsMutex) {
+			std::lock_guard<std::mutex> lock(*ctx.outPathsMutex);
+			ctx.importableOutputPaths->push_back(file.outputPath);
+		}
+	}
+
 	/**
 	 * @brief Records a skip for a job whose destination already exists.
 	 *
-	 * Bumps the skipped-task counter and flushes the buffer when the batch
+	 * Collects existing regular files for import, bumps the skipped-task counter,
+	 * and flushes the buffer when the batch
 	 * threshold is reached.
 	 *
 	 * @param file Per-file context (paths and display strings).
@@ -362,10 +371,7 @@ namespace {
 		const auto& themes = ctx.themes;
 		[[maybe_unused]] int ret = posix::chown(file.outputPath.c_str(), ctx.real_uid, ctx.real_gid);
 
-		if (ctx.successfulOutputPaths && ctx.outPathsMutex) {
-			std::lock_guard<std::mutex> lock(*ctx.outPathsMutex);
-			ctx.successfulOutputPaths->push_back(file.outputPath);
-		}
+		collectImportableOutput(file, ctx);
 
 		std::string_view fileType = getFileType(file.fileNameOnly);
 		std::string msg;
@@ -419,7 +425,7 @@ namespace {
  * Iterates over @p imageFiles, performing per-file validation (existence and
  * basic readability), skipping jobs whose destination ISO already exists,
  * dispatching to the backend selected by @p mode, and aggregating
- * success/failure/skip messages in a thread-safe manner. Successful output
+ * success/failure/skip messages in a thread-safe manner. New and existing regular ISO output
  * paths are optionally collected for downstream database indexing.
  *
  * The iteration is cooperative with cancellation: when
@@ -437,10 +443,10 @@ namespace {
  *                                  be non-null.
  *                                - @c failedTasks: incremented per failure; must
  *                                  be non-null.
- *                                - @c successfulOutputPaths: optional sink for
- *                                  produced ISO paths; when non-null,
+ *                                - @c importableOutputPaths: optional sink for
+ *                                  new or existing regular ISO paths; when non-null,
  *                                  @c outPathsMutex must also be non-null.
- *                                - @c outPathsMutex: guards @c successfulOutputPaths.
+ *                                - @c outPathsMutex: guards @c importableOutputPaths.
  *
  * @warning Every pointer in @p batchData must reference objects whose lifetime
  *          exceeds this call. Null pointers for the required atomics are
@@ -467,7 +473,7 @@ void convertToISO(
 	ctx.failedTasks           = batchData.failedTasks;
 	ctx.cancelledTasks        = batchData.cancelledTasks;
 	ctx.skippedTasks          = batchData.skippedTasks;
-	ctx.successfulOutputPaths = batchData.successfulOutputPaths;
+	ctx.importableOutputPaths = batchData.importableOutputPaths;
 	ctx.outPathsMutex         = batchData.outPathsMutex;
 	ctx.batchSize             = 50;
 
@@ -495,6 +501,8 @@ void convertToISO(
 		// Existing entries, including dangling symlinks, must not be overwritten.
 		const auto status = std::filesystem::symlink_status(file.outputPath, ec);
 		if (std::filesystem::exists(status)) {
+			// Preserve skip semantics for all existing entries; only files are importable.
+			if (std::filesystem::is_regular_file(status)) collectImportableOutput(file, ctx);
 			handleExistingOutput(file, ctx);
 			continue;
 		}
