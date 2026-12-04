@@ -114,22 +114,13 @@ static void conversionWorker(const std::vector<std::string>& fileList,
  * @param input    Raw user input string (indices, ranges, or keywords).
  * @param fileList Master list of image files used for index mapping (passed
  *                 non-const for compatibility with `tokenizeInput`).
- * @param modeMdf  True if converting MDF images.
- * @param modeNrg  True if converting NRG images.
- * @param modeDaa  True if converting DAA/GBI images.
- * @param modeUif  True if converting UIF-supported images.
- * @param modeB5i True if converting BlindWrite images.
- * @param modeCdi True if converting DiscJuggler images.
- * @param modePdi True if converting InstantCopy images.
  * @param verbose  Toggle for detailed per-file progress output; also receives
  *                 the user's answer to the verbose prompt.
+ * @param mode Conversion backend selection.
  */
 void processInputForConversions(const std::string& input,
-                                 std::vector<std::string>& fileList,
-                                 const bool& modeMdf, const bool& modeNrg,
-                                 const bool& modeDaa,
-                                 bool& verbose, const bool& modeUif, const bool& modeB5i, const bool& modeCdi, const bool& modePdi
-                                 )
+                                std::vector<std::string>& fileList,
+                                const ConversionMode& mode, bool& verbose)
 {
 
 	std::vector<std::string> importableOutputPaths;
@@ -173,12 +164,12 @@ void processInputForConversions(const std::string& input,
 	for (int idx : processedIndices)
 	    filesToProcess.push_back(fileList[idx - 1]);
 	const std::size_t totalBytes = calculateTotalBytesForConversions(
-	    filesToProcess, modeMdf, modeNrg, modeDaa, modeUif, modeB5i, modeCdi, modePdi);
+	    filesToProcess, mode.mdf, mode.nrg, mode.daa, mode.uif, mode.b5i, mode.cdi, mode.pdi);
 
 	const std::size_t totalTasks = processedIndices.size();
 	const std::string suffix = (totalTasks > 1 ? "tasks" : "task");
 	const std::string operation =
-	    buildOperationLabel(modeMdf, modeNrg, modeDaa, modeUif, modeB5i, modeCdi, modePdi);
+	    buildOperationLabel(mode.mdf, mode.nrg, mode.daa, mode.uif, mode.b5i, mode.cdi, mode.pdi);
 
 	clearScrollBuffer();
 	std::ostringstream hdr;
@@ -197,24 +188,22 @@ void processInputForConversions(const std::string& input,
 	auto& skippedTasks = batchResults.skippedTasks;
 	std::atomic<bool>   isProcessingComplete(false);
 
-	std::thread progressThread = launchProgressBar(
-	    &completedBytes, totalBytes,
-	    &completedTasks, &failedTasks, totalTasks,
-	    &isProcessingComplete, &verbose, operation, header, &skippedTasks, &cancelledTasks);
+	std::thread progressThread = launchProgressBar(ProgressBarContext{
+	    .completedBytes = &completedBytes,
+	    .totalBytes = totalBytes,
+	    .completedTasks = &completedTasks,
+	    .failedTasks = &failedTasks,
+	    .totalTasks = totalTasks,
+	    .isComplete = &isProcessingComplete,
+	    .verbose = &verbose,
+	    .operation = operation,
+	    .header = header,
+	    .skippedTasks = &skippedTasks,
+	    .cancelledTasks = &cancelledTasks});
 
 	const std::vector<int> indices(processedIndices.begin(), processedIndices.end());
 	std::atomic<std::size_t> nextIndex(0);
 
-
-	const ConversionMode mode{
-		.mdf = modeMdf,
-		.nrg = modeNrg,
-		.daa = modeDaa,
-		.uif = modeUif,
-		.b5i = modeB5i,
-		.cdi = modeCdi,
-		.pdi = modePdi
-	};
 
 	const ConversionBatchData batchData{
 		.completedBytes = &completedBytes,

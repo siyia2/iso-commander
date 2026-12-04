@@ -622,9 +622,9 @@ namespace windowsWriter_engine::copy {
 	                    std::size_t bufferSize,
 	                    char* buf,
 	                    std::atomic<std::uint64_t>& totalAccumulator,
-	                    std::vector<std::uint64_t>* checksums,
-	                    bool buffered,
-	                    const std::stop_token& cancelToken, std::atomic<bool>* cancelObserved) {
+	                    const CopyOptions& options) {
+
+		const auto [checksums, buffered, cancelToken, cancelObserved] = options;
 
 		const CopyCancellation cancellation{cancelToken, cancelObserved};
 

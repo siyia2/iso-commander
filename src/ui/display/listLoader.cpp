@@ -360,7 +360,7 @@ namespace {
 	}
 
 	/**
-	 * @brief Updates filter state and synchronizes pending selection indices after a refresh.
+	 * @brief Updates filter state after a mounted-directory refresh.
 	 *
 	 * Resets the filter stack and view (clearing @p filteredFiles and setting
 	 * @p isFiltered to @c false) when the filtered list has caught up with the
@@ -375,21 +375,12 @@ namespace {
 	 * @param[in,out] filteredFiles     Filtered entries; cleared when filter state resets.
 	 * @param[in,out] isFiltered        Active filter flag; reset to @c false on reset.
 	 * @param[in]     umountMvRmBreak   Forces a filter reset when @c true.
-	 * @param[in,out] pendingIndices    Staged selection indices updated via @c syncIsoPendingDisplay.
-	 * @param[in,out] hasPendingProcess Staged-process state flag updated alongside @p pendingIndices.
 	 * @param[in]     currentPage       Active page index saved on filter reset.
 	 * @param[out]    originalPage      Receives @p currentPage when filter state is reset.
-	 * @param[in]     dirsChanged       Whether the mounted directory list changed this pass.
 	 */
-	void syncFilterAndPendingSelection(const std::vector<std::string>& isoDirs,
-	                                   std::vector<std::string>& filteredFiles,
-	                                   bool& isFiltered,
-	                                   bool umountMvRmBreak,
-	                                   std::vector<std::string>& pendingIndices,
-	                                   bool& hasPendingProcess,
-	                                   std::size_t currentPage,
-	                                   std::size_t& originalPage,
-	                                   bool dirsChanged, const std::shared_ptr<RefreshState>& state) {
+	void syncMountedFilter(const std::vector<std::string>& isoDirs,
+	                       std::vector<std::string>& filteredFiles, bool& isFiltered,
+	                       bool umountMvRmBreak, std::size_t currentPage, std::size_t& originalPage) {
 
 		if (filteredFiles.size() == isoDirs.size() || umountMvRmBreak) {
 			originalPage = currentPage;
@@ -398,6 +389,11 @@ namespace {
 			filteredFiles.clear();
 		}
 
+	}
+
+	/// Synchronizes staged selection and clears untracked selections after a directory change.
+	void syncMountedPendingSelection(std::vector<std::string>& pendingIndices, bool& hasPendingProcess,
+	                                 bool dirsChanged, const std::shared_ptr<RefreshState>& state) {
 		const bool pendingTracked = syncIsoPendingDisplay(state.get(), pendingIndices, hasPendingProcess, false);
 
 		if (!pendingTracked && dirsChanged) {
@@ -474,9 +470,8 @@ bool loadAndDisplayMountedISOs(std::vector<std::string>& isoDirs, std::vector<st
 		return false;
 	}
 
-	syncFilterAndPendingSelection(isoDirs, filteredFiles, isFiltered, umountMvRmBreak,
-	                              pendingIndices, hasPendingProcess, currentPage,
-	                              originalPage, dirsChanged, state);
+	syncMountedFilter(isoDirs, filteredFiles, isFiltered, umountMvRmBreak, currentPage, originalPage);
+	syncMountedPendingSelection(pendingIndices, hasPendingProcess, dirsChanged, state);
 
 	printList(
 	    isFiltered ? filteredFiles : isoDirs,

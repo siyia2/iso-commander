@@ -591,9 +591,8 @@ namespace {
 
 				std::size_t totalPages = countPages();
 				bool need2Sort = false;
-				const bool handled = processPaginationHelpAndDisplay(
-				    input, totalPages, currentPage, isFiltered, needsClrScrn,
-				    operation, need2Sort, &isAtISOList, filteredFiles, &refreshState->filteringIndicator);
+				const bool handled = processPaginationHelpAndDisplay(input, PaginationPosition{totalPages, currentPage},
+				    isFiltered, needsClrScrn, operation, need2Sort, &isAtISOList, filteredFiles, &refreshState->filteringIndicator);
 				return handled ? LoopAction::Continue : LoopAction::Proceed;
 
 			}

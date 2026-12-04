@@ -49,9 +49,7 @@ namespace isocmd_tests {
 				std::vector<std::uint64_t> checksums;
 				{
 					Scope scope(plan);
-					result = processEntries({{src, dst, data.size(), false}},
-					    ntfs ? IsoType::WindowsInstall : IsoType::FatOnly,
-					    ntfs ? tmp.path.string() : "", buffer.size(), buffer.data(), total, &checksums, buffered);
+					result = processEntries({{src, dst, data.size(), false}}, ntfs ? IsoType::WindowsInstall : IsoType::FatOnly, ntfs ? tmp.path.string() : "", buffer.size(), buffer.data(), total, windowsWriter_engine::copy::CopyOptions{.checksums = &checksums, .buffered = buffered});
 				}
 				CHECK(result == success);
 				if (success) {
@@ -165,8 +163,7 @@ namespace isocmd_tests {
 			{
 				Scope scope(plan);
 				auto task = std::async(std::launch::async, [&] {
-					return processEntries(entries, IsoType::FatOnly, "", f.buffer.size(),
-					    f.buffer.data(), total, nullptr, buffered, token);
+					return processEntries(entries, IsoType::FatOnly, "", f.buffer.size(), f.buffer.data(), total, windowsWriter_engine::copy::CopyOptions{.checksums = nullptr, .buffered = buffered, .cancelToken = token});
 				});
 				const bool entered = blockedWrite.try_acquire_for(std::chrono::seconds(5));
 				GlobalState::g_operationCancelled = true;
@@ -180,8 +177,7 @@ namespace isocmd_tests {
 			CHECK(plan[Call::Pwrite].calls.load() == 1);
 			std::stop_source nextBatch;
 			total = 0;
-			CHECK(processEntries(entries, IsoType::FatOnly, "", f.buffer.size(),
-			    f.buffer.data(), total, nullptr, buffered, nextBatch.get_token()));
+			CHECK(processEntries(entries, IsoType::FatOnly, "", f.buffer.size(), f.buffer.data(), total, windowsWriter_engine::copy::CopyOptions{.checksums = nullptr, .buffered = buffered, .cancelToken = nextBatch.get_token()}));
 			CHECK(total == 8192 && readFile(second) == readFile(f.src));
 		}
 	}

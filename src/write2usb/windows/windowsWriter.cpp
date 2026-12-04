@@ -1027,10 +1027,7 @@ static bool copyAndVerifyWindowsIso(
 		    ? (&entries == &ntfsEntries ? &ntfsChecksums : &espChecksums)
 		    : nullptr;
 
-		return copy::processEntries(
-		    entries, targets.isoType, targets.ntfsMnt,
-		    &entries == &ntfsEntries ? copy::kBufferSize : copy::kFatBufferSize, ioBuf.data,
-		    totalBytesWrittenAccumulator, checksums, buffered, slot.cancelToken, &slot.cancelObserved);
+		return copy::processEntries(entries, targets.isoType, targets.ntfsMnt, &entries == &ntfsEntries ? copy::kBufferSize : copy::kFatBufferSize, ioBuf.data, totalBytesWrittenAccumulator, copy::CopyOptions{.checksums = checksums, .buffered = buffered, .cancelToken = slot.cancelToken, .cancelObserved = &slot.cancelObserved});
 
 	};
 

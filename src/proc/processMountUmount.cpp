@@ -220,11 +220,18 @@ void processInputForMountOrUmount(const std::string& input,
 	auto& cancelledTasks = batchResults.cancelledTasks;
 	std::atomic<bool> isProcessingComplete(false);
 
-	std::thread progressThread = launchProgressBar(
-	    nullptr, static_cast<std::size_t>(0),
-	    &completedTasks, &failedTasks, selectedIndices.size(),
-	    &isProcessingComplete, &verbose,
-	    coloredProcess, header, isUnmount ? nullptr : &skippedTasks, &cancelledTasks);
+	std::thread progressThread = launchProgressBar(ProgressBarContext{
+	    .completedBytes = nullptr,
+	    .totalBytes = static_cast<std::size_t>(0),
+	    .completedTasks = &completedTasks,
+	    .failedTasks = &failedTasks,
+	    .totalTasks = selectedIndices.size(),
+	    .isComplete = &isProcessingComplete,
+	    .verbose = &verbose,
+	    .operation = coloredProcess,
+	    .header = header,
+	    .skippedTasks = isUnmount ? nullptr : &skippedTasks,
+	    .cancelledTasks = &cancelledTasks});
 
 	runWorkerChunks(pool, indexChunks, files, completedTasks, failedTasks, skippedTasks, cancelledTasks, isUnmount);
 

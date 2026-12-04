@@ -56,8 +56,18 @@ namespace isocmd_tests {
 			const std::string operation = trackBytes ? "c2iso" : "mount";
 			const std::string header = "\nProcessing " + operation + "\n";
 			std::cout << header << std::flush;
-			displayProgressBarWithSize(trackBytes ? &bytes : nullptr, trackBytes ? 1000 : 0,
-			                           &completed, &failed, 10, &done, &verbose, operation, header, &skipped, &cancelled);
+			displayProgressBarWithSize(ProgressBarContext{
+	    .completedBytes = trackBytes ? &bytes : nullptr,
+	    .totalBytes = trackBytes ? std::size_t{1000} : std::size_t{0},
+	    .completedTasks = &completed,
+	    .failedTasks = &failed,
+	    .totalTasks = 10,
+	    .isComplete = &done,
+	    .verbose = &verbose,
+	    .operation = operation,
+	    .header = header,
+	    .skippedTasks = &skipped,
+	    .cancelledTasks = &cancelled});
 			worker.join();
 			CHECK(!verbose && GlobalState::g_operationCancelled);
 			CHECK(completed == 4 && failed == 4 && skipped == 2 && bytes == 900);
@@ -74,8 +84,18 @@ namespace isocmd_tests {
 			bool verbose = true;
 			const std::string header = "\nProcessing umount\n";
 			std::cout << header << std::flush;
-			displayProgressBarWithSize(nullptr, 0, &completed, &failed, 10,
-			                           &done, &verbose, "umount", header, nullptr, &cancelledTasks);
+			displayProgressBarWithSize(ProgressBarContext{
+	    .completedBytes = nullptr,
+	    .totalBytes = 0,
+	    .completedTasks = &completed,
+	    .failedTasks = &failed,
+	    .totalTasks = 10,
+	    .isComplete = &done,
+	    .verbose = &verbose,
+	    .operation = "umount",
+	    .header = header,
+	    .skippedTasks = nullptr,
+	    .cancelledTasks = &cancelledTasks});
 			CHECK(!verbose);
 
 		}
@@ -90,8 +110,18 @@ namespace isocmd_tests {
 			bool verbose = true;
 			const std::string header = "\nProcessing mount\n";
 			std::cout << header << std::flush;
-			displayProgressBarWithSize(&bytes, 10, &completed, &failed, 10,
-			                           &done, &verbose, "mount", header, &skipped, &cancelled);
+			displayProgressBarWithSize(ProgressBarContext{
+	    .completedBytes = &bytes,
+	    .totalBytes = 10,
+	    .completedTasks = &completed,
+	    .failedTasks = &failed,
+	    .totalTasks = 10,
+	    .isComplete = &done,
+	    .verbose = &verbose,
+	    .operation = "mount",
+	    .header = header,
+	    .skippedTasks = &skipped,
+	    .cancelledTasks = &cancelled});
 			CHECK(!verbose);
 
 		}
@@ -106,8 +136,17 @@ namespace isocmd_tests {
 			bool verbose = true;
 			const std::string header = "\nProcessing c2iso\n";
 			std::cout << header << std::flush;
-			displayProgressBarWithSize(&bytes, 1000, &completed, &failed, 10,
-			                           &done, &verbose, "c2iso", header, &skipped);
+			displayProgressBarWithSize(ProgressBarContext{
+	    .completedBytes = &bytes,
+	    .totalBytes = 1000,
+	    .completedTasks = &completed,
+	    .failedTasks = &failed,
+	    .totalTasks = 10,
+	    .isComplete = &done,
+	    .verbose = &verbose,
+	    .operation = "c2iso",
+	    .header = header,
+	    .skippedTasks = &skipped});
 			CHECK(!verbose);
 
 		}

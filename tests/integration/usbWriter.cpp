@@ -37,7 +37,7 @@ namespace isocmd_tests {
 		const std::vector<IsoCopyEntry> entries{{{}, fat/"empty-dir", 0, true}, {src, fat/"boot/boot.wim", image.size(), false},
 			{src, ntfs/"sources/install.wim", image.size(), false}, {empty, ntfs/"empty", 0, false}};
 		std::vector<std::uint64_t> checksums;
-		CHECK(processEntries(entries, IsoType::WindowsInstall, ntfs.string(), buf.size(), buf.data(), total, &checksums));
+		CHECK(processEntries(entries, IsoType::WindowsInstall, ntfs.string(), buf.size(), buf.data(), total, windowsWriter_engine::copy::CopyOptions{.checksums = &checksums}));
 		usb_verify::Checksum64 expected; expected.update(image.data(), image.size());
 		CHECK(checksums == std::vector<std::uint64_t>({expected.value, expected.value, 0}));
 		CHECK(fs::is_directory(fat/"empty-dir") && readFile(fat/"boot/boot.wim") == image && readFile(ntfs/"sources/install.wim") == image);

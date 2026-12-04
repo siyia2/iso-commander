@@ -14,6 +14,7 @@ import isocmd.select.select;
 import isocmd.select.selectShared;
 import isocmd.select.pendingSelection;
 import isocmd.proc.process;
+import isocmd.ops.convert;
 import isocmd.ui.display.listLoader;
 import isocmd.ui.interface.pagination;
 import isocmd.ui.cli.promptRow;
@@ -263,7 +264,8 @@ namespace {
 			 */
 			void convert(const std::string& input, std::vector<std::string>& target) {
 
-				processInputForConversions(input, target, isMdf, isNrg, isDaa, verbose, isUif, isB5i, isCdi, isPdi);
+				processInputForConversions(input, target, ConversionMode{.mdf = isMdf, .nrg = isNrg, .daa = isDaa,
+				    .uif = isUif, .b5i = isB5i, .cdi = isCdi, .pdi = isPdi}, verbose);
 
 			}
 
@@ -487,9 +489,9 @@ namespace {
 				    ? ((files.size() + GlobalState::ITEMS_PER_PAGE - 1) / GlobalState::ITEMS_PER_PAGE)
 				    : 0;
 
-				const bool handled = processPaginationHelpAndDisplay(
-				    input, totalPages, currentPage, isFiltered, needsClrScrn,
-				    operation, need2Sort, nullptr, files, state ? &state->filteringIndicator : nullptr);
+				const bool handled = processPaginationHelpAndDisplay(input, PaginationPosition{totalPages, currentPage},
+
+				    isFiltered, needsClrScrn, operation, need2Sort, nullptr, files, state ? &state->filteringIndicator : nullptr);
 				return handled ? LoopAction::Continue : LoopAction::Proceed;
 
 			}

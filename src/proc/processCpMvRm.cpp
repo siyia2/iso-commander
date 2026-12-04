@@ -342,10 +342,18 @@ void processInputForCpMvRm(const std::string& input,
 	auto& cancelledTasks = batchResults.cancelledTasks;
 	std::atomic<bool> isProcessingComplete(false);
 
-	std::thread progressThread = launchProgressBar(
-	    &completedBytes, totalBytes, &completedTasks, &failedTasks,
-	    totalTasks, &isProcessingComplete, &verbose,
-	    coloredProcess, header, nullptr, &cancelledTasks);
+	std::thread progressThread = launchProgressBar(ProgressBarContext{
+	    .completedBytes = &completedBytes,
+	    .totalBytes = totalBytes,
+	    .completedTasks = &completedTasks,
+	    .failedTasks = &failedTasks,
+	    .totalTasks = totalTasks,
+	    .isComplete = &isProcessingComplete,
+	    .verbose = &verbose,
+	    .operation = coloredProcess,
+	    .header = header,
+	    .skippedTasks = nullptr,
+	    .cancelledTasks = &cancelledTasks});
 
 	std::vector<std::string> importableDestPaths;
 	std::mutex destPathsMutex;

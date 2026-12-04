@@ -235,7 +235,8 @@ namespace isocmd_tests {
 		auto command = [&](const std::string& cmd) {
 
 			redraw = false;
-			return processPaginationHelpAndDisplay(cmd, total, page, filtered, redraw, "cp", sort, nullptr, files);
+			return processPaginationHelpAndDisplay(cmd, PaginationPosition{total, page},
+			    filtered, redraw, "cp", sort, nullptr, files);
 
 		};
 		struct PageCase {

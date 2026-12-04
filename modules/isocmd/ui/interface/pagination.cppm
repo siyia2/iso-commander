@@ -17,11 +17,15 @@ std::string handlePaginatedDisplay(
 	bool disableTabCompletion = false
 );
 
+struct PaginationPosition {
+    std::size_t& totalPages;
+    std::size_t& currentPage;
+};
+
 /// Handles pagination keys, help ('?'), and display toggles ('*', '~').
 bool processPaginationHelpAndDisplay(
     const std::string& inputString,
-    std::size_t& totalPages,
-    std::size_t& currentPage,
+    PaginationPosition position,
     bool& isFiltered,
     bool& needsClrScrn,
     const std::string& operation,

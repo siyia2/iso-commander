@@ -182,36 +182,25 @@ namespace {
 	 */
 	class ProgressBarSession {
 	public:
-		ProgressBarSession(
-		    std::atomic<std::size_t>* completedBytes,
-		    std::size_t totalBytes,
-		    std::atomic<std::size_t>* completedTasks,
-		    std::atomic<std::size_t>* failedTasks,
-		    std::size_t totalTasks,
-		    std::atomic<bool>* isComplete,
-		    bool* verbose,
-		    const std::string& operation,
-		    const std::string& header,
-		    std::atomic<std::size_t>* skippedTasks,
-		    std::atomic<std::size_t>* cancelledTasks, bool syntheticTaskBytes)
+		explicit ProgressBarSession(const ProgressBarContext& context)
 		    : pc_(resolveProgressTheme()),
-		      completedBytes_(completedBytes),
-		      totalBytes_(totalBytes),
-		      completedTasks_(completedTasks),
-		      failedTasks_(failedTasks),
-		      skippedTasks_(skippedTasks),
-		      cancelledTasks_(cancelledTasks),
-		      syntheticTaskBytes_(syntheticTaskBytes),
-		      totalTasks_(totalTasks),
-		      isComplete_(isComplete),
-		      verbose_(verbose),
-		      operation_(operation),
-		      header_(header),
-		      processingBarWidth_(processingBarWidthFor(operation)),
-		      bytesTrackingEnabled_(completedBytes != nullptr),
+		      completedBytes_(context.completedBytes),
+		      totalBytes_(context.totalBytes),
+		      completedTasks_(context.completedTasks),
+		      failedTasks_(context.failedTasks),
+		      skippedTasks_(context.skippedTasks),
+		      cancelledTasks_(context.cancelledTasks),
+		      syntheticTaskBytes_(context.syntheticTaskBytes),
+		      totalTasks_(context.totalTasks),
+		      isComplete_(context.isComplete),
+		      verbose_(context.verbose),
+		      operation_(context.operation),
+		      header_(context.header),
+		      processingBarWidth_(processingBarWidthFor(context.operation)),
+		      bytesTrackingEnabled_(context.completedBytes != nullptr),
 		      totalBytesFormatted_(
-		          completedBytes != nullptr
-		              ? formatSize(static_cast<double>(totalBytes))
+		          context.completedBytes != nullptr
+		              ? formatSize(static_cast<double>(context.totalBytes))
 		              : std::string()),
 		      curSize_(watcher_.get()),
 		      lastSize_(curSize_) {}
@@ -1009,69 +998,14 @@ namespace {
  * layout, line building, final report, verbose prompt). This function only
  * forwards its arguments and runs the session.
  *
- * @param completedBytes Atomic counter for bytes processed.
- * @param totalBytes     Total bytes to process.
- * @param completedTasks Atomic counter for successful tasks.
- * @param failedTasks    Atomic counter for failed tasks.
- * @param skippedTasks   Optional atomic counter for skipped tasks.
- *                       Skips advance progress but not the successful count.
- * @param cancelledTasks Optional subset of failed tasks that were cancelled.
- *                       Enables exact final cancellation accounting.
- * @param syntheticTaskBytes True for CLI mount/unmount task-count byte counters.
- * @param isComplete     Atomic boolean signaling operation completion.
- * @param verbose        Pointer to boolean to store user preference for
- *                       verbose output.
- * @param operation      Description of the current operation.
- * @param header         Exact text the caller printed above the progress
- *                       block (blank line, "Processing ... (Ctrl+c:cancel)"
- *                       line, trailing newline). Reprinted after a resize
- *                       wipe. If empty, a single blank line is used instead.
+ * @param context Progress counters, totals, flags and owned display text.
  */
-void displayProgressBarWithSize(
-    std::atomic<std::size_t>* completedBytes,
-    std::size_t totalBytes,
-    std::atomic<std::size_t>* completedTasks,
-    std::atomic<std::size_t>* failedTasks,
-    std::size_t totalTasks,
-    std::atomic<bool>* isComplete,
-    bool* verbose,
-    const std::string& operation,
-    const std::string& header,
-    std::atomic<std::size_t>* skippedTasks,
-    std::atomic<std::size_t>* cancelledTasks, bool syntheticTaskBytes) {
-
-	ProgressBarSession session(
-	    completedBytes,
-	    totalBytes,
-	    completedTasks,
-	    failedTasks,
-	    totalTasks,
-	    isComplete,
-	    verbose,
-	    operation,
-	    header, skippedTasks, cancelledTasks, syntheticTaskBytes);
-
+void displayProgressBarWithSize(const ProgressBarContext& context) {
+	ProgressBarSession session(context);
 	session.run();
-
 }
 
 // Keep the std::thread constructor instantiation in a single translation unit.
-std::thread launchProgressBar(
-    std::atomic<std::size_t>* completedBytes,
-    std::size_t totalBytes,
-    std::atomic<std::size_t>* completedTasks,
-    std::atomic<std::size_t>* failedTasks,
-    std::size_t totalTasks,
-    std::atomic<bool>* isComplete,
-    bool* verbose,
-    const std::string& operation,
-    const std::string& header,
-    std::atomic<std::size_t>* skippedTasks,
-    std::atomic<std::size_t>* cancelledTasks, bool syntheticTaskBytes) {
-
-	return std::thread(displayProgressBarWithSize,
-	                   completedBytes, totalBytes,
-	                   completedTasks, failedTasks, totalTasks,
-	                   isComplete, verbose, operation, header, skippedTasks, cancelledTasks, syntheticTaskBytes);
-
+std::thread launchProgressBar(ProgressBarContext context) {
+	return std::thread(displayProgressBarWithSize, std::move(context));
 }

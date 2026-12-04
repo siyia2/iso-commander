@@ -34,6 +34,14 @@ namespace windowsWriter_engine::copy {
 	inline constexpr std::size_t kBufferedSyncSize = 4 * 1024 * 1024;
 	inline constexpr std::size_t kBufferAlign      = 4096;
 
+	/// Optional checksum, write mode and cancellation inputs.
+	struct CopyOptions {
+		std::vector<std::uint64_t>* checksums = nullptr;
+		bool buffered = true;
+		std::stop_token cancelToken = {};
+		std::atomic<bool>* cancelObserved = nullptr;
+	};
+
 	/**
 	 * @brief Iterates one entry list, creating directories and copying files.
 	 *
@@ -45,8 +53,7 @@ namespace windowsWriter_engine::copy {
 	 * Multi-chunk files overlap source reads and checksumming with ordered writes
 	 * using two aligned buffers; single-chunk files remain synchronous.
 	 *
-	 * @param checksums Optional output of CRC-64 values, one per file in entry order.
-	 * @param buffered Use buffered writes (default); false selects O_DIRECT.
+	 * @param options Optional CRC-64 output, buffered/direct mode and cancellation state.
 	 * @return false on the first copy failure or cancellation; true otherwise.
 	 */
 	bool processEntries(const std::vector<write2usb_detail::IsoCopyEntry>& entries,
@@ -55,10 +62,7 @@ namespace windowsWriter_engine::copy {
 	                    std::size_t bufferSize,
 	                    char* buf,
 	                    std::atomic<std::uint64_t>& totalAccumulator,
-	                    std::vector<std::uint64_t>* checksums = nullptr,
-	                    bool buffered = true,
-	                    const std::stop_token& cancelToken = {},
-	                    std::atomic<bool>* cancelObserved = nullptr);
+	                    const CopyOptions& options = {});
 
 } // namespace windowsWriter_engine::copy
 

@@ -461,11 +461,19 @@ int handleMount(const ParsedArgs& args) {
 		clearScrollBuffer();
 		std::cout << header;
 
-		barThread = launchProgressBar(
-		    &completedBytes, totalTasks,
-		    &completedTasks, &failedTasks, totalTasks,
-		    &isComplete, &showVerbose,
-		    coloredProcess, header, &skippedTasks, &cancelledTasks, true);
+		barThread = launchProgressBar(ProgressBarContext{
+	    .completedBytes = &completedBytes,
+	    .totalBytes = totalTasks,
+	    .completedTasks = &completedTasks,
+	    .failedTasks = &failedTasks,
+	    .totalTasks = totalTasks,
+	    .isComplete = &isComplete,
+	    .verbose = &showVerbose,
+	    .operation = coloredProcess,
+	    .header = header,
+	    .skippedTasks = &skippedTasks,
+	    .cancelledTasks = &cancelledTasks,
+	    .syntheticTaskBytes = true});
 	}
 
 	std::size_t nextTaskVal = runMountThreadPool(files, args.silentMode, completedBytes, completedTasks, failedTasks, skippedTasks, cancelledTasks);

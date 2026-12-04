@@ -3,6 +3,7 @@
 export module isocmd.proc.process;
 
 import std;
+import isocmd.ops.convert;
 
 // C++ linkage keeps declarations compatible with definitions in the .cpp files.
 export extern "C++" {
@@ -40,25 +41,28 @@ void handleIsoFileOperation(const FileOperationOptions& options,
 
 // --- Progress Monitoring & UI ---
 
+/// Progress inputs; borrowed counters and flags must outlive the renderer.
+struct ProgressBarContext {
+    std::atomic<std::size_t>* completedBytes;
+    std::size_t totalBytes;
+    std::atomic<std::size_t>* completedTasks;
+    std::atomic<std::size_t>* failedTasks;
+    std::size_t totalTasks;
+    std::atomic<bool>* isComplete;
+    bool* verbose;
+    std::string operation;
+    std::string header = "";
+    std::atomic<std::size_t>* skippedTasks = nullptr;
+    std::atomic<std::size_t>* cancelledTasks = nullptr;
+    bool syntheticTaskBytes = false;
+};
+
 /**
 - Renders a visual progress bar based on byte count and task completion.
 - An optional skipped-task counter advances progress without adding successes.
 - An optional cancelled-task counter excludes cancelled failures from final task progress.
  */
-void displayProgressBarWithSize(
-    std::atomic<std::size_t>* completedBytes,
-    std::size_t totalBytes,
-    std::atomic<std::size_t>* completedTasks,
-    std::atomic<std::size_t>* failedTasks,
-    std::size_t totalTasks,
-    std::atomic<bool>* isComplete,
-    bool* verbose,
-    const std::string& operation,
-    const std::string& header = "",
-    std::atomic<std::size_t>* skippedTasks = nullptr,
-    std::atomic<std::size_t>* cancelledTasks = nullptr,
-    bool syntheticTaskBytes = false
-);
+void displayProgressBarWithSize(const ProgressBarContext& context);
 
 /**
  * @brief Starts the progress renderer on a dedicated thread.
@@ -67,20 +71,7 @@ void displayProgressBarWithSize(
  * just like constructing std::thread directly. Counter and verbose pointers
  * retain their existing lifetimes; the caller must join the returned thread.
  */
-std::thread launchProgressBar(
-    std::atomic<std::size_t>* completedBytes,
-    std::size_t totalBytes,
-    std::atomic<std::size_t>* completedTasks,
-    std::atomic<std::size_t>* failedTasks,
-    std::size_t totalTasks,
-    std::atomic<bool>* isComplete,
-    bool* verbose,
-    const std::string& operation,
-    const std::string& header,
-    std::atomic<std::size_t>* skippedTasks = nullptr,
-    std::atomic<std::size_t>* cancelledTasks = nullptr,
-    bool syntheticTaskBytes = false
-);
+std::thread launchProgressBar(ProgressBarContext context);
 
 // --- Metadata & Calculation Helpers ---
 
@@ -120,17 +111,7 @@ void processInputForCpMvRm(
 );
 
 /// Processes a user selection for converting images to ISO.
-void processInputForConversions(
-    const std::string &input,
-    std::vector<std::string> &fileList,
-    const bool &modeMdf,
-    const bool &modeNrg,
-    const bool &modeDaa,
-    bool &verbose,
-    const bool &modeUif = false,
-    const bool &modeB5i = false,
-    const bool &modeCdi = false,
-    const bool &modePdi = false
-);
+void processInputForConversions(const std::string& input, std::vector<std::string>& fileList,
+                                const ConversionMode& mode, bool& verbose);
 
 } // extern "C++"

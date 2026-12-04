@@ -343,30 +343,19 @@ static std::size_t calculateConversionTotalBytes(
  * In silent mode, no terminal output or background thread is created.
  *
  * @param args          Parsed command-line arguments controlling output.
- * @param completedBytes Atomic counter tracking completed output bytes.
- * @param totalBytes     Estimated total output size in bytes.
- * @param completedTasks Atomic counter tracking successful conversions.
- * @param failedTasks    Atomic counter tracking failed conversions.
- * @param skippedTasks   Atomic counter tracking skipped conversions.
- * @param totalTasks     Total number of conversion tasks.
- * @param isComplete     Atomic flag indicating completion of all workers.
- * @param showVerbose    Shared flag indicating whether detailed results
- *                       should be displayed.
+ * @param results Shared batch counters.
+ * @param totalBytes Estimated output size.
+ * @param totalTasks Total conversion tasks.
+ * @param isComplete Completion flag.
+ * @param showVerbose Verbose output preference.
  *
  * @return A joinable progress-monitoring thread when output is enabled,
  *         or a non-joinable thread in silent mode.
  */
 static std::thread startConversionProgress(
-    const ParsedArgs& args,
-    std::atomic<std::size_t>& completedBytes,
-    std::size_t totalBytes,
-    std::atomic<std::size_t>& completedTasks,
-    std::atomic<std::size_t>& failedTasks,
-    std::atomic<std::size_t>& skippedTasks,
-    std::atomic<std::size_t>& cancelledTasks,
-    std::size_t totalTasks,
-    std::atomic<bool>& isComplete,
-    bool& showVerbose) {
+    const ParsedArgs& args, OperationBatchResults& results,
+    std::size_t totalBytes, std::size_t totalTasks,
+    std::atomic<bool>& isComplete, bool& showVerbose) {
 
 	if (args.silentMode)
 	    return {};
@@ -387,11 +376,18 @@ static std::thread startConversionProgress(
 	clearScrollBuffer();
 	std::cout << header;
 
-	return launchProgressBar(
-	    &completedBytes, totalBytes,
-	    &completedTasks, &failedTasks, totalTasks,
-	    &isComplete, &showVerbose,
-	    coloredProcess, header, &skippedTasks, &cancelledTasks);
+	return launchProgressBar(ProgressBarContext{
+	    .completedBytes = &results.completedBytes,
+	    .totalBytes = totalBytes,
+	    .completedTasks = &results.completedTasks,
+	    .failedTasks = &results.failedTasks,
+	    .totalTasks = totalTasks,
+	    .isComplete = &isComplete,
+	    .verbose = &showVerbose,
+	    .operation = coloredProcess,
+	    .header = header,
+	    .skippedTasks = &results.skippedTasks,
+	    .cancelledTasks = &results.cancelledTasks});
 
 }
 
@@ -617,17 +613,7 @@ int handleConvert(const ParsedArgs& args) {
 	    binImg, mdf, nrg, daa, uif, b5i, cdi, pdi);
 
 	// Start progress display.
-	std::thread barThread = startConversionProgress(
-	    args,
-	    completedBytes,
-	    totalBytes,
-	    completedTasks,
-	    failedTasks,
-	    skippedTasks,
-	    cancelledTasks,
-	    images.size(),
-	    isComplete,
-	    showVerbose);
+	std::thread barThread = startConversionProgress(args, batchResults, totalBytes, images.size(), isComplete, showVerbose);
 
 	// Build and execute conversion tasks.
 	const auto tasks = buildConversionTasks(

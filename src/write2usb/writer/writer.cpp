@@ -160,6 +160,12 @@ namespace {
 		using progress::Clock;
 		using io::IsoBufferPool;
 
+		/// Logical sizes and direct-I/O geometry for a raw ISO transfer.
+		struct StreamGeometry {
+			std::uint64_t fileSize, paddedSize;
+			std::size_t bufferSize, writeChunk, sectorSize;
+		};
+
 		/**
 		 * @brief Streams an ISO to a block device using double buffering.
 		 *
@@ -173,21 +179,16 @@ namespace {
 			/**
 			 * @param isoFd         ISO descriptor, positioned at offset 0 (not owned).
 			 * @param devFd         Block device opened with O_DIRECT (not owned).
-			 * @param fileSize      True ISO size in bytes.
-			 * @param paddedSize    @p fileSize rounded up to a sector multiple.
-			 * @param bufferSize    Size of each buffer (multiple of the sector size).
-			 * @param writeChunk    Maximum bytes per write() (multiple of the sector size).
-			 * @param sectorSize    Effective direct-I/O alignment in bytes.
+			 * @param geometry      Logical sizes, buffer sizes and direct-I/O alignment.
 			 * @param buffers       Pre-allocated aligned buffers; they must outlive the streamer.
 			 * @param progressData  Progress array shared with the UI.
 			 * @param progressIndex Slot of this operation in @p progressData.
 			 */
-			IsoStreamer(int isoFd, int devFd, std::uint64_t fileSize, std::uint64_t paddedSize,
-			            std::size_t bufferSize, std::size_t writeChunk, std::size_t sectorSize,
+			IsoStreamer(int isoFd, int devFd, const StreamGeometry& geometry,
 			            IsoBufferPool& buffers,
 			            std::vector<ProgressInfo>& progressData, std::size_t progressIndex)
-			    : isoFd_(isoFd), devFd_(devFd), fileSize_(fileSize), paddedSize_(paddedSize),
-			      bufferSize_(bufferSize), writeChunk_(writeChunk), sectorSize_(sectorSize),
+			    : isoFd_(isoFd), devFd_(devFd), fileSize_(geometry.fileSize), paddedSize_(geometry.paddedSize),
+			      bufferSize_(geometry.bufferSize), writeChunk_(geometry.writeChunk), sectorSize_(geometry.sectorSize),
 			      progressData_(progressData), progressIndex_(progressIndex),
 			      verify_(progressData[progressIndex].verifyRequested),
 			      verifyBuffer_(buffers.front()->data) {
@@ -873,8 +874,8 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	if (!io::allocateAlignedBuffers(buffers, sectorSize, bufferSize))
 	    return fail();
 
-	stream::IsoStreamer streamer(iso.fd, dev.fd, fileSize, paddedSize, bufferSize, writeChunk,
-	                             static_cast<std::size_t>(sectorSize), buffers, progressData, progressIndex);
+	stream::IsoStreamer streamer(iso.fd, dev.fd, stream::StreamGeometry{fileSize, paddedSize, bufferSize, writeChunk,
+	                             static_cast<std::size_t>(sectorSize)}, buffers, progressData, progressIndex);
 	return streamer.run();
 
 }

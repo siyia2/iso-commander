@@ -158,8 +158,7 @@ namespace {
  * (full-path toggle).
  *
  * @param command The command string entered by the user.
- * @param totalPages Reference to the total number of pages available.
- * @param currentPage Reference to the current page index.
+ * @param position References to total pages and current page.
  * @param isFiltered Flag indicating if the file list is currently filtered.
  * @param needsClrScrn Flag set to true if the screen requires a refresh/clear.
  * @param operation The current operation context (e.g., "mount", "umount", "write2usb").
@@ -169,10 +168,12 @@ namespace {
  * @return true if the command was handled (caller should usually continue the loop);
  *         false if it was not recognized.
  */
-bool processPaginationHelpAndDisplay(const std::string& command, std::size_t& totalPages, std::size_t& currentPage,
+bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosition position,
                                      bool& isFiltered, bool& needsClrScrn, const std::string& operation,
                                      bool& need2Sort, std::atomic<bool>* isAtISOList,
                                      std::vector<std::string>& filteredFiles, std::atomic<bool>* filteringIndicator) {
+
+	auto& [totalPages, currentPage] = position;
 
 	const bool isMount      = (operation == "mount");
 	const bool isUnmount    = (operation == "umount");

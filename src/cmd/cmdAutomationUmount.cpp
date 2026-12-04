@@ -273,11 +273,19 @@ static std::thread startProgressThread(
 	clearScrollBuffer();
 	std::cout << header;
 
-	return launchProgressBar(
-	    &completedBytes, totalTasks,
-	    &completedTasks, &failedTasks, totalTasks,
-	    &isComplete, &showVerbose,
-	    coloredProcess, header, nullptr, &cancelledTasks, true);
+	return launchProgressBar(ProgressBarContext{
+	    .completedBytes = &completedBytes,
+	    .totalBytes = totalTasks,
+	    .completedTasks = &completedTasks,
+	    .failedTasks = &failedTasks,
+	    .totalTasks = totalTasks,
+	    .isComplete = &isComplete,
+	    .verbose = &showVerbose,
+	    .operation = coloredProcess,
+	    .header = header,
+	    .skippedTasks = nullptr,
+	    .cancelledTasks = &cancelledTasks,
+	    .syntheticTaskBytes = true});
 
 }
 

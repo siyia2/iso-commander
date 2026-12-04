@@ -153,6 +153,14 @@ its separate lifetime and drain contracts.
 cancelled counts. Take the final snapshot after workers finish. Existing progress
 interfaces and per-item verbose formatting remain unchanged.
 
+Shared progress rendering receives a `ProgressBarContext` with owned display text
+and borrowed counters/flags; the caller joins the renderer before those objects
+expire. Interactive conversion dispatch reuses `ConversionMode`. Pagination
+uses `PaginationPosition` for borrowed page indices. Raw USB streaming groups
+transfer geometry in `StreamGeometry`; Windows copying groups optional checksum,
+write mode and cancellation inputs in `CopyOptions`. These are interface-only
+groupings, not changes to transfer algorithms.
+
 At shutdown the interactive application stops the static pool and background
 work, joins outstanding threads and USB drain tasks, restores terminal output
 formatting and releases the lock. See `cleanupAndExit()` in `main.cpp`.
