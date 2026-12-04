@@ -318,7 +318,7 @@ namespace windowsWriter_engine::copy {
 			chunk.writeLen = remainder && !chunk.exactTail
 			    ? chunk.logicalLen + ctx.alignment - remainder : chunk.logicalLen;
 			if (chunk.writeLen != chunk.logicalLen)
-			    std::memset(chunk.buf + chunk.logicalLen, 0, chunk.writeLen - chunk.logicalLen);
+			    std::fill_n(chunk.buf + chunk.logicalLen, chunk.writeLen - chunk.logicalLen, char{0});
 			return true;
 
 		}

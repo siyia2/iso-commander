@@ -253,8 +253,11 @@ namespace {
 
 		if (std::strcmp(last_common_prefix, current_prefix) == 0) return;
 		current_page = 0;
-		std::strncpy(last_common_prefix, current_prefix, sizeof(last_common_prefix) - 1);
-		last_common_prefix[sizeof(last_common_prefix) - 1] = '\0';
+		// Preserve the bounded C-string cache without a fortified strncpy call.
+		std::size_t i = 0;
+		for (; i < sizeof(last_common_prefix) - 1 && current_prefix[i] != '\0'; ++i)
+		    last_common_prefix[i] = current_prefix[i];
+		last_common_prefix[i] = '\0';
 
 	}
 

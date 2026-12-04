@@ -963,23 +963,33 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Checks the compressed v1.10 index path with its padded decode buffer. */
+	/** @brief Checks compressed v1.10 indexes with one- and two-byte encoded sizes. */
 	static void checkCompressedDaaIndex(const fs::path& input, const fs::path& output) {
 
-		const std::string expected(16384, 'X');
-		auto fixture = makeDaaFixture(true, false, {{expected, 1}}, expected.size());
-		// Encode the two index bytes as a final stored DEFLATE block.
-		fixture.insert(76, std::string("\x01\x02\x00\xfd\xff", 5));
-		fixtureLE(fixture, 24, 83, 4);
-		fixtureLE(fixture, 36, 0x104001, 4);
-		fixtureLE(fixture, 57, 7, 4);
-		fixtureLE(fixture, 48, fixture.size(), 8);
-		fixtureLE(fixture, 72, daaFixtureHeaderCrc(std::string_view(fixture).substr(0, 72)), 4);
-		writeFile(input, fixture);
-		std::atomic<std::size_t> completed{0};
-		CHECK(convertDaaToIso(input.string(), output.string(), &completed));
-		CHECK(readFile(output) == expected && completed.load() == expected.size());
-		fs::remove(output);
+		const std::string chunk(16384, 'X');
+		for (const std::size_t count : {1u, 128u}) {
+			const std::vector<std::pair<std::string, unsigned>> chunks(count, {chunk, 1});
+			const std::string expected(count * chunk.size(), 'X');
+			auto fixture = makeDaaFixture(true, false, chunks, expected.size());
+			// Encode the index as a final stored DEFLATE block, including a size
+			// greater than 255 to exercise little-endian header decoding.
+			const auto indexSize = count * 2;
+			std::string block(5, '\0');
+			block[0] = 1;
+			fixtureLE(block, 1, indexSize, 2);
+			fixtureLE(block, 3, 0xffffu - indexSize, 2);
+			fixture.insert(76, block);
+			fixtureLE(fixture, 24, 76 + block.size() + indexSize, 4);
+			fixtureLE(fixture, 36, 0x104001, 4);
+			fixtureLE(fixture, 57, block.size() + indexSize, 4);
+			fixtureLE(fixture, 48, fixture.size(), 8);
+			fixtureLE(fixture, 72, daaFixtureHeaderCrc(std::string_view(fixture).substr(0, 72)), 4);
+			writeFile(input, fixture);
+			std::atomic<std::size_t> completed{0};
+			CHECK(convertDaaToIso(input.string(), output.string(), &completed));
+			CHECK(readFile(output) == expected && completed.load() == expected.size());
+			fs::remove(output);
+		}
 
 	}
 
@@ -1054,6 +1064,16 @@ namespace isocmd_tests {
 		    makeDaaFixture(false, false, {{stored, 1}, {stored, 1}}, 2 * chunkSize), raw + raw);
 		check(false, true, {{stored, 1}, {dynamicDeflate, 1}, {fixedDeflate, 1}}, raw + dynamic + tail);
 		check(true, false, {{raw, 1}, {lzmaStream, 0}, {fixedDeflate, 1}}, raw + lzma + tail);
+		// Exercise repeated ownership swaps and transitions in both directions.
+		check(true, false, {{raw, 1}}, raw);
+		check(true, false, {{raw, 1}, {dynamic, 1}, {lzmaStream, 0}, {raw, 1}},
+		    raw + dynamic + lzma + raw);
+		check(true, false, {{dynamicDeflate, 1}, {raw, 1}, {dynamicDeflate, 1}, {raw, 1}},
+		    dynamic + raw + dynamic + raw.substr(0, 518));
+		check(true, true, {{raw, 1}, {lzmaStream, 0}, {dynamic, 1}},
+		    raw + lzma + dynamic.substr(0, 518));
+		check(true, false, {{raw + "pad!", 1}, {dynamicDeflate, 1}, {raw, 1}},
+		    raw + dynamic + raw);
 		// The final decoded chunk may contain padding beyond the declared ISO size.
 		check(true, false, {{raw, 1}, {raw, 1}}, raw + raw.substr(0, 517));
 		fs::remove(output);

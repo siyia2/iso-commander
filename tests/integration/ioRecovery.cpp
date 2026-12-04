@@ -12,6 +12,7 @@ import isocmd.core.cancellation;
 import isocmd.write2usb.windows.windowsWriterEngine;
 import isocmd.write2usb.util.checksum;
 import isocmd.write2usb.util.writeState;
+import isocmd.write2usb.util.alignedBuffer;
 
 namespace isocmd_tests {
 
@@ -354,10 +355,40 @@ namespace isocmd_tests {
 
 	}
 
+	/** @brief Checks the actual single-chunk padding before final file truncation. */
+	static void checkWindowsTailPadding() {
+
+		TempDir tmp;
+		const auto src = tmp.path / "source", dst = tmp.path / "target";
+		const std::string data(517, 'X');
+		writeFile(src, data);
+		constexpr std::size_t alignment = 4096;
+		AlignedBuffer buffer(alignment, alignment);
+		CHECK(buffer.ok());
+		for (const bool buffered : {false, true}) {
+			for (const bool ntfs : {false, true}) {
+				std::fill_n(buffer.data, buffer.size, 'Z');
+				std::atomic<std::uint64_t> total{0};
+				CHECK(processEntries({{src, dst, data.size(), false}},
+				    ntfs ? IsoType::WindowsInstall : IsoType::FatOnly,
+				    ntfs ? tmp.path.string() : "", buffer.size, buffer.data, total,
+				    windowsWriter_engine::copy::CopyOptions{.buffered = buffered}));
+				CHECK(readFile(dst) == data && total == data.size());
+				CHECK(std::equal(data.begin(), data.end(), buffer.data));
+				const char expected = buffered ? 'Z' : '\0';
+				CHECK(std::all_of(buffer.data + data.size(), buffer.data + buffer.size,
+				    [expected](char value) { return value == expected; }));
+			}
+		}
+
+	}
+
 	/**
 	 * @brief Checks direct-I/O behavior of the FAT32 and NTFS copy paths.
 	 */
 	void windowsFilesystemWriteModes() {
+
+		checkWindowsTailPadding();
 
 		CopyFixture f;
 		

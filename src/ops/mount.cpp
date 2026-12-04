@@ -718,11 +718,7 @@ namespace {
 		unsigned int loopNum = 0;
 		if (std::sscanf(src, "/dev/loop%u", &loopNum) != 1) return false;
 
-		char backingPath[256];
-		const int written = std::snprintf(backingPath, sizeof(backingPath),
-		                             "/sys/block/loop%u/loop/backing_file", loopNum);
-		if (written <= 0 || static_cast<std::size_t>(written) >= sizeof(backingPath))
-		    return false; // Path too long, skip this entry
+		const std::string backingPath = "/sys/block/loop" + std::to_string(loopNum) + "/loop/backing_file";
 
 		std::ifstream f(backingPath);
 		if (!f.is_open()) return false;

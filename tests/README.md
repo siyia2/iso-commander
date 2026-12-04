@@ -60,6 +60,9 @@ PDI fixtures cover the original 304-byte header, cooked and Mode 1 raw
 sector layouts, byte-exact output, size estimates, progress counters,
 pre-cancellation, missing headers, truncated declared volumes, RAW16 rejection
 and CLI discovery.
+DAA/GBI v1.10 fixtures verify byte-exact raw chunks, repeated buffer swaps,
+transitions between raw and compressed chunks, and padded final chunks.
+Compressed index fixtures exercise little-endian sizes below and above 255 bytes.
 Malformed DAA fixtures exercise
 index-buffer cleanup after setup and decompression failures and missing volumes. The target accepts the same build
 options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `FAST=1` and
@@ -342,7 +345,7 @@ tests/
 | Integration: filesystem | Actual copy/move/delete, overwrite at the low-level copy helper, counters, callbacks, missing source, failed rename cleanup, scan depth and directory symlinks; database eligibility for existing regular destinations, mixed batches, semicolon filenames, cancellation and non-regular conflicts |
 | Integration: cancellation | Real SIGINT handler, pre-cancelled copy/move/delete/scan, active FIFO-fed copy cancellation, partial-file cleanup and recovery |
 | Integration: USB writer | Invalid ISO, rejection of regular-file target, Windows copy engine (file bytes, directories, empty files, early EOF, missing file, cancellation) |
-| Integration: I/O recovery | Windows copy engine: EINTR, short reads and positional writes, premature EOF, EIO, ENOSPC, zero writes, aligned/unaligned direct-write recovery, unsupported preallocation, active cancellation, exact partial-byte counters, truncation and clean retry (regular files); transient and permanent cleanup truncation faults, close EINTR/EIO after failed copies, FAT32 and NTFS O_DIRECT flags, configured FAT and NTFS chunk sizes, padding, exact CRC/progress, restart exhaustion and tail truncation failure; deterministic double-buffered read/write overlap in both write modes on both filesystem paths, worker cleanup and retry; buffered mode flags, unaligned short writes, exact CRC/progress, ENOSPC, cancellation and empty files |
+| Integration: I/O recovery | Windows copy engine: EINTR, short reads and positional writes, premature EOF, EIO, ENOSPC, zero writes, aligned/unaligned direct-write recovery, unsupported preallocation, active cancellation, exact partial-byte counters, truncation and clean retry (regular files); transient and permanent cleanup truncation faults, close EINTR/EIO after failed copies, FAT32 and NTFS O_DIRECT flags, configured FAT and NTFS chunk sizes, byte-exact direct tail zeroing and untouched buffered tails, exact CRC/progress, restart exhaustion and tail truncation failure; deterministic double-buffered read/write overlap in both write modes on both filesystem paths, worker cleanup and retry; buffered mode flags, unaligned short writes, exact CRC/progress, ENOSPC, cancellation and empty files |
 | Integration: background import | History parsing, nested discovery, duplicate suppression, completion and worker accounting, stopped import, restart and missing history |
 | Native editor: PTY | UTF-8 editing, Ctrl+U/Ctrl+K, ignored shortcuts, paste, history, completion, keybindings, hooks, cursor reports, EOF and terminal restoration in C and C.UTF-8 locales |
 | Integration: editor guards | Exact handler and hook restoration, scope unwinding, signal and terminal state, settings and USB mapping guard policies |

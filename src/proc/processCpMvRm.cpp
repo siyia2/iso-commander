@@ -242,6 +242,35 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Finishes progress reporting and imports eligible destination ISOs.
+	 *
+	 * Preserve the filter when no operation succeeded, stop and join the progress
+	 * thread, then import destinations from successful transfers or conflicts.
+	 */
+	void finalizeCpMvRmOperations(const std::atomic<std::size_t>& completedTasks,
+	                              bool& resetFilterAfterOperation,
+	                              std::atomic<bool>& isProcessingComplete,
+	                              std::thread& progressThread,
+	                              bool isDelete,
+	                              const std::vector<std::string>& importableDestPaths) {
+
+		const std::size_t finalCompletedTasks = completedTasks.load();
+		if (finalCompletedTasks == 0) {
+			resetFilterAfterOperation = false;
+		}
+
+		isProcessingComplete.store(true);
+		std::signal(posix::kSIGINT, posix::ignoreSignal());
+		progressThread.join();
+
+		// Conflicts can contribute existing ISO paths even when no transfer succeeded.
+		if (!isDelete && !importableDestPaths.empty()) {
+			saveToDatabase(importableDestPaths, nullptr);
+		}
+
+	}
+
 } // namespace
 
 /**
@@ -377,18 +406,7 @@ void processInputForCpMvRm(const std::string& input,
 
 	executeFileOperations(pool, indexChunks, options, progress);
 
-	const std::size_t finalCompletedTasks = completedTasks.load();
-	if (finalCompletedTasks == 0) {
-		resetFilterAfterOperation = false;
-	}
-
-	isProcessingComplete.store(true);
-	std::signal(posix::kSIGINT, posix::ignoreSignal());
-	progressThread.join();
-
-	// Conflicts can contribute existing ISO paths even when no transfer succeeded.
-	if (!isDelete && !importableDestPaths.empty()) {
-		saveToDatabase(importableDestPaths, nullptr);
-	}
+	finalizeCpMvRmOperations(completedTasks, resetFilterAfterOperation, isProcessingComplete,
+	                         progressThread, isDelete, importableDestPaths);
 
 }

@@ -95,7 +95,7 @@ static std::string buildSearchPrompt(const VerboseAndDatabaseTheme& dt, const st
  * @param typedLine  The exact string currently typed into the line editor buffer by the user.
  * @param resetColor The theme color reset code.
  */
-static void printRepaintedCallerPrompt(const std::string& header, const std::string& typedLine, const std::string& resetColor) {
+void printRepaintedCallerPrompt(const std::string& header, const std::string& typedLine, const std::string& resetColor) {
 
 	std::cout << header;
 

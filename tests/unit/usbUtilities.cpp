@@ -190,8 +190,9 @@ namespace isocmd_tests {
 			AlignedBuffer buffer(8193, alignment);
 			CHECK(buffer.ok() && buffer.size == 8193);
 			CHECK(reinterpret_cast<std::uintptr_t>(buffer.data) % alignment == 0);
-			std::memset(buffer.data, 0x5a, buffer.size);
-			CHECK(buffer.data[8192] == 0x5a);
+			std::fill_n(buffer.data, buffer.size, char{0x5a});
+			CHECK(std::all_of(buffer.data, buffer.data + buffer.size,
+			    [](char value) { return value == 0x5a; }));
 		}
 
 	}

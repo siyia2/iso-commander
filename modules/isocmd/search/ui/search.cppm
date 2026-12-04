@@ -52,6 +52,11 @@ private:
  */
 void helpSearches(bool isCpMv, bool ImportISO, bool isCopy = true);
 
+/** @brief Reprints the search prompt header and typed line during a repaint. */
+void printRepaintedCallerPrompt(const std::string& header,
+                                const std::string& typedLine,
+                                const std::string& resetColor);
+
 /** @brief Handles ISO search commands and consumes whitespace-only input.
  * @return True when the input was handled; false for ordinary path input.
  */

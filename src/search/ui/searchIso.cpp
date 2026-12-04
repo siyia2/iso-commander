@@ -377,25 +377,7 @@ void refreshForDatabase(bool promptFlag, int maxDepth, bool filterHistory, bool&
 
 			const auto repaintCallerPrompt = [&] {
 
-				const std::string header = promptHeaderForRepaint(prompt);
-				std::cout << header;
-
-				std::size_t end = header.size();
-				while (end > 0) {
-					const char c = header[end - 1];
-					if (c == '\001' || c == '\002') { --end; continue; }
-					if (c == 'm') {
-						const std::size_t esc = header.rfind('\033', end - 1);
-						if (esc != std::string::npos && esc + 1 < end && header[esc + 1] == '[') {
-							end = esc;
-							continue;
-						}
-					}
-					break;
-				}
-				if (end == 0 || header[end - 1] != '\n') std::cout << "\n";
-
-				std::cout << UI::Palette::BoldReset << typedLine << dt.reset << "\n";
+				printRepaintedCallerPrompt(promptHeaderForRepaint(prompt), typedLine, dt.reset);
 
 			};
 

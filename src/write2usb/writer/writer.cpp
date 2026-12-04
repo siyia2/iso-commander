@@ -536,7 +536,7 @@ namespace {
 					}
 
 					if (got < toRead)
-					    std::memset(c.buf + got, 0, toRead - got);
+					    std::fill_n(c.buf + got, toRead - got, char{0});
 
 					c.len = toRead;
 					readTotal += toRead;

@@ -417,8 +417,11 @@ static void setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
 
 		if (ver110_y & 0x4000) {
 			out.daas_mem += 0x10000;
-			std::memcpy(&out.daa_dataz, daa.hdata + 1, sizeof(out.daa_dataz));
-			swap32_if_be(&out.daa_dataz, ctx.endian);
+			// The index size is little-endian, independently of host byte order.
+			out.daa_dataz = static_cast<u32>(daa.hdata[1])
+			    | (static_cast<u32>(daa.hdata[2]) << 8)
+			    | (static_cast<u32>(daa.hdata[3]) << 16)
+			    | (static_cast<u32>(daa.hdata[4]) << 24);
 		}
 
 		out.dolamebits = (ver110_y & 0x20000) ? 1 : 0;
@@ -596,17 +599,17 @@ static void decodeChunkEntry(const void *daa_data, const ChunkDecodeConfig &cfg,
 }
 
 /**
- * @brief Decompresses or copies a single input chunk into @c ctx.out_buf.
+ * @brief Decompresses a chunk or transfers raw buffer ownership to @c ctx.out_buf.
  *
  * @param[in,out] ctx         Active DAA decoding context and buffers.
  * @param[in]     chunksize   Configured uncompressed chunk size in bytes.
  * @param[in]     in_len      Byte length of compressed or raw data in @c ctx.in.
  * @param[in]     expected    Actual remaining ISO bytes for a short final chunk,
  *                            otherwise the full chunk size.
- * @param[in]     ztype       Chunk mode (@c -1 raw copy, @c 0 LZMA, @c 1 Inflate).
+ * @param[in]     ztype       Chunk mode (@c -1 raw, @c 0 LZMA, @c 1 Inflate).
  * @param[in]     lzma_filter Non-zero to apply @c poweriso_is_shit after LZMA decode.
  *
- * @return Number of decompressed bytes written to @c ctx.out_buf.
+ * @return Number of decoded bytes available in @c ctx.out_buf.
  *
  * @throws DaaError If @p ztype is unrecognized or decompression fails.
  */
@@ -616,7 +619,8 @@ static u32 decompressChunk(DaaContext &ctx, u32 chunksize, u32 in_len,
 
 	if (ztype == -1) {
 		const u32 outlen = (in_len < chunksize) ? in_len : chunksize;
-		std::memcpy(ctx.out_buf.data(), ctx.in.data(), outlen);
+		// Raw data is already decoded; exchange storage and capacity together.
+		std::swap(ctx.in, ctx.out_buf);
 		return outlen;
 	}
 
