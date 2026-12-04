@@ -10,6 +10,13 @@ Instructions for AI coding agents and automated contributors working on ISO Comm
 - Preserve existing user-visible behavior unless the task explicitly changes it. Architectural decisions, feature scope and releases remain under the maintainer's direction.
 - Do not modify version identifiers, packaging checksums or release metadata unless requested.
 
+## Maintainer-controlled files
+
+- Do not modify the repository-root `README.md` or `src/ui/info/help.cpp` unless explicitly requested by the maintainer.
+- This restriction applies to all changes, including documentation synchronization, formatting, corrections and refactoring.
+- If a change makes either file inaccurate or outdated, report the required updates to the maintainer instead of editing the file.
+- Other documentation files remain subject to the normal documentation maintenance rules.
+
 ## Read before editing
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): component boundaries, execution flows and invariants.
@@ -90,6 +97,6 @@ sh tests/nativeEditor/run.sh  # standalone native editor PTY tests
 
 1. Review the diff for unrelated edits, new dependencies, unnecessary imports and accidental behavior changes.
 2. Run the relevant tests; run all unprivileged suites for changes affecting shared infrastructure when the toolchain is available.
-3. Keep documentation consistent with changed contracts. Update manuals, help, architecture or test documentation only where affected. Do not rewrite unaffected documentation.
+3. Keep documentation consistent with changed contracts. Update manuals, help, architecture or test documentation only where affected and subject to the maintainer-controlled file restrictions. Do not rewrite unaffected documentation.
 4. Summarize changed files, behavior, validation results and remaining limitations. Distinguish observed results from assumptions; never claim an unexecuted test passed.
 5. Leave release management and commits to the maintainer unless explicitly asked to perform them.
