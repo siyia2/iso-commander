@@ -779,6 +779,28 @@ namespace isocmd_tests {
 
 		}
 
+		void checkWorkflowDestinationConflict(TerminalSession& term, const fs::path& src,
+		                                      const fs::path& dest, const fs::path& db) {
+
+			// With no successful transfers, the existing destination must still be imported.
+			fs::create_directories(dest);
+			const auto dst = dest/src.filename();
+			const auto original = readFile(src);
+			writeFile(dst, "existing destination");
+			const std::string entry = "\n" + dst.string() + "\n";
+			CHECK(!has("\n" + readFile(db), entry));
+			workflowStep(term, "1\n", inputPrompt);
+			const auto begin = term.output.size(); term.send(dest.string()+"\n");
+			const auto end = waitForNewInput(term, begin);
+			CHECK(has(plain(std::string_view(term.output).substr(begin, end-begin)), "FAILED"));
+			const auto frame = workflowStep(term, "y\n", pausePrompt);
+			CHECK(has(frame, "ISOalrExists (use -o)") && has(frame, dst.string()));
+			CHECK(readFile(src) == original && readFile(dst) == "existing destination");
+			CHECK(has("\n" + readFile(db), entry));
+			workflowStep(term, "\n", selectPrompt);
+
+		}
+
 		void finishWorkflow(TerminalSession& term) {
 
 			workflowStep(term, "\x1b", inputPrompt); workflowStep(term, "\x1b", inputPrompt);
@@ -821,9 +843,11 @@ namespace isocmd_tests {
 				const auto filters = db.parent_path()/"iso_commander_filter_database.txt";
 				CHECK(has(readFile(filters), "groupalpha\n") && !has(readFile(filters), "groupbeta\n"));
 				checkWorkflowCopy(term, source, dest/"copy"/"nested");
+				checkWorkflowDestinationConflict(term, source/"groupalpha1.iso", dest/"copy-conflict", db);
 				CHECK(readFile(paths) == importHistory);
 				checkWorkflowDelete(term, source);
 				checkWorkflowMove(term, source, dest/"move"/"nested");
+				checkWorkflowDestinationConflict(term, source/"groupalpha3.iso", dest/"move-conflict", db);
 				CHECK(readFile(paths) == importHistory);
 				finishWorkflow(term);
 				CHECK(readFile(paths) == importHistory);

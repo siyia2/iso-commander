@@ -280,7 +280,8 @@ void helpSearches(bool isCpMv, bool ImportISO, bool isCopy) {
 		    "   • Single/Multiple : '/dir/' or '/dir1/;/dir2/'\n";
 		if (isCpMv)
 		    paths += "   • Overwrite       : Append -o (e.g., '/dir/ -o')\n"
-		             "   • Missing         : Created automatically";
+		             "   • Missing         : Created automatically\n"
+		             "   • Conflicting ISOs: Imported without overwrite";
 
 		printSection(tc, "\n2. Selecting FolderPaths (↵):", paths);
 

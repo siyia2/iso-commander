@@ -1,6 +1,6 @@
 .if n .if \n[LL]>80n .nr LL 80n
 .if n .if \n[LT]>80n .nr LT 80n
-.TH ISOCMD 1 "December 2026" "Iso Commander 8.0.62" "Iso-Commander Manual"
+.TH ISOCMD 1 "December 2026" "Iso Commander 8.0.63" "Iso-Commander Manual"
 .ad l
 .nh
 .SH NAME
@@ -177,6 +177,12 @@ while preserving setgid group inheritance. Existing directory permissions
 and ownership remain unchanged. Multi-destination moves copy to the other
 destinations before attempting a final same-filesystem rename when possible,
 falling back to buffered copying and source removal otherwise.
+Successful copy/move destinations and existing regular ISO destinations
+reported as ISOalrExists (use \-o) are automatically registered in the database, even
+when no transfers succeed. Existing files are not overwritten without
+\-o; registration does not indicate a successful transfer or verify that
+the destination matches the source. Cancelled operations and other failures
+do not contribute paths.
 .TP
 .B Convert2ISO
 Convert supported disc images to ISO using ported converters. Output naming

@@ -16,6 +16,7 @@ namespace isocmd_tests {
 	void backgroundImport();
 	void filesystemOperations();
 	void multiDestinationMoves();
+	void transferDestinationImports();
 	void directoryTraversal();
 	void cancellation();
 	void activeCancellation();
@@ -87,6 +88,7 @@ int main(int argc, char** argv) {
 	return runTests("integration", {
 		{"copy, move, delete and failure cleanup", filesystemOperations},
 		{"multi-destination move rename optimization", multiDestinationMoves},
+		{"copy/move database destination eligibility", transferDestinationImports},
 		{"directory traversal and depth", directoryTraversal},
 		{"SIGINT cancellation and recovery", cancellation},
 		{"active copy cancellation and recovery", activeCancellation},

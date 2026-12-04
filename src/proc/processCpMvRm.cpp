@@ -9,6 +9,7 @@ import isocmd.ops.cpMvRm.cpMvDestPrompt;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
+import isocmd.database.databaseOps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.ops.cpMvRm.cpMvRm;
@@ -240,38 +241,6 @@ namespace {
 
 	}
 
-	/**
-	 * @brief Synchronizes the database with destination paths after non-delete operations.
-	 *
-	 * Joins non-empty destination paths with `;` and invokes `updateDatabaseAfterOperations`
-	 * when at least one task succeeded on a `cp` or `mv` operation.
-	 *
-	 * @param[in] successfulDestPaths Destination paths produced by completed tasks.
-	 * @param[in] completedTaskCount  Count of tasks that completed successfully.
-	 * @param[in] isDelete            True for `rm` (skips database update); false otherwise.
-	 */
-	void syncDatabaseForDestinations(const std::vector<std::string>& successfulDestPaths,
-	                                        std::size_t completedTaskCount,
-	                                        bool isDelete) {
-
-		if (completedTaskCount == 0 || isDelete) {
-			return;
-		}
-
-		std::string exactPaths;
-		for (const auto& destPath : successfulDestPaths) {
-			if (!exactPaths.empty()) {
-				exactPaths += ';';
-			}
-			exactPaths += destPath;
-		}
-
-		if (!exactPaths.empty()) {
-			updateDatabaseAfterOperations(exactPaths);
-		}
-
-	}
-
 } // namespace
 
 /**
@@ -378,7 +347,7 @@ void processInputForCpMvRm(const std::string& input,
 	    totalTasks, &isProcessingComplete, &verbose,
 	    coloredProcess, header, nullptr, &cancelledTasks);
 
-	std::vector<std::string> successfulDestPaths;
+	std::vector<std::string> importableDestPaths;
 	std::mutex destPathsMutex;
 
 	FileOperationOptions options{
@@ -394,7 +363,7 @@ void processInputForCpMvRm(const std::string& input,
 		completedBytes,
 		completedTasks,
 		failedTasks,
-		successfulDestPaths,
+		importableDestPaths,
 		destPathsMutex,
 		&cancelledTasks
 	};
@@ -410,6 +379,9 @@ void processInputForCpMvRm(const std::string& input,
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	progressThread.join();
 
-	syncDatabaseForDestinations(successfulDestPaths, finalCompletedTasks, isDelete);
+	// Conflicts can contribute existing ISO paths even when no transfer succeeded.
+	if (!isDelete && !importableDestPaths.empty()) {
+		saveToDatabase(importableDestPaths, nullptr);
+	}
 
 }

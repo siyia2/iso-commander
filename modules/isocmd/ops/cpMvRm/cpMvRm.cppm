@@ -60,8 +60,8 @@ struct DestinationCheckParams {
 	std::size_t destDirCount = 0;                          ///< Number of destination directories targeted
 	bool tryFinalRename = false;                      ///< This destination is processed last and may consume the source
 	MultiDestState& state;                            ///< Mutable tracking state shared across a file's destinations
-	std::vector<std::string>* successfulDestPaths = nullptr; ///< Optional: collects destination paths of successful operations
-	std::mutex* destPathsMutex = nullptr;             ///< Optional: protects @c successfulDestPaths
+	std::vector<std::string>* importableDestPaths = nullptr; ///< Optional: collects successful destinations and existing regular-file conflicts
+	std::mutex* destPathsMutex = nullptr;             ///< Optional: protects @c importableDestPaths
 };
 
 // ======================================================================

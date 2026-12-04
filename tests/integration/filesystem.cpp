@@ -95,13 +95,13 @@ namespace isocmd_tests {
 
 	}
 
-	struct MultiMoveResult {
+	struct TransferResult {
 		std::size_t done, failed, cancelled, bytes;
 		std::vector<std::string> paths;
 	};
 
-	static MultiMoveResult runMultiMove(const fs::path& src, const std::vector<fs::path>& dirs,
-	                                    bool overwrite = false, bool cancel = false) {
+	static TransferResult runTransfer(const fs::path& src, const std::vector<fs::path>& dirs,
+	                                    bool overwrite = false, bool cancel = false, bool isMove = true) {
 		std::vector<std::string> sources{src.string()};
 		std::string destinations;
 		for (const auto& dir : dirs) {
@@ -110,7 +110,7 @@ namespace isocmd_tests {
 		}
 		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, cancelled{0};
 		std::vector<std::string> paths; std::mutex mutex;
-		FileOperationOptions options{sources, destinations, true, false, false, overwrite};
+		FileOperationOptions options{sources, destinations, isMove, !isMove, false, overwrite};
 		FileOperationProgress progress{bytes, done, failed, paths, mutex, &cancelled};
 		clearGlobalVerboseSets();
 		GlobalState::g_operationCancelled.store(cancel);
@@ -118,6 +118,67 @@ namespace isocmd_tests {
 		GlobalState::g_operationCancelled.store(false);
 		clearGlobalVerboseSets();
 		return {done.load(), failed.load(), cancelled.load(), bytes.load(), std::move(paths)};
+	}
+
+	static void checkExistingDestinationImport(bool isMove) {
+		TempDir tmp;
+		const auto src = tmp.path/"source;image.iso", dir = tmp.path/"dest";
+		fs::create_directory(dir);
+		const auto dst = dir/src.filename();
+		writeFile(src, "new"); writeFile(dst, "existing");
+		const auto conflict = runTransfer(src, {dir}, false, false, isMove);
+		CHECK(conflict.done == 0 && conflict.failed == 1 && conflict.cancelled == 0 && conflict.bytes == 0);
+		CHECK(conflict.paths == std::vector<std::string>{dst.string()});
+		CHECK(readFile(src) == "new" && readFile(dst) == "existing");
+		const auto cancelled = runTransfer(src, {dir}, false, true, isMove);
+		CHECK(cancelled.done == 0 && cancelled.paths.empty());
+		CHECK(readFile(src) == "new" && readFile(dst) == "existing");
+		const auto overwrite = runTransfer(src, {dir}, true, false, isMove);
+		CHECK(overwrite.done == 1 && overwrite.failed == 0 && overwrite.paths == std::vector<std::string>{dst.string()});
+		CHECK(readFile(dst) == "new" && fs::exists(src) == !isMove);
+	}
+
+	static void checkExcludedDestinationImports(bool isMove) {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest";
+		fs::create_directory(dir);
+		const auto dst = dir/src.filename();
+		writeFile(src, "new");
+		fs::create_directory(dst);
+		CHECK(runTransfer(src, {dir}, false, false, isMove).paths.empty());
+		CHECK(runTransfer(src, {dir}, true, false, isMove).paths.empty());
+		CHECK(fs::is_directory(dst) && readFile(src) == "new");
+		fs::remove(dst);
+		const auto target = tmp.path/"other.iso";
+		writeFile(target, "existing");
+		fs::create_symlink(target, dst);
+		CHECK(runTransfer(src, {dir}, false, false, isMove).paths.empty());
+		CHECK(fs::is_symlink(dst) && readFile(target) == "existing");
+		CHECK(runTransfer(src, {tmp.path}, false, false, isMove).paths.empty());
+		fs::remove(dst);
+		writeFile(dst, "existing"); fs::remove(src);
+		CHECK(runTransfer(src, {dir}, false, false, isMove).paths.empty());
+		CHECK(readFile(dst) == "existing");
+	}
+
+	static void checkMixedDestinationImports() {
+		TempDir tmp;
+		const auto src = tmp.path/"source;image.iso", a = tmp.path/"a", b = tmp.path/"b", c = tmp.path/"c";
+		for (const auto& dir : {a, b, c}) fs::create_directory(dir);
+		writeFile(src, "new"); writeFile(b/src.filename(), "existing");
+		fs::create_directory(c/src.filename());
+		const auto result = runTransfer(src, {a, b, c}, false, false, false);
+		CHECK(result.done == 1 && result.failed == 2 && result.bytes == 3);
+		CHECK(result.paths == (std::vector<std::string>{(a/src.filename()).string(), (b/src.filename()).string()}));
+		CHECK(readFile(src) == "new" && readFile(a/src.filename()) == "new" && readFile(b/src.filename()) == "existing");
+	}
+
+	void transferDestinationImports() {
+		for (bool isMove : {false, true}) {
+			checkExistingDestinationImport(isMove);
+			checkExcludedDestinationImports(isMove);
+		}
+		checkMixedDestinationImports();
 	}
 
 	static posix::Stat moveStat(const fs::path& path) {
@@ -137,7 +198,7 @@ namespace isocmd_tests {
 			dirs.push_back(tmp.path/std::to_string(i));
 			fs::create_directory(dirs.back());
 		}
-		const auto result = runMultiMove(src, dirs);
+		const auto result = runTransfer(src, dirs);
 		CHECK(!fs::exists(src) && result.done == count && result.failed == 0 && result.cancelled == 0);
 		CHECK(result.bytes == count * payload.size() && result.paths.size() == count);
 		for (std::size_t i = 0; i < count; ++i) {
@@ -152,12 +213,14 @@ namespace isocmd_tests {
 	static void checkMultiMoveRetry(const fs::path& src, const fs::path& a,
 	                                const fs::path& b, const fs::path& c) {
 		writeFile(src, "next");
-		const auto failed = runMultiMove(src, {a, b, c});
+		const auto failed = runTransfer(src, {a, b, c});
 		CHECK(failed.done == 0 && failed.failed == 3 && failed.bytes == 0 && readFile(src) == "next");
-		const auto cancelled = runMultiMove(src, {a, b, c}, true, true);
+		CHECK(failed.paths == (std::vector<std::string>{(a/src.filename()).string(), (b/src.filename()).string(), (c/src.filename()).string()}));
+		const auto cancelled = runTransfer(src, {a, b, c}, true, true);
 		CHECK(cancelled.done == 0 && cancelled.failed == 3 && cancelled.cancelled == 3 && cancelled.bytes == 0);
+		CHECK(cancelled.paths.empty());
 		CHECK(readFile(src) == "next" && readFile(c/src.filename()) == "old");
-		const auto overwritten = runMultiMove(src, {a, b, c}, true);
+		const auto overwritten = runTransfer(src, {a, b, c}, true);
 		CHECK(overwritten.done == 3 && overwritten.failed == 0 && overwritten.bytes == 12 && !fs::exists(src));
 		for (const auto& dir : {a, b, c}) CHECK(readFile(dir/src.filename()) == "next");
 	}
@@ -168,8 +231,9 @@ namespace isocmd_tests {
 		for (const auto& dir : {a, b, c}) fs::create_directory(dir);
 		writeFile(src, "new"); writeFile(c/src.filename(), "old");
 		const auto original = moveStat(src);
-		const auto partial = runMultiMove(src, {a, b, c});
+		const auto partial = runTransfer(src, {a, b, c});
 		CHECK(!fs::exists(src) && partial.done == 2 && partial.failed == 1 && partial.bytes == 6);
+		CHECK(partial.paths == (std::vector<std::string>{(a/src.filename()).string(), (c/src.filename()).string(), (b/src.filename()).string()}));
 		CHECK(readFile(a/src.filename()) == "new" && readFile(b/src.filename()) == "new" && readFile(c/src.filename()) == "old");
 		CHECK(moveStat(b/src.filename()).st_ino == original.st_ino);
 		checkMultiMoveRetry(src, a, b, c);
@@ -192,7 +256,7 @@ namespace isocmd_tests {
 			}
 		} restore{sourceDir};
 		fs::permissions(sourceDir, fs::perms::owner_read | fs::perms::owner_exec);
-		const auto result = runMultiMove(src, {a, b});
+		const auto result = runTransfer(src, {a, b});
 		// Both copies succeeded, but removing the source still fails just as
 		// in the original multi-destination copy/remove implementation.
 		CHECK(result.done == 2 && result.failed == 1 && result.bytes == 16 && result.paths.size() == 2);
@@ -205,8 +269,9 @@ namespace isocmd_tests {
 		const auto src = tmp.path/"source.iso", a = tmp.path/"a";
 		fs::create_directory(a);
 		writeFile(src, "duplicate");
-		const auto result = runMultiMove(src, {a, a, tmp.path});
-		CHECK(result.done == 1 && result.failed == 2 && result.bytes == 9 && result.paths.size() == 1);
+		const auto result = runTransfer(src, {a, a, tmp.path});
+		CHECK(result.done == 1 && result.failed == 2 && result.bytes == 9);
+		CHECK(result.paths == (std::vector<std::string>{(a/src.filename()).string(), (a/src.filename()).string()}));
 		CHECK(!fs::exists(src) && readFile(a/src.filename()) == "duplicate");
 	}
 
@@ -219,7 +284,7 @@ namespace isocmd_tests {
 		for (bool symlink : {true, false}) {
 			if (symlink) fs::create_symlink(target.filename(), src);
 			else fs::create_hard_link(target, src);
-			const auto result = runMultiMove(src, {a, b}, true);
+			const auto result = runTransfer(src, {a, b}, true);
 			CHECK(result.done == 2 && result.failed == 0 && !fs::exists(src) && readFile(target) == "target");
 			for (const auto& dir : {a, b}) {
 				const auto dst = dir/src.filename();
@@ -241,7 +306,7 @@ namespace isocmd_tests {
 			fs::path path;
 			~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
 		} remote{pattern};
-		const auto result = runMultiMove(src, {local, remote.path});
+		const auto result = runTransfer(src, {local, remote.path});
 		CHECK(result.done == 2 && result.failed == 0 && result.bytes == 10 && !fs::exists(src));
 		CHECK(result.paths.size() == 2 && result.paths.back() == (local/src.filename()).string());
 		CHECK(moveStat(local/src.filename()).st_ino == original.st_ino);
@@ -250,7 +315,7 @@ namespace isocmd_tests {
 		writeFile(src, "cross");
 		const auto secondRemote = remote.path/"second";
 		fs::create_directory(secondRemote);
-		const auto cross = runMultiMove(src, {remote.path, secondRemote}, true);
+		const auto cross = runTransfer(src, {remote.path, secondRemote}, true);
 		CHECK(cross.done == 2 && cross.failed == 0 && cross.bytes == 10 && !fs::exists(src));
 		CHECK(readFile(remote.path/src.filename()) == "cross" && readFile(secondRemote/src.filename()) == "cross");
 	}

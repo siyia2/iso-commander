@@ -23,8 +23,8 @@ struct FileOperationProgress {
 	std::atomic<std::size_t>& completedBytes;          ///< Total bytes processed across operations.
 	std::atomic<std::size_t>& completedTasks;          ///< Count of completed tasks.
 	std::atomic<std::size_t>& failedTasks;             ///< Count of failed tasks.
-	std::vector<std::string>& successfulDestPaths; ///< Destination paths written successfully.
-	std::mutex& destPathsMutex;                   ///< Mutex guarding @c successfulDestPaths.
+	std::vector<std::string>& importableDestPaths;  ///< Successful destinations and existing regular-file conflicts.
+	std::mutex& destPathsMutex;                   ///< Mutex guarding @c importableDestPaths.
 	std::atomic<std::size_t>* cancelledTasks = nullptr; ///< Subset of failed tasks that were cancelled.
 };
 
@@ -37,13 +37,6 @@ struct FileOperationProgress {
 void handleIsoFileOperation(const FileOperationOptions& options,
                             const std::vector<int>& chunk,
                             FileOperationProgress& progress);
-
-/**
-- Finalizes the database state after a batch of file operations is completed.
- */
-void updateDatabaseAfterOperations(
-    const std::string& filePathsStr
-);
 
 // --- Progress Monitoring & UI ---
 

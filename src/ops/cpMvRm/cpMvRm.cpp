@@ -63,7 +63,7 @@ void reportErrorCpMvRm(
 		errorMsg.append(vt.yellow).append(displaySrc)
 		        .append(label).append(" → ")
 		        .append(vt.yellow).append(destDir).append(srcFile)
-		        .append(label).append(": ").append(vt.red).append("ISOalrExists (-o)");
+		        .append(label).append(": ").append(vt.red).append("ISOalrExists (use -o)");
 	} else if (errorType == "remove_after_move") {
 		errorMsg.append(vt.yellow).append(displaySrc)
 		        .append(label).append(": ").append(vt.red).append("RemoveSrcFailed");
@@ -184,12 +184,33 @@ namespace {
 
 	}
 
+	/** @brief Records a destination for batched database registration. */
+	void collectImportableDestination(const DestinationCheckParams& params)
+	{
+		if (params.importableDestPaths && params.destPathsMutex) {
+			std::lock_guard<std::mutex> lock(*params.destPathsMutex);
+			params.importableDestPaths->push_back(params.paths.destPath.string());
+		}
+	}
+
+	/** @brief Collects only existing regular files from non-cancelled conflicts. */
+	void collectExistingDestination(const DestinationCheckParams& params)
+	{
+		std::error_code ec;
+		const auto status = fs::symlink_status(params.paths.destPath, ec);
+		if (!ec && fs::is_regular_file(status) &&
+		    !GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
+			collectImportableDestination(params);
+		}
+	}
+
 	/**
 	 * @brief Checks whether a source/destination pair may proceed.
 	 *
 	 * Checks same-file, source-missing, and destination-exists conditions.
 	 * Existing destinations are not removed here; overwrite is performed by
-	 * the eventual copy/rename operation.
+	 * the eventual copy/rename operation. Non-overwrite conflicts with regular
+	 * files may contribute database paths without counting as successful transfers.
 	 *
 	 * @param ctx Operation context for error reporting.
 	 * @param params Destination-check parameters.
@@ -230,6 +251,7 @@ namespace {
 		}
 
 		if (!params.overwriteExisting) {
+			collectExistingDestination(params);
 			reportErrorCpMvRm(
 			    ctx, "file_exists",
 			    paths.srcDir, paths.srcFile,
@@ -342,10 +364,7 @@ namespace {
 			success = performBufferedCopyOperation(ctx, paths);
 		}
 
-		if (success && params.successfulDestPaths && params.destPathsMutex) {
-			std::lock_guard<std::mutex> lock(*params.destPathsMutex);
-			params.successfulDestPaths->push_back(paths.destPath.string());
-		}
+		if (success) collectImportableDestination(params);
 
 	}
 
@@ -527,7 +546,7 @@ void handleIsoFileOperation(
 				.destDirCount = destDirs.size(),
 				.tryFinalRename = renameIndex && index == *renameIndex,
 				.state = state,
-				.successfulDestPaths = &progress.successfulDestPaths,
+				.importableDestPaths = &progress.importableDestPaths,
 				.destPathsMutex = &progress.destPathsMutex,
 			};
 

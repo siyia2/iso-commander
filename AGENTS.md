@@ -39,7 +39,7 @@ Inspect the actual implementation and relevant callers before editing. Documenta
 - Trace both interactive and CLI callers of any shared backend. Preserve CLI syntax, exit status, `--silent`, `--verify`, existing error codes, verbose formatting and summary semantics.
 - Keep success, failure, skip and cancellation distinct. A skipped item is not a success; a cancellation request does not prove that an operation observed it or finished cleanup.
 - Preserve path-based selections across filtering, sorting and refresh. Never silently change the target of an already staged operation.
-- Preserve database locking, atomic replacement and new and skipped regular ISO output imports, including partial batches and cancellation. Do not import failed or incomplete outputs.
+- Preserve database locking, atomic replacement and batched imports of successful outputs and existing regular ISO destinations from conversion skips and copy/move conflicts, including partial batches. Preserve conflict reporting and overwrite protection; do not import paths from cancelled tasks, other failures or incomplete outputs.
 - Preserve FolderPath history semantics: ImportISO and Convert2ISO save searched paths; copy/move prompts recall paths without persisting edits.
 - Keep automatic destination directory creation, filesystem permission behavior, conflict handling and same-device move semantics. Use filesystem paths rather than manual string concatenation.
 

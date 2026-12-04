@@ -567,35 +567,6 @@ bool saveToDatabase(
 }
 
 /**
- * @brief Passes successfully operated ISO file paths to the database.
- *
- * Accepts a semicolon-separated list of destination paths produced by a
- * completed copy or move operation, splits it into individual paths, and
- * forwards them to saveToDatabase() in a single batch call.
- *
- * @param filePathsStr Semicolon-delimited string of destination ISO paths.
- *
- * @note Paths are assumed valid; no filesystem validation is performed.
- */
-void updateDatabaseAfterOperations(const std::string& filePathsStr) {
-
-	std::vector<std::string> allIsoFiles;
-	std::istringstream iss(filePathsStr);
-	std::string path;
-
-	while (std::getline(iss, path, ';')) {
-		if (!path.empty()) {
-			allIsoFiles.push_back(std::move(path));
-		}
-	}
-
-	if (!allIsoFiles.empty()) {
-		saveToDatabase(allIsoFiles, nullptr);
-	}
-
-}
-
-/**
  * @brief Loads the ISO database from file into memory.
  *
  * Acquires dbFileMutex, opens the database with O_RDONLY and takes a shared

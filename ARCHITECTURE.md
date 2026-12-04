@@ -197,10 +197,14 @@ and its mutex. `kindFor()` maps search modes to cache kinds. Consumers import
 `core.imageCacheStore` directly and access the corresponding entry through
 `imageCaches.entry(kind)`. `core.isoList` owns the ISO list interface;
 `core.globalMutexes` exposes the remaining shared mutexes.
-These are distinct from the persistent ISO database. New conversion outputs and existing regular ISO destinations
-are passed back to the batch controller for database import; CLI conversion
-calls `saveToDatabase()` directly. Interactive copy/move processing also supplies
-successful destination paths for database updates.
+These are distinct from the persistent ISO database. New conversion outputs and
+existing regular ISO destinations are passed back to the batch controller for
+database import. Interactive and CLI conversion and interactive copy/move pass
+collected paths directly to `saveToDatabase()` in one batch, without serializing
+paths through a delimiter. Copy/move also registers existing regular destination
+files reported as `ISOalrExists (use -o)`, including batches with no successful
+transfers. Conflict reporting, counters and overwrite protection are unchanged;
+registration does not imply a successful transfer or matching file contents.
 
 `GlobalState::globalIsoFileList` is the in-memory ISO list. `RefreshState` carries
 shared refresh coordination, path-based pending selections and list-view state.
