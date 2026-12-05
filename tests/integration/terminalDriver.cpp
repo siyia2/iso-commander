@@ -1322,7 +1322,9 @@ namespace isocmd_tests {
 			const auto originalPaths = readFile(paths);
 			writeFile(filters, "fixture-filter\n");
 			const auto frame = step(term, "*stats\n", returnPrompt);
-			has(frame, "=== ISO Database ===") && has(frame, "BIN/IMG  → RAM: 3");
+			CHECK(has(frame, "=== ISO Database ===") &&
+            has(frame, "=== Cached Entries ===") &&
+            has(frame, "BIN/IMG : 3"));
 			step(term, "\n", inputPrompt);
 			expectStep(term, "!clr_filter\n", continuePrompt, "FilterTerm database cleared successfully.");
 			CHECK(readFile(filters).empty());

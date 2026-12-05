@@ -53,7 +53,7 @@ static int countNonEmptyLines(const std::string& filePath) {
  *
  * Ignores SIGINT, disables Ctrl-D handling, and creates missing
  * database and history files. Displays capacity, entry counts,
- * file locations, and buffered cache statistics with consistent
+ * file locations, and cached entry statistics with consistent
  * section formatting and converter menu ordering.
  *
  * @param databaseFilePath Path to the ISO database file.
@@ -89,10 +89,11 @@ static void displayStatistics(
 
         auto printCache = [&](std::string_view name,
                               std::string_view color,
-                              std::size_t count) {
+                              std::size_t count,
+                              int width = 7) {
             std::cout << color
-                      << std::left << std::setw(9) << name
-                      << std::right << "→ RAM: "
+                      << std::left << std::setw(width) << name
+                      << std::right << " : "
                       << data << count << reset << "\n";
         };
 
@@ -161,18 +162,22 @@ static void displayStatistics(
                 << data << "'" << GlobalState::filterHistoryFilePath << "'"
                 << reset << "\n";
 
-            // Buffered entries
-            printHeading("Buffered Entries");
+            // Cached entries
+            printHeading("Cached Entries");
 
             printCache(
                 "STR", str,
                 GlobalCaches::transformationCache.size() +
-                GlobalCaches::cachedParsesForUmount.size()
+                GlobalCaches::cachedParsesForUmount.size(),
+                3
             );
+
+            std::cout << "\n";
 
             printCache(
                 "ISO", label,
-                GlobalState::globalIsoFileList.size()
+                GlobalState::globalIsoFileList.size(),
+                3
             );
 
             std::cout << "\n";
