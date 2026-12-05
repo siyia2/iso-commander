@@ -208,7 +208,12 @@ std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::strin
 	scanPathsParallel(std::move(groups), kind, observers, totalFiles, discoveredImagePaths);
 	if (observers.progress) observers.progress(totalFiles.load());
 	std::lock_guard lock(entry.mutex);
-	updateImageSearchCache(entry.files, discoveredImagePaths);
+	// Do not commit discoveries from a cancelled scan.
+	if (GlobalState::g_operationCancelled.load()) {
+		discoveredImagePaths.clear();
+	} else {
+		updateImageSearchCache(entry.files, discoveredImagePaths);
+	}
 
 	return entry.files;
 

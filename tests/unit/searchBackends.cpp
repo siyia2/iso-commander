@@ -211,6 +211,48 @@ namespace isocmd_tests {
 			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
 		}
 
+		/** @brief Discards partial discoveries on cancellation and permits a clean retry. */
+		void testCancelledImageSearch(Kind kind, std::string_view extension) {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const auto root = tmp.path / "images";
+			fs::create_directory(root);
+			const auto cached = (tmp.path / ("cached" + std::string(extension))).string();
+			writeFile(cached, "image");
+			auto& entry = imageCaches.entry(kind);
+			entry.files = {cached};
+			std::unordered_set<std::string> expected;
+			for (int i = 0; i < 150; ++i) {
+				const auto path = root / (std::to_string(i) + std::string(extension));
+				writeFile(path, "image");
+				expected.insert(path.string());
+			}
+			const std::vector<std::string> paths{root.string()};
+			std::unordered_set<std::string> discovered;
+			std::atomic<std::size_t> total{0};
+			int oldSize = -1;
+			// Interrupt during traversal and again at final progress, before cache commit.
+			for (const std::size_t cancelAt : {100u, 150u}) {
+				const SearchObservers observers{.progress = [cancelAt](std::size_t count) {
+					if (count >= cancelAt) GlobalState::g_operationCancelled.store(true);
+				}};
+				const auto cache = discoverAndCacheImageFiles(paths, discovered, oldSize, kind, observers, total);
+				CHECK(GlobalState::g_operationCancelled.load());
+				CHECK(total == cancelAt && oldSize == 1);
+				CHECK(discovered.empty());
+				CHECK(cache == std::vector<std::string>{cached});
+				CHECK(entry.files == cache);
+				GlobalState::g_operationCancelled.store(false);
+				total = 0;
+			}
+			const auto cache = discoverAndCacheImageFiles(paths, discovered, oldSize, kind, {}, total);
+			CHECK(total == expected.size() && oldSize == 1 && discovered == expected);
+			expected.insert(cached);
+			CHECK(cache.size() == expected.size());
+			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
+			CHECK(entry.files == cache);
+		}
+
 		void testImageSearchNotifications(SearchBackendFixture& f) {
 
 			discoverAndCacheImageFiles({f.missing}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total);
@@ -300,6 +342,9 @@ namespace isocmd_tests {
 		testWorkerMergeDeduplication();
 		testSharedCacheSnapshot();
 		SearchBackendFixture fixture;
+		for (const auto& [kind, names] : fixture.formats) {
+			testCancelledImageSearch(kind, fs::path(names.front()).extension().string());
+		}
 		testBatchedTraversalCounts();
 		testImageFormatDiscovery(fixture);
 		testImageSearchNotifications(fixture);

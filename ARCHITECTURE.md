@@ -235,7 +235,9 @@ tasks finish, including on submission failure. The cache mutex is not held durin
 traversal. Conversion cleanup uses `erasePath()`; both operations lock the owning
 entry when accessing the live cache. Worker result sets transfer nodes
 into the discovered-path set after all workers join, without copying unique path
-strings. Cache merges follow. `core.isoList` owns the ISO list interface;
+strings. The live cache is merged only if cancellation has not been requested
+at the commit boundary; cancelled discoveries are discarded while existing cache
+entries and processed-file counts are preserved. `core.isoList` owns the ISO list interface;
 `core.globalMutexes` exposes the remaining shared mutexes.
 These are distinct from the persistent ISO database. New conversion outputs and
 existing regular ISO destinations are passed back to the batch controller for

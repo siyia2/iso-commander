@@ -14,7 +14,9 @@ export extern "C++" {
  * The caller owns cancellation setup/reset and terminal state. All workers
  * share one immutable cache snapshot taken before task submission and finish
  * before return. discoveredImagePaths receives newly discovered paths;
- * previousCacheSize records the previous cache size. Progress is reported every
+ * if cancellation is requested before the cache merge, these paths are discarded
+ * and the existing cache is returned unchanged. previousCacheSize records the
+ * previous cache size. Progress is reported every
  * 100 regular files and once at the end of a nonempty scan.
  */
 std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::string>& inputPaths,
