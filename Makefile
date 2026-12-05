@@ -116,6 +116,11 @@ else
     Q := @
 endif
 
+# ---------- Diagnostic formatting ----------
+empty :=
+space := $(empty) $(empty)
+comma := ,
+
 # ---------- Compiler and common flags ----------
 CXXFLAGS_BASE = -std=c++23 -Wall -Wextra $(if $(filter 1,$(GCC_NATIVE_STD)),-fmodules,-fmodules-ts)
 LDFLAGS_BASE  = -Wl,--as-needed -Wl,-z,relro -Wl,-z,now
@@ -512,7 +517,7 @@ $(UNITY_OBJS:.o=.cpp): $(OBJ_DIR)/unity/%.cpp: FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 
 $(UNITY_OBJS): $(OBJ_DIR)/unity/%.o: $(OBJ_DIR)/unity/%.cpp Makefile $(CONFIG_STAMP) | $(MAPPER)
-	@echo "  CXX     $(firstword $(call group_srcs,$*)) (combined, $(words $(call group_srcs,$*)) files)"
+	@echo "  CXX     $(dir $(firstword $(call group_srcs,$*))){$(subst $(space),$(comma),$(basename $(notdir $(call group_srcs,$*))))}.cpp (combined)"
 	$(Q)$(CXX) $(CPPFLAGS) -iquote . $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -c $< -o $@
 	$(publish_depfile)
 
