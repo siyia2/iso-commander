@@ -212,8 +212,10 @@ until all tasks finish. Traversal workers publish regular-file counts in
 is limited to one update per 16 ms, with exact totals in final reports.
 Legacy-image discovery uses `ImageCacheStore::Kind`
 directly for format matching and cache selection. Its lexical path normalization
-checks all ancestor components against the input set to omit redundant nested
-searches, including those separated by similarly named sibling directories.
+preserves legacy path spelling. Explicit nested roots are deferred until an
+ancestor traversal completes successfully and reaches them as real directories.
+Uncovered roots (including symlink paths) are scanned explicitly; failed
+traversals conservatively retry deferred roots unless cancelled.
 Conversion dispatch uses the shared
 `ImageFormat` type; CLI classification additionally accepts `.ccd`, unlike interactive discovery.
 
@@ -280,10 +282,8 @@ flag restoration lives in `isocmd.util.scopeGuards`, and both selection and
 filter prompts use `isocmd.ui.cli.promptRow` to rewind onto the fixed prompt row.
 The filter prompt does not depend on selection-specific helpers.
 
-Natural sorting lives in `src/util/naturalSort.cpp`. Image selection sorts identical unfiltered working
-and cache lists once, copies the sorted order back, and synchronizes the working
-list after filename-mode changes or cache removals rather than comparing all
-paths on each redraw. Filtering has separate
+Natural sorting lives in `src/util/naturalSort.cpp`. Image selection compares unfiltered working lists against the backing cache
+and sorts the working list and cache independently when sorting is requested. Filtering has separate
 interfaces for backend and interactive responsibilities:
 
 | Module (`isocmd.filter.…`) | Responsibility |

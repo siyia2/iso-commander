@@ -523,38 +523,62 @@ CacheTarget resolveCacheTarget(const std::string& fileType) {
 }
 
 /**
- * @brief Restores an unfiltered view after conversion removes cached paths.
+ * @brief Replaces the working list from the target cache when it differs.
  *
- * Image sessions start with a copy of the cache and explicitly resynchronize
- * after changing its ordering. Conversion workers can only erase cached paths,
- * and are joined before redraw. Ordinary pagination needs only a size check.
- * An empty cache retains the existing display behavior.
+ * Checks whether the current view is unfiltered and the cache is populated
+ * with different contents. When a mismatch is found, copies the cached list
+ * into @p files and flags @p needsSorting.
+ *
+ * @note The cache is read without taking @p target.mutex here; callers are
+ *       expected to be on the single UI thread, and the actual sort/copy-back
+ *       into the cache under the mutex happens later in applyPendingSort.
+ *
+ * @param[in,out] files      Working file list to update from cache.
+ * @param[in]     target     Resolved cache and mutex pair.
+ * @param[in]     isFiltered When @c true, skips cache restoration.
+ * @param[in,out] needsSorting  Set to @c true when @p files is replaced.
  */
 void restoreFromCacheIfNeeded(std::vector<std::string>& files, const CacheTarget& target,
                                         bool isFiltered, bool& needsSorting) {
 
-	if (isFiltered || !target.cache || target.cache->empty() ||
-	    target.cache->size() == files.size()) return;
+	if (isFiltered || !target.cache || target.cache->empty()) {
+		return;
+	}
+
+	const bool contentMismatch = (target.cache->size() != files.size()) ||
+	    !std::equal(target.cache->begin(), target.cache->end(), files.begin());
+
+	if (!contentMismatch) {
+		return;
+	}
 
 	needsSorting = true;
 	files = *target.cache;
 
 }
 
-/** @brief Sorts identical unfiltered lists once; filtered views remain independent. */
-void applyPendingSort(std::vector<std::string>& files, const CacheTarget& target,
-                      bool isFiltered, bool& needsSorting) {
+/**
+ * @brief Sorts the working list and its backing cache when requested.
+ *
+ * Executes case-insensitive sorting on @p files and, if available, on
+ * @p target.cache under @p target.mutex when @p needsSorting is set, then
+ * resets the pending sort flag.
+ *
+ * @note @p needsSorting is cleared unconditionally, even when @p needsSorting was
+ *       already @c false on entry.
+ *
+ * @param[in,out] files      Working file list to sort.
+ * @param[in]     target     Resolved cache and mutex pair.
+ * @param[in,out] needsSorting  Cleared after sort handling completes.
+ */
+void applyPendingSort(std::vector<std::string>& files, const CacheTarget& target, bool& needsSorting) {
 
 	if (needsSorting) {
 		sortFilesCaseInsensitive(files);
 
 		if (target.cache && target.mutex) {
 			std::lock_guard<std::mutex> lock(*target.mutex);
-			if (!isFiltered && !target.cache->empty()) {
-				*target.cache = files;
-			} else {
-				sortFilesCaseInsensitive(*target.cache);
-			}
+			sortFilesCaseInsensitive(*target.cache);
 		}
 	}
 
@@ -565,15 +589,15 @@ void applyPendingSort(std::vector<std::string>& files, const CacheTarget& target
 /**
  * @brief Prepares and displays cached disc image file lists.
  *
- * When not filtered and the format-specific cache is non-empty and has a
- * different size from the current view, the working list is replaced from that cache
+ * When not filtered and the format-specific cache is non-empty and differs
+ * from the current view, the working list is replaced from that cache
  * (BIN/IMG, MDF, NRG, DAA, UIF, B5I/BWI, CDI, PDI). GBI shares the DAA/GBI cache storage but
  * retains its original behavior of not restoring from that cache here.
  *
  * If @p list is false, the
- * active list is sorted when needed and the corresponding cache is synchronized
- * under its format-specific mutex. Filtered lists are sorted independently.
- * The function then delegates to @c printList with @c listType "IMAGE_FILES" and @c listSubType "convert2iso".
+ * active list is sorted and the corresponding cache is sorted under its
+ * format-specific mutex. The function then delegates to @c printList with
+ * @c listType "IMAGE_FILES" and @c listSubType "convert2iso".
  *
  * @note Unlike loadAndDisplayIso/loadAndDisplayMountedISOs, this function does
  *       not toggle SIGINT or Ctrl+D; it is a pure prepare-and-print step.
@@ -601,7 +625,7 @@ void loadAndDisplayImageFiles(std::vector<std::string>& files, const std::string
 	restoreFromCacheIfNeeded(files, target, isFiltered, needsSorting);
 
 	if (!list) {
-		applyPendingSort(files, target, isFiltered, needsSorting);
+		applyPendingSort(files, target, needsSorting);
 	}
 
 	printList(

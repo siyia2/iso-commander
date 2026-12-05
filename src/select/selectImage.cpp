@@ -480,10 +480,6 @@ namespace {
 				const bool handled = processPaginationHelpAndDisplay(input, PaginationPosition{totalPages, currentPage},
 
 				    isFiltered, needsScreenClear, operation, needsSorting, nullptr, files, state ? &state->filteringIndicator : nullptr);
-				// The filename toggle reorders the backing cache, even when its size
-				// is unchanged. Other redraws need no full-list content comparison.
-				if (handled && input == "*" && !isFiltered && cache && !cache->empty())
-					files = *cache;
 				return handled ? LoopAction::Continue : LoopAction::Proceed;
 
 			}

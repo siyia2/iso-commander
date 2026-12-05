@@ -101,7 +101,7 @@ namespace isocmd_tests {
 
 		}
 
-		/** @brief Rejects nested searches even when a sibling sorts between parent and child. */
+		/** @brief Eliminates covered nested roots even when siblings interleave. */
 		void testInterleavedNestedPaths() {
 			SearchCacheRestore restore;
 			TempDir tmp;
@@ -128,6 +128,32 @@ namespace isocmd_tests {
 			CHECK(oldSize == 0 && total == expected.size());
 			CHECK(discovered == expected);
 			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
+		}
+
+		/** @brief Explicit symlink roots and descendants remain searchable. */
+		void testExplicitSymlinkPaths() {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const auto parent = tmp.path / "images";
+			const auto sibling = tmp.path / "images-backup";
+			const auto target = tmp.path / "target";
+			fs::create_directories(parent);
+			fs::create_directories(sibling);
+			fs::create_directories(target / "deep");
+			fs::create_directory_symlink(target, parent / "linked");
+			writeFile(parent / "normal.mdf", "image");
+			writeFile(target / "another.mdf", "image");
+			writeFile(target / "deep" / "third.mdf", "image");
+			std::unordered_set<std::string> discovered;
+			std::atomic<std::size_t> total{0};
+			int oldSize = -1;
+			const auto cache = discoverAndCacheImageFiles(
+			    {parent.string(), sibling.string(), (parent / "linked").string(),
+			     (parent / "linked" / "deep").string()}, discovered, oldSize, Kind::mdfMds, {}, total);
+			const std::unordered_set<std::string> expected{
+			    (parent / "normal.mdf").string(), (parent / "linked" / "another.mdf").string(),
+			    (parent / "linked" / "deep" / "third.mdf").string()};
+			CHECK(discovered == expected && cache.size() == expected.size() && total == expected.size());
 		}
 
 		/** @brief Worker node merges retain existing entries and reject duplicate paths. */
@@ -270,6 +296,7 @@ namespace isocmd_tests {
 	void searchBackends() {
 
 		testInterleavedNestedPaths();
+		testExplicitSymlinkPaths();
 		testWorkerMergeDeduplication();
 		testSharedCacheSnapshot();
 		SearchBackendFixture fixture;
