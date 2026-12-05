@@ -31,6 +31,34 @@ bool isValidDirectory(const std::string& path) {
 
 }
 
+std::optional<std::string> normalizeIsoSearchPath(std::string_view path) {
+
+	namespace fs = std::filesystem;
+	const fs::path original(path);
+	auto normalized = original.lexically_normal();
+
+	// A symlink followed by ".." may resolve to a different directory than
+	// its lexical spelling. Also avoid reviving paths with missing components.
+	if (std::any_of(original.begin(), original.end(), [](const fs::path& component) {
+		return component == "..";
+	})) {
+		std::error_code ec;
+		if (!fs::equivalent(original, normalized, ec)) {
+			normalized = fs::canonical(original, ec);
+			if (ec) return std::nullopt;
+		}
+	}
+
+	if (normalized.has_root_directory() && !normalized.has_relative_path()) {
+		return "/";
+	}
+
+	std::string result = normalized.string();
+	if (result.size() > 1 && result.back() == '/') result.pop_back();
+	return result;
+
+}
+
 // Local ISO Database mutex
 namespace {
 	std::mutex dbFileMutex;

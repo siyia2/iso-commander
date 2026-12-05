@@ -18,6 +18,16 @@ struct RefreshState;
  */
 bool isValidDirectory(const std::string& path);
 
+/**
+ * @brief Normalizes an ISO search root without changing its filesystem target.
+ *
+ * Removes redundant separators, dot components and trailing slashes (except
+ * the root). Parent components that cannot be safely collapsed lexically are
+ * resolved through the filesystem. Explicit symlink roots remain unchanged.
+ * @return Normalized path, or nullopt if parent traversal cannot be resolved.
+ */
+std::optional<std::string> normalizeIsoSearchPath(std::string_view path);
+
 // --- Database Synchronization ---
 
 /**

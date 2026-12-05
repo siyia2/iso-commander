@@ -13,7 +13,7 @@ import isocmd.threadpool.threadpool;
 namespace {
 
 	/**
-	 * @brief Visits each nonempty absolute segment, normalized with a trailing '/'.
+	 * @brief Visits each resolvable absolute segment, normalized with a trailing '/'.
 	 * @note The callback receives an owned string; the input is never modified.
 	 */
 	template<typename Consumer>
@@ -24,41 +24,16 @@ namespace {
 			const auto path = remaining.substr(0, sep);
 
 			if (!path.empty() && path.front() == '/') {
-				std::string normalized(path);
-				if (normalized.back() != '/')
-				    normalized += '/';
-				consume(std::move(normalized));
+				if (auto normalized = normalizeIsoSearchPath(path)) {
+					if (normalized->back() != '/') normalized->push_back('/');
+					consume(std::move(*normalized));
+				}
 			}
 
 			if (sep == std::string_view::npos)
 			    break;
 			remaining.remove_prefix(sep + 1);
 		}
-
-	}
-
-	/**
-	 * @brief Extracts and normalizes absolute paths from semicolon-delimited entries.
-	 *
-	 * Splits each input string on ';' and retains only non-empty entries starting
-	 * with '/', ensuring every kept path ends with a trailing '/'.
-	 *
-	 * @param paths Vector of semicolon-delimited path strings.
-	 * @return Vector of normalized absolute path strings ending with '/'.
-	 */
-	std::vector<std::string> collectNormalizedPaths(
-	    const std::vector<std::string>& paths
-	) {
-
-		std::vector<std::string> normalized;
-
-		for (const auto& pathEntry : paths) {
-			forEachNormalizedPath(pathEntry, [&](std::string path) {
-				normalized.push_back(std::move(path));
-			});
-		}
-
-		return normalized;
 
 	}
 
@@ -159,27 +134,21 @@ namespace {
 	/**
 	 * @brief Reduces hierarchical paths by grouping related directories.
 	 *
-	 * Splits each input string on ';' and keeps only absolute paths (those whose
-	 * first character is '/'), appending a trailing '/' if missing. Groups the
-	 * resulting paths by the prefix up to their third '/' (or the whole path if
-	 * fewer than three slashes are present). For each group, emits the shared
-	 * prefix if the group contains more than one path, otherwise the single path.
+	 * Receives already normalized absolute paths ending in '/'. Groups them by
+	 * the prefix up to their third '/' (or the whole path if fewer than three
+	 * slashes are present). For each group, emits the shared prefix if the
+	 * group contains more than one path, otherwise the single path.
 	 * Sorts the grouped result, then removes any path with two or fewer directory
 	 * levels that is a strict prefix of another path.
 	 *
-	 * Non-absolute paths and empty segments are silently discarded.
-	 *
-	 * @param paths Vector of semicolon-delimited path strings.
+	 * @param paths Vector of normalized absolute paths from parseHistoryFile().
 	 * @return Vector of reduced/optimized absolute path strings.
 	 */
 	std::vector<std::string> hierarchicalPathReduction(
 	    const std::vector<std::string>& paths
 	) {
 
-		const std::vector<std::string> normalized =
-		    collectNormalizedPaths(paths);
-
-		std::vector<std::string> finalPaths = groupByPrefix(normalized);
+		std::vector<std::string> finalPaths = groupByPrefix(paths);
 		std::sort(finalPaths.begin(), finalPaths.end());
 
 		std::vector<std::string> result;
@@ -225,7 +194,8 @@ namespace {
 	 * @brief Parses semicolon-delimited absolute paths from the history file.
 	 *
 	 * Reads paths line by line, validating that they begin with '/' and
-	 * normalizing trailing slashes. Deduplicates paths and periodically
+	 * applying the same search-root normalization as interactive ISO discovery.
+	 * Deduplicates paths before hierarchical grouping and periodically
 	 * checks the stopImport flag for early cancellation.
 	 *
 	 * @param state Shared refresh state used to check for cancellation signals.

@@ -197,6 +197,11 @@ replacement. `src/search/ui/searchCommands.cpp` owns ISO and disc-image search c
 commands, statistics rendering, and image cache clearing/listing; ISO database
 clearing is delegated to the persistence backend. `isoBackgroundImport.cpp` handles optional automatic import from
 stored FolderPaths, including those from conversion searches.
+Interactive ISO discovery and background import share search-root normalization
+before deduplication and directory grouping. Redundant separators and dot
+components are removed; parent components are resolved without changing the
+filesystem target. Explicit symlink roots retain their spelling. Saved history
+retains the original entered spelling. Existing database entries are not rewritten.
 
 ISO traversal (`isoTraversal.cpp`) and legacy-image scanning
 (`imageSearchBackend.cpp`) live in `src/search/backend/`; interactive search

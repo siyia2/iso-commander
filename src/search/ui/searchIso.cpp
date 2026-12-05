@@ -71,15 +71,6 @@ static std::string parseAndFilterPaths(
 	std::unordered_set<std::string> uniqueNormalizedPaths;
 	std::string cleanedInput;
 
-	auto normalizePath = [](const std::string& p) {
-
-		std::string n = fs::path(p).lexically_normal().string();
-		if (n.size() > 1 && n.back() == '/')
-		    n.pop_back();
-		return n;
-
-	};
-
 	while (std::getline(iss, path, ';')) {
 		path = trimWhitespace(path);
 		if (path.empty()) continue;
@@ -88,12 +79,17 @@ static std::string parseAndFilterPaths(
 			continue;
 		}
 
+		auto normPath = normalizeIsoSearchPath(path);
+		if (!normPath) {
+			invalidPaths.insert(path);
+			continue;
+		}
+
 		if (!cleanedInput.empty()) cleanedInput += ';';
 		cleanedInput += path;
 
-		std::string normPath = normalizePath(path);
-		if (uniqueNormalizedPaths.insert(normPath).second) {
-			validPaths.push_back(normPath);
+		if (uniqueNormalizedPaths.insert(*normPath).second) {
+			validPaths.push_back(std::move(*normPath));
 		}
 	}
 

@@ -41,9 +41,38 @@ namespace isocmd_tests {
 		run(false);
 		auto verify = [&](std::vector<std::string> expected) { std::vector<std::string> got; loadFromDatabase(got); std::sort(got.begin(), got.end()); std::sort(expected.begin(), expected.end()); CHECK(got == expected); };
 		verify({a.string(), b.string()}); run(false); verify({a.string(), b.string()});
+
+		// Simulate history saved with the original spelling by interactive search.
+		const auto root = tmp.path.string();
+		const auto repeatedSlash = tmp.path.parent_path().string() + "//" + tmp.path.filename().string();
+		writeFile(GlobalState::historyFilePath, root + "/./;" + root + "/nested/..;" + repeatedSlash + "/;" + root + "\n");
+		run(false); verify({a.string(), b.string()});
+		CHECK(normalizeIsoSearchPath(root + "/./") == root);
+		CHECK(normalizeIsoSearchPath(root + "/nested/..") == root);
+		CHECK(normalizeIsoSearchPath(repeatedSlash) == root);
+		CHECK(normalizeIsoSearchPath("///") == "/");
+		CHECK(!normalizeIsoSearchPath(root + "/missing/.."));
+
 		writeFile(c, "c"); run(true); verify({a.string(), b.string()});
 		run(false); verify({a.string(), b.string(), c.string()});
 		fs::remove(GlobalState::historyFilePath); run(false); verify({a.string(), b.string(), c.string()});
+		fs::remove(GlobalState::databaseFilePath);
+
+		// Explicit symlink roots are still scanned using their entered spelling.
+		writeFile(GlobalState::historyFilePath, root + "/alias/./\n");
+		run(false);
+		verify({(tmp.path/"alias/b.ISO").string(), (tmp.path/"alias/c.iso").string()});
+		fs::remove(GlobalState::databaseFilePath);
+
+		// Do not collapse a symlink/.. path to the wrong parent directory.
+		fs::create_directories(tmp.path/"target;with space/deep");
+		const auto target = tmp.path/"target;with space/only.iso";
+		writeFile(target, "target");
+		fs::create_directory_symlink(tmp.path/"target;with space/deep", tmp.path/"jump");
+		CHECK(normalizeIsoSearchPath(root + "/jump/..") == fs::canonical(tmp.path/"target;with space").string());
+		writeFile(GlobalState::historyFilePath, root + "/jump/..\n");
+		run(false); verify({target.string()});
+		fs::remove(GlobalState::historyFilePath);
 		fs::remove(GlobalState::databaseFilePath);
 
 	}
