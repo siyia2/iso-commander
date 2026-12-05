@@ -11,6 +11,8 @@ import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.termSize;
+import isocmd.input.terminalControl;
+import isocmd.search.ui.search;
 
 namespace isocmd_tests {
 
@@ -89,4 +91,45 @@ namespace isocmd_tests {
 		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 
 	}
+	/// Holds a stable count during resize, then finishes on explicit PTY input.
+	static void runSearchProgressFixture(const char* label) {
+
+		std::atomic<std::size_t> count{500};
+		const auto uiThread = std::this_thread::get_id();
+		disableInput();
+		try {
+			runSearchWithProgress([&] {
+				CHECK(std::this_thread::get_id() != uiThread);
+				char byte{};
+				posix::ssize_t n;
+				do { n = posix::read(posix::kSTDIN_FILENO, &byte, 1); }
+				while (n < 0 && posix::error() == posix::kEINTR);
+				CHECK(n == 1 && byte == 'x');
+				count = 900;
+			}, count, [&] {
+				CHECK(std::this_thread::get_id() == uiThread);
+				printRepaintedCallerPrompt(std::string("FolderPaths ") + label, "/tmp/long-path;/home/", "\033[0m");
+			});
+		} catch (...) { restoreInput(); throw; }
+		restoreInput();
+		CHECK(count == 900);
+
+	}
+
+	int searchProgressChild() {
+
+		try {
+			posix::SignalAction before{}, after{};
+			CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &before) == 0);
+			for (const auto* label : {"ISO", "IMAGE"}) {
+				runSearchProgressFixture(label);
+				CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0);
+				CHECK(posix::signalHandler(before) == posix::signalHandler(after));
+			}
+			std::cout << "\nTEST-SEARCH-PROGRESS-PASS\n" << std::flush;
+			return 0;
+		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
+
+	}
+
 }

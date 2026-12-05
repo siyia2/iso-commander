@@ -1710,4 +1710,50 @@ namespace isocmd_tests {
 
 	}
 
+	/// Checks committed frames, including a one-column terminal and unchanged counts.
+	static void checkSearchProgressFrame(TerminalSession& term, std::size_t& start,
+	                                     std::string_view label, unsigned short cols,
+	                                     std::size_t count) {
+
+		constexpr std::string_view clear = "\033[2J\033[3J\033[H";
+		constexpr std::string_view noWrap = "\033[?7l", wrap = "\033[?7h";
+		const auto full = term.waitFor(clear, start);
+		const auto row = term.waitFor(noWrap, full);
+		const auto rowEnd = term.waitFor(wrap, row) - wrap.size();
+		const auto commit = term.waitFor("\033[?2026l", rowEnd);
+		const auto header = plain(std::string_view(term.output).substr(full, row - full));
+		CHECK(has(header, std::string("FolderPaths ") + std::string(label)));
+		CHECK(has(header, "/tmp/long-path;/home/"));
+		const auto text = plain(std::string_view(term.output).substr(row, rowEnd - row));
+		const auto expected = "Total files processed: " + std::to_string(count);
+		CHECK(text == expected.substr(0, cols - 1));
+		start = commit;
+
+	}
+
+	int searchProgressTest(const char* binary) {
+
+		try {
+			TerminalSession term(binary, "--search-progress-child", 80);
+			try {
+				std::size_t start = 0;
+				for (const auto* label : {"ISO", "IMAGE"}) {
+					checkSearchProgressFrame(term, start, label, 80, 500);
+					for (const auto& [rows, cols] : std::array<std::pair<unsigned short, unsigned short>, 5>{{
+					    {18, 12}, {6, 1}, {30, 50}, {10, 50}, {24, 80}}}) {
+						term.resize(rows, cols);
+						checkSearchProgressFrame(term, start, label, cols, 500);
+					}
+					term.send("x");
+					checkSearchProgressFrame(term, start, label, 80, 900);
+				}
+				term.waitFor("TEST-SEARCH-PROGRESS-PASS", start);
+				term.waitForExit();
+			} catch (...) { printOutput(term.output); throw; }
+			std::cout << "PASS: live ISO/image progress resize, clipping and final counts\n";
+			return 0;
+		} catch (const std::exception& e) { std::cerr << "FAIL: search progress: " << e.what() << '\n'; return 1; }
+
+	}
+
 } // namespace isocmd_tests

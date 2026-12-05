@@ -3,7 +3,6 @@
 import std;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
-import isocmd.core.globalMutexes;
 import isocmd.database.databaseOps;
 import isocmd.database.refreshReport;
 import isocmd.platform.posix;
@@ -114,10 +113,10 @@ static std::string parseAndFilterPaths(
  * @brief Dispatches and executes parallel directory scans across the static thread pool
  *        for all validated paths.
  *
- * Resets @c GlobalState::g_operationCancelled before enqueuing one @c discoverIsoFiles
- * task per path, then blocks until every submitted future completes. Each
+ * Enqueues one @c discoverIsoFiles task per path, then blocks until every
+ * submitted future completes. The caller resets cancellation before launch. Each
  * task shares @p allIsoFiles, @p uniqueErrorMessages, @p totalFiles, and the
- * two output mutexes.
+ * two result mutexes.
  *
  * @param validPaths           The filtered list of valid directory paths to scan.
  * @param maxDepth             Maximum directory recursion depth (-1 for unlimited).
@@ -139,17 +138,8 @@ static void executeParallelTraversal(
 	std::vector<std::future<void>> futures;
 	std::mutex processMutex;
 	std::mutex traverseErrorMutex;
-	GlobalState::g_operationCancelled.store(false);
 	const auto dt = getDatabaseTheme();
-	auto nextProgress = std::chrono::steady_clock::time_point::min();
 	const SearchObservers observers{
-		.progress = [&](std::size_t) {
-			std::lock_guard<std::mutex> lock(GlobalMutexes::searchCountMutex);
-			const auto now = std::chrono::steady_clock::now();
-			if (now < nextProgress) return;
-			nextProgress = now + std::chrono::milliseconds(16);
-			std::cout << "\r" << color << "Total files processed: " << totalFiles.load() << std::flush;
-		},
 		.error = [&](std::string_view path, std::string_view detail) {
 			std::lock_guard<std::mutex> lock(traverseErrorMutex);
 			uniqueErrorMessages.insert("\n" + dt.red + "Error: " + std::string(path) +
@@ -248,7 +238,6 @@ static void processPathTraversalAndReporting(const std::string& input,
 	std::vector<std::string> allIsoFiles;
 	std::atomic<std::size_t> totalFiles{0};
 
-	std::cout << "\033[3H\033[J\n";
 	disableInput();
 
 	const auto start_time = monotonicNowNs();
@@ -275,17 +264,22 @@ static void processPathTraversalAndReporting(const std::string& input,
 		return;
 	}
 
-	executeParallelTraversal(validPaths, maxDepth, promptFlag, allIsoFiles, uniqueErrorMessages, totalFiles);
+	GlobalState::g_operationCancelled.store(false);
+	try {
+		runSearchWithProgress([&] {
+			executeParallelTraversal(validPaths, maxDepth, promptFlag, allIsoFiles, uniqueErrorMessages, totalFiles);
+		}, totalFiles, repaintCallerPrompt);
+	} catch (...) {
+		flushStdin();
+		restoreInput();
+		throw;
+	}
 
 	flushStdin();
 	restoreInput();
 	resetLineEditorPagination();
 
-	std::cout << "\r" << color << "Total files processed: " << totalFiles;
-
-	if (!invalidPaths.empty() || !validPaths.empty()) {
-		std::cout << "\n";
-	}
+	std::cout << "\n";
 
 	if (!validPaths.empty() && !input.empty()) {
 		saveHistory(filterHistory ? HistoryKind::FilterTerm : HistoryKind::FolderPath);

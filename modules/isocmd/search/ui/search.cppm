@@ -57,6 +57,17 @@ void printRepaintedCallerPrompt(const std::string& header,
                                 const std::string& typedLine,
                                 const std::string& resetColor);
 
+/** @brief Runs a search coordinator while the calling UI thread renders progress.
+ *
+ * Repaints the caller prompt and exact counter on resize, including while
+ * workers publish no progress. Updates are limited to one per 16 ms during
+ * traversal. The operation must not access the terminal or line editor;
+ * it is joined before this function returns or propagates an exception.
+ */
+void runSearchWithProgress(const std::function<void()>& operation,
+                           const std::atomic<std::size_t>& totalFiles,
+                           const std::function<void()>& repaintPrompt);
+
 /** @brief Handles ISO search commands and consumes whitespace-only input.
  * @return True when the input was handled; false for ordinary path input.
  */

@@ -267,21 +267,11 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		        repaintCallerPrompt))
 		    continue;
 
-		std::cout << " \n\033[3H\033[J\n";
-
 		parseAndValidateDirectories(inputSearch, directoryPaths, invalidDirectoryPaths, cleanedInput);
 
 		const auto start_time = monotonicNowNs();
 		std::unordered_set<std::string> discoveredImagePaths;
-		auto nextProgress = std::chrono::steady_clock::time_point::min();
 		const SearchObservers observers{
-			.progress = [&](std::size_t) {
-				std::lock_guard<std::mutex> lock(GlobalMutexes::searchCountMutex);
-				const auto now = std::chrono::steady_clock::now();
-				if (now < nextProgress) return;
-				nextProgress = now + std::chrono::milliseconds(16);
-				std::cout << "\r" << color << "Total files processed: " << totalFiles.load() << std::flush;
-			},
 			.error = [&](std::string_view path, std::string_view detail) {
 				std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
 				searchErrors.insert(dt.red + "Error traversing path: " + std::string(path) +
@@ -299,7 +289,12 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		GlobalState::g_operationCancelled.store(false);
 		disableInput();
 		try {
-			files = discoverAndCacheImageFiles(directoryPaths, discoveredImagePaths, previousCacheSize, *kind, observers, totalFiles);
+			const auto discover = [&] {
+				files = discoverAndCacheImageFiles(directoryPaths, discoveredImagePaths, previousCacheSize, *kind, observers, totalFiles);
+			};
+			if (directoryPaths.empty()) discover();
+			else runSearchWithProgress(discover, totalFiles, repaintCallerPrompt);
+			std::cout << '\n';
 		} catch (...) {
 			flushStdin();
 			restoreInput();

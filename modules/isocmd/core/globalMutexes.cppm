@@ -15,9 +15,6 @@ namespace GlobalMutexes {
 	// Protects operation result and search diagnostic sets.
 	inline std::mutex resultSetsMutex;
 
-	// Protects file counts in searchImage.cpp and searchIso.cpp.
-	inline std::mutex searchCountMutex;
-
 	// --- Global State Mutexes ---
 	inline std::mutex isoListMutex;
 

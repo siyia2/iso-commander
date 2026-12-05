@@ -31,6 +31,8 @@ namespace isocmd_tests {
 	void windowsFilesystemWriteModes();
 	void windowsBufferedWrites();
 	int terminalChild();
+	int searchProgressChild();
+	int searchProgressTest(const char* binary);
 	int terminalTest(const char* binary);
 	int menuTest(const char* binary);
 	int workflowTest(const char* binary);
@@ -54,6 +56,7 @@ int main(int argc, char** argv) {
 	if (argc == 2) {
 		const std::pair<std::string_view, int(*)()> children[] = {
 			{"--terminal-child", terminalChild},
+			{"--search-progress-child", searchProgressChild},
 			{"--editor-guards-child", lineEditorGuardsChild},
 			{"--write-ui-child", writeUiChild},
 			{"--progress-child", progressScreenChild},
@@ -64,6 +67,7 @@ int main(int argc, char** argv) {
 	}
 	const std::pair<std::string_view, int(*)(const char*)> selfTests[] = {
 		{"--terminal-test", terminalTest},
+		{"--search-progress-test", searchProgressTest},
 		{"--editor-guards-test", lineEditorGuardsTest},
 		{"--write-ui-test", writeUiTest},
 		{"--progress-test", progressScreenTest},

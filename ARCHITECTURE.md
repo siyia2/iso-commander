@@ -211,10 +211,16 @@ interfaces are `isocmd.search.backend.isoTraversal` and
 errors and observed cancellation through optional `SearchObservers` callbacks.
 Interactive controllers own terminal input, signal setup and themed output;
 background ISO import uses traversal without presentation callbacks. Callbacks
-may run on worker threads, so callers serialize shared output and retain captures
-until all tasks finish. Traversal workers publish regular-file counts in
-100-file batches and flush remainders on exit; interactive progress rendering
-is limited to one update per 16 ms, with exact totals in final reports.
+may run on worker threads, so callers serialize shared diagnostic sets and retain
+captures until all tasks finish. Traversal workers publish regular-file counts in
+100-file batches and flush remainders on exit. The shared `searchProgress.cpp`
+renderer runs on the calling UI thread while a coordinator waits for traversal
+workers. It samples the atomic count at 16 ms intervals, skips unchanged frames,
+and uses the existing progress resize watcher to rebuild the caller prompt and
+counter on dimension changes or resize notifications, including when the count
+is unchanged. The counter is width-limited with autowrap disabled during its
+write; the final frame is rebuilt after the coordinator joins. Exact totals remain
+in the final reports.
 Legacy-image discovery uses `ImageCacheStore::Kind`
 directly for format matching and cache selection. Its lexical path normalization
 preserves legacy path spelling. Explicit nested roots are deferred until an
