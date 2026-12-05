@@ -62,6 +62,22 @@ namespace isocmd_tests {
         CHECK(!filtered && !committed.has_value() && displayed.empty());
     }
 
+    /** @brief Keeps short and heap-backed path matches and their first source indices. */
+    static void filterRefreshBorrowedPathIndex() {
+        const std::string shortPath = "/a.iso";
+        const std::string longPath = "/iso/" + std::string(200, 'x') + ".iso";
+        const std::vector<std::string> refreshed{longPath, shortPath, longPath};
+        const std::unordered_set<std::string> oldPaths{shortPath, longPath};
+        std::optional<FilteringState> committed = FilteringState{{0, 1}, "iso", true};
+        std::vector<std::string> displayed{shortPath, longPath};
+        bool filtered = true;
+        refreshFilterKeepingResults(refreshed, oldPaths, committed, displayed, filtered);
+        CHECK(filtered && committed.has_value());
+        CHECK(displayed == std::vector<std::string>({longPath, shortPath}));
+        CHECK(committed->originalIndices == Indices({0, 1}));
+        CHECK(refreshed == std::vector<std::string>({longPath, shortPath, longPath}));
+    }
+
 	/**
 	 * @brief Checks deterministic filter grammar and matching cases.
 	 */
@@ -151,6 +167,7 @@ namespace isocmd_tests {
 
 		filterProjectionCommit();
 		filterRefreshPreservesSelection();
+		filterRefreshBorrowedPathIndex();
 
 	}
 

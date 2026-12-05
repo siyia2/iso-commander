@@ -139,7 +139,7 @@ namespace {
 	 * @param[in,out] mdfFile Source MDF binary input stream.
 	 * @param[in,out] isoFile Destination ISO binary output stream.
 	 * @param[in] isoPath Path to the destination ISO file (used on cancellation cleanup).
-	 * @param[in] layout Resolved sector geometry for reading and skipping bytes.
+	 * @param[in] layout Resolved sector geometry for extracting payloads from sequential blocks.
 	 * @param[in] sectorCount Total number of sectors to process.
 	 * @param[in,out] completedBytes Optional atomic counter incremented by payload bytes written.
 	 * @return true if all sectors are written without error or cancellation, false otherwise.
@@ -152,43 +152,45 @@ namespace {
 	    std::size_t sectorCount,
 	    std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
 
-		std::vector<char> sectorBuffer(layout.sector_data);
+		constexpr std::size_t sectorsPerBatch = 128;
+		std::vector<char> rawBuffer(sectorsPerBatch * layout.sector_size);
+		std::vector<char> payloadBuffer(sectorsPerBatch * layout.sector_data);
 
 		while (sectorCount > 0) {
 			if (consumeCancellationFlag(cancelled)) {
 				return abortConversion(isoFile, isoPath);
 			}
 
-			mdfFile.seekg(
-			    static_cast<std::streamoff>(layout.seek_head),
-			    std::ios::cur
-			);
-
-			if (!mdfFile.read(sectorBuffer.data(), layout.sector_data)) {
+			const auto count = std::min(sectorCount, sectorsPerBatch);
+			const auto rawBytes = count * layout.sector_size;
+			const auto payloadBytes = count * layout.sector_data;
+			if (!mdfFile.read(rawBuffer.data(), rawBytes)) {
 				return false;
 			}
 
-			mdfFile.seekg(
-			    static_cast<std::streamoff>(layout.seek_ecc),
-			    std::ios::cur
-			);
+			for (std::size_t i = 0; i < count; ++i) {
+				const char* source = rawBuffer.data() + i * layout.sector_size + layout.seek_head;
+				char* destination = payloadBuffer.data() + i * layout.sector_data;
+				// Avoid the explicit memcpy call: Alpine GCC 15.2 static LTO builds
+				// were observed to eliminate it, leaving the output buffer zeroed.
+				for (std::size_t j = 0; j < layout.sector_data; ++j) {
+					destination[j] = source[j];
+				}
+			}
 
 			if (consumeCancellationFlag(cancelled)) {
 				return abortConversion(isoFile, isoPath);
 			}
 
-			if (!isoFile.write(sectorBuffer.data(), layout.sector_data)) {
+			if (!isoFile.write(payloadBuffer.data(), payloadBytes)) {
 				return false;
 			}
 
 			if (completedBytes) {
-				completedBytes->fetch_add(
-				    layout.sector_data,
-				    std::memory_order_relaxed
-				);
+				completedBytes->fetch_add(payloadBytes, std::memory_order_relaxed);
 			}
 
-			--sectorCount;
+			sectorCount -= count;
 		}
 
 		return true;

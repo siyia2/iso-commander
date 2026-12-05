@@ -12,7 +12,8 @@ export extern "C++" {
  * @brief Scans paths in parallel and returns the selected cache after merging.
  *
  * The caller owns cancellation setup/reset and terminal state. All workers
- * finish before return. discoveredImagePaths receives newly discovered paths;
+ * share one immutable cache snapshot taken before task submission and finish
+ * before return. discoveredImagePaths receives newly discovered paths;
  * previousCacheSize records the previous cache size. Progress is reported every
  * 100 regular files and once at the end of a nonempty scan.
  */

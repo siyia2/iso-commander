@@ -101,6 +101,90 @@ namespace isocmd_tests {
 
 		}
 
+		/** @brief Rejects nested searches even when a sibling sorts between parent and child. */
+		void testInterleavedNestedPaths() {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const auto parent = tmp.path / "images";
+			const auto nested = parent / "nested";
+			const auto deep = nested / "deep";
+			const auto sibling = tmp.path / "images-backup";
+			const auto prefix = tmp.path / "images2";
+			std::unordered_set<std::string> expected;
+			for (const auto& dir : {parent, nested, deep, sibling, prefix}) {
+				fs::create_directories(dir);
+				const auto image = dir / "disc.mdf";
+				writeFile(image, "image");
+				expected.insert(image.string());
+			}
+			const std::vector<std::string> paths{
+			    deep.string(), sibling.string(), parent.string() + "/.",
+			    prefix.string(), nested.string(), parent.string(), nested.string() + "/"
+			};
+			std::unordered_set<std::string> discovered;
+			std::atomic<std::size_t> total{0};
+			int oldSize = -1;
+			const auto cache = discoverAndCacheImageFiles(paths, discovered, oldSize, Kind::mdfMds, {}, total);
+			CHECK(oldSize == 0 && total == expected.size());
+			CHECK(discovered == expected);
+			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
+		}
+
+		/** @brief Worker node merges retain existing entries and reject duplicate paths. */
+		void testWorkerMergeDeduplication() {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const auto first = tmp.path / "first", second = tmp.path / "second";
+			fs::create_directories(first);
+			fs::create_directories(second);
+			const auto a = first / "a.mdf", b = second / "b.mdf";
+			writeFile(a, "image");
+			writeFile(b, "image");
+			std::unordered_set<std::string> discovered{a.string()};
+			const std::unordered_set<std::string> expected{a.string(), b.string()};
+			std::atomic<std::size_t> total{0};
+			int oldSize = -1;
+			const auto cache = discoverAndCacheImageFiles(
+			    {first.string(), second.string()}, discovered, oldSize, Kind::mdfMds, {}, total);
+			CHECK(oldSize == 0 && total == 2);
+			CHECK(discovered == expected && cache.size() == expected.size());
+			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
+		}
+
+		/** @brief All directory tasks use the same pre-scan cache despite live cache changes. */
+		void testSharedCacheSnapshot() {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const auto first = tmp.path / "first", second = tmp.path / "second";
+			std::unordered_set<std::string> expected;
+			auto& entry = imageCaches.entry(Kind::mdfMds);
+			for (const auto& dir : {first, second}) {
+				fs::create_directories(dir);
+				const auto cached = dir / "cached.mdf", fresh = dir / "fresh.mdf";
+				writeFile(cached, "image");
+				writeFile(fresh, "image");
+				entry.files.push_back(cached.string());
+				expected.insert(fresh.string());
+				for (int i = 0; i < 98; ++i) writeFile(dir / (std::to_string(i) + ".txt"), "x");
+			}
+			std::once_flag changed;
+			const SearchObservers observers{.progress = [&](std::size_t) {
+				std::call_once(changed, [&] {
+					std::lock_guard lock(entry.mutex);
+					// Simulate removal of old cache entries and insertion of a new one.
+					entry.files = {(first / "fresh.mdf").string()};
+				});
+			}};
+			std::unordered_set<std::string> discovered;
+			std::atomic<std::size_t> total{0};
+			int oldSize = -1;
+			const auto cache = discoverAndCacheImageFiles(
+			    {first.string(), second.string()}, discovered, oldSize, Kind::mdfMds, observers, total);
+			CHECK(oldSize == 2 && total == 200);
+			CHECK(discovered == expected && cache.size() == expected.size());
+			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
+		}
+
 		void testImageSearchNotifications(SearchBackendFixture& f) {
 
 			discoverAndCacheImageFiles({f.missing}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total);
@@ -113,6 +197,38 @@ namespace isocmd_tests {
 			CHECK(GlobalState::g_operationCancelled.load());
 			GlobalState::g_operationCancelled.store(false);
 
+		}
+
+		/** @brief Counts worker tails across different directories and moves full ISO batches. */
+		void testBatchedTraversalCounts() {
+			TempDir tmp;
+			const auto first = tmp.path / "first", second = tmp.path / "second";
+			fs::create_directories(first);
+			fs::create_directories(second);
+			std::unordered_set<std::string> expected;
+			for (const auto& dir : {first, second}) {
+				for (int i = 0; i < 157; ++i) {
+					const auto path = dir / (std::to_string(i) + ".iso");
+					writeFile(path, "iso");
+					expected.insert(path.string());
+				}
+			}
+			std::atomic<std::size_t> total{0};
+			std::vector<std::string> files;
+			std::vector<std::size_t> progress;
+			std::mutex filesMutex, eventsMutex;
+			const SearchObservers observers{.progress = [&](std::size_t count) {
+				std::lock_guard lock(eventsMutex);
+				progress.push_back(count);
+			}};
+			{
+				std::jthread a([&] { discoverIsoFiles(first, files, total, filesMutex, -1, true, observers); });
+				std::jthread b([&] { discoverIsoFiles(second, files, total, filesMutex, -1, true, observers); });
+			}
+			CHECK(total == expected.size() && files.size() == expected.size());
+			CHECK(std::unordered_set<std::string>(files.begin(), files.end()) == expected);
+			std::sort(progress.begin(), progress.end());
+			CHECK(progress == std::vector<std::size_t>({100, 200, 300}));
 		}
 
 		void testIsoTraversal(SearchBackendFixture& f) {
@@ -153,7 +269,11 @@ namespace isocmd_tests {
 
 	void searchBackends() {
 
+		testInterleavedNestedPaths();
+		testWorkerMergeDeduplication();
+		testSharedCacheSnapshot();
 		SearchBackendFixture fixture;
+		testBatchedTraversalCounts();
 		testImageFormatDiscovery(fixture);
 		testImageSearchNotifications(fixture);
 		testIsoTraversal(fixture);

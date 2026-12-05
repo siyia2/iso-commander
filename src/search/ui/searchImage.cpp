@@ -273,10 +273,14 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 
 		const auto start_time = monotonicNowNs();
 		std::unordered_set<std::string> discoveredImagePaths;
+		auto nextProgress = std::chrono::steady_clock::time_point::min();
 		const SearchObservers observers{
-			.progress = [](std::size_t count) {
+			.progress = [&](std::size_t) {
 				std::lock_guard<std::mutex> lock(GlobalMutexes::searchCountMutex);
-				std::cout << "\r" << color << "Total files processed: " << count << std::flush;
+				const auto now = std::chrono::steady_clock::now();
+				if (now < nextProgress) return;
+				nextProgress = now + std::chrono::milliseconds(16);
+				std::cout << "\r" << color << "Total files processed: " << totalFiles.load() << std::flush;
 			},
 			.error = [&](std::string_view path, std::string_view detail) {
 				std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);

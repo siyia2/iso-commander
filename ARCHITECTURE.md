@@ -207,8 +207,14 @@ errors and observed cancellation through optional `SearchObservers` callbacks.
 Interactive controllers own terminal input, signal setup and themed output;
 background ISO import uses traversal without presentation callbacks. Callbacks
 may run on worker threads, so callers serialize shared output and retain captures
-until all tasks finish. Legacy-image discovery uses `ImageCacheStore::Kind`
-directly for format matching and cache selection. Conversion dispatch uses the shared
+until all tasks finish. Traversal workers publish regular-file counts in
+100-file batches and flush remainders on exit; interactive progress rendering
+is limited to one update per 16 ms, with exact totals in final reports.
+Legacy-image discovery uses `ImageCacheStore::Kind`
+directly for format matching and cache selection. Its lexical path normalization
+checks all ancestor components against the input set to omit redundant nested
+searches, including those separated by similarly named sibling directories.
+Conversion dispatch uses the shared
 `ImageFormat` type; CLI classification additionally accepts `.ccd`, unlike interactive discovery.
 
 [`isocmd.core.imageCacheStore`](modules/isocmd/core/imageCacheStore.cppm) owns
@@ -216,9 +222,13 @@ directly for format matching and cache selection. Conversion dispatch uses the s
 and its mutex. `kindFor()` maps search modes to cache kinds. Consumers import
 `core.imageCacheStore` directly and access the corresponding entry through
 `imageCaches.entry(kind)` on the UI thread after workers join, or while holding the
-entry mutex. Parallel discovery takes `lookupSnapshot()` and conversion cleanup
-uses `erasePath()`; both lock the owning entry. Cache merges occur after discovery
-workers join. `core.isoList` owns the ISO list interface;
+entry mutex. Parallel discovery takes one immutable `lookupSnapshot()` before
+submitting directory tasks and shares it by const reference until all submitted
+tasks finish, including on submission failure. The cache mutex is not held during
+traversal. Conversion cleanup uses `erasePath()`; both operations lock the owning
+entry when accessing the live cache. Worker result sets transfer nodes
+into the discovered-path set after all workers join, without copying unique path
+strings. Cache merges follow. `core.isoList` owns the ISO list interface;
 `core.globalMutexes` exposes the remaining shared mutexes.
 These are distinct from the persistent ISO database. New conversion outputs and
 existing regular ISO destinations are passed back to the batch controller for
@@ -270,7 +280,10 @@ flag restoration lives in `isocmd.util.scopeGuards`, and both selection and
 filter prompts use `isocmd.ui.cli.promptRow` to rewind onto the fixed prompt row.
 The filter prompt does not depend on selection-specific helpers.
 
-Natural sorting lives in `src/util/naturalSort.cpp`. Filtering has separate
+Natural sorting lives in `src/util/naturalSort.cpp`. Image selection sorts identical unfiltered working
+and cache lists once, copies the sorted order back, and synchronizes the working
+list after filename-mode changes or cache removals rather than comparing all
+paths on each redraw. Filtering has separate
 interfaces for backend and interactive responsibilities:
 
 | Module (`isocmd.filter.…`) | Responsibility |
@@ -284,8 +297,9 @@ The prompt passes the chosen path projection explicitly to both the commit
 backend and preview. The matcher and committed-state backend do not import
 interactive modules. Live preview does not modify the committed filter; a
 non-trivial Enter submission replaces it. No-match and all-match submissions
-retain the existing view. Keep filtering independent of destructive operation
-logic.
+retain the existing view. Refresh-time index maps borrow path strings from stable
+source lists for the duration of synchronization. Keep filtering independent of
+destructive operation logic.
 
 ## 5. Mounting and filesystem operations
 

@@ -52,7 +52,7 @@ static std::size_t checkPathsParallel(
 ) {
 
 	ThreadPool& pool = getStaticThreadPool();
-	std::atomic<std::size_t> existingCount{0};
+	std::size_t existingCount = 0;
 
 	const std::size_t numThread = std::min({
 		pool.threadCount(),
@@ -63,7 +63,7 @@ static std::size_t checkPathsParallel(
 	if (numThread == 0) return 0;
 
 	const std::size_t chunkSize = (cache.size() + numThread - 1) / numThread;
-	std::vector<std::future<void>> futures;
+	std::vector<std::future<std::size_t>> futures;
 	futures.reserve(numThread);
 
 	for (std::size_t i = 0; i < numThread; ++i) {
@@ -73,24 +73,27 @@ static std::size_t checkPathsParallel(
 		if (start >= end) break;
 
 		futures.emplace_back(
-		    pool.enqueue([&cache, &pathExists, &existingCount, start, end] {
+		    pool.enqueue([&cache, &pathExists, start, end] {
+
+				std::size_t localCount = 0;
 
 				for (std::size_t j = start; j < end; ++j) {
 					if (posix::access(cache[j].c_str(), posix::kF_OK) == 0) {
 						pathExists[j] = 1;
-						existingCount.fetch_add(1, std::memory_order_relaxed);
+						++localCount;
 					}
 				}
+				return localCount;
 
 			})
 		);
 	}
 
 	for (auto& future : futures) {
-		future.get();
+		existingCount += future.get();
 	}
 
-	return existingCount.load();
+	return existingCount;
 
 }
 

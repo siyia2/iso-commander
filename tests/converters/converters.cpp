@@ -381,14 +381,15 @@ namespace isocmd_tests {
 		CHECK(done == 4 && readFile(dir / "collision_CDI.iso") == cdiExpected);
 	}
 
-	/** @brief Exercises the three MDF sector layouts using independent expected payloads. */
-	static void checkMdfFixtures(const fs::path& input, const fs::path& output) {
+	/** @brief Exercises sequential extraction for full and partial MDF batches. */
+	static void checkMdfBatchLayouts(const fs::path& input, const fs::path& output,
+	                                 std::size_t sectorCount) {
 
 		for (const auto& [sectorSize, offset, dataSize] : std::array<std::array<std::size_t, 3>, 3>{{
 			{2352, 16, 2048}, {2448, 16, 2048}, {2448, 0, 2352},
 		}}) {
 			std::string fixture, expected;
-			for (std::size_t i = 0; i < 20; ++i) {
+			for (std::size_t i = 0; i < sectorCount; ++i) {
 				std::string sector(sectorSize, static_cast<char>(0xa5));
 				std::string payload = repeatPayload(std::string("MDF\0\xff", 5) + std::to_string(i), dataSize);
 				if (offset != 0) sector.replace(0, mdfSync.size(), mdfSync);
@@ -409,7 +410,18 @@ namespace isocmd_tests {
 			const auto trailing = input.parent_path() / "trailing.mdf";
 			writeFile(trailing, fixture + std::string(13, '\0'));
 			CHECK(estimateConversionBatchBytes({trailing.string()}, ImageFormat::Mdf) == expected.size());
+			completed.store(0);
+			CHECK(convertMdfToIso(trailing.string(), output.string(), &completed));
+			CHECK(readFile(output) == expected && completed.load() == expected.size());
 		}
+	}
+
+	/** @brief Exercises all MDF layouts and checks cancellation and invalid inputs. */
+	static void checkMdfFixtures(const fs::path& input, const fs::path& output) {
+
+		checkMdfBatchLayouts(input, output, 20);
+		checkMdfBatchLayouts(input, output, 128);
+		checkMdfBatchLayouts(input, output, 259);
 		fs::remove(output);
 		std::atomic<std::size_t> completed{0};
 		std::atomic<bool> observedCancelMdf{false};

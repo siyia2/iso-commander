@@ -13,13 +13,14 @@ import isocmd.filter.backend.filterQuery;
  * @brief Builds a lookup table mapping each path in @p globalList to its index.
  *
  * @param globalList Sorted list of global paths.
- * @return Hash map from path string to its index in @p globalList.
+ * @return Hash map from borrowed path views to indices in @p globalList.
+ * @note The list and its strings must remain unchanged while the map is used.
  */
-static std::unordered_map<std::string, std::size_t> buildPathIndexMap(
+static std::unordered_map<std::string_view, std::size_t> buildPathIndexMap(
     const std::vector<std::string>& globalList)
 {
 
-	std::unordered_map<std::string, std::size_t> indexOf;
+	std::unordered_map<std::string_view, std::size_t> indexOf;
 	indexOf.reserve(globalList.size());
 
 	for (std::size_t i = 0; i < globalList.size(); ++i) {
@@ -102,7 +103,7 @@ void refreshFilterKeepingResults(
 		return;
 	}
 
-	const std::unordered_map<std::string, std::size_t> indexOf = buildPathIndexMap(newGlobal);
+	const std::unordered_map<std::string_view, std::size_t> indexOf = buildPathIndexMap(newGlobal);
 
 	std::vector<std::size_t> result;
 	result.reserve(filteredFiles.size());

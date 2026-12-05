@@ -5,18 +5,6 @@ import isocmd.core.cancellation;
 import isocmd.search.backend.isoTraversal;
 import isocmd.search.backend.searchObservers;
 
-/** @brief Counts regular files and emits progress at the existing reporting interval. */
-static void reportIsoTraversalProgress(const std::filesystem::directory_entry& entry,
-                                       std::atomic<std::size_t>& totalFiles,
-                                       bool collectDetails, const SearchObservers& observers) {
-
-	if (!collectDetails || !entry.is_regular_file()) return;
-
-	std::uint64_t val = totalFiles.fetch_add(1, std::memory_order_relaxed) + 1;
-	if (val % 100 == 0 && observers.progress) observers.progress(val);
-
-}
-
 /** @brief Traverses ISO files without formatting output or managing terminal state. */
 void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string>& isoFiles,
               std::atomic<std::size_t>& totalFiles, std::mutex& traverseFilesMutex,
@@ -24,6 +12,7 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 
 	const std::size_t BATCH_SIZE = 100;
 	std::vector<std::string> localIsoFiles;
+	SearchFileCounter fileCounter(totalFiles, observers);
 
 	auto iequals = [](const std::string_view& a, const std::string_view& b) {
 
@@ -42,6 +31,7 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 			 it != std::filesystem::recursive_directory_iterator(); ++it) {
 
 			if (GlobalState::g_operationCancelled.load()) {
+				fileCounter.flush();
 				if (observers.cancelled) observers.cancelled();
 				break;
 			}
@@ -53,9 +43,8 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 
 			const auto& entry = *it;
 
-			reportIsoTraversalProgress(entry, totalFiles, collectDetails, observers);
-
 			if (!entry.is_regular_file()) continue;
+			if (collectDetails) fileCounter.recordFile();
 
 			const auto& filePath = entry.path();
 
@@ -65,18 +54,22 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 
 			if (localIsoFiles.size() >= BATCH_SIZE) {
 				std::lock_guard<std::mutex> lock(traverseFilesMutex);
-				isoFiles.insert(isoFiles.end(), localIsoFiles.begin(), localIsoFiles.end());
+				isoFiles.insert(isoFiles.end(), std::make_move_iterator(localIsoFiles.begin()),
+				                std::make_move_iterator(localIsoFiles.end()));
 				localIsoFiles.clear();
 			}
 		}
 
 		if (!localIsoFiles.empty()) {
 			std::lock_guard<std::mutex> lock(traverseFilesMutex);
-			isoFiles.insert(isoFiles.end(), localIsoFiles.begin(), localIsoFiles.end());
+			isoFiles.insert(isoFiles.end(), std::make_move_iterator(localIsoFiles.begin()),
+				                std::make_move_iterator(localIsoFiles.end()));
 		}
 
 	} catch (const std::filesystem::filesystem_error& e) {
+		fileCounter.flush();
 		if (collectDetails && observers.error) observers.error(path.string(), e.what());
 	}
+	fileCounter.flush();
 
 }

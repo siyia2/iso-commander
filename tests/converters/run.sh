@@ -140,6 +140,58 @@ cli_quiet; cmp expected.iso "$output" || cli_fail 'valid job failed'; cli_pass
 cli_run 'c2iso: silent backend failure' 1 c2iso --silent "$PWD/broken.img"
 cli_quiet; [ ! -e broken_img.iso ] || cli_fail 'partial ISO retained'; cli_pass
 
+# Exercise the actual linked application, not only the converter test executable:
+# a static LTO build previously removed the MDF payload copy while reporting success.
+mkdir -p mdf-images
+for layout in data2352 data2448 audio2448; do
+    case "$layout" in
+        data2352) stride=2352; payload_size=2048; header_size=16; trailer_size=288 ;;
+        data2448) stride=2448; payload_size=2048; header_size=16; trailer_size=384 ;;
+        audio2448) stride=2448; payload_size=2352; header_size=0; trailer_size=96 ;;
+    esac
+    # Distinct binary payloads contain NUL and high bytes, not just text.
+    { printf '\000\377MDF-A'; head -c "$((payload_size - 7))" /dev/zero | tr '\000' A; } > mdf-a
+    { printf '\377\000MDF-B'; head -c "$((payload_size - 7))" /dev/zero | tr '\000' B; } > mdf-b
+    for payload in a b; do
+        {
+            if [ "$header_size" -ne 0 ]; then
+                printf '\000\377\377\377\377\377\377\377\377\377\377\000\000\000\000\001'
+            fi
+            cat "mdf-$payload"
+            head -c "$trailer_size" /dev/zero
+        } > "mdf-sector-$payload"
+        if [ "$stride" -eq 2448 ]; then
+            case "$layout" in
+                data2448) printf '\200\300\200\200\200\200\200\300\200\200\200\200' ;;
+                audio2448) printf '\200\200\200\200\200\200\200\300\200\200\200\200' ;;
+            esac | dd of="mdf-sector-$payload" bs=1 seek=2352 conv=notrunc status=none
+        fi
+    done
+    : > mdf-raw
+    : > mdf-expected
+    i=0
+    while [ "$i" -lt 129 ]; do
+        cat mdf-sector-a mdf-sector-b >> mdf-raw
+        cat mdf-a mdf-b >> mdf-expected
+        i=$((i + 1))
+    done
+    cat mdf-sector-a >> mdf-raw
+    cat mdf-a >> mdf-expected
+    for count in 20 127 128 129 259; do
+        mdf_input="$PWD/mdf-images/$layout-$count.mdf"
+        mdf_output="$PWD/mdf-images/$layout-${count}_mdf.iso"
+        dd if=mdf-raw of="$mdf_input" bs="$stride" count="$count" status=none
+        dd if=mdf-expected of=mdf-expected-current bs="$payload_size" count="$count" status=none
+        # An incomplete trailing sector must remain excluded from the output.
+        if [ "$count" -eq 259 ]; then printf '\000\377trailer' >> "$mdf_input"; fi
+        cli_run "c2iso: MDF $layout ($count sectors)" 0 c2iso --silent "$mdf_input"
+        cli_quiet
+        cmp mdf-expected-current "$mdf_output" || cli_fail 'incorrect MDF ISO bytes'
+        grep -Fxq -- "$mdf_output" "$database" || cli_fail 'converted MDF ISO missing from database'
+        cli_pass
+    done
+done
+
 # UIF recursive discovery, uppercase extension and exact ISO bytes.
 mkdir -p uif-images
 cp sector-a uif-images/sample.UIF

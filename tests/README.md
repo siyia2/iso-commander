@@ -36,7 +36,13 @@ invocations concurrently in the same build variant.
 converter suite reuses production objects and the common test harness. CCD,
 MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI fixtures are generated at runtime. No external image
 files or root privileges are required. MDF fixtures check all three original
-sector signatures, rejection of unknown layouts and the full ISO signature.
+sector signatures, short, exact and multi-batch extraction, incomplete trailing
+sectors, rejection of unknown layouts and the full ISO signature. The real CLI
+also checks all three MDF layouts at 20, 127, 128, 129 and 259 sectors, including
+binary payloads and an incomplete trailing sector, with byte-for-byte output
+and database registration assertions. Run `make test-converters STATIC=1` on
+the release toolchain to catch static/LTO-specific code-generation regressions
+that may not occur in the separate converter test executable.
 NRG fixtures cover NERO and NER5 footers, DAOI/DAOX and ETNF/ETN2 track
 metadata, legacy TINF records, cooked Mode 2 data, variable track offsets,
 footerless legacy ISO detection and offsets beyond 4 GiB using sparse files.
@@ -334,7 +340,7 @@ tests/
 | Unit: USB mappings | Multiple targets per ISO, duplicate canonical paths, malformed and missing mappings, permissions, non-USB rejection and capacity checks |
 | Unit / dedicated converters | Byte-exact CCD, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI output, sector layouts, DAA chunk types, counters and pre-cancellation |
 | Unit: database | Persistence, duplicate rejection, overlapping concurrent writers, stale-entry removal, serialized 1 MiB limit and oldest-entry eviction |
-| Unit: search backends | All eight image cache kinds, case-insensitive extensions, nested and repeated paths, cache deduplication, progress cadence, raw filesystem error and cancellation notifications, headless ISO traversal |
+| Unit: search backends | All eight image cache kinds, case-insensitive extensions, nested and repeated paths (including interleaved siblings and similarly named directories), cache deduplication including preexisting discovery entries, progress cadence, raw filesystem error and cancellation notifications, headless ISO traversal |
 | Unit: thread pool | Exactly-once execution, 1–16 workers, concurrent producers, move-only values, inline/heap callable lifetime and ownership, throwing-move fallback, futures, exceptions, nested tasks and shutdown; shared batch scope-exit waiting and successful/failed/skipped/cancelled snapshot counts |
 | Unit: USB utilities | ISO 9660/UDF and Windows signature detection, CRC-64 reference vector and readback, latched cancellation, progress moves and aligned buffers |
 | Unit: USB busy | Synthetic in-flight counters, mounted/busy status priority, validation and drain reservations |
@@ -443,7 +449,8 @@ all suites. Only the explicitly invoked privileged runner may create loop device
 The unit suite checks the CRC-64/ECMA-182 reference vector, chunked updates, file sizes, corruption, cancellation and progress-state moves. Integration tests exercise checksum capture in the Windows copy engine and the interactive USB flow with the persistent checksum setting enabled and disabled, without a second confirmation prompt. Settings tests cover migration, invalid values, persistence and reset. The privileged suite tests verified raw writes on its disposable loop fixture, including readback EINTR, short reads, corruption, EIO and cancellation. The real CLI suite also exercises `--verify` in verbose and silent modes (including multiple devices, partial batches, invalid images and sector padding). The optional privileged Windows tests now exercise the complete FAT-only and FAT32 + NTFS partition/format/copy/flush/unmount/read-only-remount/checksum workflow in both direct and buffered modes and independently compare the resulting file contents. Windows checksum mismatch and cancellation remain covered at the file/copy-engine level, not by the full partitioned workflow.
 
 The filter and search backend tests also cover committed-filter refresh and
-source-index remapping, cache snapshot/erase isolation, and sysfs device size
+source-index remapping (including short and long borrowed path keys), cache snapshot/erase isolation, shared pre-scan snapshots across directory workers
+with concurrent live-cache changes, and sysfs device size
 queries using synthetic roots. CLI conversion discovery and depth handling,
 including symlink exclusion, remain covered by `tests/converters/run.sh`. Conversion estimates are checked with explicit
 single- and multi-format selections.

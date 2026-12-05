@@ -33,34 +33,53 @@ static bool matchesImageFormat(const fs::path& entry, ImageCacheStore::Kind kind
 
 /** @brief Scans one directory, reporting progress and raw diagnostic events. */
 static std::unordered_set<std::string> scanImageDirectory(const std::string& path, ImageCacheStore::Kind kind,
+                                                    const std::unordered_set<std::string>& cacheSet,
                                                     const SearchObservers& observers,
                                                     std::atomic<std::size_t>& totalFiles) {
 
 	std::unordered_set<std::string> localFileNames;
+	SearchFileCounter fileCounter(totalFiles, observers);
 
 	try {
-		const auto cacheSet = imageCaches.lookupSnapshot(kind);
 		for (const auto& entry : fs::recursive_directory_iterator(path)) {
 			if (GlobalState::g_operationCancelled.load()) {
+				fileCounter.flush();
 				if (observers.cancelled) observers.cancelled();
 				break;
 			}
 
 			if (!entry.is_regular_file()) continue;
 
-			const auto val = totalFiles.fetch_add(1, std::memory_order_relaxed) + 1;
-			if (val % 100 == 0 && observers.progress) observers.progress(val);
+			fileCounter.recordFile();
 
 			if (matchesImageFormat(entry.path(), kind)) {
-				const auto fileName = entry.path().string();
-				if (!cacheSet.contains(fileName)) localFileNames.insert(fileName);
+				auto fileName = entry.path().string();
+				if (!cacheSet.contains(fileName)) localFileNames.insert(std::move(fileName));
 			}
 		}
 	} catch (const fs::filesystem_error& e) {
+		fileCounter.flush();
 		if (observers.error) observers.error(path, e.what());
 	}
+	fileCounter.flush();
 
 	return localFileNames;
+
+}
+
+/** @brief Checks every lexical ancestor against the normalized input set. */
+static bool hasInputAncestor(const std::string& path, const std::unordered_set<std::string>& inputPaths) {
+
+	fs::path current(path);
+	while (current.has_relative_path()) {
+		// Leading parent references move upward, not into a descendant.
+		if (current.filename() == ".." || current == ".") return false;
+		auto parent = current.parent_path();
+		if (parent.empty()) return inputPaths.contains(".");
+		if (inputPaths.contains(parent.string())) return true;
+		current = std::move(parent);
+	}
+	return false;
 
 }
 
@@ -74,7 +93,10 @@ static std::vector<std::string> normalizeAndFilterPaths(const std::vector<std::s
 
 	auto normalizePath = [](const std::string& p) {
 
-		std::string n = fs::path(p).lexically_normal().string();
+		const auto normalized = fs::path(p).lexically_normal();
+		if (normalized.has_root_directory() && normalized.relative_path().empty())
+		    return normalized.root_path().string();
+		std::string n = normalized.string();
 		if (n.size() > 1 && n.back() == '/')
 		    n.pop_back();
 		return n;
@@ -94,22 +116,24 @@ static std::vector<std::string> normalizeAndFilterPaths(const std::vector<std::s
 	std::sort(normalizedPaths.begin(), normalizedPaths.end());
 
 	std::vector<std::string> filteredPaths;
-	for (const auto& p : normalizedPaths) {
-		if (filteredPaths.empty() || !p.starts_with(filteredPaths.back() + "/")) {
-			filteredPaths.push_back(p);
+	for (auto& p : normalizedPaths) {
+		if (!hasInputAncestor(p, uniqueNormalizedPaths)) {
+			filteredPaths.push_back(std::move(p));
 		}
 	}
 	return filteredPaths;
 
 }
 
-/** @brief Joins all directory tasks before merging their discovered paths. */
+/** @brief Shares one immutable cache snapshot and joins all directory tasks before merging results. */
 static void scanPathsParallel(const std::vector<std::string>& filteredPaths,
                               ImageCacheStore::Kind kind,
                               const SearchObservers& observers,
                               std::atomic<std::size_t>& totalFiles,
                               std::unordered_set<std::string>& discoveredImagePaths) {
 
+	// The snapshot outlives every task, including on partial submission failure.
+	const auto cacheSet = imageCaches.lookupSnapshot(kind);
 	auto& pool = getStaticThreadPool();
 	std::vector<std::future<std::unordered_set<std::string>>> threadFutures;
 	threadFutures.reserve(filteredPaths.size());
@@ -117,8 +141,8 @@ static void scanPathsParallel(const std::vector<std::string>& filteredPaths,
 	try {
 		for (const auto& path : filteredPaths) {
 			threadFutures.push_back(pool.enqueue(
-			    [path, kind, &observers, &totalFiles]() {
-				    return scanImageDirectory(path, kind, observers, totalFiles);
+			    [path, kind, &cacheSet, &observers, &totalFiles]() {
+				    return scanImageDirectory(path, kind, cacheSet, observers, totalFiles);
 			    }));
 		}
 	} catch (...) {
@@ -130,8 +154,8 @@ static void scanPathsParallel(const std::vector<std::string>& filteredPaths,
 
 	for (auto& future : threadFutures) {
 		if (future.valid()) {
-			const auto threadResult = future.get();
-			discoveredImagePaths.insert(threadResult.begin(), threadResult.end());
+			auto threadResult = future.get();
+			discoveredImagePaths.merge(threadResult);
 		}
 	}
 
@@ -148,7 +172,8 @@ static void updateImageSearchCache(std::vector<std::string>& currentCache,
 		if (currentCacheSet.insert(fileName).second) newFiles.push_back(fileName);
 	}
 
-	if (!newFiles.empty()) currentCache.insert(currentCache.end(), newFiles.begin(), newFiles.end());
+	if (!newFiles.empty()) currentCache.insert(currentCache.end(),
+	    std::make_move_iterator(newFiles.begin()), std::make_move_iterator(newFiles.end()));
 
 }
 
