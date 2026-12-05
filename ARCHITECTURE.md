@@ -565,7 +565,7 @@ static build produces `isocmd_static` and requires the appropriate static librar
 
 Unity groups contain sources from the same immediate directory. Build diagnostics
 list every group member using a compact shared-directory and extension notation,
-for example `src/search/backend/{imageSearchBackend,isoTraversal}.cpp (combined)`.
+for example `src/search/backend/{imageSearchBackend isoTraversal}.cpp (combined)`.
 This applies to both hybrid (`UNITY=1`) and full-directory (`UNITY=2`) builds,
 including incremental rebuilds. Standalone sources retain their ordinary paths;
 `V=1` additionally shows the full compiler commands.
