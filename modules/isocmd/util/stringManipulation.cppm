@@ -4,8 +4,7 @@ export module isocmd.util.stringManipulation;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 // --- Path & Component Parsing ---
 
@@ -35,4 +34,4 @@ std::string trimWhitespace(const std::string& str);
  */
 void toLowerInPlace(std::string& str);
 
-} // extern "C++"
+}

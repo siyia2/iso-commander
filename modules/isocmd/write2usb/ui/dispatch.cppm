@@ -6,7 +6,7 @@ import std;
 import isocmd.write2usb.util.writeState;
 import isocmd.write2usb.ui.resizeAndProgress;
 
-export extern "C++" {
+export {
 /**
  * Writes the given (ISO, device) pairs concurrently on the thread pool,
  * with a live progress display and a final status summary.
@@ -24,4 +24,7 @@ namespace WriteExecution {
 	    const std::vector<std::pair<IsoInfo, std::string>>&, Writer, bool* allSucceeded = nullptr, bool verify = false);
 }
 
-} // extern "C++"
+/** @brief Entry point for the write-to-USB workflow. */
+void writeToUsb(const std::string& input, const std::vector<std::string>& isoFiles);
+
+}

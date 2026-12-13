@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.settings.settings;
+
 import std;
+import isocmd.ui.info.help;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.settings.settings;
 import isocmd.core.paths;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;

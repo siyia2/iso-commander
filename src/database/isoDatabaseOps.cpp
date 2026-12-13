@@ -2,28 +2,17 @@
 
 // Maintains the persistent ISO database: scan, add, load and remove missing paths.
 
+module isocmd.database.databaseOps;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.core.stringCaches;
 import isocmd.core.globalMutexes;
 import isocmd.core.isoList;
-import isocmd.database.databaseOps;
 import isocmd.core.paths;
 import isocmd.core.threadCaps;
 import isocmd.database.isoListState;
 import isocmd.threadpool.threadpool;
-
-namespace GlobalState {
-	std::vector<std::string> globalIsoFileList;
-
-	extern const std::string databaseDirectory = std::string(std::getenv("HOME") ? std::getenv("HOME") : "").append("/.local/share/isocmd/database/");
-	extern const std::string databaseFilename  = "iso_commander_database.txt";
-	extern const std::string databaseFilePath  = std::string(databaseDirectory).append(databaseFilename);
-	extern const std::string historyFilePath   = std::string(databaseDirectory).append("iso_commander_path_database.txt");
-	extern const std::string filterHistoryFilePath = std::string(databaseDirectory).append("iso_commander_filter_database.txt");
-	extern const std::string configDirectory = std::string(std::getenv("HOME") ? std::getenv("HOME") : "").append("/.config/isocmd/");
-	extern const std::string configPath = std::string(configDirectory).append("config");
-}
 
 bool isValidDirectory(const std::string& path) {
 

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.write2usb.ui.mainUI;
+
 import std;
+import isocmd.ui.info.help;
+import isocmd.ui.info.verbose;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
@@ -17,7 +21,6 @@ import isocmd.util.stringManipulation;
 import isocmd.write2usb.util.terminalGuards;
 import isocmd.ui.cli.textWidth;
 import isocmd.write2usb.ui.isoName;
-import isocmd.write2usb.ui.mainUI;
 import isocmd.write2usb.device.deviceDiscovery;
 import isocmd.write2usb.device.pairValidation;
 import isocmd.write2usb.util.formatting;
@@ -25,13 +28,6 @@ import isocmd.write2usb.ui.resizeAndProgress;
 import isocmd.write2usb.util.writeState;
 
 namespace fs = std::filesystem;
-
-// ---------------------------------------------------------------------------
-// Global scope: external declarations
-// ---------------------------------------------------------------------------
-
-void helpMappings();
-void displayErrors();
 
 // --------------------------------------------------------------------------- //
 // namespace MappingPrompt  (interactive prompt and confirmation UI)           //

@@ -2,6 +2,8 @@
 
 // Writes raw ISO images to USB devices and dispatches Windows media to the filesystem-based writer.
 
+module isocmd.write2usb.writer.writer;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.write2usb.util.alignedBuffer;
@@ -10,7 +12,6 @@ import isocmd.write2usb.util.checksum;
 import isocmd.write2usb.util.writeState;
 import isocmd.write2usb.util.isoDetection;
 import isocmd.write2usb.windows.windowsWriter;
-import isocmd.write2usb.writer.writer;
 import isocmd.write2usb.device.deviceDiscovery;
 import isocmd.write2usb.util.formatting;
 

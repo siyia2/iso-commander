@@ -4,7 +4,7 @@ export module isocmd.database.isoListState;
 
 import std;
 
-export extern "C++" {
+export {
 namespace GlobalState {
 	inline std::atomic<bool> isoListDirty{true};
 }

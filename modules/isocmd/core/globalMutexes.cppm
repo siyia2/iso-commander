@@ -4,8 +4,7 @@ export module isocmd.core.globalMutexes;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 //=======================================
 //          GLOBAL  MUTEXES
@@ -20,4 +19,4 @@ namespace GlobalMutexes {
 
 }
 
-} // extern "C++"
+}

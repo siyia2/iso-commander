@@ -2,10 +2,11 @@
 
 // Keeps the current list and prompt aligned when the terminal is resized.
 
+module isocmd.ui.display.lineEditorResize;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
 

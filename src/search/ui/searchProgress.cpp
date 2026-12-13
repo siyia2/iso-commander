@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.search.ui.search;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.input.terminalControl;
-import isocmd.search.ui.search;
 import isocmd.ui.bar.progressBarResizeWatcher;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;

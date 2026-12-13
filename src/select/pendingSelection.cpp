@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.select.pendingSelection;
+
 import std;
 import isocmd.core.sharedRefreshState;
 import isocmd.input.indexParsing;
-import isocmd.select.pendingSelection;
 
 namespace select_shared {
 

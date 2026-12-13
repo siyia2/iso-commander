@@ -5,8 +5,7 @@ export module isocmd.threadpool.threadpool;
 import std;
 import isocmd.threadpool.moveOnlyTask;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @file threadpool.cppm
@@ -187,4 +186,4 @@ public:
  */
 ThreadPool& getStaticThreadPool();
 
-} // extern "C++"
+}

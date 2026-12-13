@@ -7,8 +7,7 @@
 
 export module isocmd.write2usb.util.terminalGuards;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @brief Configures the write-mapping prompt and restores standard editor bindings.
@@ -59,4 +58,4 @@ private:
 	static void setupLineEditor();
 };
 
-} // extern "C++"
+}

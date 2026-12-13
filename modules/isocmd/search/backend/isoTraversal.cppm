@@ -5,7 +5,7 @@ export module isocmd.search.backend.isoTraversal;
 import std;
 import isocmd.search.backend.searchObservers;
 
-export extern "C++" {
+export {
 
 /**
  * @brief Recursively discovers ISO paths, appending under the supplied mutex.
@@ -20,4 +20,4 @@ void discoverIsoFiles(const std::filesystem::path& path,
               std::mutex& traverseFilesMutex, int maxDepth, bool collectDetails,
               const SearchObservers& observers = {});
 
-} // extern "C++"
+}

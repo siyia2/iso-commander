@@ -4,7 +4,7 @@ export module isocmd.util.scopeGuards;
 
 import std;
 
-export extern "C++" {
+export {
 
 /**
  * @brief Temporarily sets a shared atomic flag.
@@ -46,4 +46,4 @@ private:
 	bool released_;
 };
 
-} // extern "C++"
+}

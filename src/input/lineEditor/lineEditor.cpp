@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module;
+
 /**
  * @file lineEditor.cpp
  * @brief Native POSIX line editing, key dispatch, history and completion.
@@ -13,9 +15,10 @@
 #ifdef ISOCMD_TEST_TERMINAL_SYNC
 #include "../../../tests/common/terminalSync.h"
 #endif
+module isocmd.input.lineEditor.lineEditor;
+
 import std;
 import isocmd.platform.posix;
-import isocmd.input.lineEditor.lineEditor;
 
 const char* editorLineBuffer = nullptr;
 const char* editorPrompt = nullptr;

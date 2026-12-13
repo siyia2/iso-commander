@@ -4,8 +4,7 @@ export module isocmd.ui.interface.pausePrompts;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @file
@@ -46,4 +45,4 @@ void pressEnterToReturnWithRepaint(const std::function<void()>& repaint);
  */
 void pressEnterToContinueWithRepaint(const std::function<void()>& repaint);
 
-} // extern "C++"
+}

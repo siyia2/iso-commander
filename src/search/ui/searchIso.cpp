@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.database.databaseOps;
+
 import std;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
-import isocmd.database.databaseOps;
 import isocmd.database.refreshReport;
 import isocmd.platform.posix;
 import isocmd.input.history;

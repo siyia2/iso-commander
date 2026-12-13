@@ -4,8 +4,7 @@ export module isocmd.select.selectShared;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 // Selection-specific scope guards and event-loop helpers shared by both screens.
 
@@ -80,4 +79,4 @@ namespace select_shared {
 
 } // namespace select_shared
 
-} // extern "C++"
+}

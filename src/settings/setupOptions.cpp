@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.settings.settings;
+
 import std;
-import isocmd.settings.settings;
 import isocmd.core.paths;
 import isocmd.core.threadCaps;
 import isocmd.settings.paginationState;

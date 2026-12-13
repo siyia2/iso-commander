@@ -4,7 +4,7 @@ export module isocmd.proc.processCpMvRm;
 
 import std;
 
-export extern "C++" {
+export {
 
 /// Processes a user selection for Copy, Move, or Remove.
 void processInputForCpMvRm(
@@ -16,4 +16,4 @@ void processInputForCpMvRm(
     bool &verbose
 );
 
-} // extern "C++"
+}

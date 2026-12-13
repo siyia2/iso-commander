@@ -4,7 +4,7 @@ export module isocmd.core.imageCacheStore;
 
 import std;
 
-export extern "C++" {
+export {
 struct ImageCacheEntry { std::vector<std::string> files; std::mutex mutex; };
 class ImageCacheStore {
 public:
@@ -31,4 +31,4 @@ private:
 };
 inline ImageCacheStore imageCaches;
 
-} // extern "C++"
+}

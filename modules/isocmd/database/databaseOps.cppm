@@ -3,12 +3,9 @@
 export module isocmd.database.databaseOps;
 
 import std;
+import isocmd.core.sharedRefreshState;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
-
-// Forward Declarations
-struct RefreshState;
+export {
 
 /**
  * @brief Checks whether a path exists and refers to a directory.
@@ -98,4 +95,4 @@ void clearIsoDatabaseList();
  */
 void backgroundDatabaseImport(std::shared_ptr<RefreshState> state);
 
-} // extern "C++"
+}

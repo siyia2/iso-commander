@@ -5,9 +5,10 @@
  * @brief USB-specific ISO filename truncation.
  */
 
+module isocmd.write2usb.ui.isoName;
+
 import std;
 import isocmd.ui.cli.textWidth;
-import isocmd.write2usb.ui.isoName;
 
 /**
  * @brief Shortens an ISO filename using an ellipsis and preserves its extension.

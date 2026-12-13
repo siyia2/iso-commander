@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.search.backend.isoTraversal;
+
 import std;
 import isocmd.core.cancellation;
-import isocmd.search.backend.isoTraversal;
 import isocmd.search.backend.searchObservers;
 
 /** @brief Traverses ISO files without formatting output or managing terminal state. */

@@ -5,9 +5,10 @@
  * @brief USB cancellation checks and progress row construction and moves.
  */
 
+module isocmd.write2usb.util.writeState;
+
 import std;
 import isocmd.core.cancellation;
-import isocmd.write2usb.util.writeState;
 
 /**
  * @brief Checks whether immediate or latched USB write cancellation is requested.

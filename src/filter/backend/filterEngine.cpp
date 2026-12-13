@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.filter.backend.filterState;
+
 import std;
 
-import isocmd.filter.backend.filterState;
 import isocmd.filter.backend.filterQuery;
 
 std::optional<FilteringState> activeFilter;

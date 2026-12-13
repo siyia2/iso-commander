@@ -5,9 +5,10 @@
  * @brief Registration, joining and reservation tracking for USB cleanup threads.
  */
 
+module isocmd.write2usb.util.drainingState;
+
 import std;
 
-import isocmd.write2usb.util.drainingState;
 
 DrainingThreadManager g_drainingManager;
 

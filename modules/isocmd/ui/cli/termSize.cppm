@@ -4,8 +4,7 @@ export module isocmd.ui.cli.termSize;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @brief Terminal size in columns and rows; {0, 0} if it has never been known.
@@ -67,4 +66,4 @@ inline std::size_t terminalColumns() {
  */
 std::string promptHeaderForRepaint(const std::string& prompt);
 
-} // extern "C++"
+}

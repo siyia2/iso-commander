@@ -5,7 +5,7 @@ export module isocmd.write2usb.util.formatting;
 import std;
 import isocmd.write2usb.util.writeState;
 
-export extern "C++" {
+export {
 // --- Filesystem & Formatting Utilities ---
 
 /**
@@ -19,4 +19,4 @@ std::string formatFileSize(std::uint64_t size);
 std::string formatSpeed(double mbPerSec);
 
 
-} // extern "C++"
+}

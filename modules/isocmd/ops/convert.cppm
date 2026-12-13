@@ -5,8 +5,7 @@ export module isocmd.ops.convert;
 import std;
 import isocmd.converters.shared.imageFormat;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @brief Shared dependencies and output collection for a conversion batch.
@@ -69,35 +68,6 @@ void convertToISO(
 bool convertCcdToIso(const std::string& ccdPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
 
 /**
- * @brief Converts a DAA/GBI image into a plain ISO.
- *
- * @param inputFile       Path to the source @c .daa or @c .gbi file.
- * @param outputFile      Destination ISO path. The backend overwrites an existing file;
- *                        @ref convertToISO skips such jobs beforehand.
- * @param completedBytes  Optional atomic counter incremented by the number of
- *                        bytes processed; may be @c nullptr.
- *
- * @return @c true on success; @c false on read error, decode failure, or
- *         cancellation.
- */
-bool convertDaaToIso(const std::string &inputFile, const std::string &outputFile, std::atomic<std::size_t> *completedBytes, std::atomic<bool>* cancelled = nullptr);
-
-/**
- * @brief Converts an MDF/MDS image pair into a plain ISO.
- *
- * @param mdfPath         Path to the source @c .mdf media file; the sibling
- *                        @c .mds descriptor is located automatically.
- * @param isoPath         Destination ISO path. The backend overwrites an existing file;
- *                        @ref convertToISO skips such jobs beforehand.
- * @param completedBytes  Optional atomic counter incremented by the number of
- *                        bytes processed; may be @c nullptr.
- *
- * @return @c true on success; @c false on read error, descriptor mismatch, or
- *         cancellation.
- */
-bool convertMdfToIso(const std::string& mdfPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
-
-/**
  * @brief Converts an NRG (Nero) image into a plain ISO.
  *
  * @param inputFile       Path to the source @c .nrg file.
@@ -123,4 +93,4 @@ bool convertCdiToIso(const std::string& path, const std::string& destination, st
 std::size_t estimatePdiIsoBytes(const std::string& path);
 bool convertPdiToIso(const std::string& path, const std::string& destination, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
 
-} // extern "C++"
+}

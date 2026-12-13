@@ -2,8 +2,7 @@
 
 export module isocmd.ui.display.display;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @brief Canonical list of all supported configuration settings with validation.
@@ -30,4 +29,4 @@ inline namespace displayConfig {
 	inline bool toggleNamesOnly = false;
 }
 
-} // extern "C++"
+}

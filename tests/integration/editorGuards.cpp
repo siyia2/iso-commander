@@ -26,16 +26,6 @@ import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.write2usb.util.terminalGuards;
 
-// These production handlers have external C++ linkage but are not part of
-// the public module interface. Test their identity without exporting new APIs.
-int toggleFlno_handler(int, int);
-int filter_handler(int, int);
-int proc_handler(int, int);
-int clr_handler(int, int);
-int refresh_handler(int, int);
-int toggleList_handler(int, int);
-int reset_handler(int, int);
-
 namespace isocmd_tests {
 
 	namespace {

@@ -5,8 +5,9 @@
 // Native ISO-only port; CUE generation omitted. See LICENSE for warranty terms.
 // CDI footer and session-count layout reference: https://github.com/jozip/cdirip/blob/master/cdi.c
 
+module isocmd.ops.convert;
+
 import std;
-import isocmd.ops.convert;
 import isocmd.converters.shared.legacySector;
 
 namespace {

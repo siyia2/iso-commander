@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.database.refreshReport;
+
 import std;
-import isocmd.database.refreshReport;
 import isocmd.database.databaseOps;
 import isocmd.core.isoList;
 import isocmd.core.cancellation;

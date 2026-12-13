@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.core.imageCacheStore;
+
 import std;
-import isocmd.core.imageCacheStore;
 
 // Keep iterator-heavy algorithms out of the exported module interface.
 std::unordered_set<std::string> ImageCacheStore::lookupSnapshot(Kind kind) {

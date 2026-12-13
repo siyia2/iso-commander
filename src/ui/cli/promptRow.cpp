@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.ui.cli.promptRow;
+
 import std;
-import isocmd.ui.cli.promptRow;
 
 /** @brief Moves the cursor up one row, returns to column one and clears the row. */
 void rewindToPromptRow() {

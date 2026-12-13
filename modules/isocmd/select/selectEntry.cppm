@@ -3,10 +3,9 @@
 export module isocmd.select.selectEntry;
 
 import std;
+import isocmd.core.sharedRefreshState;
 
-export extern "C++" {
-
-struct RefreshState;
+export {
 
 /// Opens the interactive ISO selection screen.
 void selectForIsoFiles(const std::string& operation,
@@ -17,4 +16,4 @@ void selectForIsoFiles(const std::string& operation,
 void selectForImageFiles(const std::string& fileType, std::vector<std::string>& files,
                          bool& list, std::shared_ptr<RefreshState> state);
 
-} // extern "C++"
+}

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.input.terminalControl;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.app.instanceLockState;
-import isocmd.input.terminalControl;
 
 /**
  * @brief Disables EOF (Ctrl+D) processing in the terminal.
@@ -133,5 +134,23 @@ void signalHandler(int signum) {
 	}
 
 	std::exit(signum);
+
+}
+
+/**
+ * @brief Clears the terminal screen and requests clearing of the scrollback
+ * buffer.
+ *
+ * Emits ANSI escapes in this order: \033[2J (clear screen), \033[3J (request
+ * scrollback clear), \033[H (cursor home), \033[0m (reset attributes). The
+ * scrollback clear is terminal-dependent: some terminals support it, others
+ * ignore or interpret \033[3J differently, so it should not be relied on as a
+ * guaranteed reset. Writes via std::cout without flushing and does not touch
+ * line-editor state; calling it while the line editor is active may leave the prompt /
+ * line-editing state inconsistent.
+ */
+void clearScrollBuffer() {
+
+	std::cout << "\033[2J\033[3J\033[H\033[0m";
 
 }

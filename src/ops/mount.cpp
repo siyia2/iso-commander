@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module;
+
 #include <libmount/libmount.h>
+#include <unistd.h>  // environ
+
+module isocmd.ops.mount;
 
 import std;
+import isocmd.ops.mountRecords;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
-import isocmd.ops.mount;
 import isocmd.ui.display.display;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
@@ -533,8 +538,6 @@ namespace {
 // ---------------------------------------------------------------------------
 // Kernel filesystem modules
 // ---------------------------------------------------------------------------
-
-extern char** environ;
 
 namespace {
 

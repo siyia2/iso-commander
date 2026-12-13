@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.ui.interface.pagination;
+
 import std;
+import isocmd.ui.info.help;
 
 // Third-Party Library Headers
 import isocmd.core.isoList;
@@ -8,7 +11,6 @@ import isocmd.settings.paginationState;
 import isocmd.filter.backend.filterState;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.ui.interface.pagination;
 import isocmd.ui.display.display;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;
@@ -23,7 +25,6 @@ import isocmd.util.stringManipulation;
  * @brief Terminal pagination, navigation commands, and display toggles.
  */
 
-void helpSelections(bool& isAtISOListForHelp, const bool& isUnmount, const bool& isMount);
 
 namespace {
 

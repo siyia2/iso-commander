@@ -4,7 +4,7 @@ export module isocmd.app.execMode;
 
 import std;
 
-export extern "C++" {
+export {
 namespace GlobalState {
 	inline std::atomic<bool> isNonInteractive{false};
 }

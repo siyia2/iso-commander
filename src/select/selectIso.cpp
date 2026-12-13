@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.select.selectEntry;
+
 import std;
+import isocmd.write2usb.ui.dispatch;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
@@ -12,7 +15,6 @@ import isocmd.filter.backend.filterState;
 import isocmd.filter.ui.filterPrompt;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.select.selectEntry;
 import isocmd.select.selectShared;
 import isocmd.select.pendingSelection;
 import isocmd.proc.processCpMvRm;

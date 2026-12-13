@@ -2,9 +2,10 @@
 
 // Defines terminal color palettes and resolves theme-specific UI rendering colors.
 
+module isocmd.ui.display.themes;
+
 import std;
 
-import isocmd.ui.display.themes;
 
 namespace UI::Palette {
 	/// Configured base foreground color name.

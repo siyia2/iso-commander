@@ -4,8 +4,7 @@ export module isocmd.input.tokenize;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * Parses a raw user input string into valid file indices.
@@ -24,4 +23,4 @@ void tokenizeInput(
 	std::unordered_set<int>& processedIndices
 );
 
-} // extern "C++"
+}

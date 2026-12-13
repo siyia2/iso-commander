@@ -3,9 +3,9 @@
 export module isocmd.input.lineEditor.promptCompletion;
 
 import std;
+import isocmd.write2usb.util.writeState;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 // Native C++ prompt callbacks.
 // Bridge function for line-editor tab-completion
@@ -40,7 +40,6 @@ int dismissCompletionListAndClearScreen(int count, int key);
  * C++ DATA STRUCTURES
  */
 
-struct IsoInfo; // Forward declaration
 
 /**
  * @struct CompleterData
@@ -185,7 +184,7 @@ void reset_custom_keybindingsForSearches(void);
 
 /*
  * The completion-list pagination state and repaint snapshot are reset by
- * resetLineEditorPagination(), declared in inputHandling.cppm.
+ * resetLineEditorPagination().
  */
 
 /**
@@ -199,4 +198,21 @@ void reset_custom_keybindingsForSearches(void);
  */
 void repaintCompletionListing();
 
-} // extern "C++"
+/// Displays paginated completion candidates using the active UI theme.
+void displayCompletionMatches(const std::vector<std::string>& matches, int num_matches, int max_length);
+
+/// Resets completion pagination, the cached common prefix and the repaint snapshot.
+void resetLineEditorPagination();
+
+int toggleFlno_handler(int, int);
+int filter_handler(int, int);
+int proc_handler(int, int);
+int clr_handler(int, int);
+int refresh_handler(int, int);
+int toggleList_handler(int, int);
+int reset_handler(int, int);
+
+int pgup_handler(int, int);
+int pgdn_handler(int, int);
+
+}

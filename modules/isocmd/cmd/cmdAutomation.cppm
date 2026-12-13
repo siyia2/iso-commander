@@ -4,8 +4,7 @@ export module isocmd.cmd.cmdAutomation;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /// Stores parsed command-line arguments and action options.
 struct ParsedArgs {
@@ -70,4 +69,6 @@ int handleMount(const ParsedArgs& args);
  */
 int handleUmount(const ParsedArgs& args);
 
-} // extern "C++"
+int handleMountUmountConvertWriteCommands(int argc, char* argv[]);
+
+}

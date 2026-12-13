@@ -2,6 +2,8 @@
 
 // Turns a selection of ISO rows into file-operation tasks and coordinates progress reporting.
 
+module isocmd.proc.processCpMvRm;
+
 import std;
 import isocmd.ops.shared.operationResults;
 import isocmd.ops.shared.batchExecution;
@@ -13,7 +15,6 @@ import isocmd.database.databaseOps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.ops.cpMvRm.cpMvRm;
-import isocmd.proc.processCpMvRm;
 import isocmd.ui.bar.progressBar;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.themes;

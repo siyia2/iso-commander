@@ -7,8 +7,7 @@
 
 export module isocmd.input.terminalControl;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 // --- 1. Signal & OS Interrupt Handling ---
 // Should be initialized first to ensure app stability.
@@ -28,4 +27,4 @@ void clearScrollBuffer();
 void disable_ctrl_d();
 void enable_ctrl_d();
 
-} // extern "C++"
+}

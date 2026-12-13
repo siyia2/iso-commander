@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.ui.bar.progressBar;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
@@ -8,7 +10,6 @@ import isocmd.app.execMode;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.ui.bar.progressBar;
 import isocmd.ui.bar.progressBarResizeWatcher;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;

@@ -9,8 +9,7 @@ export module isocmd.write2usb.util.alignedBuffer;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @struct AlignedBuffer
@@ -70,4 +69,4 @@ struct AlignedBuffer {
 	}
 };
 
-} // extern "C++"
+}

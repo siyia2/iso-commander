@@ -2,11 +2,12 @@
 
 // Scans saved folders in the background and publishes database refresh requests to the UI.
 
+module isocmd.database.databaseOps;
+
 import std;
 
 import isocmd.core.paths;
 import isocmd.core.sharedRefreshState;
-import isocmd.database.databaseOps;
 import isocmd.search.backend.isoTraversal;
 import isocmd.threadpool.threadpool;
 

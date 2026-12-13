@@ -5,13 +5,10 @@ export module isocmd.write2usb.ui.mainUI;
 import std;
 import isocmd.write2usb.util.writeState;
 
-export extern "C++" {
+export {
 /** @brief Runs the interactive ISO-to-device mapping and confirmation flow. */
 std::vector<std::pair<IsoInfo, std::string>> collectDeviceMappings(
     const std::vector<IsoInfo>& selectedIsos);
-
-/** @brief Entry point for the write-to-USB workflow. */
-void writeToUsb(const std::string& input, const std::vector<std::string>& isoFiles);
 
 namespace WriteMapping {
 	using Discover = std::vector<std::string> (*)();
@@ -23,4 +20,4 @@ namespace WriteMapping {
 }
 
 
-} // extern "C++"
+}

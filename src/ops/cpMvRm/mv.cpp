@@ -1,8 +1,9 @@
+module isocmd.ops.cpMvRm.cpMvRm;
+
 import std;
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import isocmd.core.cancellation;
-import isocmd.ops.cpMvRm.cpMvRm;
 import isocmd.ui.display.themes;
 
 /**

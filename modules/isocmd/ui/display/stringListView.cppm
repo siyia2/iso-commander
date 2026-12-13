@@ -4,8 +4,7 @@ export module isocmd.ui.display.stringListView;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @brief Non-owning, zero-copy view over a std::vector<std::string>,
@@ -48,4 +47,4 @@ private:
 	const std::vector<std::size_t>*      subset_ = nullptr;
 };
 
-} // extern "C++"
+}

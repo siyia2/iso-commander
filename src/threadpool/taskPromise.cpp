@@ -2,11 +2,10 @@
 
 // Completes shared promises for void-returning thread-pool jobs.
 
+module isocmd.threadpool.threadpool;
+
 import std;
 
-// These functions have global-module linkage, as declared in
-// isocmd.threadpool.threadpool's extern "C++" block. This TU deliberately
-// needs only the standard library, not the queue and hazard-pointer modules.
 namespace threadpool_detail {
 
 	std::shared_ptr<std::promise<void>> preparePromise(std::future<void>& result) {

@@ -4,8 +4,7 @@ export module isocmd.ui.display.themes;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @file themes.cppm
@@ -126,4 +125,4 @@ LineEditorAndPromptTheme getFilterTheme(const std::string& operationColor, bool 
 /// Resolves the current theme structure based on the globalTheme string.
 const UI::MainTheme* getActiveTheme();
 
-} // extern "C++"
+}

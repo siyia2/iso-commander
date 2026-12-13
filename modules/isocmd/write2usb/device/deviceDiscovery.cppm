@@ -5,7 +5,7 @@ export module isocmd.write2usb.device.deviceDiscovery;
 import std;
 import isocmd.write2usb.util.writeState;
 
-export extern "C++" {
+export {
 /**
  * Returns true if the block device or any of its partitions is currently mounted.
  */
@@ -41,4 +41,4 @@ std::uint64_t getBlockDeviceSize(const std::string& device);
 std::uint64_t getBlockDeviceSize(const std::string& device, const DeviceDiscoveryPaths& paths);
 
 
-} // extern "C++"
+}

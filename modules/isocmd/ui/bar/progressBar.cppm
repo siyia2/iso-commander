@@ -4,7 +4,7 @@ export module isocmd.ui.bar.progressBar;
 
 import std;
 
-export extern "C++" {
+export {
 
 /// Progress inputs; borrowed counters and flags must outlive the renderer.
 struct ProgressBarContext {
@@ -38,4 +38,4 @@ void displayProgressBarWithSize(const ProgressBarContext& context);
  */
 std::thread launchProgressBar(ProgressBarContext context);
 
-} // extern "C++"
+}

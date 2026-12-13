@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.search.ui.search;
+
 import std;
+import isocmd.ui.info.help;
 import isocmd.platform.posix;
 import isocmd.core.isoList;
 import isocmd.core.paths;
 import isocmd.database.databaseOps;
-import isocmd.search.ui.search;
 import isocmd.select.selectEntry;
 import isocmd.core.stringCaches;
 import isocmd.core.imageCacheStore;

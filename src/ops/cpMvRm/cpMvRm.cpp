@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.ops.cpMvRm.cpMvRm;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.core.globalMutexes;
 import isocmd.core.cancellation;
-import isocmd.ops.cpMvRm.cpMvRm;
 import isocmd.search.ui.search;
 import isocmd.ui.display.display;
 import isocmd.ui.interface.pagination;

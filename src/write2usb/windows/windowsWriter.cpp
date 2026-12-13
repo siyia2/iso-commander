@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module;
+
 // Prepares Windows USB media by partitioning, formatting, copying files and flushing the targets.
 
 #include <libmount/libmount.h>
 #include <blkid/blkid.h>
+
+module isocmd.write2usb.windows.windowsWriter;
 
 import std;
 import isocmd.platform.posix;
@@ -12,7 +16,6 @@ import isocmd.write2usb.util.alignedBuffer;
 import isocmd.write2usb.util.telemetry;
 import isocmd.write2usb.util.checksum;
 import isocmd.write2usb.util.threadGuard;
-import isocmd.write2usb.windows.windowsWriter;
 import isocmd.write2usb.windows.windowsWriterEngine;
 import isocmd.write2usb.util.writeState;
 

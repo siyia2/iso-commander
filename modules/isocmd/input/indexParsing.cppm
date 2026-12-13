@@ -4,7 +4,7 @@ export module isocmd.input.indexParsing;
 
 import std;
 
-export extern "C++" {
+export {
 
 namespace index_parsing {
 
@@ -20,4 +20,4 @@ namespace index_parsing {
 
 } // namespace index_parsing
 
-} // extern "C++"
+}

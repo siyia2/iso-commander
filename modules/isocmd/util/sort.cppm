@@ -4,8 +4,7 @@ export module isocmd.util.sort;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * Compares two strings using case-insensitive natural ordering.
@@ -25,4 +24,4 @@ void sortFilesCaseInsensitive(std::vector<std::string>& files);
  */
 void sortAfterFilenamesOnlyFlag();
 
-} // extern "C++"
+}

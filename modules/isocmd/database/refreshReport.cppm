@@ -4,7 +4,7 @@ export module isocmd.database.refreshReport;
 
 import std;
 
-export extern "C++" {
+export {
 
 struct DatabaseRefreshReport {
 	std::size_t totalProcessed = 0;
@@ -41,4 +41,4 @@ struct DatabaseRefreshResult {
 /// Reconciles and persists a scan result, then prepares its presentation data.
 DatabaseRefreshReport finalizeDatabaseRefresh(DatabaseRefreshResult& result);
 
-} // extern "C++"
+}

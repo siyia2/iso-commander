@@ -1,30 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.ops.convert;
+
 import std;
+import isocmd.converters.daa2iso;
+import isocmd.converters.mdf2iso;
+import isocmd.ops.cpMvRm.cpMvRm;
 import isocmd.converters.shared.imageFormat;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
 import isocmd.core.imageCacheStore;
-import isocmd.ops.convert;
 import isocmd.ui.display.display;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;
-
-/**
- * @brief Resolves the real (effective-at-login) user and group identity.
- *
- * Implemented in another translation unit; declared here so the batch driver
- * can stamp produced ISO files with the invoking user's ownership rather than
- * the daemon's.
- *
- * @param[out] real_uid         Receives the real user ID.
- * @param[out] real_gid         Receives the real group ID.
- * @param[out] real_username    Receives the real user name, when available.
- * @param[out] real_groupname   Receives the real group name, when available.
- */
-void getRealUserId(posix::uid_t& real_uid, posix::gid_t& real_gid, std::string& real_username, std::string& real_groupname);
 
 namespace {
 

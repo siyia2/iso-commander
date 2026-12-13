@@ -4,8 +4,7 @@ export module isocmd.core.cancellation;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 namespace GlobalState {
 
@@ -21,4 +20,4 @@ namespace GlobalState {
 
 } // namespace GlobalState
 
-} // extern "C++"
+}

@@ -5,7 +5,7 @@ export module isocmd.ops.shared.batchExecution;
 import std;
 import isocmd.threadpool.threadpool;
 
-export extern "C++" {
+export {
 // Synchronous worker group: callers retain scheduling and cancellation policy.
 class BatchExecution {
     ThreadPool& pool;

@@ -5,8 +5,7 @@ export module isocmd.ops.cpMvRm.cpMvRm;
 import std;
 import isocmd.platform.posix;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 namespace fs = std::filesystem;
 
@@ -248,4 +247,4 @@ void performDeleteOperation(
     std::size_t fileSize
 );
 
-} // extern "C++"
+}

@@ -7,8 +7,7 @@ export module isocmd.converters.ccd2iso;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 // Special thanks to the original authors of ccd2iso:
 
@@ -83,4 +82,4 @@ struct __attribute__((packed)) CcdSector {
 
 static_assert(sizeof(CcdSector) == 2352);
 
-} // extern "C++"
+}

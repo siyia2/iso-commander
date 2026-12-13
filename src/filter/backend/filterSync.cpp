@@ -2,9 +2,10 @@
 
 // Preserves filter results and source indices across database refreshes.
 
+module isocmd.filter.backend.filterState;
+
 import std;
 
-import isocmd.filter.backend.filterState;
 import isocmd.filter.backend.filterQuery;
 
 // ─── Committed filter sync ───────────────────────────────────────────────────

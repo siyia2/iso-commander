@@ -3,12 +3,10 @@
 export module isocmd.ui.display.printList;
 
 import std;
+import isocmd.ui.display.stringListView;
+import isocmd.core.sharedRefreshState;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
-
-struct RefreshState;
-class StringListView;
+export {
 
 /// Holds the state and options required for printList.
 struct PrintListContext {
@@ -38,4 +36,4 @@ void printList(const StringListView& items,
                const std::string& listSubType,
                const PrintListContext& ctx);
 
-} // extern "C++"
+}

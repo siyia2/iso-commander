@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.write2usb.util.formatting;
+
 import std;
-import isocmd.write2usb.util.formatting;
 
 /**
  * @brief Formats a byte count as a human-readable size string.

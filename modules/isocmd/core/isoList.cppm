@@ -4,14 +4,13 @@ export module isocmd.core.isoList;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 namespace GlobalState {
 
 	// Global vector state
-	extern std::vector<std::string> globalIsoFileList;
+	inline std::vector<std::string> globalIsoFileList;
 
 } // namespace GlobalState
 
-} // extern "C++"
+}

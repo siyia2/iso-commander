@@ -2,6 +2,8 @@
 
 // Resolves selected rows for mounting or unmounting and dispatches the operation.
 
+module isocmd.proc.processMountUmount;
+
 import std;
 import isocmd.ops.shared.operationResults;
 import isocmd.ops.shared.batchExecution;
@@ -13,7 +15,6 @@ import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.ops.mount;
 import isocmd.ops.umount;
-import isocmd.proc.processMountUmount;
 import isocmd.ui.bar.progressBar;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.themes;

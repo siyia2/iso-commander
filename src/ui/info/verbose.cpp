@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.ui.info.verbose;
+
 import std;
+import isocmd.ops.umount;
+import isocmd.ops.mount;
+import isocmd.ops.mountRecords;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
@@ -9,7 +14,6 @@ import isocmd.input.terminalControl;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
-import isocmd.ui.info.verbose;
 
 VerboseSets verboseSets;
 

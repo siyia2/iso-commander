@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.ops.cpMvRm.cpMvRm;
+
 import std;
 import isocmd.ops.cpMvRm.cpMvDestPrompt;
 import isocmd.input.lineEditor.editorGuards;
@@ -7,7 +9,6 @@ import isocmd.input.lineEditor.lineEditor;
 import isocmd.ui.interface.pagination;
 import isocmd.core.cancellation;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.ops.cpMvRm.cpMvRm;
 import isocmd.ui.display.themes;
 import isocmd.util.sort;
 import isocmd.util.stringManipulation;

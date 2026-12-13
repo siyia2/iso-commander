@@ -4,7 +4,7 @@ export module isocmd.proc.processMountUmount;
 
 import std;
 
-export extern "C++" {
+export {
 
 /// Processes a user selection for Mount or Unmount.
 void processInputForMountOrUmount(
@@ -15,4 +15,4 @@ void processInputForMountOrUmount(
     bool isUnmount
 );
 
-} // extern "C++"
+}

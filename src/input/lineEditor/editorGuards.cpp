@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.input.lineEditor.editorGuards;
+
 import std;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.input.lineEditor.editorGuards;
 
 EditorFormFeedGuard::~EditorFormFeedGuard() {
 

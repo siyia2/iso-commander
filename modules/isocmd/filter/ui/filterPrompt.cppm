@@ -3,11 +3,9 @@
 export module isocmd.filter.ui.filterPrompt;
 
 import std;
+import isocmd.core.sharedRefreshState;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
-
-struct RefreshState;
+export {
 
 /**
  * @brief Shared mutable filter state, optional operation hooks, and live preview context
@@ -43,4 +41,4 @@ void handleFilteringConvert2ISO(const std::string& inputString,
                                 const std::vector<std::string>& sourceFiles,
                                 FilterEntryContext ctx);
 
-} // extern "C++"
+}

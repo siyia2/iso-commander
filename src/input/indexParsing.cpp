@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.input.indexParsing;
+
 import std;
-import isocmd.input.indexParsing;
 
 namespace index_parsing {
 

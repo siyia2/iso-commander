@@ -8,10 +8,10 @@
 export module isocmd.write2usb.util.checksum;
 
 import std;
+import isocmd.write2usb.util.writeState;
 import isocmd.write2usb.util.telemetry;
 
-export extern "C++" {
-struct ProgressInfo;
+export {
 
 namespace usb_verify {
 
@@ -110,4 +110,4 @@ namespace usb_verify {
 	                char* buffer, std::size_t bufferSize, ReadbackProgress& progress);
 
 } // namespace usb_verify
-} // extern "C++"
+}

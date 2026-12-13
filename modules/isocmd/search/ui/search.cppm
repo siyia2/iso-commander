@@ -3,12 +3,10 @@
 export module isocmd.search.ui.search;
 
 import std;
+import isocmd.core.sharedRefreshState;
 import isocmd.core.imageCacheStore;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
-
-struct RefreshState;
+export {
 
 /**
  * @brief scope guard for line-editor session state during search operations.
@@ -39,18 +37,6 @@ private:
 	// Native editor completion callback, spelled out to avoid an internal header dependency.
 	std::vector<std::string> (*oldCompletion_)(std::string_view, int, int);
 };
-
-/**
- * SEARCH DOCUMENTATION & HELP
- */
-
-/**
- * @brief Displays usage help for directory-related prompts.
- * @param isCpMv     True for Copy/Move prompts, false for ISO search prompts.
- * @param ImportISO True for database import, false for image conversion (ignored if @p isCpMv).
- * @param isCopy     True for Copy, false for Move; selects the tips (only used if @p isCpMv).
- */
-void helpSearches(bool isCpMv, bool ImportISO, bool isCopy = true);
 
 /** @brief Reprints the search prompt header and typed line during a repaint. */
 void printRepaintedCallerPrompt(const std::string& header,
@@ -87,4 +73,6 @@ bool dispatchImageSearchCommand(const std::string& input,
                                 std::shared_ptr<RefreshState> state,
                                 const std::function<void()>& repaintHeader);
 
-} // extern "C++"
+void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state);
+
+}

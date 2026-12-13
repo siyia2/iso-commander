@@ -5,7 +5,7 @@ export module isocmd.select.pendingSelection;
 import std;
 import isocmd.core.sharedRefreshState;
 
-export extern "C++" {
+export {
 
 namespace select_shared {
 
@@ -93,4 +93,4 @@ bool syncIsoPendingDisplay(RefreshState* state, std::vector<std::string>& pendin
                            bool& hasPendingSelection,
                            bool importRunning);
 
-} // extern "C++"
+}

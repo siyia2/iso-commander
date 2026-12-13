@@ -4,7 +4,7 @@ export module isocmd.search.backend.searchObservers;
 
 import std;
 
-export extern "C++" {
+export {
 
 /**
  * @brief Optional, presentation-independent notifications from search workers.
@@ -56,4 +56,4 @@ private:
 	std::size_t pending_ = 0;
 };
 
-} // extern "C++"
+}

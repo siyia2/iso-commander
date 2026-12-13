@@ -9,8 +9,7 @@ export module isocmd.write2usb.util.writeState;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @brief Checks immediate or latched cancellation of a USB write.
@@ -102,4 +101,4 @@ struct WriteSync {
 	std::condition_variable cv;                 ///< Wakes waiters when task state changes.
 };
 
-} // extern "C++"
+}

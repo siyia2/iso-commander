@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.ui.interface.pausePrompts;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.terminalControl;
-import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
 import isocmd.ui.display.themes;
@@ -117,12 +118,6 @@ namespace {
 			}
 
 		}
-
-		bool ok() const {
-
-			return active;
-
-		}
 	};
 
 	/// scope guard to manage SIGWINCH signal blocking and action handlers.
@@ -165,12 +160,6 @@ namespace {
 
 			if (mask_active)
 			    posix::sigprocmask(posix::kSIG_SETMASK, &old_mask, nullptr);
-
-		}
-
-		bool ok() const {
-
-			return action_active;
 
 		}
 

@@ -7,8 +7,7 @@ export module isocmd.converters.daa2iso;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /*
     Copyright 2007,2008,2009 Luigi Auriemma
@@ -52,4 +51,18 @@ void swap_daa_if_be(daa_t *d, int endian);
 
 static_assert(sizeof(daa_t) == 76);
 
-} // extern "C++"
+/**
+ * @brief Converts a DAA/GBI image into a plain ISO.
+ *
+ * @param inputFile       Path to the source @c .daa or @c .gbi file.
+ * @param outputFile      Destination ISO path. The backend overwrites an existing file;
+ *                        @ref convertToISO skips such jobs beforehand.
+ * @param completedBytes  Optional atomic counter incremented by the number of
+ *                        bytes processed; may be @c nullptr.
+ *
+ * @return @c true on success; @c false on read error, decode failure, or
+ *         cancellation.
+ */
+bool convertDaaToIso(const std::string &inputFile, const std::string &outputFile, std::atomic<std::size_t> *completedBytes, std::atomic<bool>* cancelled = nullptr);
+
+}

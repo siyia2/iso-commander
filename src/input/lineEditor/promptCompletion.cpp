@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.input.lineEditor.promptCompletion;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.settings.paginationState;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
-import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.display.themes;
 import isocmd.write2usb.util.writeState;
 

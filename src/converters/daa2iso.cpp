@@ -41,8 +41,9 @@
     http://www.gnu.org/licenses/gpl-2.0.txt
 */
 
+module isocmd.converters.daa2iso;
+
 import std;
-import isocmd.converters.daa2iso;
 import isocmd.converters.shared.decompression;
 import isocmd.core.cancellation;
 

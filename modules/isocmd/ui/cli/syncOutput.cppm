@@ -4,8 +4,7 @@ export module isocmd.ui.cli.syncOutput;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /// Synchronized-output (DEC mode 2026) control sequences, kept as named
 /// constants so callers that write the sequences by hand stay in sync
@@ -44,4 +43,4 @@ private:
 	std::size_t generation_;
 };
 
-} // extern "C++"
+}

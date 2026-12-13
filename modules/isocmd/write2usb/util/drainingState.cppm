@@ -9,8 +9,7 @@ export module isocmd.write2usb.util.drainingState;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @brief Tracks unfinished USB writes and their device reservations.
@@ -68,4 +67,4 @@ extern DrainingThreadManager g_drainingManager;
 /// Indicates whether any device reservations remain in the manager.
 inline std::atomic<bool> g_drainingCancelled{false};
 
-} // extern "C++"
+}

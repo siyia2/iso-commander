@@ -3,11 +3,11 @@
 export module isocmd.write2usb.device.pairValidation;
 
 import std;
+import isocmd.ui.display.themes;
 import isocmd.write2usb.util.writeState;
 import isocmd.write2usb.device.deviceDiscovery;
 
-export extern "C++" {
-namespace UI { struct WriteTheme; }
+export {
 /// Validates parsed ISO-to-device mappings and returns viable pairs.
 std::vector<std::pair<IsoInfo, std::string>> validateDevices(
     const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
@@ -101,4 +101,4 @@ namespace WriteValidation {
 } // namespace WriteValidation
 
 
-} // extern "C++"
+}

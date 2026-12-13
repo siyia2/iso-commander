@@ -18,9 +18,9 @@
 #    make FAST=1           quick development build: -O0, no LTO (separate build/fast tree).
 #                          Much quicker edit-compile-link cycles; not for release use.
 #    make UNITY=0          compile each source file separately (default with FAST=1).
-#    make UNITY=1          hybrid unity: combine small files within each directory
+#    make UNITY=1          hybrid unity: combine small files by directory and module
 #                          (default regardless of processor count).
-#    make UNITY=2          full directory-based unity compilation.
+#    make UNITY=2          group all eligible files by directory and module.
 #    make -jN              limit parallel jobs without changing unity groups.
 #
 #  Requires GCC 15+ with libstdc++'s C++23 standard library module.
@@ -203,7 +203,7 @@ MODSRCS  := $(sort $(shell find $(MOD_DIR) -name '*.cppm'))
 # Sharing translation units reduces repeated import std and template overhead.
 # Hybrid unity bounds group sizes to preserve independent compilation jobs.
 # Grouping is deterministic and independent of processor count and -j.
-# UNITY=0: per-file (default with FAST=1); 1: hybrid (default); 2: full directory.
+# UNITY=0: per-file (default with FAST=1); 1: hybrid (default); 2: full same-module group.
 UNITY ?= $(if $(filter 1,$(FAST)),0,1)
 ifneq ($(words $(UNITY)),1)
     $(error UNITY must be 0, 1 or 2)
@@ -224,7 +224,7 @@ UNITY_EXCLUDE := $(SRC_DIR)/app/main.cpp $(SRC_DIR)/input/lineEditor/lineEditor.
 
 ifneq ($(UNITY),0)
     UNITY_CANDIDATES := $(filter-out $(UNITY_EXCLUDE),$(SRCS))
-    # Assign sorted sources to bounded groups within their immediate directory.
+    # Assign sorted sources to bounded groups by directory and module.
     # Large files are skipped rather than breaking the current small-file group.
     # Singleton groups remain normal objects. Name groups after their first member
     # and use distinct paths for hybrid/full to avoid mixing old objects.
@@ -235,12 +235,16 @@ ifneq ($(UNITY),0)
         for (i = 1; i < ARGC; ++i) { \
           file = ARGV[i]; rel = substr(file, length(src) + 1); \
           dir = rel; if (dir !~ /\//) dir = "."; else sub(/\/[^\/]*$$/, "", dir); \
-          lines = 0; \
-          if (mode == 1) { \
-            while ((status = (getline line < file)) > 0) ++lines; \
-            if (status < 0) { print "Cannot read " file > "/dev/stderr"; exit 1; } \
-            close(file); if (lines >= standalone || lines > maxlines) continue; \
+          lines = 0; owner = ""; fragment = 0; \
+          while ((status = (getline line < file)) > 0) { \
+            ++lines; \
+            if (line ~ /^module;/) fragment = 1; \
+            if (line ~ /^module isocmd[.]/) owner = line; \
           } \
+          if (status < 0) { print "Cannot read " file > "/dev/stderr"; exit 1; } \
+          close(file); \
+          if (!owner || fragment || (mode == 1 && (lines >= standalone || lines > maxlines))) continue; \
+          dir = dir SUBSEP owner; \
           g = active[dir]; \
           if (g == "" || (mode == 1 && (count[g] >= maxfiles || total[g] + lines > maxlines))) { \
             sub(/\.cpp$$/, "", rel); g = (mode == 1 ? "hybrid/" : "full/") rel; \
@@ -338,7 +342,7 @@ define publish_depfile
 endef
 
 # Import dependencies, scanned from the sources: every file waits for the .gcm
-# of each module it imports, and every .gcm is a by-product of its .cppm object.
+# of each explicit import and its own implicit primary interface import.
 # Both implementation and interface edits can change the import graph.
 # Refresh its timestamp even if the graph is unchanged, avoiding repeated scans.
 # One awk process reads every source, avoiding per-file shell pipelines.
@@ -404,8 +408,8 @@ $(MODDEPS_MK): $(MODSRCS) $(SRCS) $(TEST_SCAN_SRCS) Makefile $(CONFIG_STAMP) $(U
 	      file = ARGV[i]; deps = ""; lines = 0; \
 	      while ((status = (getline line < file)) > 0) { \
 	        ++lines; \
-	        if (line !~ /^[[:space:]]*(export[[:space:]]+)?import[[:space:]]+(std|isocmd[A-Za-z0-9_.]*);/) continue; \
-	        name = line; sub(/^[[:space:]]*(export[[:space:]]+)?import[[:space:]]+/, "", name); \
+	        if (line !~ /^[[:space:]]*((export[[:space:]]+)?import|module)[[:space:]]+(std|isocmd[A-Za-z0-9_.]*);/) continue; \
+	        name = line; sub(/^[[:space:]]*((export[[:space:]]+)?import|module)[[:space:]]+/, "", name); \
 	        sub(/;.*/, "", name); \
 	        deps = deps (name == "std" ? stdgcm : gcm "/" name ".gcm") " "; \
 	      } \
@@ -494,22 +498,31 @@ $(TARGET): $(STD_MODULE_OBJ) $(STD_MODULE_GCM) $(EARLY_OBJS) $(filter-out $(EARL
 	@echo "  LD      $@"
 	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(OBJS) -o $@ $(LIBS)
 
+# Supply module ownership without editing the standalone help text.
+$(OBJ_DIR)/ui/info/help.cpp: $(SRC_DIR)/ui/info/help.cpp Makefile
+	@mkdir -p $(@D)
+	@{ echo 'module isocmd.ui.info.help;'; echo '#line 1 "$<"'; cat $<; } > $@
+
+$(OBJ_DIR)/ui/info/help.o: $(OBJ_DIR)/ui/info/help.cpp $(GCM_DIR)/isocmd.ui.info.help.gcm $(CONFIG_STAMP) | $(MAPPER)
+	@echo "  CXX     $<"
+	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -c $< -o $@
+	$(publish_depfile)
+
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp Makefile $(CONFIG_STAMP) | $(MAPPER)
 	@echo "  CXX     $<"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -c $< -o $@
 	$(publish_depfile)
 
-# Generated sources that include each group. GCC rejects a textual system header
-# that first appears after `import std;`, so every member's #include <...> lines
-# are repeated at the top, ahead of any import (include guards make the later
-# copies no-ops). Rewritten only when that text changes, so adding or removing
-# a file or an include is picked up automatically.
-# -MMD records the included files, so editing any member rebuilds its group.
+# Only combine implementations of the same named module. Emit the declaration
+# once, then the union of imports before the first definition. Global module
+# fragments and ordinary translation units stay separate in every mode.
 $(UNITY_OBJS:.o=.cpp): $(OBJ_DIR)/unity/%.cpp: FORCE
 	@mkdir -p $(@D)
-	@{ awk '/^#include[ \t]*</ && !seen[$$0]++' $(call group_srcs,$*); \
-	   printf '#include "%s"\n' $(call group_srcs,$*); } > $@.tmp
+	@{ awk '/^module isocmd[.]/ {print; exit}' $(call group_srcs,$*); \
+	   awk '/^import / && !seen[$$0]++' $(call group_srcs,$*); \
+	   awk 'FNR == 1 {printf "#line 1 \"%s\"\n", FILENAME} \
+	        /^(module |import )/ {print ""; next} {print}' $(call group_srcs,$*); } > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 
 $(UNITY_OBJS): $(OBJ_DIR)/unity/%.o: $(OBJ_DIR)/unity/%.cpp Makefile $(CONFIG_STAMP) | $(MAPPER)
@@ -651,7 +664,7 @@ help:
 	@echo "  SANITIZE=1                 Enable AddressSanitizer (ASan)"
 	@echo "  SANITIZE=2                 Enable ThreadSanitizer (TSan)"
 	@echo "  FAST=1                     Enable fast development build (-O0, no LTO)"
-	@echo "  UNITY=0|1|2                Per file (0), hybrid (1, default), or full directory (2)"
+	@echo "  UNITY=0|1|2                Per file (0), hybrid (1, default), or full same-module group (2)"
 	@echo "                             FAST=1 defaults to UNITY=0"
 	@echo "  V=1                        Enable verbose build output"
 	@echo "  BINDIR=<dir>               Set executable installation directory"

@@ -4,7 +4,7 @@ export module isocmd.input.lineEditor.editorGuards;
 
 import std;
 
-export extern "C++" {
+export {
 /**
  * @struct EditorFormFeedGuard
  * @brief scope guard to restore the '\f' key binding to @c ignoreEditorKeybinding.
@@ -47,4 +47,4 @@ struct EditorStartupHookGuard {
 };
 
 
-} // extern "C++"
+}

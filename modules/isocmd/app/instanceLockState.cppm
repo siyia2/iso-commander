@@ -4,7 +4,7 @@ export module isocmd.app.instanceLockState;
 
 import std;
 
-export extern "C++" {
+export {
 namespace GlobalState {
 	inline int lockFileDescriptor = -1;
 }

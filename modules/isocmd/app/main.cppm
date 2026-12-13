@@ -3,11 +3,9 @@
 export module isocmd.app.main;
 
 import std;
+import isocmd.core.sharedRefreshState;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
-
-struct RefreshState;
+export {
 
 /// Binds the native editor's event hook to one interactive refresh session.
 /// Construct and destroy on the editor thread, with the session still alive.
@@ -23,22 +21,6 @@ private:
     int (*previousHook_)();
 };
 
-/**
- * CONFIGURATION & PERSISTENCE
- * Logic for reading, parsing, and validating user preferences and history.
- */
-
-// Applies configuration key-pairs to the running state
-bool readUserConfigUpdates(const std::string& filePath);
-
-// Returns a map of all valid config entries
-std::map<std::string, std::string> readUserConfigLists(const std::string& filePath);
-
-// Specific check for UI pagination status
-bool paginationSet(const std::string& filePath);
-
-// Validation for history state
-bool isHistoryFileEmpty(const std::string& filePath);
 
 /**
  * USER INTERFACE & NAVIGATION
@@ -80,11 +62,4 @@ void monitorAndClearMessage(
     std::atomic<bool>& stopSignal
 );
 
-/**
- * EXTERNAL COMMAND INTERFACE
- * Entry point for non-interactive CLI usage.
- */
-
-int handleMountUmountConvertWriteCommands(int argc, char* argv[]);
-
-} // extern "C++"
+}

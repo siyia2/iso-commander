@@ -4,7 +4,7 @@ export module isocmd.input.lineEditor.lineEditor;
 
 import std;
 
-export extern "C++" {
+export {
 
 	// Editor callback types
 	using EditorCommand = int(int, int);
@@ -109,4 +109,4 @@ export extern "C++" {
 	void editorDiscardPendingInput() noexcept;
 	int editorTakePendingInput() noexcept;
 
-} // extern "C++"
+}

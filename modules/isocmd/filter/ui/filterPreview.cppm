@@ -3,11 +3,9 @@
 export module isocmd.filter.ui.filterPreview;
 
 import std;
+import isocmd.core.sharedRefreshState;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
-
-struct RefreshState;
+export {
 
 /// Optional live list rendering inputs; all referenced objects must remain
 /// valid until the preview guard restores the editor and releases the session.
@@ -69,4 +67,4 @@ public:
 	LivePreviewLineEditorGuard& operator=(const LivePreviewLineEditorGuard&) = delete;
 };
 
-} // extern "C++"
+}

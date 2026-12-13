@@ -9,8 +9,7 @@ export module isocmd.write2usb.util.threadGuard;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @struct ThreadGuard
@@ -54,4 +53,4 @@ struct ThreadGuard {
 	}
 };
 
-} // extern "C++"
+}

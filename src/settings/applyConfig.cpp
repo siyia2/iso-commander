@@ -2,9 +2,10 @@
 
 // Applies configuration values to the active application settings.
 
+module isocmd.settings.settings;
+
 import std;
 
-import isocmd.settings.settings;
 import isocmd.core.paths;
 import isocmd.settings.paginationState;
 import isocmd.ui.display.display;

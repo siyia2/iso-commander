@@ -2,9 +2,10 @@
 
 // Selection-specific scope guards and event-loop helpers.
 
+module isocmd.select.selectShared;
+
 import std;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.select.selectShared;
 
 /** @brief Installs the custom line-editor keybindings used during selection. */
 LineEditorKeybindingGuard::LineEditorKeybindingGuard() {

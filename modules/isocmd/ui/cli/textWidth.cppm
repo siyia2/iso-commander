@@ -4,8 +4,7 @@ export module isocmd.ui.cli.textWidth;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @brief Visible columns of a string that may contain ANSI CSI escapes.
@@ -84,4 +83,4 @@ void fitRowToWidth(
  */
 std::string clipToWidth(std::string_view s, std::size_t maxCols);
 
-} // extern "C++"
+}

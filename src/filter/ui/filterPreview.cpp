@@ -2,13 +2,14 @@
 
 // Updates the displayed filter results as the user types, without committing the filter.
 
+module isocmd.filter.ui.filterPreview;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;
 import isocmd.filter.backend.filterQuery;
-import isocmd.filter.ui.filterPreview;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.lineEditorResize;

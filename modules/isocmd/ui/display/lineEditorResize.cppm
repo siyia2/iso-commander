@@ -4,8 +4,7 @@ export module isocmd.ui.display.lineEditorResize;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @brief Repaints a screen when the terminal size changes while a line editor
@@ -88,4 +87,4 @@ EditorLine editLineWithResize(
     ListResizeWatcher::Repaint repaint = nullptr,
     bool disableTabCompletion = false);
 
-} // extern "C++"
+}

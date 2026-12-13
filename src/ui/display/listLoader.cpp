@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.ui.display.listLoader;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.core.stringCaches;
@@ -12,7 +14,6 @@ import isocmd.database.databaseOps;
 import isocmd.filter.backend.filterState;
 import isocmd.input.terminalControl;
 import isocmd.select.pendingSelection;
-import isocmd.ui.display.listLoader;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.stringListView;

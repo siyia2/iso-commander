@@ -7,8 +7,7 @@ export module isocmd.converters.mdf2iso;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 // Special thanks to the original author of mdf2iso:
 
@@ -60,4 +59,19 @@ struct MdfTypeInfo {
 	bool determineMdfType(std::ifstream& mdfFile);
 };
 
-} // extern "C++"
+/**
+ * @brief Converts an MDF/MDS image pair into a plain ISO.
+ *
+ * @param mdfPath         Path to the source @c .mdf media file; the sibling
+ *                        @c .mds descriptor is located automatically.
+ * @param isoPath         Destination ISO path. The backend overwrites an existing file;
+ *                        @ref convertToISO skips such jobs beforehand.
+ * @param completedBytes  Optional atomic counter incremented by the number of
+ *                        bytes processed; may be @c nullptr.
+ *
+ * @return @c true on success; @c false on read error, descriptor mismatch, or
+ *         cancellation.
+ */
+bool convertMdfToIso(const std::string& mdfPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
+
+}

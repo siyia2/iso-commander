@@ -6,7 +6,7 @@ import std;
 import isocmd.core.imageCacheStore;
 import isocmd.search.backend.searchObservers;
 
-export extern "C++" {
+export {
 
 /**
  * @brief Scans paths in parallel and returns the selected cache after merging.
@@ -25,4 +25,4 @@ std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::strin
                                    const SearchObservers& observers,
                                    std::atomic<std::size_t>& totalFiles);
 
-} // extern "C++"
+}

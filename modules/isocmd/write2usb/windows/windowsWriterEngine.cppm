@@ -4,8 +4,7 @@ export module isocmd.write2usb.windows.windowsWriterEngine;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 // ------------------- Internal Windows writer implementation -------------------
 
@@ -66,4 +65,4 @@ namespace windowsWriter_engine::copy {
 
 } // namespace windowsWriter_engine::copy
 
-} // extern "C++"
+}

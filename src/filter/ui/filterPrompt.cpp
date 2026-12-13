@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.filter.ui.filterPrompt;
+
 import std;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.isoList;
@@ -7,7 +9,6 @@ import isocmd.core.sharedRefreshState;
 import isocmd.util.scopeGuards;
 import isocmd.ui.cli.promptRow;
 import isocmd.filter.backend.filterState;
-import isocmd.filter.ui.filterPrompt;
 import isocmd.filter.ui.filterPreview;
 import isocmd.input.history;
 import isocmd.input.lineEditor.promptCompletion;

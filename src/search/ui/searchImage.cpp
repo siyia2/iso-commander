@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.search.ui.search;
+
 import std;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
@@ -9,7 +11,6 @@ import isocmd.database.databaseOps;
 import isocmd.input.history;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.search.ui.search;
 import isocmd.select.selectEntry;
 import isocmd.search.backend.imageSearchBackend;
 import isocmd.search.backend.searchObservers;

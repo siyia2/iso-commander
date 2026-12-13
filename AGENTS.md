@@ -31,7 +31,7 @@ Inspect the actual implementation and relevant callers before editing. Documenta
 
 - Keep module interfaces in `modules/isocmd/` and implementations in `src/`, following existing responsibility-based paths and naming.
 - Use `import std;` and explicit imports of the project modules providing the required declarations. Keep the module graph acyclic; avoid compatibility re-exports, umbrella modules and unnecessary exports.
-- Follow existing `export extern "C++"` conventions where interfaces correspond to ordinary `.cpp` definitions. Prefer `isocmd.platform.posix` for Linux/POSIX APIs; keep specialized library headers in the relevant implementation.
+- Export declarations from their owning interface. Begin each implementation unit with `module isocmd.…;` after any global module fragment. Import other modules explicitly. Prefer `isocmd.platform.posix` for Linux/POSIX APIs; keep specialized library headers in the relevant implementation.
 - Preserve the hybrid unity build and separate compilation support (`UNITY=0`). Avoid relying on declarations made available only by unity grouping.
 - Keep CLI and interactive orchestration distinct, reusing shared operation backends, batch execution and structured result counters. Do not force USB execution into the synchronous batch abstraction.
 - Keep subsystem state with its current owner. Preserve `ImageCacheStore`, `RefreshState`, existing mutex ownership and thread-affinity contracts. Do not introduce new mutable globals without a demonstrated need.

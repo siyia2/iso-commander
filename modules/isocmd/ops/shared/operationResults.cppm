@@ -4,7 +4,7 @@ export module isocmd.ops.shared.operationResults;
 
 import std;
 
-export extern "C++" {
+export {
 // Shared counters retain the existing progress-bar and backend pointer contracts.
 struct OperationResultCounts {
     std::size_t successful, failed, skipped, cancelled;

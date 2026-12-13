@@ -4,8 +4,7 @@ export module isocmd.settings.settings;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * DATA STRUCTURES
@@ -113,11 +112,16 @@ bool write2usbBufferedEnabled();
 /**
  * INTERACTIVE EDITOR DECLARATIONS (settingsEditor.cpp & related UI/input helpers)
  */
-void helpSettingsEditor();
 void syncCache(const std::string& filePath);
-int pgup_handler(int, int);
-int pgdn_handler(int, int);
-
 void interactiveConfigEditor(const std::string& configPath);
 
-} // extern "C++"
+// Applies configuration key-pairs to the running state
+bool readUserConfigUpdates(const std::string& filePath);
+
+// Returns a map of all valid config entries
+std::map<std::string, std::string> readUserConfigLists(const std::string& filePath);
+
+// Specific check for UI pagination status
+bool paginationSet(const std::string& filePath);
+
+}

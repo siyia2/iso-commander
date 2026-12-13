@@ -4,8 +4,7 @@ export module isocmd.filter.backend.filterState;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /// The current committed filter and its source-list indices.
 struct FilteringState {
@@ -51,4 +50,4 @@ void refreshFilteredSourceIndices(
     std::optional<FilteringState>& activeFilter,
     const std::vector<std::string>& filteredFiles);
 
-} // extern "C++"
+}

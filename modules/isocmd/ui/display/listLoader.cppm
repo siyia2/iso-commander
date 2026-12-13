@@ -3,10 +3,9 @@
 export module isocmd.ui.display.listLoader;
 
 import std;
+import isocmd.core.sharedRefreshState;
 
-export extern "C++" {
-
-struct RefreshState;
+export {
 
 /// Loads and displays the ISO list from the database / cache.
 bool loadAndDisplayIso(
@@ -48,4 +47,4 @@ void loadAndDisplayImageFiles(
     std::shared_ptr<RefreshState> state
 );
 
-} // extern "C++"
+}

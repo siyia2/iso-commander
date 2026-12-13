@@ -4,7 +4,7 @@ export module isocmd.ops.cpMvRm.cpMvDestPrompt;
 
 import std;
 
-export extern "C++" {
+export {
 namespace fs = std::filesystem;
 /**
  * @struct CpMvPromptContext
@@ -41,4 +41,4 @@ std::vector<std::string> generateIsoEntries(
 );
 
 std::string promptForFileOperation(CpMvPromptContext& ctx);
-} // extern "C++"
+}

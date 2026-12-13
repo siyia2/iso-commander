@@ -4,8 +4,7 @@ export module isocmd.filter.backend.filterQuery;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @brief One search term, optionally negated with a leading unescaped '!'.
@@ -75,4 +74,4 @@ std::vector<std::size_t> filterViewIndicesSubset(
     const std::string& query,
     const std::vector<std::string>* precomputedLower);
 
-} // extern "C++"
+}

@@ -3,9 +3,10 @@
 // Tracks terminal dimensions for progress bars using SIGWINCH and a self-pipe,
 // with on-demand polling when signal-based notification is unavailable.
 
+module isocmd.ui.bar.progressBarResizeWatcher;
+
 import std;
 import isocmd.platform.posix;
-import isocmd.ui.bar.progressBarResizeWatcher;
 import isocmd.ui.cli.termSize;
 
 namespace rendering_detail {

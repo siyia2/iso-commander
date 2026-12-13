@@ -2,6 +2,8 @@
 
 // Renders the live USB progress screen and handles resize and cancellation notifications.
 
+module isocmd.write2usb.ui.resizeAndProgress;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
@@ -11,7 +13,6 @@ import isocmd.ui.display.themes;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.textWidth;
 import isocmd.write2usb.ui.isoName;
-import isocmd.write2usb.ui.resizeAndProgress;
 import isocmd.write2usb.util.formatting;
 import isocmd.write2usb.device.deviceDiscovery;
 import isocmd.write2usb.util.writeState;

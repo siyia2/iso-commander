@@ -5,9 +5,10 @@
  * @brief RAII guard for synchronized terminal output (DEC private mode 2026).
  */
 
+module isocmd.ui.cli.syncOutput;
+
 import std;
 
-import isocmd.ui.cli.syncOutput;
 
 namespace {
 	thread_local std::size_t frameDepth = 0;

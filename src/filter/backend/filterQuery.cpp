@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module;
+
 // Parses filter expressions and matches entries using case-aware substring search.
 
 #include <emmintrin.h>
 
+module isocmd.filter.backend.filterQuery;
+
 import std;
 import isocmd.core.threadCaps;
-import isocmd.filter.backend.filterQuery;
 import isocmd.threadpool.threadpool;
 import isocmd.util.stringManipulation;
 

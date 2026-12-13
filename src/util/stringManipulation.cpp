@@ -1,23 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.util.stringManipulation;
+
 import std;
 import isocmd.core.stringCaches;
 import isocmd.ui.display.display;
-
-namespace GlobalCaches {
-	thread_local std::unordered_map<
-	    std::string,
-	    std::string,
-	    StringViewHash,
-	    std::equal_to<>
-	> transformationCache;
-	thread_local std::unordered_map<
-	    std::string,
-	    std::tuple<std::string, std::string, std::string>,
-	    StringViewHash,
-	    std::equal_to<>
-	> cachedParsesForUmount;
-}
 
 /**
  * @brief Converts a string to lowercase in-place.

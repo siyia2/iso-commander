@@ -5,8 +5,9 @@
  * @brief Shared approximate UTF-8 width and ANSI CSI clipping.
  */
 
+module isocmd.ui.cli.textWidth;
+
 import std;
-import isocmd.ui.cli.textWidth;
 
 namespace {
 

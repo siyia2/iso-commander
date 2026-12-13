@@ -4,8 +4,7 @@ export module isocmd.input.history;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 enum class HistoryKind { FolderPath, FilterTerm };
 
@@ -14,4 +13,7 @@ void saveHistory(HistoryKind kind);
 void clearHistory(const std::string& inputSearch,
 				  const std::function<void()>& repaintHeader);
 
-} // extern "C++"
+// Validation for history state
+bool isHistoryFileEmpty(const std::string& filePath);
+
+}

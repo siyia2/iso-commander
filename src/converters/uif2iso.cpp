@@ -10,8 +10,9 @@
 // Non-ISO containers and multipart images are not supported.
 // Distributed without warranty; see LICENSE.
 
+module isocmd.ops.convert;
+
 import std;
-import isocmd.ops.convert;
 import isocmd.converters.shared.decompression;
 import isocmd.core.cancellation;
 

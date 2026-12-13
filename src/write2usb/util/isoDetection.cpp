@@ -5,6 +5,8 @@
  * @brief ISO 9660/UDF recognition and multi-encoding Windows signature scanning.
  */
 
+module isocmd.write2usb.util.isoDetection;
+
 import std;
 import isocmd.platform.posix;
 

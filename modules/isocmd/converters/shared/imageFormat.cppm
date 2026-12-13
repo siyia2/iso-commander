@@ -4,7 +4,7 @@ export module isocmd.converters.shared.imageFormat;
 
 import std;
 
-export extern "C++" {
+export {
 
 /// One conversion backend; aliases such as GBI and BWI share their backend.
 enum class ImageFormat { Ccd, Mdf, Nrg, Daa, Uif, B5i, Cdi, Pdi };
@@ -21,4 +21,4 @@ inline ImageFormat imageFormatForKey(std::string_view key) {
     return ImageFormat::Ccd;
 }
 
-} // extern "C++"
+}

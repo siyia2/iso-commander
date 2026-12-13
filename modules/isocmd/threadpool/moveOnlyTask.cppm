@@ -4,8 +4,7 @@ export module isocmd.threadpool.moveOnlyTask;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  MoveOnlyTask
@@ -187,4 +186,4 @@ private:
 	}
 };
 
-} // extern "C++"
+}

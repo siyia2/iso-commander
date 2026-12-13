@@ -4,8 +4,7 @@ export module isocmd.write2usb.ui.isoName;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @brief Shortens an ISO filename to fit a column budget, keeping ".iso".
@@ -30,4 +29,4 @@ export extern "C++" {
  */
 std::string truncateIsoName(const std::string& name, std::size_t maxCols);
 
-} // extern "C++"
+}

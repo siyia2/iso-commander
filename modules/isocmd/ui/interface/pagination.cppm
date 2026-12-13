@@ -4,7 +4,7 @@ export module isocmd.ui.interface.pagination;
 
 import std;
 
-export extern "C++" {
+export {
 
 /// Renders a paginated list and captures one line of user input.
 std::string handlePaginatedDisplay(
@@ -35,4 +35,4 @@ bool processPaginationHelpAndDisplay(
     std::atomic<bool>* filteringIndicator = nullptr
 );
 
-} // extern "C++"
+}

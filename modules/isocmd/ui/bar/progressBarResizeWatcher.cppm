@@ -5,8 +5,7 @@ export module isocmd.ui.bar.progressBarResizeWatcher;
 import std;
 import isocmd.ui.cli.termSize;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /**
  * @brief Tracks terminal dimensions and wakes the progress render loop
@@ -91,4 +90,4 @@ private:
 	bool polling_ = false;
 };
 
-} // extern "C++"
+}

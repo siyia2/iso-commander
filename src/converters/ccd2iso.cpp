@@ -3,6 +3,8 @@
 // ISO Commander port: GPL-3.0-or-later.
 // The original GPL-2.0-or-later copyright and license notice below is retained for attribution.
 
+module isocmd.ops.convert;
+
 import std;
 
 import isocmd.converters.ccd2iso;

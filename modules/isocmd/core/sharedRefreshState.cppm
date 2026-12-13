@@ -4,8 +4,7 @@ export module isocmd.core.sharedRefreshState;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 /// Only the editor thread consumes refresh requests and renders the terminal.
 enum class PendingRefreshKind { None, MainMenu, IsoList };
@@ -44,4 +43,4 @@ struct RefreshState {
 	std::atomic<std::size_t> activeWorkers{0};
 };
 
-} // extern "C++"
+}

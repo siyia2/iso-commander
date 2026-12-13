@@ -5,9 +5,10 @@
  * @brief Terminal dimensions and prompt repaint helpers.
  */
 
+module isocmd.ui.cli.termSize;
+
 import std;
 import isocmd.platform.posix;
-import isocmd.ui.cli.termSize;
 
 /**
  * @brief Queries the terminal dimensions and caches the last valid size.

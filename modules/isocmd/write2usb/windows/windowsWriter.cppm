@@ -3,17 +3,9 @@
 export module isocmd.write2usb.windows.windowsWriter;
 
 import std;
+import isocmd.write2usb.util.writeState;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
-
-// ------------------- Forward declarations -------------------
-
-/**
- * @brief Per-device progress state; defined in isocmd.write2usb.util.writeState.
- * Import that module when accessing its members.
- */
-struct ProgressInfo;
+export {
 
 // ------------------- Windows ISO writer (windowsWriter.cpp) -------------------
 
@@ -26,4 +18,4 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
                              std::size_t             progressIndex,
                              std::vector<ProgressInfo>& progressData);
 
-} // extern "C++"
+}

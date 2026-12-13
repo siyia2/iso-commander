@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.cmd.cmdAutomation;
+
 import std;
-import isocmd.cmd.cmdAutomation;
 import isocmd.core.cancellation;
 import isocmd.app.execMode;
 import isocmd.input.terminalControl;

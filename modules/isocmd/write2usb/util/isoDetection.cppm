@@ -9,8 +9,7 @@ export module isocmd.write2usb.util.isoDetection;
 
 import isocmd.platform.posix;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 namespace iso_detect {
 
@@ -37,4 +36,4 @@ namespace iso_detect {
 
 } // namespace iso_detect
 
-} // extern "C++"
+}

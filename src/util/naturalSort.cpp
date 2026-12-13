@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.util.sort;
+
 import std;
 import isocmd.core.globalMutexes;
 import isocmd.core.imageCacheStore;

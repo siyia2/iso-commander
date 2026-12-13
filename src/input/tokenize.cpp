@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.input.tokenize;
+
 import std;
 
-import isocmd.input.tokenize;
 import isocmd.input.indexParsing;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;

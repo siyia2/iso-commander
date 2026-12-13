@@ -2,9 +2,11 @@
 
 // Renders and controls the interactive menus, including background status messages.
 
+module isocmd.app.main;
+
 import std;
+import isocmd.search.ui.search;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.app.main;
 import isocmd.core.sharedRefreshState;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
@@ -172,10 +174,6 @@ void showIsoManagementMenu(std::shared_ptr<RefreshState> refreshState,
 	}
 
 }
-
-// Forward declaration; definition and documentation live in the conversion
-// prompt translation unit.
-void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state);
 
 /**
  * @brief Displays the conversion submenu for transforming non-ISO disk images
@@ -480,23 +478,5 @@ void clearMessageAfterTimeoutInMain(int timeoutTicks,
 			state->pendingRefreshKind.store(PendingRefreshKind::MainMenu);
 		}
 	}
-
-}
-
-/**
- * @brief Clears the terminal screen and requests clearing of the scrollback
- * buffer.
- *
- * Emits ANSI escapes in this order: \033[2J (clear screen), \033[3J (request
- * scrollback clear), \033[H (cursor home), \033[0m (reset attributes). The
- * scrollback clear is terminal-dependent: some terminals support it, others
- * ignore or interpret \033[3J differently, so it should not be relied on as a
- * guaranteed reset. Writes via std::cout without flushing and does not touch
- * line-editor state; calling it while the line editor is active may leave the prompt /
- * line-editing state inconsistent.
- */
-void clearScrollBuffer() {
-
-	std::cout << "\033[2J\033[3J\033[H\033[0m";
 
 }

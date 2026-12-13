@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.search.backend.imageSearchBackend;
+
 import std;
 import isocmd.core.cancellation;
 import isocmd.core.imageCacheStore;
-import isocmd.search.backend.imageSearchBackend;
 import isocmd.search.backend.searchObservers;
 import isocmd.threadpool.threadpool;
 import isocmd.util.stringManipulation;

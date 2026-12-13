@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.ops.cpMvRm.cpMvRm;
+
 import std;
 
 import isocmd.core.cancellation;
-import isocmd.ops.cpMvRm.cpMvRm;
 
 /**
  * @brief Checks whether the global operation cancellation flag is set.

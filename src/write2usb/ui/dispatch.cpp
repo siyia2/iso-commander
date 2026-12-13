@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.write2usb.ui.dispatch;
+
 import std;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
@@ -11,7 +13,6 @@ import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.display.themes;
 import isocmd.util.sort;
 import isocmd.write2usb.util.drainingState;
-import isocmd.write2usb.ui.dispatch;
 import isocmd.write2usb.ui.resizeAndProgress;
 import isocmd.write2usb.ui.mainUI;
 import isocmd.write2usb.writer.writer;

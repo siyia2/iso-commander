@@ -2,9 +2,10 @@
 
 // Copies files to prepared Windows USB filesystems using buffered or direct I/O.
 
+module isocmd.write2usb.windows.windowsWriterEngine;
+
 import std;
 import isocmd.platform.posix;
-import isocmd.write2usb.windows.windowsWriterEngine;
 import isocmd.write2usb.util.checksum;
 import isocmd.write2usb.util.writeState;
 import isocmd.write2usb.util.alignedBuffer;

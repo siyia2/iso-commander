@@ -2,9 +2,10 @@
 
 // Finds removable USB block devices and checks their properties through Linux sysfs.
 
+module isocmd.write2usb.device.deviceDiscovery;
+
 import std;
 
-import isocmd.write2usb.device.deviceDiscovery;
 
 namespace fs = std::filesystem;
 

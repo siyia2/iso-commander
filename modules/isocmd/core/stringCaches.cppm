@@ -4,8 +4,7 @@ export module isocmd.core.stringCaches;
 
 import std;
 
-// C++ linkage keeps declarations compatible with definitions in the .cpp files.
-export extern "C++" {
+export {
 
 // Transparent hasher to allow find(string_view) without allocations
 struct StringViewHash {
@@ -40,4 +39,4 @@ namespace GlobalCaches {
 	> cachedParsesForUmount;
 }
 
-} // extern "C++"
+}

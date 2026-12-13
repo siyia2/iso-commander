@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.converters.shared.sizeEstimation;
+
 import std;
 import isocmd.converters.ccd2iso;
 import isocmd.converters.daa2iso;
@@ -7,7 +9,6 @@ import isocmd.converters.mdf2iso;
 import isocmd.ops.convert;
 import isocmd.converters.shared.imageFormat;
 import isocmd.util.stringManipulation;
-import isocmd.converters.shared.sizeEstimation;
 
 /**
  * @brief Get the uncompressed ISO size from a DAA file
