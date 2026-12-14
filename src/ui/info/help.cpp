@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+module isocmd.ui.info.help;
+
 import std;
 
 import isocmd.input.terminalControl;

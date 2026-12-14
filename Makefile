@@ -498,16 +498,6 @@ $(TARGET): $(STD_MODULE_OBJ) $(STD_MODULE_GCM) $(EARLY_OBJS) $(filter-out $(EARL
 	@echo "  LD      $@"
 	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(OBJS) -o $@ $(LIBS)
 
-# Supply module ownership without editing the standalone help text.
-$(OBJ_DIR)/ui/info/help.cpp: $(SRC_DIR)/ui/info/help.cpp Makefile
-	@mkdir -p $(@D)
-	@{ echo 'module isocmd.ui.info.help;'; echo '#line 1 "$<"'; cat $<; } > $@
-
-$(OBJ_DIR)/ui/info/help.o: $(OBJ_DIR)/ui/info/help.cpp $(GCM_DIR)/isocmd.ui.info.help.gcm $(CONFIG_STAMP) | $(MAPPER)
-	@echo "  CXX     $<"
-	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -c $< -o $@
-	$(publish_depfile)
-
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp Makefile $(CONFIG_STAMP) | $(MAPPER)
 	@echo "  CXX     $<"
 	@mkdir -p $(@D)

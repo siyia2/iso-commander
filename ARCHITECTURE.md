@@ -91,9 +91,8 @@ interface path: `isocmd.ops.mount` is declared in
   for public declarations. Definitions belong to implementation units that
   declare `module isocmd.…;` and implicitly import that interface. Import the
   defining interface for types shared across module boundaries.
-- Keep `main()` in an ordinary translation unit. The build prepends the module
-  declaration to a generated copy of the maintainer-managed help source.
-  Put system includes before the named module declaration in a global
+- Keep `main()` in an ordinary translation unit.
+- Put system includes before the named module declaration in a global
   module fragment beginning with `module;`.
 - Not every implementation file has a corresponding interface file. Related
   implementations can share a module interface, such as the conversion backends.
