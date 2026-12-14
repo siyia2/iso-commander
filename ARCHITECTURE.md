@@ -78,7 +78,7 @@ interface path: `isocmd.ops.mount` is declared in
 | [`src/threadpool/`](src/threadpool/) | Reusable worker pool, task queue and completion machinery. |
 | [`src/settings/`](src/settings/) | Configuration defaults, loading, validation and interactive settings. |
 | [`src/util/`](src/util/) | Natural sorting, string handling and ownership helpers. |
-| [`src/core/`](src/core/) | Shared image cache operations. |
+| [`src/core/`](src/core/) | Image cache operations, database and configuration paths, thread-local string caches and thread limits. |
 | [`modules/isocmd/core/`](modules/isocmd/core/) | Shared paths, image cache storage, thread-local string caches, lists, mutexes, cancellation and thread limits. |
 | [`modules/isocmd/platform/posix.cppm`](modules/isocmd/platform/posix.cppm) | Linux/POSIX types, constants and direct libc declarations. |
 | [`tests/`](tests/) | Native C++ regression tests and shell runners. |
@@ -344,7 +344,7 @@ conversion and permitted file operations do not inherently require root.
 
 [`isocmd.ops.convert`](modules/isocmd/ops/convert.cppm) exports the common
 conversion interface, including `convertToISO()`, `ConversionBatchData`,
-backend entry points and selected size estimators. The `ImageFormat` enumeration
+six backend entry points and selected size estimators. The `ImageFormat` enumeration
 is exported by [`isocmd.converters.shared.imageFormat`](modules/isocmd/converters/shared/imageFormat.cppm)
 and imported by the conversion interface.
 [`src/ops/convert.cpp`](src/ops/convert.cpp) implements batch dispatch, input
@@ -364,9 +364,12 @@ output paths for database import.
 | CDI | [`cdi2iso.cpp`](src/converters/cdi2iso.cpp) |
 | PDI | [`pdi2iso.cpp`](src/converters/pdi2iso.cpp) |
 
-The CCD, MDF and DAA named modules contain format-specific declarations and
-types. Each backend has its own source file, but the hybrid unity build may
-combine source files into a single translation unit.
+The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.ops.convert`.
+The CCD backend also imports `isocmd.converters.ccd2iso` for format-specific types.
+The batch dispatcher imports two additional modules directly.
+
+- [`isocmd.converters.mdf2iso`](modules/isocmd/converters/mdf2iso.cppm) exports `convertMdfToIso()`.
+- [`isocmd.converters.daa2iso`](modules/isocmd/converters/daa2iso.cppm) exports `convertDaaToIso()` for both DAA and GBI.
 
 Two named modules in `modules/isocmd/converters/shared/` contain reusable implementations:
 
@@ -469,7 +472,9 @@ responsibility:
 
 Module names follow these paths (for example,
 `isocmd.write2usb.device.deviceDiscovery` and `isocmd.write2usb.device.pairValidation`).
-The writer and discovery implementations import their own interfaces directly.
+Each implementation unit implicitly imports its own primary interface through
+its module declaration. The writer explicitly imports
+`isocmd.write2usb.device.deviceDiscovery` to access the discovery API.
 
 ### Raw and Windows write paths
 
