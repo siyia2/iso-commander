@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file help.cpp
+ * @brief Themed help screens and keyboard shortcut descriptions.
+ */
+
 module isocmd.ui.info.help;
 
 import std;
@@ -79,6 +84,9 @@ namespace {
 		std::string_view keysBlue;
 		std::string_view keysPurple;
 
+		/**
+		 * @brief Capture the active help palette for this repaint.
+		 */
 		ThemeColors() noexcept
 		    : theme(getActiveTheme()),
 		      isOriginal(globalTheme == "original"),

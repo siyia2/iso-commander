@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file naturalSort.cpp
+ * @brief Case-insensitive natural sorting of paths and list entries.
+ */
+
 module isocmd.util.sort;
 
 import std;
@@ -8,11 +13,14 @@ import isocmd.core.imageCacheStore;
 import isocmd.core.isoList;
 import isocmd.core.threadCaps;
 import isocmd.threadpool.threadpool;
+import isocmd.threadpool.workerGroup;
 import isocmd.ui.display.display;
 
 namespace {
 
-	/** @brief Tests whether a byte is an ASCII decimal digit. */
+	/**
+	 * @brief Tests whether a byte is an ASCII decimal digit.
+	 */
 	constexpr bool isDecimalDigit(char c) noexcept {
 
 		return static_cast<unsigned int>(static_cast<unsigned char>(c)) - '0' < 10;
@@ -24,14 +32,14 @@ namespace {
 	 * Run length takes precedence over the first differing digit.
 	 */
 	int compareSignificantDigits(std::string_view a, std::string_view b,
-	                                    std::size_t& i, std::size_t& j) {
+		std::size_t& i, std::size_t& j) {
 
 		const std::size_t size_a = a.size(), size_b = b.size();
 		int digit_cmp = 0;
 		while (i < size_a && j < size_b &&
-		       isDecimalDigit(a[i]) && isDecimalDigit(b[j])) {
+			isDecimalDigit(a[i]) && isDecimalDigit(b[j])) {
 			if (digit_cmp == 0 && a[i] != b[j])
-			    digit_cmp = a[i] < b[j] ? -1 : 1;
+				digit_cmp = a[i] < b[j] ? -1 : 1;
 			++i;
 			++j;
 		}
@@ -46,7 +54,7 @@ namespace {
 	 * On equality, both positions advance past their complete decimal runs.
 	 */
 	int compareDecimalRuns(std::string_view a, std::string_view b,
-	                               std::size_t& i, std::size_t& j) {
+		std::size_t& i, std::size_t& j) {
 
 		const std::size_t size_a = a.size(), size_b = b.size();
 		const std::size_t begin_a = i, begin_b = j;
@@ -141,105 +149,51 @@ int naturalCompare(std::string_view a, std::string_view b) {
  */
 void sortFilesCaseInsensitive(std::vector<std::string>& files) {
 
-	if (files.empty())
-	    return;
+	if (files.empty()) return;
 
 	const bool namesOnly = displayConfig::toggleNamesOnly;
 	ThreadPool& pool = getStaticThreadPool();
 
 	const std::size_t numThreads =
-	    std::min(pool.threadCount(),
-	             GlobalThreadCaps::SORT_THREAD_CAP);
+		std::min(pool.threadCount(),
+			GlobalThreadCaps::SORT_THREAD_CAP);
 
 	const std::size_t n = files.size();
 
 	const std::size_t numChunks =
-	    std::min<std::size_t>(numThreads * 2, n / 1000 + 1);
+		std::min<std::size_t>(numThreads * 2, n / 1000 + 1);
 
 	const std::size_t chunkSize =
-	    (n + numChunks - 1) / numChunks;
+		(n + numChunks - 1) / numChunks;
 
-	auto comparator = [namesOnly](const std::string& a,
-	                              const std::string& b) {
-
+	auto comparator = [namesOnly](std::string_view a, std::string_view b) {
 		if (namesOnly) {
-			const std::size_t a_slash = a.find_last_of('/');
-			const std::size_t b_slash = b.find_last_of('/');
-
-			std::string_view a_view = a;
-			std::string_view b_view = b;
-
-			if (a_slash != std::string::npos)
-			    a_view.remove_prefix(a_slash + 1);
-
-			if (b_slash != std::string::npos)
-			    b_view.remove_prefix(b_slash + 1);
-
-			return naturalCompare(a_view, b_view) < 0;
+			a.remove_prefix(a.rfind('/') + 1);
+			b.remove_prefix(b.rfind('/') + 1);
 		}
 
 		return naturalCompare(a, b) < 0;
 
 	};
 
-	std::vector<std::pair<std::size_t, std::size_t>> chunks;
-	std::vector<std::future<void>> futures;
-
-	for (std::size_t i = 0; i < numChunks; ++i) {
-		const std::size_t start = i * chunkSize;
-		const std::size_t end = std::min(n, (i + 1) * chunkSize);
-
-		if (start >= end)
-		    break;
-
-		chunks.emplace_back(start, end);
-
-		futures.emplace_back(
-		    pool.enqueue([comparator, start, end, &files]() {
-
-				std::sort(files.begin() + start,
-				          files.begin() + end,
-				          comparator);
-
-			}));
+	const auto first = files.begin();
+	WorkerGroup<void> sorts(pool, numChunks);
+	for (std::size_t start = 0; start < n; start += chunkSize) {
+		const auto end = std::min(n, start + chunkSize);
+		sorts.submit([=] { std::sort(first + start, first + end, comparator); });
 	}
+	sorts.collect();
 
-	for (auto& future : futures)
-	    future.get();
-
-	futures.clear();
-
-	while (chunks.size() > 1) {
-		std::vector<std::pair<std::size_t, std::size_t>> newChunks;
-		std::vector<std::future<void>> mergeFutures;
-
-		for (std::size_t i = 0; i < chunks.size(); i += 2) {
-			if (i + 1 >= chunks.size()) {
-				newChunks.push_back(chunks[i]);
-				break;
-			}
-
-			const std::size_t start = chunks[i].first;
-			const std::size_t mid   = chunks[i].second;
-			const std::size_t end   = chunks[i + 1].second;
-
-			mergeFutures.emplace_back(
-			    pool.enqueue([comparator, start, mid, end, &files]() {
-
-					std::inplace_merge(files.begin() + start,
-					                   files.begin() + mid,
-					                   files.begin() + end,
-					                   comparator);
-
-				}));
-
-			newChunks.emplace_back(start, end);
+	// Adjacent runs double in width each round. Leave an unpaired tail
+	// untouched until a later round reaches it.
+	for (auto width = chunkSize; width < n; width *= 2) {
+		WorkerGroup<void> merges(pool, (n / width + 1) / 2);
+		for (std::size_t start = 0; start + width < n; start += 2 * width) {
+			const auto end = std::min(n, start + 2 * width);
+			merges.submit(
+				[=] { std::inplace_merge(first + start, first + start + width, first + end, comparator); });
 		}
-
-		for (auto& future : mergeFutures)
-		    future.get();
-
-		chunks = std::move(newChunks);
+		merges.collect();
 	}
 
 }
@@ -273,7 +227,7 @@ void sortAfterFilenamesOnlyFlag() {
 	launchSort(GlobalState::globalIsoFileList, GlobalMutexes::isoListMutex);
 	using Kind = ImageCacheStore::Kind;
 	for (const auto kind : {Kind::binImg, Kind::mdfMds, Kind::nrg, Kind::daaGbi,
-	                        Kind::uif, Kind::b5i, Kind::cdi, Kind::pdi}) {
+	         Kind::uif, Kind::b5i, Kind::cdi, Kind::pdi}) {
 		auto& entry = imageCaches.entry(kind);
 		launchSort(entry.files, entry.mutex);
 	}

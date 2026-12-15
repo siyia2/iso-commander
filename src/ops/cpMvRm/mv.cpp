@@ -1,6 +1,12 @@
+
+/**
+ * @file mv.cpp
+ * @brief File moves, same-device renames and source cleanup.
+ */
 module isocmd.ops.cpMvRm.cpMvRm;
 
 import std;
+import isocmd.util.stringManipulation;
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import isocmd.core.cancellation;
@@ -22,20 +28,20 @@ import isocmd.ui.display.themes;
  * @return True if the move succeeded, false otherwise.
  */
 bool performMoveOperation(
-    OperationContext& ctx,
-    const TransferPaths& paths,
-    std::size_t fileSize
+	OperationContext& ctx,
+	const TransferPaths& paths,
+	std::size_t fileSize
 )
 {
 
 	const bool cancelled =
-	    GlobalState::g_operationCancelled.load(std::memory_order_acquire);
+		GlobalState::g_operationCancelled.load(std::memory_order_acquire);
 
 	if (cancelled) {
 		logOperationResult(
-		    ctx, false, true, {},
-		    paths.srcDir, paths.srcFile,
-		    paths.destDirProcessed, paths.destFile
+			ctx, false, true, {},
+			paths.srcDir, paths.srcFile,
+			paths.destDirProcessed, paths.destFile
 		);
 		return false;
 	}
@@ -46,8 +52,8 @@ bool performMoveOperation(
 	if (!ec) {
 		if (ctx.completedBytes) {
 			ctx.completedBytes->fetch_add(
-			    fileSize,
-			    std::memory_order_relaxed
+				fileSize,
+				std::memory_order_relaxed
 			);
 		}
 
@@ -56,9 +62,9 @@ bool performMoveOperation(
 		}
 
 		logOperationResult(
-		    ctx, true, false, {},
-		    paths.srcDir, paths.srcFile,
-		    paths.destDirProcessed, paths.destFile
+			ctx, true, false, {},
+			paths.srcDir, paths.srcFile,
+			paths.destDirProcessed, paths.destFile
 		);
 		return true;
 	}
@@ -67,10 +73,10 @@ bool performMoveOperation(
 	ec.clear();
 
 	const bool success = bufferedCopyWithProgress(
-	    paths.srcPath,
-	    paths.destPath,
-	    ctx.completedBytes,
-	    ec
+		paths.srcPath,
+		paths.destPath,
+		ctx.completedBytes,
+		ec
 	);
 
 	if (success) {
@@ -81,29 +87,26 @@ bool performMoveOperation(
 			const bool isOriginal = (globalTheme == "original");
 
 			const std::string_view errLabel =
-			    isOriginal ? UI::Palette::Red : theme->secondary;
+				isOriginal ? UI::Palette::Red : theme->secondary;
 
 			const std::string_view errPath =
-			    isOriginal ? UI::Palette::Yellow : theme->warning;
+				isOriginal ? UI::Palette::Yellow : theme->warning;
 
 			const std::string displaySrc =
-			    buildDisplaySrc(paths.srcDir, paths.srcFile);
+				buildDisplaySrc(paths.srcDir, paths.srcFile);
 
 			std::string msg;
 			msg.reserve(160 + displaySrc.size());
 
-			msg.append(errLabel).append("✗ ")
-			   .append(errPath).append(displaySrc)
-			   .append(resolveVerboseTheme().label).append(": ").append(errLabel)
-			   .append("RemoveSrcFailed")
-			   .append(UI::Palette::BoldReset);
+			appendText(msg, {errLabel, "✗ ", errPath, displaySrc, resolveVerboseTheme().label, ": ", errLabel,
+			                 "RemoveSrcFailed", UI::Palette::BoldReset});
 
 			ctx.reporter.addError(std::move(msg));
 
 			if (ctx.completedTasks) {
 				ctx.completedTasks->fetch_add(
-				    1,
-				    std::memory_order_acq_rel
+					1,
+					std::memory_order_acq_rel
 				);
 			}
 
@@ -115,23 +118,23 @@ bool performMoveOperation(
 		}
 
 		logOperationResult(
-		    ctx, true, false, {},
-		    paths.srcDir, paths.srcFile,
-		    paths.destDirProcessed, paths.destFile
+			ctx, true, false, {},
+			paths.srcDir, paths.srcFile,
+			paths.destDirProcessed, paths.destFile
 		);
 
 		return true;
 	}
 
 	logOperationResult(
-	    ctx,
-	    false,
-	    ec == std::errc::operation_canceled,
-	    ec,
-	    paths.srcDir,
-	    paths.srcFile,
-	    paths.destDirProcessed,
-	    paths.destFile
+		ctx,
+		false,
+		ec == std::errc::operation_canceled,
+		ec,
+		paths.srcDir,
+		paths.srcFile,
+		paths.destDirProcessed,
+		paths.destFile
 	);
 
 	return false;

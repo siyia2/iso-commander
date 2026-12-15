@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file imageSearchBackend.cpp
+ * @brief Parallel image discovery and updates to per-format caches.
+ */
+
 module isocmd.search.backend.imageSearchBackend;
 
 import std;
@@ -7,11 +12,14 @@ import isocmd.core.cancellation;
 import isocmd.core.imageCacheStore;
 import isocmd.search.backend.searchObservers;
 import isocmd.threadpool.threadpool;
+import isocmd.threadpool.workerGroup;
 import isocmd.util.stringManipulation;
 
 namespace fs = std::filesystem;
 
-/** @brief Matches the selected format's extensions case-insensitively. */
+/**
+ * @brief Matches the selected format's extensions case-insensitively.
+ */
 static bool matchesImageFormat(const fs::path& entry, ImageCacheStore::Kind kind) {
 
 	std::string extLower = entry.extension().string();
@@ -32,12 +40,14 @@ static bool matchesImageFormat(const fs::path& entry, ImageCacheStore::Kind kind
 
 }
 
-/** @brief Scans one directory, reporting progress and raw diagnostic events. */
+/**
+ * @brief Scans one directory, reporting progress and raw diagnostic events.
+ */
 static std::unordered_set<std::string> scanImageDirectory(const std::string& path, ImageCacheStore::Kind kind,
-                                                    const std::unordered_set<std::string>& cacheSet,
-                                                    const SearchObservers& observers,
-                                                    std::atomic<std::size_t>& totalFiles,
-                                                    std::unordered_set<std::string>& pendingPaths) {
+	const std::unordered_set<std::string>& cacheSet,
+	const SearchObservers& observers,
+	std::atomic<std::size_t>& totalFiles,
+	std::unordered_set<std::string>& pendingPaths) {
 
 	std::unordered_set<std::string> coveredPaths;
 	std::unordered_set<std::string> localFileNames;
@@ -53,8 +63,8 @@ static std::unordered_set<std::string> scanImageDirectory(const std::string& pat
 
 			// Only a real directory reached by this iterator can cover an explicit root.
 			if (!pendingPaths.empty() &&
-			    pendingPaths.contains(entry.path().native()) &&
-			    fs::is_directory(entry.symlink_status())) {
+				pendingPaths.contains(entry.path().native()) &&
+				fs::is_directory(entry.symlink_status())) {
 				coveredPaths.insert(entry.path().native());
 			}
 
@@ -81,13 +91,19 @@ static std::unordered_set<std::string> scanImageDirectory(const std::string& pat
 
 }
 
-/** @brief Groups normalized roots with potentially redundant explicit descendants. */
+/**
+ * @brief Groups normalized roots with potentially redundant explicit descendants.
+ */
 struct ImageSearchGroup {
 	std::string root;
 	std::unordered_set<std::string> descendants;
 };
 
+/**
+ * @brief Group search roots with descendants that still require explicit coverage checks.
+ */
 static std::vector<ImageSearchGroup> groupSearchPaths(const std::vector<std::string>& inputPaths) {
+
 	std::vector<std::string> paths;
 	for (const auto& original : inputPaths) {
 		auto path = fs::path(original).lexically_normal().string();
@@ -118,12 +134,15 @@ static std::vector<ImageSearchGroup> groupSearchPaths(const std::vector<std::str
 		}
 	}
 	return groups;
+
 }
 
-/** @brief Scans a root, then explicitly scans descendants not proven covered. */
+/**
+ * @brief Scans a root, then explicitly scans descendants not proven covered.
+ */
 static std::unordered_set<std::string> scanImageGroup(ImageSearchGroup group,
-    ImageCacheStore::Kind kind, const std::unordered_set<std::string>& cacheSet,
-    const SearchObservers& observers, std::atomic<std::size_t>& totalFiles) {
+	ImageCacheStore::Kind kind, const std::unordered_set<std::string>& cacheSet,
+	const SearchObservers& observers, std::atomic<std::size_t>& totalFiles) {
 	auto result = scanImageDirectory(group.root, kind, cacheSet, observers, totalFiles, group.descendants);
 	std::vector<std::string> remaining(group.descendants.begin(), group.descendants.end());
 	std::sort(remaining.begin(), remaining.end());
@@ -136,45 +155,33 @@ static std::unordered_set<std::string> scanImageGroup(ImageSearchGroup group,
 	return result;
 }
 
-/** @brief Shares one immutable cache snapshot and joins all directory tasks before merging results. */
+/**
+ * @brief Shares one immutable cache snapshot and joins all directory tasks before merging results.
+ */
 static void scanPathsParallel(std::vector<ImageSearchGroup> groups,
-                              ImageCacheStore::Kind kind,
-                              const SearchObservers& observers,
-                              std::atomic<std::size_t>& totalFiles,
-                              std::unordered_set<std::string>& discoveredImagePaths) {
+	ImageCacheStore::Kind kind,
+	const SearchObservers& observers,
+	std::atomic<std::size_t>& totalFiles,
+	std::unordered_set<std::string>& discoveredImagePaths) {
 
 	// The snapshot outlives every task, including on partial submission failure.
 	const auto cacheSet = imageCaches.lookupSnapshot(kind);
 	auto& pool = getStaticThreadPool();
-	std::vector<std::future<std::unordered_set<std::string>>> threadFutures;
-	threadFutures.reserve(groups.size());
-
-	try {
-		for (auto& group : groups) {
-			threadFutures.push_back(pool.enqueue(
-			    [group = std::move(group), kind, &cacheSet, &observers, &totalFiles]() mutable {
-				    return scanImageGroup(std::move(group), kind, cacheSet, observers, totalFiles);
-			    }));
-		}
-	} catch (...) {
-		for (auto& future : threadFutures) if (future.valid()) future.wait();
-		throw;
+	WorkerGroup<std::unordered_set<std::string>> scans(pool, groups.size());
+	for (auto& group : groups) {
+		scans.submit([group = std::move(group), kind, &cacheSet, &observers, &totalFiles]() mutable {
+			return scanImageGroup(std::move(group), kind, cacheSet, observers, totalFiles);
+		});
 	}
-
-	for (auto& future : threadFutures) if (future.valid()) future.wait();
-
-	for (auto& future : threadFutures) {
-		if (future.valid()) {
-			auto threadResult = future.get();
-			discoveredImagePaths.merge(threadResult);
-		}
-	}
-
+	scans.wait();
+	scans.collect([&](auto result) { discoveredImagePaths.merge(result); });
 }
 
-/** @brief Appends newly discovered paths without duplicating cached entries. */
+/**
+ * @brief Appends newly discovered paths without duplicating cached entries.
+ */
 static void updateImageSearchCache(std::vector<std::string>& currentCache,
-                                   const std::unordered_set<std::string>& discoveredImagePaths) {
+	const std::unordered_set<std::string>& discoveredImagePaths) {
 
 	std::unordered_set<std::string> currentCacheSet(currentCache.begin(), currentCache.end());
 	std::vector<std::string> newFiles;
@@ -184,15 +191,18 @@ static void updateImageSearchCache(std::vector<std::string>& currentCache,
 	}
 
 	if (!newFiles.empty()) currentCache.insert(currentCache.end(),
-	    std::make_move_iterator(newFiles.begin()), std::make_move_iterator(newFiles.end()));
+		std::make_move_iterator(newFiles.begin()), std::make_move_iterator(newFiles.end()));
 
 }
 
+/**
+ * @brief Merge completed discoveries into the format cache and return its current entries.
+ */
 std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::string>& inputPaths,
-                                   std::unordered_set<std::string>& discoveredImagePaths,
-                                   int& previousCacheSize, ImageCacheStore::Kind kind,
-                                   const SearchObservers& observers,
-                                   std::atomic<std::size_t>& totalFiles) {
+	std::unordered_set<std::string>& discoveredImagePaths,
+	int& previousCacheSize, ImageCacheStore::Kind kind,
+	const SearchObservers& observers,
+	std::atomic<std::size_t>& totalFiles) {
 
 	auto& entry = imageCaches.entry(kind);
 	{

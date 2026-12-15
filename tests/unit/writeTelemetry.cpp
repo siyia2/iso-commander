@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file writeTelemetry.cpp
  * @brief Checks write telemetry, USB mapping validation and completion.
  */
 
@@ -17,6 +17,9 @@ import isocmd.ui.display.themes;
 
 namespace isocmd_tests {
 
+	/**
+	 * @brief Exercise USB speed, stall and progress telemetry.
+	 */
 	void writeTelemetry() {
 
 		using namespace write_telemetry;
@@ -62,6 +65,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Exercise USB mapping assignment-aware completion.
+	 */
 	void usbMappingCompletion() {
 
 		std::vector<IsoInfo> isos(2);
@@ -70,6 +76,10 @@ namespace isocmd_tests {
 			CompleterData data = g_completerData;
 			const char* buffer = editorLineBuffer;
 			int append = editorCompletionAppendCharacter, handled = editorCompletionHandled;
+
+			/**
+			 * @brief Restore the state saved before the fixture ran.
+			 */
 			~Restore() {
 				g_completerData = data;
 				editorLineBuffer = buffer;
@@ -122,6 +132,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Exercise USB mapping grammar and validation.
+	 */
 	void usbMappingValidation() {
 
 		const std::vector<std::string> files{"one.iso", "two.iso"};

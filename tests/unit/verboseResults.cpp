@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file verboseResults.cpp
  * @brief Checks compact mount and unmount results without requiring root or mounted images.
  */
 
@@ -17,7 +17,9 @@ namespace isocmd_tests {
 
 	namespace {
 
-		/// Removes theme SGR sequences while retaining UTF-8 status symbols and paths.
+		/**
+		 * @brief Removes theme SGR sequences while retaining UTF-8 status symbols and paths.
+		 */
 		std::string plainResult(std::string_view line) {
 
 			std::string text;
@@ -34,13 +36,22 @@ namespace isocmd_tests {
 
 		}
 
-		/// Isolates result records and restores display preferences on every exit path.
+		/**
+		 * @brief Isolates result records and restores display preferences on every exit path.
+		 */
 		struct VerboseResultGuard {
 			bool namesOnly = displayConfig::toggleNamesOnly;
 			bool fullMount = displayConfig::toggleFullListMount;
 			bool fullUmount = displayConfig::toggleFullListUmount;
 
+			/**
+			 * @brief Isolate the global verbose results used by this test.
+			 */
 			VerboseResultGuard() { clearGlobalVerboseSets(); }
+
+			/**
+			 * @brief Restore verbose result state when the test ends.
+			 */
 			~VerboseResultGuard() {
 				displayConfig::toggleNamesOnly = namesOnly;
 				displayConfig::toggleFullListMount = fullMount;
@@ -49,7 +60,9 @@ namespace isocmd_tests {
 			}
 		};
 
-		/// Collects the distinct rendered lines for a mount outcome category.
+		/**
+		 * @brief Collects the distinct rendered lines for a mount outcome category.
+		 */
 		std::vector<std::string> mountLines(MountRecKind kind) {
 
 			std::vector<std::string> lines;
@@ -60,7 +73,9 @@ namespace isocmd_tests {
 
 		}
 
-		/// Collects the distinct rendered lines for successful or failed unmounts.
+		/**
+		 * @brief Collects the distinct rendered lines for successful or failed unmounts.
+		 */
 		std::vector<std::string> umountLines(bool completed) {
 
 			std::vector<std::string> lines;
@@ -71,7 +86,9 @@ namespace isocmd_tests {
 
 		}
 
-		/// Verifies all reported filesystem types, case-insensitive ordering and deduplication.
+		/**
+		 * @brief Verifies all reported filesystem types, case-insensitive ordering and deduplication.
+		 */
 		void checkMountSuccessLines() {
 
 			verboseSets.mountRecords = {
@@ -92,14 +109,16 @@ namespace isocmd_tests {
 			CHECK(lines[4].ends_with("  {udf}"));
 			const auto skipped = mountLines(MountRecKind::Skipped);
 			CHECK(skipped.size() == 1 && skipped[0].starts_with("– mount: /images/existing.iso → /mnt/ISOs/existing~") &&
-			      skipped[0].ends_with("  {alrMounted}"));
+				skipped[0].ends_with("  {alrMounted}"));
 			displayConfig::toggleNamesOnly = true;
 			CHECK(mountLines(MountRecKind::Completed).front().starts_with("✓ mount: alpha disk.iso → "));
 			displayConfig::toggleNamesOnly = false;
 
 		}
 
-		/// Checks that every mount error code is emitted verbatim inside braces.
+		/**
+		 * @brief Checks that every mount error code is emitted verbatim inside braces.
+		 */
 		void checkMountErrorLines() {
 
 			for (const char* code : {"badFS", "cxl", "missingISO", "mkdirFailed", "needsRoot", "needsHFS", "needsHFSPlus"}) {
@@ -114,7 +133,9 @@ namespace isocmd_tests {
 
 		}
 
-		/// Checks compact unmount results with full paths and the names-only display.
+		/**
+		 * @brief Checks compact unmount results with full paths and the names-only display.
+		 */
 		void checkUmountLines() {
 
 			verboseSets.umountRecords = {
@@ -136,7 +157,9 @@ namespace isocmd_tests {
 
 	} // namespace
 
-	/// Runs the pure rendering checks without performing any mount operations.
+	/**
+	 * @brief Runs the pure rendering checks without performing any mount operations.
+	 */
 	void compactVerboseResults() {
 
 		VerboseResultGuard guard;

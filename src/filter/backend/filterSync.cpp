@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file filterSync.cpp
+ * @brief Synchronization of filtered views with refreshed source lists.
+ */
+
 // Preserves filter results and source indices across database refreshes.
 
 module isocmd.filter.backend.filterState;
@@ -18,7 +23,7 @@ import isocmd.filter.backend.filterQuery;
  * @note The list and its strings must remain unchanged while the map is used.
  */
 static std::unordered_map<std::string_view, std::size_t> buildPathIndexMap(
-    const std::vector<std::string>& globalList)
+	const std::vector<std::string>& globalList)
 {
 
 	std::unordered_map<std::string_view, std::size_t> indexOf;
@@ -45,9 +50,9 @@ static std::unordered_map<std::string_view, std::size_t> buildPathIndexMap(
  * @return Indices in @p newGlobal of newly added paths matching all filter levels.
  */
 static std::vector<std::size_t> evaluateNewCandidates(
-    const std::vector<std::string>& newGlobal,
-    const std::unordered_set<std::string>& oldPaths,
-    const std::optional<FilteringState>& activeFilter)
+	const std::vector<std::string>& newGlobal,
+	const std::unordered_set<std::string>& oldPaths,
+	const std::optional<FilteringState>& activeFilter)
 {
 
 	std::vector<std::size_t> candidates;
@@ -88,21 +93,21 @@ static std::vector<std::size_t> evaluateNewCandidates(
  * setting saved at commit time. Rebuild source indices for the new list;
  * clear the filter if no results remain.
  *
+ * @param activeFilter Saved query and projection for the current filtered view.
+ * @param newGlobal Complete list after database refresh.
  * @param oldPaths Paths present before the reload.
  * @param filteredFiles In/out: the displayed matches.
  * @param isFiltered In/out: cleared if no results remain.
  */
 void refreshFilterKeepingResults(
-    const std::vector<std::string>& newGlobal,
-    const std::unordered_set<std::string>& oldPaths,
-    std::optional<FilteringState>& activeFilter,
-    std::vector<std::string>& filteredFiles,
-    bool& isFiltered)
+	const std::vector<std::string>& newGlobal,
+	const std::unordered_set<std::string>& oldPaths,
+	std::optional<FilteringState>& activeFilter,
+	std::vector<std::string>& filteredFiles,
+	bool& isFiltered)
 {
 
-	if (!isFiltered || !activeFilter.has_value()) {
-		return;
-	}
+	if (!isFiltered || !activeFilter.has_value()) return;
 
 	const std::unordered_map<std::string_view, std::size_t> indexOf = buildPathIndexMap(newGlobal);
 
@@ -162,15 +167,16 @@ void refreshFilterKeepingResults(
  *       @p globalIsoFileList. Only the first occurrence of a path in the
  *       global list is used.
  *
+ * @param globalIsoFileList Complete ISO list used to resolve the current paths.
  * @param activeFilter    The committed filter whose source indices are updated.
  * @param filteredFiles     The currently filtered ISO file paths. Must
  *                          outlive the call, since the lookup map holds
  *                          views into it.
  */
 void refreshFilteredSourceIndices(
-    const std::vector<std::string>& globalIsoFileList,
-    std::optional<FilteringState>& activeFilter,
-    const std::vector<std::string>& filteredFiles)
+	const std::vector<std::string>& globalIsoFileList,
+	std::optional<FilteringState>& activeFilter,
+	const std::vector<std::string>& filteredFiles)
 {
 
 	if (!activeFilter.has_value() || filteredFiles.empty()) return;
@@ -179,7 +185,7 @@ void refreshFilteredSourceIndices(
 	std::unordered_map<std::string_view, std::size_t> wanted;
 	wanted.reserve(filteredFiles.size());
 	for (std::size_t k = 0; k < filteredFiles.size(); ++k)
-	    wanted.emplace(filteredFiles[k], k);
+		wanted.emplace(filteredFiles[k], k);
 
 	std::vector<std::size_t> currentIndices(filteredFiles.size());
 	std::size_t found = 0;

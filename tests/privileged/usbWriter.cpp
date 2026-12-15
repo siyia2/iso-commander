@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file usbWriter.cpp
  * @brief Tests raw USB writes and injected I/O faults on verified disposable loop devices.
  */
 
@@ -15,13 +15,23 @@ import isocmd.core.cancellation;
 using namespace isocmd_tests;
 namespace isocmd_tests {
 
+	/**
+	 * @brief Checks a real mount and unmount using the private namespace fixture.
+	 */
 	int mountTest();
+
+	/**
+	 * @brief Runs the selected Windows layout and write mode against a validated disposable loop.
+	 */
 	int windowsWriterTest(const std::string& loop, const std::string& layout, const std::string& mode);
 }
 
 namespace {
 	using namespace io_faults;
 
+	/**
+	 * @brief Request cancellation during a raw write fixture.
+	 */
 	void cancelRawWrite() {
 
 		GlobalState::g_operationCancelled = true;
@@ -32,12 +42,18 @@ namespace {
 	// callback, before the next write or verification read can be issued.
 	std::stop_source rawBatchCancellation;
 
+	/**
+	 * @brief Latch batch cancellation and immediately reset the global cancellation flag.
+	 */
 	void cancelRawBatchAndReset() {
 		GlobalState::g_operationCancelled = true;
 		rawBatchCancellation.request_stop();
 		GlobalState::g_operationCancelled = false;
 	}
 
+	/**
+	 * @brief Compare the target bytes with the original image payload.
+	 */
 	static void checkRawTransfers(const auto& run, const Identity& input, const Identity& output, std::size_t sector, std::size_t chunk, const std::string& paddedImage) {
 
 		{
@@ -61,9 +77,9 @@ namespace {
 			run("premature EOF after a full chunk", p, false, false, chunk);
 		}
 		for (const auto& [name, fault] : std::initializer_list<std::pair<const char*, Step>>{
-				 {"write EIO after partial write", error(posix::kEIO)},
-			     {"write ENOSPC after partial write", error(posix::kENOSPC)},
-			     {"zero-byte write after partial write", zero()}}) {
+			{"write EIO after partial write", error(posix::kEIO)},
+			{"write ENOSPC after partial write", error(posix::kENOSPC)},
+			{"zero-byte write after partial write", zero()}}) {
 			Plan p;
 			p[Call::Write].set(output, {shortTransfer(sector), fault});
 			run(name, p, false, false, sector);
@@ -81,6 +97,9 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Check recovery after a partial direct write requires a restart.
+	 */
 	static void checkDirectWriteRestarts(const auto& run, const Identity& output, std::size_t sector, const std::string& paddedImage) {
 
 		{
@@ -107,6 +126,9 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Verify resource cleanup on raw transfer failures.
+	 */
 	static void checkRawCleanup(const auto& run, const Identity& output, std::size_t sector, const std::string& paddedImage) {
 
 		{
@@ -132,6 +154,9 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Verify detection of readback corruption on the disposable target.
+	 */
 	static void checkRawVerification(const auto& run, const Identity& output, std::size_t sector, const std::string& paddedImage) {
 
 		{
@@ -157,6 +182,9 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Check the final flags for each raw write outcome.
+	 */
 	static void checkRawStatus(const ProgressInfo& row, bool success, bool cancelled, bool verify, std::size_t written, std::size_t paddedSize) {
 
 		CHECK(row.completed.load() == success);
@@ -170,10 +198,13 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Check reported transfer counts against the raw bytes written.
+	 */
 	static void checkRawAccounting(Plan& plan, const ProgressInfo& row, bool success, bool cancelled, std::size_t written, std::size_t paddedSize, std::size_t actualSize, std::optional<std::size_t> syncCalls) {
 
 		CHECK(plan[Call::Fsync].calls.load() == syncCalls.value_or(
-		    written == paddedSize && !cancelled ? 1u : 0u));
+			written == paddedSize && !cancelled ? 1u : 0u));
 		CHECK(row.bytesWritten.load() <= std::min(written, actualSize));
 		if (success) {
 			CHECK(row.progress.load() == 100);
@@ -183,9 +214,12 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Verify that a raw worker retains the batch stop request after a global reset.
+	 */
 	void checkRawLatchedCancellation(const fs::path& src, const std::string& device,
-	                                const Identity& output, std::size_t sector,
-	                                const auto& resetDevice, const auto& checkDevice) {
+		const Identity& output, std::size_t sector,
+		const auto& resetDevice, const auto& checkDevice) {
 		rawBatchCancellation = std::stop_source{};
 		GlobalState::g_operationCancelled = false;
 		resetDevice();
@@ -208,14 +242,20 @@ namespace {
 
 	// Called only after the existing privileged fixture has pinned the loop device
 	// and verified its exact root-owned disposable backing inode and capacity.
+	/**
+	 * @brief Exercise raw writer recovery with injected syscall failures.
+	 */
 	void rawIoFaults(const fs::path& src, const std::string& device, int pinned,
-	                 std::size_t sector, const std::string& paddedImage) {
+		std::size_t sector, const std::string& paddedImage) {
 
 		ReadFd inputFd(src);
 		const Identity input(inputFd.fd), output(pinned);
 		struct WritableFd {
 			int fd;
 
+			/**
+			 * @brief Close the writable test descriptor.
+			 */
 			~WritableFd() {
 
 				if (fd >= 0) posix::close(fd);
@@ -259,7 +299,11 @@ namespace {
 		               std::size_t closeEffects = 0, bool verify = false) {
 
 			try {
-				struct Reset { ~Reset() {
+				struct Reset {
+					/**
+					 * @brief Clear the temporary test overrides on scope exit.
+					 */
+					~Reset() {
 
 						GlobalState::g_operationCancelled = false;
 
@@ -314,12 +358,15 @@ static void checkDisposableDevice(const fs::path& sandbox, const fs::path& backi
 		CHECK(device == (backingName == "backing.img" ? "/dev/testa" : "/dev/testb"));
 	} else {
 		CHECK(device.starts_with("/dev/loop") && device.size()>9 &&
-		      std::all_of(device.begin()+9, device.end(), [](char c) {return c >= '0'&&c <= '9';}));
+			std::all_of(device.begin()+9, device.end(), [](char c) {return c >= '0'&&c <= '9';}));
 	}
 	CHECK(posix::lstat(device.c_str(), &ds) == 0 && posix::isBlock(ds.st_mode) && posix::deviceMajor(ds.st_rdev) == 7);
 
 }
 
+/**
+ * @brief Verify the raw writer against a disposable loop-backed target.
+ */
 static void checkRawWrite(const fs::path& sandbox, const std::string& device, int pinnedFd, int sector) {
 
 	// Synthetic valid signature, deliberately not sector-aligned, crosses a 4 MiB chunk boundary.
@@ -350,7 +397,7 @@ static int checkRawLoop(int fd, const posix::Stat& bs) {
 
 	posix::loop_info64 info{};
 	CHECK(posix::ioctl(fd, posix::kLOOP_GET_STATUS64, &info) == 0 && info.lo_inode == bs.st_ino &&
-	      info.lo_device == static_cast<std::uint64_t>(bs.st_dev) && info.lo_offset == 0 && info.lo_sizelimit == 0);
+		info.lo_device == static_cast<std::uint64_t>(bs.st_dev) && info.lo_offset == 0 && info.lo_sizelimit == 0);
 	int sector = 0, physical = 0; CHECK(posix::ioctl(fd, posix::kBLKSSZGET, &sector) == 0 && sector>0);
 	if (posix::ioctl(fd, posix::kBLKPBSZGET, &physical) == 0) sector = std::max(sector, physical);
 	std::uint64_t capacity = 0; CHECK(posix::ioctl(fd, posix::kBLKGETSIZE64, &capacity) == 0 && capacity == static_cast<std::uint64_t>(bs.st_size));
@@ -359,6 +406,9 @@ static int checkRawLoop(int fd, const posix::Stat& bs) {
 
 }
 
+/**
+ * @brief Run the privileged USB tests and return their exit status.
+ */
 int main(int argc, char** argv) {
 
 	// The namespace runner can verify aliases without performing any writes.

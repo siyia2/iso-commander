@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file usbUtilities.cpp
  * @brief Checks ISO detection, CRC-64 verification, progress state and aligned buffers.
  */
 
@@ -16,6 +16,9 @@ import isocmd.core.cancellation;
 
 namespace isocmd_tests {
 
+	/**
+	 * @brief Exercise ISO signature detection.
+	 */
 	void isoDetection() {
 
 		TempDir tmp;
@@ -106,7 +109,11 @@ namespace isocmd_tests {
 		fs::create_symlink(path, link);
 		CHECK(!verifyFile(link, 0, 0, buffer, sizeof buffer, badProgress));
 
-		struct Reset { ~Reset() {
+		struct Reset {
+			/**
+			 * @brief Clear the temporary test overrides on scope exit.
+			 */
+			~Reset() {
 
 				GlobalState::g_operationCancelled = false;
 
@@ -147,6 +154,9 @@ namespace isocmd_tests {
 		CHECK(active.finish() && row.completed);
 	}
 
+	/**
+	 * @brief Check initial row fields and write-completion flags.
+	 */
 	static void checkProgressRows(const std::vector<ProgressInfo>& progress) {
 
 		for (int i = 0; i < 4096; ++i) {
@@ -161,6 +171,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Verify that moving an inactive row preserves its counters and metadata.
+	 */
 	static void checkProgressMove(std::vector<ProgressInfo>& progress) {
 
 		ProgressInfo target("", "", "", "");
@@ -173,6 +186,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Exercise progress state and aligned buffers.
+	 */
 	void progressAndBuffer() {
 
 		std::vector<ProgressInfo> progress;
@@ -192,7 +208,7 @@ namespace isocmd_tests {
 			CHECK(reinterpret_cast<std::uintptr_t>(buffer.data) % alignment == 0);
 			std::fill_n(buffer.data, buffer.size, char{0x5a});
 			CHECK(std::all_of(buffer.data, buffer.data + buffer.size,
-			    [](char value) { return value == 0x5a; }));
+				[](char value) { return value == 0x5a; }));
 		}
 
 	}

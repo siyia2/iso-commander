@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file pairValidation.cpp
+ * @brief Eligibility checks for ISO images and destination devices.
+ */
+
 // Validates USB targets and ISO-to-device mappings before any destructive operation.
 
 module isocmd.write2usb.device.pairValidation;
 
 import std;
+import isocmd.util.stringManipulation;
 import isocmd.app.execMode;
 import isocmd.ui.display.themes;
 import isocmd.write2usb.device.deviceDiscovery;
@@ -23,8 +29,8 @@ namespace WriteValidation {
 	/**
 	 * @brief Builds a themed error message that has no associated path.
 	 *
-	 * @param wt  Active write theme.
-	 * @param msg Message text (e.g. "Root privileges are required").
+	 * - @p wt  Active write theme.
+	 * - @p msg Message text (e.g. "Root privileges are required").
 	 * @return The message prefixed with the error label colour and terminated
 	 *         with a colour reset.
 	 */
@@ -40,17 +46,15 @@ namespace WriteValidation {
 	 * The path is rendered in the theme's path colour and the message in the
 	 * error label colour.
 	 *
-	 * @param wt   Active write theme.
-	 * @param path Path to display, quoted, at the start of the message.
-	 * @param msg  Message text; include a leading space (e.g. " is not an ISO file").
+	 * - @p wt   Active write theme.
+	 * - @p path Path to display, quoted, at the start of the message.
+	 * - @p msg  Message text; include a leading space (e.g. " is not an ISO file").
 	 * @return The fully coloured message string.
 	 */
 	std::string pathErr(const WriteTheme& wt, const std::string& path, const std::string& msg) {
 
 		std::string s;
-		s.append(wt.errPath).append("'").append(path).append("'")
-		 .append(wt.editorResetCol).append(wt.errLabel).append(msg)
-		 .append(wt.editorResetCol);
+		appendText(s, {wt.errPath, "'", path, "'", wt.editorResetCol, wt.errLabel, msg, wt.editorResetCol});
 		return s;
 
 	}
@@ -63,8 +67,8 @@ namespace WriteValidation {
 	 * receive a terminating period; interactive messages and multiline
 	 * capacity details retain their original presentation.
 	 *
-	 * @param wt   Active write theme.
-	 * @param errs Pre-formatted error messages.
+	 * - @p wt   Active write theme.
+	 * - @p errs Pre-formatted error messages.
 	 */
 	void printValidationErrors(const WriteTheme& wt, const std::vector<std::string>& errs) {
 
@@ -75,11 +79,11 @@ namespace WriteValidation {
 			// Insert punctuation before the trailing palette reset, not after it.
 			std::string_view message = e;
 			if (nonInteractive && message.find('\n') == std::string_view::npos &&
-			    message.ends_with(wt.editorResetCol)) {
+				message.ends_with(wt.editorResetCol)) {
 				message.remove_suffix(wt.editorResetCol.size());
 				std::cerr << message;
 				if (!message.empty() && message.back() != '.')
-				    std::cerr << '.';
+					std::cerr << '.';
 				std::cerr << wt.editorResetCol;
 			} else {
 				std::cerr << e;
@@ -94,7 +98,7 @@ namespace WriteValidation {
 	 * @brief Reports whether a block device still has write I/O in flight.
 	 *
 	 * Reads the read/write request counters in
-	 * /sys/block/<name>/inflight. This also detects writes still being flushed
+	 * /sys/block/DEVICE/inflight. This also detects writes still being flushed
 	 * by another process. Returns false if the counters cannot be read.
 	 *
 	 * @param device Whole-disk path (e.g. "/dev/sdb").
@@ -106,12 +110,14 @@ namespace WriteValidation {
 		const std::string name = std::filesystem::path(device).filename().string();
 		std::ifstream in(paths.sysBlock / name / "inflight");
 		unsigned long reads = 0, writes = 0;
-		if (!(in >> reads >> writes))
-		    return false;
+		if (!(in >> reads >> writes)) return false;
 		return writes > 0;
 
 	}
 
+	/**
+	 * @brief Return the mounted or busy indicator for a candidate device.
+	 */
 	std::string_view deviceStatusLabel(const std::string& device, const DeviceDiscoveryPaths& paths) {
 
 		if (isDeviceMounted(device, paths)) return "[MOUNTED]";
@@ -129,40 +135,39 @@ namespace WriteValidation {
 	 *    being drained by this process after cancellation.
 	 * -# The device and its partitions are not mounted (isDeviceMounted).
 	 * -# The device has no write I/O in flight (interactive and non-interactive modes)
-	 *    (@ref isDeviceBusy). This also catches pending writes from another
+	 *    (@c isDeviceBusy). This also catches pending writes from another
 	 *    process, which the in-process set cannot track.
 	 * -# The device size can be determined (getBlockDeviceSize).
 	 *
-	 * @param wt     Active write theme.
-	 * @param device Path used for the checks (canonical /dev/sdX).
-	 * @param shown  Path displayed in error messages (what the user typed).
-	 * @param[out] size Device size in bytes; only valid when no error is returned.
-	 * @param paths Filesystem roots for device discovery and validation.
+	 * - @p wt     Active write theme.
+	 * - @p device Path used for the checks (canonical /dev/sdX).
+	 * - @p shown  Path displayed in error messages (what the user typed).
+	 * - @p size Device size in bytes; only valid when no error is returned.
+	 * - @p paths Filesystem roots for device discovery and validation.
 	 * @return An error message for the first failed check, or std::nullopt if the
 	 *         device is ready for writing.
 	 */
 	std::optional<std::string> checkDevice(const WriteTheme& wt, const std::string& device,
-	                                       const std::string& shown, std::uint64_t& size,
-	                                       const DeviceDiscoveryPaths& paths) {
+		const std::string& shown, std::uint64_t& size,
+		const DeviceDiscoveryPaths& paths) {
 
 		if (!isRemovableUsbDevice(device, paths))
-		    return pathErr(wt, shown, " is not a removable USB flash device");
+			return pathErr(wt, shown, " is not a removable USB flash device");
 
 		if (g_drainingManager.isDeviceDraining(device))
-		    return pathErr(wt, shown, " is still draining a cancelled write");
+			return pathErr(wt, shown, " is still draining a cancelled write");
 
 		if (isDeviceMounted(device, paths))
-		    return pathErr(wt, shown, " or its partitions are mounted");
+			return pathErr(wt, shown, " or its partitions are mounted");
 
 		if (isDeviceBusy(device, paths))
-		    return pathErr(wt, shown, " has pending kernel-level tasks");
+			return pathErr(wt, shown, " has pending kernel-level tasks");
 
 		size = getBlockDeviceSize(device, paths);
 		if (size == 0) {
 			std::string e;
-			e.append(wt.errLabel).append("Failed to get size for ")
-			 .append(wt.errPath).append("'").append(shown).append("'")
-			 .append(wt.editorResetCol);
+			appendText(
+				e, {wt.errLabel, "Failed to get size for ", wt.errPath, "'", shown, "'", wt.editorResetCol});
 			return e;
 		}
 		return std::nullopt;
@@ -172,19 +177,18 @@ namespace WriteValidation {
 	/**
 	 * @brief Checks that an ISO fits on a device.
 	 *
-	 * @param wt         Active write theme.
-	 * @param iso        ISO to be written.
-	 * @param device     Device path, used for the message and to look up the
+	 * - @p wt         Active write theme.
+	 * - @p iso        ISO to be written.
+	 * - @p device     Device path, used for the message and to look up the
 	 *                   drive name.
-	 * @param deviceSize Device capacity in bytes (as returned by checkDevice).
+	 * - @p deviceSize Device capacity in bytes (as returned by checkDevice).
 	 * @return A themed validation error with aligned size details (filename,
 	 *         device path, drive name), or std::nullopt if the ISO fits.
 	 */
 	std::optional<std::string> checkCapacity(const WriteTheme& wt, const IsoInfo& iso,
-	                                         const std::string& device, std::uint64_t deviceSize) {
+		const std::string& device, std::uint64_t deviceSize) {
 
-		if (iso.size <= deviceSize)
-		    return std::nullopt;
+		if (iso.size <= deviceSize) return std::nullopt;
 
 		const std::string deviceSizeStr = formatFileSize(deviceSize);
 		const std::string driveName = getDriveName(device);
@@ -193,17 +197,37 @@ namespace WriteValidation {
 		constexpr auto driveLabelPadded = "    Drive = ";
 
 		std::string e;
-		e.append(wt.errLabel).append("ISO exceeds target drive capacity:\n")
-		 .append(wt.errLabel).append(isoLabelPadded)
-		 .append(wt.sizeCol).append(iso.sizeStr).append(" ").append(wt.editorResetCol)
-		 .append(UI::Palette::DimGray).append("(").append(wt.fileCol).append(iso.filename)
-		 .append(UI::Palette::DimGray).append(")\n")
-		 .append(wt.errLabel).append(driveLabelPadded)
-		 .append(wt.sizeCol).append(deviceSizeStr).append(" ").append(wt.editorResetCol)
-		 .append(UI::Palette::DimGray).append("(").append(wt.warnLabel).append(device)
-		 .append(wt.infoLabel).append(" <").append(driveName).append(">")
-		 .append(UI::Palette::DimGray).append(")")
-		 .append(wt.editorResetCol);
+		appendText(e, {wt.errLabel,
+		               "ISO exceeds target drive capacity:\n",
+		               wt.errLabel,
+		               isoLabelPadded,
+		               wt.sizeCol,
+		               iso.sizeStr,
+		               " ",
+		               wt.editorResetCol,
+		               UI::Palette::DimGray,
+		               "(",
+		               wt.fileCol,
+		               iso.filename,
+		               UI::Palette::DimGray,
+		               ")\n",
+		               wt.errLabel,
+		               driveLabelPadded,
+		               wt.sizeCol,
+		               deviceSizeStr,
+		               " ",
+		               wt.editorResetCol,
+		               UI::Palette::DimGray,
+		               "(",
+		               wt.warnLabel,
+		               device,
+		               wt.infoLabel,
+		               " <",
+		               driveName,
+		               ">",
+		               UI::Palette::DimGray,
+		               ")",
+		               wt.editorResetCol});
 
 		return e;
 
@@ -238,10 +262,10 @@ namespace WriteValidation {
  *         validation failed.
  */
 std::vector<std::pair<IsoInfo, std::string>> validateDevices(
-        const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
-        const std::vector<IsoInfo>& selectedIsos,
-        bool noPermissions,
-        std::vector<std::string>& validationErrors) {
+	const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
+	const std::vector<IsoInfo>& selectedIsos,
+	bool noPermissions,
+	std::vector<std::string>& validationErrors) {
 
 	using namespace WriteValidation;
 	const WriteTheme wt = getWriteTheme();
@@ -309,8 +333,8 @@ std::vector<std::pair<IsoInfo, std::string>> validateDevices(
  * @return Vector of valid (1-based index, canonical device path) pairs.
  */
 std::vector<std::pair<std::size_t, std::string>> parseDeviceMappings(const std::string& pairString,
-                                                                const std::vector<std::string>& selectedIsos,
-                                                                std::vector<std::string>& errors) {
+	const std::vector<std::string>& selectedIsos,
+	std::vector<std::string>& errors) {
 
 	std::vector<std::pair<std::size_t, std::string>> deviceMap;
 	std::unordered_set<std::string> usedDevices;

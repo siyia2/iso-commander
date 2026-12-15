@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file posix.cppm
  * @brief Linux/POSIX interfaces shared by the application and its regression tests.
  *
  * Preserve native ABI, flags and error semantics. Function using-declarations
@@ -262,28 +262,105 @@ export namespace posix {
 	inline constexpr auto k_POSIX_VDISABLE = _POSIX_VDISABLE;
 
 	// Thread-local errno must be read/written at the call site.
+	/**
+	 * @brief Return a reference to the calling thread's errno value.
+	 */
 	inline int& error() noexcept { return errno; }
+
+	/**
+	 * @brief Return the standard input stream.
+	 */
 	inline auto inputStream() noexcept { return stdin; }
+
+	/**
+	 * @brief Return the standard output stream.
+	 */
 	inline auto outputStream() noexcept { return stdout; }
+
+	/**
+	 * @brief Return the standard error stream.
+	 */
 	inline auto errorStream() noexcept { return stderr; }
+
+	/**
+	 * @brief Return the sentinel for the default signal disposition.
+	 */
 	inline auto defaultSignal() noexcept { return SIG_DFL; }
+
+	/**
+	 * @brief Return the sentinel for ignoring a signal.
+	 */
 	inline auto ignoreSignal() noexcept { return SIG_IGN; }
+
+	/**
+	 * @brief Return the failure sentinel used by memory mapping calls.
+	 */
 	inline auto mapFailed() noexcept { return MAP_FAILED; }
 
 	// libc may implement these fields as macros naming union members.
+	/**
+	 * @brief Access the single-argument signal handler in a signal action.
+	 */
 	inline auto& signalHandler(SignalAction& action) noexcept { return action.sa_handler; }
+
+	/**
+	 * @brief Access the single-argument signal handler in a signal action.
+	 */
 	inline const auto& signalHandler(const SignalAction& action) noexcept { return action.sa_handler; }
+
+	/**
+	 * @brief Access the three-argument signal callback stored in the action.
+	 */
 	inline auto& signalAction(SignalAction& action) noexcept { return action.sa_sigaction; }
+
+	/**
+	 * @brief Access the three-argument signal callback stored in the action.
+	 */
 	inline const auto& signalAction(const SignalAction& action) noexcept { return action.sa_sigaction; }
 
+	/**
+	 * @brief Test the mode bits for a block device.
+	 */
 	inline bool isBlock(decltype(Stat::st_mode) mode) noexcept { return S_ISBLK(mode); }
+
+	/**
+	 * @brief Test the mode bits for a regular file.
+	 */
 	inline bool isRegular(decltype(Stat::st_mode) mode) noexcept { return S_ISREG(mode); }
+
+	/**
+	 * @brief Test the mode bits for a directory.
+	 */
 	inline bool isDirectory(decltype(Stat::st_mode) mode) noexcept { return S_ISDIR(mode); }
+
+	/**
+	 * @brief Test whether a child process exited normally.
+	 */
 	inline bool exited(int status) noexcept { return WIFEXITED(status); }
+
+	/**
+	 * @brief Extract the exit code from a normal child termination status.
+	 */
 	inline int exitStatus(int status) noexcept { return WEXITSTATUS(status); }
+
+	/**
+	 * @brief Test whether a child process is stopped.
+	 */
 	inline bool stopped(int status) noexcept { return WIFSTOPPED(status); }
+
+	/**
+	 * @brief Extract the major number from a device identifier.
+	 */
 	inline auto deviceMajor(dev_t device) noexcept { return major(device); }
+
+	/**
+	 * @brief Extract the minor number from a device identifier.
+	 */
 	inline auto deviceMinor(dev_t device) noexcept { return minor(device); }
+
+	/**
+	 * @brief Combine major and minor numbers into a device identifier.
+	 */
 	inline auto makeDevice(unsigned int majorId, unsigned int minorId) noexcept { return makedev(majorId, minorId); }
 
 } // namespace posix

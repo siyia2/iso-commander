@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file sizeEstimation.cpp
+ * @brief Format-specific output size estimation for conversion progress.
+ */
+
 module isocmd.converters.shared.sizeEstimation;
 
 import std;
@@ -44,7 +49,7 @@ static std::uint64_t getDaaIsoSize(const std::string& path) {
 
 	// Check signature (basic validation)
 	if (std::strncmp(reinterpret_cast<const char*>(daa.sign), "DAA", 16) != 0 &&
-	    std::strncmp(reinterpret_cast<const char*>(daa.sign), "GBI", 16) != 0) {
+		std::strncmp(reinterpret_cast<const char*>(daa.sign), "GBI", 16) != 0) {
 		return 0;
 	}
 	return daa.isosize;
@@ -126,9 +131,7 @@ static std::string extractLowerExtension(const std::string& filePath)
 {
 
 	const std::size_t dotPos = filePath.find_last_of('.');
-	if (dotPos == std::string::npos) {
-		return {};
-	}
+	if (dotPos == std::string::npos) return {};
 
 	std::string ext = filePath.substr(dotPos + 1);
 	toLowerInPlace(ext);
@@ -144,46 +147,42 @@ static std::string extractLowerExtension(const std::string& filePath)
  */
 using FormatEstimatorFn = std::size_t (*)(const std::string& file);
 
-/// Mapping entry linking an extension to its conversion backend and estimator.
-struct FormatEstimatorRule {
-    std::string_view extension;
-    ImageFormat format;
-    FormatEstimatorFn estimator;
-};
-
+/**
+ * @brief Select the byte estimator for a conversion format.
+ */
 static FormatEstimatorFn resolveFormatEstimator(std::string_view ext,
-                                                std::initializer_list<ImageFormat> formats) {
-    const std::array<FormatEstimatorRule, 12> rules{{
-        {"nrg", ImageFormat::Nrg, &estimateNrgIsoBytes},
-        {"mdf", ImageFormat::Mdf, &estimateMdfBytes},
-        {"daa", ImageFormat::Daa, &estimateDaaBytes},
-        {"gbi", ImageFormat::Daa, &estimateDaaBytes},
-        {"uif", ImageFormat::Uif, &estimateUifIsoBytes},
-        {"b5i", ImageFormat::B5i, &estimateB5iIsoBytes},
-        {"bwi", ImageFormat::B5i, &estimateB5iIsoBytes},
-        {"cdi", ImageFormat::Cdi, &estimateCdiIsoBytes},
-        {"pdi", ImageFormat::Pdi, &estimatePdiIsoBytes},
-        {"bin", ImageFormat::Ccd, &estimateBinBytes},
-        {"img", ImageFormat::Ccd, &estimateBinBytes},
-        {"ccd", ImageFormat::Ccd, &estimateBinBytes},
-    }};
-    for (const auto& rule : rules) {
-        if (ext == rule.extension && std::find(formats.begin(), formats.end(), rule.format) != formats.end())
-            return rule.estimator;
-    }
-    return nullptr;
+	std::initializer_list<ImageFormat> formats) {
+
+	const auto kind = conversionFormat(ext);
+	if (!kind || std::find(formats.begin(), formats.end(), *kind) == formats.end()) return nullptr;
+	// Indexed by ImageFormat, independently of menu order.
+	static constexpr FormatEstimatorFn estimators[]{
+		estimateBinBytes,    estimateMdfBytes,    estimateNrgIsoBytes, estimateDaaBytes,
+		estimateUifIsoBytes, estimateB5iIsoBytes, estimateCdiIsoBytes, estimatePdiIsoBytes};
+	return estimators[static_cast<std::size_t>(*kind)];
+
 }
 
+/**
+ * @brief Sum estimated output bytes for the planned conversions.
+ */
 std::size_t estimateConversionBatchBytes(const std::vector<std::string>& files,
-                                         std::initializer_list<ImageFormat> formats) {
-    std::size_t totalBytes = 0;
-    for (const auto& file : files) {
-        const auto estimator = resolveFormatEstimator(extractLowerExtension(file), formats);
-        if (estimator) totalBytes += estimator(file);
-    }
-    return totalBytes;
+	std::initializer_list<ImageFormat> formats) {
+
+	std::size_t totalBytes = 0;
+	for (const auto& file : files) {
+		const auto estimator = resolveFormatEstimator(extractLowerExtension(file), formats);
+		if (estimator) totalBytes += estimator(file);
+	}
+	return totalBytes;
+
 }
 
+/**
+ * @brief Sum estimated output bytes for the planned conversions.
+ */
 std::size_t estimateConversionBatchBytes(const std::vector<std::string>& files, ImageFormat format) {
-    return estimateConversionBatchBytes(files, {format});
+
+	return estimateConversionBatchBytes(files, {format});
+
 }

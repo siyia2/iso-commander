@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-export module isocmd.ui.interface.pausePrompts;
-
-import std;
-
-export {
-
 /**
- * @file
+ * @file pausePrompts.cppm
  * @brief User interaction: blocking prompts.
  *
  * Each function here halts the calling thread until the user presses Enter,
@@ -21,28 +15,34 @@ export {
  * the caller passes to @c ListResizeWatcher.
  */
 
-/**
- * @brief Waits for the user to retry, repainting on resize.
- *
- * @param repaint Callback invoked on resize to redraw the caller's content.
- *                Must be non-blocking and safe to call repeatedly.
- */
-void pressEnterToTryWithRepaint(const std::function<void()>& repaint);
+export module isocmd.ui.interface.pausePrompts;
 
-/**
- * @brief Waits for the user to return, repainting on resize.
- *
- * @param repaint Callback invoked on resize to redraw the caller's content.
- *                Must be non-blocking and safe to call repeatedly.
- */
-void pressEnterToReturnWithRepaint(const std::function<void()>& repaint);
+import std;
 
-/**
- * @brief Waits for the user to continue, repainting on resize.
- *
- * @param repaint Callback invoked on resize to redraw the caller's content.
- *                Must be non-blocking and safe to call repeatedly.
- */
-void pressEnterToContinueWithRepaint(const std::function<void()>& repaint);
+export {
+
+	/**
+	 * @brief Waits for the user to retry, repainting on resize.
+	 *
+	 * @param repaint Callback invoked on resize to redraw the caller's content.
+	 *                Must be non-blocking and safe to call repeatedly.
+	 */
+	void pressEnterToTryWithRepaint(const std::function<void()>& repaint);
+
+	/**
+	 * @brief Waits for the user to return, repainting on resize.
+	 *
+	 * @param repaint Callback invoked on resize to redraw the caller's content.
+	 *                Must be non-blocking and safe to call repeatedly.
+	 */
+	void pressEnterToReturnWithRepaint(const std::function<void()>& repaint);
+
+	/**
+	 * @brief Waits for the user to continue, repainting on resize.
+	 *
+	 * @param repaint Callback invoked on resize to redraw the caller's content.
+	 *                Must be non-blocking and safe to call repeatedly.
+	 */
+	void pressEnterToContinueWithRepaint(const std::function<void()>& repaint);
 
 }

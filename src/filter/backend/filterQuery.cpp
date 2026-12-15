@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file filterQuery.cpp
+ * @brief Query parsing and matching against candidate entries.
+ */
+
 module;
 
 // Parses filter expressions and matches entries using case-aware substring search.
@@ -10,7 +15,7 @@ module isocmd.filter.backend.filterQuery;
 
 import std;
 import isocmd.core.threadCaps;
-import isocmd.threadpool.threadpool;
+import isocmd.threadpool.workerGroup;
 import isocmd.util.stringManipulation;
 
 /**
@@ -19,17 +24,16 @@ import isocmd.util.stringManipulation;
  */
 std::string_view filterTargetView(std::string_view path, bool namesOnly, bool unmountKey) {
 
-	if (!namesOnly && !unmountKey)
-	    return path;
+	if (!namesOnly && !unmountKey) return path;
 
 	const auto slash = path.find_last_of('/');
 	if (slash != std::string_view::npos)
-	    path.remove_prefix(slash + 1);
+		path.remove_prefix(slash + 1);
 
 	if (unmountKey) {
 		const auto tilde = path.find_last_of('~');
 		if (tilde != std::string_view::npos)
-		    path = path.substr(0, tilde);
+			path = path.substr(0, tilde);
 	}
 
 	return path;
@@ -79,9 +83,7 @@ static bool simdSearchExists(std::string_view text, std::string_view pattern)
 	const std::size_t m = pattern.size();
 	if (m == 0 || m > n) return false;
 
-	if (m == 1) {
-		return std::memchr(text.data(), pattern[0], n) != nullptr;
-	}
+	if (m == 1) return std::memchr(text.data(), pattern[0], n) != nullptr;
 
 	const char* const t = text.data();
 	const char* const p = pattern.data();
@@ -93,7 +95,7 @@ static bool simdSearchExists(std::string_view text, std::string_view pattern)
 		const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(t + i));
 		const __m128i b = _mm_loadu_si128(reinterpret_cast<const __m128i*>(t + i + m - 1));
 		unsigned mask = static_cast<unsigned>(_mm_movemask_epi8(
-		    _mm_and_si128(_mm_cmpeq_epi8(a, first), _mm_cmpeq_epi8(b, last))));
+			_mm_and_si128(_mm_cmpeq_epi8(a, first), _mm_cmpeq_epi8(b, last))));
 
 		while (mask != 0) {
 			const unsigned bit = static_cast<unsigned>(__builtin_ctz(mask));
@@ -124,13 +126,14 @@ bool hasDanglingBackslash(const std::string& query) {
 
 	std::size_t run = 0;
 	for (std::size_t i = query.size(); i > 0 && query[i - 1] == '\\'; --i)
-	    ++run;
+		++run;
 	return (run % 2) == 1;
 
 }
 
 /**
  * @brief Checks if a character is one of the escapable query delimiters or special characters.
+ *
  * @param c The character to check.
  * @return True if the character can be escaped by a backslash, false otherwise.
  */
@@ -151,15 +154,14 @@ static void finishTerm(std::string& term, bool& negate, QueryGroup& group) {
 
 	const bool wasNegated = negate;
 	negate = false;    // reset even when the term is empty (a lone "!")
-	if (term.empty())
-	    return;
+	if (term.empty()) return;
 
 	QueryToken qt;
 	qt.original        = std::move(term);
 	qt.negated         = wasNegated;
 	qt.isCaseSensitive = std::any_of(
-	    qt.original.begin(), qt.original.end(),
-	    [](unsigned char c) { return std::isupper(c); });
+		qt.original.begin(), qt.original.end(),
+		[](unsigned char c) { return std::isupper(c); });
 
 	if (!qt.isCaseSensitive) {
 		qt.lower = qt.original;
@@ -172,7 +174,9 @@ static void finishTerm(std::string& term, bool& negate, QueryGroup& group) {
 }
 
 /**
- * @brief Finalizes the current term and pushes the active query group into the collection if not empty.
+ * @brief Finalizes the current term and pushes the active query group into the collection if not
+ * empty.
+ *
  * @param term The string buffer containing the current term.
  * @param negate Reference to the negation flag.
  * @param group Reference to the active QueryGroup.
@@ -190,6 +194,7 @@ static void finishGroup(std::string& term, bool& negate, QueryGroup& group, std:
 
 /**
  * @brief Processes a single character from the query string during parsing.
+ *
  * @param query The full query string.
  * @param i Current index in the query string (passed by reference to allow advancing past escaped characters).
  * @param term The string buffer for the current term being accumulated.
@@ -199,16 +204,15 @@ static void finishGroup(std::string& term, bool& negate, QueryGroup& group, std:
  * @param groups Reference to the collection of QueryGroups.
  */
 static void processQueryChar(const std::string& query, std::size_t& i,
-                             std::string& term, bool& negate, bool& sawOr,
-                             QueryGroup& group, std::vector<QueryGroup>& groups) {
+	std::string& term, bool& negate, bool& sawOr,
+	QueryGroup& group, std::vector<QueryGroup>& groups) {
 
 	const char c = query[i];
 
 	// A backslash with nothing after it is a dangling escape (mid-typing,
 	// or backspaced onto it). It has no delimiter to escape, so ignore it
 	// instead of searching for a literal '\'.
-	if (c == '\\' && i + 1 == query.size())
-	    return;
+	if (c == '\\' && i + 1 == query.size()) return;
 
 	// Backslash escapes only '&', ';', '!' and '\' itself. A backslash
 	// before any other character remains part of the search term.
@@ -273,7 +277,7 @@ static void processQueryChar(const std::string& query, std::size_t& i,
  *         non-empty term (e.g. "", ";;", "&" or "!").
  */
 std::vector<QueryGroup> buildQueryGroups(const std::string& query,
-                                         bool* trailingEmptyGroup) {
+	bool* trailingEmptyGroup) {
 
 	std::vector<QueryGroup> groups;
 	QueryGroup group;
@@ -290,7 +294,7 @@ std::vector<QueryGroup> buildQueryGroups(const std::string& query,
 	// final ';' (checked before finishGroup() flushes it). A pending '!' with
 	// no text yet counts as a started term, so "clon;!" is not an empty branch.
 	if (trailingEmptyGroup)
-	    *trailingEmptyGroup = sawOr && group.empty() && term.empty() && !negate;
+		*trailingEmptyGroup = sawOr && group.empty() && term.empty() && !negate;
 
 	finishGroup(term, negate, group, groups);
 	return groups;
@@ -304,8 +308,8 @@ std::vector<QueryGroup> buildQueryGroups(const std::string& query,
 static bool groupsNeedLower(const std::vector<QueryGroup>& groups) {
 
 	for (const auto& group : groups)
-	    for (const auto& qt : group)
-	        if (!qt.isCaseSensitive) return true;
+		for (const auto& qt : group)
+			if (!qt.isCaseSensitive) return true;
 	return false;
 
 }
@@ -321,8 +325,8 @@ static bool groupsNeedLower(const std::vector<QueryGroup>& groups) {
 bool groupsHaveNegation(const std::vector<QueryGroup>& groups) {
 
 	for (const auto& group : groups)
-	    for (const auto& qt : group)
-	        if (qt.negated) return true;
+		for (const auto& qt : group)
+			if (qt.negated) return true;
 	return false;
 
 }
@@ -347,15 +351,15 @@ bool groupsHaveNegation(const std::vector<QueryGroup>& groups) {
  *                  @c groupsNeedLower(groups) is false.
  */
 static bool matchesAnyGroup(const std::vector<QueryGroup>& groups,
-                                   std::string_view file,
-                                   const std::string* fileLower)
+	std::string_view file,
+	const std::string* fileLower)
 {
 
 	const auto termHit = [&](const QueryToken& qt) {
 
 		return qt.isCaseSensitive
-		    ? simdSearchExists(file, qt.original)
-		    : simdSearchExists(*fileLower, qt.lower);
+			? simdSearchExists(file, qt.original)
+			: simdSearchExists(*fileLower, qt.lower);
 
 	};
 
@@ -392,415 +396,93 @@ static bool matchesAnyGroup(const std::vector<QueryGroup>& groups,
 
 // ─── Core filter engine ──────────────────────────────────────────────────────
 
-/**
- * @brief Generates ascending indices `[0, count)`.
- *
- * @param count Number of indices to generate.
- * @return Vector containing values `0` through `count - 1`, or empty if @p count is `0`.
- */
-static std::vector<std::size_t> makeAscendingIndices(std::size_t count)
-{
+// A full list uses the identity projection. Subset positions are projected
+// to their original file indices before accessing either the path or its cache.
+namespace {
+	using Indices = std::vector<std::size_t>;
+	using LowerCache = std::vector<std::string>;
 
-	std::vector<std::size_t> indices(count);
-	std::iota(indices.begin(), indices.end(), 0);
-	return indices;
+	/**
+	 * @brief Match full or projected indices in parallel and combine hits in candidate order.
+	 */
+	template <class Entry, class Index>
+	Indices filterRange(const std::vector<Entry>& files, const std::string& query, const LowerCache* cache,
+		std::size_t count, Index index) {
 
-}
-
-/**
- * @brief Filters a contiguous slice `[start, end)` of entries against @p queryGroups.
- *
- * @param files Vector of candidate entries.
- * @param start Inclusive start index in @p files.
- * @param end Exclusive end index in @p files (clamped to `files.size()`).
- * @param needLower Whether lowercased entry strings are required for matching.
- * @param queryGroups Parsed disjunctive/conjunctive query groups.
- * @param precomputedLower Optional pre-lowercased entries aligned with @p files.
- * @param useCachedLower True when @p precomputedLower is non-null and matches `files.size()`.
- * @return Ascending indices within `[start, end)` of entries matching any query group.
- */
-template<typename Entry>
-static std::vector<std::size_t> filterChunkIndices(const std::vector<Entry>& files,
-                                              std::size_t start,
-                                              std::size_t end,
-                                              bool needLower,
-                                              const std::vector<QueryGroup>& queryGroups,
-                                              const std::vector<std::string>* precomputedLower,
-                                              bool useCachedLower)
-{
-
-	std::vector<std::size_t> localMatches;
-	localMatches.reserve((end - start) / 4);
-
-	std::string fileLowerScratch;
-	if (needLower && !useCachedLower)
-	    fileLowerScratch.reserve(256);
-
-	for (std::size_t j = start; j < end; ++j) {
-		const std::string_view file = files[j];
-
-		const std::string* fileLower = nullptr;
-		if (needLower) {
-			if (useCachedLower) {
-				fileLower = &(*precomputedLower)[j];
-			} else {
-				fileLowerScratch = file;
-				toLowerInPlace(fileLowerScratch);
-				fileLower = &fileLowerScratch;
+		if (files.empty() || !count || query.empty()) return {};
+		const auto groups = buildQueryGroups(query);
+		Indices result;
+		result.reserve(count);
+		if (groups.empty()) {
+			for (std::size_t i = 0; i < count; ++i)
+				result.push_back(index(i));
+			return result;
+		}
+		const bool lower = groupsNeedLower(groups);
+		if (cache && cache->size() != files.size())
+			cache = nullptr;
+		auto match = [&](std::size_t first, std::size_t last) {
+			Indices hits;
+			hits.reserve((last - first) / 4);
+			std::string scratch;
+			if (lower && !cache)
+				scratch.reserve(256);
+			for (auto pos = first; pos < last; ++pos) {
+				const auto i = index(pos);
+				const std::string_view path = files[i];
+				if (lower && !cache) {
+					scratch = path;
+					toLowerInPlace(scratch);
+				}
+				const auto* key = lower ? (cache ? &(*cache)[i] : &scratch) : nullptr;
+				if (matchesAnyGroup(groups, path, key))
+					hits.push_back(i);
 			}
-		}
+			return hits;
+		};
+		processChunks(count, GlobalThreadCaps::FILTER_THREAD_CAP, match,
+			[&](const Indices& hits) { result.insert(result.end(), hits.begin(), hits.end()); });
+		return result;
 
-		if (matchesAnyGroup(queryGroups, file, fileLower))
-		    localMatches.push_back(j);
 	}
+}
 
-	return localMatches;
+/**
+ * @brief Return matching indices for the complete list of owned paths.
+ */
+Indices filterFilesIndices(const std::vector<std::string>& files, const std::string& query,
+	const LowerCache* cache) {
+
+	return filterRange(files, query, cache, files.size(), std::identity{});
 
 }
 
 /**
- * @brief Waits for all chunk futures, concatenates results in order, and rethrows any first error.
- *
- * All futures are drained before rethrowing so worker lifetimes and exceptions are
- * collected cleanly.
- *
- * @param futures Worker futures ordered by ascending chunk index.
- * @param totalFiles Total number of input entries for output capacity reservation.
- * @return Concatenated ascending matching indices across all completed chunks.
+ * @brief Return matching indices without copying the borrowed path strings.
  */
-static std::vector<std::size_t> collectChunkResults(std::vector<std::future<std::vector<std::size_t>>>& futures,
-                                               std::size_t totalFiles)
-{
+Indices filterViewIndices(const std::vector<std::string_view>& files, const std::string& query,
+	const LowerCache* cache) {
 
-	std::vector<std::size_t> filteredIndices;
-	filteredIndices.reserve(totalFiles);
-
-	std::exception_ptr firstException;
-
-	for (auto& fut : futures) {
-		try {
-			auto chunk = fut.get();
-			filteredIndices.insert(filteredIndices.end(),
-			                       std::make_move_iterator(chunk.begin()),
-			                       std::make_move_iterator(chunk.end()));
-		} catch (...) {
-			if (!firstException)
-			    firstException = std::current_exception();
-		}
-	}
-
-	if (firstException)
-	    std::rethrow_exception(firstException);
-
-	return filteredIndices;
+	return filterRange(files, query, cache, files.size(), std::identity{});
 
 }
 
 /**
- * @brief Returns the ascending indices of @p files matching @p query, using
- * SIMD substring search on a thread pool.
- *
- * The list is split into contiguous chunks, one per worker (bounded by the
- * pool size, the list size and @c GlobalThreadCaps::FILTER_THREAD_CAP).
- * Each worker tests its chunk and returns matching indices in ascending
- * order; chunks are concatenated in order, so the result is ascending
- * overall. If any worker throws, the first exception is rethrown after all
- * workers have been collected.
- *
- * @param files Vector of entries to filter.
- * @param query Search query; unescaped ';' separates OR-ed groups and
- *        unescaped '&' separates AND-ed terms. A leading unescaped '!' on a
- *        term negates it. Use '\\&', '\\;', '\\!' and '\\\\' to search for
- *        literal delimiters / '!' / backslash (see @c buildQueryGroups).
- * @param precomputedLower Optional array parallel to @p files holding each
- *        entry already lowercased. When provided (and its size matches
- *        @p files), it is used in place of lowercasing inline, letting a
- *        caller that runs this same list through many queries in a row (e.g.
- *        the live filter preview, once per keystroke) lowercase each entry
- *        exactly once instead of on every call. Pass nullptr (the default)
- *        for per-call lowercasing. A cache whose size does not match is
- *        ignored, never trusted.
- * @return Ascending indices into @p files of the matching entries. Empty if
- *         @p files or @p query is empty. If the query has no non-empty term
- *         (e.g. ";", "&" or "!"), every index is returned.
+ * @brief Test only the supplied candidate indices and retain their original ordering.
  */
-template<typename Entry>
-static std::vector<std::size_t> filterFilesIndicesImpl(const std::vector<Entry>& files, const std::string& query,
-                                       const std::vector<std::string>* precomputedLower)
-{
+Indices filterFilesIndicesSubset(const std::vector<std::string>& files, const Indices& candidates,
+	const std::string& query, const LowerCache* cache) {
 
-	if (files.empty() || query.empty()) return {};
-
-	const std::vector<QueryGroup> queryGroups = buildQueryGroups(query);
-	if (queryGroups.empty())
-	    return makeAscendingIndices(files.size());
-
-	const bool needLower = groupsNeedLower(queryGroups);
-
-	// Only trust a caller-supplied lowercase cache if it lines up with `files`;
-	// otherwise fall back to lowercasing inline so a stale/mismatched cache
-	// can never produce wrong indices.
-	const bool useCachedLower = precomputedLower && precomputedLower->size() == files.size();
-
-	ThreadPool&  pool       = getStaticThreadPool();
-	const std::size_t numThreads = std::min({
-		pool.threadCount(),
-		files.size(),
-		static_cast<std::size_t>(GlobalThreadCaps::FILTER_THREAD_CAP)
-	});
-
-	const std::size_t chunkSize = (files.size() + numThreads - 1) / numThreads;
-
-	std::vector<std::future<std::vector<std::size_t>>> futures;
-	futures.reserve(numThreads);
-
-	for (std::size_t i = 0; i < numThreads; ++i) {
-		const std::size_t start = i * chunkSize;
-		const std::size_t end   = std::min(files.size(), start + chunkSize);
-		if (start >= end) break;
-
-		futures.emplace_back(pool.enqueue(
-		    [&files, start, end, needLower, &queryGroups, precomputedLower, useCachedLower]() {
-
-				return filterChunkIndices(files, start, end, needLower, queryGroups,
-				                          precomputedLower, useCachedLower);
-
-			}
-		));
-	}
-
-	return collectChunkResults(futures, files.size());
-
-}
-
-/// Filters owned strings without copying the input corpus.
-std::vector<std::size_t> filterFilesIndices(const std::vector<std::string>& files, const std::string& query,
-                                          const std::vector<std::string>* precomputedLower)
-{
-
-	return filterFilesIndicesImpl(files, query, precomputedLower);
-
-}
-
-/// Filters borrowed strings using the same matching engine.
-std::vector<std::size_t> filterViewIndices(const std::vector<std::string_view>& files, const std::string& query,
-                                         const std::vector<std::string>* precomputedLower)
-{
-
-	return filterFilesIndicesImpl(files, query, precomputedLower);
+	return filterRange(files, query, cache, candidates.size(), [&](auto i) { return candidates[i]; });
 
 }
 
 /**
- * @brief Evaluates a contiguous slice of candidate file indices against the
- *        parsed query groups.
- *
- * @param files Vector of all entries indexed by @p candidateIndices.
- * @param candidateIndices Candidate indices into @p files to evaluate.
- * @param start Inclusive starting index within @p candidateIndices.
- * @param end Exclusive ending index within @p candidateIndices.
- * @param queryGroups Parsed query groups to match against each entry.
- * @param needLower Whether any query group requires a lowercased entry.
- * @param precomputedLower Optional lowercased entries parallel to @p files.
- * @param useCachedLower True when @p precomputedLower is valid for @p files.
- * @return Matching indices into @p files from the `[start, end)` slice in
- *         candidate order.
+ * @brief Filter borrowed paths through the candidate indices, preserving repeated matches.
  */
-template<typename Entry>
-static std::vector<std::size_t> filterSubsetChunk(
-    const std::vector<Entry>& files,
-    const std::vector<std::size_t>& candidateIndices,
-    const std::size_t start,
-    const std::size_t end,
-    const std::vector<QueryGroup>& queryGroups,
-    const bool needLower,
-    const std::vector<std::string>* precomputedLower,
-    const bool useCachedLower)
-{
+Indices filterViewIndicesSubset(const std::vector<std::string_view>& files, const Indices& candidates,
+	const std::string& query, const LowerCache* cache) {
 
-	std::vector<std::size_t> localMatches;
-	localMatches.reserve((end - start) / 4);
-
-	std::string fileLowerScratch;
-	if (needLower && !useCachedLower)
-	    fileLowerScratch.reserve(256);
-
-	for (std::size_t candidatePos = start; candidatePos < end; ++candidatePos) {
-		const std::size_t fileIndex = candidateIndices[candidatePos];
-		const std::string_view file = files[fileIndex];
-
-		const std::string* fileLower = nullptr;
-		if (needLower) {
-			if (useCachedLower) {
-				fileLower = &(*precomputedLower)[fileIndex];
-			} else {
-				fileLowerScratch = file;
-				toLowerInPlace(fileLowerScratch);
-				fileLower = &fileLowerScratch;
-			}
-		}
-
-		if (matchesAnyGroup(queryGroups, file, fileLower)) {
-			// Preserve the original index into `files`.
-			localMatches.push_back(fileIndex);
-		}
-	}
-
-	return localMatches;
-
-}
-
-/**
- * @brief Gathers chunk match results from worker futures and rethrows the
- *        first exception encountered, if any.
- *
- * @param futures Futures producing per-chunk matching indices.
- * @param maxMatches Upper bound used to reserve output capacity.
- * @return Combined matching indices in future submission order.
- */
-static std::vector<std::size_t> collectSubsetResults(
-    std::vector<std::future<std::vector<std::size_t>>>& futures,
-    const std::size_t maxMatches)
-{
-
-	std::vector<std::size_t> filteredIndices;
-	filteredIndices.reserve(maxMatches);
-
-	std::exception_ptr firstException;
-
-	for (auto& fut : futures) {
-		try {
-			auto chunk = fut.get();
-
-			filteredIndices.insert(
-			    filteredIndices.end(),
-			    std::make_move_iterator(chunk.begin()),
-			    std::make_move_iterator(chunk.end()));
-		} catch (...) {
-			if (!firstException)
-			    firstException = std::current_exception();
-		}
-	}
-
-	if (firstException)
-	    std::rethrow_exception(firstException);
-
-	return filteredIndices;
-
-}
-
-/**
- * @brief Like @c filterFilesIndices, but tests only a previously established
- * subset of @p files instead of the whole list.
- *
- * Used by the live preview for incremental narrowing: when the user extends
- * the previous query ("is" -> "iso" -> "isob"), every entry matching the new
- * query must already have matched the old one, so only the previous match set
- * needs re-testing. No strings are copied.
- *
- * Returned indices remain indices into @p files (not positions within
- * @p candidateIndices) and stay in the candidates' order (ascending when
- * @p candidateIndices is ascending, as produced by the filter functions).
- *
- * Correctness precondition: the caller must only pass a candidate set that is
- * a superset of the new query's matches. The live preview guarantees this by
- * using it only when the new query strictly extends the previous one, neither
- * contains ';', and the new query has no negated term (see
- * @c computeLivePreviewMatches). '&' queries qualify: with a single AND-group,
- * extending the text can only lengthen a term or add another AND-ed term, both
- * of which only tighten the match. Negated ('!') terms do NOT qualify:
- * extending a negated term ("!a" -> "!ab") widens the match set, so the
- * previous matches would be an incomplete candidate set.
- *
- * @param files Vector of all entries; candidates index into this.
- * @param candidateIndices Indices into @p files to evaluate (typically the
- *        previous keystroke's matches).
- * @param query Search query to apply (same syntax as @c filterFilesIndices).
- * @param precomputedLower Optional array of lowercased entries parallel to
- *        @p files; ignored if the size does not match.
- * @return Indices into @p files (a subset of @p candidateIndices) that match.
- *         Empty if @p files, @p candidateIndices or @p query is empty; the
- *         candidates unchanged if the query has no non-empty term.
- */
-template<typename Entry>
-static std::vector<std::size_t> filterFilesIndicesSubsetImpl(
-    const std::vector<Entry>& files,
-    const std::vector<std::size_t>& candidateIndices,
-    const std::string& query,
-    const std::vector<std::string>* precomputedLower)
-{
-
-	if (files.empty() || candidateIndices.empty() || query.empty())
-	    return {};
-
-	const std::vector<QueryGroup> queryGroups = buildQueryGroups(query);
-	if (queryGroups.empty())
-	    return candidateIndices;
-
-	const bool needLower = groupsNeedLower(queryGroups);
-	const bool useCachedLower =
-	    precomputedLower && precomputedLower->size() == files.size();
-
-	ThreadPool& pool = getStaticThreadPool();
-
-	const std::size_t numThreads = std::min({
-		pool.threadCount(),
-		candidateIndices.size(),
-		static_cast<std::size_t>(GlobalThreadCaps::FILTER_THREAD_CAP)
-	});
-
-	const std::size_t chunkSize =
-	    (candidateIndices.size() + numThreads - 1) / numThreads;
-
-	std::vector<std::future<std::vector<std::size_t>>> futures;
-	futures.reserve(numThreads);
-
-	for (std::size_t i = 0; i < numThreads; ++i) {
-		const std::size_t start = i * chunkSize;
-		const std::size_t end   = std::min(candidateIndices.size(),
-		                              start + chunkSize);
-
-		if (start >= end)
-		    break;
-
-		futures.emplace_back(pool.enqueue(
-		    [&files, &candidateIndices, start, end,
-		     &queryGroups, needLower, precomputedLower,
-		     useCachedLower]() -> std::vector<std::size_t> {
-
-				return filterSubsetChunk(
-				    files, candidateIndices, start, end,
-				    queryGroups, needLower, precomputedLower,
-				    useCachedLower);
-
-			}
-		));
-	}
-
-	return collectSubsetResults(futures, candidateIndices.size());
-
-}
-
-/// Filters a subset of owned strings.
-std::vector<std::size_t> filterFilesIndicesSubset(
-    const std::vector<std::string>& files,
-    const std::vector<std::size_t>& candidateIndices,
-    const std::string& query,
-    const std::vector<std::string>* precomputedLower)
-{
-
-	return filterFilesIndicesSubsetImpl(files, candidateIndices, query, precomputedLower);
-
-}
-
-/// Filters a subset of borrowed strings.
-std::vector<std::size_t> filterViewIndicesSubset(
-    const std::vector<std::string_view>& files,
-    const std::vector<std::size_t>& candidateIndices,
-    const std::string& query,
-    const std::vector<std::string>* precomputedLower)
-{
-
-	return filterFilesIndicesSubsetImpl(files, candidateIndices, query, precomputedLower);
+	return filterRange(files, query, cache, candidates.size(), [&](auto i) { return candidates[i]; });
 
 }

@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file main.cpp
+ * @brief Application startup, execution mode selection and resource cleanup.
+ */
+
 import std;
 import isocmd.cmd.cmdAutomation;
 import isocmd.input.history;
@@ -15,7 +20,7 @@ import isocmd.core.sharedRefreshState;
 import isocmd.app.execMode;
 import isocmd.app.instanceLockState;
 import isocmd.database.databaseOps;
-import isocmd.input.lineEditor.inputHandling;
+import isocmd.search.ui.search;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.threadpool.threadpool;
@@ -51,9 +56,7 @@ namespace {
 			printVersionNumber("8.0.71");
 			return 0;
 		}
-		if (argc >= 2) {
-			return handleMountUmountConvertWriteCommands(argc, argv);
-		}
+		if (argc >= 2) return handleMountUmountConvertWriteCommands(argc, argv);
 		return std::nullopt; // interactive mode
 
 	}
@@ -70,7 +73,7 @@ namespace {
 		GlobalState::globalIsoFileList.reserve(1000);
 		using Kind = ImageCacheStore::Kind;
 		for (const auto kind : {Kind::binImg, Kind::mdfMds, Kind::nrg, Kind::daaGbi,
-		                        Kind::uif, Kind::b5i, Kind::cdi, Kind::pdi}) {
+		         Kind::uif, Kind::b5i, Kind::cdi, Kind::pdi}) {
 			imageCaches.entry(kind).files.reserve(1000);
 		}
 
@@ -124,8 +127,8 @@ namespace {
 	 * @param backgroundThreads Vector tracking active background worker threads.
 	 */
 	void initializeBackgroundImport(std::atomic<bool>& search,
-	                                std::shared_ptr<RefreshState>& importState,
-	                                std::vector<std::thread>& backgroundThreads) {
+		std::shared_ptr<RefreshState>& importState,
+		std::vector<std::thread>& backgroundThreads) {
 
 		if (search.load() && (!(isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath)))) {
 			importState->isImportRunning.store(true);
@@ -145,34 +148,34 @@ namespace {
 	 * auto-update is enabled but no stored scan folders are available.
 	 */
 	void updateStatusLine(std::atomic<bool>& search,
-	                      std::shared_ptr<RefreshState>& importState,
-	                      std::atomic<bool>& messageActive,
-	                      std::atomic<bool>& stopMessage,
-	                      std::atomic<bool>& monitorThreadSpawned,
-	                      std::vector<std::thread>& backgroundThreads,
-	                      bool& messagePrinted,
-	                      std::string& statusLine) {
+		std::shared_ptr<RefreshState>& importState,
+		std::atomic<bool>& messageActive,
+		std::atomic<bool>& stopMessage,
+		std::atomic<bool>& monitorThreadSpawned,
+		std::vector<std::thread>& backgroundThreads,
+		bool& messagePrinted,
+		std::string& statusLine) {
 
 		if (search.load() && !isHistoryFileEmpty(GlobalState::historyFilePath) &&
-		    importState && importState->isImportRunning.load()) {
+			importState && importState->isImportRunning.load()) {
 			statusLine = std::string(UI::Palette::Dim) +
-			             "[Auto-Update: running in the background...]\n" +
-			             std::string(UI::Palette::Reset);
+				"[Auto-Update: running in the background...]\n" +
+				std::string(UI::Palette::Reset);
 			messageActive = true;
 			if (!monitorThreadSpawned.exchange(true))
-			    backgroundThreads.emplace_back(monitorAndClearMessage,
-			                                   importState, std::ref(messageActive),
-			                                   std::ref(stopMessage));
+				backgroundThreads.emplace_back(monitorAndClearMessage,
+					importState, std::ref(messageActive),
+					std::ref(stopMessage));
 		} else if ((search.load() && !messagePrinted) &&
-		           (isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath))) {
+			(isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath))) {
 			statusLine = std::string(UI::Palette::Dim) +
-			             "[Auto-Update: no stored FolderPaths to scan...]\n" +
-			             std::string(UI::Palette::Reset);
+				"[Auto-Update: no stored FolderPaths to scan...]\n" +
+				std::string(UI::Palette::Reset);
 			messagePrinted = true;
 			messageActive = true;
 			backgroundThreads.emplace_back(clearMessageAfterTimeoutInMain, 4,
-			                               importState, std::ref(messageActive),
-			                               std::ref(stopMessage));
+				importState, std::ref(messageActive),
+				std::ref(stopMessage));
 		}
 
 	}
@@ -182,11 +185,11 @@ namespace {
 	 * settings or exit.
 	 */
 	void dispatchMenuChoice(const std::string& choice,
-	                        bool& exitProgram,
-	                        std::atomic<bool>& isAtMain,
-	                        std::atomic<bool>& isAtISOList,
-	                        std::shared_ptr<RefreshState>& importState,
-	                        std::vector<std::thread>& backgroundThreads) {
+		bool& exitProgram,
+		std::atomic<bool>& isAtMain,
+		std::atomic<bool>& isAtISOList,
+		std::shared_ptr<RefreshState>& importState,
+		std::vector<std::thread>& backgroundThreads) {
 
 		if (choice == "1") {
 			isAtMain.store(false);
@@ -195,24 +198,23 @@ namespace {
 		} else if (choice.length() == 1) {
 			switch (choice[0]) {
 				case '2':
-				    isAtMain.store(false);
+					isAtMain.store(false);
 					isAtISOList.store(false);
 					showConversionMenu(importState);
 					break;
 				case '3': {
 					isAtMain.store(false);
 					isAtISOList.store(false);
-					bool newISOFound = false;
-					refreshForDatabase(true, -1, false, newISOFound);
+					refreshForDatabase();
 					break;
 				}
 				case '4':
-				    isAtMain.store(false);
+					isAtMain.store(false);
 					isAtISOList.store(false);
 					interactiveConfigEditor(GlobalState::configPath);
 					break;
 				case '5':
-				    exitProgram = true;
+					exitProgram = true;
 					clearScrollBuffer();
 					break;
 				default: break;
@@ -227,16 +229,17 @@ namespace {
 	 * Shuts down thread pools, signals background tasks to stop, notifies worker condition variables,
 	 * joins all active threads, flushes terminal formatting, and releases/unlinks the single-instance lock file.
 	 *
+	 * @param lockFile Path of the instance lock used by this process.
 	 * @param backgroundThreads Vector of background threads to join.
 	 * @param importState Shared pointer managing refresh state flags.
 	 * @param stopMessage Atomic flag signaling workers to terminate.
 	 * @param lockFd File descriptor handle for the advisory lock.
 	 */
 	void cleanupAndExit(std::vector<std::thread>& backgroundThreads,
-	                    std::shared_ptr<RefreshState>& importState,
-	                    std::atomic<bool>& stopMessage,
-	                    int lockFd,
-	                    const char* lockFile) {
+		std::shared_ptr<RefreshState>& importState,
+		std::atomic<bool>& stopMessage,
+		int lockFd,
+		const char* lockFile) {
 
 		getStaticThreadPool().shutdown();
 
@@ -300,19 +303,18 @@ int main(int argc, char *argv[]) {
 	std::map<std::string, std::string> config = readUserConfigLists(GlobalState::configPath);
 
 	// --- Version & Utility Command Dispatch ---
-	if (auto cliExitCode = tryExecuteCliMode(argc, argv)) {
-		return *cliExitCode;
-	}
+	if (auto cliExitCode = tryExecuteCliMode(argc, argv)) return *cliExitCode;
 
-	/// @name Application State Flags
-	/// Atomic booleans coordinating concurrency and UI state between the main
-	/// thread and background workers.
-	/// @{
+	/**
+	 * @brief Application State Flags.
+	 *
+	 * Atomic booleans coordinating concurrency and UI state between the main
+	 * thread and background workers.
+	 */
 	std::atomic<bool> messageActive{false}, stopMessage{false}, monitorThreadSpawned{false};
 	auto importState = std::make_shared<RefreshState>();
 	std::atomic<bool>& isAtMain    = importState->isAtMain;
 	std::atomic<bool>& isAtISOList = importState->isAtISOList;
-	/// @}
 
 	initializeEnvironment();
 
@@ -332,9 +334,7 @@ int main(int argc, char *argv[]) {
 #else
 	const char* lockFile = "/tmp/isocmd.lock";
 #endif
-	if (!acquireSingleInstanceLock(GlobalState::lockFileDescriptor, c, lockFile)) {
-		return 1;
-	}
+	if (!acquireSingleInstanceLock(GlobalState::lockFileDescriptor, c, lockFile)) return 1;
 
 	bool exitProgram = false;
 	std::atomic<bool> search{readUserConfigUpdates(GlobalState::configPath)};
@@ -377,8 +377,8 @@ int main(int argc, char *argv[]) {
 		 */
 		std::string statusLine;
 		updateStatusLine(search, importState, messageActive, stopMessage,
-		                 monitorThreadSpawned, backgroundThreads,
-		                 messagePrinted, statusLine);
+			monitorThreadSpawned, backgroundThreads,
+			messagePrinted, statusLine);
 
 		// Draws the main menu screen: clear, banner, status line (while the
 		// message is active), menu. Ends just after the menu's last line; the
@@ -391,7 +391,7 @@ int main(int argc, char *argv[]) {
 			clearScrollBuffer();
 			printAsciiLogo();
 			if (!statusLine.empty() && messageActive.load())
-			    std::cout << statusLine;
+				std::cout << statusLine;
 			printMenu();
 
 		};
@@ -404,10 +404,14 @@ int main(int argc, char *argv[]) {
 
 		const LineEditorAndPromptTheme pt = getPromptTheme();
 		const std::string prompt = std::string(pt.primary) +
-		                           "Enter choice [1-5]: " +
-		                           std::string(pt.reset);
+			"Enter choice [1-5]: " +
+			std::string(pt.reset);
 		EditorLine input = editLineWithResize(prompt, drawMain);
-		if (!input) break; ///< EOF (Ctrl+D)
+
+		/**
+		 * @brief EOF (Ctrl+D)
+		 */
+		if (!input) break;
 
 		/**
 		 * @brief Menu dispatch.
@@ -418,16 +422,17 @@ int main(int argc, char *argv[]) {
 		 * - 5: Exit
 		 */
 		dispatchMenuChoice(*input, exitProgram, isAtMain, isAtISOList,
-		                   importState, backgroundThreads);
+			importState, backgroundThreads);
 	}
 
-	/// @name Cleanup and Resource Release
-	/// Shut down the thread pool, signal background tasks to stop, and release
-	/// system locks.
-	/// @{
+	/**
+	 * @brief Cleanup and Resource Release.
+	 *
+	 * Shut down the thread pool, signal background tasks to stop, and release
+	 * system locks.
+	 */
 	cleanupAndExit(backgroundThreads, importState, stopMessage,
-	               GlobalState::lockFileDescriptor, lockFile);
+		GlobalState::lockFileDescriptor, lockFile);
 	return 0;
-	/// @}
 
 }

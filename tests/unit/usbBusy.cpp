@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file usbBusy.cpp
  * @brief Checks busy and mounted indicators, device validation and in-flight counter parsing.
  */
 
@@ -22,6 +22,9 @@ namespace isocmd_tests {
 			const std::string device = (paths.dev/"sda").string();
 			const fs::path inflight = paths.sysBlock/"sda/inflight";
 
+			/**
+			 * @brief Build a simulated USB device tree for busy-state tests.
+			 */
 			BusyFixture() {
 				const auto usb = tmp.path/"usb";
 				const auto node = usb/"block/sda";
@@ -37,10 +40,16 @@ namespace isocmd_tests {
 				writeFile(inflight, "0 0\n");
 			}
 
+			/**
+			 * @brief Set the fixture's mounted state.
+			 */
 			void mounted(bool value) const {
 				writeFile(paths.mounts, value ? device+"1 /mnt/test ext4 rw 0 0\n" : "");
 			}
 
+			/**
+			 * @brief Read the status label for the simulated USB device.
+			 */
 			std::string_view label() const {
 				return WriteValidation::deviceStatusLabel(device, paths);
 			}
@@ -48,21 +57,39 @@ namespace isocmd_tests {
 
 		struct Reservation {
 			const std::string& device;
+
+			/**
+			 * @brief Mark the test device as draining a previous write.
+			 */
 			explicit Reservation(const std::string& path) : device(path) { g_drainingManager.reserveDevice(device); }
+
+			/**
+			 * @brief Release the temporary draining reservation.
+			 */
 			~Reservation() { g_drainingManager.releaseDevice(device); }
 		};
 
 		struct ModeRestore {
 			const bool previous = GlobalState::isNonInteractive.load();
+
+			/**
+			 * @brief Restore the original execution mode after validation.
+			 */
 			~ModeRestore() { GlobalState::isNonInteractive.store(previous); }
 		};
 
+		/**
+		 * @brief Verify that an idle removable device passes validation.
+		 */
 		void checkReady(const BusyFixture& f) {
 			std::uint64_t size = 0;
 			CHECK(!WriteValidation::checkDevice(getWriteTheme(), f.device, f.device, size, f.paths));
 			CHECK(size == 4096ULL * 512);
 		}
 
+		/**
+		 * @brief Verify that an unavailable device is rejected with the expected diagnostic.
+		 */
 		void checkRejected(const BusyFixture& f, std::string_view reason) {
 			std::uint64_t size = 0;
 			const auto error = WriteValidation::checkDevice(getWriteTheme(), f.device, f.device, size, f.paths);

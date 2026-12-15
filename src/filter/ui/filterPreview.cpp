@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file filterPreview.cpp
+ * @brief Live preview of matching entries as a filter is edited.
+ */
+
 // Updates the displayed filter results as the user types, without committing the filter.
 
 module isocmd.filter.ui.filterPreview;
@@ -43,7 +48,9 @@ namespace {
 		bool identity = false;
 	};
 
-	/// Bounded [start, end) window slice over a list of size @c total.
+	/**
+	 * @brief Bounded [start, end) window slice over a list of size @c total.
+	 */
 	struct WindowSlice {
 		std::size_t start = 0;
 		std::size_t end = 0;
@@ -111,7 +118,7 @@ namespace {
 		posix::winsize ws{};
 
 		if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) == 0 && ws.ws_row > 0)
-		    return static_cast<std::size_t>(ws.ws_row);
+			return static_cast<std::size_t>(ws.ws_row);
 
 		return 24;
 
@@ -128,7 +135,7 @@ namespace {
 		posix::winsize ws{};
 
 		if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) == 0 && ws.ws_col > 0)
-		    return static_cast<std::size_t>(ws.ws_col);
+			return static_cast<std::size_t>(ws.ws_col);
 
 		return 80;
 
@@ -146,8 +153,7 @@ namespace {
 	std::size_t wrappedLineRows(std::size_t visibleChars, std::size_t termCols)
 	{
 
-		if (termCols == 0 || visibleChars == 0)
-		    return 1;
+		if (termCols == 0 || visibleChars == 0) return 1;
 
 		return ((visibleChars - 1) / termCols) + 1;
 
@@ -171,17 +177,16 @@ namespace {
 	 * @return Available number of preview rows (>= PREVIEW_MIN_ROWS).
 	 */
 	std::size_t computeDynamicPreviewWindowRows(
-	    std::size_t extraReservedRows = 0,
-	    bool showStatus = true)
+		std::size_t extraReservedRows = 0,
+		bool showStatus = true)
 	{
 
 		const std::size_t termRows = queryTerminalRows();
 		const std::size_t reserved =
-		    PREVIEW_BASE_RESERVED_ROWS - (showStatus ? 0 : 1)
-		    + extraReservedRows;
+			PREVIEW_BASE_RESERVED_ROWS - (showStatus ? 0 : 1)
+			+ extraReservedRows;
 
-		if (termRows <= reserved)
-		    return PREVIEW_MIN_ROWS;
+		if (termRows <= reserved) return PREVIEW_MIN_ROWS;
 
 		return std::max(PREVIEW_MIN_ROWS, termRows - reserved);
 
@@ -201,14 +206,14 @@ namespace {
 	 *        when ITEMS_PER_PAGE sizing is in effect.
 	 */
 	void refreshPreviewWindowHeight(
-	    std::size_t extraReservedRows = 0,
-	    bool showStatus = true)
+		std::size_t extraReservedRows = 0,
+		bool showStatus = true)
 	{
 
 		g_livePreview.previewWindowRows =
-		    GlobalState::ITEMS_PER_PAGE > 0
-		        ? GlobalState::ITEMS_PER_PAGE
-		        : computeDynamicPreviewWindowRows(extraReservedRows, showStatus);
+			GlobalState::ITEMS_PER_PAGE > 0
+			? GlobalState::ITEMS_PER_PAGE
+			: computeDynamicPreviewWindowRows(extraReservedRows, showStatus);
 
 	}
 
@@ -225,10 +230,10 @@ namespace {
 	{
 
 		return g_livePreview.sourceList
-		    && !g_livePreview.listType.empty()
-		    && g_livePreview.pendingIndices
-		    && g_livePreview.hasPendingSelection
-		    && g_livePreview.state;
+			&& !g_livePreview.listType.empty()
+			&& g_livePreview.pendingIndices
+			&& g_livePreview.hasPendingSelection
+			&& g_livePreview.state;
 
 	}
 
@@ -267,7 +272,7 @@ namespace {
 		const std::vector<std::string>& source = *g_livePreview.sourceList;
 
 		g_livePreview.hasDerivedCache =
-		    g_livePreview.useNameOnly || g_livePreview.useUnmountKey;
+			g_livePreview.useNameOnly || g_livePreview.useUnmountKey;
 
 		g_livePreview.derivedCache.clear();
 
@@ -275,8 +280,8 @@ namespace {
 			g_livePreview.derivedCache.reserve(source.size());
 
 			for (const auto& path : source)
-			    g_livePreview.derivedCache.push_back(
-			        filterTargetView(path, g_livePreview.useNameOnly, g_livePreview.useUnmountKey));
+				g_livePreview.derivedCache.push_back(
+					filterTargetView(path, g_livePreview.useNameOnly, g_livePreview.useUnmountKey));
 		}
 
 		g_livePreview.lowerCache.clear();
@@ -284,7 +289,7 @@ namespace {
 
 		for (std::size_t i = 0; i < source.size(); ++i) {
 			const std::string_view label = g_livePreview.hasDerivedCache
-			    ? g_livePreview.derivedCache[i] : std::string_view(source[i]);
+				? g_livePreview.derivedCache[i] : std::string_view(source[i]);
 			std::string lower(label);
 			toLowerInPlace(lower);
 			g_livePreview.lowerCache.push_back(std::move(lower));
@@ -309,10 +314,10 @@ namespace {
 	 * @return The visible [start, end) window.
 	 */
 	WindowSlice computePreviewWindow(
-	    std::size_t total,
-	    std::size_t maxRows,
-	    std::size_t cursor,
-	    std::size_t& scrollOffset)
+		std::size_t total,
+		std::size_t maxRows,
+		std::size_t cursor,
+		std::size_t& scrollOffset)
 	{
 
 		if (total == 0) {
@@ -364,10 +369,10 @@ namespace {
 		bool trailingEmptyGroup = false;
 
 		const std::vector<QueryGroup> groups =
-		    buildQueryGroups(query, &trailingEmptyGroup);
+			buildQueryGroups(query, &trailingEmptyGroup);
 
 		if (query.empty() || groups.empty() ||
-		    (trailingEmptyGroup && !groupsHaveNegation(groups))) {
+			(trailingEmptyGroup && !groupsHaveNegation(groups))) {
 			result.identity = true;
 			g_livePreview.lastMatches.clear();
 			g_livePreview.hasLastMatches = false;
@@ -377,16 +382,16 @@ namespace {
 		const std::vector<std::string>& source = *g_livePreview.sourceList;
 
 		const bool progressiveExtension =
-		    !g_livePreview.lastQuery.empty() &&
-		    !groupsHaveNegation(groups) &&
-		    !hasDanglingBackslash(g_livePreview.lastQuery) &&
-		    query.size() > g_livePreview.lastQuery.size() &&
-		    g_livePreview.lastQuery.find(';') == std::string::npos &&
-		    query.find(';') == std::string::npos &&
-		    query.compare(
-		        0,
-		        g_livePreview.lastQuery.size(),
-		        g_livePreview.lastQuery) == 0;
+			!g_livePreview.lastQuery.empty() &&
+			!groupsHaveNegation(groups) &&
+			!hasDanglingBackslash(g_livePreview.lastQuery) &&
+			query.size() > g_livePreview.lastQuery.size() &&
+			g_livePreview.lastQuery.find(';') == std::string::npos &&
+			query.find(';') == std::string::npos &&
+			query.compare(
+				0,
+				g_livePreview.lastQuery.size(),
+				g_livePreview.lastQuery) == 0;
 
 		const bool narrow = progressiveExtension && g_livePreview.hasLastMatches;
 		const auto* lower = &g_livePreview.lowerCache;
@@ -396,12 +401,12 @@ namespace {
 		if (g_livePreview.hasDerivedCache) {
 			const auto& searchable = g_livePreview.derivedCache;
 			g_livePreview.lastMatches = narrow
-			    ? filterViewIndicesSubset(searchable, g_livePreview.lastMatches, query, lower)
-			    : filterViewIndices(searchable, query, lower);
+				? filterViewIndicesSubset(searchable, g_livePreview.lastMatches, query, lower)
+				: filterViewIndices(searchable, query, lower);
 		} else {
 			g_livePreview.lastMatches = narrow
-			    ? filterFilesIndicesSubset(source, g_livePreview.lastMatches, query, lower)
-			    : filterFilesIndices(source, query, lower);
+				? filterFilesIndicesSubset(source, g_livePreview.lastMatches, query, lower)
+				: filterFilesIndices(source, query, lower);
 		}
 
 		g_livePreview.hasLastMatches = true;
@@ -432,53 +437,53 @@ namespace {
 	 */
 	template<typename Entry>
 	WindowSlice calculateWrappedPreviewWindow(
-	    const LivePreviewResult& preview,
-	    std::size_t totalMatches,
-	    std::size_t termCols,
-	    const std::vector<Entry>& displayLabels)
+		const LivePreviewResult& preview,
+		std::size_t totalMatches,
+		std::size_t termCols,
+		const std::vector<Entry>& displayLabels)
 	{
 
 		std::size_t effectiveMaxRows = g_livePreview.previewWindowRows;
 
 		WindowSlice win = computePreviewWindow(
-		    totalMatches,
-		    effectiveMaxRows,
-		    g_livePreview.previewCursor,
-		    g_livePreview.previewScrollOffset);
+			totalMatches,
+			effectiveMaxRows,
+			g_livePreview.previewCursor,
+			g_livePreview.previewScrollOffset);
 
 		if (totalMatches > 0 && win.end > win.start) {
 			std::size_t physicalItemRows = 0;
 
 			for (std::size_t i = win.start; i < win.end; ++i) {
 				const std::size_t itemIdx =
-				    preview.identity ? i : preview.local[i];
+					preview.identity ? i : preview.local[i];
 
 				const std::size_t approxCols =
-				    (itemIdx < displayLabels.size()
-				        ? displayLabels[itemIdx].size()
-				        : 0) + 10;
+					(itemIdx < displayLabels.size()
+							? displayLabels[itemIdx].size()
+							: 0) + 10;
 
 				physicalItemRows += wrappedLineRows(approxCols, termCols);
 			}
 
 			if (GlobalState::ITEMS_PER_PAGE == 0 &&
-			    physicalItemRows > effectiveMaxRows) {
+				physicalItemRows > effectiveMaxRows) {
 				const std::size_t avgRowsPerItem =
-				    std::max<std::size_t>(
-				        1,
-				        physicalItemRows / (win.end - win.start));
+					std::max<std::size_t>(
+						1,
+						physicalItemRows / (win.end - win.start));
 
 				effectiveMaxRows = std::max<std::size_t>(
-				    PREVIEW_MIN_ROWS,
-				    effectiveMaxRows / avgRowsPerItem);
+					PREVIEW_MIN_ROWS,
+					effectiveMaxRows / avgRowsPerItem);
 
 				g_livePreview.previewWindowRows = effectiveMaxRows;
 
 				win = computePreviewWindow(
-				    totalMatches,
-				    effectiveMaxRows,
-				    g_livePreview.previewCursor,
-				    g_livePreview.previewScrollOffset);
+					totalMatches,
+					effectiveMaxRows,
+					g_livePreview.previewCursor,
+					g_livePreview.previewScrollOffset);
 			}
 		}
 
@@ -486,7 +491,9 @@ namespace {
 
 	}
 
-	/// Determines whether the preview status line should be displayed.
+	/**
+	 * @brief Determines whether the preview status line should be displayed.
+	 */
 	bool shouldShowPreviewStatus(std::size_t totalMatches, std::size_t sourceSize)
 	{
 
@@ -494,69 +501,71 @@ namespace {
 
 	}
 
-	/// Calculates additional rows consumed by the preview status line.
+	/**
+	 * @brief Calculates additional rows consumed by the preview status line.
+	 */
 	std::size_t calculateStatusWrapExtra(
-	    std::size_t totalMatches,
-	    std::size_t termCols,
-	    bool showStatus)
+		std::size_t totalMatches,
+		std::size_t termCols,
+		bool showStatus)
 	{
 
-		if (!showStatus)
-		    return 0;
+		if (!showStatus) return 0;
 
 		const std::size_t sampleEnd =
-		    std::min(totalMatches, static_cast<std::size_t>(9999));
+			std::min(totalMatches, static_cast<std::size_t>(9999));
 
 		const std::size_t initialRows = GlobalState::ITEMS_PER_PAGE > 0
-		    ? GlobalState::ITEMS_PER_PAGE
-		    : computeDynamicPreviewWindowRows(0, showStatus);
+			? GlobalState::ITEMS_PER_PAGE
+			: computeDynamicPreviewWindowRows(0, showStatus);
 
 		const std::size_t sampleShown = std::min(totalMatches, initialRows);
 
 		std::string statusSample("[preview 1-");
-		statusSample.append(std::to_string(sampleEnd)).append("/")
-		            .append(std::to_string(totalMatches)).append(" · shown ")
-		            .append(std::to_string(sampleShown));
+		appendText(statusSample, {std::to_string(sampleEnd), "/", std::to_string(totalMatches), " · shown ",
+		                          std::to_string(sampleShown)});
 		if (totalMatches > sampleShown)
-		    statusSample.append(" · PgUp/PgDn to scroll");
+			statusSample.append(" · PgUp/PgDn to scroll");
 		statusSample.append("]");
 
 		const std::size_t wrappedRows =
-		    wrappedLineRows(statusSample.size(), termCols);
+			wrappedLineRows(statusSample.size(), termCols);
 
 		return wrappedRows > 1 ? wrappedRows - 1 : 0;
 
 	}
 
-	/// Estimates additional rows required by wrapped preview item labels.
+	/**
+	 * @brief Estimates additional rows required by wrapped preview item labels.
+	 */
 	template<typename Entry>
 	std::size_t calculateItemWrapAdjustment(
-	    const std::vector<Entry>& displayLabels,
-	    const LivePreviewResult& preview,
-	    std::size_t totalMatches,
-	    std::size_t termCols)
+		const std::vector<Entry>& displayLabels,
+		const LivePreviewResult& preview,
+		std::size_t totalMatches,
+		std::size_t termCols)
 	{
 
 		std::size_t maxWrappedPerItem = 1;
 
 		for (std::size_t i = 0; i < totalMatches && i < 64; ++i) {
 			const std::size_t itemIdx =
-			    preview.identity ? i : preview.local[i];
+				preview.identity ? i : preview.local[i];
 
 			if (itemIdx < displayLabels.size()) {
 				// Prefix "[idx]^ " (~10 characters) plus label length.
 				const std::size_t approxCols =
-				    displayLabels[itemIdx].size() + 10;
+					displayLabels[itemIdx].size() + 10;
 
 				maxWrappedPerItem = std::max(
-				    maxWrappedPerItem,
-				    wrappedLineRows(approxCols, termCols));
+					maxWrappedPerItem,
+					wrappedLineRows(approxCols, termCols));
 			}
 		}
 
 		return maxWrappedPerItem > 1
-		    ? (maxWrappedPerItem - 1) * 2
-		    : 0;
+			? (maxWrappedPerItem - 1) * 2
+			: 0;
 
 	}
 
@@ -580,9 +589,9 @@ namespace {
 	 * @return Calculated visible window.
 	 */
 	WindowSlice calculatePreviewWindow(
-	    const LivePreviewResult& preview,
-	    std::size_t totalMatches,
-	    std::size_t termCols)
+		const LivePreviewResult& preview,
+		std::size_t totalMatches,
+		std::size_t termCols)
 	{
 
 		if (totalMatches == 0) {
@@ -596,36 +605,40 @@ namespace {
 
 		// Keep synchronized with renderPreviewWindow().
 		const bool showStatus =
-		    shouldShowPreviewStatus(totalMatches, source.size());
+			shouldShowPreviewStatus(totalMatches, source.size());
 
 		const std::size_t statusWrapExtra =
-		    calculateStatusWrapExtra(totalMatches, termCols, showStatus);
+			calculateStatusWrapExtra(totalMatches, termCols, showStatus);
 
 		const auto calculate = [&](const auto& displayLabels) {
 			const std::size_t wrapAdjustment = calculateItemWrapAdjustment(
-			    displayLabels, preview, totalMatches, termCols);
+				displayLabels, preview, totalMatches, termCols);
 			refreshPreviewWindowHeight(statusWrapExtra + wrapAdjustment, showStatus);
 			return calculateWrappedPreviewWindow(preview, totalMatches, termCols, displayLabels);
 		};
 
 		return g_livePreview.hasDerivedCache
-		    ? calculate(g_livePreview.derivedCache) : calculate(source);
+			? calculate(g_livePreview.derivedCache) : calculate(source);
 
 	}
 
 	// ─── Preview Rendering ───────────────────────────────────────────────────────
 
-	/// Holds the data required for a windowed preview view.
+	/**
+	 * @brief Holds the data required for a windowed preview view.
+	 */
 	struct PreviewWindowData {
 		std::vector<std::size_t> local;
 		bool useWindowedView = false;
 	};
 
-	/// Builds the local index mapping for a preview window.
+	/**
+	 * @brief Builds the local index mapping for a preview window.
+	 */
 	PreviewWindowData buildPreviewWindowData(
-	    const LivePreviewResult& preview,
-	    const WindowSlice& win,
-	    const std::vector<std::string>& source)
+		const LivePreviewResult& preview,
+		const WindowSlice& win,
+		const std::vector<std::string>& source)
 	{
 
 		PreviewWindowData data;
@@ -639,8 +652,8 @@ namespace {
 
 			data.useWindowedView = true;
 		} else if (
-		    g_livePreview.previewWindowRows > 0 &&
-		    (win.end - win.start) < source.size())
+			g_livePreview.previewWindowRows > 0 &&
+			(win.end - win.start) < source.size())
 		{
 			data.local.reserve(win.end - win.start);
 
@@ -655,39 +668,40 @@ namespace {
 
 	}
 
-	/// Prints preview navigation hints when scrolling is available.
+	/**
+	 * @brief Prints preview navigation hints when scrolling is available.
+	 */
 	void renderPreviewNavigationHints(
-	    const WindowSlice& win,
-	    std::size_t totalMatches,
-	    std::size_t sourceSize)
+		const WindowSlice& win,
+		std::size_t totalMatches,
+		std::size_t sourceSize)
 	{
 
 		// Keep the status predicate synchronized with calculatePreviewWindow().
 		const bool showStatus =
-		    g_livePreview.previewWindowRows > 0 &&
-		    totalMatches > 0 &&
-		    totalMatches != sourceSize;
+			g_livePreview.previewWindowRows > 0 &&
+			totalMatches > 0 &&
+			totalMatches != sourceSize;
 
 		const bool canScrollUp = win.start > 0;
 		const bool canScrollDown = win.end < totalMatches;
 
 		const bool showScrollHintOnly =
-		    !showStatus &&
-		    g_livePreview.previewWindowRows > 0 &&
-		    totalMatches > 0 &&
-		    (canScrollUp || canScrollDown);
+			!showStatus &&
+			g_livePreview.previewWindowRows > 0 &&
+			totalMatches > 0 &&
+			(canScrollUp || canScrollDown);
 
-		if (!showStatus && !showScrollHintOnly)
-		    return;
+		if (!showStatus && !showScrollHintOnly) return;
 
 		const PrintListTheme ft = getListColors();
 
 		const char* const scrollHint =
-		    canScrollUp && canScrollDown
-		        ? "[PgUp] ↑ | [PgDn] ↓"
-		        : (canScrollUp
-		               ? "[PgUp] ↑"
-		               : (canScrollDown ? "[PgDn] ↓" : ""));
+			canScrollUp && canScrollDown
+			? "[PgUp] ↑ | [PgDn] ↓"
+			: (canScrollUp
+		              ? "[PgUp] ↑"
+		              : (canScrollDown ? "[PgDn] ↓" : ""));
 
 		if (*scrollHint != '\0') {
 			std::cout << "\r\033[K"
@@ -721,28 +735,28 @@ namespace {
 	 * @param totalMatches Total number of matching entries.
 	 */
 	void renderPreviewWindow(
-	    const LivePreviewResult& preview,
-	    const WindowSlice& win,
-	    std::size_t totalMatches)
+		const LivePreviewResult& preview,
+		const WindowSlice& win,
+		std::size_t totalMatches)
 	{
 
 		const std::vector<std::string>& source = *g_livePreview.sourceList;
 
 		PreviewWindowData windowData =
-		    buildPreviewWindowData(preview, win, source);
+			buildPreviewWindowData(preview, win, source);
 
 		{
 			std::size_t previewPage = 0;
 
 			const StringListView view = windowData.useWindowedView
-			    ? StringListView(source, windowData.local)
-			    : StringListView(source);
+				? StringListView(source, windowData.local)
+				: StringListView(source);
 
 			printList(
-			    view,
-			    g_livePreview.listType,
-			    g_livePreview.listSubType,
-			    PrintListContext{
+				view,
+				g_livePreview.listType,
+				g_livePreview.listSubType,
+				PrintListContext{
 					.pendingIndices = *g_livePreview.pendingIndices,
 					.hasPendingSelection = *g_livePreview.hasPendingSelection,
 					.currentPage = previewPage,
@@ -756,9 +770,9 @@ namespace {
 		}
 
 		renderPreviewNavigationHints(
-		    win,
-		    totalMatches,
-		    source.size());
+			win,
+			totalMatches,
+			source.size());
 
 	}
 
@@ -791,12 +805,12 @@ namespace {
 		const std::vector<std::string>& source = *g_livePreview.sourceList;
 
 		const std::size_t totalMatches =
-		    preview.identity ? source.size() : preview.local.size();
+			preview.identity ? source.size() : preview.local.size();
 
 		const WindowSlice win = calculatePreviewWindow(
-		    preview,
-		    totalMatches,
-		    termCols);
+			preview,
+			totalMatches,
+			termCols);
 
 		renderPreviewWindow(preview, win, totalMatches);
 
@@ -837,11 +851,11 @@ namespace {
 
 		if (!forced && hasDanglingBackslash(query)) {
 			const bool typedForward =
-			    query.size() > g_livePreview.lastQuery.size() &&
-			    query.compare(
-			        0,
-			        g_livePreview.lastQuery.size(),
-			        g_livePreview.lastQuery) == 0;
+				query.size() > g_livePreview.lastQuery.size() &&
+				query.compare(
+					0,
+					g_livePreview.lastQuery.size(),
+					g_livePreview.lastQuery) == 0;
 
 			if (typedForward) {
 				redisplayPrompt();
@@ -850,8 +864,8 @@ namespace {
 		}
 
 		if (!forced &&
-		    !isFirstFrameOfThisCall &&
-		    query == g_livePreview.lastQuery) {
+			!isFirstFrameOfThisCall &&
+			query == g_livePreview.lastQuery) {
 			redisplayPrompt();
 			return;
 		}
@@ -888,14 +902,13 @@ namespace {
 	void movePreviewWindowCursor(std::ptrdiff_t direction)
 	{
 
-		if (!liveMainListEnabled() || direction == 0)
-		    return;
+		if (!liveMainListEnabled() || direction == 0) return;
 
 		const std::size_t count = g_livePreview.hasLastMatches
-		    ? g_livePreview.lastMatches.size()
-		    : (g_livePreview.sourceList
-		        ? g_livePreview.sourceList->size()
-		        : 0);
+			? g_livePreview.lastMatches.size()
+			: (g_livePreview.sourceList
+		              ? g_livePreview.sourceList->size()
+		              : 0);
 
 		if (count == 0) {
 			g_livePreview.previewCursor = 0;
@@ -904,29 +917,28 @@ namespace {
 		}
 
 		const std::size_t pageSize = std::min(
-		    count,
-		    std::max<std::size_t>(1, g_livePreview.previewWindowRows));
+			count,
+			std::max<std::size_t>(1, g_livePreview.previewWindowRows));
 
 		// There is no next or previous page when every match is already visible.
-		if (count <= pageSize)
-		    return;
+		if (count <= pageSize) return;
 
 		const std::size_t maxScrollOffset = count - pageSize;
 		const std::size_t currentCursor =
-		    std::min(g_livePreview.previewCursor, count - 1);
+			std::min(g_livePreview.previewCursor, count - 1);
 		const std::size_t currentOffset =
-		    std::min(g_livePreview.previewScrollOffset, maxScrollOffset);
+			std::min(g_livePreview.previewScrollOffset, maxScrollOffset);
 
 		if (direction > 0) {
 			g_livePreview.previewCursor =
-			    currentCursor + std::min(pageSize, count - 1 - currentCursor);
+				currentCursor + std::min(pageSize, count - 1 - currentCursor);
 			g_livePreview.previewScrollOffset =
-			    currentOffset + std::min(pageSize, maxScrollOffset - currentOffset);
+				currentOffset + std::min(pageSize, maxScrollOffset - currentOffset);
 		} else {
 			g_livePreview.previewCursor =
-			    currentCursor - std::min(pageSize, currentCursor);
+				currentCursor - std::min(pageSize, currentCursor);
 			g_livePreview.previewScrollOffset =
-			    currentOffset - std::min(pageSize, currentOffset);
+				currentOffset - std::min(pageSize, currentOffset);
 		}
 
 		g_livePreview.forceRepaint = true;
@@ -994,15 +1006,15 @@ bool livePreviewWasRepainted()
  * The source list and its strings must remain stable during the active preview;
  * the ISO selection caller holds isoListMutex while filtering.
  *
- * @param ctx Filter context supplying list-rendering configuration.
- * @param previewSource Source list displayed by the preview.
- * @param namesOnly Search basenames instead of full paths.
- * @param unmountKey Search mount basenames without their final hash.
+ * - @p ctx Filter context supplying list-rendering configuration.
+ * - @p previewSource Source list displayed by the preview.
+ * - @p namesOnly Search basenames instead of full paths.
+ * - @p unmountKey Search mount basenames without their final hash.
  */
 void configureLivePreview(
-    const FilterPreviewContext& ctx,
-    const std::vector<std::string>& previewSource,
-    bool namesOnly, bool unmountKey)
+	const FilterPreviewContext& ctx,
+	const std::vector<std::string>& previewSource,
+	bool namesOnly, bool unmountKey)
 {
 
 	g_livePreview.sourceList = &previewSource;
@@ -1033,8 +1045,7 @@ void configureLivePreview(
 bool repaintLivePreviewOnResizeIfConfigured()
 {
 
-	if (!liveMainListEnabled())
-	    return false;
+	if (!liveMainListEnabled()) return false;
 
 	refreshPreviewWindowHeight();
 	paintLivePreviewFrame(editorLineBuffer ? editorLineBuffer : "");
@@ -1067,7 +1078,9 @@ void resetLivePreviewIteration()
 
 }
 
-/// Marks the live-preview session inactive after editLine() returns.
+/**
+ * @brief Marks the live-preview session inactive after editLine() returns.
+ */
 void deactivateLivePreview()
 {
 
@@ -1097,16 +1110,19 @@ LivePreviewLineEditorGuard::LivePreviewLineEditorGuard()
 
 }
 
+/**
+ * @brief Restore the editor callbacks and page bindings used before the preview.
+ */
 LivePreviewLineEditorGuard::~LivePreviewLineEditorGuard()
 {
 
 	editorBindKeySequence(
-	    "\x1b[5~",
-	    editorPreviousHistory);
+		"\x1b[5~",
+		editorPreviousHistory);
 
 	editorBindKeySequence(
-	    "\x1b[6~",
-	    editorNextHistory);
+		"\x1b[6~",
+		editorNextHistory);
 
 	g_livePreview = LiveFilterPreview{};
 

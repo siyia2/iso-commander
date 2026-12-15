@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file terminalDriver.cpp
  * @brief Drives real application and fixture PTY sessions and checks interactive workflows.
  */
 
@@ -23,12 +23,18 @@ namespace isocmd_tests {
 			posix::pid_t pid_ = -1;
 			const Clock::time_point deadline_ = Clock::now() + 90s;
 
+			/**
+			 * @brief Report a terminal test failure with the available diagnostics.
+			 */
 			[[noreturn]] static void fail(const char* operation) {
 
 				throw std::system_error(posix::error(), std::generic_category(), operation);
 
 			}
 
+			/**
+			 * @brief Collect the remaining terminal output after child termination.
+			 */
 			bool drainExitOutput() {
 
 				posix::pollfd pfd{fd_, posix::kPOLLIN, 0};
@@ -39,7 +45,7 @@ namespace isocmd_tests {
 				}
 				if (ready == 0) return false;
 				if (pfd.revents & posix::kPOLLNVAL)
-				    throw std::runtime_error("invalid PTY during child exit");
+					throw std::runtime_error("invalid PTY during child exit");
 				if (!(pfd.revents & (posix::kPOLLIN | posix::kPOLLHUP | posix::kPOLLERR))) return false;
 				char buffer[8192];
 				const auto count = posix::read(fd_, buffer, sizeof(buffer));
@@ -57,6 +63,9 @@ namespace isocmd_tests {
 			std::string output;
 			std::string filterLabel;
 
+			/**
+			 * @brief Start a child process on an isolated pseudo-terminal.
+			 */
 			explicit TerminalSession(const char* binary, const char* argument = "--terminal-child", unsigned short cols = 80) {
 
 				// forkpty establishes a controlling terminal and initial dimensions
@@ -65,7 +74,7 @@ namespace isocmd_tests {
 				size.ws_row = 24;
 				size.ws_col = cols;
 				char* const args[] = {const_cast<char*>(binary),
-					                  const_cast<char*>(argument), nullptr};
+					const_cast<char*>(argument), nullptr};
 				pid_ = posix::forkpty(&fd_, nullptr, nullptr, &size);
 				if (pid_ < 0) fail("forkpty");
 				if (pid_ == 0) {
@@ -75,9 +84,19 @@ namespace isocmd_tests {
 
 			}
 
+			/**
+			 * @brief Disallow copy construction of this TerminalSession instance.
+			 */
 			TerminalSession(const TerminalSession&) = delete;
+
+			/**
+			 * @brief Disallow copy assignment of this TerminalSession instance.
+			 */
 			TerminalSession& operator=(const TerminalSession&) = delete;
 
+			/**
+			 * @brief Reap the child process and release the pseudo-terminal.
+			 */
 			~TerminalSession() {
 
 				if (pid_ > 0) {
@@ -88,15 +107,18 @@ namespace isocmd_tests {
 
 			}
 
+			/**
+			 * @brief Read the terminal until the expected output appears or the deadline expires.
+			 */
 			std::size_t waitFor(std::string_view marker, std::size_t start = 0) {
 
 				const auto limit = std::min(deadline_, Clock::now() + 8s);
 				for (;;) {
 					if (const auto pos = output.find(marker, start); pos != std::string::npos)
-					    return pos + marker.size();
+						return pos + marker.size();
 					const auto remaining = limit - Clock::now();
 					if (remaining <= Clock::duration::zero())
-					    throw std::runtime_error("timed out waiting for " + std::string(marker));
+						throw std::runtime_error("timed out waiting for " + std::string(marker));
 					const auto ms = std::chrono::ceil<std::chrono::milliseconds>(remaining).count();
 					posix::pollfd pfd{fd_, posix::kPOLLIN, 0};
 					const int ready = posix::poll(&pfd, 1, static_cast<int>(ms));
@@ -109,13 +131,16 @@ namespace isocmd_tests {
 					const auto count = posix::read(fd_, buffer, sizeof(buffer));
 					if (count < 0 && posix::error() == posix::kEINTR) continue;
 					if (count == 0 || (count < 0 && posix::error() == posix::kEIO))
-					    throw std::runtime_error("PTY closed before " + std::string(marker));
+						throw std::runtime_error("PTY closed before " + std::string(marker));
 					if (count < 0) fail("read PTY");
 					output.append(buffer, static_cast<std::size_t>(count));
 				}
 
 			}
 
+			/**
+			 * @brief Write simulated keyboard input to the child terminal.
+			 */
 			void send(std::string_view input) {
 
 				while (!input.empty()) {
@@ -128,6 +153,9 @@ namespace isocmd_tests {
 
 			}
 
+			/**
+			 * @brief Change the pseudo-terminal dimensions and trigger a resize event.
+			 */
 			void resize(unsigned short rows, unsigned short cols) {
 
 				posix::winsize size{};
@@ -138,6 +166,9 @@ namespace isocmd_tests {
 
 			}
 
+			/**
+			 * @brief Wait for the terminal child and verify its exit status.
+			 */
 			void waitForExit() {
 
 				const auto limit = std::min(deadline_, Clock::now() + 8s);
@@ -159,7 +190,7 @@ namespace isocmd_tests {
 					}
 					if (reaped && eof) break;
 					if (Clock::now() >= limit)
-					    throw std::runtime_error(reaped ? "PTY did not close after child exit" : "child did not exit");
+						throw std::runtime_error(reaped ? "PTY did not close after child exit" : "child did not exit");
 					if (eof) {
 						std::this_thread::sleep_for(10ms);
 						continue;
@@ -167,12 +198,15 @@ namespace isocmd_tests {
 					eof = drainExitOutput();
 				}
 				if (!posix::exited(status) || posix::exitStatus(status) != 0)
-				    throw std::runtime_error("child exit status: " + std::to_string(status));
+					throw std::runtime_error("child exit status: " + std::to_string(status));
 
 			}
 		};
 
 		// Keep terminal control sequences from affecting failure diagnostics.
+		/**
+		 * @brief Print captured terminal bytes for troubleshooting a failed expectation.
+		 */
 		void printOutput(std::string_view output) {
 
 			constexpr char hex[] = "0123456789abcdef";
@@ -185,7 +219,9 @@ namespace isocmd_tests {
 
 		}
 
-		/// Advances to the end of a CSI sequence, or the end of the input.
+		/**
+		 * @brief Advances to the end of a CSI sequence, or the end of the input.
+		 */
 		void skipCsi(std::string_view raw, std::size_t& i) {
 
 			i += 2;
@@ -193,7 +229,9 @@ namespace isocmd_tests {
 
 		}
 
-		/// Advances to the BEL terminator of a test OSC marker, or the end of the input.
+		/**
+		 * @brief Advances to the BEL terminator of a test OSC marker, or the end of the input.
+		 */
 		void skipOsc(std::string_view raw, std::size_t& i) {
 
 			while (i + 1 < raw.size() && raw[i + 1] != '\a') ++i;
@@ -202,6 +240,9 @@ namespace isocmd_tests {
 		}
 
 		// Strip CSI, test OSC markers and line editor delimiters; keep UTF-8 glyphs.
+		/**
+		 * @brief Return captured terminal text with display escapes removed.
+		 */
 		std::string plain(std::string_view raw) {
 
 			std::string result;
@@ -215,6 +256,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Check whether the expected text occurs in the captured output.
+		 */
 		bool has(std::string_view s, std::string_view word) {
 
 			return s.find(word) != std::string_view::npos;
@@ -222,6 +266,9 @@ namespace isocmd_tests {
 		}
 
 		// Isolate the latest full list redraw rather than matching stale scrollback.
+		/**
+		 * @brief Extract the current list frame from terminal output.
+		 */
 		std::string listFrame(const TerminalSession& term, std::size_t start, std::size_t end) {
 
 			const auto clear = term.output.rfind("\033[2J\033[3J\033[H", end);
@@ -240,12 +287,18 @@ namespace isocmd_tests {
 
 		constexpr std::string_view rowEnd = "\033[K\r";
 
+		/**
+		 * @brief Wait until the expected input line has been rendered.
+		 */
 		std::size_t waitForInputRow(TerminalSession& term, std::size_t start) {
 
 			return term.waitFor(rowEnd, start);
 
 		}
 
+		/**
+		 * @brief Wait for a new prompt after the previous input was submitted.
+		 */
 		std::size_t waitForNewInput(TerminalSession& term, std::size_t start = 0) {
 
 			return waitForInputRow(term, term.waitFor(terminal_sync::input, start));
@@ -253,6 +306,9 @@ namespace isocmd_tests {
 		}
 
 		// A prompt frame must not commit before its input row has been painted.
+		/**
+		 * @brief Check that the input prompt arrives in a synchronized frame.
+		 */
 		std::size_t waitForAtomicPrompt(TerminalSession& term, std::size_t start = 0) {
 
 			constexpr std::string_view beginSeq = "\033[?2026h", endSeq = "\033[?2026l";
@@ -265,6 +321,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Extract the input row while retaining its terminal escape sequences.
+		 */
 		std::string_view rawInputRow(std::string_view output, std::size_t end) {
 
 			CHECK(end >= rowEnd.size() && end <= output.size());
@@ -277,12 +336,18 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Extract the visible text of the input row.
+		 */
 		std::string inputRow(const TerminalSession& term, std::size_t end) {
 
 			return plain(rawInputRow(term.output, end));
 
 		}
 
+		/**
+		 * @brief Synchronize the test driver with the next interactive step.
+		 */
 		std::size_t waitForStepPrompt(TerminalSession& term, Prompt prompt, std::size_t start) {
 
 			if (prompt == pausePrompt) return term.waitFor(terminal_sync::pause, start);
@@ -297,6 +362,9 @@ namespace isocmd_tests {
 
 		// A resize does not start a new line-editor session. Require a completed
 		// input row (and, where appropriate, the caller's repaint evidence).
+		/**
+		 * @brief Wait for the resized prompt and verify its retained input.
+		 */
 		std::size_t waitForRepaintedInput(TerminalSession& term, std::size_t start) {
 
 			const auto begin = term.waitFor("\033[?2026h", start);
@@ -316,8 +384,11 @@ namespace isocmd_tests {
 
 		// The empty input row gives us the actual label, whatever its wording.
 		// Match only the editable portion after each completed preview repaint.
+		/**
+		 * @brief Extract the frame associated with the current filter query.
+		 */
 		std::string queryFrame(TerminalSession& term, std::size_t start, std::string_view query,
-		                       bool visibleTail = false) {
+			bool visibleTail = false) {
 
 			CHECK(!term.filterLabel.empty());
 			for (;;) {
@@ -345,6 +416,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Locate the visible screen contents after the last redraw.
+		 */
 		std::string screenFrame(TerminalSession& term, std::size_t& start, std::string_view expected) {
 
 			try {
@@ -357,13 +431,16 @@ namespace isocmd_tests {
 				}
 			} catch (const std::exception& e) {
 				throw std::runtime_error("waiting for screen frame containing '" +
-				    std::string(expected) + "': " + e.what());
+					std::string(expected) + "': " + e.what());
 			}
 
 		}
 
 		// Input redisplay may use carriage returns and horizontal cursor moves,
 		// but must not advance vertically or print an entire multi-screen paste.
+		/**
+		 * @brief Verify that horizontal scrolling keeps the input on one terminal row.
+		 */
 		void checkSingleRowInput(std::string_view output, std::string_view label) {
 
 			CHECK(has(plain(output), label)); // The fixed label survives scrolling.
@@ -375,6 +452,9 @@ namespace isocmd_tests {
 
 		// Check that the gap is exactly one visible, non-space cell, not a
 		// particular Unicode overflow glyph.
+		/**
+		 * @brief Check the spacing left beside an input overflow marker.
+		 */
 		void checkOverflowGap(std::string_view row, std::string_view label, std::string_view tail) {
 
 			CHECK(row.starts_with(label) && row.ends_with(tail));
@@ -384,6 +464,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Check scrolling and cursor movement with an overlong input line.
+		 */
 		void checkLongInput(TerminalSession& term, std::size_t start) {
 
 			const auto prompt = waitForNewInput(term, start);
@@ -417,6 +500,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Verify the display of spaces at the scrolling boundary.
+		 */
 		void checkOverflowSpace(TerminalSession& term, std::size_t start) {
 
 			// The fixture has a fixed-width label. The viewport starts at a space.
@@ -432,6 +518,9 @@ namespace isocmd_tests {
 
 	} // namespace
 
+	/**
+	 * @brief Drive the pseudo-terminal scenario for input rendering and resizing.
+	 */
 	int terminalTest(const char* binary) {
 
 		try {
@@ -479,6 +568,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Drive the pseudo-terminal scenario for editor hook and terminal restoration.
+	 */
 	int lineEditorGuardsTest(const char* binary) {
 
 		try {
@@ -512,6 +604,9 @@ namespace isocmd_tests {
 	}
 
 	// Drive the real application entry point, linked with a sandbox-only lock.
+	/**
+	 * @brief Drive the pseudo-terminal scenario for menu navigation.
+	 */
 	int menuTest(const char* binary) {
 
 		try {
@@ -590,6 +685,9 @@ namespace isocmd_tests {
 	namespace {
 		constexpr auto selectPrompt = inputPrompt;
 
+		/**
+		 * @brief Send one workflow action and wait for its expected screen.
+		 */
 		std::string workflowStep(TerminalSession& term, std::string_view input, Prompt prompt) {
 
 			const auto start = term.output.size(); term.send(input);
@@ -598,14 +696,20 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Check the visible entries and page indicators against the expected slice.
+		 */
 		void checkWorkflowPage(TerminalSession& term, std::string_view input, std::string_view title,
-		                       std::string_view first, std::string_view absent) {
+			std::string_view first, std::string_view absent) {
 
 			const auto frame = workflowStep(term, input, selectPrompt);
 			CHECK(has(frame, title) && has(frame, first) && !has(frame, absent));
 
 		}
 
+		/**
+		 * @brief Drive a live filter preview and inspect the resulting list.
+		 */
 		std::string workflowPreview(TerminalSession& term, std::string_view key, std::string_view query) {
 
 			const auto start = term.output.size(); term.send(key);
@@ -613,6 +717,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Navigate between list pages and check the displayed entries.
+		 */
 		void checkWorkflowPagination(TerminalSession& term) {
 
 			CHECK(has(listFrame(term, 0, waitForNewInput(term)), "Main Menu"));
@@ -631,6 +738,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Verify cursor placement when the filter exceeds the visible row.
+		 */
 		void checkLongFilterInput(TerminalSession& term) {
 
 			// A long no-match query must scroll only the input, not the Filter label.
@@ -659,6 +769,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Inspect the live match list before committing the query.
+		 */
 		void checkWorkflowFilterPreview(TerminalSession& term) {
 
 			// Stage a selection before preview; cancellation must retain it.
@@ -688,6 +801,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Verify that committing a filter updates the list and keeps staged paths.
+		 */
 		void checkWorkflowCommittedFilters(TerminalSession& term) {
 
 			// Commit a non-overlapping filter, then replace it from the source.
@@ -704,6 +820,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Drive a copy from the interactive selection screen and check its destination.
+		 */
 		void checkWorkflowCopy(TerminalSession& term, const fs::path& source, const fs::path& dest) {
 
 			// Execute the original staged path, regardless of filter history.
@@ -743,6 +862,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Confirm deletion through the menu and inspect the remaining files.
+		 */
 		void checkWorkflowDelete(TerminalSession& term, const fs::path& source) {
 
 			// Return to menu; exercise delete rejection followed by confirmation.
@@ -760,6 +882,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Transfer a staged path through the move prompt and check the filesystem.
+		 */
 		void checkWorkflowMove(TerminalSession& term, const fs::path& source, const fs::path& dest) {
 
 			// The source directory sorts before the destination; the deleted
@@ -779,8 +904,11 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Exercise an existing destination through the transfer prompt.
+		 */
 		void checkWorkflowDestinationConflict(TerminalSession& term, const fs::path& src,
-		                                      const fs::path& dest, const fs::path& db) {
+			const fs::path& dest, const fs::path& db) {
 
 			// With no successful transfers, the existing destination must still be imported.
 			fs::create_directories(dest);
@@ -801,6 +929,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Leave the interactive workflow and verify child termination.
+		 */
 		void finishWorkflow(TerminalSession& term) {
 
 			workflowStep(term, "\x1b", inputPrompt); workflowStep(term, "\x1b", inputPrompt);
@@ -814,6 +945,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Drive the pseudo-terminal scenario for interactive selection and file operations.
+	 */
 	int workflowTest(const char* binary) {
 
 		try {
@@ -825,7 +959,7 @@ namespace isocmd_tests {
 			fs::create_directories(source); fs::create_directories(dest);
 			std::string database;
 			for (const std::string name : {"groupalpha1.iso", "groupalpha2.iso", "groupalpha3.iso", "groupalpha4.iso",
-				                           "groupalpha5.iso", "groupalpha6.iso", "groupbeta1.iso", "groupbeta2.iso"}) {
+			         "groupalpha5.iso", "groupalpha6.iso", "groupbeta1.iso", "groupbeta2.iso"}) {
 				writeFile(source/name, "fixture payload: "+name);
 				database += (source/name).string()+"\n";
 			}
@@ -861,6 +995,9 @@ namespace isocmd_tests {
 	namespace {
 		// Each extended workflow runs in a fresh runner sandbox and launches
 		// the real menu binary. Never point destructive commands at user data.
+		/**
+		 * @brief Create the isolated home directory used by a menu workflow.
+		 */
 		fs::path workflowHome() {
 
 			const char* sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
@@ -878,6 +1015,9 @@ namespace isocmd_tests {
 		constexpr auto continuePrompt = pausePrompt;
 		constexpr auto returnPrompt = pausePrompt;
 
+		/**
+		 * @brief Advance the terminal fixture through one input and output exchange.
+		 */
 		std::string step(TerminalSession& term, std::string_view input, Prompt marker) {
 
 			const auto start = term.output.size();
@@ -887,16 +1027,22 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Wait for the expected state of a workflow step.
+		 */
 		void expectStep(TerminalSession& term, std::string_view input,
-		                Prompt marker, std::string_view expected) {
+			Prompt marker, std::string_view expected) {
 
 			const auto frame = step(term, input, marker);
 			if (!has(frame, expected))
-			    throw std::runtime_error("expected '" + std::string(expected) +
-			        "' before the next input wait");
+				throw std::runtime_error("expected '" + std::string(expected) +
+					"' before the next input wait");
 
 		}
 
+		/**
+		 * @brief Run a scripted menu scenario in an isolated terminal session.
+		 */
 		template<class Workflow>
 		void runMenuWorkflow(const char* binary, Workflow workflow) {
 
@@ -910,18 +1056,24 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Read persisted text as individual lines for comparison.
+		 */
 		std::vector<std::string> fileLines(const fs::path& file) {
 
 			std::vector<std::string> lines;
 			std::istringstream stream(readFile(file));
 			for (std::string line; std::getline(stream, line);)
-			    if (!line.empty()) lines.push_back(line);
+				if (!line.empty()) lines.push_back(line);
 			std::sort(lines.begin(), lines.end());
 			return lines;
 
 		}
 	}
 
+	/**
+	 * @brief Drive the pseudo-terminal scenario for settings validation and persistence.
+	 */
 	int settingsWorkflowTest(const char* binary) {
 
 		try {
@@ -1018,6 +1170,9 @@ namespace isocmd_tests {
 
 	namespace {
 		// Use raw PTY output: stripping CSI would hide stale or incorrect palettes.
+		/**
+		 * @brief Send a workflow action and retain the unstripped terminal response.
+		 */
 		std::string rawStep(TerminalSession& term, std::string_view input, Prompt marker) {
 
 			const auto start = term.output.size();
@@ -1041,6 +1196,9 @@ namespace isocmd_tests {
 			"\033[1;38;2;130;225;190m", "\033[1;38;2;130;225;190m", "\033[1;38;2;110;140;175m",
 			"\033[1;38;2;92;194;200m", "\033[1;38;2;106;128;154m"};
 
+		/**
+		 * @brief Check the menu colors after applying the selected theme.
+		 */
 		void checkMenuAppearance(std::string_view frame, const Appearance& a) {
 
 			CHECK(has(frame, std::string(a.skin)+"+----------------------+"));
@@ -1048,6 +1206,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Check the list colors after changing the appearance settings.
+		 */
 		void checkListAppearance(std::string_view frame, const Appearance& a, std::size_t cols) {
 
 			const auto row = frame.find(std::string(a.accent)+"theme-fixture.iso");
@@ -1064,6 +1225,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Compare the active menu and list palettes with the selected appearance.
+		 */
 		void checkAppearance(TerminalSession& term, const Appearance& a) {
 
 			auto frame = rawStep(term, "1\n", inputPrompt);
@@ -1084,8 +1248,11 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Edit one appearance setting and confirm the resulting screen.
+		 */
 		void setAppearanceValue(TerminalSession& term, const fs::path& config,
-		                        std::string_view index, std::string_view key, std::string_view value) {
+			std::string_view index, std::string_view key, std::string_view value) {
 
 			expectStep(term, std::string(index)+"\n", valuePrompt, std::string("Setting: ")+std::string(key));
 			expectStep(term, std::string(value)+"\n", continuePrompt, "Updated and saved to:");
@@ -1094,6 +1261,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Navigate to the settings used for appearance tests.
+		 */
 		void enterAppearanceSettings(TerminalSession& term, const Appearance& a) {
 
 			const auto frame = rawStep(term, "4\n", selectionPrompt);
@@ -1102,6 +1272,9 @@ namespace isocmd_tests {
 		}
 	}
 
+	/**
+	 * @brief Drive the pseudo-terminal scenario for theme changes and palette restoration.
+	 */
 	int themeWorkflowTest(const char* binary) {
 
 		try {
@@ -1154,6 +1327,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Drive the pseudo-terminal scenario for database import and history.
+	 */
 	int importWorkflowTest(const char* binary) {
 
 		try {
@@ -1234,6 +1410,9 @@ namespace isocmd_tests {
 	}
 
 	namespace {
+		/**
+		 * @brief Search the fixture directory for legacy disc images.
+		 */
 		void discoverConversionImages(TerminalSession& term, const fs::path& source) {
 
 			expectStep(term, "2\n", mainPrompt, "Convert2ISO");
@@ -1250,6 +1429,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Stage images from a filtered view for batch conversion.
+		 */
 		void stageFilteredConversion(TerminalSession& term) {
 
 			expectStep(term, "1;\n", selectionPrompt, "Pending Indices");
@@ -1265,6 +1447,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Check the expected ISO outputs after processing the staged images.
+		 */
 		void checkSuccessfulConversions(TerminalSession& term, const fs::path& source, const std::string& alpha, const std::string& beta) {
 
 			// Execute the staged source index while another image is visible.
@@ -1286,6 +1471,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Verify the failure report and output cleanup for an invalid image.
+		 */
 		void checkFailedConversion(TerminalSession& term, const fs::path& source, const fs::path& db) {
 
 			expectStep(term, "3\n", inputPrompt, "FAILED");
@@ -1297,6 +1485,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Verify how a pre-existing output is reported and retained.
+		 */
 		void checkSkippedConversion(TerminalSession& term, const fs::path& source, const fs::path& db) {
 
 			// Existing output is a skip and must never be overwritten.
@@ -1314,6 +1505,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Exercise commands shared by the ISO and image search prompts.
+		 */
 		void checkImageSearchSharedCommands(TerminalSession& term, const fs::path& db) {
 
 			const auto filters = db.parent_path()/"iso_commander_filter_database.txt";
@@ -1323,8 +1517,8 @@ namespace isocmd_tests {
 			writeFile(filters, "fixture-filter\n");
 			const auto frame = step(term, "*stats\n", returnPrompt);
 			CHECK(has(frame, "=== ISO Database ===") &&
-            has(frame, "=== Cached Entries ===") &&
-            has(frame, "BIN/IMG : 3"));
+				has(frame, "=== Cached Entries ===") &&
+				has(frame, "BIN/IMG : 3"));
 			step(term, "\n", inputPrompt);
 			expectStep(term, "!clr_filter\n", continuePrompt, "FilterTerm database cleared successfully.");
 			CHECK(readFile(filters).empty());
@@ -1333,6 +1527,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Check which image paths remain cached after conversion.
+		 */
 		void checkConversionCache(TerminalSession& term, const fs::path& db) {
 
 			step(term, "\x1b", inputPrompt);
@@ -1351,6 +1548,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Drive the pseudo-terminal scenario for image discovery and conversion.
+	 */
 	int conversionWorkflowTest(const char* binary) {
 
 		try {
@@ -1400,6 +1600,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check the elapsed time reported for the USB batch.
+	 */
 	static void checkWriteElapsed(const std::string& frame, int i) {
 
 		// The slowest device takes 200 ms to write and another 400 ms
@@ -1413,6 +1616,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Verify the reported USB transfer speed and its units.
+	 */
 	static void checkWriteSpeed(const std::string& frame, int i) {
 
 		if (i == 0) CHECK(has(frame, "PASS") && has(frame, "20.0 MB/s (avg)") && !has(frame, "100.0 MB/s (avg)"));
@@ -1420,6 +1626,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Compare the aggregate USB outcome with the simulated device results.
+	 */
 	static void checkWriteResult(const std::string& frame, int i) {
 
 		const bool successful = i == 0 || i == 3;
@@ -1434,6 +1643,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Drive the pseudo-terminal scenario for USB mapping and confirmation.
+	 */
 	int writeUiTest(const char* binary) {
 
 		try {
@@ -1484,7 +1696,7 @@ namespace isocmd_tests {
 				// confirmation, decline/retry, confirmation, and the final pair.
 				std::size_t sessions = 0;
 				for (std::size_t pos = 0; (pos = term.output.find(terminal_sync::input, pos)) != std::string::npos;
-				     pos += std::string_view(terminal_sync::input).size()) ++sessions;
+					pos += std::string_view(terminal_sync::input).size()) ++sessions;
 				CHECK(sessions == 8);
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout<<"PASS: device mapping retry, resize, confirmation, multi-device task association and results\n";
@@ -1495,6 +1707,9 @@ namespace isocmd_tests {
 
 	// Original layout: one space after the bar, a left-aligned
 	// five-character status field, then right-aligned speed values.
+	/**
+	 * @brief Check the spacing between transfer rates and their units.
+	 */
 	static void checkSpeedSpacing(const std::string& text) {
 
 		std::istringstream rows(text); std::string row;
@@ -1524,6 +1739,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check the device rows shown before substantial progress is reported.
+	 */
 	static void checkInitialProgress(const std::string& frame) {
 
 		CHECK(has(frame, "▄░░░░") && has(frame, "[⠶⠶⠆  ]") && has(frame, "▇▇▇▇▄"));
@@ -1533,6 +1751,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check changing transfer percentages, speeds and progress glyphs.
+	 */
 	static void checkLiveProgressFrames(TerminalSession& term, std::size_t& start) {
 
 		auto frame = screenFrame(term, start, "51.2 KB/s");
@@ -1553,6 +1774,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check the device statuses displayed when writing is interrupted.
+	 */
 	static void checkInterruptedWriteFrames(TerminalSession& term, std::size_t& start) {
 
 		term.send("\n"); auto frame = screenFrame(term, start, "INTERRUPTED");
@@ -1565,6 +1789,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Inspect the final USB screen while it waits for acknowledgement.
+	 */
 	static void checkPausedWriteFrame(TerminalSession& term, std::size_t& start) {
 
 		// The pause owns resizing now. Its outer frame must contain both
@@ -1581,6 +1808,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check the rows shown for the remaining write phases.
+	 */
 	static void checkRemainingWriteFrames(TerminalSession& term, std::size_t& start) {
 
 		for (const auto* status : {"PARTIAL", "COMPLETED"}) {
@@ -1591,6 +1821,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Drive the pseudo-terminal scenario for USB progress and cancellation.
+	 */
 	int progressScreenTest(const char* binary) {
 
 		try {
@@ -1609,7 +1842,9 @@ namespace isocmd_tests {
 
 	}
 
-	/// Checks frozen progress and the actual final successful count, including after resize.
+	/**
+	 * @brief Checks frozen progress and the actual final successful count, including after resize.
+	 */
 	static void checkInterruptedProgress(TerminalSession& term, std::size_t& start, bool trackBytes) {
 
 		constexpr std::string_view progress = "] 60% (3/10)";
@@ -1638,7 +1873,9 @@ namespace isocmd_tests {
 
 	}
 
-	/// History navigation must leave the typed confirmation unchanged.
+	/**
+	 * @brief History navigation must leave the typed confirmation unchanged.
+	 */
 	static void checkVerboseHistoryDisabled(TerminalSession& term, std::size_t& start) {
 
 		const auto label = inputRow(term, start);
@@ -1655,6 +1892,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Drive the pseudo-terminal scenario for batch progress and final reports.
+	 */
 	int sharedProgressTest(const char* binary) {
 
 		try {
@@ -1710,10 +1950,12 @@ namespace isocmd_tests {
 
 	}
 
-	/// Checks committed frames, including a one-column terminal and unchanged counts.
+	/**
+	 * @brief Checks committed frames, including a one-column terminal and unchanged counts.
+	 */
 	static void checkSearchProgressFrame(TerminalSession& term, std::size_t& start,
-	                                     std::string_view label, unsigned short cols,
-	                                     std::size_t count) {
+		std::string_view label, unsigned short cols,
+		std::size_t count) {
 
 		constexpr std::string_view clear = "\033[2J\033[3J\033[H";
 		constexpr std::string_view noWrap = "\033[?7l", wrap = "\033[?7h";
@@ -1731,6 +1973,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Drive the pseudo-terminal scenario for search progress and clipping.
+	 */
 	int searchProgressTest(const char* binary) {
 
 		try {
@@ -1740,7 +1985,7 @@ namespace isocmd_tests {
 				for (const auto* label : {"ISO", "IMAGE"}) {
 					checkSearchProgressFrame(term, start, label, 80, 500);
 					for (const auto& [rows, cols] : std::array<std::pair<unsigned short, unsigned short>, 5>{{
-					    {18, 12}, {6, 1}, {30, 50}, {10, 50}, {24, 80}}}) {
+						{18, 12}, {6, 1}, {30, 50}, {10, 50}, {24, 80}}}) {
 						term.resize(rows, cols);
 						checkSearchProgressFrame(term, start, label, cols, 500);
 					}

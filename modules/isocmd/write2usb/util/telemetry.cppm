@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file telemetry.cppm
  * @brief Shared USB transfer timing, speed estimation and percentage calculation.
  */
 
@@ -11,12 +11,19 @@ import std;
 
 export namespace write_telemetry {
 
-	/// Clock used for transfer timing and speed sampling.
+	/**
+	 * @brief Clock used for transfer timing and speed sampling.
+	 */
 	using Clock = std::chrono::high_resolution_clock;
 
-	/// Stall display timeout for raw-image writes, in seconds.
+	/**
+	 * @brief Stall display timeout for raw-image writes, in seconds.
+	 */
 	inline constexpr int rawStallTimeoutSeconds = 60;
-	/// Stall display timeout for Windows writes and readback verification, in seconds.
+
+	/**
+	 * @brief Stall display timeout for Windows writes and readback verification, in seconds.
+	 */
 	inline constexpr int windowsStallTimeoutSeconds = 300;
 
 	/**
@@ -32,14 +39,16 @@ export namespace write_telemetry {
 	public:
 		/**
 		 * @brief Initializes the estimator with a zero-byte baseline.
+		 *
 		 * @param start Transfer start timestamp.
 		 * @param stallTimeoutSeconds Seconds of observed inactivity before reporting zero.
 		 */
 		explicit SpeedEstimator(Clock::time_point start, int stallTimeoutSeconds)
-		    : stallTimeoutSeconds_(stallTimeoutSeconds), lastUpdate_(start), stallStart_(start) {}
+			: stallTimeoutSeconds_(stallTimeoutSeconds), lastUpdate_(start), stallStart_(start) {}
 
 		/**
 		 * @brief Updates the speed estimate from a cumulative byte count and timestamp.
+		 *
 		 * @param currentWritten Cumulative transferred bytes, normally nondecreasing.
 		 * @param now Current sample timestamp from the same clock.
 		 * @return Speed in MiB/s, or std::nullopt to retain the previous display.
@@ -48,9 +57,8 @@ export namespace write_telemetry {
 		std::optional<double> sample(std::uint64_t currentWritten, Clock::time_point now) {
 
 			const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-			                           now - lastUpdate_).count();
-			if (elapsedMs < kMinUpdateIntervalMs)
-			    return std::nullopt;
+				now - lastUpdate_).count();
+			if (elapsedMs < kMinUpdateIntervalMs) return std::nullopt;
 
 			const std::uint64_t delta = (currentWritten >= lastWritten_) ? (currentWritten - lastWritten_) : 0;
 			return delta > 0 ? onProgress(currentWritten, delta, elapsedMs, now)
@@ -59,15 +67,24 @@ export namespace write_telemetry {
 		}
 
 	private:
-		/// Smoothing factor for normal speeds (0.2 is used below 10 MiB/s).
+		/**
+		 * @brief Smoothing factor for normal speeds (0.2 is used below 10 MiB/s).
+		 */
 		static constexpr double kAlpha = 0.3;
-		/// Minimum elapsed time from the last progress baseline, in milliseconds.
+
+		/**
+		 * @brief Minimum elapsed time from the last progress baseline, in milliseconds.
+		 */
 		static constexpr int kMinUpdateIntervalMs = 1000;
-		/// Time without progress after which the speed is reported as 0.
+
+		/**
+		 * @brief Time without progress after which the speed is reported as 0.
+		 */
 		const int stallTimeoutSeconds_;
 
 		/**
 		 * @brief Blends the measured speed with the previous estimate and resets the baseline.
+		 *
 		 * @param currentWritten Current cumulative transferred bytes.
 		 * @param delta Bytes transferred since the previous baseline (> 0).
 		 * @param elapsedMs Milliseconds since that baseline.
@@ -75,7 +92,7 @@ export namespace write_telemetry {
 		 * @return Smoothed transfer speed in MiB/s.
 		 */
 		double onProgress(std::uint64_t currentWritten, std::uint64_t delta, long long elapsedMs,
-		                  Clock::time_point now) {
+			Clock::time_point now) {
 
 			stalled_ = false;
 
@@ -100,6 +117,7 @@ export namespace write_telemetry {
 
 		/**
 		 * @brief Tracks stalls without resetting the measurement baseline.
+		 *
 		 * @param now Current timestamp, also the stall start on the first no-progress sample.
 		 * @return Zero after the configured timeout; otherwise std::nullopt.
 		 * @note Reporting zero does not reset the internal smoothed estimate.
@@ -111,26 +129,49 @@ export namespace write_telemetry {
 				stallStart_ = now;
 			}
 			const auto stallSeconds = std::chrono::duration_cast<std::chrono::seconds>(
-			                              now - stallStart_).count();
+				now - stallStart_).count();
 			// Deliberately do NOT touch lastWritten_/lastUpdate_ here — let the
 			// elapsed window keep growing while a slow write is still in flight,
 			// so the eventual speed sample reflects the true transfer duration.
-			if (stallSeconds >= stallTimeoutSeconds_)
-			    return 0.0;
+			if (stallSeconds >= stallTimeoutSeconds_) return 0.0;
 			return std::nullopt;
 
 		}
 
-		Clock::time_point lastUpdate_;           ///< Last progress baseline timestamp.
-		Clock::time_point stallStart_;           ///< First eligible no-progress timestamp.
-		std::uint64_t     lastWritten_  = 0;     ///< Cumulative bytes at the baseline.
-		double            smoothed_     = 0.0;   ///< Last internal speed estimate in MiB/s.
-		bool              haveEstimate_ = false; ///< Whether a speed estimate exists.
-		bool              stalled_      = false; ///< Whether a stall is being tracked.
+		/**
+		 * @brief Last progress baseline timestamp.
+		 */
+		Clock::time_point lastUpdate_;
+
+		/**
+		 * @brief First eligible no-progress timestamp.
+		 */
+		Clock::time_point stallStart_;
+
+		/**
+		 * @brief Cumulative bytes at the baseline.
+		 */
+		std::uint64_t     lastWritten_  = 0;
+
+		/**
+		 * @brief Last internal speed estimate in MiB/s.
+		 */
+		double            smoothed_     = 0.0;
+
+		/**
+		 * @brief Whether a speed estimate exists.
+		 */
+		bool              haveEstimate_ = false;
+
+		/**
+		 * @brief Whether a stall is being tracked.
+		 */
+		bool              stalled_      = false;
 	};
 
 	/**
 	 * @brief Calculates the integer transfer percentage, capped at 99.
+	 *
 	 * @param written Bytes transferred in the current phase.
 	 * @param total Expected bytes in the current phase.
 	 * @pre total > 0.

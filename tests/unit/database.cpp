@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file database.cpp
  * @brief Checks database persistence, deduplication and concurrent updates.
  */
 
@@ -15,6 +15,9 @@ import isocmd.database.databaseOps;
 
 namespace isocmd_tests {
 
+	/**
+	 * @brief Verify that the serialized database fits its byte budget.
+	 */
 	static void testDatabaseByteLimit() {
 
 		// Each synthetic path occupies exactly 1024 serialized bytes, including
@@ -40,12 +43,15 @@ namespace isocmd_tests {
 		loadFromDatabase(loaded);
 		CHECK(loaded == paths);
 		CHECK(fs::file_size(GlobalState::databaseFilePath) ==
-		      GlobalState::maxDatabaseSize - 1024 + added.size() + 1);
+			GlobalState::maxDatabaseSize - 1024 + added.size() + 1);
 		CHECK(!saveToDatabase({added}, nullptr));
 		fs::remove(GlobalState::databaseFilePath);
 
 	}
 
+	/**
+	 * @brief Check which entries survive cleanup of an oversized database.
+	 */
 	static void testOversizedDatabaseCleanup() {
 
 		TempDir tmp;
@@ -72,38 +78,44 @@ namespace isocmd_tests {
 
 	}
 
-    static void testRefreshReport() {
-        TempDir tmp;
-        const std::string first = (tmp.path / "first.iso").string();
-        const std::string second = (tmp.path / "second.iso").string();
-        writeFile(first, "first"); writeFile(second, "second");
-        CHECK(saveToDatabase({first}, nullptr));
-        std::vector<std::string> files{first, second}, valid{tmp.path.string()};
-        std::unordered_set<std::string> invalid{"missing"}, errors{"diagnostic"};
-        std::atomic<std::size_t> total{2};
-        bool found = true;
-        const auto start = std::chrono::duration_cast<std::chrono::nanoseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()).count();
-        DatabaseRefreshResult input{files, valid, invalid, errors, total, found, start};
-        const auto report = finalizeDatabaseRefresh(input);
-        CHECK(report.saveSuccess && report.newISOFound && report.deltaCount == 1);
-        CHECK(report.totalProcessed == 2 && report.totalElapsed >= 0.0 && report.hasValidPaths && report.hasIsoFiles);
-        CHECK(report.invalidPaths == invalid && report.uniqueErrorMessages == errors);
-        CHECK(!report.cancelled && GlobalState::globalIsoFileList == std::vector<std::string>{first});
-        const auto repeated = finalizeDatabaseRefresh(input);
-        CHECK(!repeated.saveSuccess && !repeated.newISOFound && repeated.deltaCount == 0);
-        files.push_back((tmp.path / "cancelled.iso").string()); found = true;
-        GlobalState::g_operationCancelled.store(true);
-        const auto cancelled = finalizeDatabaseRefresh(input);
-        GlobalState::g_operationCancelled.store(false);
-        CHECK(cancelled.cancelled && !cancelled.saveSuccess && cancelled.deltaCount == 0);
-        std::vector<std::string> persisted;
-        loadFromDatabase(persisted);
-        CHECK(persisted == std::vector<std::string>({first, second}));
-        GlobalState::globalIsoFileList.clear();
-        fs::remove(GlobalState::databaseFilePath);
-    }
+	/**
+	 * @brief Check the summary produced by a database refresh.
+	 */
+	static void testRefreshReport() {
+		TempDir tmp;
+		const std::string first = (tmp.path / "first.iso").string();
+		const std::string second = (tmp.path / "second.iso").string();
+		writeFile(first, "first"); writeFile(second, "second");
+		CHECK(saveToDatabase({first}, nullptr));
+		std::vector<std::string> files{first, second}, valid{tmp.path.string()};
+		std::unordered_set<std::string> invalid{"missing"}, errors{"diagnostic"};
+		std::atomic<std::size_t> total{2};
+		bool found = true;
+		const auto start = std::chrono::duration_cast<std::chrono::nanoseconds>(
+			std::chrono::steady_clock::now().time_since_epoch()).count();
+		DatabaseRefreshResult input{files, valid, invalid, errors, total, found, start};
+		const auto report = finalizeDatabaseRefresh(input);
+		CHECK(report.saveSuccess && report.newISOFound && report.deltaCount == 1);
+		CHECK(report.totalProcessed == 2 && report.totalElapsed >= 0.0 && report.hasValidPaths && report.hasIsoFiles);
+		CHECK(report.invalidPaths == invalid && report.uniqueErrorMessages == errors);
+		CHECK(!report.cancelled && GlobalState::globalIsoFileList == std::vector<std::string>{first});
+		const auto repeated = finalizeDatabaseRefresh(input);
+		CHECK(!repeated.saveSuccess && !repeated.newISOFound && repeated.deltaCount == 0);
+		files.push_back((tmp.path / "cancelled.iso").string()); found = true;
+		GlobalState::g_operationCancelled.store(true);
+		const auto cancelled = finalizeDatabaseRefresh(input);
+		GlobalState::g_operationCancelled.store(false);
+		CHECK(cancelled.cancelled && !cancelled.saveSuccess && cancelled.deltaCount == 0);
+		std::vector<std::string> persisted;
+		loadFromDatabase(persisted);
+		CHECK(persisted == std::vector<std::string>({first, second}));
+		GlobalState::globalIsoFileList.clear();
+		fs::remove(GlobalState::databaseFilePath);
+	}
 
+	/**
+	 * @brief Exercise database persistence and concurrent updates.
+	 */
 	void database() {
 
 		// The runner sets HOME before process startup. Refuse to touch any other DB.
@@ -112,6 +124,14 @@ namespace isocmd_tests {
 		CHECK(home && sandbox && fs::path(home) == fs::path(sandbox) / "home");
 		CHECK(fs::path(GlobalState::databaseFilePath).parent_path() == fs::path(home) / ".local/share/isocmd/database");
 		CHECK(!fs::exists(GlobalState::databaseFilePath));
+		std::vector<std::string> previous{"/previous.iso"};
+		loadFromDatabase(previous);
+		CHECK(previous == std::vector<std::string>{"/previous.iso"});
+		fs::create_directories(GlobalState::databaseDirectory);
+		writeFile(GlobalState::databaseFilePath, "");
+		loadFromDatabase(previous);
+		CHECK(previous.empty());
+		fs::remove(GlobalState::databaseFilePath);
 		TempDir tmp;
 		const auto a = (tmp.path / "a.iso").string(), b = (tmp.path / "β.iso").string();
 		writeFile(a, "a"); writeFile(b, "b");

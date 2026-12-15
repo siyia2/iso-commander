@@ -1,24 +1,71 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file imageFormat.cppm
+ * @brief Supported disc image formats and filename matching rules.
+ */
+
 export module isocmd.converters.shared.imageFormat;
 
 import std;
 
 export {
 
-/// One conversion backend; aliases such as GBI and BWI share their backend.
-enum class ImageFormat { Ccd, Mdf, Nrg, Daa, Uif, B5i, Cdi, Pdi };
+	/**
+	 * @brief One conversion backend; aliases such as GBI and BWI share their backend.
+	 */
+	enum class ImageFormat { Ccd, Mdf, Nrg, Daa, Uif, B5i, Cdi, Pdi };
 
-/// Interactive format keys; the historical fallback is CCD.
-inline ImageFormat imageFormatForKey(std::string_view key) {
-    if (key == "mdf") return ImageFormat::Mdf;
-    if (key == "nrg") return ImageFormat::Nrg;
-    if (key == "daa") return ImageFormat::Daa;
-    if (key == "uif") return ImageFormat::Uif;
-    if (key == "b5i") return ImageFormat::B5i;
-    if (key == "cdi") return ImageFormat::Cdi;
-    if (key == "pdi") return ImageFormat::Pdi;
-    return ImageFormat::Ccd;
-}
+	struct ImageFormatInfo {
+		ImageFormat format;
+		std::string_view key, alias, operation, label, extensions, menu;
+	};
 
+	// Interactive order is intentionally different from CLI processing order.
+	inline constexpr ImageFormatInfo imageFormats[] = {
+		{ImageFormat::Ccd, "bin", "img", "ccd2iso", "BIN/IMG", ".bin/.img", "CCD2ISO++"},
+		{ImageFormat::Daa, "daa", "gbi", "daa2iso", "DAA/GBI", ".daa/.gbi", "DAA2ISO++"},
+		{ImageFormat::Mdf, "mdf", "", "mdf2iso", "MDF", ".mdf", "MDF2ISO++"},
+		{ImageFormat::Nrg, "nrg", "", "nrg2iso", "NRG", ".nrg", "NRG2ISO++"},
+		{ImageFormat::Uif, "uif", "", "uif2iso", "UIF", ".uif", "UIF2ISO++"},
+		{ImageFormat::B5i, "b5i", "bwi", "b5i2iso", "B5I/BWI", ".b5i/.bwi", "B5I2ISO++"},
+		{ImageFormat::Cdi, "cdi", "", "cdi2iso", "CDI", ".cdi", "CDI2ISO++"},
+		{ImageFormat::Pdi, "pdi", "", "pdi2iso", "PDI", ".pdi", "PDI2ISO++"}};
+
+	/**
+	 * @brief Find the format descriptor associated with a menu or cache key.
+	 */
+	inline const ImageFormatInfo* imageInfoForKey(std::string_view key) {
+		for (const auto& info : imageFormats)
+			if (info.key == key) return &info;
+		return nullptr;
+	}
+
+	/**
+	 * @brief Return the descriptor for the selected image format.
+	 */
+	inline const ImageFormatInfo& imageInfo(ImageFormat format) {
+		for (const auto& info : imageFormats)
+			if (info.format == format) return info;
+		return imageFormats[0];
+	}
+
+	/**
+	 * @brief Lowercase suffix without a dot. CCD is accepted only in the CLI and size estimator.
+	 */
+	inline std::optional<ImageFormat> conversionFormat(std::string_view suffix) {
+		if (suffix == "ccd") return ImageFormat::Ccd;
+		if (!suffix.empty())
+			for (const auto& info : imageFormats)
+				if (suffix == info.key || suffix == info.alias) return info.format;
+		return std::nullopt;
+	}
+
+	/**
+	 * @brief Translate a format key to its converter identifier.
+	 */
+	inline ImageFormat imageFormatForKey(std::string_view key) {
+		const auto* info = imageInfoForKey(key);
+		return info ? info->format : ImageFormat::Ccd;
+	}
 }

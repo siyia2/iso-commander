@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file isoBackgroundImport.cpp
+ * @brief Background ISO discovery and database import.
+ */
+
 // Scans saved folders in the background and publishes database refresh requests to the UI.
 
 module isocmd.database.databaseOps;
@@ -31,8 +36,7 @@ namespace {
 				}
 			}
 
-			if (sep == std::string_view::npos)
-			    break;
+			if (sep == std::string_view::npos) break;
 			remaining.remove_prefix(sep + 1);
 		}
 
@@ -74,7 +78,7 @@ namespace {
 	 * @return Representative path strings per prefix group.
 	 */
 	std::vector<std::string> groupByPrefix(
-	    const std::vector<std::string>& paths
+		const std::vector<std::string>& paths
 	) {
 
 		// Both keys and representatives borrow from paths until this call returns.
@@ -84,14 +88,14 @@ namespace {
 			const auto prefix = thirdSlashPrefix(path);
 			auto [it, inserted] = pathGroups.try_emplace(prefix, path);
 			if (!inserted)
-			    it->second = prefix;
+				it->second = prefix;
 		}
 
 		std::vector<std::string> grouped;
 		grouped.reserve(pathGroups.size());
 
 		for (const auto& group : pathGroups)
-		    grouped.emplace_back(group.second);
+			grouped.emplace_back(group.second);
 
 		return grouped;
 
@@ -108,22 +112,20 @@ namespace {
 	 * @return true if the path should be pruned, false otherwise.
 	 */
 	bool isRedundantShallowPath(
-	    const std::string& path,
-	    const std::vector<std::string>& candidates
+		const std::string& path,
+		const std::vector<std::string>& candidates
 	) {
 
 		const int levels = static_cast<int>(
-		    std::count(path.begin() + 1, path.end(), '/')
+			std::count(path.begin() + 1, path.end(), '/')
 		);
 
-		if (levels > 2) {
-			return false;
-		}
+		if (levels > 2) return false;
 
 		return std::any_of(
-		    candidates.begin(),
-		    candidates.end(),
-		    [&path](const std::string& other) {
+			candidates.begin(),
+			candidates.end(),
+			[&path](const std::string& other) {
 
 				return other != path && other.starts_with(path);
 
@@ -146,7 +148,7 @@ namespace {
 	 * @return Vector of reduced/optimized absolute path strings.
 	 */
 	std::vector<std::string> hierarchicalPathReduction(
-	    const std::vector<std::string>& paths
+		const std::vector<std::string>& paths
 	) {
 
 		std::vector<std::string> finalPaths = groupByPrefix(paths);
@@ -205,8 +207,8 @@ namespace {
 	 * @return false If the file could not be opened or import was stopped.
 	 */
 	bool parseHistoryFile(
-	    const std::shared_ptr<RefreshState>& state,
-	    std::vector<std::string>& paths
+		const std::shared_ptr<RefreshState>& state,
+		std::vector<std::string>& paths
 	) {
 
 		std::ifstream file(GlobalState::historyFilePath);
@@ -215,13 +217,11 @@ namespace {
 		std::string line;
 
 		while (std::getline(file, line)) {
-			if (state->stopImport.load()) {
-				return false;
-			}
+			if (state->stopImport.load()) return false;
 
 			forEachNormalizedPath(line, [&](std::string path) {
 				if (std::find(paths.begin(), paths.end(), path) == paths.end())
-				    paths.push_back(std::move(path));
+					paths.push_back(std::move(path));
 			});
 		}
 
@@ -266,23 +266,21 @@ namespace {
 	 * @return false If execution was aborted early due to cancellation.
 	 */
 	bool executeDirectoryTraversal(
-	    const std::vector<std::string>& finalPaths,
-	    const std::shared_ptr<RefreshState>& state,
-	    std::vector<std::string>& allIsoFiles,
-	    std::atomic<std::size_t>& totalFiles,
-	    std::mutex& processMutex,
-	    int localMaxDepth
+		const std::vector<std::string>& finalPaths,
+		const std::shared_ptr<RefreshState>& state,
+		std::vector<std::string>& allIsoFiles,
+		std::atomic<std::size_t>& totalFiles,
+		std::mutex& processMutex,
+		int localMaxDepth
 	) {
 
 		const std::size_t groupSize = std::max<std::size_t>(
-		    1,
-		    getStaticThreadPool().threadCount()
+			1,
+			getStaticThreadPool().threadCount()
 		);
 
 		for (std::size_t i = 0; i < finalPaths.size(); i += groupSize) {
-			if (state->stopImport.load()) {
-				return false;
-			}
+			if (state->stopImport.load()) return false;
 
 			const std::size_t end = std::min(i + groupSize, finalPaths.size());
 
@@ -292,39 +290,35 @@ namespace {
 			state->activeWorkers.store(0, std::memory_order_relaxed);
 
 			for (std::size_t j = i; j < end; ++j) {
-				if (state->stopImport.load()) {
-					break;
-				}
+				if (state->stopImport.load()) break;
 
-				if (!isValidDirectory(finalPaths[j])) {
-					continue;
-				}
+				if (!isValidDirectory(finalPaths[j])) continue;
 
 				state->activeWorkers.fetch_add(
-				    1,
-				    std::memory_order_relaxed
+					1,
+					std::memory_order_relaxed
 				);
 
 				try {
 					threads.emplace_back([&, path = finalPaths[j]] {
 
 						discoverIsoFiles(
-						    path,
-						    allIsoFiles,
-						    totalFiles,
-						    processMutex,
-						    localMaxDepth,
-						    false
+							path,
+							allIsoFiles,
+							totalFiles,
+							processMutex,
+							localMaxDepth,
+							false
 						);
 
 						if (
-						    state->activeWorkers.fetch_sub(
-						        1,
-						        std::memory_order_acq_rel
-						    ) == 1
+							state->activeWorkers.fetch_sub(
+								1,
+								std::memory_order_acq_rel
+							) == 1
 						) {
 							std::lock_guard<std::mutex> lock(
-							    state->workerMutex
+								state->workerMutex
 							);
 
 							state->workerCV.notify_all();
@@ -333,8 +327,8 @@ namespace {
 					});
 				} catch (...) {
 					state->activeWorkers.fetch_sub(
-					    1,
-					    std::memory_order_relaxed
+						1,
+						std::memory_order_relaxed
 					);
 				}
 			}
@@ -347,7 +341,7 @@ namespace {
 					return state->activeWorkers.load(
 					           std::memory_order_acquire
 					       ) == 0 ||
-					       state->stopImport.load();
+						state->stopImport.load();
 
 				});
 			}
@@ -374,7 +368,7 @@ namespace {
  * successful completion. Continuously monitors cancellation state
  * (stopImport) across stages and handles proper synchronization and cleanup.
  *
- * @param state Shared state holding isImportRunning, stopImport, synchronization
+ * - @p state Shared state holding isImportRunning, stopImport, synchronization
  *              condition variables, and execution mutexes.
  */
 void backgroundDatabaseImport(std::shared_ptr<RefreshState> state) {
@@ -400,7 +394,7 @@ void backgroundDatabaseImport(std::shared_ptr<RefreshState> state) {
 	cleanAndReducePaths(paths);
 
 	std::vector<std::string> finalPaths =
-	    hierarchicalPathReduction(paths);
+		hierarchicalPathReduction(paths);
 
 	if (finalPaths.empty() || state->stopImport.load()) {
 		signalDone();
@@ -415,13 +409,13 @@ void backgroundDatabaseImport(std::shared_ptr<RefreshState> state) {
 	int localMaxDepth = -1;
 
 	if (!executeDirectoryTraversal(
-	        finalPaths,
-	        state,
-	        allIsoFiles,
-	        totalFiles,
-	        processMutex,
-	        localMaxDepth
-	    )) {
+			finalPaths,
+			state,
+			allIsoFiles,
+			totalFiles,
+			processMutex,
+			localMaxDepth
+		)) {
 		signalDone();
 		return;
 	}

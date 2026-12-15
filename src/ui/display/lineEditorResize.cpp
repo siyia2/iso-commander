@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file lineEditorResize.cpp
+ * @brief Editor resize callbacks and repaint coordination.
+ */
+
 // Keeps the current list and prompt aligned when the terminal is resized.
 
 module isocmd.ui.display.lineEditorResize;
 
 import std;
+import isocmd.util.scopeGuards;
+import isocmd.ui.cli.resizeChannel;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.ui.cli.syncOutput;
@@ -14,7 +21,9 @@ namespace {
 
 	// Render terminal cells rather than bytes. Escape controls in the editable
 	// buffer so bracketed pastes cannot create extra rows or inject ANSI codes.
-	/// One display unit with its source byte length, terminal width and starting column.
+	/**
+	 * @brief One display unit with its source byte length, terminal width and starting column.
+	 */
 	struct InputCell {
 		std::size_t length, width, column;
 		std::string text;
@@ -33,7 +42,7 @@ namespace {
 	 * @return Display text, consumed bytes, width and starting column.
 	 */
 	InputCell inputCell(std::string_view input, std::size_t pos,
-	                    std::size_t column, std::mbstate_t& state) {
+		std::size_t column, std::mbstate_t& state) {
 
 		const auto c = static_cast<unsigned char>(input[pos]);
 		if (c < 32 || c == 127) {
@@ -49,11 +58,13 @@ namespace {
 		const int width = posix::wcwidth(wc);
 		if (width < 0) return {len, 1, column, "?"};
 		return {len, static_cast<std::size_t>(width), column,
-		        std::string(input.substr(pos, len))};
+			std::string(input.substr(pos, len))};
 
 	}
 
-	/// Decoded input cells, cursor boundary index and total terminal width.
+	/**
+	 * @brief Decoded input cells, cursor boundary index and total terminal width.
+	 */
 	struct InputLayout {
 		std::vector<InputCell> cells;
 		std::size_t cursor = 0;
@@ -62,6 +73,7 @@ namespace {
 
 	/**
 	 * @brief Measures the editable buffer and maps its byte cursor to a cell boundary.
+	 *
 	 * @param input Complete editable input.
 	 * @param point Cursor byte offset within the buffer.
 	 * @return Cell layout with cumulative widths and cursor index.
@@ -85,6 +97,7 @@ namespace {
 	// the prompt alone is too wide, shorten it to leave space for the input.
 	/**
 	 * @brief Fits the prompt label within a terminal-column budget.
+	 *
 	 * @param prompt Label with optional nonprinting delimiters around styling.
 	 * @param budget Maximum number of visible terminal columns.
 	 * @return Renderable label and its visible width; styling is reset on clipping.
@@ -118,6 +131,7 @@ namespace {
 
 	/**
 	 * @brief Resolves a cell boundary to its terminal column.
+	 *
 	 * @param layout Measured input layout.
 	 * @param index Cell index; the end boundary maps to the total width.
 	 * @return Column offset relative to the beginning of the input.
@@ -126,13 +140,16 @@ namespace {
 		return index < layout.cells.size() ? layout.cells[index].column : layout.width;
 	}
 
-	/// Half-open range of visible input cells and left/right clipping indicators.
+	/**
+	 * @brief Half-open range of visible input cells and left/right clipping indicators.
+	 */
 	struct InputWindow { std::size_t first, last; bool left, right; };
 
 	// Avoid a visually empty edge after the overflow marker when clipping
 	// starts on a space. Never skip the cursor or change the line-editor buffer.
 	/**
 	 * @brief Skips leading spaces at a clipped edge without passing the cursor.
+	 *
 	 * @param layout Measured input layout.
 	 * @param first Proposed first visible cell.
 	 * @return Adjusted first cell, or the original index if no suitable cell follows.
@@ -182,6 +199,7 @@ namespace {
 
 	/**
 	 * @brief Appends visible input cells and the right overflow marker, if needed.
+	 *
 	 * @param out Destination rendering buffer.
 	 * @param layout Measured input layout.
 	 * @param window Selected horizontal viewport.
@@ -205,21 +223,42 @@ namespace {
 		bool initial = true;
 		bool enabled = false;
 
+		/**
+		 * @brief Save the current redisplay callback for a single-row input prompt.
+		 */
 		FixedPrompt();
+
+		/**
+		 * @brief Restore the previous redisplay state after leaving the prompt.
+		 */
 		~FixedPrompt();
+
+		/**
+		 * @brief Render the visible input window and position the cursor.
+		 */
 		void draw();
+
+		/**
+		 * @brief Edit one line and commit any pending output before waiting for input.
+		 */
 		EditorLine read(const std::string& prompt);
 	};
 
-	/// Current fixed prompt, used by redisplay callbacks on the editor thread.
+	/**
+	 * @brief Current fixed prompt, used by redisplay callbacks on the editor thread.
+	 */
 	FixedPrompt* activePrompt = nullptr;
 
-	/// Redisplays the active fixed prompt when installed as the editor hook.
+	/**
+	 * @brief Redisplays the active fixed prompt when installed as the editor hook.
+	 */
 	void fixedPromptRedisplay() {
 		if (activePrompt) activePrompt->draw();
 	}
 
-	/// Enables fixed-row rendering on terminal output while preserving custom hooks.
+	/**
+	 * @brief Enables fixed-row rendering on terminal output while preserving custom hooks.
+	 */
 	FixedPrompt::FixedPrompt() {
 		// Keep the live Filter preview hook in charge of list repainting.
 		// It delegates the actual input row to redisplayPrompt().
@@ -229,7 +268,9 @@ namespace {
 		if (previous == editorRedisplay) editorRedisplayHook = fixedPromptRedisplay;
 	}
 
-	/// Restores the saved redisplay hook and clears the active prompt pointer.
+	/**
+	 * @brief Restores the saved redisplay hook and clears the active prompt pointer.
+	 */
 	FixedPrompt::~FixedPrompt() {
 		if (!enabled) return;
 		editorRedisplayHook = previous;
@@ -238,6 +279,7 @@ namespace {
 
 	/**
 	 * @brief Reads a line using the current prompt renderer.
+	 *
 	 * @param prompt Prompt supplied to the native line editor.
 	 * @return Editor result; a submitted line receives its terminating newline
 	 *         here when fixed-row rendering is enabled.
@@ -259,6 +301,7 @@ namespace {
 	// Emit any multiline header only on the initial redisplay.
 	/**
 	 * @brief Emits the multiline header once and extracts the final prompt row.
+	 *
 	 * @param stream Terminal output stream.
 	 * @param initial Whether this is the initial redisplay; cleared before returning.
 	 * @return View of the final prompt row in the editor's prompt buffer.
@@ -279,6 +322,7 @@ namespace {
 
 	/**
 	 * @brief Builds a single-row repaint with overflow markers and cursor positioning.
+	 *
 	 * @param label Fitted, styled prompt label.
 	 * @param labelWidth Visible terminal width of the label.
 	 * @param layout Measured input layout.
@@ -286,14 +330,14 @@ namespace {
 	 * @return Terminal output including line clearing and cursor movement sequences.
 	 */
 	std::string renderInputLine(const std::string& label, std::size_t labelWidth,
-	                            const InputLayout& layout, const InputWindow& window) {
+		const InputLayout& layout, const InputWindow& window) {
 
 		std::string out = "\r" + label;
 		if (window.left) out += "«";
 		appendWindow(out, layout, window);
 		out += "\033[K\r";
 		const auto cursor = labelWidth + static_cast<std::size_t>(window.left) +
-		    columnAt(layout, layout.cursor) - columnAt(layout, window.first);
+			columnAt(layout, layout.cursor) - columnAt(layout, window.first);
 		if (cursor) out += "\033[" + std::to_string(cursor) + "C";
 		return out;
 
@@ -333,7 +377,9 @@ namespace {
 
 } // namespace
 
-/// Redraws the fixed prompt when active, otherwise delegates to the native editor.
+/**
+ * @brief Redraws the fixed prompt when active, otherwise delegates to the native editor.
+ */
 void redisplayPrompt() {
 
 	if (activePrompt) activePrompt->draw();
@@ -370,20 +416,20 @@ void redisplayPrompt() {
  * mechanism (with fallback polling) unless another watcher owns them.
  * Tab-completion control is still applied when requested.
  *
- * @param prompt               Prompt passed to @c editLine() (may contain
+ * - @p prompt               Prompt passed to @c editLine() (may contain
  *                             \001/\002 markers).
- * @param repaint              Repaint callback (see @ref ListResizeWatcher
+ * - @p repaint              Repaint callback (see @ref ListResizeWatcher
  *                             for the contract). Empty means no resize watcher.
- * @param disableTabCompletion Set to true to temporarily disable Tab completion;
+ * - @p disableTabCompletion Set to true to temporarily disable Tab completion;
  *                             defaults to false.
  *
  * @return The submitted line, or no value on EOF
  *         (Ctrl+D).
  */
 EditorLine editLineWithResize(
-    const std::string& prompt,
-    ListResizeWatcher::Repaint repaint,
-    bool disableTabCompletion) {
+	const std::string& prompt,
+	ListResizeWatcher::Repaint repaint,
+	bool disableTabCompletion) {
 
 	// Use the actual terminal width, including changes between prompts.
 	const TermSize size = terminalSize();
@@ -394,15 +440,23 @@ EditorLine editLineWithResize(
 	FixedPrompt fixedPrompt;
 
 	// Save and restore the Tab binding and completion callbacks.
-	/// Scoped restoration of the editor's Tab binding and completion hook.
+	/**
+	 * @brief Scoped restoration of the editor's Tab binding and completion hook.
+	 */
 	struct TabCompletionGuard {
 		EditorCommand* tabBinding;
 		EditorCompletion* attemptedCompletion;
 
+		/**
+		 * @brief Save the current Tab handler and completion hook.
+		 */
 		TabCompletionGuard()
-		    : tabBinding(editorKeySequenceHandler("\t")),
-		      attemptedCompletion(editorCompletionHook) {}
+			: tabBinding(editorKeySequenceHandler("\t")),
+			  attemptedCompletion(editorCompletionHook) {}
 
+		/**
+		 * @brief Restore the completion callback and Tab binding.
+		 */
 		~TabCompletionGuard() {
 
 			editorCompletionHook = attemptedCompletion;
@@ -410,47 +464,30 @@ EditorLine editLineWithResize(
 
 		}
 
+		/**
+		 * @brief Disallow copy construction of this TabCompletionGuard instance.
+		 */
 		TabCompletionGuard(const TabCompletionGuard&) = delete;
+
+		/**
+		 * @brief Disallow copy assignment of this TabCompletionGuard instance.
+		 */
 		TabCompletionGuard& operator=(const TabCompletionGuard&) = delete;
 	};
 
-	std::unique_ptr<TabCompletionGuard> tabGuard;
-
+	std::optional<TabCompletionGuard> tabGuard;
 	if (disableTabCompletion) {
-		tabGuard = std::make_unique<TabCompletionGuard>();
-
+		tabGuard.emplace();
 		editorCompletionHook = nullptr;
-		editorBindKey('\t', [](int, int) -> int {
-
-			return 0;
-
-		});
+		editorBindKey('\t', [](int, int) { return 0; });
 	}
 
-	if (!repaint) {
-		return fixedPrompt.read(prompt);
-	}
+	if (!repaint) return fixedPrompt.read(prompt);
 
-	/// Temporarily disables native resize handling while the list watcher owns it.
-	struct SigwinchGuard {
-		int saved;
-
-		SigwinchGuard() : saved(editorCatchSigwinch) {
-
-			editorCatchSigwinch = 0;
-
-		}
-
-		~SigwinchGuard() {
-
-			editorCatchSigwinch = saved;
-
-		}
-
-		SigwinchGuard(const SigwinchGuard&) = delete;
-		SigwinchGuard& operator=(const SigwinchGuard&) = delete;
-	} guard;
-
+	/**
+	 * @brief Temporarily disables native resize handling while the list watcher owns it.
+	 */
+	ScopedOverride signals(editorCatchSigwinch, 0);
 	ListResizeWatcher watcher(std::move(repaint));
 	return fixedPrompt.read(prompt);
 
@@ -469,7 +506,9 @@ EditorLine editLineWithResize(
  * where the editor buffer and cursor state are safe to touch.
  */
 struct ListResizeWatcher::Impl {
-	/// Stores the repaint callback and captures the initial terminal dimensions.
+	/**
+	 * @brief Stores the repaint callback and captures the initial terminal dimensions.
+	 */
 	explicit Impl(Repaint r) : repaint(std::move(r)), last(terminalSize()) {}
 
 	Repaint           repaint;
@@ -477,80 +516,21 @@ struct ListResizeWatcher::Impl {
 	EditorRedisplay* prevHook = nullptr;         // resize hook installed before ours
 	int               prevWakeFd = -1;           // previous borrowed wake descriptor
 
-	/// Runs from the line editor's resize hook on the main thread. Repaints the list
-	/// after a resize, updates the line editor's screen dimensions, and restores the prompt.
+	/**
+	 * @brief Runs from the line editor's resize hook on the main thread. Repaints the list
+	 * after a resize, updates the line editor's screen dimensions, and restores the prompt.
+	 */
 	void tick();
 };
 
 namespace {
 
-	/// Atomically set from the signal handler, cleared on the main thread.
-	std::atomic<bool> g_winch{false};
-	static_assert(std::atomic<bool>::is_always_lock_free && std::atomic<int>::is_always_lock_free);
-
-	// Keep the pipe for the process lifetime: a signal handler already running
-	// on another thread must never write to a closed or recycled descriptor.
-	// CLOEXEC prevents inheritance by executed programs. No per-prompt FDs.
-	int g_resizeReadFd = -1;
-	std::atomic<int> g_resizeWriteFd{-1};
-
-	/// Creates the shared nonblocking notification pipe on first use.
-	void ensureResizePipe() {
-
-		if (g_resizeReadFd >= 0) return;
-		int fds[2];
-		if (posix::pipe2(fds, posix::kO_NONBLOCK | posix::kO_CLOEXEC) != 0) return;
-		g_resizeReadFd = fds[0];
-		g_resizeWriteFd.store(fds[1], std::memory_order_release);
-
-	}
-
-	/// Marks a resize pending and wakes the editor (safe from a signal handler).
-	void notifyResize() noexcept {
-
-		const int savedErrno = posix::error();
-		g_winch.store(true, std::memory_order_relaxed);
-		const int fd = g_resizeWriteFd.load(std::memory_order_acquire);
-		if (fd >= 0) {
-			const char byte = 1;
-			posix::ssize_t result;
-			do {
-				result = posix::write(fd, &byte, 1);
-			} while (result < 0 && posix::error() == posix::kEINTR);
-			// EAGAIN means the pipe is already readable; no wakeup is lost.
-		}
-		posix::error() = savedErrno;
-
-	}
-
-	/// Handler installed before ours; preserve its behavior while watching resizes.
-	posix::SignalAction g_prevWinch {};
-	/// Whether the list watcher's SIGWINCH handler was installed successfully.
-	bool             g_winchInstalled = false;
-
-	/// Active watcher used by the line editor resize hook. Accessed only on the
-	/// thread running line editor; set during construction and cleared by stop().
+	using ListWake = ResizeChannel<ResizeOwner::List>;
 	ListResizeWatcher::Impl* g_activeListWatcher = nullptr;
 
 	/**
-	 * @brief Wakes the editor on SIGWINCH and forwards to a prior custom handler.
-	 * @param sig Delivered signal number.
-	 * @param info Signal information supplied by the kernel.
-	 * @param ctx Signal context supplied by the kernel.
+	 * @brief Handles pending resize repainting independently of background refreshes.
 	 */
-	extern "C" void onWinch(int sig, posix::siginfo_t* info, void* ctx) {
-
-		notifyResize();
-		if (posix::signalHandler(g_prevWinch) == posix::defaultSignal() || posix::signalHandler(g_prevWinch) == posix::ignoreSignal()) return;
-		if (g_prevWinch.sa_flags & posix::kSA_SIGINFO) {
-			if (posix::signalAction(g_prevWinch)) posix::signalAction(g_prevWinch)(sig, info, ctx);
-		} else {
-			posix::signalHandler(g_prevWinch)(sig);
-		}
-
-	}
-
-	/// Handles pending resize repainting independently of background refreshes.
 	void listResizeHook() {
 
 		if (g_activeListWatcher) g_activeListWatcher->tick();
@@ -559,13 +539,16 @@ namespace {
 
 } // namespace
 
+/**
+ * @brief Check the terminal dimensions and run the list repaint callback when needed.
+ */
 void ListResizeWatcher::Impl::tick() {
 
 	// Atomically check if true and reset to false in a single instruction.
 	// If a signal arrives during processing, exchange() will leave/set it to true
 	// so a subsequent tick catches it.
-	const bool pending = g_winch.exchange(false, std::memory_order_relaxed);
-	if (g_winchInstalled && !pending) return;
+	const bool pending = ListWake::pending();
+	if (ListWake::installed() && !pending) return;
 
 	const TermSize sz = terminalSize();
 	if (sz.cols == 0 || sz.rows == 0) return;
@@ -597,32 +580,27 @@ void ListResizeWatcher::Impl::tick() {
  * simultaneous list watcher violates the single-instance invariant and
  * terminates the process.
  *
- * @param repaint Callback that repaints the list on the editor thread.
+ * - @p repaint Callback that repaints the list on the editor thread.
  */
 ListResizeWatcher::ListResizeWatcher(Repaint repaint)
-    : impl_(std::make_unique<Impl>(std::move(repaint))) {
+	: impl_(std::make_unique<Impl>(std::move(repaint))) {
 
 	// Only one watcher may be active at a time: resize hook and signal state are process-global.
 	if (g_activeListWatcher != nullptr) std::terminate();
 
 	impl_->prevHook = editorResizeHook;
 	impl_->prevWakeFd = editorResizeWakeFd;
-	ensureResizePipe();
 	g_activeListWatcher = impl_.get();
 	editorResizeHook = listResizeHook;
 
-	posix::SignalAction sa {};
-	posix::signalAction(sa) = onWinch;
-	sa.sa_flags = posix::kSA_SIGINFO | posix::kSA_RESTART;
-	posix::sigemptyset(&sa.sa_mask);
-	g_winchInstalled = (posix::sigaction(posix::kSIGWINCH, &sa, &g_prevWinch) == 0);
-	// Catch a size change between the initial size query and handler installation.
-	editorResizeWakeFd = g_winchInstalled ? g_resizeReadFd : -1;
-	notifyResize();
-
+	ListWake::start();
+	editorResizeWakeFd = ListWake::fd();
+	ListWake::notify();
 }
 
-/// Stops resize watching and restores the state owned by this watcher.
+/**
+ * @brief Stops resize watching and restores the state owned by this watcher.
+ */
 ListResizeWatcher::~ListResizeWatcher() {
 
 	stop();
@@ -640,11 +618,7 @@ void ListResizeWatcher::stop() {
 
 	if (!impl_ || g_activeListWatcher != impl_.get()) return;
 
-	if (g_winchInstalled) {
-		posix::sigaction(posix::kSIGWINCH, &g_prevWinch, nullptr);
-		g_winchInstalled = false;
-	}
-
+	ListWake::stop();
 	g_activeListWatcher = nullptr;
 	// Only undo our own installation; leave it alone if someone replaced the hook since.
 	if (editorResizeHook == listResizeHook) {

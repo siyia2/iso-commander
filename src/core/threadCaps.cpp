@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file threadCaps.cpp
+ * @brief Default worker limits for concurrent operations.
+ */
+
 module isocmd.core.threadCaps;
 
 import std;

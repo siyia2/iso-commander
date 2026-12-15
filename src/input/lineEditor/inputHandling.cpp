@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file inputHandling.cpp
+ * @brief Application prompt handling and confirmation key bindings.
+ */
+
 module isocmd.input.lineEditor.inputHandling;
 
 import isocmd.input.lineEditor.lineEditor;
@@ -30,7 +35,9 @@ void restoreLineEditor() {
 
 }
 
-/// Disables standard completion and history navigation for confirmation prompts.
+/**
+ * @brief Disables standard completion and history navigation for confirmation prompts.
+ */
 void disableLineEditorForConfirmation() {
 
 	editorBindKey('\f', ignoreEditorKeybinding);

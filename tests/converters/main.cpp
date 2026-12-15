@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file main.cpp
  * @brief Runs the dedicated image converter regression tests.
  */
 
@@ -9,10 +9,20 @@
 
 namespace isocmd_tests {
 
+	/**
+	 * @brief Run the conversion fixtures and compare the extracted ISO contents.
+	 */
 	void conversion();
+
+	/**
+	 * @brief Compare converter output sizes with the corresponding estimates.
+	 */
 	void conversionSizeEstimation();
 }
 
+/**
+ * @brief Run the converter tests and return their exit status.
+ */
 int main() {
 
 	using namespace isocmd_tests;

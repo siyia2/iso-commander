@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file cmdAutomationWrite.cpp
+ * @brief Command-line USB write requests and argument validation.
+ */
+
 module isocmd.cmd.cmdAutomation;
 
 import std;
 import isocmd.platform.posix;
-import isocmd.core.cancellation;
-import isocmd.input.terminalControl;
-import isocmd.settings.settings;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.themes;
 import isocmd.write2usb.util.drainingState;
@@ -36,8 +38,8 @@ namespace fs = std::filesystem;
  * @return true if all prerequisite and argument count checks pass; false otherwise.
  */
 static bool validatePrerequisitesAndArgs(const ParsedArgs& args, const WriteTheme& wt,
-                                       std::vector<std::string>& isoArgs,
-                                       std::vector<std::string>& devArgs) {
+	std::vector<std::string>& isoArgs,
+	std::vector<std::string>& devArgs) {
 
 	using namespace WriteValidation;
 
@@ -82,8 +84,8 @@ static bool validatePrerequisitesAndArgs(const ParsedArgs& args, const WriteThem
  * @return std::vector<IsoInfo> A vector containing metadata for all successfully validated ISOs.
  */
 static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs,
-                                          const WriteTheme& wt,
-                                          std::vector<std::string>& errors) {
+	const WriteTheme& wt,
+	std::vector<std::string>& errors) {
 
 	using namespace WriteValidation;
 
@@ -109,7 +111,7 @@ static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs
 		const fs::path canon = fs::canonical(p, ec);
 		const std::string full = ec ? p.string() : canon.string();
 		isos.push_back(IsoInfo{full, fs::path(full).filename().string(), size,
-			                   formatFileSize(size)});
+			formatFileSize(size)});
 	}
 	return isos;
 
@@ -120,7 +122,7 @@ static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs
  *
  * Resolves canonical device paths, checks for duplicate device entries in the argument list,
  * and delegates device-specific checks via
- * @ref WriteValidation::checkDevice.
+ * @c WriteValidation::checkDevice.
  *
  * @param devArgs Vector of raw target device path strings.
  * @param wt The active write theme configuration for styling error messages.
@@ -129,10 +131,10 @@ static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs
  * @param[out] deviceSizes Output vector populated with the capacities (in bytes) of validated devices.
  */
 static void validateDevices(const std::vector<std::string>& devArgs,
-                            const WriteTheme& wt,
-                            std::vector<std::string>& errors,
-                            std::vector<std::string>& devices,
-                            std::vector<std::uint64_t>& deviceSizes) {
+	const WriteTheme& wt,
+	std::vector<std::string>& errors,
+	std::vector<std::string>& devices,
+	std::vector<std::uint64_t>& deviceSizes) {
 
 	using namespace WriteValidation;
 	std::unordered_set<std::string> seen;
@@ -157,121 +159,6 @@ static void validateDevices(const std::vector<std::string>& devArgs,
 }
 
 /**
- * @brief Executes silent write operations in asynchronous worker threads.
- *
- * Disables standard input and dispatches parallel tasks to the static thread pool,
- * managing futures and tracking completion/failure statuses.
- *
- * @param pairsPtr Shared pointer containing paired ISO metadata and target device paths.
- * @param progressDataPtr Shared pointer to the progress state tracking vector.
- * @param pool Reference to the static thread pool used for concurrent writes.
- */
-static void executeSilentWriteOperations(
-    std::shared_ptr<std::vector<std::pair<IsoInfo, std::string>>> pairsPtr,
-    std::shared_ptr<std::vector<ProgressInfo>> progressDataPtr,
-    ThreadPool& pool) {
-
-	disableInput();
-
-	std::vector<std::future<void>> futures;
-	futures.reserve(pairsPtr->size());
-
-	for (std::size_t i = 0; i < pairsPtr->size(); ++i) {
-		futures.emplace_back(pool.enqueue(
-		    [pairsPtr, progressDataPtr, i]() {
-
-				const auto& [iso, device] = (*pairsPtr)[i];
-
-				const bool success = writeIsoToDevice(
-				    iso.path, device, i, *progressDataPtr);
-
-				auto& progress = (*progressDataPtr)[i];
-
-				if (success) {
-					progress.completed.store(true);
-				} else if (!progress.cancelObserved.load()) {
-					progress.failed.store(true);
-				}
-
-			}));
-	}
-
-	for (auto& future : futures) {
-		if (future.valid())
-		    future.wait();
-	}
-
-}
-
-/**
- * @brief Collects capacity validation errors across all target devices.
- *
- * Pairs each target device with either the single supplied ISO or the corresponding
- * positional ISO, then appends any error returned by `WriteValidation::checkCapacity`.
- *
- * @param wt Active `write2usb` UI theme used for formatting error messages.
- * @param isos Validated ISO metadata entries (must have size 1 or match `devices.size()`).
- * @param devices Validated target device paths.
- * @param deviceSizes Capacity in bytes corresponding to each entry in `devices`.
- * @param[in,out] errors Error list to which capacity check failures are appended.
- */
-static void collectCapacityErrors(const WriteTheme& wt,
-                                  const std::vector<IsoInfo>& isos,
-                                  const std::vector<std::string>& devices,
-                                  const std::vector<std::uint64_t>& deviceSizes,
-                                  std::vector<std::string>& errors) {
-
-	for (std::size_t d = 0; d < devices.size(); ++d) {
-		const IsoInfo& iso = (isos.size() == 1) ? isos[0] : isos[d];
-		if (auto err = WriteValidation::checkCapacity(wt, iso, devices[d], deviceSizes[d])) {
-			errors.push_back(std::move(*err));
-		}
-	}
-
-}
-
-/**
- * @brief Builds ISO-to-device write pairs from validated ISOs and devices.
- *
- * Broadcasts a single ISO across all target devices when `isos.size() == 1`;
- * otherwise pairs `isos[d]` with `devices[d]` in order.
- *
- * @param isos Validated ISO metadata entries.
- * @param devices Validated target device paths.
- * @return std::vector<std::pair<IsoInfo, std::string>> Ordered list of write pairs.
- */
-static std::vector<std::pair<IsoInfo, std::string>> buildWritePairs(
-    const std::vector<IsoInfo>& isos,
-    const std::vector<std::string>& devices) {
-
-	std::vector<std::pair<IsoInfo, std::string>> pairs;
-	pairs.reserve(devices.size());
-	for (std::size_t d = 0; d < devices.size(); ++d) {
-		pairs.emplace_back(isos.size() == 1 ? isos[0] : isos[d], devices[d]);
-	}
-	return pairs;
-
-}
-
-/**
- * @brief Allocates and initializes progress tracking records for each write pair.
- *
- * @param pairs ISO-to-device pairs scheduled for writing.
- * @return std::shared_ptr<std::vector<ProgressInfo>> Shared progress vector passed to worker execution.
- */
-static std::shared_ptr<std::vector<ProgressInfo>> buildProgressData(
-    const std::vector<std::pair<IsoInfo, std::string>>& pairs) {
-
-	auto progressDataPtr = std::make_shared<std::vector<ProgressInfo>>();
-	progressDataPtr->reserve(pairs.size());
-	for (const auto& [iso, device] : pairs) {
-		progressDataPtr->emplace_back(iso.filename, device, iso.sizeStr, iso.path);
-	}
-	return progressDataPtr;
-
-}
-
-/**
  * @brief Verifies that requested write jobs fit within the thread pool capacity.
  *
  * Prints the formatted `write2usb` selection limit error to `std::cerr` if
@@ -283,12 +170,10 @@ static std::shared_ptr<std::vector<ProgressInfo>> buildProgressData(
  * @return bool `true` if `jobCount` is within `pool.threadCount()`; `false` otherwise.
  */
 static bool checkWriteJobsFitThreadPool(const WriteTheme& wt,
-                                 std::size_t jobCount,
-                                 const ThreadPool& pool) {
+	std::size_t jobCount,
+	const ThreadPool& pool) {
 
-	if (jobCount <= pool.threadCount()) {
-		return true;
-	}
+	if (jobCount <= pool.threadCount()) return true;
 
 	std::cerr << "\n" << wt.colorFailure << "Error: "
 	          << UI::Palette::Yellow << "write2usb"
@@ -297,26 +182,6 @@ static bool checkWriteJobsFitThreadPool(const WriteTheme& wt,
 	          << wt.colorFailure << " (thread pool size)."
 	          << wt.editorResetCol << "\n\n";
 	return false;
-
-}
-
-/**
- * @brief Counts how many write jobs reported completion and returns the process exit code.
- *
- * @param progressData Progress records updated by worker threads.
- * @return int `0` if every job completed; `1` otherwise.
- */
-static int evaluateWriteResult(const std::vector<ProgressInfo>& progressData) {
-
-	std::size_t ok = 0;
-	for (const auto& progress : progressData) {
-		if (progress.completed.load()) {
-			++ok;
-		}
-	}
-
-	return ok == progressData.size() ? 0 : 1;
-
 }
 
 /**
@@ -327,8 +192,8 @@ static int evaluateWriteResult(const std::vector<ProgressInfo>& progressData) {
  * and are paired in argument order.
  *
  * Every validation error is collected and reported (using the write2usb UI theme) before
- * any hardware is touched. Per device, this includes checks in @ref WriteValidation::checkDevice
- * and capacity checks in @ref WriteValidation::checkCapacity.
+ * any hardware is touched. Per device, this includes checks in @c WriteValidation::checkDevice
+ * and capacity checks in @c WriteValidation::checkCapacity.
  *
  * @param args Parsed command-line arguments containing target devices, ISO paths, and execution flags.
  * @return int Returns `0` if all write operations completed successfully; `1` on validation failure,
@@ -340,9 +205,7 @@ int handleWriteUsb(const ParsedArgs& args) {
 	const WriteTheme wt = getWriteTheme();
 
 	std::vector<std::string> isoArgs, devArgs;
-	if (!validatePrerequisitesAndArgs(args, wt, isoArgs, devArgs)) {
-		return 1;
-	}
+	if (!validatePrerequisitesAndArgs(args, wt, isoArgs, devArgs)) return 1;
 
 	std::vector<std::string> errors;
 	std::vector<IsoInfo> isos = validateIsos(isoArgs, wt, errors);
@@ -351,8 +214,16 @@ int handleWriteUsb(const ParsedArgs& args) {
 	std::vector<std::uint64_t> deviceSizes;
 	validateDevices(devArgs, wt, errors, devices, deviceSizes);
 
+	std::vector<std::pair<IsoInfo, std::string>> pairs;
 	if (errors.empty()) {
-		collectCapacityErrors(wt, isos, devices, deviceSizes, errors);
+		pairs.reserve(devices.size());
+		for (std::size_t d = 0; d < devices.size(); ++d) {
+			const auto& iso = isos.size() == 1 ? isos.front() : isos[d];
+			if (auto error = checkCapacity(wt, iso, devices[d], deviceSizes[d]))
+				errors.push_back(std::move(*error));
+			else
+				pairs.emplace_back(iso, devices[d]);
+		}
 	}
 
 	if (!errors.empty()) {
@@ -366,30 +237,14 @@ int handleWriteUsb(const ParsedArgs& args) {
 		return 1;
 	}
 
-	ThreadPool& pool = getStaticThreadPool();
-	auto pairsPtr = std::make_shared<std::vector<std::pair<IsoInfo, std::string>>>(
-	    buildWritePairs(isos, devices));
-
-	if (!checkWriteJobsFitThreadPool(wt, pairsPtr->size(), pool)) {
-		return 1;
-	}
-
-	if (!args.silentMode) {
-		bool allSucceeded = false;
-		performWriteOperation(*pairsPtr, &allSucceeded, args.verifyUsb);
-		g_drainingManager.joinAll();
-		std::cout << "\n";
-		return allSucceeded ? 0 : 1;
-	}
-
-	auto progressDataPtr = buildProgressData(*pairsPtr);
-	const bool buffered = write2usbBufferedEnabled();
-	for (auto& row : *progressDataPtr) {
-		row.verifyRequested = args.verifyUsb;
-		row.bufferedWrites = buffered;
-	}
-	executeSilentWriteOperations(pairsPtr, progressDataPtr, pool);
+	if (!checkWriteJobsFitThreadPool(wt, pairs.size(), getStaticThreadPool())) return 1;
+	bool succeeded = false;
+	if (args.silentMode)
+		succeeded = WriteExecution::performSilent(pairs, writeIsoToDevice, args.verifyUsb);
+	else
+		performWriteOperation(pairs, &succeeded, args.verifyUsb);
 	g_drainingManager.joinAll();
-	return evaluateWriteResult(*progressDataPtr);
-
+	if (!args.silentMode)
+		std::cout << "\n";
+	return succeeded ? 0 : 1;
 }

@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file inputHandling.cppm
+ * @brief Application-specific line editor keybindings and confirmation mode.
+ */
+
 export module isocmd.input.lineEditor.inputHandling;
 
 import std;
 
 export {
 
-/**
- * @file
- * @brief Application-specific line editor keybindings and confirmation mode.
- */
+	// --- Line Editor Interface & UI Customization ---
+	// High-level wrapper functions for the line editor interactive prompt.
 
-// --- Line Editor Interface & UI Customization ---
-// High-level wrapper functions for the line editor interactive prompt.
+	/**
+	 * @brief Reinstate the normal editor completion and navigation bindings.
+	 */
+	void restoreLineEditor();
 
-void restoreLineEditor();
-void disableLineEditorForConfirmation();
+	/**
+	 * @brief Disable completion and history navigation during a confirmation prompt.
+	 */
+	void disableLineEditorForConfirmation();
 
 }

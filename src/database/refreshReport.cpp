@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file refreshReport.cpp
+ * @brief Assembly of background refresh results for the UI.
+ */
+
 module isocmd.database.refreshReport;
 
 import std;
@@ -36,27 +41,32 @@ static int countDifferentEntries(const std::vector<std::string>& allIsoFiles, co
 
 }
 
+/**
+ * @brief Reconcile scan results with the database and prepare the refresh report.
+ */
 DatabaseRefreshReport finalizeDatabaseRefresh(DatabaseRefreshResult& result) {
-    if (result.newISOFound) {
-        loadFromDatabase(GlobalState::globalIsoFileList);
-    }
-    const bool saveSuccess = GlobalState::g_operationCancelled
-        ? false : saveToDatabase(result.allIsoFiles, &result.newISOFound);
-    const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count();
-    const double totalElapsed = static_cast<double>(now - result.start_time_ns) / 1e9;
-    const int deltaCount = (!result.allIsoFiles.empty() && saveSuccess && result.newISOFound)
-        ? countDifferentEntries(result.allIsoFiles, GlobalState::globalIsoFileList) : 0;
-    return {
-        .totalProcessed = result.totalFiles.load(),
-        .deltaCount = deltaCount,
-        .totalElapsed = totalElapsed,
-        .hasValidPaths = !result.validPaths.empty(),
-        .hasIsoFiles = !result.allIsoFiles.empty(),
-        .newISOFound = result.newISOFound,
-        .saveSuccess = saveSuccess,
-        .cancelled = GlobalState::g_operationCancelled,
-        .invalidPaths = result.invalidPaths,
-        .uniqueErrorMessages = result.uniqueErrorMessages,
-    };
+
+	if (result.newISOFound) {
+		loadFromDatabase(GlobalState::globalIsoFileList);
+	}
+	const bool saveSuccess = GlobalState::g_operationCancelled
+		? false : saveToDatabase(result.allIsoFiles, &result.newISOFound);
+	const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+		std::chrono::steady_clock::now().time_since_epoch()).count();
+	const double totalElapsed = static_cast<double>(now - result.start_time_ns) / 1e9;
+	const int deltaCount = (!result.allIsoFiles.empty() && saveSuccess && result.newISOFound)
+		? countDifferentEntries(result.allIsoFiles, GlobalState::globalIsoFileList) : 0;
+	return {
+		.totalProcessed = result.totalFiles.load(),
+		.deltaCount = deltaCount,
+		.totalElapsed = totalElapsed,
+		.hasValidPaths = !result.validPaths.empty(),
+		.hasIsoFiles = !result.allIsoFiles.empty(),
+		.newISOFound = result.newISOFound,
+		.saveSuccess = saveSuccess,
+		.cancelled = GlobalState::g_operationCancelled,
+		.invalidPaths = result.invalidPaths,
+		.uniqueErrorMessages = result.uniqueErrorMessages,
+	};
+
 }

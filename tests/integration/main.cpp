@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file main.cpp
  * @brief Dispatches integration test groups and isolated PTY workflows.
  */
 
@@ -11,43 +11,185 @@ import isocmd.input.lineEditor.lineEditor;
 
 namespace isocmd_tests {
 
+	/**
+	 * @brief Run the child process for editor hook and terminal restoration.
+	 */
 	int lineEditorGuardsChild();
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for editor hook and terminal restoration.
+	 */
 	int lineEditorGuardsTest(const char* binary);
+
+	/**
+	 * @brief Exercise background import, deduplication and restart.
+	 */
 	void backgroundImport();
+
+	/**
+	 * @brief Exercise copy, move, delete and failure cleanup.
+	 */
 	void filesystemOperations();
+
+	/**
+	 * @brief Exercise multi-destination move rename optimization.
+	 */
 	void multiDestinationMoves();
+
+	/**
+	 * @brief Exercise copy/move database destination eligibility.
+	 */
 	void transferDestinationImports();
+
+	/**
+	 * @brief Exercise directory traversal and depth.
+	 */
 	void directoryTraversal();
+
+	/**
+	 * @brief Exercise SIGINT cancellation and recovery.
+	 */
 	void cancellation();
+
+	/**
+	 * @brief Exercise active copy cancellation and recovery.
+	 */
 	void activeCancellation();
+
+	/**
+	 * @brief Exercise USB writer validation and Windows copy engine.
+	 */
 	void usbWriter();
+
+	/**
+	 * @brief Exercise Windows copy I/O retries and short transfers.
+	 */
 	void windowsIoRecovery();
+
+	/**
+	 * @brief Exercise Windows double-buffered read/write overlap.
+	 */
 	void windowsDoubleBuffering();
+
+	/**
+	 * @brief Exercise Windows cancellation survives UI reset.
+	 */
 	void windowsLatchedCancellation();
+
+	/**
+	 * @brief Exercise readback cancellation survives UI reset during I/O.
+	 */
 	void readbackLatchedDuringIo();
+
+	/**
+	 * @brief Exercise Windows copy I/O failures, cancellation and recovery.
+	 */
 	void windowsIoFailures();
+
+	/**
+	 * @brief Exercise Windows copy cleanup syscall failures.
+	 */
 	void windowsCleanupFailures();
+
+	/**
+	 * @brief Exercise Windows FAT32 and NTFS direct I/O recovery.
+	 */
 	void windowsDirectRecovery();
+
+	/**
+	 * @brief Exercise Windows FAT32 and NTFS direct writes.
+	 */
 	void windowsFilesystemWriteModes();
+
+	/**
+	 * @brief Exercise Windows FAT32 and NTFS buffered writes.
+	 */
 	void windowsBufferedWrites();
+
+	/**
+	 * @brief Run the child process for input rendering and resizing.
+	 */
 	int terminalChild();
+
+	/**
+	 * @brief Run the child process for search progress and clipping.
+	 */
 	int searchProgressChild();
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for search progress and clipping.
+	 */
 	int searchProgressTest(const char* binary);
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for input rendering and resizing.
+	 */
 	int terminalTest(const char* binary);
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for menu navigation.
+	 */
 	int menuTest(const char* binary);
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for interactive selection and file operations.
+	 */
 	int workflowTest(const char* binary);
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for settings validation and persistence.
+	 */
 	int settingsWorkflowTest(const char* binary);
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for theme changes and palette restoration.
+	 */
 	int themeWorkflowTest(const char* binary);
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for database import and history.
+	 */
 	int importWorkflowTest(const char* binary);
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for image discovery and conversion.
+	 */
 	int conversionWorkflowTest(const char* binary);
+
+	/**
+	 * @brief Run the child process for USB mapping and confirmation.
+	 */
 	int writeUiChild();
+
+	/**
+	 * @brief Run the child process for USB progress and cancellation.
+	 */
 	int progressScreenChild();
+
+	/**
+	 * @brief Run the child process for batch progress and final reports.
+	 */
 	int sharedProgressChild();
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for batch progress and final reports.
+	 */
 	int sharedProgressTest(const char* binary);
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for USB mapping and confirmation.
+	 */
 	int writeUiTest(const char* binary);
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for USB progress and cancellation.
+	 */
 	int progressScreenTest(const char* binary);
 }
 
+/**
+ * @brief Run the integration tests and return their exit status.
+ */
 int main(int argc, char** argv) {
 
 	editorInitializeLocale();

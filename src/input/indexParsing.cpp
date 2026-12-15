@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file indexParsing.cpp
+ * @brief Parsing and validation of numbered selections and ranges.
+ */
+
 module isocmd.input.indexParsing;
 
 import std;
@@ -31,6 +36,9 @@ namespace index_parsing {
 
 	}
 
+	/**
+	 * @brief Parse the two endpoints of a selection range and validate their bounds.
+	 */
 	ParseResult parseIndexRange(std::string_view token, int& lo, int& hi) {
 
 		const auto dash = token.find('-');

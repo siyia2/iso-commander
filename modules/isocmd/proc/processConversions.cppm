@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file processConversions.cppm
+ * @brief Interactive conversion scheduling and progress reporting.
+ */
+
 export module isocmd.proc.processConversions;
 
 import std;
@@ -7,8 +12,10 @@ import isocmd.converters.shared.imageFormat;
 
 export {
 
-/// Processes a user selection for converting images to ISO.
-void processInputForConversions(const std::string& input, std::vector<std::string>& fileList,
-                                ImageFormat mode, bool& verbose);
+	/**
+	 * @brief Processes a user selection for converting images to ISO.
+	 */
+	void processInputForConversions(const std::string& input, std::vector<std::string>& fileList,
+		ImageFormat mode, bool& verbose);
 
 }

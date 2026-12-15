@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file history.cpp
+ * @brief Loading, deduplication and persistence of prompt history.
+ */
+
 module isocmd.input.history;
 
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.app.main;
 import isocmd.core.paths;
 import isocmd.input.terminalControl;
 import isocmd.ui.interface.pausePrompts;
@@ -28,18 +32,12 @@ import isocmd.ui.display.themes;
 bool isHistoryFileEmpty(const std::string& filePath) {
 
 	posix::Stat fileInfo;
-	if (posix::stat(filePath.c_str(), &fileInfo) != 0) {
-		return true;
-	}
+	if (posix::stat(filePath.c_str(), &fileInfo) != 0) return true;
 
-	if (fileInfo.st_size == 0) {
-		return true;
-	}
+	if (fileInfo.st_size == 0) return true;
 
 	std::ifstream file(filePath);
-	if (!file.is_open()) {
-		return true;
-	}
+	if (!file.is_open()) return true;
 
 	bool hasNonWhitespace = false;
 	bool hasEntryStartingWithSlash = false;
@@ -58,9 +56,7 @@ bool isHistoryFileEmpty(const std::string& filePath) {
 		}
 	}
 
-	if (!hasNonWhitespace || !hasEntryStartingWithSlash) {
-		return true;
-	}
+	if (!hasNonWhitespace || !hasEntryStartingWithSlash) return true;
 
 	return false;
 
@@ -89,9 +85,7 @@ void loadHistory(HistoryKind kind) {
 	std::size_t maxLines = kind == HistoryKind::FolderPath ? GlobalState::MAX_HISTORY_LINES : GlobalState::MAX_HISTORY_PATTERN_LINES;
 	if (maxLines == 0) return;
 
-	if (!std::filesystem::exists(targetFilePath)) {
-		return;
-	}
+	if (!std::filesystem::exists(targetFilePath)) return;
 
 	int fd = posix::open(targetFilePath.c_str(), posix::kO_RDONLY);
 	if (fd == -1) return;
@@ -107,7 +101,7 @@ void loadHistory(HistoryKind kind) {
 		while (std::fgets(buf, sizeof(buf), f)) {
 			std::string line(buf);
 			if (!line.empty() && line.back() == '\n')
-			    line.pop_back();
+				line.pop_back();
 			if (!line.empty()) {
 				editorAddHistory(line);
 			}
@@ -152,9 +146,7 @@ static void ensureParentDirectoryExists(const std::string& filePath) {
 static int openAndLockTruncatedFile(const std::string& filePath) {
 
 	const int fd = posix::open(filePath.c_str(), posix::kO_WRONLY | posix::kO_CREAT, 0644);
-	if (fd == -1) {
-		return -1;
-	}
+	if (fd == -1) return -1;
 
 	if (posix::flock(fd, posix::kLOCK_EX) == -1) {
 		posix::close(fd);
@@ -185,9 +177,7 @@ static std::vector<std::string> collectUniqueHistoryLines(std::size_t maxLines) 
 
 	std::vector<std::string> finalLines;
 	const auto& histList = editorHistoryList();
-	if (histList.empty() || maxLines == 0) {
-		return finalLines;
-	}
+	if (histList.empty() || maxLines == 0) return finalLines;
 
 	const auto count = histList.size();
 
@@ -196,15 +186,11 @@ static std::vector<std::string> collectUniqueHistoryLines(std::size_t maxLines) 
 
 	for (std::size_t i = count; i > 0; --i) {
 		const auto& line = histList[i - 1];
-		if (line.empty()) {
-			continue;
-		}
+		if (line.empty()) continue;
 
 		if (seen.insert(line).second) {
 			finalLines.push_back(line);
-			if (finalLines.size() >= maxLines) {
-				break;
-			}
+			if (finalLines.size() >= maxLines) break;
 		}
 	}
 
@@ -265,9 +251,9 @@ static void writeLinesAndUnlock(int fd, const std::vector<std::string>& lines) {
 void saveHistory(HistoryKind kind) {
 
 	const std::string& targetFilePath =
-	    kind == HistoryKind::FolderPath ? GlobalState::historyFilePath : GlobalState::filterHistoryFilePath;
+		kind == HistoryKind::FolderPath ? GlobalState::historyFilePath : GlobalState::filterHistoryFilePath;
 	const std::size_t maxLines =
-	    kind == HistoryKind::FolderPath ? GlobalState::MAX_HISTORY_LINES : GlobalState::MAX_HISTORY_PATTERN_LINES;
+		kind == HistoryKind::FolderPath ? GlobalState::MAX_HISTORY_LINES : GlobalState::MAX_HISTORY_PATTERN_LINES;
 
 	if (maxLines == 0) {
 		editorClearHistory();
@@ -277,9 +263,7 @@ void saveHistory(HistoryKind kind) {
 	ensureParentDirectoryExists(targetFilePath);
 
 	const int fd = openAndLockTruncatedFile(targetFilePath);
-	if (fd == -1) {
-		return;
-	}
+	if (fd == -1) return;
 
 	const std::vector<std::string> finalLines = collectUniqueHistoryLines(maxLines);
 	writeLinesAndUnlock(fd, finalLines);
@@ -316,7 +300,7 @@ void saveHistory(HistoryKind kind) {
  *                      redraws after the first; may be empty.
  */
 void clearHistory(const std::string& inputSearch,
-                  const std::function<void()>& repaintHeader) {
+	const std::function<void()>& repaintHeader) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();

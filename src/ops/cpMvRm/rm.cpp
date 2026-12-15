@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file rm.cpp
+ * @brief File removal and per-path result reporting.
+ */
+
 module isocmd.ops.cpMvRm.cpMvRm;
 
 import std;
@@ -28,10 +33,10 @@ namespace fs = std::filesystem;
  * @return True if deletion was confirmed.
  */
 bool handleDeleteOperation(
-    const std::vector<std::string>& isoFiles,
-    const std::vector<std::vector<int>>& indexChunks,
-    bool& resetFilterAfterOperation,
-    bool& deleteAborted
+	const std::vector<std::string>& isoFiles,
+	const std::vector<std::vector<int>>& indexChunks,
+	bool& resetFilterAfterOperation,
+	bool& deleteAborted
 )
 {
 
@@ -50,16 +55,15 @@ bool handleDeleteOperation(
 	std::string reset = "\001" + std::string(UI::Palette::BoldReset) + "\002";
 
 	std::vector<std::string> entries =
-	    generateIsoEntries(indexChunks, isoFiles);
+		generateIsoEntries(indexChunks, isoFiles);
 
 	sortFilesCaseInsensitive(entries);
 
 	const std::string promptPrefix = "\n";
 
 	std::string promptSuffix(blue);
-	promptSuffix.append("The selected ").append(green).append("ISO").append(blue)
-	            .append(" will be ").append(red).append("*PERMANENTLY DELETED*")
-	            .append(blue).append(". Proceed? (y/n): ").append(reset);
+	appendText(promptSuffix, {"The selected ", green, "ISO", blue, " will be ", red, "*PERMANENTLY DELETED*",
+	                          blue, ". Proceed? (y/n): ", reset});
 
 	bool isPageTurn = false;
 
@@ -88,13 +92,13 @@ bool handleDeleteOperation(
 			EditorKeyBindGuard keyGuard;
 
 			userInput = handlePaginatedDisplay(
-			    entries,
-			    promptPrefix,
-			    promptSuffix,
-			    setupEnv,
-			    isPageTurn,
-			    currentPage,
-			    true
+				entries,
+				promptPrefix,
+				promptSuffix,
+				setupEnv,
+				isPageTurn,
+				currentPage,
+				true
 			);
 		}
 
@@ -134,11 +138,11 @@ bool handleDeleteOperation(
  * @param fileSize File size in bytes.
  */
 void performDeleteOperation(
-    OperationContext& ctx,
-    const fs::path& srcPath,
-    std::string_view srcDir,
-    std::string_view srcFile,
-    std::size_t fileSize
+	OperationContext& ctx,
+	const fs::path& srcPath,
+	std::string_view srcDir,
+	std::string_view srcFile,
+	std::size_t fileSize
 )
 {
 
@@ -149,11 +153,8 @@ void performDeleteOperation(
 		std::string msg;
 		msg.reserve(128 + displaySrc.size());
 
-		msg.append(colors.error_label).append("✗ ")
-		   .append(colors.error_path).append(displaySrc)
-		   .append(colors.success_label).append(": ").append(colors.error_label)
-		   .append("Cancelled")
-		   .append(UI::Palette::BoldReset);
+		appendText(msg, {colors.error_label, "✗ ", colors.error_path, displaySrc, colors.success_label, ": ",
+		                 colors.error_label, "Cancelled", UI::Palette::BoldReset});
 
 		ctx.reporter.addError(std::move(msg));
 		if (ctx.cancelledTasks) ctx.cancelledTasks->fetch_add(1, std::memory_order_relaxed);
@@ -171,23 +172,22 @@ void performDeleteOperation(
 	if (fs::remove(srcPath, ec)) {
 		if (ctx.completedBytes) {
 			ctx.completedBytes->fetch_add(
-			    fileSize,
-			    std::memory_order_relaxed
+				fileSize,
+				std::memory_order_relaxed
 			);
 		}
 
 		std::string msg;
 		msg.reserve(
-		    2 * colors.success_label.size() +
-		    colors.success_path.size() +
-		    displaySrc.size() +
-		    2 * UI::Palette::BoldReset.size() +
-		    16
+			2 * colors.success_label.size() +
+			colors.success_path.size() +
+			displaySrc.size() +
+			2 * UI::Palette::BoldReset.size() +
+			16
 		);
 
-		msg.append(colors.success_path).append("✓ ").append(displaySrc)
-		   .append(colors.success_label).append(": Deleted")
-		   .append(UI::Palette::BoldReset);
+		appendText(msg, {colors.success_path, "✓ ", displaySrc, colors.success_label, ": Deleted",
+		                 UI::Palette::BoldReset});
 
 		ctx.reporter.addSuccess(std::move(msg));
 
@@ -196,18 +196,16 @@ void performDeleteOperation(
 		}
 	} else {
 		const std::string_view errorDetail =
-		    (!ec || ec == std::errc::no_such_file_or_directory) ? "MissingFile" :
-		    (ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? "NoAccess" : "Failed";
+			(!ec || ec == std::errc::no_such_file_or_directory) ? "MissingFile" :
+			(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? "NoAccess" : "Failed";
 
 		std::string msg;
 		msg.reserve(128 + displaySrc.size() + errorDetail.size());
 
-		msg.append(colors.error_label).append("✗ ")
-		   .append(colors.error_path).append(displaySrc)
-		   .append(colors.success_label).append(": ")
-		   .append(errorDetail == "MissingFile" ? getConversionThemeStrings().missingLabel : colors.error_label)
-		   .append(errorDetail)
-		   .append(UI::Palette::BoldReset);
+		appendText(msg, {colors.error_label, "✗ ", colors.error_path, displaySrc, colors.success_label, ": ",
+		                 errorDetail == "MissingFile" ? getConversionThemeStrings().missingLabel
+		                                              : colors.error_label,
+		                 errorDetail, UI::Palette::BoldReset});
 
 		ctx.reporter.addError(std::move(msg));
 

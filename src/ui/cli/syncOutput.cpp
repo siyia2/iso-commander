@@ -42,6 +42,9 @@ SyncOutput::~SyncOutput() {
 
 }
 
+/**
+ * @brief End the current synchronized frame before the editor waits for input.
+ */
 void SyncOutput::commitPending() {
 
 	if (frameDepth == 0) return;

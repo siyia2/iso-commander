@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file filtering.cpp
  * @brief Checks filter grammar and compares randomized results with a scalar reference.
  */
 
@@ -13,11 +13,13 @@ import isocmd.util.stringManipulation;
 
 namespace isocmd_tests {
 
-	/** @brief Checks caller-selected projections without reading display globals. */
+	/**
+	 * @brief Checks caller-selected projections without reading display globals.
+	 */
 	static void filterProjectionCommit() {
 
 		const std::vector<std::string> source{
-		    "/iso/Alpha/Game.iso", "/iso/Beta/Other.iso", "/iso/Gamma/Game~old~hash"};
+			"/iso/Alpha/Game.iso", "/iso/Beta/Other.iso", "/iso/Gamma/Game~old~hash"};
 		std::vector<std::string> displayed = source;
 		bool filtered = false, clear = false;
 		std::size_t page = 2;
@@ -43,40 +45,46 @@ namespace isocmd_tests {
 
 	}
 
-    static void filterRefreshPreservesSelection() {
-        std::optional<FilteringState> committed = FilteringState{{1}, "beta", true};
-        std::vector<std::string> displayed{"/iso/beta.iso"};
-        const std::unordered_set<std::string> oldPaths{"/iso/alpha.iso", "/iso/beta.iso"};
-        const std::vector<std::string> refreshed{"/iso/alpha.iso", "/iso/beta-new.iso", "/iso/beta.iso", "/beta/other.iso"};
-        bool filtered = true;
-        refreshFilterKeepingResults(refreshed, oldPaths, committed, displayed, filtered);
-        CHECK(filtered && committed.has_value());
-        CHECK(displayed == std::vector<std::string>({"/iso/beta-new.iso", "/iso/beta.iso"}));
-        CHECK(committed->originalIndices == Indices({1, 2}));
-        const std::vector<std::string> reordered{"/iso/beta.iso", "/iso/beta-new.iso", "/iso/alpha.iso"};
-        refreshFilteredSourceIndices(reordered, committed, displayed);
-        CHECK(committed->originalIndices == Indices({1, 0}));
-        refreshFilteredSourceIndices({"/iso/beta.iso"}, committed, displayed);
-        CHECK(committed->originalIndices == Indices({1, 0}));
-        refreshFilterKeepingResults({"/iso/alpha.iso"}, oldPaths, committed, displayed, filtered);
-        CHECK(!filtered && !committed.has_value() && displayed.empty());
-    }
+	/**
+	 * @brief Check that refreshing a filtered view keeps pending paths associated with the right
+	 * entries.
+	 */
+	static void filterRefreshPreservesSelection() {
+		std::optional<FilteringState> committed = FilteringState{{1}, "beta", true};
+		std::vector<std::string> displayed{"/iso/beta.iso"};
+		const std::unordered_set<std::string> oldPaths{"/iso/alpha.iso", "/iso/beta.iso"};
+		const std::vector<std::string> refreshed{"/iso/alpha.iso", "/iso/beta-new.iso", "/iso/beta.iso", "/beta/other.iso"};
+		bool filtered = true;
+		refreshFilterKeepingResults(refreshed, oldPaths, committed, displayed, filtered);
+		CHECK(filtered && committed.has_value());
+		CHECK(displayed == std::vector<std::string>({"/iso/beta-new.iso", "/iso/beta.iso"}));
+		CHECK(committed->originalIndices == Indices({1, 2}));
+		const std::vector<std::string> reordered{"/iso/beta.iso", "/iso/beta-new.iso", "/iso/alpha.iso"};
+		refreshFilteredSourceIndices(reordered, committed, displayed);
+		CHECK(committed->originalIndices == Indices({1, 0}));
+		refreshFilteredSourceIndices({"/iso/beta.iso"}, committed, displayed);
+		CHECK(committed->originalIndices == Indices({1, 0}));
+		refreshFilterKeepingResults({"/iso/alpha.iso"}, oldPaths, committed, displayed, filtered);
+		CHECK(!filtered && !committed.has_value() && displayed.empty());
+	}
 
-    /** @brief Keeps short and heap-backed path matches and their first source indices. */
-    static void filterRefreshBorrowedPathIndex() {
-        const std::string shortPath = "/a.iso";
-        const std::string longPath = "/iso/" + std::string(200, 'x') + ".iso";
-        const std::vector<std::string> refreshed{longPath, shortPath, longPath};
-        const std::unordered_set<std::string> oldPaths{shortPath, longPath};
-        std::optional<FilteringState> committed = FilteringState{{0, 1}, "iso", true};
-        std::vector<std::string> displayed{shortPath, longPath};
-        bool filtered = true;
-        refreshFilterKeepingResults(refreshed, oldPaths, committed, displayed, filtered);
-        CHECK(filtered && committed.has_value());
-        CHECK(displayed == std::vector<std::string>({longPath, shortPath}));
-        CHECK(committed->originalIndices == Indices({0, 1}));
-        CHECK(refreshed == std::vector<std::string>({longPath, shortPath, longPath}));
-    }
+	/**
+	 * @brief Keeps short and heap-backed path matches and their first source indices.
+	 */
+	static void filterRefreshBorrowedPathIndex() {
+		const std::string shortPath = "/a.iso";
+		const std::string longPath = "/iso/" + std::string(200, 'x') + ".iso";
+		const std::vector<std::string> refreshed{longPath, shortPath, longPath};
+		const std::unordered_set<std::string> oldPaths{shortPath, longPath};
+		std::optional<FilteringState> committed = FilteringState{{0, 1}, "iso", true};
+		std::vector<std::string> displayed{shortPath, longPath};
+		bool filtered = true;
+		refreshFilterKeepingResults(refreshed, oldPaths, committed, displayed, filtered);
+		CHECK(filtered && committed.has_value());
+		CHECK(displayed == std::vector<std::string>({longPath, shortPath}));
+		CHECK(committed->originalIndices == Indices({0, 1}));
+		CHECK(refreshed == std::vector<std::string>({longPath, shortPath, longPath}));
+	}
 
 	/**
 	 * @brief Checks deterministic filter grammar and matching cases.
@@ -120,12 +128,17 @@ namespace isocmd_tests {
 		for (auto& f : lower) toLowerInPlace(f);
 		CHECK(filterViewIndicesSubset(views, {8, 1, 3, 0}, "ubuntu", &lower) == Indices({8, 1, 0}));
 
+		const Indices repeated{8, 8, 3, 0, 1, 0};
+		CHECK(filterFilesIndicesSubset(files, repeated, ";!&", &lower) == repeated);
+		CHECK(filterViewIndicesSubset(views, repeated, "ubuntu", &lower) == Indices({8, 8, 0, 1, 0}));
+		CHECK(filterFilesIndicesSubset(files, {}, "ubuntu", nullptr).empty());
+
 		// Every possible byte must retain the active locale's original mapping.
 		std::string bytes;
 		for (int i = 0; i < 256; ++i) bytes.push_back(static_cast<char>(i));
 		auto expectedLower = bytes;
 		for (auto& c : expectedLower)
-		    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+			c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 		toLowerInPlace(bytes);
 		CHECK(bytes == expectedLower);
 

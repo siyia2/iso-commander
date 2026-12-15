@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file pagination.cpp
+ * @brief Terminal pagination, navigation commands, and display toggles.
+ */
+
 module isocmd.ui.interface.pagination;
 
 import std;
@@ -20,12 +25,6 @@ import isocmd.ui.info.verbose;
 import isocmd.util.sort;
 import isocmd.util.stringManipulation;
 
-/**
- * @file pagination.cpp
- * @brief Terminal pagination, navigation commands, and display toggles.
- */
-
-
 namespace {
 
 	/**
@@ -41,13 +40,13 @@ namespace {
 
 		if (command == "PgDn") {
 			if (totalPages > 0 && currentPage < totalPages - 1)
-			    currentPage++;
+				currentPage++;
 			needsScreenClear = true;
 			return true;
 		}
 		if (command == "PgUp") {
 			if (currentPage > 0)
-			    currentPage--;
+				currentPage--;
 			needsScreenClear = true;
 			return true;
 		}
@@ -83,6 +82,7 @@ namespace {
 	/**
 	 * @brief Handles the '?' help command, updating ISO list state and triggering help selections.
 	 *
+	 * @param filteringIndicator Shared flag indicating an active filter interaction.
 	 * @param isUnmount Flag indicating whether the current operation is 'umount'.
 	 * @param isMount Flag indicating whether the current operation is 'mount'.
 	 * @param isAtISOList Pointer to an atomic boolean tracking ISO list position state.
@@ -101,6 +101,7 @@ namespace {
 	/**
 	 * @brief Handles the '*' filename-only toggle command and refreshes sorting/filtering indices.
 	 *
+	 * @param filteredFiles Paths retained by the active filter.
 	 * @param isUnmount Flag indicating whether the current operation is 'umount' (disables toggle).
 	 * @param isFiltered Flag indicating if the current file list is filtered.
 	 * @param isConversion Flag indicating if the current operation is an ISO conversion.
@@ -115,9 +116,9 @@ namespace {
 
 			if (isFiltered && activeFilter.has_value()) {
 				refreshFilteredSourceIndices(
-				    GlobalState::globalIsoFileList,
-				    activeFilter,
-				    filteredFiles
+					GlobalState::globalIsoFileList,
+					activeFilter,
+					filteredFiles
 				);
 			}
 		}
@@ -158,6 +159,7 @@ namespace {
  * '//' (no-op guard), '?' (help), '*' (filename-only toggle), and '~'
  * (full-path toggle).
  *
+ * @param filteringIndicator Shared flag indicating an active filter interaction.
  * @param command The command string entered by the user.
  * @param position References to total pages and current page.
  * @param isFiltered Flag indicating if the file list is currently filtered.
@@ -170,9 +172,9 @@ namespace {
  *         false if it was not recognized.
  */
 bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosition position,
-                                     bool& isFiltered, bool& needsScreenClear, const std::string& operation,
-                                     bool& needsSorting, std::atomic<bool>* isAtISOList,
-                                     std::vector<std::string>& filteredFiles, std::atomic<bool>* filteringIndicator) {
+	bool& isFiltered, bool& needsScreenClear, const std::string& operation,
+	bool& needsSorting, std::atomic<bool>* isAtISOList,
+	std::vector<std::string>& filteredFiles, std::atomic<bool>* filteringIndicator) {
 
 	auto& [totalPages, currentPage] = position;
 
@@ -186,16 +188,14 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
 	const bool isConversion = std::ranges::find(conversionOperations, operation) != std::end(conversionOperations);
 
 	if (command.find("//") != std::string::npos)
-	    return true;
+		return true;
 
 	if (totalPages > 0 && currentPage >= totalPages)
-	    currentPage = totalPages - 1;
+		currentPage = totalPages - 1;
 
-	if (handlePaginationCommand(command, totalPages, currentPage, needsScreenClear))
-	    return true;
+	if (handlePaginationCommand(command, totalPages, currentPage, needsScreenClear)) return true;
 
-	if (handleGoToCommand(command, totalPages, currentPage, needsScreenClear))
-	    return true;
+	if (handleGoToCommand(command, totalPages, currentPage, needsScreenClear)) return true;
 
 	if (command == "?") {
 		handleHelpCommand(isUnmount, isMount, isAtISOList, needsScreenClear, filteringIndicator);
@@ -230,11 +230,11 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
  * @param withErrors          True to display error messages before the list, false otherwise.
  */
 static void drawPaginatedPage(const std::vector<std::string>& entries,
-                       std::size_t currentPage,
-                       bool disablePagination,
-                       std::size_t totalPages,
-                       const PrintListTheme& c,
-                       bool withErrors) {
+	std::size_t currentPage,
+	bool disablePagination,
+	std::size_t totalPages,
+	const PrintListTheme& c,
+	bool withErrors) {
 
 	const std::size_t totalEntries = entries.size();
 	const std::size_t start = disablePagination ? 0 : (currentPage * GlobalState::ITEMS_PER_PAGE);
@@ -291,15 +291,15 @@ static void drawPaginatedPage(const std::vector<std::string>& entries,
  * @return false       If the input is not a recognized navigation command.
  */
 static bool handleNavigation(const std::string& userInput,
-                             std::size_t totalPages,
-                             std::size_t& currentPage,
-                             bool& isPageTurn) {
+	std::size_t totalPages,
+	std::size_t& currentPage,
+	bool& isPageTurn) {
 
 	if (userInput.empty()) return false;
 
 	if (userInput.size() >= 2 &&
-	    userInput[0] == 'g' &&
-	    std::isdigit(static_cast<unsigned char>(userInput[1]))) {
+		userInput[0] == 'g' &&
+		std::isdigit(static_cast<unsigned char>(userInput[1]))) {
 		try {
 			const std::size_t requestedPage = std::stoul(userInput.substr(1));
 
@@ -357,12 +357,12 @@ static bool handleNavigation(const std::string& userInput,
  * @return std::string         The user's non-navigation input string, or "EOF_SIGNAL" on Ctrl+D.
  */
 std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
-                                   const std::string& promptPrefix,
-                                   const std::string& promptSuffix,
-                                   const std::function<void()>& setupEnvironmentFn,
-                                   bool& isPageTurn,
-                                   std::size_t& currentPage,
-                                   bool disableTabCompletion) {
+	const std::string& promptPrefix,
+	const std::string& promptSuffix,
+	const std::function<void()>& setupEnvironmentFn,
+	bool& isPageTurn,
+	std::size_t& currentPage,
+	bool disableTabCompletion) {
 
 	const PrintListTheme c = getListColors();
 
@@ -394,16 +394,14 @@ std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
 		};
 
 		EditorLine input = editLineWithResize(
-		    finalPrompt, repaint, disableTabCompletion
+			finalPrompt, repaint, disableTabCompletion
 		);
 
 		if (!input) return "EOF_SIGNAL";
 
 		std::string userInput = trimWhitespace(*input);
 
-		if (handleNavigation(userInput, totalPages, currentPage, isPageTurn)) {
-			continue;
-		}
+		if (handleNavigation(userInput, totalPages, currentPage, isPageTurn)) continue;
 
 		isPageTurn = false;
 		return userInput;

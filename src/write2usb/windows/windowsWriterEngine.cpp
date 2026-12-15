@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file windowsWriterEngine.cpp
+ * @brief File copying and writeback for Windows installation media.
+ *
+ * The copy loop overlaps source reads with destination writes. Alignment
+ * padding is removed from the destination before a file is finalized.
+ */
+
 // Copies files to prepared Windows USB filesystems using buffered or direct I/O.
 
 module isocmd.write2usb.windows.windowsWriterEngine;
@@ -22,6 +30,10 @@ namespace windowsWriter_engine::copy {
 		struct CopyCancellation {
 			const std::stop_token& token;
 			std::atomic<bool>* observed;
+
+			/**
+			 * @brief Report whether cancellation has been requested for this transfer.
+			 */
 			bool requested() const noexcept { return observeUsbWriteCancellation(token, observed); }
 		};
 
@@ -53,11 +65,11 @@ namespace windowsWriter_engine::copy {
 
 			StatxDio info{};
 			if (posix::syscall(posix::kSYS_statx, fd, "", posix::kAT_EMPTY_PATH | posix::kAT_STATX_DONT_SYNC,
-			    kStatxDioAlign, &info) == 0 && (info.mask & kStatxDioAlign)) {
+					kStatxDioAlign, &info) == 0 && (info.mask & kStatxDioAlign)) {
 				return std::max({
-				    kBufferAlign,
-				    static_cast<std::size_t>(info.memAlign),
-				    static_cast<std::size_t>(info.offsetAlign)
+					kBufferAlign,
+					static_cast<std::size_t>(info.memAlign),
+					static_cast<std::size_t>(info.offsetAlign)
 				});
 			}
 
@@ -75,22 +87,19 @@ namespace windowsWriter_engine::copy {
 			std::size_t total = 0;
 
 			while (total < bufferSize) {
-				if (cancelToken.requested())
-				    return -1;
+				if (cancelToken.requested()) return -1;
 
 				const posix::ssize_t n = posix::read(
-				    fd_in, buf + total, bufferSize - total
+					fd_in, buf + total, bufferSize - total
 				);
 
 				if (n < 0) {
-					if (posix::error() == posix::kEINTR)
-					    continue;
+					if (posix::error() == posix::kEINTR) continue;
 
 					return -1;
 				}
 
-				if (n == 0)
-				    break;
+				if (n == 0) break;
 
 				total += static_cast<std::size_t>(n);
 			}
@@ -106,22 +115,21 @@ namespace windowsWriter_engine::copy {
 		 *        from its aligned start. Count logical bytes only once.
 		 */
 		bool writeOneChunk(int fd, const char* buf, std::size_t logicalLen,
-		                   std::size_t writeLen, std::uint64_t chunkOff,
-		                   std::size_t alignment,
-		                   std::uint64_t& bytesCopiedTotal,
-		                   std::atomic<std::uint64_t>& totalAccumulator,
-		                   const CopyCancellation& cancelToken) {
+			std::size_t writeLen, std::uint64_t chunkOff,
+			std::size_t alignment,
+			std::uint64_t& bytesCopiedTotal,
+			std::atomic<std::uint64_t>& totalAccumulator,
+			const CopyCancellation& cancelToken) {
 
 			std::size_t done = 0;
 			std::size_t highWater = 0;
 			unsigned restarts = 0;
 
 			while (done < writeLen) {
-				if (cancelToken.requested())
-				    return false;
+				if (cancelToken.requested()) return false;
 
 				const posix::ssize_t written = posix::pwrite(fd, buf + done, writeLen - done,
-				    static_cast<posix::off_t>(chunkOff + done));
+					static_cast<posix::off_t>(chunkOff + done));
 
 				if (written < 0) {
 					if (posix::error() == posix::kEINTR) continue;
@@ -156,7 +164,9 @@ namespace windowsWriter_engine::copy {
 
 		}
 
-		/** Retry interrupted truncation both for exact tails and failed copies. */
+		/**
+		 * @brief Retry interrupted truncation both for exact tails and failed copies.
+		 */
 		bool truncateFile(int fd, std::uint64_t size) {
 
 			int result;
@@ -167,21 +177,25 @@ namespace windowsWriter_engine::copy {
 
 		}
 
-		/** Select a chunk that can be aligned without crossing the FAT32 size limit. */
+		/**
+		 * @brief Select a chunk that can be aligned without crossing the FAT32 size limit.
+		 */
 		std::size_t logicalChunkSize(std::uint64_t offset, std::uint64_t fileSize,
-		                             std::size_t capacity, std::size_t alignment, bool toNtfs) {
+			std::size_t capacity, std::size_t alignment, bool toNtfs) {
 
 			const auto count = static_cast<std::size_t>(std::min<std::uint64_t>(fileSize - offset, capacity));
 			const auto limit = kFatMaxFileSize & ~static_cast<std::uint64_t>(alignment - 1);
 			if (!toNtfs && offset + count > limit && count >= alignment)
-			    return count - count % alignment;
+				return count - count % alignment;
 			return count;
 
 		}
 
-		/** Remove final padding and drain any dirty FAT32 tail page. */
+		/**
+		 * @brief Remove final padding and drain any dirty FAT32 tail page.
+		 */
 		bool finishDirectFile(int fd, std::uint64_t fileSize, std::size_t alignment, bool toNtfs,
-		                      const CopyCancellation& cancelToken) {
+			const CopyCancellation& cancelToken) {
 
 			const auto tail = fileSize % alignment;
 			if (!tail) return true;
@@ -192,29 +206,47 @@ namespace windowsWriter_engine::copy {
 			int result;
 			do {
 				result = posix::sync_file_range(fd, static_cast<posix::off_t>(fileSize - tail),
-				    static_cast<posix::off_t>(tail),
-				    posix::kSYNC_FILE_RANGE_WAIT_BEFORE | posix::kSYNC_FILE_RANGE_WRITE | posix::kSYNC_FILE_RANGE_WAIT_AFTER);
+					static_cast<posix::off_t>(tail),
+					posix::kSYNC_FILE_RANGE_WAIT_BEFORE | posix::kSYNC_FILE_RANGE_WRITE | posix::kSYNC_FILE_RANGE_WAIT_AFTER);
 			} while (result < 0 && posix::error() == posix::kEINTR && !cancelToken.requested());
 			return result == 0;
 
 		}
 
-		/** A rolling 4 MiB writeback window shared across buffered files. */
+		/**
+		 * @brief A rolling 4 MiB writeback window shared across buffered files.
+		 */
 		class BufferedWriteback {
 		public:
+			/**
+			 * @brief Track pending buffered writes across file transfers.
+			 */
 			explicit BufferedWriteback(const CopyCancellation& token) : cancelToken(token) {}
+
+			/**
+			 * @brief Disallow copy construction of this BufferedWriteback instance.
+			 */
 			BufferedWriteback(const BufferedWriteback&) = delete;
+
+			/**
+			 * @brief Disallow copy assignment of this BufferedWriteback instance.
+			 */
 			BufferedWriteback& operator=(const BufferedWriteback&) = delete;
 
+			/**
+			 * @brief Release resources owned by the buffered writeback tracker.
+			 */
 			~BufferedWriteback() {
 
 				if (fd_ >= 0) posix::close(fd_);
 
 			}
 
-			/** Submit full ranges and the final nonempty tail of a completed file. */
+			/**
+			 * @brief Submit full ranges and the final nonempty tail of a completed file.
+			 */
 			bool pace(int fd, std::uint64_t end, std::uint64_t fileSize,
-			          std::uint64_t& offset) {
+				std::uint64_t& offset) {
 
 				while (end - offset >= kBufferedSyncSize || (end == fileSize && end > offset)) {
 					const auto len = std::min<std::uint64_t>(end - offset, kBufferedSyncSize);
@@ -227,8 +259,11 @@ namespace windowsWriter_engine::copy {
 
 		private:
 			static constexpr unsigned waitFlags = posix::kSYNC_FILE_RANGE_WAIT_BEFORE |
-			    posix::kSYNC_FILE_RANGE_WRITE | posix::kSYNC_FILE_RANGE_WAIT_AFTER;
+				posix::kSYNC_FILE_RANGE_WRITE | posix::kSYNC_FILE_RANGE_WAIT_AFTER;
 
+			/**
+			 * @brief Request synchronization of a buffered file range.
+			 */
 			bool syncRange(int fd, std::uint64_t off, std::uint64_t len, unsigned flags) {
 
 				for (;;) {
@@ -237,13 +272,14 @@ namespace windowsWriter_engine::copy {
 						return false;
 					}
 					if (posix::sync_file_range(fd, static_cast<posix::off_t>(off),
-					    static_cast<posix::off_t>(len), flags) == 0) return true;
+							static_cast<posix::off_t>(len), flags) == 0) return true;
 					if (posix::error() != posix::kEINTR) return false;
 				}
 
 			}
 
-			/** Start the new range before waiting for the preceding range.
+			/**
+			 * @brief Start the new range before waiting for the preceding range.
 			 *  Keep one descriptor alive across file boundaries. Never drain on
 			 *  destruction: cancellation must not introduce another explicit wait.
 			 */
@@ -253,7 +289,7 @@ namespace windowsWriter_engine::copy {
 				if (held < 0) return false;
 
 				if (!syncRange(held, off, len, posix::kSYNC_FILE_RANGE_WRITE) ||
-				    (fd_ >= 0 && !syncRange(fd_, off_, len_, waitFlags))) {
+					(fd_ >= 0 && !syncRange(fd_, off_, len_, waitFlags))) {
 					const int saved = posix::error();
 					posix::close(held);
 					posix::error() = saved;
@@ -299,13 +335,15 @@ namespace windowsWriter_engine::copy {
 			bool exactTail = false;
 		};
 
-		/** Read and hash logical bytes in source order; pad only for direct I/O. */
+		/**
+		 * @brief Read and hash logical bytes in source order; pad only for direct I/O.
+		 */
 		bool prepareChunk(const CopyContext& ctx, CopyChunk& chunk) {
 
 			chunk.logicalLen = logicalChunkSize(chunk.offset, ctx.fileSize, ctx.bufferSize, ctx.alignment, ctx.toNtfs);
 			// At the FAT32 limit, padding would exceed the maximum file size.
 			chunk.exactTail = !ctx.toNtfs && chunk.offset + chunk.logicalLen >
-			    (kFatMaxFileSize & ~static_cast<std::uint64_t>(ctx.alignment - 1));
+				(kFatMaxFileSize & ~static_cast<std::uint64_t>(ctx.alignment - 1));
 
 			const posix::ssize_t n = fillChunk(ctx.fd_in, chunk.buf, chunk.logicalLen, ctx.cancelToken);
 			if (n < 0) return false;
@@ -317,19 +355,23 @@ namespace windowsWriter_engine::copy {
 			if (ctx.checksum) ctx.checksum->update(chunk.buf, chunk.logicalLen);
 			const auto remainder = chunk.logicalLen % ctx.alignment;
 			chunk.writeLen = remainder && !chunk.exactTail
-			    ? chunk.logicalLen + ctx.alignment - remainder : chunk.logicalLen;
+				? chunk.logicalLen + ctx.alignment - remainder : chunk.logicalLen;
 			if (chunk.writeLen != chunk.logicalLen)
-			    std::fill_n(chunk.buf + chunk.logicalLen, chunk.writeLen - chunk.logicalLen, char{0});
+				std::fill_n(chunk.buf + chunk.logicalLen, chunk.writeLen - chunk.logicalLen, char{0});
 			return true;
 
 		}
 
-		/** One reader thread per multi-chunk file, with at most one outstanding read.
+		/**
+		 * @brief One reader thread per multi-chunk file, with at most one outstanding read.
 		 *  The semaphore handoffs transfer ownership of the spare buffer. On any
 		 *  exit, drain the outstanding read and join before closing either descriptor.
 		 */
 		class ChunkReader {
 		public:
+			/**
+			 * @brief Prepare the asynchronous reader for the Windows copy pipeline.
+			 */
 			explicit ChunkReader(const CopyContext& ctx) : ctx_(ctx), worker_([this] {
 				for (;;) {
 					request_.acquire();
@@ -340,6 +382,9 @@ namespace windowsWriter_engine::copy {
 				}
 			}) {}
 
+			/**
+			 * @brief Stop the reader and join its worker before releasing the buffers.
+			 */
 			~ChunkReader() {
 
 				const int saved = posix::error();
@@ -351,6 +396,9 @@ namespace windowsWriter_engine::copy {
 
 			}
 
+			/**
+			 * @brief Submit the next transfer request to the background I/O worker.
+			 */
 			void submit(CopyChunk& chunk) {
 
 				chunk_ = &chunk;
@@ -359,6 +407,9 @@ namespace windowsWriter_engine::copy {
 
 			}
 
+			/**
+			 * @brief Wait for the submitted read and report whether it succeeded.
+			 */
 			bool wait() {
 
 				ready_.acquire();
@@ -378,23 +429,27 @@ namespace windowsWriter_engine::copy {
 			std::thread worker_;
 		};
 
-		/** Grow only the current FAT32 chunk, never the prefetched one. */
+		/**
+		 * @brief Grow only the current FAT32 chunk, never the prefetched one.
+		 */
 		bool writePreparedChunk(const CopyContext& ctx, const CopyChunk& chunk,
-		                        std::uint64_t& bytesCopiedTotal) {
+			std::uint64_t& bytesCopiedTotal) {
 
 			if (ctx.cancelToken.requested()) return false;
 			if (ctx.alignment > 1 && !ctx.toNtfs && !chunk.exactTail &&
-			    !truncateFile(ctx.fd_out, chunk.offset + chunk.writeLen))
-			    return false;
+				!truncateFile(ctx.fd_out, chunk.offset + chunk.writeLen))
+				return false;
 
 			return writeOneChunk(ctx.fd_out, chunk.buf, chunk.logicalLen, chunk.writeLen,
-			    chunk.offset, ctx.alignment, bytesCopiedTotal, ctx.totalAccumulator, ctx.cancelToken);
+				chunk.offset, ctx.alignment, bytesCopiedTotal, ctx.totalAccumulator, ctx.cancelToken);
 
 		}
 
-		/** Overlap one source chunk with one destination write; keep writes ordered. */
+		/**
+		 * @brief Overlap one source chunk with one destination write; keep writes ordered.
+		 */
 		bool copyPreparedChunks(const CopyContext& ctx, CopyChunk& current, CopyChunk& next,
-		                        ChunkReader* reader, std::uint64_t& bytesCopiedTotal) {
+			ChunkReader* reader, std::uint64_t& bytesCopiedTotal) {
 
 			std::uint64_t rangeOffset = 0;
 			for (;;) {
@@ -408,7 +463,7 @@ namespace windowsWriter_engine::copy {
 
 				if (!writePreparedChunk(ctx, current, bytesCopiedTotal)) return false;
 				if (ctx.writeback && !ctx.writeback->pace(ctx.fd_out, nextOffset, ctx.fileSize, rangeOffset))
-				    return false;
+					return false;
 				if (!hasNext) return true;
 				if (!reader->wait()) return false;
 				std::swap(current, next);
@@ -416,7 +471,9 @@ namespace windowsWriter_engine::copy {
 
 		}
 
-		/** Prepare the first chunk and start a worker only for multi-chunk files. */
+		/**
+		 * @brief Prepare the first chunk and start a worker only for multi-chunk files.
+		 */
 		bool copyFileChunks(const CopyContext& ctx, const CopyBuffers& buffers) {
 
 			if (ctx.cancelToken.requested()) return false;
@@ -437,23 +494,24 @@ namespace windowsWriter_engine::copy {
 			}
 
 			if (!copyPreparedChunks(ctx, current, next, reader ? &*reader : nullptr, bytesCopiedTotal))
-			    return false;
+				return false;
 
 			reader.reset();
-			if (ctx.cancelToken.requested() || bytesCopiedTotal != ctx.fileSize)
-			    return false;
+			if (ctx.cancelToken.requested() || bytesCopiedTotal != ctx.fileSize) return false;
 
 			return ctx.alignment == 1 ||
-			       finishDirectFile(ctx.fd_out, ctx.fileSize, ctx.alignment, ctx.toNtfs, ctx.cancelToken);
+				finishDirectFile(ctx.fd_out, ctx.fileSize, ctx.alignment, ctx.toNtfs, ctx.cancelToken);
 
 		}
 
-		/** Validate the buffer geometry and the padded destination size. */
+		/**
+		 * @brief Validate the buffer geometry and the padded destination size.
+		 */
 		bool validCopyGeometry(const CopyContext& ctx, const char* buf, std::uint64_t padding) {
 
 			const auto maxOffset = static_cast<std::uint64_t>(std::numeric_limits<posix::off_t>::max());
 			if (ctx.bufferSize == 0 || !std::has_single_bit(ctx.alignment) ||
-			    ctx.bufferSize % ctx.alignment != 0 || ctx.fileSize > maxOffset - padding || !buf) {
+				ctx.bufferSize % ctx.alignment != 0 || ctx.fileSize > maxOffset - padding || !buf) {
 				posix::error() = posix::kEINVAL;
 				return false;
 			}
@@ -461,9 +519,11 @@ namespace windowsWriter_engine::copy {
 
 		}
 
-		/** Allocate a replacement only when the supplied buffer is unaligned. */
+		/**
+		 * @brief Allocate a replacement only when the supplied buffer is unaligned.
+		 */
 		bool preparePrimaryBuffer(const CopyContext& ctx, CopyBuffers& buffers,
-		                          std::optional<AlignedBuffer>& scratch) {
+			std::optional<AlignedBuffer>& scratch) {
 
 			if (reinterpret_cast<std::uintptr_t>(buffers.primary) % ctx.alignment != 0) {
 				scratch.emplace(ctx.bufferSize, ctx.alignment);
@@ -477,16 +537,18 @@ namespace windowsWriter_engine::copy {
 
 		}
 
-		/** Lazily allocate the second buffer and reuse it for subsequent large files. */
+		/**
+		 * @brief Lazily allocate the second buffer and reuse it for subsequent large files.
+		 */
 		bool prepareSpareBuffer(const CopyContext& ctx, CopyBuffers& buffers,
-		                        std::optional<AlignedBuffer>& spareStorage) {
+			std::optional<AlignedBuffer>& spareStorage) {
 
 			if (ctx.fileSize <= logicalChunkSize(0, ctx.fileSize, ctx.bufferSize, ctx.alignment, ctx.toNtfs))
-			    return true;
+				return true;
 
 			if (!spareStorage || !spareStorage->data || spareStorage->size < ctx.bufferSize ||
-			    reinterpret_cast<std::uintptr_t>(spareStorage->data) % ctx.alignment != 0)
-			    spareStorage.emplace(ctx.bufferSize, std::max(ctx.alignment, kBufferAlign));
+				reinterpret_cast<std::uintptr_t>(spareStorage->data) % ctx.alignment != 0)
+				spareStorage.emplace(ctx.bufferSize, std::max(ctx.alignment, kBufferAlign));
 			buffers.spare = spareStorage->data;
 			if (!buffers.spare) {
 				posix::error() = posix::kENOMEM;
@@ -496,9 +558,11 @@ namespace windowsWriter_engine::copy {
 
 		}
 
-		/** Prepare the buffers and direct-mode NTFS preallocation before copying. */
+		/**
+		 * @brief Prepare the buffers and direct-mode NTFS preallocation before copying.
+		 */
 		bool copyOpenedFile(const CopyContext& ctx, char* buf,
-		                    std::optional<AlignedBuffer>& spareStorage) {
+			std::optional<AlignedBuffer>& spareStorage) {
 
 			if (!ctx.toNtfs && ctx.fileSize > kFatMaxFileSize) {
 				posix::error() = posix::kEFBIG;
@@ -515,7 +579,7 @@ namespace windowsWriter_engine::copy {
 			if (ctx.cancelToken.requested()) return false;
 
 			if (ctx.alignment > 1 && ctx.toNtfs && ctx.fileSize > 0)
-			    posix::posix_fallocate(ctx.fd_out, 0, static_cast<posix::off_t>(ctx.fileSize + padding));
+				posix::posix_fallocate(ctx.fd_out, 0, static_cast<posix::off_t>(ctx.fileSize + padding));
 
 			return copyFileChunks(ctx, buffers);
 
@@ -528,11 +592,11 @@ namespace windowsWriter_engine::copy {
 		 *        The caller's final syncfs flushes data and metadata in both modes.
 		 */
 		bool copyFileWithProgress(const IsoCopyEntry& entry, bool toNtfs, BufferedWriteback* writeback,
-		                          std::size_t bufferSize, char* buf,
-		                          std::optional<AlignedBuffer>& spareStorage,
-		                          std::atomic<std::uint64_t>& totalAccumulator,
-		                          std::uint64_t* expectedChecksum,
-		                          const CopyCancellation& cancelToken) {
+			std::size_t bufferSize, char* buf,
+			std::optional<AlignedBuffer>& spareStorage,
+			std::atomic<std::uint64_t>& totalAccumulator,
+			std::uint64_t* expectedChecksum,
+			const CopyCancellation& cancelToken) {
 
 			if (cancelToken.requested()) return false;
 
@@ -543,7 +607,7 @@ namespace windowsWriter_engine::copy {
 			if (cancelToken.requested()) { posix::close(fd_in); return false; }
 
 			const int fd_out = posix::open(entry.dst.c_str(),
-			    posix::kO_WRONLY | posix::kO_CREAT | posix::kO_TRUNC | posix::kO_CLOEXEC | (writeback ? 0 : posix::kO_DIRECT), 0644);
+				posix::kO_WRONLY | posix::kO_CREAT | posix::kO_TRUNC | posix::kO_CLOEXEC | (writeback ? 0 : posix::kO_DIRECT), 0644);
 
 			if (fd_out < 0) {
 				posix::close(fd_in);
@@ -552,8 +616,8 @@ namespace windowsWriter_engine::copy {
 
 			usb_verify::Checksum64 checksum;
 			const CopyContext ctx{fd_in, fd_out, entry.size, toNtfs, bufferSize,
-			    writeback ? 1 : directAlignment(fd_out), totalAccumulator,
-			    expectedChecksum ? &checksum : nullptr, writeback, cancelToken};
+				writeback ? 1 : directAlignment(fd_out), totalAccumulator,
+				expectedChecksum ? &checksum : nullptr, writeback, cancelToken};
 			bool success = copyOpenedFile(ctx, buf, spareStorage);
 
 			if (!success || cancelToken.requested()) {
@@ -572,7 +636,9 @@ namespace windowsWriter_engine::copy {
 
 		}
 
-		/** Collect, deduplicate and create all required directories before copying. */
+		/**
+		 * @brief Collect, deduplicate and create all required directories before copying.
+		 */
 		bool prepareDirectories(const std::vector<IsoCopyEntry>& entries, const CopyCancellation& cancelToken) {
 
 			// Collect every directory that needs to exist.
@@ -583,21 +649,20 @@ namespace windowsWriter_engine::copy {
 				fs::path dir = e.isDir ? e.dst : e.dst.parent_path();
 
 				if (!dir.empty())
-				    directories.push_back(std::move(dir));
+					directories.push_back(std::move(dir));
 			}
 
 			// Eliminate duplicate directory paths.
 			std::sort(directories.begin(), directories.end());
 
 			directories.erase(
-			    std::unique(directories.begin(), directories.end()),
-			    directories.end()
+				std::unique(directories.begin(), directories.end()),
+				directories.end()
 			);
 
 			// Create each required directory only once.
 			for (const auto& dir : directories) {
-				if (cancelToken.requested())
-				    return false;
+				if (cancelToken.requested()) return false;
 
 				fs::create_directories(dir);
 			}
@@ -618,12 +683,12 @@ namespace windowsWriter_engine::copy {
 	 * @return true if all entries were processed successfully.
 	 */
 	bool processEntries(const std::vector<IsoCopyEntry>& entries,
-	                    IsoType isoType,
-	                    const std::string& ntfsMnt,
-	                    std::size_t bufferSize,
-	                    char* buf,
-	                    std::atomic<std::uint64_t>& totalAccumulator,
-	                    const CopyOptions& options) {
+		IsoType isoType,
+		const std::string& ntfsMnt,
+		std::size_t bufferSize,
+		char* buf,
+		std::atomic<std::uint64_t>& totalAccumulator,
+		const CopyOptions& options) {
 
 		const auto [checksums, buffered, cancelToken, cancelObserved] = options;
 
@@ -641,21 +706,19 @@ namespace windowsWriter_engine::copy {
 		std::optional<AlignedBuffer> spareStorage;
 		BufferedWriteback writeback(cancellation);
 		for (const auto& e : entries) {
-			if (cancellation.requested())
-			    return false;
+			if (cancellation.requested()) return false;
 
-			if (e.isDir)
-			    continue;
+			if (e.isDir) continue;
 
 			const bool toNtfs =
-			    (isoType == IsoType::WindowsInstall) && !ntfsMnt.empty() &&
-			    e.dst.native().starts_with(ntfsPrefix);
+				(isoType == IsoType::WindowsInstall) && !ntfsMnt.empty() &&
+				e.dst.native().starts_with(ntfsPrefix);
 
 			std::uint64_t checksum = 0;
 			if (!copyFileWithProgress(
-			        e, toNtfs, buffered ? &writeback : nullptr,
-			        bufferSize, buf, spareStorage, totalAccumulator,
-			        checksums ? &checksum : nullptr, cancellation)) {
+					e, toNtfs, buffered ? &writeback : nullptr,
+					bufferSize, buf, spareStorage, totalAccumulator,
+					checksums ? &checksum : nullptr, cancellation)) {
 				return false;
 			}
 			if (checksums) checksums->push_back(checksum);

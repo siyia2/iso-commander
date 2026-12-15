@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file menu.cpp
+ * @brief Interactive menu navigation and background refresh handling.
+ */
+
 // Renders and controls the interactive menus, including background status messages.
 
 module isocmd.app.main;
 
 import std;
+import isocmd.converters.shared.imageFormat;
 import isocmd.search.ui.search;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.sharedRefreshState;
@@ -24,14 +30,14 @@ import isocmd.ui.display.themes;
  * the top, burnt maroon at the base). Each row is emitted with its own
  * rgb(...) escape; a final reset ("\033[0m") is appended after the last row,
  * followed by "\n\n". The function does not clear the screen and does not
- * flush explicitly (later std::endl/std::flush calls flush the stream).
+ * flush explicitly (later output operations flush the stream).
  */
 void printAsciiLogo() {
 
 	auto rgb = [](int r, int g, int b) -> std::string {
 
 		return "\033[38;2;" + std::to_string(r) + ";" +
-		       std::to_string(g) + ";" + std::to_string(b) + "m";
+			std::to_string(g) + ";" + std::to_string(b) + "m";
 
 	};
 
@@ -94,7 +100,7 @@ void printAsciiLogo() {
  *                          background worker lifetime management.
  */
 void showIsoManagementMenu(std::shared_ptr<RefreshState> refreshState,
-    std::vector<std::thread>& backgroundThreads) {
+	std::vector<std::thread>& backgroundThreads) {
 
 	// Draws the menu box, ending on the line after it (NOT the blank line
 	// before the prompt). Also used as the resize repaint; the blank line
@@ -133,44 +139,17 @@ void showIsoManagementMenu(std::shared_ptr<RefreshState> refreshState,
 
 		const LineEditorAndPromptTheme pt = getPromptTheme();
 		const std::string prompt = std::string(pt.primary) +
-		                           "Enter choice [1-6]: " +
-		                           std::string(pt.reset);
+			"Enter choice [1-6]: " +
+			std::string(pt.reset);
 
 		EditorLine input = editLineWithResize(prompt, drawMenu);
 
-		if (!input || (*input)[0] == 27) {
-			break;
-		}
+		if (!input || (*input)[0] == 27) break;
 
-		std::string choice(*input);
-		if (choice.length() == 1) {
-			switch (choice[0]) {
-				case '1':
-				    clearScrollBuffer();
-					selectForIsoFiles("mount", backgroundThreads, refreshState);
-					break;
-				case '2':
-				    clearScrollBuffer();
-					selectForIsoFiles("umount", backgroundThreads, refreshState);
-					break;
-				case '3':
-				    clearScrollBuffer();
-					selectForIsoFiles("rm", backgroundThreads, refreshState);
-					break;
-				case '4':
-				    clearScrollBuffer();
-					selectForIsoFiles("mv", backgroundThreads, refreshState);
-					break;
-				case '5':
-				    clearScrollBuffer();
-					selectForIsoFiles("cp", backgroundThreads, refreshState);
-					break;
-				case '6':
-				    clearScrollBuffer();
-					selectForIsoFiles("write2usb", backgroundThreads, refreshState);
-					break;
-			}
-		}
+		static constexpr const char* actions[]{"mount", "umount", "rm", "mv", "cp", "write2usb"};
+		if (input->size() != 1 || input->front() < '1' || input->front() > '6') continue;
+		clearScrollBuffer();
+		selectForIsoFiles(actions[input->front() - '1'], backgroundThreads, refreshState);
 	}
 
 }
@@ -212,24 +191,11 @@ void showConversionMenu(std::shared_ptr<RefreshState> state) {
 
 		std::cout << color << "+------------------------+  \n"
 		          << "|      Convert2ISO        |\n"
-		          << "+------------------------+\n"
-		          << "| 1. CCD2ISO++           |\n"
-		          << "+------------------------+\n"
-		          << "| 2. DAA2ISO++           |\n"
-		          << "+------------------------+\n"
-		          << "| 3. MDF2ISO++           |\n"
-		          << "+------------------------+\n"
-		          << "| 4. NRG2ISO++           |\n"
-		          << "+------------------------+\n"
-		          << "| 5. UIF2ISO++           |\n"
-		          << "+------------------------+\n"
-		          << "| 6. B5I2ISO++           |\n"
-		          << "+------------------------+\n"
-		          << "| 7. CDI2ISO++           |\n"
-		          << "+------------------------+\n"
-		          << "| 8. PDI2ISO++           |\n"
-		          << "+------------------------+" << "\n";
-
+		          << "+------------------------+\n";
+		char choice = '1';
+		for (const auto& info : imageFormats)
+			std::cout << "| " << choice++ << ". " << info.menu
+			          << "           |\n+------------------------+\n";
 	};
 
 	while (true) {
@@ -242,53 +208,15 @@ void showConversionMenu(std::shared_ptr<RefreshState> state) {
 
 		const LineEditorAndPromptTheme pt = getPromptTheme();
 		const std::string prompt = std::string(pt.primary) +
-		                           "Enter choice [1-8]: " +
-		                           std::string(pt.reset);
+			"Enter choice [1-8]: " +
+			std::string(pt.reset);
 
 		EditorLine input = editLineWithResize(prompt, drawMenu);
 
-		if (!input || (*input)[0] == 27) {
-			break;
-		}
+		if (!input || (*input)[0] == 27) break;
 
-		std::string choice(*input);
-		std::string operation;
-		if (choice.length() == 1) {
-			switch (choice[0]) {
-				case '1':
-				    operation = "bin";
-					promptImageSearch(operation, state);
-					break;
-				case '2':
-				    operation = "daa";
-					promptImageSearch(operation, state);
-					break;
-				case '3':
-				    operation = "mdf";
-					promptImageSearch(operation, state);
-					break;
-				case '4':
-				    operation = "nrg";
-					promptImageSearch(operation, state);
-					break;
-				case '5':
-				    operation = "uif";
-					promptImageSearch(operation, state);
-					break;
-				case '6':
-				    operation = "b5i";
-					promptImageSearch(operation, state);
-					break;
-				case '7':
-				    operation = "cdi";
-					promptImageSearch(operation, state);
-					break;
-				case '8':
-				    operation = "pdi";
-					promptImageSearch(operation, state);
-					break;
-			}
-		}
+		if (input->size() != 1 || input->front() < '1' || input->front() > '8') continue;
+		promptImageSearch(std::string(imageFormats[input->front() - '1'].key), state);
 	}
 
 }
@@ -347,7 +275,7 @@ namespace {
 	const std::shared_ptr<RefreshState>* activeRefreshState = nullptr;
 
 	/**
-	 * Consume a deferred redraw on the editor thread, never on a worker.
+	 * @brief Consume a deferred redraw on the editor thread, never on a worker.
 	 * Suppression leaves the request pending. Check the active screen again
 	 * after consumption because a publisher's screen check can become stale.
 	 * The separate resize hook and its cadence are unaffected.
@@ -371,8 +299,8 @@ namespace {
 		} else if (kind == PendingRefreshKind::IsoList) {
 			SyncOutput sync;
 			loadAndDisplayIso(state->filteredFiles, state->isFiltered, state->listSubtype,
-			                  state->resetFilterAfterOperation, state->pendingIndices, state->hasPendingSelection,
-			                  state->currentPage, state->originalPage, state);
+				state->resetFilterAfterOperation, state->pendingIndices, state->hasPendingSelection,
+				state->currentPage, state->originalPage, state);
 			std::cout << "\n" << std::flush;
 			redisplayPrompt();
 		}
@@ -382,15 +310,25 @@ namespace {
 
 } // namespace
 
+/**
+ * @brief Install the refresh callback for the active menu.
+ */
 RefreshHookScope::RefreshHookScope(const std::shared_ptr<RefreshState>& state)
-    : state_(state), previousState_(activeRefreshState), previousHook_(editorEventHook) {
+	: state_(state), previousState_(activeRefreshState), previousHook_(editorEventHook) {
+
 	activeRefreshState = &state_;
 	editorEventHook = checkPendingRefresh;
+
 }
 
+/**
+ * @brief Restore the editor hook that preceded this menu.
+ */
 RefreshHookScope::~RefreshHookScope() {
+
 	editorEventHook = previousHook_;
 	activeRefreshState = previousState_;
+
 }
 
 /**
@@ -421,7 +359,7 @@ RefreshHookScope::~RefreshHookScope() {
  *                      function returns without publishing a refresh.
  */
 void monitorAndClearMessage(std::shared_ptr<RefreshState> state, std::atomic<bool>& messageActive,
-                            std::atomic<bool>& stopSignal) {
+	std::atomic<bool>& stopSignal) {
 
 	if (state) {
 		std::unique_lock<std::mutex> lock(state->importMutex);
@@ -462,9 +400,9 @@ void monitorAndClearMessage(std::shared_ptr<RefreshState> state, std::atomic<boo
  *                      the function returns early without publishing.
  */
 void clearMessageAfterTimeoutInMain(int timeoutTicks,
-                                    std::shared_ptr<RefreshState> state,
-                                    std::atomic<bool>& messageActive,
-                                    std::atomic<bool>& stopMessage) {
+	std::shared_ptr<RefreshState> state,
+	std::atomic<bool>& messageActive,
+	std::atomic<bool>& stopMessage) {
 
 	int elapsed = 0;
 	while (elapsed < timeoutTicks) {

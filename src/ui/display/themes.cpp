@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file themes.cpp
+ * @brief Terminal color palettes and theme selection.
+ */
+
 // Defines terminal color palettes and resolves theme-specific UI rendering colors.
 
 module isocmd.ui.display.themes;
@@ -8,15 +13,25 @@ import std;
 
 
 namespace UI::Palette {
-	/// Configured base foreground color name.
+	/**
+	 * @brief Configured base foreground color name.
+	 */
 	std::string defaultColor = "white";
-	/// Bold foreground sequence used to restore the configured base color.
+
+	/**
+	 * @brief Bold foreground sequence used to restore the configured base color.
+	 */
 	std::string BoldReset = "\033[1;38;2;205;213;237m";
-	/// Default bold foreground sequence with non-printing prompt markers.
+
+	/**
+	 * @brief Default bold foreground sequence with non-printing prompt markers.
+	 */
 	std::string PromptBoldAlt = "\001\033[1;38;2;205;213;237m\002";
 }
 
-/// Name of the selected main theme.
+/**
+ * @brief Name of the selected main theme.
+ */
 std::string globalTheme = "original";
 
 namespace {
@@ -39,6 +54,18 @@ namespace {
 	constexpr UI::MainTheme TokyoNightTheme =  {  "\033[1;38;2;135;175;255m", "\033[1;38;2;224;82;151m",  "\033[1;38;2;158;206;106m", "\033[1;38;2;115;127;183m", "\033[1;38;2;224;175;104m", "\033[48;2;26;27;38m",   "\033[1;38;2;255;158;100m", "\033[1;38;2;31;173;104m"  };
 	constexpr UI::MainTheme PaperTheme      =  {  "\033[1;38;2;203;191;164m", "\033[1;38;2;230;110;95m",  "\033[1;38;2;180;145;225m", "\033[1;38;2;150;140;120m", "\033[1;38;2;130;200;120m", "\033[48;2;35;28;18m",   "\033[1;38;2;235;160;70m",  "\033[1;38;2;90;200;210m"  };
 	constexpr UI::MainTheme SakuraTheme     =  {  "\033[1;38;2;240;150;190m", "\033[1;38;2;235;120;105m", "\033[1;38;2;160;145;235m", "\033[1;38;2;160;140;152m", "\033[1;38;2;110;200;150m", "\033[48;2;30;20;35m",   "\033[1;38;2;235;165;70m",  "\033[1;38;2;90;200;220m"  };
+
+	/**
+	 * @brief Look up a sorted palette entry by name and return the fallback for an unknown name.
+	 */
+	template <class T, std::size_t N>
+	T lookup(const std::pair<std::string_view, T> (&table)[N], std::string_view name,
+		std::type_identity_t<T> fallback) {
+
+		const auto it = std::ranges::lower_bound(table, name, {}, &std::pair<std::string_view, T>::first);
+		return it != std::end(table) && it->first == name ? it->second : fallback;
+
+	}
 } // namespace
 
 /**
@@ -62,27 +89,8 @@ void UI::Palette::updateDefaultColors() {
 		{"white",    "\033[1;38;2;205;213;237m"}
 	};
 
-	auto it = std::lower_bound(
-	    std::begin(colorMap),
-	    std::end(colorMap),
-	    defaultColor,
-	    [](const auto& entry, std::string_view val) {
-
-			return entry.first < val;
-
-		}
-	);
-
-	std::string_view code =
-	    (it != std::end(colorMap) && it->first == defaultColor)
-	        ? it->second
-	        : "\033[1;38;2;205;213;237m";
-
-	BoldReset = std::string(code);
-
-	PromptBoldAlt =
-	    "\001" + std::string(code.substr(0, code.size() - 1)) + "m\002";
-
+	BoldReset = lookup(colorMap, defaultColor, "\033[1;38;2;205;213;237m");
+	PromptBoldAlt = "\001" + BoldReset + "\002";
 }
 
 /**
@@ -103,9 +111,7 @@ std::string_view updateSkinColor() {
 		{"rose",     Rose},
 		{"white",    White},
 	};
-	auto it = std::lower_bound(std::begin(skinMap), std::end(skinMap), skin,
-	    [](const auto& entry, std::string_view val) { return entry.first < val; });
-	color = (it != std::end(skinMap) && it->first == skin) ? it->second : Reset;
+	color = lookup(skinMap, skin, Reset);
 	return color;
 
 }
@@ -134,10 +140,7 @@ const UI::MainTheme* getActiveTheme() {
 		{"sunset",        &SunsetTheme},
 		{"tokyo",         &TokyoNightTheme},
 	};
-	auto it = std::lower_bound(std::begin(themeTable), std::end(themeTable), globalTheme,
-	    [](const auto& entry, const std::string& val) { return entry.first < val; });
-	return (it != std::end(themeTable) && it->first == globalTheme) ? it->second : &OriginalTheme;
-
+	return lookup(themeTable, globalTheme, &OriginalTheme);
 }
 
 // ============================================================
@@ -167,128 +170,58 @@ std::string_view getOperationColor(std::string_view operation) {
 }
 
 /**
- * @brief Resolves colors for interactive input prompts.
- *
- * Wraps ANSI sequences in non-printing markers for the native line editor.
- * The primary color follows the active theme while other roles retain
- * their fixed palette colors.
- *
- * @return Color sequences for interactive prompts.
+ * @brief Mark an escape sequence as nonprinting for the line editor.
+ */
+static std::string promptColor(std::string_view code) {
+
+	return "\001" + std::string(code) + "\002";
+
+}
+
+/**
+ * @brief Resolve the active colors for ordinary input prompts.
  */
 LineEditorAndPromptTheme getPromptTheme() {
 
-	const MainTheme* t = getActiveTheme();
-	const bool orig = (globalTheme == "original");
-
-	auto wrap = [](std::string_view s) -> std::string {
-
-		return "\001" + std::string(s) + "\002";
-
-	};
-
-	LineEditorAndPromptTheme pt;
-
-	if (orig) {
-		pt.accent    = wrap(UI::Palette::Green);
-		pt.primary   = wrap(UI::Palette::Blue);
-		pt.filter    = wrap(UI::Palette::Cyan);
-		pt.highlight = wrap(UI::Palette::Orange);
-		pt.reset     = wrap(UI::Palette::BoldReset);
-		pt.iso       = wrap(UI::Palette::Green);
-	} else {
-		pt.accent    = wrap(UI::Palette::Green);
-		pt.primary   = wrap(t->muted);
-		pt.filter    = wrap(UI::Palette::Cyan);
-		pt.highlight = wrap(UI::Palette::Orange);
-		pt.reset     = wrap(UI::Palette::BoldReset);
-		pt.iso       = wrap(UI::Palette::Green);
-	}
-
-	return pt;
+	using namespace UI::Palette;
+	const auto primary = globalTheme == "original" ? Blue : getActiveTheme()->muted;
+	return {promptColor(primary),   promptColor(Cyan),  promptColor(Orange),
+		promptColor(BoldReset), promptColor(Green), promptColor(Green)};
 
 }
 
 /**
- * @brief Resolves colors for interactive filter prompts.
- *
- * @param operationColor Optional highlight override for non-original themes.
- * @param includeIso Whether to include the ISO label color.
- * @return Filter prompt colors with non-printing markers where required.
+ * @brief Resolve the filter prompt colors for the selected operation.
  */
 LineEditorAndPromptTheme getFilterTheme(const std::string& operationColor, bool includeIso) {
 
-	const MainTheme* t = getActiveTheme();
-	const bool orig = (globalTheme == "original");
-
-	auto wrap = [](std::string_view s) -> std::string {
-
-		return "\001" + std::string(s) + "\002";
-
-	};
-
-	LineEditorAndPromptTheme ft;
-
-	if (orig) {
-		ft.primary   = wrap(UI::Palette::Blue);
-		ft.filter    = wrap(UI::Palette::Cyan);
-		ft.highlight = wrap(UI::Palette::Orange);
-		ft.reset     = wrap(UI::Palette::BoldReset);
-		ft.iso       = includeIso ? wrap(UI::Palette::Green) : "";
-		ft.accent    = UI::Palette::Brown;
-	} else {
-		ft.primary   = wrap(t->muted);
-		ft.filter    = wrap(UI::Palette::Cyan);
-		ft.highlight = operationColor.empty() ? wrap(t->highlight) : wrap(operationColor);
-		ft.reset     = wrap(UI::Palette::BoldReset);
-		ft.iso       = includeIso ? wrap(t->accent) : "";
-		ft.accent    = t->muted;
-	}
-
-	return ft;
+	using namespace UI::Palette;
+	const auto& t = *getActiveTheme();
+	const bool orig = globalTheme == "original";
+	const auto highlight = operationColor.empty() ? t.highlight : std::string_view(operationColor);
+	return {promptColor(orig ? Blue : t.muted),
+		promptColor(Cyan),
+		promptColor(orig ? Orange : highlight),
+		promptColor(BoldReset),
+		includeIso ? promptColor(orig ? Green : t.accent) : "",
+		std::string(orig ? Brown : t.muted)};
 
 }
 
 /**
- * @brief Resolves the native line editor's label, hint and completion colors.
- *
- * File entries retain a fixed dim-gray color regardless of the active theme.
- *
- * @return ANSI color pointers for the line editor's rendering roles.
+ * @brief Resolve colors for completion headings, files and directory entries.
  */
 LineEditorColors resolveLineEditorTheme() {
 
-	const MainTheme* theme = getActiveTheme();
-	const bool isOrig = (globalTheme == "original");
-
-	static constexpr std::string_view fileColor = UI::Palette::DimGray;
-
-	if (isOrig) {
-		return {
-			UI::Palette::Brown.data(),       // label
-			UI::Palette::Yellow.data(),      // hint
-			UI::Palette::Blue.data(),        // dir
-			fileColor.data(),                // file (dim gray)
-			UI::Palette::Reset.data(),       // reset
-			UI::Palette::Yellow.data(),      // warning
-			UI::Palette::Purple.data()       // accent
-		};
-	}
-
-	return {
-		theme->muted.data(),                 // label
-		theme->accent.data(),                // hint
-		theme->accent.data(),                // dir
-		fileColor.data(),                    // file (dim gray)
-		UI::Palette::Reset.data(),           // reset
-		theme->warning.data(),               // warning
-		theme->accent.data()                 // accent
-	};
+	using namespace UI::Palette;
+	const auto& t = *getActiveTheme();
+	if (globalTheme == "original")
+		return {Brown.data(), Yellow.data(), Blue.data(),  DimGray.data(),
+			Reset.data(), Yellow.data(), Purple.data()};
+	return {t.muted.data(), t.accent.data(),  t.accent.data(), DimGray.data(),
+		Reset.data(),   t.warning.data(), t.accent.data()};
 
 }
-
-// ============================================================
-//  List & Navigation Display
-// ============================================================
 
 /**
  * @brief Resolves colors for image lists and navigation elements.
@@ -306,7 +239,7 @@ PrintListTheme getListColors() {
 		isOriginal ? UI::Palette::Magenta   : theme->accent,
 		isOriginal ? UI::Palette::Orange    : theme->highlight,
 		isOriginal ? UI::Palette::Blue      : theme->background,
-		isOriginal ? UI::Palette::DimGray   : UI::Palette::DimGray,
+		UI::Palette::DimGray,
 		isOriginal ? UI::Palette::Red       : theme->secondary,
 		isOriginal ? UI::Palette::Green     : theme->indexDouble,
 		isOriginal ? UI::Palette::BoldReset : theme->muted,
@@ -379,296 +312,110 @@ ConversionThemeStrings getConversionThemeStrings() {
  */
 WriteTheme getWriteTheme() {
 
-	const MainTheme* t  = getActiveTheme();
-	const bool orig     = (globalTheme == "original");
-
-	WriteTheme wt;
-
-	if (orig) {
-		wt.errLabel     = UI::Palette::Red;
-		wt.errPath      = UI::Palette::Yellow;
-		wt.warnLabel    = UI::Palette::Yellow;
-		wt.infoLabel    = UI::Palette::Green;
-		wt.bold         = UI::Palette::BoldReset;
-
-		wt.headerCol    = UI::Palette::Green;
-		wt.indexCol     = UI::Palette::Yellow;
-		wt.pathCol      = UI::Palette::BoldReset;
-		wt.fileCol      = UI::Palette::Magenta;
-		wt.sizeCol      = UI::Palette::Purple;
-		wt.warnCol      = UI::Palette::Red;
-
-		wt.colorSuccess = UI::Palette::Green;
-		wt.colorFailure = UI::Palette::Red;
-		wt.colorWarning = UI::Palette::Yellow;
-		wt.colorStatus  = UI::Palette::BoldReset;
-		wt.deviceCol    = UI::Palette::Yellow;
-		wt.speedCol     = UI::Palette::BoldReset;
-
-		wt.editorLabelCol     = "\001" + std::string(UI::Palette::Green)     + "\002";
-		wt.editorPrimaryCol   = "\001" + std::string(UI::Palette::Blue)      + "\002";
-		wt.editorHighlightCol = "\001" + std::string(UI::Palette::Yellow)    + "\002";
-		wt.editorErrorCol     = "\001" + std::string(UI::Palette::Red)       + "\002";
-		wt.editorResetCol     = "\001" + std::string(UI::Palette::BoldReset) + "\002";
-	} else {
-		wt.errLabel     = t->secondary;
-		wt.errPath      = t->warning;
-		wt.warnLabel    = t->warning;
-		wt.infoLabel    = t->primary;
-		wt.bold         = UI::Palette::BoldReset;
-
-		wt.headerCol    = t->accent;
-		wt.indexCol     = t->warning;
-		wt.pathCol      = t->muted;
-		wt.fileCol      = t->accent;
-		wt.sizeCol      = t->highlight;
-		wt.warnCol      = t->warning;
-
-		wt.colorSuccess = t->primary;
-		wt.colorFailure = t->secondary;
-		wt.colorWarning = t->warning;
-		wt.colorStatus  = t->muted;
-		wt.deviceCol    = t->warning;
-		wt.speedCol     = UI::Palette::BoldReset;
-
-		wt.editorLabelCol     = "\001" + std::string(t->accent)               + "\002";
-		wt.editorPrimaryCol   = "\001" + std::string(t->muted)                + "\002";
-		wt.editorHighlightCol = "\001" + std::string(t->warning)              + "\002";
-		wt.editorErrorCol     = "\001" + std::string(t->secondary)            + "\002";
-		wt.editorResetCol     = "\001" + std::string(UI::Palette::BoldReset)  + "\002";
-	}
-
-	return wt;
-
+	using namespace UI::Palette;
+	const auto& t = *getActiveTheme();
+	const bool orig = globalTheme == "original";
+	WriteTheme w;
+	w.errLabel = w.colorFailure = orig ? Red : t.secondary;
+	w.errPath = w.warnLabel = w.indexCol = w.deviceCol = w.colorWarning = orig ? Yellow : t.warning;
+	w.infoLabel = w.colorSuccess = orig ? Green : t.primary;
+	w.bold = w.speedCol = BoldReset;
+	w.headerCol = orig ? Green : t.accent;
+	w.pathCol = w.colorStatus = orig ? BoldReset : t.muted;
+	w.fileCol = orig ? Magenta : t.accent;
+	w.sizeCol = orig ? Purple : t.highlight;
+	w.warnCol = orig ? Red : t.warning;
+	w.editorLabelCol = promptColor(w.headerCol);
+	w.editorPrimaryCol = promptColor(orig ? Blue : t.muted);
+	w.editorHighlightCol = promptColor(w.errPath);
+	w.editorErrorCol = promptColor(w.errLabel);
+	w.editorResetCol = promptColor(BoldReset);
+	return w;
 }
 
-// ============================================================
-//  Database Operations
-// ============================================================
-
 /**
- * @brief Maps database output colors to the active theme.
- *
- * @return Database color configuration, including the default reset color.
+ * @brief Build the active message palette for database or operation reports.
  */
-VerboseAndDatabaseTheme getDatabaseTheme() {
+static VerboseAndDatabaseTheme messageColors(bool database) {
 
-	const MainTheme* t = getActiveTheme();
-	const bool orig = (globalTheme == "original");
-
-	VerboseAndDatabaseTheme dt;
-
-	if (orig) {
-		dt.green   = std::string(UI::Palette::Green);
-		dt.blue    = std::string(UI::Palette::Blue);
-		dt.orange  = std::string(UI::Palette::Orange);
-		dt.yellow  = std::string(UI::Palette::Yellow);
-		dt.red     = std::string(UI::Palette::Red);
-		dt.purple  = std::string(UI::Palette::Purple);
-		dt.bold    = std::string(UI::Palette::BoldReset);
-		dt.magenta = "";
-		dt.reset   = std::string(UI::Palette::BoldReset);
-	} else {
-		dt.green   = t->accent;
-		dt.blue    = t->muted;
-		dt.orange  = t->highlight;
-		dt.yellow  = t->warning;
-		dt.red     = t->secondary;
-		dt.purple  = t->secondary;
-		dt.bold    = t->muted;
-		dt.magenta = "";
-		dt.reset   = std::string(UI::Palette::BoldReset);
-	}
-
-	return dt;
+	using namespace UI::Palette;
+	const auto& t = *getActiveTheme();
+	const bool orig = globalTheme == "original";
+	VerboseAndDatabaseTheme colors;
+	colors.red = orig ? Red : t.secondary;
+	colors.yellow = orig ? Yellow : t.warning;
+	colors.green = orig ? Green : (database ? t.accent : t.primary);
+	colors.purple = orig ? Purple : t.secondary;
+	if (!database)
+		colors.magenta = orig ? Magenta : t.highlight;
+	colors.blue = orig ? Blue : (database ? t.muted : t.primary);
+	colors.orange = orig ? Orange : t.highlight;
+	colors.bold = orig ? BoldReset : t.muted;
+	colors.reset = BoldReset;
+	return colors;
 
 }
 
 /**
- * @brief Resolves semantic color roles for database output.
- *
- * @return Colors for labels, paths, data, highlights and status messages.
+ * @brief Return the colors used by database and search messages.
  */
-SemanticUIColors resolveDatabaseTheme() {
-
-	const MainTheme* theme = getActiveTheme();
-
-	if (globalTheme == "original") {
-		return {
-			.label     = UI::Palette::Green,
-			.accent    = UI::Palette::Blue,
-			.warning   = UI::Palette::Yellow,
-			.error     = UI::Palette::Red,
-			.reset     = UI::Palette::BoldReset,
-			.path      = UI::Palette::Orange,
-			.highlight = UI::Palette::Green,
-			.data      = UI::Palette::BoldReset,
-			.str       = UI::Palette::Cyan
-		};
-	}
-	return {
-		.label     = theme->muted,
-		.accent    = theme->accent,
-		.warning   = theme->warning,
-		.error     = theme->secondary,
-		.reset     = UI::Palette::BoldReset,
-		.path      = theme->warning,
-		.highlight = theme->accent,
-		.data      = theme->accent,
-		.str       = UI::Palette::Cyan
-	};
-
-}
-
-// ============================================================
-//  Verbose / Logging Output
-// ============================================================
+VerboseAndDatabaseTheme getDatabaseTheme() { return messageColors(true); }
 
 /**
- * @brief Maps verbose output colors to the active theme.
- *
- * @return Verbose output color configuration, including the default reset color.
+ * @brief Return the colors used to display grouped operation results.
  */
-VerboseAndDatabaseTheme getVerboseTheme() {
-
-	const MainTheme* t = getActiveTheme();
-	const bool orig = (globalTheme == "original");
-
-	VerboseAndDatabaseTheme vt;
-
-	if (orig) {
-		vt.red     = std::string(UI::Palette::Red);
-		vt.yellow  = std::string(UI::Palette::Yellow);
-		vt.green   = std::string(UI::Palette::Green);
-		vt.purple  = std::string(UI::Palette::Purple);
-		vt.magenta = std::string(UI::Palette::Magenta);
-		vt.blue    = std::string(UI::Palette::Blue);
-		vt.orange  = std::string(UI::Palette::Orange);
-		vt.bold    = std::string(UI::Palette::BoldReset);
-		vt.reset   = std::string(UI::Palette::BoldReset);
-	} else {
-		vt.red     = t->secondary;
-		vt.yellow  = t->warning;
-		vt.green   = t->primary;
-		vt.purple  = t->secondary;
-		vt.magenta = t->highlight;
-		vt.blue    = t->primary;
-		vt.orange  = t->highlight;
-		vt.bold    = t->muted;
-		vt.reset   = std::string(UI::Palette::BoldReset);
-	}
-
-	return vt;
-
-}
+VerboseAndDatabaseTheme getVerboseTheme() { return messageColors(false); }
 
 /**
- * @brief Resolves semantic color roles for verbose operation results.
- *
- * Unused accent, data and string roles are left empty.
- *
- * @return Colors for result labels, paths, highlights, warnings and errors.
- */
-SemanticUIColors resolveVerboseTheme() {
-
-	const MainTheme* theme = getActiveTheme();
-
-	if (globalTheme == "original") {
-		return {
-			.label     = UI::Palette::BoldReset,
-			.accent    = {},
-			.warning   = UI::Palette::Yellow,
-			.error     = UI::Palette::Red,
-			.reset     = UI::Palette::BoldReset,
-			.path      = UI::Palette::Green,
-			.highlight = UI::Palette::Blue,
-			.data      = {},
-			.str       = {}
-		};
-	}
-	return {
-		.label     = theme->muted,
-		.accent    = {},
-		.warning   = theme->warning,
-		.error     = theme->secondary,
-		.reset     = UI::Palette::BoldReset,
-		.path      = theme->primary,
-		.highlight = theme->accent,
-		.data      = {},
-		.str       = {}
-	};
-
-}
-
-// ============================================================
-//  Configuration / Setup UI
-// ============================================================
-
-/**
- * @brief Resolves semantic colors for the configuration and setup interface.
- *
- * @return Colors for settings labels, values, paths and status messages.
+ * @brief Resolve the semantic colors used by the settings editor.
  */
 SemanticUIColors resolveOptionsTheme() {
 
-	const MainTheme* theme = getActiveTheme();
-	const bool isOrig = (globalTheme == "original");
-
-	if (isOrig) {
-		return {
-			.label     = UI::Palette::BoldReset,
-			.accent    = UI::Palette::Blue,
-			.warning   = UI::Palette::Yellow,
-			.error     = UI::Palette::Red,
-			.reset     = UI::Palette::BoldReset,
-			.path      = UI::Palette::Blue,
-			.highlight = UI::Palette::Green,
-			.data      = UI::Palette::BoldReset,
-			.str       = UI::Palette::Brown
-		};
-	}
-	return {
-		.label     = theme->muted,
-		.accent    = theme->accent,
-		.warning   = theme->warning,
-		.error     = theme->secondary,
-		.reset     = UI::Palette::BoldReset,
-		.path      = theme->muted,
-		.highlight = theme->accent,
-		.data      = theme->accent,
-		.str       = theme->muted
-	};
+	using namespace UI::Palette;
+	const auto& t = *getActiveTheme();
+	if (globalTheme == "original")
+		return {BoldReset, Blue, Yellow, Red, BoldReset, Blue, Green, BoldReset, Brown};
+	return {t.muted, t.accent, t.warning, t.secondary, BoldReset, t.muted, t.accent, t.accent, t.muted};
 
 }
 
-// ============================================================
-//  High-Frequency Rendering
-// ============================================================
+/**
+ * @brief Resolve the semantic colors used in database screens.
+ */
+SemanticUIColors resolveDatabaseTheme() {
+
+	using namespace UI::Palette;
+	auto colors = resolveOptionsTheme();
+	if (globalTheme == "original")
+		colors.label = Green;
+	colors.path = globalTheme == "original" ? Orange : colors.warning;
+	colors.str = Cyan;
+	return colors;
+
+}
 
 /**
- * @brief Resolves colors for shared progress bar rendering.
- *
- * @return ANSI color pointers selected from the original palette or active theme.
+ * @brief Resolve status and path colors for verbose result lines.
+ */
+SemanticUIColors resolveVerboseTheme() {
+
+	using namespace UI::Palette;
+	const auto& t = *getActiveTheme();
+	if (globalTheme == "original")
+		return {BoldReset, {}, Yellow, Red, BoldReset, Green, Blue, {}, {}};
+	return {t.muted, {}, t.warning, t.secondary, BoldReset, t.primary, t.accent, {}, {}};
+
+}
+
+/**
+ * @brief Resolve the colors of progress bars and completion statuses.
  */
 ProgressBarColors resolveProgressTheme() {
 
-	const MainTheme* theme = getActiveTheme();
-
-	if (globalTheme == "original") {
-		return {
-			UI::Palette::Green.data(),
-			UI::Palette::Red.data(),
-			UI::Palette::Yellow.data(),
-			UI::Palette::BoldReset.data(),
-			UI::Palette::BoldReset.data()
-		};
-	}
-	return {
-		theme->primary.data(),
-		theme->secondary.data(),
-		theme->warning.data(),
-		theme->muted.data(),
-		UI::Palette::BoldReset.data()
-	};
+	using namespace UI::Palette;
+	const auto& t = *getActiveTheme();
+	if (globalTheme == "original")
+		return {Green.data(), Red.data(), Yellow.data(), BoldReset.data(), BoldReset.data()};
+	return {t.primary.data(), t.secondary.data(), t.warning.data(), t.muted.data(), BoldReset.data()};
 
 }

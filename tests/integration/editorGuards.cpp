@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file editorGuards.cpp
  * @brief Checks native line editor guards, keybindings, hooks and terminal restoration.
  */
 
@@ -37,25 +37,53 @@ namespace isocmd_tests {
 		constexpr const char* pgDown = "\033[6~";
 		constexpr const char* esc = "\033";
 
+		/**
+		 * @brief Provide a recognizable key handler for restoration checks.
+		 */
 		int sentinelKey(int, int) { return 0; }
+
+		/**
+		 * @brief Provide a recognizable event callback for restoration checks.
+		 */
 		int sentinelHook() { return 0; }
+
+		/**
+		 * @brief Supply a test completion hook whose identity can be checked after unwinding.
+		 */
 		std::vector<std::string> sentinelCompletion(std::string_view, int, int) { return {}; }
+
+		/**
+		 * @brief Provide a stand-in completion display for editor state checks.
+		 */
 		void sentinelDisplay(const std::vector<std::string>&, int, int) {}
+
+		/**
+		 * @brief Provide a signal disposition that the test can identify after cleanup.
+		 */
 		void sentinelSignal(int) {}
 		struct Unwind {};
 
+		/**
+		 * @brief Inspect the handler associated with an editor key sequence.
+		 */
 		Binding binding(const char* key) {
 
 			return editorKeySequenceHandler(key);
 
 		}
 
+		/**
+		 * @brief Inspect the binding for a single editor key.
+		 */
 		void key(const char* sequence, Binding expected) {
 
 			CHECK(binding(sequence) == expected);
 
 		}
 
+		/**
+		 * @brief Verify the navigation bindings used to recall history.
+		 */
 		void historyKeys() {
 
 			key(pgUp, editorPreviousHistory);
@@ -63,6 +91,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Exercise normal and exceptional exits from the supplied guard scope.
+		 */
 		void allExitPaths(auto body, auto after) {
 
 			for (int path = 0; path < 3; ++path) {
@@ -75,12 +106,18 @@ namespace isocmd_tests {
 
 		// The actual guards are exercised on normal fallthrough, early return,
 		// and C++ exception unwinding (never throw through line editor C callbacks).
+		/**
+		 * @brief Leave the fixture through the selected exit path.
+		 */
 		void leave(int path) {
 
 			if (path == 2) throw Unwind{};
 
 		}
 
+		/**
+		 * @brief Check selection shortcuts and their original bindings after cleanup.
+		 */
 		void checkSelectionBindings(const std::array<Binding, 7>& commands) {
 
 			key(pgUp, pgup_handler); key(pgDown, pgdn_handler);
@@ -90,11 +127,14 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Verify that selection shortcuts are installed and restored.
+		 */
 		void selectionBindings() {
 
 			const char* keys[] = {"*", "/", "P", "C", "R", "~", "?"};
 			const std::array<Binding, 7> commands{toggleFlno_handler, filter_handler,
-			    proc_handler, clr_handler, refresh_handler, toggleList_handler, help_handler};
+				proc_handler, clr_handler, refresh_handler, toggleList_handler, help_handler};
 			setup_custom_keybindingsForSelect();
 			checkSelectionBindings(commands);
 			reset_custom_keybindingsForSelect();
@@ -126,6 +166,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Verify editor state around a folder search.
+		 */
 		void searchBindings() {
 
 			for (int path = 0; path < 3; ++path) {
@@ -152,6 +195,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Check key bindings used by file operation prompts.
+		 */
 		void operationBindings() {
 
 			for (int path = 0; path < 3; ++path) {
@@ -185,12 +231,15 @@ namespace isocmd_tests {
 			}, [] { key("\f", ignoreEditorKeybinding); key("\t", sentinelKey); });
 			g_editorCompletionMode = 1;
 			{ EditorCompletionModeGuard outer; g_editorCompletionMode = 0;
-			  { EditorCompletionModeGuard inner; g_editorCompletionMode = 1; }
-			  CHECK(g_editorCompletionMode == 0); }
+				{ EditorCompletionModeGuard inner; g_editorCompletionMode = 1; }
+				CHECK(g_editorCompletionMode == 0); }
 			CHECK(g_editorCompletionMode == 1); g_editorCompletionMode = 0;
 
 		}
 
+		/**
+		 * @brief Check the temporary navigation keys used by live filter preview.
+		 */
 		void previewBindings() {
 
 			Binding previewUp = nullptr, previewDown = nullptr;
@@ -237,6 +286,9 @@ namespace isocmd_tests {
 			posix::SignalAction interrupt{}, resize{};
 			posix::sigset_t mask{};
 
+			/**
+			 * @brief Capture the terminal attributes and signal state for later comparison.
+			 */
 			TerminalSnapshot() {
 				CHECK(posix::tcgetattr(posix::kSTDIN_FILENO, &tty) == 0);
 				CHECK(posix::sigaction(posix::kSIGINT, nullptr, &interrupt) == 0);
@@ -245,12 +297,18 @@ namespace isocmd_tests {
 			}
 		};
 
+		/**
+		 * @brief Compare two signal masks by their membership.
+		 */
 		void sameMask(const posix::sigset_t& a, const posix::sigset_t& b) {
 
 			for (int sig = 1; sig < posix::kNSIG; ++sig) CHECK(posix::sigismember(&a, sig) == posix::sigismember(&b, sig));
 
 		}
 
+		/**
+		 * @brief Compare installed signal handlers, flags and masks.
+		 */
 		void sameAction(const posix::SignalAction& a, const posix::SignalAction& b) {
 
 			CHECK(a.sa_flags == b.sa_flags);
@@ -260,6 +318,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Compare the terminal attributes relevant to editor restoration.
+		 */
 		void sameTerminal(const TerminalSnapshot& before, const TerminalSnapshot& after) {
 
 			const auto& a = before.tty; const auto& b = after.tty;
@@ -272,6 +333,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Verify USB mapping keys while the prompt owns the editor.
+		 */
 		void mappingKeys() {
 
 			key("\t", completeMappingPrompt); key("\f", clearScreenAndBuffer);
@@ -280,6 +344,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Exercise installation and restoration of USB mapping bindings.
+		 */
 		void mappingBindings() {
 
 			for (int path = 0; path < 3; ++path) {
@@ -316,6 +383,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Verify cleanup when a resize watcher leaves scope unexpectedly.
+		 */
 		void watcherUnwinding() {
 
 			editorEventHook = sentinelHook;
@@ -345,16 +415,22 @@ namespace isocmd_tests {
 
 		bool cancellationStateObserved = false;
 
+		/**
+		 * @brief Observe the cancellation state during a terminal test.
+		 */
 		int observeCancellation() {
 
 			cancellationStateObserved = editorCompletionHook == nullptr &&
-			    editorCatchSigwinch == 0 && editorEventHook == sentinelHook && editorResizeHook != nullptr &&
-			    editorRedisplayHook != editorRedisplay &&
-			    editorKeySequenceHandler("\t") != sentinelKey;
+				editorCatchSigwinch == 0 && editorEventHook == sentinelHook && editorResizeHook != nullptr &&
+				editorRedisplayHook != editorRedisplay &&
+				editorKeySequenceHandler("\t") != sentinelKey;
 			return 0;
 
 		}
 
+		/**
+		 * @brief Exercise cancellation during a prompt and check terminal recovery.
+		 */
 		void cancellationPrompt(bool eof) {
 
 			editorBindKey('\t', sentinelKey);
@@ -383,6 +459,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Exercise repainting after a resize delivered to a worker.
+		 */
 		void workerResizePrompt() {
 
 			const TerminalSnapshot before;
@@ -401,6 +480,9 @@ namespace isocmd_tests {
 
 		unsigned long lastSettingsSession = 0;
 
+		/**
+		 * @brief Check value completion and navigation in the settings prompt.
+		 */
 		void checkSettingsValue() {
 
 			key("\f", dismissCompletionListAndClearScreen);
@@ -417,6 +499,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Inspect the editor hooks while the settings list is active.
+		 */
 		void checkSettingsMenu() {
 
 			CHECK(!g_activeSettingValues && !editorCompletionHook);
@@ -428,6 +513,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Inspect editor state while the settings prompt is active.
+		 */
 		int observeSettings() {
 
 			const auto session = terminal_sync::lineEditorSession();
@@ -449,6 +537,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Check the temporary editor bindings used by settings screens.
+		 */
 		void settingsBindings() {
 
 			TempDir temp;

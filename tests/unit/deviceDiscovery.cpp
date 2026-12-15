@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file deviceDiscovery.cpp
  * @brief Checks USB discovery and mount classification with synthetic system roots.
  */
 
@@ -11,6 +11,9 @@ import isocmd.write2usb.device.deviceDiscovery;
 
 namespace isocmd_tests {
 
+	/**
+	 * @brief Exercise USB discovery and mount classification.
+	 */
 	void deviceDiscovery() {
 
 		TempDir tmp;
@@ -39,7 +42,7 @@ namespace isocmd_tests {
 		fs::create_symlink(paths.dev/"sda", alias);
 		CHECK(isRemovableUsbDevice(a, paths) && isRemovableUsbDevice(alias.string(), paths));
 		for (const auto* name : {"sdb", "sdc", "sdd", "sde", "missing"})
-		    CHECK(!isRemovableUsbDevice((paths.dev/name).string(), paths));
+			CHECK(!isRemovableUsbDevice((paths.dev/name).string(), paths));
 		CHECK(!isRemovableUsbDevice("/outside/sda", paths));
 		CHECK(getDriveName(a, paths) == "Test Drive");
 		writeFile(paths.sysBlock / "sda" / "size", "4096\n");

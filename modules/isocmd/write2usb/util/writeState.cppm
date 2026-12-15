@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file writeState.cppm
  * @brief USB task identity, settings, cancellation and progress synchronization types.
  */
 
@@ -11,94 +11,210 @@ import std;
 
 export {
 
-/**
- * @brief Checks immediate or latched cancellation of a USB write.
- * @param token Batch stop token; an empty token checks only the global flag.
- * @return true if the global cancellation flag or the token requests a stop.
- * @note The UI latches cancellation in the batch stop state before resetting the
- *       global flag, so outstanding workers remain cancelled after UI recovery.
- */
-bool isUsbWriteCancelled(const std::stop_token& token = {}) noexcept;
-
-/// Record a stop actually observed by this worker, rather than a later request.
-bool observeUsbWriteCancellation(const std::stop_token& token, std::atomic<bool>* observed) noexcept;
-
-/// Information about an ISO image file.
-struct IsoInfo {
-	std::string path;          ///< Full filesystem path to the ISO file.
-	std::string filename;      ///< Filename without the directory path.
-	std::uint64_t size;        ///< ISO size in bytes.
-	std::string sizeStr;       ///< Human-readable size (e.g., "4.20 GB").
-};
-
-/**
- * @brief Holds one USB task's identity, settings and live progress telemetry.
- *
- * Identity and settings are initialized before dispatch; only atomic fields
- * are updated while workers and the UI share a row. Moving a row transfers
- * metadata and loads the atomic values individually, not as a coherent snapshot.
- * Rows must remain at stable addresses while workers use them.
- */
-struct ProgressInfo {
-	std::string filename;   ///< Display filename of the source image.
-	std::string device;     ///< Target device path.
-	std::string totalSize;  ///< Formatted source image size.
-	std::string sourcePath; ///< Full source image path.
-
-	std::stop_token cancelToken;        ///< Shared batch token; not reset after dispatch.
-	std::optional<bool> bufferedWrites; ///< Settings snapshot; unset for standalone callers.
-	bool verifyRequested = false;       ///< Readback requested; immutable during execution.
-
-	std::atomic<bool> verifying{false};          ///< Readback started; retained in terminal states.
-	std::atomic<std::uint64_t> bytesVerified{0}; ///< Bytes read back, not necessarily CRC-matched.
-	std::atomic<bool> writeCompleted{false};     ///< Write and final flush succeeded.
-	std::atomic<bool> completed{false};          ///< Write and any requested verification succeeded.
-	std::atomic<bool> cancelObserved{false}; ///< Worker observed a stop request.
-	std::atomic<bool> failed{false};             ///< A task failure was reported.
-	std::atomic<std::uint64_t> bytesWritten{0};  ///< Writer-reported cumulative bytes.
-	std::atomic<int> progress{0};                ///< Current write or readback percentage.
-	std::atomic<double> speed{0.0};              ///< Live write speed, then write-only average (MiB/s).
-	std::atomic<double> verificationSpeed{0.0};  ///< Live readback speed in MiB/s.
+	/**
+	 * @brief Checks immediate or latched cancellation of a USB write.
+	 *
+	 * @param token Batch stop token; an empty token checks only the global flag.
+	 * @return true if the global cancellation flag or the token requests a stop.
+	 * @note The UI latches cancellation in the batch stop state before resetting the
+	 *       global flag, so outstanding workers remain cancelled after UI recovery.
+	 */
+	bool isUsbWriteCancelled(const std::stop_token& token = {}) noexcept;
 
 	/**
-	 * @brief Creates a progress row with zeroed counters and unset result flags.
-	 * @param filename Display name of the source image.
-	 * @param device Target device path.
-	 * @param totalSize Formatted source image size.
-	 * @param sourcePath Full path of the source image.
+	 * @brief Record a stop actually observed by this worker, rather than a later request.
 	 */
-	ProgressInfo(std::string filename, std::string device, std::string totalSize,
-	             std::string sourcePath);
+	bool observeUsbWriteCancellation(const std::stop_token& token, std::atomic<bool>* observed) noexcept;
 
-	/// Moves metadata and copies current atomic values by individual loads.
-	ProgressInfo(ProgressInfo&& other) noexcept;
+	/**
+	 * @brief Information about an ISO image file.
+	 */
+	struct IsoInfo {
+		/**
+		 * @brief Full filesystem path to the ISO file.
+		 */
+		std::string path;
 
-	/// Replaces metadata and atomic values; not for concurrent use on active rows.
-	ProgressInfo& operator=(ProgressInfo&& other) noexcept;
+		/**
+		 * @brief Filename without the directory path.
+		 */
+		std::string filename;
 
-	// Disable copying because atomics are not copyable.
-	ProgressInfo(const ProgressInfo&) = delete;
-	ProgressInfo& operator=(const ProgressInfo&) = delete;
-};
+		/**
+		 * @brief ISO size in bytes.
+		 */
+		std::uint64_t size;
 
-/**
- * @brief Completion-tracking state shared between pooled write tasks and the UI.
- *
- * Holds the counters, mutex and condition variable that pooled write tasks
- * update and that the display thread and the main thread wait on. It is owned
- * through a @c std::shared_ptr that every task captures by value, so it stays
- * alive for tasks that outlive @ref performWriteOperation after cancellation
- * (a task must never reference these members from the function's stack).
- *
- * Neither copyable nor movable, because it contains atomics, a mutex and a
- * condition variable.
- */
-struct WriteSync {
-	std::stop_source cancellation;              ///< Latched cancellation for this batch.
-	std::atomic<std::size_t> completedTasks{0}; ///< Successful tasks.
-	std::atomic<std::size_t> finishedTasks{0};  ///< Tasks that have finished or skipped the writer.
-	std::mutex mutex;                           ///< Synchronizes condition-variable waits.
-	std::condition_variable cv;                 ///< Wakes waiters when task state changes.
-};
+		/**
+		 * @brief Human-readable size (e.g., "4.20 GB").
+		 */
+		std::string sizeStr;
+	};
+
+	/**
+	 * @brief Holds one USB task's identity, settings and live progress telemetry.
+	 *
+	 * Identity and settings are initialized before dispatch; only atomic fields
+	 * are updated while workers and the UI share a row. Moving a row transfers
+	 * metadata and loads the atomic values individually, not as a coherent snapshot.
+	 * Rows must remain at stable addresses while workers use them.
+	 */
+	struct ProgressInfo {
+		/**
+		 * @brief Display filename of the source image.
+		 */
+		std::string filename;
+
+		/**
+		 * @brief Target device path.
+		 */
+		std::string device;
+
+		/**
+		 * @brief Formatted source image size.
+		 */
+		std::string totalSize;
+
+		/**
+		 * @brief Full source image path.
+		 */
+		std::string sourcePath;
+
+		/**
+		 * @brief Shared batch token; not reset after dispatch.
+		 */
+		std::stop_token cancelToken;
+
+		/**
+		 * @brief Settings snapshot; unset for standalone callers.
+		 */
+		std::optional<bool> bufferedWrites;
+
+		/**
+		 * @brief Readback requested; immutable during execution.
+		 */
+		bool verifyRequested = false;
+
+		/**
+		 * @brief Readback started; retained in terminal states.
+		 */
+		std::atomic<bool> verifying{false};
+
+		/**
+		 * @brief Bytes read back, not necessarily CRC-matched.
+		 */
+		std::atomic<std::uint64_t> bytesVerified{0};
+
+		/**
+		 * @brief Write and final flush succeeded.
+		 */
+		std::atomic<bool> writeCompleted{false};
+
+		/**
+		 * @brief Write and any requested verification succeeded.
+		 */
+		std::atomic<bool> completed{false};
+
+		/**
+		 * @brief Worker observed a stop request.
+		 */
+		std::atomic<bool> cancelObserved{false};
+
+		/**
+		 * @brief A task failure was reported.
+		 */
+		std::atomic<bool> failed{false};
+
+		/**
+		 * @brief Writer-reported cumulative bytes.
+		 */
+		std::atomic<std::uint64_t> bytesWritten{0};
+
+		/**
+		 * @brief Current write or readback percentage.
+		 */
+		std::atomic<int> progress{0};
+
+		/**
+		 * @brief Live write speed, then write-only average (MiB/s).
+		 */
+		std::atomic<double> speed{0.0};
+
+		/**
+		 * @brief Live readback speed in MiB/s.
+		 */
+		std::atomic<double> verificationSpeed{0.0};
+
+		/**
+		 * @brief Creates a progress row with zeroed counters and unset result flags.
+		 *
+		 * @param filename Display name of the source image.
+		 * @param device Target device path.
+		 * @param totalSize Formatted source image size.
+		 * @param sourcePath Full path of the source image.
+		 */
+		ProgressInfo(std::string filename, std::string device, std::string totalSize,
+			std::string sourcePath);
+
+		/**
+		 * @brief Moves metadata and copies current atomic values by individual loads.
+		 */
+		ProgressInfo(ProgressInfo&& other) noexcept;
+
+		/**
+		 * @brief Replaces metadata and atomic values; not for concurrent use on active rows.
+		 */
+		ProgressInfo& operator=(ProgressInfo&& other) noexcept;
+
+		// Disable copying because atomics are not copyable.
+		/**
+		 * @brief Disallow copy construction of this ProgressInfo instance.
+		 */
+		ProgressInfo(const ProgressInfo&) = delete;
+
+		/**
+		 * @brief Disallow copy assignment of this ProgressInfo instance.
+		 */
+		ProgressInfo& operator=(const ProgressInfo&) = delete;
+	};
+
+	/**
+	 * @brief Completion-tracking state shared between pooled write tasks and the UI.
+	 *
+	 * Holds the counters, mutex and condition variable that pooled write tasks
+	 * update and that the display thread and the main thread wait on. It is owned
+	 * through a @c std::shared_ptr that every task captures by value, so it stays
+	 * alive for tasks that outlive @ref performWriteOperation after cancellation
+	 * (a task must never reference these members from the function's stack).
+	 *
+	 * Neither copyable nor movable, because it contains atomics, a mutex and a
+	 * condition variable.
+	 */
+	struct WriteSync {
+		/**
+		 * @brief Latched cancellation for this batch.
+		 */
+		std::stop_source cancellation;
+
+		/**
+		 * @brief Successful tasks.
+		 */
+		std::atomic<std::size_t> completedTasks{0};
+
+		/**
+		 * @brief Tasks that have finished or skipped the writer.
+		 */
+		std::atomic<std::size_t> finishedTasks{0};
+
+		/**
+		 * @brief Synchronizes condition-variable waits.
+		 */
+		std::mutex mutex;
+
+		/**
+		 * @brief Wakes waiters when task state changes.
+		 */
+		std::condition_variable cv;
+	};
 
 }

@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file listLoader.cpp
+ * @brief Loading of ISO, mounted image and conversion list entries.
+ */
+
 module isocmd.ui.display.listLoader;
 
 import std;
@@ -25,7 +30,9 @@ import isocmd.util.sort;
 // Constants
 // =============================================================================
 
-/// Base path where ISO files are mounted.
+/**
+ * @brief Base path where ISO files are mounted.
+ */
 const std::string MOUNTED_ISO_PATH = "/mnt/ISOs";
 
 // =============================================================================
@@ -48,16 +55,16 @@ namespace {
 	 * @param originalPage  Target page index when reloading without an active filter.
 	 */
 	void applyReloadedIsoList(std::vector<std::string>& freshList,
-	                           std::vector<std::string>& filteredFiles,
-	                           bool& isFiltered,
-	                           std::size_t& currentPage,
-	                           std::size_t originalPage) {
+		std::vector<std::string>& filteredFiles,
+		bool& isFiltered,
+		std::size_t& currentPage,
+		std::size_t originalPage) {
 
 		std::unordered_set<std::string> oldPaths;
 		if (isFiltered) {
 			oldPaths.reserve(GlobalState::globalIsoFileList.size());
 			oldPaths.insert(GlobalState::globalIsoFileList.begin(),
-			                GlobalState::globalIsoFileList.end());
+				GlobalState::globalIsoFileList.end());
 		}
 
 		GlobalState::globalIsoFileList = std::move(freshList);
@@ -71,7 +78,7 @@ namespace {
 
 		// Keep what is already shown; test only newly found ISOs.
 		refreshFilterKeepingResults(GlobalState::globalIsoFileList, oldPaths,
-		                            activeFilter, filteredFiles, isFiltered);
+			activeFilter, filteredFiles, isFiltered);
 
 	}
 
@@ -87,16 +94,16 @@ namespace {
 	 * @param state             Shared refresh state used to check active import status.
 	 */
 	void reconcilePendingSelection(std::vector<std::string>& pendingIndices,
-	                                 bool& hasPendingSelection,
-	                                 bool needToReload,
-	                                 const std::shared_ptr<RefreshState>& state) {
+		bool& hasPendingSelection,
+		bool needToReload,
+		const std::shared_ptr<RefreshState>& state) {
 
 		// Staged selection: project the paths onto the final (reloaded, sorted)
 		// list. With no select screen active, keep the old behaviour of
 		// dropping pending state on a reload.
 		const bool pendingTracked = syncIsoPendingDisplay(
-		    state.get(), pendingIndices, hasPendingSelection,
-		    state && state->isImportRunning.load(std::memory_order_acquire));
+			state.get(), pendingIndices, hasPendingSelection,
+			state && state->isImportRunning.load(std::memory_order_acquire));
 
 		if (!pendingTracked && needToReload) {
 			pendingIndices.clear();
@@ -180,14 +187,14 @@ namespace {
  *         until acknowledged).
  */
 bool loadAndDisplayIso(std::vector<std::string>& filteredFiles,
-                     bool& isFiltered,
-                     const std::string& listSubType,
-                     bool& resetFilterAfterOperation,
-                     std::vector<std::string>& pendingIndices,
-                     bool& hasPendingSelection,
-                     std::size_t& currentPage,
-                     std::size_t& originalPage,
-                     std::shared_ptr<RefreshState> state) {
+	bool& isFiltered,
+	const std::string& listSubType,
+	bool& resetFilterAfterOperation,
+	std::vector<std::string>& pendingIndices,
+	bool& hasPendingSelection,
+	std::size_t& currentPage,
+	std::size_t& originalPage,
+	std::shared_ptr<RefreshState> state) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
@@ -217,15 +224,10 @@ bool loadAndDisplayIso(std::vector<std::string>& filteredFiles,
 
 		// Use either the recently refreshed filteredFiles or the global master list.
 		printList(
-		    isFiltered ? filteredFiles : GlobalState::globalIsoFileList,
-		    "ISO_FILES",
-		    listSubType,
-		    PrintListContext{
-				.pendingIndices = pendingIndices,
-				.hasPendingSelection = hasPendingSelection,
-				.currentPage = currentPage,
-				.state = state
-			});
+			isFiltered ? filteredFiles : GlobalState::globalIsoFileList,
+			"ISO_FILES",
+			listSubType,
+			PrintListContext{pendingIndices, hasPendingSelection, currentPage, state});
 
 		isEmpty = GlobalState::globalIsoFileList.empty();
 	}
@@ -246,7 +248,7 @@ bool loadAndDisplayIso(std::vector<std::string>& filteredFiles,
 namespace {
 
 	/**
-	 * @brief Scans and case-insensitively sorts subdirectories under @ref MOUNTED_ISO_PATH.
+	 * @brief Scans and case-insensitively sorts subdirectories under @c MOUNTED_ISO_PATH.
 	 *
 	 * Stops early if directory iteration encounters a filesystem error, matching
 	 * @c std::filesystem::directory_iterator error-code handling.
@@ -259,9 +261,7 @@ namespace {
 		std::error_code ec;
 
 		for (const auto& entry : std::filesystem::directory_iterator(MOUNTED_ISO_PATH, ec)) {
-			if (ec) {
-				break;
-			}
+			if (ec) break;
 			if (entry.is_directory()) {
 				dirs.push_back(entry.path().string());
 			}
@@ -276,7 +276,7 @@ namespace {
 	 * @brief Refreshes the cached mounted ISO list when directory metadata changes.
 	 *
 	 * Compares @c st_mtime and @c st_nlink against the previous @c stat snapshot.
-	 * If @ref MOUNTED_ISO_PATH is missing or inaccessible, resets the cache and
+	 * If @c MOUNTED_ISO_PATH is missing or inaccessible, resets the cache and
 	 * reports no directory list change.
 	 *
 	 * A rescan runs only when the metadata changed. The rescan result replaces
@@ -284,35 +284,29 @@ namespace {
 	 * content, so a metadata-only change (e.g. an mtime bump from an unrelated
 	 * write inside the directory) yields @c false and leaves the cache intact.
 	 *
-	 * @param[in,out] lastDirStat    Cached filesystem metadata for @ref MOUNTED_ISO_PATH.
+	 * @param[in,out] lastDirStat    Cached filesystem metadata for @c MOUNTED_ISO_PATH.
 	 * @param[in,out] lastSortedDirs Cached sorted directory paths.
-	 * @param[in,out] lastIsoCount   Cached count of entries in @p lastSortedDirs.
 	 * @return @c true if @p lastSortedDirs was updated with new contents; @c false otherwise.
 	 */
 	bool refreshMountedIsoCache(posix::Stat& lastDirStat,
-	                            std::vector<std::string>& lastSortedDirs,
-	                            std::size_t& lastIsoCount) {
+		std::vector<std::string>& lastSortedDirs) {
 
 		posix::Stat currentDirStat{};
 		if (posix::stat(MOUNTED_ISO_PATH.c_str(), &currentDirStat) != 0) {
 			lastSortedDirs.clear();
-			lastIsoCount = 0;
 			lastDirStat = {};
 			return false;
 		}
 
 		const bool metaChanged = (currentDirStat.st_mtim.tv_sec != lastDirStat.st_mtim.tv_sec ||
-		                          currentDirStat.st_nlink != lastDirStat.st_nlink);
-		if (!metaChanged) {
-			return false;
-		}
+			currentDirStat.st_nlink != lastDirStat.st_nlink);
+		if (!metaChanged) return false;
 
 		std::vector<std::string> newIsoDirs = scanAndSortMountedIsoDirs();
 		lastDirStat = currentDirStat;
 
-		if (newIsoDirs.size() != lastIsoCount || newIsoDirs != lastSortedDirs) {
+		if (newIsoDirs != lastSortedDirs) {
 			lastSortedDirs = std::move(newIsoDirs);
-			lastIsoCount = lastSortedDirs.size();
 			return true;
 		}
 
@@ -332,9 +326,8 @@ namespace {
 	 *       themes use @c theme->warning.
 	 *
 	 * @param[in,out] lastSortedDirs Static cached directory list to swap-clear.
-	 * @param[in,out] lastIsoCount   Static cached directory count to reset to zero.
 	 */
-	void handleEmptyMountedIsos(std::vector<std::string>& lastSortedDirs, std::size_t& lastIsoCount) {
+	void handleEmptyMountedIsos(std::vector<std::string>& lastSortedDirs) {
 
 		const MainTheme* theme = getActiveTheme();
 		const bool isOriginal = (globalTheme == "original");
@@ -355,7 +348,6 @@ namespace {
 		pressEnterToReturnWithRepaint(render);
 
 		std::vector<std::string>().swap(lastSortedDirs);
-		lastIsoCount = 0;
 		GlobalCaches::cachedParsesForUmount.clear();
 
 	}
@@ -380,8 +372,8 @@ namespace {
 	 * @param[out]    originalPage      Receives @p currentPage when filter state is reset.
 	 */
 	void syncMountedFilter(const std::vector<std::string>& isoDirs,
-	                       std::vector<std::string>& filteredFiles, bool& isFiltered,
-	                       bool resetFilterAfterOperation, std::size_t currentPage, std::size_t& originalPage) {
+		std::vector<std::string>& filteredFiles, bool& isFiltered,
+		bool resetFilterAfterOperation, std::size_t currentPage, std::size_t& originalPage) {
 
 		if (filteredFiles.size() == isoDirs.size() || resetFilterAfterOperation) {
 			originalPage = currentPage;
@@ -392,9 +384,11 @@ namespace {
 
 	}
 
-	/// Synchronizes staged selection and clears untracked selections after a directory change.
+	/**
+	 * @brief Synchronizes staged selection and clears untracked selections after a directory change.
+	 */
 	void syncMountedPendingSelection(std::vector<std::string>& pendingIndices, bool& hasPendingSelection,
-	                                 bool dirsChanged, const std::shared_ptr<RefreshState>& state) {
+		bool dirsChanged, const std::shared_ptr<RefreshState>& state) {
 		const bool pendingTracked = syncIsoPendingDisplay(state.get(), pendingIndices, hasPendingSelection, false);
 
 		if (!pendingTracked && dirsChanged) {
@@ -409,7 +403,7 @@ namespace {
 /**
  * @brief Scans, filters, and renders currently mounted ISO directories.
  *
- * Uses stat-based caching to detect changes in @ref MOUNTED_ISO_PATH: a full
+ * Uses stat-based caching to detect changes in @c MOUNTED_ISO_PATH: a full
  * re-scan and re-sort runs only when the directory's modification time
  * (@c st_mtime) or link count (@c st_nlink) changes. If the resulting
  * directory list differs from the cached one, the static cache is updated. The
@@ -422,7 +416,6 @@ namespace {
  * returns @c false. Otherwise it manages pagination state and delegates to
  * @c printList.
  *
- * @note The static @c lastDirStat / @c lastSortedDirs / @c lastIsoCount are
  *       process-wide (not per-call), so this function is not reentrant and
  *       assumes a single mounted-ISO view owner.
  *
@@ -452,22 +445,21 @@ namespace {
  *         acknowledged).
  */
 bool loadAndDisplayMountedISOs(std::vector<std::string>& isoDirs, std::vector<std::string>& filteredFiles,
-                               bool& isFiltered, bool& resetFilterAfterOperation, std::vector<std::string>& pendingIndices,
-                               bool& hasPendingSelection, std::size_t& currentPage,
-                               std::size_t& originalPage, std::shared_ptr<RefreshState> state) {
+	bool& isFiltered, bool& resetFilterAfterOperation, std::vector<std::string>& pendingIndices,
+	bool& hasPendingSelection, std::size_t& currentPage,
+	std::size_t& originalPage, std::shared_ptr<RefreshState> state) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
 	static posix::Stat lastDirStat{};
 	static std::vector<std::string> lastSortedDirs;
-	static std::size_t lastIsoCount = 0;
 
-	const bool dirsChanged = refreshMountedIsoCache(lastDirStat, lastSortedDirs, lastIsoCount);
+	const bool dirsChanged = refreshMountedIsoCache(lastDirStat, lastSortedDirs);
 	isoDirs = lastSortedDirs;
 
 	if (isoDirs.empty()) {
-		handleEmptyMountedIsos(lastSortedDirs, lastIsoCount);
+		handleEmptyMountedIsos(lastSortedDirs);
 		return false;
 	}
 
@@ -475,15 +467,10 @@ bool loadAndDisplayMountedISOs(std::vector<std::string>& isoDirs, std::vector<st
 	syncMountedPendingSelection(pendingIndices, hasPendingSelection, dirsChanged, state);
 
 	printList(
-	    isFiltered ? filteredFiles : isoDirs,
-	    "MOUNTED_ISOS",
-	    "",
-	    PrintListContext{
-			.pendingIndices = pendingIndices,
-			.hasPendingSelection = hasPendingSelection,
-			.currentPage = currentPage,
-			.state = state
-		});
+		isFiltered ? filteredFiles : isoDirs,
+		"MOUNTED_ISOS",
+		"",
+		PrintListContext{pendingIndices, hasPendingSelection, currentPage, state});
 	return true;
 
 }
@@ -491,101 +478,6 @@ bool loadAndDisplayMountedISOs(std::vector<std::string>& isoDirs, std::vector<st
 // =============================================================================
 // Cached image files view
 // =============================================================================
-
-namespace {
-
-	/// Binds a format-specific file cache to its synchronization mutex.
-	struct CacheTarget {
-		std::vector<std::string>* cache;
-		std::mutex* mutex;
-	};
-
-} // namespace
-
-/**
- * @brief Resolves the cache and mutex pair for a given disc image extension.
- *
- * Maps supported format identifiers to their corresponding global cache and
- * mutex instances, returning null pointers for unmapped types such as
- * @c "img" or @c "gbi".
- *
- * @param fileType Disc image extension identifier.
- * @return Target cache and mutex pointers for @p fileType. Both pointers are
- *         null for an unmapped type; they are non-null as a pair otherwise.
- */
-CacheTarget resolveCacheTarget(const std::string& fileType) {
-
-	if (const auto kind = ImageCacheStore::kindFor(fileType)) {
-		auto& entry = imageCaches.entry(*kind);
-		return {&entry.files, &entry.mutex};
-	}
-	return {nullptr, nullptr};
-
-}
-
-/**
- * @brief Replaces the working list from the target cache when it differs.
- *
- * Checks whether the current view is unfiltered and the cache is populated
- * with different contents. When a mismatch is found, copies the cached list
- * into @p files and flags @p needsSorting.
- *
- * @note The cache is read without taking @p target.mutex here; callers are
- *       expected to be on the single UI thread, and the actual sort/copy-back
- *       into the cache under the mutex happens later in applyPendingSort.
- *
- * @param[in,out] files      Working file list to update from cache.
- * @param[in]     target     Resolved cache and mutex pair.
- * @param[in]     isFiltered When @c true, skips cache restoration.
- * @param[in,out] needsSorting  Set to @c true when @p files is replaced.
- */
-void restoreFromCacheIfNeeded(std::vector<std::string>& files, const CacheTarget& target,
-                                        bool isFiltered, bool& needsSorting) {
-
-	if (isFiltered || !target.cache || target.cache->empty()) {
-		return;
-	}
-
-	const bool contentMismatch = (target.cache->size() != files.size()) ||
-	    !std::equal(target.cache->begin(), target.cache->end(), files.begin());
-
-	if (!contentMismatch) {
-		return;
-	}
-
-	needsSorting = true;
-	files = *target.cache;
-
-}
-
-/**
- * @brief Sorts the working list and its backing cache when requested.
- *
- * Executes case-insensitive sorting on @p files and, if available, on
- * @p target.cache under @p target.mutex when @p needsSorting is set, then
- * resets the pending sort flag.
- *
- * @note @p needsSorting is cleared unconditionally, even when @p needsSorting was
- *       already @c false on entry.
- *
- * @param[in,out] files      Working file list to sort.
- * @param[in]     target     Resolved cache and mutex pair.
- * @param[in,out] needsSorting  Cleared after sort handling completes.
- */
-void applyPendingSort(std::vector<std::string>& files, const CacheTarget& target, bool& needsSorting) {
-
-	if (needsSorting) {
-		sortFilesCaseInsensitive(files);
-
-		if (target.cache && target.mutex) {
-			std::lock_guard<std::mutex> lock(*target.mutex);
-			sortFilesCaseInsensitive(*target.cache);
-		}
-	}
-
-	needsSorting = false;
-
-}
 
 /**
  * @brief Prepares and displays cached disc image file lists.
@@ -619,25 +511,28 @@ void applyPendingSort(std::vector<std::string>& files, const CacheTarget& target
  * @param state              [in] Shared state forwarded to @c printList.
  */
 void loadAndDisplayImageFiles(std::vector<std::string>& files, const std::string& fileType, bool& needsSorting, bool& isFiltered, bool& list,
-                                std::vector<std::string>& pendingIndices, bool& hasPendingSelection, std::size_t& currentPage, std::shared_ptr<RefreshState> state) {
+	std::vector<std::string>& pendingIndices, bool& hasPendingSelection, std::size_t& currentPage, std::shared_ptr<RefreshState> state) {
 
-	const CacheTarget target = resolveCacheTarget(fileType);
-
-	restoreFromCacheIfNeeded(files, target, isFiltered, needsSorting);
-
-	if (!list) {
-		applyPendingSort(files, target, needsSorting);
+	const auto kind = ImageCacheStore::kindFor(fileType);
+	auto* entry = kind ? &imageCaches.entry(*kind) : nullptr;
+	// Discovery has joined before the UI reads the cache.
+	if (!isFiltered && entry && !entry->files.empty() && files != entry->files) {
+		files = entry->files;
+		needsSorting = true;
+	}
+	if (!list && needsSorting) {
+		sortFilesCaseInsensitive(files);
+		if (entry) {
+			std::lock_guard lock(entry->mutex);
+			sortFilesCaseInsensitive(entry->files);
+		}
+		needsSorting = false;
 	}
 
 	printList(
-	    files,
-	    "IMAGE_FILES",
-	    "convert2iso",
-	    PrintListContext{
-			.pendingIndices = pendingIndices,
-			.hasPendingSelection = hasPendingSelection,
-			.currentPage = currentPage,
-			.state = state
-		});
+		files,
+		"IMAGE_FILES",
+		"convert2iso",
+		PrintListContext{pendingIndices, hasPendingSelection, currentPage, state});
 
 }

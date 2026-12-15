@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file cp.cpp
+ * @brief File copying and destination handling.
+ */
+
 module isocmd.ops.cpMvRm.cpMvRm;
 
 import std;
@@ -45,16 +50,16 @@ static void discardTemporaryFile(std::ofstream& output, const fs::path& tmp)
  */
 template <typename StreamT>
 static bool openBufferedBinaryStream(
-    StreamT& stream,
-    const fs::path& path,
-    std::vector<char>& buffer
+	StreamT& stream,
+	const fs::path& path,
+	std::vector<char>& buffer
 )
 {
 
 	if (auto* sb = stream.rdbuf()) {
 		sb->pubsetbuf(
-		    buffer.data(),
-		    static_cast<std::streamsize>(buffer.size())
+			buffer.data(),
+			static_cast<std::streamsize>(buffer.size())
 		);
 	}
 
@@ -75,12 +80,12 @@ static bool openBufferedBinaryStream(
  * @return True if the loop exited without a read or write error, false otherwise.
  */
 static bool copyStreamChunks(
-    std::ifstream& input,
-    std::ofstream& output,
-    std::vector<char>& inBuf,
-    std::atomic<std::size_t>* completedBytes,
-    std::uintmax_t& totalCopied,
-    std::error_code& ec
+	std::ifstream& input,
+	std::ofstream& output,
+	std::vector<char>& inBuf,
+	std::atomic<std::size_t>* completedBytes,
+	std::uintmax_t& totalCopied,
+	std::error_code& ec
 )
 {
 
@@ -88,8 +93,8 @@ static bool copyStreamChunks(
 
 	while (!isCopyCancelled()) {
 		input.read(
-		    inBuf.data(),
-		    static_cast<std::streamsize>(inBuf.size())
+			inBuf.data(),
+			static_cast<std::streamsize>(inBuf.size())
 		);
 
 		const std::streamsize bytesRead = input.gcount();
@@ -101,9 +106,7 @@ static bool copyStreamChunks(
 			return false;
 		}
 
-		if (bytesRead == 0) {
-			break;
-		}
+		if (bytesRead == 0) break;
 
 		output.write(inBuf.data(), bytesRead);
 
@@ -116,8 +119,8 @@ static bool copyStreamChunks(
 
 		if (completedBytes) {
 			completedBytes->fetch_add(
-			    static_cast<std::size_t>(bytesRead),
-			    std::memory_order_relaxed
+				static_cast<std::size_t>(bytesRead),
+				std::memory_order_relaxed
 			);
 		}
 	}
@@ -139,13 +142,13 @@ static bool copyStreamChunks(
  * @return True if finalized and renamed cleanly, false otherwise.
  */
 static bool finalizeTemporaryFile(
-    std::ofstream& output,
-    const fs::path& tmp,
-    const fs::path& dst,
-    std::uintmax_t totalCopied,
-    std::uintmax_t expectedSize,
-    bool hasKnownSize,
-    std::error_code& ec
+	std::ofstream& output,
+	const fs::path& tmp,
+	const fs::path& dst,
+	std::uintmax_t totalCopied,
+	std::uintmax_t expectedSize,
+	bool hasKnownSize,
+	std::error_code& ec
 )
 {
 
@@ -189,10 +192,10 @@ static bool finalizeTemporaryFile(
  * @return True if the copy succeeded.
  */
 bool bufferedCopyWithProgress(
-    const fs::path& src,
-    const fs::path& dst,
-    std::atomic<std::size_t>* completedBytes,
-    std::error_code& ec
+	const fs::path& src,
+	const fs::path& dst,
+	std::atomic<std::size_t>* completedBytes,
+	std::error_code& ec
 )
 {
 
@@ -239,13 +242,13 @@ bool bufferedCopyWithProgress(
 	}
 
 	if (!finalizeTemporaryFile(
-	        output,
-	        tmp,
-	        dst,
-	        totalCopied,
-	        expectedSize,
-	        !sizeEc,
-	        ec)) {
+			output,
+			tmp,
+			dst,
+			totalCopied,
+			expectedSize,
+			!sizeEc,
+			ec)) {
 		discardTemporaryFile(output, tmp);
 		return false;
 	}
@@ -270,18 +273,18 @@ bool bufferedCopyWithProgress(
  * @return True if the copy succeeded, false otherwise.
  */
 bool performBufferedCopyOperation(
-    OperationContext& ctx,
-    const TransferPaths& paths
+	OperationContext& ctx,
+	const TransferPaths& paths
 )
 {
 
 	std::error_code ec;
 
 	const bool success = bufferedCopyWithProgress(
-	    paths.srcPath,
-	    paths.destPath,
-	    ctx.completedBytes,
-	    ec
+		paths.srcPath,
+		paths.destPath,
+		ctx.completedBytes,
+		ec
 	);
 
 	if (success && ctx.changeOwnership) {
@@ -289,14 +292,14 @@ bool performBufferedCopyOperation(
 	}
 
 	logOperationResult(
-	    ctx,
-	    success,
-	    ec == std::errc::operation_canceled,
-	    ec,
-	    paths.srcDir,
-	    paths.srcFile,
-	    paths.destDirProcessed,
-	    paths.destFile
+		ctx,
+		success,
+		ec == std::errc::operation_canceled,
+		ec,
+		paths.srcDir,
+		paths.srcFile,
+		paths.destDirProcessed,
+		paths.destFile
 	);
 
 	return success;

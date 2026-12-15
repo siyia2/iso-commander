@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file selectShared.cpp
+ * @brief Common selection commands and list navigation.
+ */
+
 // Selection-specific scope guards and event-loop helpers.
 
 module isocmd.select.selectShared;
@@ -7,14 +12,18 @@ module isocmd.select.selectShared;
 import std;
 import isocmd.input.lineEditor.promptCompletion;
 
-/** @brief Installs the custom line-editor keybindings used during selection. */
+/**
+ * @brief Installs the custom line-editor keybindings used during selection.
+ */
 LineEditorKeybindingGuard::LineEditorKeybindingGuard() {
 
 	setup_custom_keybindingsForSelect();
 
 }
 
-/** @brief Resets selection keybindings and clears retained pending editor text. */
+/**
+ * @brief Resets selection keybindings and clears retained pending editor text.
+ */
 LineEditorKeybindingGuard::~LineEditorKeybindingGuard() {
 
 	reset_custom_keybindingsForSelect();
@@ -22,7 +31,9 @@ LineEditorKeybindingGuard::~LineEditorKeybindingGuard() {
 
 }
 
-/** @brief Reinstalls the custom selection keybindings after a temporary reset. */
+/**
+ * @brief Reinstalls the custom selection keybindings after a temporary reset.
+ */
 void LineEditorKeybindingGuard::restore() {
 
 	setup_custom_keybindingsForSelect();
@@ -43,23 +54,3 @@ IsoListStateGuard::~IsoListStateGuard() {
 	filteringIndicator_.store(false, std::memory_order_release);
 
 }
-
-namespace select_shared {
-
-	namespace select_common {
-
-		/**
-		 * @brief Identifies a filter command by its leading slash.
-		 *
-		 * @param input User input to inspect.
-		 * @return True if the input is nonempty and begins with a slash.
-		 */
-		bool isFilterCommand(const std::string &input) {
-
-			return !input.empty() && input[0] == '/';
-
-		}
-
-	} // namespace select_common
-
-} // namespace select_shared

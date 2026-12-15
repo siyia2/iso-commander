@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file processConversions.cpp
+ * @brief Interactive conversion batches, progress display and database updates.
+ */
+
 // Resolves selected disc images and dispatches conversion jobs with shared progress state.
 
 module isocmd.proc.processConversions;
@@ -8,8 +13,6 @@ import std;
 import isocmd.converters.shared.imageFormat;
 import isocmd.converters.shared.sizeEstimation;
 import isocmd.ops.shared.operationResults;
-import isocmd.ops.shared.batchExecution;
-import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
 import isocmd.database.databaseOps;
@@ -21,51 +24,6 @@ import isocmd.threadpool.threadpool;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
-
-/// Builds the colorized operation label for the selected conversion backend.
-static std::string buildOperationLabel(ImageFormat mode) {
-    const char* name = "ccd2iso";
-    switch (mode) {
-        case ImageFormat::Ccd: break;
-        case ImageFormat::Mdf: name = "mdf2iso"; break;
-        case ImageFormat::Nrg: name = "nrg2iso"; break;
-        case ImageFormat::Daa: name = "daa2iso"; break;
-        case ImageFormat::Uif: name = "uif2iso"; break;
-        case ImageFormat::B5i: name = "b5i2iso"; break;
-        case ImageFormat::Cdi: name = "cdi2iso"; break;
-        case ImageFormat::Pdi: name = "pdi2iso"; break;
-    }
-    return std::string(UI::Palette::Orange) + name + std::string(color);
-}
-
-/**
- * @brief Worker loop executed by each pool thread.
- *
- * Repeatedly claims the next file index from the shared atomic counter and
- * converts that file until no indices remain, keeping the load balanced
- * regardless of per-file size.
- *
- * @param fileList  Master list of image files.
- * @param indices   1-based indices of the selected files.
- * @param nextIndex Shared atomic counter of the next unclaimed position.
- * @param mode      Conversion backend.
- * @param batchData Shared progress counters and output-path collection.
- */
-static void conversionWorker(const std::vector<std::string>& fileList,
-                             const std::vector<int>& indices,
-                             std::atomic<std::size_t>& nextIndex,
-                             ImageFormat mode,
-                             const ConversionBatchData& batchData)
-{
-
-	for (std::size_t i; (i = nextIndex.fetch_add(1)) < indices.size();) {
-		convertToISO(
-		    {fileList[indices[i] - 1]},
-		    mode,
-		    batchData);
-	}
-
-}
 
 /**
  * @brief Handles bulk image-to-ISO conversions with threading and progress
@@ -102,13 +60,11 @@ static void conversionWorker(const std::vector<std::string>& fileList,
  * @param mode Conversion backend selection.
  */
 void processInputForConversions(const std::string& input,
-                                std::vector<std::string>& fileList,
-                                ImageFormat mode, bool& verbose)
+	std::vector<std::string>& fileList,
+	ImageFormat mode, bool& verbose)
 {
 
 	std::vector<std::string> importableOutputPaths;
-	std::mutex outPathsMutex;
-
 	setupSignalHandlerCancellations();
 
 	const MainTheme* theme = getActiveTheme();
@@ -119,7 +75,7 @@ void processInputForConversions(const std::string& input,
 
 	if (!(input.empty() || std::all_of(input.begin(), input.end(), [](unsigned char ch) {
 
-	return std::isspace(ch);}))) {
+		return std::isspace(ch);}))) {
 		tokenizeInput(input, fileList, processedIndices);
 	} else return;
 
@@ -139,80 +95,24 @@ void processInputForConversions(const std::string& input,
 
 	ThreadPool& pool = getStaticThreadPool();
 	const std::size_t numThreads = std::max(std::size_t(2),
-	    std::min({processedIndices.size(), GlobalThreadCaps::CONV_THREAD_CAP,
-			      pool.threadCount()}));
+		std::min({processedIndices.size(), GlobalThreadCaps::CONV_THREAD_CAP,
+			pool.threadCount()}));
 
 	std::vector<std::string> filesToProcess;
 	filesToProcess.reserve(processedIndices.size());
 	for (int idx : processedIndices)
-	    filesToProcess.push_back(fileList[idx - 1]);
+		filesToProcess.push_back(fileList[idx - 1]);
 	const std::size_t totalBytes = estimateConversionBatchBytes(
-	    filesToProcess, mode);
+		filesToProcess, mode);
 
-	const std::size_t totalTasks = processedIndices.size();
-	const std::string suffix = (totalTasks > 1 ? "tasks" : "task");
-	const std::string operation =
-	    buildOperationLabel(mode);
-
-	clearScrollBuffer();
-	std::ostringstream hdr;
-	hdr << "\n" << color << " Processing " << suffix << " for "
-	    << operation << color << "... ("
-	    << UI::Palette::Red << "Ctrl+c"
-	    << color << ":cancel)\n";
-	const std::string header = hdr.str();
-	std::cout << header;
-
-	OperationBatchResults batchResults;
-	auto& completedBytes = batchResults.completedBytes;
-	auto& completedTasks = batchResults.completedTasks;
-	auto& failedTasks = batchResults.failedTasks;
-	auto& cancelledTasks = batchResults.cancelledTasks;
-	auto& skippedTasks = batchResults.skippedTasks;
-	std::atomic<bool>   isProcessingComplete(false);
-
-	std::thread progressThread = launchProgressBar(ProgressBarContext{
-	    .completedBytes = &completedBytes,
-	    .totalBytes = totalBytes,
-	    .completedTasks = &completedTasks,
-	    .failedTasks = &failedTasks,
-	    .totalTasks = totalTasks,
-	    .isComplete = &isProcessingComplete,
-	    .verbose = &verbose,
-	    .operation = operation,
-	    .header = header,
-	    .skippedTasks = &skippedTasks,
-	    .cancelledTasks = &cancelledTasks});
-
-	const std::vector<int> indices(processedIndices.begin(), processedIndices.end());
-	std::atomic<std::size_t> nextIndex(0);
-
-
-	const ConversionBatchData batchData{
-		.completedBytes = &completedBytes,
-		.completedTasks = &completedTasks,
-		.failedTasks = &failedTasks,
-		.skippedTasks = &skippedTasks,
-		.importableOutputPaths = &importableOutputPaths,
-		.outPathsMutex = &outPathsMutex,
-		.cancelledTasks = &cancelledTasks
-	};
-
-	BatchExecution batchExecution(pool, numThreads);
-	for (std::size_t t = 0; t < numThreads; ++t) {
-		batchExecution.submit(
-		    [&fileList, &indices, &nextIndex, mode, batchData]() {
-
-				conversionWorker(fileList, indices, nextIndex, mode, batchData);
-
-			});
-	}
-
-	batchExecution.wait();
-
-	isProcessingComplete.store(true);
-	std::signal(posix::kSIGINT, posix::ignoreSignal());
-	progressThread.join();
+	std::vector<ConversionTask> tasks;
+	tasks.reserve(filesToProcess.size());
+	for (auto& path : filesToProcess)
+		tasks.push_back({std::move(path), mode});
+	BatchProgress progress(ProgressMode::Conversion, imageInfo(mode).operation, tasks.size(), totalBytes,
+		verbose);
+	runConvertWorkers(tasks, numThreads, progress.results, importableOutputPaths);
+	progress.finish();
 
 	if (!importableOutputPaths.empty())
 		saveToDatabase(importableOutputPaths, nullptr);

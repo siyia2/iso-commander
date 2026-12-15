@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file rendering.cpp
  * @brief Checks themes, text width, list rendering and pagination.
  */
 
 #include "../common/testHarness.h"
 
 import isocmd.ui.display.themes;
+import isocmd.ui.cli.resizeChannel;
 import isocmd.ui.info.verbose;
 import isocmd.settings.settings;
 import isocmd.ui.cli.textWidth;
@@ -22,7 +23,9 @@ import isocmd.ui.interface.pagination;
 
 namespace isocmd_tests {
 
-	/// Checks fixed IDX inline labels, themed colon colors and original body colors.
+	/**
+	 * @brief Checks fixed IDX inline labels, themed colon colors and original body colors.
+	 */
 	static void checkOperationColors() {
 
 		using namespace UI::Palette;
@@ -40,22 +43,60 @@ namespace isocmd_tests {
 			const auto theme = resolveVerboseTheme();
 			const auto label = std::string(color) + std::string(operation) + std::string(theme.label) + ": ";
 			for (const auto& [status, statusColor] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
-			         {"✓ ", theme.path}, {"– ", theme.warning}, {"✗ ", theme.error}}) {
+				{"✓ ", theme.path}, {"– ", theme.warning}, {"✗ ", theme.error}}) {
 				const auto prefix = std::string(statusColor) + std::string(status);
 				const auto body = std::string(theme.highlight) + "image.iso\n  Diagnostic" + std::string(theme.reset);
 				CHECK(formatVerboseLine(operation, prefix + body) ==
-				      prefix + label + std::string(statusColor) + body);
+					prefix + label + std::string(statusColor) + body);
 			}
 			const auto diagnostic = std::string(theme.error) + "Invalid index: '9'" + std::string(theme.reset);
 			CHECK(formatVerboseLine(operation, diagnostic) ==
-			      std::string(theme.error) + "✗ " + label + std::string(theme.error) + diagnostic);
+				std::string(theme.error) + "✗ " + label + std::string(theme.error) + diagnostic);
 		}
 		CHECK(getOperationColor("unknown") == BoldReset);
 		CHECK(formatVerboseLine("mount", "").empty());
 
 	}
 
+	// Exercise a chained signal, nested progress fallback and restoration without a terminal.
+	/**
+	 * @brief Check nested resize notification, fallback and restoration of the outer handler.
+	 */
+	static void checkNestedResize() {
+		using Outer = ResizeChannel<ResizeOwner::Progress>;
+		using Inner = ResizeChannel<ResizeOwner::Confirmation>;
+
+		struct Restore {
+			/**
+			 * @brief Restore the state saved before the fixture ran.
+			 */
+			~Restore() {
+				Inner::stop();
+				Outer::stop();
+			}
+		} restore;
+
+		CHECK(Outer::start());
+		CHECK(!Outer::start());
+		CHECK(Inner::start());
+		CHECK(Outer::fd() != Inner::fd());
+		Outer::drain();
+		Inner::drain();
+		CHECK(std::raise(posix::kSIGWINCH) == 0);
+		CHECK(Inner::drain());
+		CHECK(Outer::drain());
+		Inner::stop();
+		CHECK(Inner::fd() == -1);
+		CHECK(std::raise(posix::kSIGWINCH) == 0);
+		CHECK(Outer::drain());
+		CHECK(!Outer::drain());
+	}
+
+	/**
+	 * @brief Exercise shared text width.
+	 */
 	void textWidth() {
+		checkNestedResize();
 
 		CHECK(utf8Cols("αβ日本語") == 5);
 		CHECK(visibleWidth("\033[31mαβ日本語\033[0m") == 5);
@@ -64,15 +105,22 @@ namespace isocmd_tests {
 		CHECK(clipToWidth("\033[31mabc", 0) == "\033[31m");
 		CHECK(clipToWidth("αβ\033[0m", 2) == "αβ\033[0m");
 		for (std::size_t w = 0; w < 40; ++w)
-		    CHECK(visibleWidth(clipToWidth("\033[31mαβ日本語abcdefghijklmnop\033[0m", w)) <= w);
+			CHECK(visibleWidth(clipToWidth("\033[31mαβ日本語abcdefghijklmnop\033[0m", w)) <= w);
 
 	}
 
+	/**
+	 * @brief Check the cursor movement used to return to the input row.
+	 */
 	static void checkPromptRewind() {
 
 		std::ostringstream out;
 		struct Redirect {
 			std::streambuf* old;
+
+			/**
+			 * @brief Restore the stream buffer used before output capture.
+			 */
 			~Redirect() { std::cout.rdbuf(old); }
 		} redirect{std::cout.rdbuf(out.rdbuf())};
 		rewindToPromptRow();
@@ -80,6 +128,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Exercise text width edge cases.
+	 */
 	void textWidthEdges() {
 
 		checkPromptRewind();
@@ -98,6 +149,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Exercise USB ISO filename width.
+	 */
 	void isoNameWidth() {
 
 		CHECK(truncateIsoName("abcdefghijk.ISO", 10) == "abcde….ISO");
@@ -109,6 +163,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Exercise list row width.
+	 */
 	void rowWidth() {
 
 		std::string row = "prefix\033[31mαβγδ\033[0m";
@@ -128,6 +185,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Exercise themes.
+	 */
 	void themes() {
 
 		using namespace UI::Palette;
@@ -154,6 +214,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Verify page boundaries and displayed item numbers.
+	 */
 	static void checkListPages(const auto& render, const auto& has, const std::vector<std::string>& files, std::size_t& page) {
 
 		GlobalState::ITEMS_PER_PAGE = 2;
@@ -167,6 +230,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check visible indices and pending indicators in the filtered list.
+	 */
 	static void checkFilteredList(const auto& render, const auto& has, const std::vector<std::string>& files, PrintListContext& context) {
 
 		const std::vector<std::size_t> indices{1, 2};
@@ -181,12 +247,18 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Exercise list rendering, pagination and pending indices.
+	 */
 	void listRendering() {
 
 		struct Restore {
 			std::size_t pageSize = GlobalState::ITEMS_PER_PAGE;
 			std::optional<FilteringState> savedFilter = std::move(activeFilter);
 
+			/**
+			 * @brief Restore the state saved before the fixture ran.
+			 */
 			~Restore() {
 
 				GlobalState::ITEMS_PER_PAGE = pageSize; activeFilter = std::move(savedFilter);
@@ -202,7 +274,12 @@ namespace isocmd_tests {
 
 			std::ostringstream out;
 
-			struct Redirect { std::streambuf* old; ~Redirect() {
+			struct Redirect { std::streambuf* old;
+
+				/**
+				 * @brief Restore the stream buffer used before output capture.
+				 */
+				~Redirect() {
 
 					std::cout.rdbuf(old);
 
@@ -227,6 +304,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Exercise pagination command boundaries and jumps.
+	 */
 	void paginationCommands() {
 
 		std::size_t total = 3, page = 0;
@@ -236,7 +316,7 @@ namespace isocmd_tests {
 
 			redraw = false;
 			return processPaginationHelpAndDisplay(cmd, PaginationPosition{total, page},
-			    filtered, redraw, "cp", sort, nullptr, files);
+				filtered, redraw, "cp", sort, nullptr, files);
 
 		};
 		struct PageCase {

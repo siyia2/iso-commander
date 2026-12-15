@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file windowsWriter.cpp
  * @brief Checks the Windows FAT-only and FAT32/NTFS workflows on disposable loop devices.
  */
 
@@ -23,12 +23,18 @@ namespace isocmd_tests {
 			fs::path path;
 			bool active = false;
 
+			/**
+			 * @brief Track the mount used by the privileged Windows test.
+			 */
 			explicit Mounted(fs::path p) : path(std::move(p)) {
 
 				CHECK(fs::create_directory(path));
 
 			}
 
+			/**
+			 * @brief Unmount the temporary volume on scope exit.
+			 */
 			~Mounted() {
 
 				if (active) posix::umount2(path.c_str(), posix::kMNT_DETACH);
@@ -37,6 +43,9 @@ namespace isocmd_tests {
 
 			}
 
+			/**
+			 * @brief Mount the test volume for inspection.
+			 */
 			void open(const fs::path& device, const char* type) {
 
 				CHECK(posix::mount(device.c_str(), path.c_str(), type, posix::kMS_RDONLY | posix::kMS_NOATIME, nullptr) == 0);
@@ -44,6 +53,9 @@ namespace isocmd_tests {
 
 			}
 
+			/**
+			 * @brief Release the test volume before the next operation.
+			 */
 			void close() {
 
 				CHECK(posix::umount2(path.c_str(), posix::kUMOUNT_NOFOLLOW) == 0); active = false;
@@ -51,12 +63,20 @@ namespace isocmd_tests {
 			}
 		};
 
+		/**
+		 * @brief Read a device property for the isolated loop fixture.
+		 */
 		std::string deviceProperty(const fs::path& device, const char* key) {
 
 			auto probe = blkid_new_probe_from_filename(device.c_str());
 			CHECK(probe);
 
-			struct Guard { blkid_probe p; ~Guard() {
+			struct Guard { blkid_probe p;
+
+				/**
+				 * @brief Free the libblkid probe owned by this test scope.
+				 */
+				~Guard() {
 
 					blkid_free_probe(p);
 
@@ -75,6 +95,9 @@ namespace isocmd_tests {
 		}
 
 		// Independently validate the final partition against its kernel sysfs parent.
+		/**
+		 * @brief Check the partition metadata on the disposable target.
+		 */
 		void checkPartition(const fs::path& parent, const fs::path& alias, int number) {
 
 			const auto child = parent / (parent.filename().string() + "p" + std::to_string(number));
@@ -92,6 +115,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Compare the copied directory tree with the expected Windows installer files.
+		 */
 		void checkTree(const fs::path& source, const fs::path& fat, const fs::path& ntfs, bool full) {
 
 			std::set<fs::path> fatFiles;
@@ -121,14 +147,20 @@ namespace isocmd_tests {
 		}
 	} // namespace
 
+	/**
+	 * @brief Verify that the selected target is a disposable Windows writer test device.
+	 */
 	static void checkWindowsDevice(const std::string& loop, posix::Stat& ds) {
 
 		CHECK(loop.starts_with("/dev/loop") && loop.size() > 9 &&
-		      std::all_of(loop.begin()+9, loop.end(), [](char c) { return c >= '0' && c <= '9'; }));
+			std::all_of(loop.begin()+9, loop.end(), [](char c) { return c >= '0' && c <= '9'; }));
 		CHECK(posix::lstat(loop.c_str(), &ds) == 0 && posix::isBlock(ds.st_mode) && posix::deviceMajor(ds.st_rdev) == 7);
 
 	}
 
+	/**
+	 * @brief Validate the isolated paths used for the Windows writer fixture.
+	 */
 	static void checkWindowsSandbox(const fs::path& sandbox, const fs::path& backing, const char* parentNs, posix::Stat& bs) {
 
 		posix::Stat ss{}, ns{};
@@ -139,17 +171,23 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Verify the loop device used by the privileged Windows test.
+	 */
 	static void checkWindowsLoop(int fd, const posix::Stat& bs) {
 
 		posix::loop_info64 info{};
 		std::uint64_t size = 0;
 		CHECK(posix::ioctl(fd, posix::kLOOP_GET_STATUS64, &info) == 0 && info.lo_inode == bs.st_ino &&
-		      info.lo_device == static_cast<std::uint64_t>(bs.st_dev) && info.lo_offset == 0 && info.lo_sizelimit == 0 &&
-		      (info.lo_flags & posix::kLO_FLAGS_PARTSCAN) && !(info.lo_flags & posix::kLO_FLAGS_READ_ONLY));
+			info.lo_device == static_cast<std::uint64_t>(bs.st_dev) && info.lo_offset == 0 && info.lo_sizelimit == 0 &&
+			(info.lo_flags & posix::kLO_FLAGS_PARTSCAN) && !(info.lo_flags & posix::kLO_FLAGS_READ_ONLY));
 		CHECK(posix::ioctl(fd, posix::kBLKGETSIZE64, &size) == 0 && size == capacity);
 
 	}
 
+	/**
+	 * @brief Create temporary partition names for the disposable device fixture.
+	 */
 	static void createPartitionAliases(const std::string& loop, const fs::path& device, const fs::path& fatPart, const fs::path& ntfsPart, bool full) {
 
 		// The real writer derives device+N; the kernel names loop partitions
@@ -167,6 +205,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check the expected partition layout on the disposable target.
+	 */
 	static void checkWindowsLayout(const fs::path& sys, const fs::path& device, const fs::path& fatPart, bool full) {
 
 		CHECK(deviceProperty(device, "PTTYPE") == "gpt");
@@ -177,11 +218,14 @@ namespace isocmd_tests {
 		CHECK(fs::exists(second) == full);
 		std::size_t partitions = 0;
 		for (const auto& entry : fs::directory_iterator(sys))
-		    if (fs::exists(entry.path() / "partition")) ++partitions;
+			if (fs::exists(entry.path() / "partition")) ++partitions;
 		CHECK(partitions == (full ? 2u : 1u));
 
 	}
 
+	/**
+	 * @brief Inspect the filesystems created for the Windows installation image.
+	 */
 	static void checkWindowsVolumes(const fs::path& sandbox, const fs::path& source, const fs::path& sys, const fs::path& fatPart, const fs::path& ntfsPart, bool full, const std::string& before) {
 
 		// Independently mount the resulting volumes read-only and compare every
@@ -201,6 +245,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check installer file routing and the final write result.
+	 */
 	static void checkWindowsWrite(const fs::path& iso, const fs::path& device, std::uint64_t total, const std::string& before) {
 
 		std::vector<ProgressInfo> progress;
@@ -217,13 +264,16 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Validate the test files used to exercise Windows installation media creation.
+	 */
 	static fs::path checkWindowsFixtures(const fs::path& devDir, const fs::path& iso, const fs::path& source, const std::string& loop, const posix::Stat& ds) {
 
 		posix::Stat dd{};
 		CHECK(posix::lstat(devDir.c_str(), &dd) == 0 && posix::isDirectory(dd.st_mode) && dd.st_uid == 0 && (dd.st_mode & 077) == 0 && fs::is_empty(devDir));
 		CHECK(fs::is_regular_file(iso) && !fs::is_symlink(iso) && fs::is_directory(source));
 		const auto sys = fs::canonical(fs::path("/sys/dev/block") /
-		    (std::to_string(posix::deviceMajor(ds.st_rdev)) + ':' + std::to_string(posix::deviceMinor(ds.st_rdev))));
+			(std::to_string(posix::deviceMajor(ds.st_rdev)) + ':' + std::to_string(posix::deviceMinor(ds.st_rdev))));
 		CHECK(sys.filename() == fs::path(loop).filename() && fs::exists(sys / "loop/backing_file"));
 		CHECK(!fs::exists(sys / (sys.filename().string() + "p1")) && !fs::exists(sys / (sys.filename().string() + "p2")));
 		return sys;
@@ -257,7 +307,7 @@ namespace isocmd_tests {
 			createPartitionAliases(loop, device, fatPart, ntfsPart, full);
 			std::uint64_t total = 0;
 			for (const auto& entry : fs::recursive_directory_iterator(source))
-			    if (entry.is_regular_file()) total += entry.file_size();
+				if (entry.is_regular_file()) total += entry.file_size();
 			CHECK(total > 4 * 1024 * 1024);
 			const auto before = readFile("/proc/self/mountinfo");
 			// Each invocation runs in its own process with isolated configuration.

@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file searchProgress.cpp
+ * @brief Resize-aware progress display for directory searches.
+ */
+
 module isocmd.search.ui.search;
 
 import std;
+import isocmd.util.stringManipulation;
 import isocmd.platform.posix;
 import isocmd.input.terminalControl;
 import isocmd.ui.bar.progressBarResizeWatcher;
@@ -13,16 +19,18 @@ import isocmd.ui.display.themes;
 
 namespace {
 
-	/** @brief Rebuilds the prompt after terminal reflow; otherwise updates only the counter. */
+	/**
+	 * @brief Rebuilds the prompt after terminal reflow; otherwise updates only the counter.
+	 */
 	void paintSearchProgress(const std::function<void()>& repaintPrompt,
-	                         TermSize size, std::size_t count, bool rebuild) {
+		TermSize size, std::size_t count, bool rebuild) {
 
 		const std::string text = "Total files processed: " + std::to_string(count);
 		const auto line = clipToWidth(text, size.cols ? size.cols - 1 : text.size());
 		// Disable autowrap for the counter itself: the terminal may shrink
 		// again between measuring its width and consuming this frame.
 		std::string frame = "\r\033[2K\033[?7l";
-		frame.append(color).append(line).append("\033[?7h");
+		appendText(frame, {color, line, "\033[?7h"});
 
 		SyncOutput sync;
 		if (rebuild) {
@@ -34,7 +42,9 @@ namespace {
 
 	}
 
-	/** @brief Notices resize bursts even when the final dimensions are unchanged. */
+	/**
+	 * @brief Notices resize bursts even when the final dimensions are unchanged.
+	 */
 	bool consumeSearchResize(ProgressBarResizeWatcher& watcher) {
 
 		if (watcher.wakeFd() < 0) return false;
@@ -47,9 +57,12 @@ namespace {
 
 } // namespace
 
+/**
+ * @brief Run discovery while updating the terminal progress display and handling resize events.
+ */
 void runSearchWithProgress(const std::function<void()>& operation,
-                           const std::atomic<std::size_t>& totalFiles,
-                           const std::function<void()>& repaintPrompt) {
+	const std::atomic<std::size_t>& totalFiles,
+	const std::function<void()>& repaintPrompt) {
 
 	ProgressBarResizeWatcher watcher;
 	TermSize lastSize = watcher.refresh();

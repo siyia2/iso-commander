@@ -1,20 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file cmdAutomation.cppm
+ * @brief Command-line arguments, input validation and batch execution.
+ */
+
 export module isocmd.cmd.cmdAutomation;
 
 import std;
+import isocmd.ops.shared.operationResults;
 
-export {
+enum class CliAction { Mount, Umount, Convert, WriteUsb };
 
-/// Stores parsed command-line arguments and action options.
+/**
+ * @brief Stores parsed command-line arguments and action options.
+ */
 struct ParsedArgs {
-	std::string              action;      ///< Action keyword: "mount" / "umount" / "convert" (c2iso) / "w2usb"
-	std::vector<std::string> paths;       ///< Positional arguments that follow the action keyword
-	bool                     silentMode = false; ///< Suppresses informational output and progress messages
-	bool                     convert    = false; ///< c2iso: non-interactive conversion
-	bool                     writeUsb   = false; ///< w2usb: non-interactive ISO -> USB write
-	bool                     verifyUsb  = false; ///< w2usb: verify data after writing
-	int                      maxDepth   = -1;    ///< Maximum directory scan depth; -1 means unlimited
+	CliAction action = CliAction::Mount;
+
+	/**
+	 * @brief Positional arguments that follow the action keyword
+	 */
+	std::vector<std::string> paths;
+
+	/**
+	 * @brief Suppresses informational output and progress messages
+	 */
+	bool                     silentMode = false;
+
+	/**
+	 * @brief w2usb: verify data after writing
+	 */
+	bool                     verifyUsb  = false;
+
+	/**
+	 * @brief Maximum directory scan depth; -1 means unlimited
+	 */
+	int                      maxDepth   = -1;
 };
 
 namespace IsoCli {
@@ -69,6 +91,39 @@ int handleMount(const ParsedArgs& args);
  */
 int handleUmount(const ParsedArgs& args);
 
-int handleMountUmountConvertWriteCommands(int argc, char* argv[]);
+/**
+ * @brief Run the command-line conversion batch and return its exit status.
+ */
+int handleConvert(const ParsedArgs& args);
 
+/**
+ * @brief Validate the requested device mappings and run the USB batch in the selected display mode.
+ */
+int handleWriteUsb(const ParsedArgs& args);
+
+/**
+ * @brief Primary entry point for handling mount/umount/convert/write CLI commands.
+ */
+export int handleMountUmountConvertWriteCommands(int argc, char* argv[]);
+
+namespace IsoCli {
+	void printSummary(std::string_view operation, const OperationResultCounts& counts);
+	using InputSet = std::unordered_set<std::string>;
+
+	/**
+	 * @brief Collect distinct eligible input paths and report invalid operands separately.
+	 */
+	bool collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErrors,
+		bool (*accept)(const std::filesystem::path&), std::string_view invalid,
+		bool* noScanDir = nullptr);
+
+	/**
+	 * @brief Report the number of inputs and the requested action.
+	 */
+	void announceBatch(bool silent, std::size_t count, std::string_view item, std::string_view verb);
+
+	/**
+	 * @brief Run the shared CLI mount or unmount lifecycle after path validation.
+	 */
+	int executeMountBatch(const ParsedArgs& args, const InputSet& paths, bool hasErrors, const char* emptyMessage);
 }

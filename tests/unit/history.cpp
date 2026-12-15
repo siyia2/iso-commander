@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file history.cpp
  * @brief Checks separate line editor histories, persistence, deduplication and limits.
  */
 
@@ -14,6 +14,9 @@ import isocmd.input.history;
 
 namespace isocmd_tests {
 
+	/**
+	 * @brief Exercise line-editor history persistence and limits.
+	 */
 	void historyPersistence() {
 
 		const char* home = std::getenv("HOME"), *sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
@@ -23,6 +26,9 @@ namespace isocmd_tests {
 		CHECK(filter.parent_path() == path.parent_path());
 		struct Restore { int paths = GlobalState::MAX_HISTORY_LINES, patterns = GlobalState::MAX_HISTORY_PATTERN_LINES;
 
+			/**
+			 * @brief Restore the state saved before the fixture ran.
+			 */
 			~Restore() {
 
 				editorClearHistory(); GlobalState::MAX_HISTORY_LINES = paths; GlobalState::MAX_HISTORY_PATTERN_LINES = patterns;

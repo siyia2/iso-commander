@@ -120,12 +120,18 @@ No external dependencies or production code changes are required.
 ### Shared batch execution and result counters
 
 The unit thread-pool suite (`tests/unit/threadPool.cpp`) also exercises
-`BatchExecution` and `OperationBatchResults`. A two-worker pool runs four tasks
+`WorkerGroup<void>` and `OperationBatchResults`. A two-worker pool runs four tasks
 that increment the successful, failed, skipped and cancelled counters separately.
 The worker group leaves scope without an explicit wait; the test then takes a
 final snapshot and checks that each outcome count is exactly one. This covers
 scope-bound waiting and final outcome accounting together. It does not establish
 exhaustive cancellation, exception or concurrency behavior for every controller.
+
+The result-returning group test checks that a failure in the middle of
+a batch propagates after scope cleanup and that a later job has finished.
+The queue stress test also runs two pools concurrently and recreates one.
+The USB UI fixture checks silent argument order and verification with a
+fake writer. Configuration tests cover duplicate keys and comment retention.
 
 ### Shared progress-bar cancellation regression coverage
 

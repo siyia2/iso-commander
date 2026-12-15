@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file searchLineEditorGuard.cpp
+ * @brief Temporary editor settings for search prompts.
+ */
+
 // Restores line-editor session state when a directory-search prompt ends.
 
 module isocmd.search.ui.search;
 
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.lineEditor.promptCompletion;
 
 /**
  * @brief Saves the current line-editor completion hook for later restoration.
  */
 SearchLineEditorGuard::SearchLineEditorGuard()
-    : oldCompletion_(editorCompletionHook) {}
+	: oldCompletion_(editorCompletionHook) {}
 
 /**
  * @brief Restores line-editor state when leaving the directory-search prompt.

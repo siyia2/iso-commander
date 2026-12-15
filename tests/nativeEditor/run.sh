@@ -28,10 +28,12 @@ $cxx -std=c++23 "$module_flag" -Wall -Wextra ${CXXFLAGS:-} \
 $cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
     -fno-sanitize=all -x c++ -c "$root/modules/isocmd/platform/posix.cppm" -o posixModule.o
 $cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
+    -fno-sanitize=all -x c++ -c "$root/modules/isocmd/ui/cli/resizeChannel.cppm" -o resizeModule.o
+$cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
     -fno-sanitize=all -x c++ -c "$root/modules/isocmd/input/lineEditor/lineEditor.cppm" -o editorModule.o
 $cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
     "$root/src/input/lineEditor/lineEditor.cpp" "$root/tests/nativeEditor/driver.cpp" \
-    stdModule.o editorModule.o posixModule.o -lutil -o test-editor
+    stdModule.o editorModule.o resizeModule.o posixModule.o -lutil -o test-editor
 mkdir "folder name"
 ln -s "folder name" "linked folder"
 touch regular.txt .hidden shared-a shared-b .shared-hidden

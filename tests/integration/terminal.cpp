@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file terminal.cpp
  * @brief Provides child prompts for PTY input, resize and restoration tests.
  */
 
@@ -19,6 +19,9 @@ namespace isocmd_tests {
 	namespace {
 		int backgroundChecks = 0;
 
+		/**
+		 * @brief Provide a prior editor callback for restoration checks.
+		 */
 		int previousHook() {
 
 			++backgroundChecks;
@@ -26,6 +29,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Exercise horizontal scrolling with a long prompt and editable input.
+		 */
 		void longInputPrompt() {
 
 			// Exercise the fixed-row renderer with bracketed paste.
@@ -34,14 +40,17 @@ namespace isocmd_tests {
 				std::cout << "\033[H\033[2JLONG-REPAINT\nHEADER" << std::flush;
 			});
 			const std::string expected = "XSTART-OF-INPUT" + std::string(160, 'a') +
-			    "TYPED-END!" + std::string(2400, 'b') + "PASTE-END@" +
-			    "\nmultiline\nPASTE-FINAL#";
+				"TYPED-END!" + std::string(2400, 'b') + "PASTE-END@" +
+				"\nmultiline\nPASTE-FINAL#";
 			CHECK(line && std::string_view(*line) == expected);
 
 			std::cout << "TEST-LONG-INPUT-PASS\n" << std::flush;
 
 		}
 
+		/**
+		 * @brief Exercise cursor positioning at the input overflow boundary.
+		 */
 		void overflowSpacePrompt() {
 
 			const std::string prompt = "\001\033[32m\002" + std::string(29, 'p') + "> \001\033[0m\002";
@@ -54,6 +63,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Run the child process for input rendering and resizing.
+	 */
 	int terminalChild() {
 
 		try {
@@ -91,7 +103,10 @@ namespace isocmd_tests {
 		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 
 	}
-	/// Holds a stable count during resize, then finishes on explicit PTY input.
+
+	/**
+	 * @brief Holds a stable count during resize, then finishes on explicit PTY input.
+	 */
 	static void runSearchProgressFixture(const char* label) {
 
 		std::atomic<std::size_t> count{500};
@@ -116,6 +131,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Run the child process for search progress and clipping.
+	 */
 	int searchProgressChild() {
 
 		try {

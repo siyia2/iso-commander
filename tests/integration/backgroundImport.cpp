@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file backgroundImport.cpp
  * @brief Exercises background import, deduplication, cancellation and restart.
  */
 
@@ -13,6 +13,9 @@ import isocmd.database.databaseOps;
 
 namespace isocmd_tests {
 
+	/**
+	 * @brief Exercise background import, deduplication and restart.
+	 */
 	void backgroundImport() {
 
 		const char* home = std::getenv("HOME"), *sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
@@ -34,7 +37,7 @@ namespace isocmd_tests {
 			// avoids relying on a notification arriving before the wait begins.
 			const auto deadline = std::chrono::steady_clock::now()+std::chrono::seconds(10);
 			while (state->isImportRunning && std::chrono::steady_clock::now()<deadline)
-			    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
 			CHECK(!state->isImportRunning); worker.join(); CHECK(state->activeWorkers == 0);
 
 		};

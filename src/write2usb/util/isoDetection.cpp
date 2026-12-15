@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file isoDetection.cpp
  * @brief ISO 9660/UDF recognition and multi-encoding Windows signature scanning.
  */
 
@@ -34,7 +34,7 @@ namespace {
 		constexpr bool isAcceptedDescriptor(std::uint8_t type, std::string_view id) {
 
 			return (type == kTypePrimary && id == "CD001") ||
-			       id == "NSR02" || id == "NSR03";
+				id == "NSR02" || id == "NSR03";
 
 		}
 
@@ -48,7 +48,9 @@ namespace {
 
 		}
 
-		/// Checks the descriptor at sector 16, if the mapped region contains it.
+		/**
+		 * @brief Checks the descriptor at sector 16, if the mapped region contains it.
+		 */
 		bool hasValidVolumeHeader(const char* addr, std::size_t mapSize) {
 
 			if (mapSize < kVrsStart + kHeaderSize) return false;
@@ -73,7 +75,7 @@ namespace {
 
 				std::array<std::uint8_t, 256> a{};
 				for (int i = 0; i < 256; ++i)
-				    a[i] = static_cast<std::uint8_t>((i >= 'A' && i <= 'Z') ? i + ('a' - 'A') : i);
+					a[i] = static_cast<std::uint8_t>((i >= 'A' && i <= 'Z') ? i + ('a' - 'A') : i);
 				return a;
 
 			}();
@@ -90,41 +92,68 @@ namespace {
 	//
 	namespace win_signature {
 
-		/// Index of each signature in kPatterns (also its group number in the bitmask).
+		/**
+		 * @brief Index of each signature in kPatterns (also its group number in the bitmask).
+		 */
 		enum Pattern  : int { BootWim = 0, BootmgrEfi = 1, Bootmgr = 2 };
 
-		/// Byte encoding in which a signature is searched for.
+		/**
+		 * @brief Byte encoding in which a signature is searched for.
+		 */
 		enum Encoding : int {
-			Ascii   = 0, ///< one byte per character
-			Utf16Le = 1, ///< character byte followed by 0x00 (Joliet/UDF on Windows)
-			Utf16Be = 2  ///< 0x00 followed by the character byte
+			/**
+			 * @brief one byte per character
+			 */
+			Ascii   = 0,
+
+			/**
+			 * @brief character byte followed by 0x00 (Joliet/UDF on Windows)
+			 */
+			Utf16Le = 1,
+
+			/**
+			 * @brief 0x00 followed by the character byte
+			 */
+			Utf16Be = 2
 		};
 
-		/// Number of encodings per pattern.
+		/**
+		 * @brief Number of encodings per pattern.
+		 */
 		constexpr int kEncodingCount = 3;
 
-		/// Lower-case signatures, indexed by Pattern.
+		/**
+		 * @brief Lower-case signatures, indexed by Pattern.
+		 */
 		constexpr std::array<std::string_view, 3> kPatterns{
 			"boot.wim", "bootmgr.efi", "bootmgr"};
 
-		/// Assigns one bit to each filename/encoding pair in the match mask.
+		/**
+		 * @brief Assigns one bit to each filename/encoding pair in the match mask.
+		 */
 		constexpr std::uint32_t bit(int pattern, int encoding) {
 
 			return 1u << (pattern * kEncodingCount + encoding);
 
 		}
 
-		/// Combines the bits for ASCII, UTF-16LE and UTF-16BE of one filename.
+		/**
+		 * @brief Combines the bits for ASCII, UTF-16LE and UTF-16BE of one filename.
+		 */
 		constexpr std::uint32_t group(int pattern) {
 
 			return bit(pattern, Ascii) | bit(pattern, Utf16Le) | bit(pattern, Utf16Be);
 
 		}
 
-		/// Any encoding of "boot.wim" (0b000000111).
+		/**
+		 * @brief Any encoding of "boot.wim" (0b000000111).
+		 */
 		constexpr std::uint32_t kMaskBootWim = group(BootWim);
 
-		/// Any encoding of "bootmgr.efi" or "bootmgr" (0b111111000).
+		/**
+		 * @brief Any encoding of "bootmgr.efi" or "bootmgr" (0b111111000).
+		 */
 		constexpr std::uint32_t kMaskBootMgr = group(BootmgrEfi) | group(Bootmgr);
 
 		/**
@@ -149,10 +178,24 @@ namespace {
 		 * the scan loop needs no failure-link chasing.
 		 */
 		struct Node {
-			std::array<int, 256> next{};  ///< Transition per input byte; -1 only while building.
-			int                 fail{0};  ///< Longest proper suffix that is also a prefix.
-			std::uint32_t       match{0}; ///< Match bits, including those inherited via failure links.
+			/**
+			 * @brief Transition per input byte; -1 only while building.
+			 */
+			std::array<int, 256> next{};
 
+			/**
+			 * @brief Longest proper suffix that is also a prefix.
+			 */
+			int                 fail{0};
+
+			/**
+			 * @brief Match bits, including those inherited via failure links.
+			 */
+			std::uint32_t       match{0};
+
+			/**
+			 * @brief Initialize a node used to inspect the image filesystem.
+			 */
 			Node() {
 
 				next.fill(-1);
@@ -180,7 +223,7 @@ namespace {
 			 * @param encoding Encoding index.
 			 */
 			void addPattern(std::vector<Node>& trie,
-			                std::string_view text, int pattern, int encoding) {
+				std::string_view text, int pattern, int encoding) {
 
 				using namespace win_signature;
 				const auto& fold = case_fold::table();
@@ -271,8 +314,8 @@ namespace {
 				trie.emplace_back();
 
 				for (int p = 0; p < static_cast<int>(win_signature::kPatterns.size()); ++p)
-				    for (int e = 0; e < win_signature::kEncodingCount; ++e)
-				        detail::addPattern(trie, win_signature::kPatterns[p], p, e);
+					for (int e = 0; e < win_signature::kEncodingCount; ++e)
+						detail::addPattern(trie, win_signature::kPatterns[p], p, e);
 
 				detail::buildFailureLinks(trie);
 				return trie;
@@ -325,39 +368,42 @@ namespace {
 		 * of the file descriptor. The length must not exceed the file size.
 		 */
 		ScopedMapping(int fd, std::size_t length)
-		    : addr_(posix::mmap(nullptr, length, posix::kPROT_READ, posix::kMAP_PRIVATE, fd, 0)),
-		      length_(length) {}
+			: addr_(posix::mmap(nullptr, length, posix::kPROT_READ, posix::kMAP_PRIVATE, fd, 0)),
+			  length_(length) {}
 
-		/// Releases a successful mapping automatically.
+		/**
+		 * @brief Releases a successful mapping automatically.
+		 */
 		~ScopedMapping() {
 
 			if (ok()) posix::munmap(addr_, length_);
 
 		}
 
+		/**
+		 * @brief Disallow copy construction of this ScopedMapping instance.
+		 */
 		ScopedMapping(const ScopedMapping&)            = delete;
+
+		/**
+		 * @brief Disallow copy assignment of this ScopedMapping instance.
+		 */
 		ScopedMapping& operator=(const ScopedMapping&) = delete;
 
-		/// Reports whether the file mapping succeeded.
-		bool ok() const {
+		/**
+		 * @brief Reports whether the file mapping succeeded.
+		 */
+		bool ok() const { return addr_ != posix::mapFailed(); }
 
-			return addr_ != posix::mapFailed();
+		/**
+		 * @brief Returns the mapped data pointer; valid only if ok() is true.
+		 */
+		const char* data() const { return static_cast<const char*>(addr_); }
 
-		}
-
-		/// Returns the mapped data pointer; valid only if ok() is true.
-		const char* data() const {
-
-			return static_cast<const char*>(addr_);
-
-		}
-
-		/// Returns the mapped length in bytes, not necessarily the file size.
-		std::size_t size() const {
-
-			return length_;
-
-		}
+		/**
+		 * @brief Returns the mapped length in bytes, not necessarily the file size.
+		 */
+		std::size_t size() const { return length_; }
 
 		/**
 		 * @brief Requests read-ahead for a sequential scan.
@@ -390,7 +436,7 @@ namespace iso_detect {
 	 * entries, "BEA01" and "TEA01" are skipped; any other identifier rejects the
 	 * image immediately.
 	 *
-	 * @param fd Open, readable descriptor for the image. Not closed by this
+	 * - @p fd Open, readable descriptor for the image. Not closed by this
 	 *           function.
 	 * @return true if an accepted descriptor is found; false on a short read, an
 	 *         unrecognized identifier, or no match within 8 sectors.
@@ -405,7 +451,7 @@ namespace iso_detect {
 			std::uint8_t d[kHeaderSize];
 			const posix::off_t offset = static_cast<posix::off_t>(kVrsStart + i * kSectorSize);
 			if (posix::pread(fd, d, sizeof(d), offset) != static_cast<posix::ssize_t>(sizeof(d)))
-			    return false;
+				return false;
 
 			const std::string_view id(reinterpret_cast<const char*>(d) + kIdOffset, kIdLength);
 			if (isAcceptedDescriptor(d[0], id)) return true;
@@ -427,8 +473,8 @@ namespace iso_detect {
 	 * window may not be recognized. The scan exits as soon as both signature
 	 * groups have matched; the remainder of the mapped window need not be scanned.
 	 *
-	 * @param fd       Open, readable descriptor; mapped from offset 0, not closed here.
-	 * @param fileSize Image size in bytes (from fstat); used for the minimum-size
+	 * - @p fd       Open, readable descriptor; mapped from offset 0, not closed here.
+	 * - @p fileSize Image size in bytes (from fstat); used for the minimum-size
 	 *                 guard and to clamp the mapping window.
 	 * @return true if the header is valid and both signature groups are present.
 	 *

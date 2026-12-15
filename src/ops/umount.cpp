@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file umount.cpp
+ * @brief Filesystem unmounting and mount directory cleanup.
+ */
+
 module;
 
 #include <libmount/libmount.h>
@@ -27,9 +32,15 @@ namespace {
 	struct VerboseMessageFormatter {
 		const SemanticUIColors tc;
 
+		/**
+		 * @brief Resolve the colors used to format unmount results.
+		 */
 		VerboseMessageFormatter() : tc(resolveVerboseTheme()) {}
 
 		// Change parameters to std::string_view to avoid caller-side allocations
+		/**
+		 * @brief Build the unmount result line for the supplied path and status.
+		 */
 		std::string format(std::string_view messageType, std::string_view path) const {
 
 			std::string buf;
@@ -38,17 +49,12 @@ namespace {
 
 			auto appendError = [&](std::string_view tag) {
 
-				buf.append(tc.error).append("✗ ")
-				   .append(tc.warning).append(path)
-				   .append(tc.label).append("  {").append(tag).append("}")
-				   .append(tc.reset);
-
+				appendText(buf, {tc.error, "✗ ", tc.warning, path, tc.label, "  {", tag, "}", tc.reset});
 			};
 
 			// Compare mount paths without allocating strings.
 			if (messageType == "success") {
-				buf.append(tc.path).append("✓ ").append(path)
-				   .append(tc.reset);
+				appendText(buf, {tc.path, "✓ ", path, tc.reset});
 			}
 			else if (messageType == "root_error") appendError("needsRoot");
 			else if (messageType == "error")      appendError("notAnISO");
@@ -73,12 +79,10 @@ namespace fs = std::filesystem;
  */
 static bool isDirectoryEmpty(const std::string& path) {
 
-	if (!std::filesystem::exists(path)) {
-		return false;
-	}
+	if (!std::filesystem::exists(path)) return false;
 
 	return std::filesystem::directory_iterator(path) ==
-	       std::filesystem::directory_iterator();
+		std::filesystem::directory_iterator();
 
 }
 
@@ -112,6 +116,7 @@ static std::string formatDirText(const std::string& isoDir) {
 
 /**
  * @brief Formats a mount-point path with the selected verbose message template.
+ *
  * @param isoDir Directory path to display.
  * @param fmt Verbose message formatter.
  * @param messageKey Key of the message template.
@@ -164,11 +169,11 @@ static bool tryUnmountISO(const std::string& isoDir) {
  * @warning Requires root (geteuid() == 0). Without it every entry gets "root_error".
  */
 void unmountISO(
-    const std::vector<std::string>& isoDirs,
-    std::atomic<std::size_t>* completedTasks,
-    std::atomic<std::size_t>* failedTasks,
-    bool silentMode,
-    std::atomic<std::size_t>* cancelledTasks)
+	const std::vector<std::string>& isoDirs,
+	std::atomic<std::size_t>* completedTasks,
+	std::atomic<std::size_t>* failedTasks,
+	bool silentMode,
+	std::atomic<std::size_t>* cancelledTasks)
 {
 
 	const bool hasRoot = (posix::geteuid() == 0);
@@ -182,8 +187,8 @@ void unmountISO(
 		if (silentMode || tempRecords.empty()) return;
 		std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
 		verboseSets.umountRecords.insert(verboseSets.umountRecords.end(),
-		                                 std::make_move_iterator(tempRecords.begin()),
-		                                 std::make_move_iterator(tempRecords.end()));
+			std::make_move_iterator(tempRecords.begin()),
+			std::make_move_iterator(tempRecords.end()));
 		tempRecords.clear();
 
 	};
@@ -231,76 +236,16 @@ void unmountISO(
 // ---------------------------------------------------------------------------
 // Unmount results: records are turned into lines only when printed.
 // ---------------------------------------------------------------------------
-namespace {
-
-	/// Case-insensitive three-way compare, the same ordering verbosePrint() uses.
-	int compareMountPointIgnoreCase(std::string_view a, std::string_view b) {
-
-		const std::size_t n = std::min(a.size(), b.size());
-		for (std::size_t i = 0; i < n; ++i) {
-			const int x = std::tolower(static_cast<unsigned char>(a[i]));
-			const int y = std::tolower(static_cast<unsigned char>(b[i]));
-			if (x != y) return x < y ? -1 : 1;
-		}
-		if (a.size() == b.size()) return 0;
-		return a.size() < b.size() ? -1 : 1;
-
-	}
-
-	struct UmountLineRef {
-		std::string key;   // displayed directory text
-		std::size_t      index; // position in verboseSets.umountRecords
-	};
-
-} // namespace
-
-std::size_t countUmountRecords(bool completed) {
-
-	return static_cast<std::size_t>(std::count_if(
-	    verboseSets.umountRecords.begin(), verboseSets.umountRecords.end(),
-	    [completed](const UmountRecord& r) { return r.completed == completed; }));
-
-}
-
+/**
+ * @brief Emit sorted unmount messages for the selected outcome.
+ */
 void forEachUmountLine(bool completed, const std::function<void(std::string_view)>& fn) {
 
-	const std::vector<UmountRecord>& records = verboseSets.umountRecords;
 	VerboseMessageFormatter formatter;
-
-	std::vector<UmountLineRef> refs;
-	for (std::size_t i = 0; i < records.size(); ++i)
-	    if (records[i].completed == completed)
-	        refs.push_back({formatDirText(records[i].mountPoint), i});
-	if (refs.empty()) return;
-
-	auto line = [&](std::size_t i) {
-
-		return formatDirForDisplay(records[i].mountPoint, formatter, records[i].messageKey);
-
-	};
-
-	// Ties (same directory text, e.g. different failure tags) are broken by the full
-	// line, so repeated lines end up next to each other and can be dropped, as the
-	// old string sets did.
-	std::sort(refs.begin(), refs.end(), [&](const UmountLineRef& a, const UmountLineRef& b) {
-
-		if (int c = compareMountPointIgnoreCase(a.key, b.key)) return c < 0;
-		if (a.index == b.index) return false;
-		const std::string la = line(a.index);
-		const std::string lb = line(b.index);
-		if (int c = compareMountPointIgnoreCase(la, lb)) return c < 0;
-		return la < lb;
-
-	});
-
-	std::string previous;
-	bool havePrevious = false;
-	for (const UmountLineRef& ref : refs) {
-		std::string current = line(ref.index);
-		if (havePrevious && current == previous) continue;
-		fn(current);
-		previous = std::move(current);
-		havePrevious = true;
-	}
+	mount_records::emitSorted(
+		verboseSets.umountRecords, [completed](const UmountRecord& r) { return r.completed == completed; },
+		[](const UmountRecord& r) { return formatDirText(r.mountPoint); },
+		[&](const UmountRecord& r) { return formatDirForDisplay(r.mountPoint, formatter, r.messageKey); },
+		fn);
 
 }

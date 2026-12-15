@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file sharedProgress.cpp
  * @brief Provides deterministic shared progress-bar cancellation fixtures.
  */
 
@@ -18,10 +18,15 @@ namespace isocmd_tests {
 
 	namespace {
 
+		/**
+		 * @brief Simulate a background editor event during progress reporting.
+		 */
 		int backgroundHook() { return 0; }
 		int verbosePromptChecks = 0;
 
-		/// Runs inside the native editor after the verbose prompt hooks are installed.
+		/**
+		 * @brief Runs inside the native editor after the verbose prompt hooks are installed.
+		 */
 		int checkVerboseResizeSetup() {
 
 			CHECK(editorResizeHook && editorResizeWakeFd >= 0);
@@ -31,7 +36,9 @@ namespace isocmd_tests {
 
 		}
 
-		/// Changes worker counters after SIGINT, while the bar is still running.
+		/**
+		 * @brief Changes worker counters after SIGINT, while the bar is still running.
+		 */
 		void interruptedProgress(bool trackBytes) {
 
 			GlobalState::g_operationCancelled = false;
@@ -57,24 +64,26 @@ namespace isocmd_tests {
 			const std::string header = "\nProcessing " + operation + "\n";
 			std::cout << header << std::flush;
 			displayProgressBarWithSize(ProgressBarContext{
-	    .completedBytes = trackBytes ? &bytes : nullptr,
-	    .totalBytes = trackBytes ? std::size_t{1000} : std::size_t{0},
-	    .completedTasks = &completed,
-	    .failedTasks = &failed,
-	    .totalTasks = 10,
-	    .isComplete = &done,
-	    .verbose = &verbose,
-	    .operation = operation,
-	    .header = header,
-	    .skippedTasks = &skipped,
-	    .cancelledTasks = &cancelled});
+				.completedBytes = trackBytes ? &bytes : nullptr,
+				.totalBytes = trackBytes ? std::size_t{1000} : std::size_t{0},
+				.completedTasks = &completed,
+				.failedTasks = &failed,
+				.totalTasks = 10,
+				.isComplete = &done,
+				.verbose = &verbose,
+				.operation = operation,
+				.header = header,
+				.skippedTasks = &skipped,
+				.cancelledTasks = &cancelled});
 			worker.join();
 			CHECK(!verbose && GlobalState::g_operationCancelled);
 			CHECK(completed == 4 && failed == 4 && skipped == 2 && bytes == 900);
 
 		}
 
-		/// Exercises completion before the first live frame, with and without cancellation.
+		/**
+		 * @brief Exercises completion before the first live frame, with and without cancellation.
+		 */
 		void immediateProgress(bool cancelled) {
 
 			GlobalState::g_operationCancelled = cancelled;
@@ -85,22 +94,24 @@ namespace isocmd_tests {
 			const std::string header = "\nProcessing umount\n";
 			std::cout << header << std::flush;
 			displayProgressBarWithSize(ProgressBarContext{
-	    .completedBytes = nullptr,
-	    .totalBytes = 0,
-	    .completedTasks = &completed,
-	    .failedTasks = &failed,
-	    .totalTasks = 10,
-	    .isComplete = &done,
-	    .verbose = &verbose,
-	    .operation = "umount",
-	    .header = header,
-	    .skippedTasks = nullptr,
-	    .cancelledTasks = &cancelledTasks});
+				.completedBytes = nullptr,
+				.totalBytes = 0,
+				.completedTasks = &completed,
+				.failedTasks = &failed,
+				.totalTasks = 10,
+				.isComplete = &done,
+				.verbose = &verbose,
+				.operation = "umount",
+				.header = header,
+				.skippedTasks = nullptr,
+				.cancelledTasks = &cancelledTasks});
 			CHECK(!verbose);
 
 		}
 
-		/// A late SIGINT must not turn real outcomes into cancellations.
+		/**
+		 * @brief A late SIGINT must not turn real outcomes into cancellations.
+		 */
 		void lateSignalProgress(std::size_t successes, std::size_t failures, std::size_t skips) {
 
 			GlobalState::g_operationCancelled = true;
@@ -111,22 +122,24 @@ namespace isocmd_tests {
 			const std::string header = "\nProcessing mount\n";
 			std::cout << header << std::flush;
 			displayProgressBarWithSize(ProgressBarContext{
-	    .completedBytes = &bytes,
-	    .totalBytes = 10,
-	    .completedTasks = &completed,
-	    .failedTasks = &failed,
-	    .totalTasks = 10,
-	    .isComplete = &done,
-	    .verbose = &verbose,
-	    .operation = "mount",
-	    .header = header,
-	    .skippedTasks = &skipped,
-	    .cancelledTasks = &cancelled});
+				.completedBytes = &bytes,
+				.totalBytes = 10,
+				.completedTasks = &completed,
+				.failedTasks = &failed,
+				.totalTasks = 10,
+				.isComplete = &done,
+				.verbose = &verbose,
+				.operation = "mount",
+				.header = header,
+				.skippedTasks = &skipped,
+				.cancelledTasks = &cancelled});
 			CHECK(!verbose);
 
 		}
 
-		/// A no-op conversion must reach 100% without claiming successful work or bytes.
+		/**
+		 * @brief A no-op conversion must reach 100% without claiming successful work or bytes.
+		 */
 		void skippedProgress() {
 
 			GlobalState::g_operationCancelled = false;
@@ -137,21 +150,23 @@ namespace isocmd_tests {
 			const std::string header = "\nProcessing c2iso\n";
 			std::cout << header << std::flush;
 			displayProgressBarWithSize(ProgressBarContext{
-	    .completedBytes = &bytes,
-	    .totalBytes = 1000,
-	    .completedTasks = &completed,
-	    .failedTasks = &failed,
-	    .totalTasks = 10,
-	    .isComplete = &done,
-	    .verbose = &verbose,
-	    .operation = "c2iso",
-	    .header = header,
-	    .skippedTasks = &skipped});
+				.completedBytes = &bytes,
+				.totalBytes = 1000,
+				.completedTasks = &completed,
+				.failedTasks = &failed,
+				.totalTasks = 10,
+				.isComplete = &done,
+				.verbose = &verbose,
+				.operation = "c2iso",
+				.header = header,
+				.skippedTasks = &skipped});
 			CHECK(!verbose);
 
 		}
 
-		/// Suppress SIGWINCH so the final report must detect dimension changes itself.
+		/**
+		 * @brief Suppress SIGWINCH so the final report must detect dimension changes itself.
+		 */
 		void skippedProgressWithoutResizeSignals() {
 
 			posix::sigset_t mask{}, previous{};
@@ -165,6 +180,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Run the child process for batch progress and final reports.
+	 */
 	int sharedProgressChild() {
 
 		try {

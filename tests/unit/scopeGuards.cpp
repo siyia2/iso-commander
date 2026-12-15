@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file scopeGuards.cpp
  * @brief Checks scope cleanup, nested atomic guards and selection-state restoration.
  */
 
@@ -22,6 +22,9 @@ namespace isocmd_tests {
 	namespace {
 		struct Unwind {};
 
+		/**
+		 * @brief Exercise temporary atomic flag changes through the specified exit path.
+		 */
 		void changeFlag(std::atomic<bool>& flag, bool early, bool fail) {
 
 			AtomicFlagGuard guard(flag);
@@ -32,6 +35,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Exercise selection guard cleanup on the chosen exit path.
+		 */
 		void leaveSelection(RefreshState& state, bool unmount, bool early, bool fail) {
 
 			using namespace RetainAndRestoreLineEditorBuffer;

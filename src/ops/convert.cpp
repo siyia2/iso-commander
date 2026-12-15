@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file convert.cpp
+ * @brief Batch conversion driver for disk-image → ISO workflows.
+ */
+
 module isocmd.ops.convert;
 
 import std;
+import isocmd.ops.shared.operationResults;
+import isocmd.threadpool.workerGroup;
+import isocmd.threadpool.threadpool;
 import isocmd.converters.daa2iso;
 import isocmd.converters.mdf2iso;
 import isocmd.ops.cpMvRm.cpMvRm;
@@ -18,11 +26,24 @@ import isocmd.util.stringManipulation;
 
 namespace {
 
-	/// Outcome of validating a source image file before conversion.
+	/**
+	 * @brief Outcome of validating a source image file before conversion.
+	 */
 	enum class ValidationResult {
-		Valid,    ///< File exists and can be opened for reading.
-		Missing,  ///< No filesystem entry at the requested path.
-		NoAccess  ///< Entry exists but could not be opened (permissions, I/O error).
+		/**
+		 * @brief File exists and can be opened for reading.
+		 */
+		Valid,
+
+		/**
+		 * @brief No filesystem entry at the requested path.
+		 */
+		Missing,
+
+		/**
+		 * @brief Entry exists but could not be opened (permissions, I/O error).
+		 */
+		NoAccess
 	};
 
 	/**
@@ -41,30 +62,57 @@ namespace {
 	 *          as caller-supplied parameters for the duration of the run.
 	 */
 	struct ConversionBatchContext {
+		const ConversionBatchData& batch;
+
+		/**
+		 * @brief Bind the conversion options, counters and result buffers for one batch.
+		 */
+		ConversionBatchContext(const ConversionBatchData& data, ImageFormat kind)
+			: batch(data), themes(getConversionThemeStrings()), mode(kind) {
+		}
+
 		// Configuration
-		ConversionThemeStrings themes; ///< Localized label/path strings used in log messages.
-		ImageFormat mode;           ///< Which backend to invoke for each job.
+		/**
+		 * @brief Localized label/path strings used in log messages.
+		 */
+		ConversionThemeStrings themes;
+
+		/**
+		 * @brief Which backend to invoke for each job.
+		 */
+		ImageFormat mode;
 
 		// File ownership
-		posix::uid_t real_uid = 0; ///< Real UID applied to produced ISO files via `chown`.
-		posix::gid_t real_gid = 0; ///< Real GID applied to produced ISO files via `chown`.
+		/**
+		 * @brief Real UID applied to produced ISO files via `chown`.
+		 */
+		posix::uid_t real_uid = 0;
 
-		// Atomic counters
-		std::atomic<std::size_t>* completedBytes = nullptr; ///< Incremented by bytes processed (may be null).
-		std::atomic<std::size_t>* completedTasks = nullptr; ///< Incremented per success (must be non-null).
-		std::atomic<std::size_t>* cancelledTasks = nullptr;
-		std::atomic<std::size_t>* failedTasks    = nullptr; ///< Incremented per failure (must be non-null).
-		std::atomic<std::size_t>* skippedTasks   = nullptr; ///< Incremented per skip (must be non-null).
-
-		// Optional output collection
-		std::vector<std::string>* importableOutputPaths = nullptr; ///< Optional sink for new or existing regular ISO paths.
-		std::mutex* outPathsMutex = nullptr;                       ///< Guards @ref importableOutputPaths when set.
+		/**
+		 * @brief Real GID applied to produced ISO files via `chown`.
+		 */
+		posix::gid_t real_gid = 0;
 
 		// Message batching
-		std::vector<std::string> localSuccessMsgs; ///< Buffered success lines awaiting flush.
-		std::vector<std::string> localFailedMsgs;  ///< Buffered failure lines awaiting flush.
-		std::vector<std::string> localSkippedMsgs; ///< Buffered skip lines awaiting flush.
-		std::size_t batchSize = 50;                     ///< Flush threshold per message class.
+		/**
+		 * @brief Buffered success lines awaiting flush.
+		 */
+		std::vector<std::string> localSuccessMsgs;
+
+		/**
+		 * @brief Buffered failure lines awaiting flush.
+		 */
+		std::vector<std::string> localFailedMsgs;
+
+		/**
+		 * @brief Buffered skip lines awaiting flush.
+		 */
+		std::vector<std::string> localSkippedMsgs;
+
+		/**
+		 * @brief Flush threshold per message class.
+		 */
+		std::size_t batchSize = 50;
 
 		/**
 		 * @brief Flushes all buffered messages into the shared verbose sets.
@@ -76,19 +124,13 @@ namespace {
 		void flushMessages() {
 
 			std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
-			if (!localSuccessMsgs.empty()) {
-				verboseSets.operationCompleted.insert(localSuccessMsgs.begin(), localSuccessMsgs.end());
-				localSuccessMsgs.clear();
-			}
-			if (!localFailedMsgs.empty()) {
-				verboseSets.operationFailed.insert(localFailedMsgs.begin(), localFailedMsgs.end());
-				localFailedMsgs.clear();
-			}
-			if (!localSkippedMsgs.empty()) {
-				verboseSets.operationSkipped.insert(localSkippedMsgs.begin(), localSkippedMsgs.end());
-				localSkippedMsgs.clear();
-			}
-
+			auto flush = [](auto& local, auto& shared) {
+				shared.insert(local.begin(), local.end());
+				local.clear();
+			};
+			flush(localSuccessMsgs, verboseSets.operationCompleted);
+			flush(localFailedMsgs, verboseSets.operationFailed);
+			flush(localSkippedMsgs, verboseSets.operationSkipped);
 		}
 
 		/**
@@ -112,10 +154,25 @@ namespace {
 	 * duration of the iteration.
 	 */
 	struct ConversionFileContext {
-		std::string inputPath;    ///< Source image path (as supplied by the caller).
-		std::string outputPath;   ///< Derived or supplied destination ISO path.
-		std::string displayPath;  ///< Formatted path used in user-facing messages.
-		std::string fileNameOnly; ///< Basename including extension; used for type detection.
+		/**
+		 * @brief Source image path (as supplied by the caller).
+		 */
+		std::string inputPath;
+
+		/**
+		 * @brief Derived or supplied destination ISO path.
+		 */
+		std::string outputPath;
+
+		/**
+		 * @brief Formatted path used in user-facing messages.
+		 */
+		std::string displayPath;
+
+		/**
+		 * @brief Basename including extension; used for type detection.
+		 */
+		std::string fileNameOnly;
 	};
 
 	/**
@@ -128,12 +185,8 @@ namespace {
 	 */
 	ValidationResult validateImageFile(const std::string& inputPath) {
 
-		if (!std::filesystem::exists(inputPath)) {
-			return ValidationResult::Missing;
-		}
-		if (!std::ifstream(inputPath)) {
-			return ValidationResult::NoAccess;
-		}
+		if (!std::filesystem::exists(inputPath)) return ValidationResult::Missing;
+		if (!std::ifstream(inputPath)) return ValidationResult::NoAccess;
 		return ValidationResult::Valid;
 
 	}
@@ -166,6 +219,7 @@ namespace {
 	/**
 	 * @brief Dispatches a single conversion to the backend selected by the batch mode.
 	 *
+	 * @param cancelled Optional flag recording cancellation observed during conversion.
 	 * @param file Per-file paths (input and output) to convert.
 	 * @param ctx  Batch context supplying format and the completed-bytes counter.
 	 * @return @c true when the selected backend reports success; @c false otherwise.
@@ -175,19 +229,26 @@ namespace {
 	bool runConversion(const ConversionFileContext& file, const ConversionBatchContext& ctx, std::atomic<bool>* cancelled) {
 
 		const auto& mode = ctx.mode;
-		if (mode == ImageFormat::Mdf) return convertMdfToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode == ImageFormat::Nrg) return convertNrgToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode == ImageFormat::Daa) return convertDaaToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode == ImageFormat::Uif) return convertUifToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode == ImageFormat::B5i) return convertB5iToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode == ImageFormat::Cdi) return convertCdiToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		if (mode == ImageFormat::Pdi) return convertPdiToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-		return convertCcdToIso(file.inputPath, file.outputPath, ctx.completedBytes, cancelled);
-
+		if (mode == ImageFormat::Mdf)
+			return convertMdfToIso(file.inputPath, file.outputPath, ctx.batch.completedBytes, cancelled);
+		if (mode == ImageFormat::Nrg)
+			return convertNrgToIso(file.inputPath, file.outputPath, ctx.batch.completedBytes, cancelled);
+		if (mode == ImageFormat::Daa)
+			return convertDaaToIso(file.inputPath, file.outputPath, ctx.batch.completedBytes, cancelled);
+		if (mode == ImageFormat::Uif)
+			return convertUifToIso(file.inputPath, file.outputPath, ctx.batch.completedBytes, cancelled);
+		if (mode == ImageFormat::B5i)
+			return convertB5iToIso(file.inputPath, file.outputPath, ctx.batch.completedBytes, cancelled);
+		if (mode == ImageFormat::Cdi)
+			return convertCdiToIso(file.inputPath, file.outputPath, ctx.batch.completedBytes, cancelled);
+		if (mode == ImageFormat::Pdi)
+			return convertPdiToIso(file.inputPath, file.outputPath, ctx.batch.completedBytes, cancelled);
+		return convertCcdToIso(file.inputPath, file.outputPath, ctx.batch.completedBytes, cancelled);
 	}
 
 	/**
 	 * @brief Maps a filename's extension to its uppercase image type.
+	 *
 	 * @param fileNameOnly Filename (including extension) to inspect.
 	 * @return A view into static storage, or "Image" for an unknown extension.
 	 */
@@ -213,11 +274,6 @@ namespace {
 
 } // namespace
 
-/**
- * @file convert.cpp
- * @brief Batch conversion driver for disk-image → ISO workflows.
- */
-
 namespace {
 
 	/**
@@ -236,7 +292,7 @@ namespace {
 		if (!displayConfig::toggleNamesOnly) {
 			std::string displayPath;
 			displayPath.reserve(directory.size() + 1 + fileNameOnly.size());
-			displayPath.append(directory).append("/").append(fileNameOnly);
+			appendText(displayPath, {directory, "/", fileNameOnly});
 			return displayPath;
 		}
 		return std::string(fileNameOnly);
@@ -260,7 +316,7 @@ namespace {
 		const auto dotPos = outputPath.find_last_of('.');
 		const auto slashPos = outputPath.find_last_of('/');
 		if (dotPos != std::string::npos &&
-		    (slashPos == std::string::npos || dotPos > slashPos)) {
+			(slashPos == std::string::npos || dotPos > slashPos)) {
 			outputPath[dotPos] = '_';
 		}
 		outputPath.append(".iso");
@@ -280,35 +336,35 @@ namespace {
 	 * @param ctx    Batch context (mutated to append the message and bump counters).
 	 */
 	void handleValidationFailure(const ConversionFileContext& file,
-	                             ValidationResult valRes,
-	                             ConversionBatchContext& ctx) {
+		ValidationResult valRes,
+		ConversionBatchContext& ctx) {
 
 		const auto& themes = ctx.themes;
 		std::string msg;
 		if (valRes == ValidationResult::Missing) {
 			msg.reserve(themes.missingLabel.size() * 2 + themes.errPath.size() + file.displayPath.size() + 32);
-			msg.append(themes.errLabel).append("✗ ")
-			   .append(themes.errPath).append(file.displayPath)
-			   .append(themes.okLabel).append(": ").append(themes.missingLabel).append("MissingFile");
+			appendText(msg, {themes.errLabel, "✗ ", themes.errPath, file.displayPath, themes.okLabel, ": ",
+			                 themes.missingLabel, "MissingFile"});
 			removeFromCache(file.inputPath, ctx);
 		} else {
 			msg.reserve(themes.errLabel.size() * 2 + themes.errPath.size() + file.displayPath.size() + 48);
-			msg.append(themes.errLabel).append("✗ ")
-			   .append(themes.errPath).append(file.displayPath)
-			   .append(themes.okLabel).append(": ").append(themes.errLabel).append("NoAccess");
+			appendText(msg, {themes.errLabel, "✗ ", themes.errPath, file.displayPath, themes.okLabel, ": ",
+			                 themes.errLabel, "NoAccess"});
 		}
 		msg.append(UI::Palette::BoldReset);
 		ctx.localFailedMsgs.push_back(std::move(msg));
-		ctx.failedTasks->fetch_add(1, std::memory_order_acq_rel);
+		ctx.batch.failedTasks->fetch_add(1, std::memory_order_acq_rel);
 		ctx.flushIfFull(ctx.localFailedMsgs);
 
 	}
 
-	/** @brief Collects an ISO path for database import under the batch mutex. */
+	/**
+	 * @brief Collects an ISO path for database import under the batch mutex.
+	 */
 	void collectImportableOutput(const ConversionFileContext& file, ConversionBatchContext& ctx) {
-		if (ctx.importableOutputPaths && ctx.outPathsMutex) {
-			std::lock_guard<std::mutex> lock(*ctx.outPathsMutex);
-			ctx.importableOutputPaths->push_back(file.outputPath);
+		if (ctx.batch.importableOutputPaths && ctx.batch.outPathsMutex) {
+			std::lock_guard<std::mutex> lock(*ctx.batch.outPathsMutex);
+			ctx.batch.importableOutputPaths->push_back(file.outputPath);
 		}
 	}
 
@@ -327,12 +383,11 @@ namespace {
 		const auto& themes = ctx.themes;
 		std::string msg;
 		msg.reserve(themes.skipLabel.size() * 2 + themes.skipPath.size() + file.displayPath.size() + 32);
-		msg.append(themes.skipLabel).append("– ")
-		   .append(themes.skipPath).append(file.displayPath)
-		   .append(themes.okLabel).append(": ").append(themes.skipLabel).append("ISOalrExists");
+		appendText(msg, {themes.skipLabel, "– ", themes.skipPath, file.displayPath, themes.okLabel, ": ",
+		                 themes.skipLabel, "ISOalrExists"});
 		msg.append(UI::Palette::BoldReset);
 		ctx.localSkippedMsgs.push_back(std::move(msg));
-		ctx.skippedTasks->fetch_add(1, std::memory_order_acq_rel);
+		ctx.batch.skippedTasks->fetch_add(1, std::memory_order_acq_rel);
 		ctx.flushIfFull(ctx.localSkippedMsgs);
 
 	}
@@ -361,13 +416,12 @@ namespace {
 		std::string_view fileType = getFileType(file.fileNameOnly);
 		std::string msg;
 		msg.reserve(themes.okLabel.size() * 2 + themes.okPath.size() + file.outputPath.size() + fileType.size() + 16);
-		msg.append(themes.okPath).append("✓ ")
-		   .append(themes.okPath).append(file.outputPath)
-		   .append(themes.okLabel).append(": ").append(fileType).append(" → ISO");
+		appendText(msg, {themes.okPath, "✓ ", themes.okPath, file.outputPath, themes.okLabel, ": ", fileType,
+		                 " → ISO"});
 		msg.append(UI::Palette::BoldReset);
 		ctx.localSuccessMsgs.push_back(std::move(msg));
 
-		ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
+		ctx.batch.completedTasks->fetch_add(1, std::memory_order_acq_rel);
 		ctx.flushIfFull(ctx.localSuccessMsgs);
 
 	}
@@ -380,6 +434,8 @@ namespace {
 	 * bumps the failed-task counter, and flushes the buffer when the batch
 	 * threshold is reached.
 	 *
+	 * @param isCancelled Whether the worker observed a cancellation request.
+	 * @param started Whether the converter began producing an output file.
 	 * @param file Per-file context (paths and display strings).
 	 * @param ctx  Batch context (mutated to append the message and bump counters).
 	 */
@@ -387,17 +443,17 @@ namespace {
 
 		namespace fs = std::filesystem;
 		if (started && fs::exists(file.outputPath)) fs::remove(file.outputPath);
-		if (isCancelled && ctx.cancelledTasks) ctx.cancelledTasks->fetch_add(1, std::memory_order_relaxed);
+		if (isCancelled && ctx.batch.cancelledTasks)
+			ctx.batch.cancelledTasks->fetch_add(1, std::memory_order_relaxed);
 		const auto& themes = ctx.themes;
 		std::string msg;
 		msg.reserve(themes.errLabel.size() * 2 + themes.errPath.size() + file.displayPath.size() + 24);
-		msg.append(themes.errLabel).append("✗ ")
-		   .append(themes.errPath).append(file.displayPath)
-		   .append(themes.okLabel).append(": ").append(themes.errLabel).append(isCancelled ? "Cancelled" : "Failed");
+		appendText(msg, {themes.errLabel, "✗ ", themes.errPath, file.displayPath, themes.okLabel, ": ",
+		                 themes.errLabel, isCancelled ? "Cancelled" : "Failed"});
 		msg.append(UI::Palette::BoldReset);
 		ctx.localFailedMsgs.push_back(std::move(msg));
 
-		ctx.failedTasks->fetch_add(1, std::memory_order_acq_rel);
+		ctx.batch.failedTasks->fetch_add(1, std::memory_order_acq_rel);
 		ctx.flushIfFull(ctx.localFailedMsgs);
 
 	}
@@ -405,7 +461,8 @@ namespace {
 } // namespace
 
 /**
- * @brief Batch-converts disk image files (BIN, IMG, MDF, NRG, CCD, DAA, GBI, UIF, B5I, BWI, CDI, PDI) to ISO format.
+ * @brief Batch-converts disk image files (BIN, IMG, MDF, NRG, CCD, DAA, GBI, UIF, B5I, BWI, CDI,
+ * PDI) to ISO format.
  *
  * Iterates over @p imageFiles, performing per-file validation (existence and
  * basic readability), skipping jobs whose destination ISO already exists,
@@ -417,9 +474,9 @@ namespace {
  * `GlobalState::g_operationCancelled` is set, remaining jobs are recorded as
  * cancelled without starting conversion, then buffered messages are flushed.
  *
- * @param imageFiles              Source image paths to convert.
- * @param mode                    Selects the conversion backend through @ref ImageFormat.
- * @param batchData               Caller-owned counters and optional output collection:
+ * - @p imageFiles              Source image paths to convert.
+ * - @p mode                    Selects the conversion backend through @c ImageFormat.
+ * - @p batchData               Caller-owned counters and optional output collection:
  *                                - @c completedBytes: optional; may be @c nullptr.
  *                                - @c completedTasks: incremented per success; must
  *                                  be non-null.
@@ -441,25 +498,13 @@ namespace {
  *       internally locked.
  */
 void convertToISO(
-    const std::vector<std::string>& imageFiles,
-    ImageFormat mode,
-    const ConversionBatchData& batchData) {
+	const std::vector<std::string>& imageFiles,
+	ImageFormat mode,
+	const ConversionBatchData& batchData) {
 
-	ConversionBatchContext ctx;
-	ctx.themes = getConversionThemeStrings();
-	ctx.mode = mode;
-
+	ConversionBatchContext ctx(batchData, mode);
 	std::string real_username, real_groupname;
 	getRealUserId(ctx.real_uid, ctx.real_gid, real_username, real_groupname);
-
-	ctx.completedBytes        = batchData.completedBytes;
-	ctx.completedTasks        = batchData.completedTasks;
-	ctx.failedTasks           = batchData.failedTasks;
-	ctx.cancelledTasks        = batchData.cancelledTasks;
-	ctx.skippedTasks          = batchData.skippedTasks;
-	ctx.importableOutputPaths = batchData.importableOutputPaths;
-	ctx.outPathsMutex         = batchData.outPathsMutex;
-	ctx.batchSize             = 50;
 
 	for (const std::string& inputPath : imageFiles) {
 		ConversionFileContext file;
@@ -509,5 +554,32 @@ void convertToISO(
 	}
 
 	ctx.flushMessages();
+
+}
+
+/**
+ * @brief Distribute planned conversions across the configured worker limit.
+ */
+void runConvertWorkers(const std::vector<ConversionTask>& tasks, std::size_t workers,
+	OperationBatchResults& r, std::vector<std::string>& outputs) {
+
+	auto& pool = getStaticThreadPool();
+	std::mutex mutex;
+	const ConversionBatchData data{&r.completedBytes, &r.completedTasks, &r.failedTasks,
+		&r.skippedTasks,   &outputs,          &mutex,
+		&r.cancelledTasks};
+	std::atomic<std::size_t> next{0};
+	WorkerGroup<void> jobs(pool, workers);
+	for (std::size_t t = 0; t < workers; ++t) {
+		jobs.submit([&] {
+			// Keep dispatching after cancellation so the converter accounts for every item.
+			for (;;) {
+				const auto i = next.fetch_add(1);
+				if (i >= tasks.size()) break;
+				convertToISO({tasks[i].path}, tasks[i].kind, data);
+			}
+		});
+	}
+	jobs.wait();
 
 }

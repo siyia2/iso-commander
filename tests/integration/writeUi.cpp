@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file writeUi.cpp
  * @brief Exercises USB mapping, progress rendering and asynchronous cancellation with injected writers.
  */
 
@@ -27,14 +27,20 @@ namespace isocmd_tests {
 		using Pairs = std::vector<std::pair<IsoInfo, std::string>>;
 		using namespace std::chrono_literals;
 
+		/**
+		 * @brief Supply deterministic device names without enumerating hardware.
+		 */
 		std::vector<std::string> fakeDevices() {
 
 			return {"/dev/null", "/dev/zero", "/dev/full"};
 
 		}
 
+		/**
+		 * @brief Resolve test mappings against the fixture device list.
+		 */
 		Pairs fakeValidate(const std::vector<std::pair<std::size_t, std::string>>& map,
-		                   const std::vector<IsoInfo>& isos, bool denied, std::vector<std::string>& errors) {
+			const std::vector<IsoInfo>& isos, bool denied, std::vector<std::string>& errors) {
 
 			Pairs result;
 			const auto devices = fakeDevices();
@@ -53,6 +59,9 @@ namespace isocmd_tests {
 		std::atomic<int> mode{0};
 		std::atomic<bool> expectVerification{false};
 
+		/**
+		 * @brief Record the row association and simulate write and verification progress.
+		 */
 		bool fakeWriter(const std::string& source, const std::string& device, std::size_t index, std::vector<ProgressInfo>& progress) {
 
 			// Never open a device. A wrong row association is recorded as a failed call.
@@ -78,11 +87,36 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Verify argument order, verification flags and aggregate status without opening a
+		 * device.
+		 */
+		void checkSilentBatch(const Pairs& pairs) {
+			// Argument order differs from display order. No real device is opened.
+			for (bool verify : {false, true}) {
+				mode = verify ? 1 : 0;
+				expectVerification = verify;
+				calls.clear();
+				const bool ok = WriteExecution::performSilent(pairs, fakeWriter, verify);
+				restoreInput();
+				CHECK(ok == !verify);
+				std::sort(calls.begin(), calls.end());
+				CHECK(calls.size() == pairs.size());
+				for (std::size_t i = 0; i < pairs.size(); ++i) {
+					const auto& [index, path, device] = calls[i];
+					CHECK(index == i && path == pairs[i].first.path && device == pairs[i].second);
+				}
+			}
+		}
+
 		std::binary_semaphore resumeCancelledWriter{0};
 		std::atomic<bool> cancelledAfterReset{false}, bufferedSnapshot{false};
 
+		/**
+		 * @brief Hold a cancelled writer past the UI return to exercise asynchronous cleanup.
+		 */
 		bool blockedWriter(const std::string&, const std::string&, std::size_t index,
-		                   std::vector<ProgressInfo>& progress) {
+			std::vector<ProgressInfo>& progress) {
 			auto& row = progress.at(index);
 			std::raise(posix::kSIGINT);
 			resumeCancelledWriter.acquire();
@@ -91,12 +125,18 @@ namespace isocmd_tests {
 			return false;
 		}
 
+		/**
+		 * @brief Simulate a subsequent writer after global cancellation has been cleared.
+		 */
 		bool freshWriter(const std::string&, const std::string&, std::size_t index,
-		                 std::vector<ProgressInfo>& progress) {
+			std::vector<ProgressInfo>& progress) {
 			const auto& row = progress.at(index);
 			return !isUsbWriteCancelled(row.cancelToken) && row.bufferedWrites == false;
 		}
 
+		/**
+		 * @brief Verify that a cancelled writer drains independently of the next batch.
+		 */
 		void checkAsyncCancellation(const Pairs& mappings) {
 			setupSignalHandlerCancellations();
 			GlobalState::g_operationCancelled = false;
@@ -124,6 +164,9 @@ namespace isocmd_tests {
 			std::cout << "TEST-ASYNC-CANCELLATION-PASS\n" << std::flush;
 		}
 
+		/**
+		 * @brief Wait for the test driver to acknowledge the current display.
+		 */
 		void waitInput() {
 
 			CHECK(std::cin.get() == '\n');
@@ -134,6 +177,9 @@ namespace isocmd_tests {
 		// read is not necessarily intercepted). Keep this fixture at intercepted
 		// syscall boundaries so the real signal handler/relay can repaint while
 		// waiting for the parent. Never request a repaint directly from the test.
+		/**
+		 * @brief Wait for the driver's next progress-screen command.
+		 */
 		void waitProgressInput() {
 
 			const auto deadline = std::chrono::steady_clock::now() + 90s;
@@ -166,7 +212,7 @@ namespace isocmd_tests {
 			setupLineEditorToIgnoreCtrlC(); editorBindKeySequence("\033", exit_handler);
 			updateSkinColor(); UI::Palette::updateDefaultColors();
 			const std::vector<IsoInfo> isos{{"/fixture/iso10.iso", "iso10.iso", 100, "100 B"},
-				                            {"/fixture/iso2.iso", "iso2.iso", 200, "200 B"}};
+				{"/fixture/iso2.iso", "iso2.iso", 200, "200 B"}};
 			auto twoDevices = [] { return std::vector<std::string>{"/dev/zero", "/dev/null"}; };
 			auto cancelled = WriteMapping::collectWithDevices(isos, twoDevices, fakeValidate, false);
 			CHECK(cancelled.empty());
@@ -194,6 +240,7 @@ namespace isocmd_tests {
 				std::cout<<"TEST-WRITE-RESULT-"<<result<<'\n'<<std::flush;
 				waitInput();
 			}
+			checkSilentBatch(mappings);
 			checkAsyncCancellation(mappings);
 			std::cout<<"TEST-VERIFY-OFF\n"<<std::flush;
 			auto skipped = WriteMapping::collectWithDevices(isos, fakeDevices, fakeValidate, false);
@@ -206,8 +253,11 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Verify that a late signal leaves completed and failed device outcomes intact.
+	 */
 	static void checkLateWriteSignals(const std::shared_ptr<std::vector<ProgressInfo>>& rows,
-	                                  const std::shared_ptr<WriteSync>& sync) {
+		const std::shared_ptr<WriteSync>& sync) {
 		// A late signal must not turn a finished failure or a success into CXL.
 		for (bool success : {false, true}) {
 			(*rows)[1].failed = !success;

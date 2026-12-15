@@ -121,8 +121,8 @@ acquires the interactive advisory lock (`/tmp/isocmd.lock`), optionally starts a
 background database import and enters the main menu.
 
 [`src/app/menu.cpp`](src/app/menu.cpp) routes the user to ISO management, legacy
-image conversion, database refresh or settings. The selection controllers in
-`selectIso.cpp` and `selectImage.cpp` maintain the active list, filtering,
+image conversion, database refresh or settings. The shared selection loop in
+`selection.cpp` maintains the active list, filtering,
 pagination and pending selections. They dispatch selected entries to the relevant
 batch processor or the USB writer interface. The `isocmd.select.selectEntry` module
 exports only the two selection entry points. List loading is owned by
@@ -136,11 +136,18 @@ from their respective interfaces (`ui.interface.pagination`,
 
 `handleMountUmountConvertWriteCommands()` in
 [`src/cmd/cmdAutomation.cpp`](src/cmd/cmdAutomation.cpp) parses arguments into
-`ParsedArgs` and dispatches to `handleMount()`, `handleUmount()`,
+a module-private `ParsedArgs` with a single `CliAction` value and dispatches to `handleMount()`, `handleUmount()`,
 `handleConvert()` or `handleWriteUsb()`. Their implementations are in the
 corresponding `cmdAutomation*.cpp` files. CLI execution returns before interactive
 menu initialization and does not acquire the interactive single-instance lock.
-The CLI has its own validation, progress/silent output and exit-code handling.
+The CLI controls validation, silent mode and exit codes. The shared command
+implementation in `src/cmd/cmdAutomationShared.cpp` collects mount and conversion
+inputs and prints grouped summaries. After each handler validates its paths,
+`executeMountBatch()` owns progress, scheduling and exit status for both mount
+and unmount. Only unmount attempts to remove the empty parent directory here.
+`BatchProgress` owns the ordinary operation counters and joins the renderer
+before their destruction. Both interfaces dispatch conversions through
+`runConvertWorkers()` and use the format metadata in `imageFormat.cppm`.
 Copy, move and delete are interactive operations, not CLI actions.
 
 ### Operation entry points
@@ -157,7 +164,7 @@ jobs, schedule workers, track completion and publish results. CLI handlers perfo
 analogous orchestration from filesystem paths rather than interactive list indices.
 
 Mount, unmount and conversion controllers in both modes, as well as interactive
-file operations, use [`isocmd.ops.shared.batchExecution`](modules/isocmd/ops/shared/batchExecution.cppm)
+file operations, use [`isocmd.threadpool.workerGroup`](modules/isocmd/threadpool/workerGroup.cppm)
 for synchronous worker submission and waiting. Worker partitioning, cancellation,
 validation and reporting policies remain with the callers. USB execution retains
 its separate lifetime and drain contracts.
@@ -194,8 +201,10 @@ database. Paths are derived from `HOME` and declared in
   recall without saving paths or edits. Explicit history clearing remains
   available. Existing entries are retained across upgrades.
 
-[`src/search/ui/searchIso.cpp`](src/search/ui/searchIso.cpp) handles ISO discovery and
-manual refresh. [`src/database/isoDatabaseOps.cpp`](src/database/isoDatabaseOps.cpp)
+[`src/search/ui/folderSearch.cpp`](src/search/ui/folderSearch.cpp) owns the shared folder prompt,
+history, progress callbacks and scan errors for ISO imports and conversion searches.
+Only ISO imports normalize roots and suppress nested directories at the prompt.
+Conversion searches group paths in the image search backend. [`src/database/isoDatabaseOps.cpp`](src/database/isoDatabaseOps.cpp)
 loads, saves and removes stale database entries using locking and temporary-file
 replacement. `src/search/ui/searchCommands.cpp` owns ISO and disc-image search command dispatch, shared help and history
 commands, statistics rendering, and image cache clearing/listing; ISO database
@@ -290,8 +299,7 @@ must not silently change targets when displayed indices change.
 
 The `isocmd.select.pendingSelection` module owns path staging, index resolution,
 range compression and ISO pending-display projection (`pendingSelection.cpp`).
-The `selectShared` module contains selection-specific scope guards and event-loop
-helpers only. Both ordinary tokenization and pending selection use
+The `selectShared` module contains selection-specific scope guards. Both ordinary tokenization and pending selection use
 `isocmd.input.indexParsing` for strict positive indices and inclusive ranges;
 ordinary tokenization retains its diagnostic categories, while pending selection
 handles the caret suffix and silently ignores invalid tokens. Generic atomic
@@ -307,7 +315,7 @@ interfaces for backend and interactive responsibilities:
 | --- | --- |
 | `backend.filterQuery` | Query grammar, matching, subset matching and borrowed path projections; no display state. |
 | `backend.filterState` | Committed filter, original source indices, list commit and synchronization across refreshes (`filterEngine.cpp` and `filterSync.cpp`). |
-| `ui.filterPrompt` | Selection-facing filter entry points, history, display-mode selection and prompt orchestration. |
+| `ui.filterPrompt` | One shared filter prompt, history, display-mode selection and preview orchestration. |
 | `ui.filterPreview` | Live preview, incremental matching, editor hooks and preview lifetime. |
 
 The prompt passes the chosen path projection explicitly to both the commit
@@ -501,16 +509,26 @@ requires successful verification when requested. Write speed excludes readback.
 
 [`modules/isocmd/threadpool/threadpool.cppm`](modules/isocmd/threadpool/threadpool.cppm)
 and [`src/threadpool/threadpool.cpp`](src/threadpool/threadpool.cpp) define the
-reusable `ThreadPool` and shared static pool. `enqueue()` returns a future.
+reusable `ThreadPool` and shared static pool. `enqueue()` returns the future of a
+`std::packaged_task`. Queue nodes hold jobs through `std::move_only_function`.
+Each lock-free queue owns reusable hazard pointer slots. A queue operation
+borrows one slot to protect the current node and its successor. Each slot
+keeps its own retired nodes until a scan finds them unprotected or the
+queue is destroyed after all workers join.
 Concurrency is bounded by the combined pool limit and operation-specific caps
 loaded from configuration (`src/settings/setupOptions.cpp`). Not every subsystem
 uses only this pool: USB streaming, progress rendering and background imports
 also coordinate dedicated threads.
 
-`BatchExecution` owns submitted futures and waits for them on explicit `wait()`
-or scope exit. It borrows the pool; the pool and worker-referenced state must
-outlive the group. Waiting does not itself request cancellation or propagate
-worker exceptions through `future::get()`.
+`WorkerGroup<Result>` generalizes the previous `BatchExecution` lifetime rule.
+Declare the group after the state borrowed by workers. Destruction and
+`wait()` wait for outstanding jobs without propagating worker exceptions.
+`collect()` retrieves results in submission order and propagates errors.
+List sorting uses one group per merge round. Database cleanup and both
+filter projections share the contiguous partitioner in `processChunks()`.
+The USB writer shares task submission and progress initialization across
+silent and visible runs. Silent runs retain argument order and wait for every
+job. Visible runs sort the rows and keep the separate cancellation drain.
 
 Important shared-state contracts:
 
@@ -543,6 +561,12 @@ application controllers install context-specific hooks and bindings, including
 through `isocmd.input.lineEditor.inputHandling`. These hooks
 are UI-thread-owned and guards restore them on exit. See the detailed
 [native editor architecture](src/input/lineEditor/README.md).
+
+`isocmd.ui.cli.resizeChannel` owns the signal notification pipes. Each screen type
+has a distinct handler so nested screens can forward resize notifications.
+List, pause and ordinary editor prompts reuse their respective descriptors. Pause preserves its own signal
+mask and interruptible wait. The USB relay uses a blocking reader and separate
+notification bytes for cancellation and resizing.
 
 The generic UI in `src/ui/` handles list output, pagination, themes, terminal
 resizing, synchronized output, operation progress and verbose results. The USB

@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file searchBackends.cpp
+ * @brief Regression tests for ISO traversal, legacy image discovery and cache updates.
+ */
+
 #include "../common/testHarness.h"
 
 import isocmd.core.cancellation;
@@ -18,11 +23,17 @@ namespace isocmd_tests {
 			bool cancelled = GlobalState::g_operationCancelled.exchange(false);
 			std::array<std::vector<std::string>, 8> saved;
 
+			/**
+			 * @brief Save the image cache state before discovery tests.
+			 */
 			SearchCacheRestore() {
 				for (std::size_t i = 0; i < saved.size(); ++i)
 					saved[i].swap(imageCaches.entry(static_cast<Kind>(i)).files);
 			}
 
+			/**
+			 * @brief Restore cached paths after the search fixture finishes.
+			 */
 			~SearchCacheRestore() {
 				for (std::size_t i = 0; i < saved.size(); ++i)
 					saved[i].swap(imageCaches.entry(static_cast<Kind>(i)).files);
@@ -63,6 +74,9 @@ namespace isocmd_tests {
 			std::unordered_set<std::string> discovered;
 			int oldSize = -1;
 
+			/**
+			 * @brief Create a directory tree with supported and unrelated image files.
+			 */
 			SearchBackendFixture() {
 				fs::create_directory(nested);
 				for (const auto& [kind, names] : formats) {
@@ -74,11 +88,17 @@ namespace isocmd_tests {
 				for (int i = 0; i < 100; ++i) { writeFile(tmp.path / (std::to_string(i) + ".txt"), "x"); ++count; }
 			}
 
+			/**
+			 * @brief Clear the scan counters and captured observer events.
+			 */
 			void resetScan() {
 				progress.clear(); total = 0; discovered.clear();
 			}
 		};
 
+		/**
+		 * @brief Compare discovered image paths with the fixtures for each supported format.
+		 */
 		void testImageFormatDiscovery(SearchBackendFixture& f) {
 
 			const std::vector<std::string> paths{f.tmp.path.string(), f.nested.string(), f.tmp.path.string() + "/."};
@@ -101,7 +121,9 @@ namespace isocmd_tests {
 
 		}
 
-		/** @brief Eliminates covered nested roots even when siblings interleave. */
+		/**
+		 * @brief Eliminates covered nested roots even when siblings interleave.
+		 */
 		void testInterleavedNestedPaths() {
 			SearchCacheRestore restore;
 			TempDir tmp;
@@ -118,8 +140,8 @@ namespace isocmd_tests {
 				expected.insert(image.string());
 			}
 			const std::vector<std::string> paths{
-			    deep.string(), sibling.string(), parent.string() + "/.",
-			    prefix.string(), nested.string(), parent.string(), nested.string() + "/"
+				deep.string(), sibling.string(), parent.string() + "/.",
+				prefix.string(), nested.string(), parent.string(), nested.string() + "/"
 			};
 			std::unordered_set<std::string> discovered;
 			std::atomic<std::size_t> total{0};
@@ -130,7 +152,9 @@ namespace isocmd_tests {
 			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
 		}
 
-		/** @brief Explicit symlink roots and descendants remain searchable. */
+		/**
+		 * @brief Explicit symlink roots and descendants remain searchable.
+		 */
 		void testExplicitSymlinkPaths() {
 			SearchCacheRestore restore;
 			TempDir tmp;
@@ -148,15 +172,17 @@ namespace isocmd_tests {
 			std::atomic<std::size_t> total{0};
 			int oldSize = -1;
 			const auto cache = discoverAndCacheImageFiles(
-			    {parent.string(), sibling.string(), (parent / "linked").string(),
-			     (parent / "linked" / "deep").string()}, discovered, oldSize, Kind::mdfMds, {}, total);
+				{parent.string(), sibling.string(), (parent / "linked").string(),
+					(parent / "linked" / "deep").string()}, discovered, oldSize, Kind::mdfMds, {}, total);
 			const std::unordered_set<std::string> expected{
-			    (parent / "normal.mdf").string(), (parent / "linked" / "another.mdf").string(),
-			    (parent / "linked" / "deep" / "third.mdf").string()};
+				(parent / "normal.mdf").string(), (parent / "linked" / "another.mdf").string(),
+				(parent / "linked" / "deep" / "third.mdf").string()};
 			CHECK(discovered == expected && cache.size() == expected.size() && total == expected.size());
 		}
 
-		/** @brief Worker node merges retain existing entries and reject duplicate paths. */
+		/**
+		 * @brief Worker node merges retain existing entries and reject duplicate paths.
+		 */
 		void testWorkerMergeDeduplication() {
 			SearchCacheRestore restore;
 			TempDir tmp;
@@ -171,13 +197,15 @@ namespace isocmd_tests {
 			std::atomic<std::size_t> total{0};
 			int oldSize = -1;
 			const auto cache = discoverAndCacheImageFiles(
-			    {first.string(), second.string()}, discovered, oldSize, Kind::mdfMds, {}, total);
+				{first.string(), second.string()}, discovered, oldSize, Kind::mdfMds, {}, total);
 			CHECK(oldSize == 0 && total == 2);
 			CHECK(discovered == expected && cache.size() == expected.size());
 			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
 		}
 
-		/** @brief All directory tasks use the same pre-scan cache despite live cache changes. */
+		/**
+		 * @brief All directory tasks use the same pre-scan cache despite live cache changes.
+		 */
 		void testSharedCacheSnapshot() {
 			SearchCacheRestore restore;
 			TempDir tmp;
@@ -205,13 +233,15 @@ namespace isocmd_tests {
 			std::atomic<std::size_t> total{0};
 			int oldSize = -1;
 			const auto cache = discoverAndCacheImageFiles(
-			    {first.string(), second.string()}, discovered, oldSize, Kind::mdfMds, observers, total);
+				{first.string(), second.string()}, discovered, oldSize, Kind::mdfMds, observers, total);
 			CHECK(oldSize == 2 && total == 200);
 			CHECK(discovered == expected && cache.size() == expected.size());
 			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
 		}
 
-		/** @brief Discards partial discoveries on cancellation and permits a clean retry. */
+		/**
+		 * @brief Discards partial discoveries on cancellation and permits a clean retry.
+		 */
 		void testCancelledImageSearch(Kind kind, std::string_view extension) {
 			SearchCacheRestore restore;
 			TempDir tmp;
@@ -253,6 +283,9 @@ namespace isocmd_tests {
 			CHECK(entry.files == cache);
 		}
 
+		/**
+		 * @brief Check traversal error, progress and cancellation callbacks.
+		 */
 		void testImageSearchNotifications(SearchBackendFixture& f) {
 
 			discoverAndCacheImageFiles({f.missing}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total);
@@ -267,7 +300,9 @@ namespace isocmd_tests {
 
 		}
 
-		/** @brief Counts worker tails across different directories and moves full ISO batches. */
+		/**
+		 * @brief Counts worker tails across different directories and moves full ISO batches.
+		 */
 		void testBatchedTraversalCounts() {
 			TempDir tmp;
 			const auto first = tmp.path / "first", second = tmp.path / "second";
@@ -299,6 +334,9 @@ namespace isocmd_tests {
 			CHECK(progress == std::vector<std::size_t>({100, 200, 300}));
 		}
 
+		/**
+		 * @brief Check which ISO paths are discovered at each permitted depth.
+		 */
 		void testIsoTraversal(SearchBackendFixture& f) {
 
 			std::vector<std::string> isoFiles;
@@ -321,20 +359,26 @@ namespace isocmd_tests {
 
 		}
 
-        void testCacheOwnership(SearchBackendFixture& f) {
-            auto& cache = imageCaches.entry(Kind::binImg);
-            const auto paths = imageCaches.lookupSnapshot(Kind::binImg);
-            CHECK(paths.size() == 2);
-            const auto removed = (f.nested / "a.BIN").string();
-            imageCaches.erasePath(Kind::binImg, removed);
-            imageCaches.erasePath(Kind::binImg, removed);
-            CHECK(!imageCaches.lookupSnapshot(Kind::binImg).contains(removed));
-            CHECK(cache.files.size() == 1 && paths.contains(removed));
-            CHECK(imageCaches.lookupSnapshot(Kind::uif).size() == 1);
-        }
+		/**
+		 * @brief Check that each format owns its expected set of cached image paths.
+		 */
+		void testCacheOwnership(SearchBackendFixture& f) {
+			auto& cache = imageCaches.entry(Kind::binImg);
+			const auto paths = imageCaches.lookupSnapshot(Kind::binImg);
+			CHECK(paths.size() == 2);
+			const auto removed = (f.nested / "a.BIN").string();
+			imageCaches.erasePath(Kind::binImg, removed);
+			imageCaches.erasePath(Kind::binImg, removed);
+			CHECK(!imageCaches.lookupSnapshot(Kind::binImg).contains(removed));
+			CHECK(cache.files.size() == 1 && paths.contains(removed));
+			CHECK(imageCaches.lookupSnapshot(Kind::uif).size() == 1);
+		}
 
 	} // namespace
 
+	/**
+	 * @brief Exercise headless search backends and notifications.
+	 */
 	void searchBackends() {
 
 		testInterleavedNestedPaths();

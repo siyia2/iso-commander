@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file filesystem.cpp
  * @brief Checks real file operations, failure cleanup and directory traversal on temporary fixtures.
  */
 
@@ -17,6 +17,9 @@ import isocmd.search.backend.searchObservers;
 
 namespace isocmd_tests {
 
+	/**
+	 * @brief Exercise copy error reporting and cleanup for failed destinations.
+	 */
 	static void checkCopyFailures(const fs::path& directory, const fs::path& src, const fs::path& dst, const std::string& payload, std::atomic<std::size_t>& bytes) {
 
 		std::error_code ec;
@@ -29,6 +32,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check source removal and the resulting destination files.
+	 */
 	static void checkMoveAndDelete(OperationContext& ctx, const fs::path& dst, const fs::path& moved, const std::string& payload, const std::atomic<std::size_t>& done, const std::atomic<std::size_t>& failed, const std::atomic<std::size_t>& bytes, const std::atomic<bool>& ok) {
 
 		CHECK(performMoveOperation(ctx, {dst, moved, "test", "copy.iso", "test/", "moved.iso"}, payload.size()));
@@ -40,6 +46,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check abbreviated source and destination labels in transfer errors.
+	 */
 	static void checkCompactTransferErrors() {
 
 		std::unordered_set<std::string> successes, errors; std::mutex mutex;
@@ -56,20 +65,23 @@ namespace isocmd_tests {
 		const auto themes = getConversionThemeStrings();
 		for (const auto& [code, status] : cases) {
 			logOperationResult(ctx, false, false, std::make_error_code(code),
-			                   "test", "source.iso", "test/", "dest.iso");
+				"test", "source.iso", "test/", "dest.iso");
 			reporter.flush();
 			const auto suffix = std::string(colors.success_label) + ": " +
-			    std::string(status == "MissingFile" ? themes.missingLabel : colors.error_label) +
-			    std::string(status) + std::string(UI::Palette::BoldReset);
+				std::string(status == "MissingFile" ? themes.missingLabel : colors.error_label) +
+				std::string(status) + std::string(UI::Palette::BoldReset);
 			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& msg) {
 				return msg.ends_with(suffix) && !msg.contains('\n');
 			}));
 		}
 		CHECK(successes.empty() && errors.size() == std::size(cases) &&
-		      done == 0 && failed == std::size(cases) && !ok);
+			done == 0 && failed == std::size(cases) && !ok);
 
 	}
 
+	/**
+	 * @brief Exercise copy, move, delete and failure cleanup.
+	 */
 	void filesystemOperations() {
 
 		TempDir tmp;
@@ -88,7 +100,7 @@ namespace isocmd_tests {
 		checkMoveAndDelete(ctx, dst, moved, payload, done, failed, bytes, ok);
 		reporter.flush(); CHECK(successes.size() == 3 && errors.size() == 1 && ownershipCalls == 2);
 		CHECK(errors.begin()->contains(std::string(resolveVerboseTheme().label) + ": " +
-			      std::string(getConversionThemeStrings().missingLabel) + "MissingFile") && !errors.begin()->contains('\n'));
+		          std::string(getConversionThemeStrings().missingLabel) + "MissingFile") && !errors.begin()->contains('\n'));
 		checkCopyFailures(tmp.path, src, dst, payload, bytes);
 		checkCompactTransferErrors();
 
@@ -99,8 +111,11 @@ namespace isocmd_tests {
 		std::vector<std::string> paths;
 	};
 
+	/**
+	 * @brief Run a copy or move fixture and collect its resulting state.
+	 */
 	static TransferResult runTransfer(const fs::path& src, const std::vector<fs::path>& dirs,
-	                                    bool overwrite = false, bool cancel = false, bool isMove = true) {
+		bool overwrite = false, bool cancel = false, bool isMove = true) {
 		std::vector<std::string> sources{src.string()};
 		std::string destinations;
 		for (const auto& dir : dirs) {
@@ -119,6 +134,9 @@ namespace isocmd_tests {
 		return {done.load(), failed.load(), cancelled.load(), bytes.load(), std::move(paths)};
 	}
 
+	/**
+	 * @brief Check database import when the destination already contains an ISO.
+	 */
 	static void checkExistingDestinationImport(bool isMove) {
 		TempDir tmp;
 		const auto src = tmp.path/"source;image.iso", dir = tmp.path/"dest";
@@ -137,6 +155,9 @@ namespace isocmd_tests {
 		CHECK(readFile(dst) == "new" && fs::exists(src) == !isMove);
 	}
 
+	/**
+	 * @brief Verify that unsuccessful transfers do not add invalid paths to the database.
+	 */
 	static void checkExcludedDestinationImports(bool isMove) {
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest";
@@ -160,6 +181,9 @@ namespace isocmd_tests {
 		CHECK(readFile(dst) == "existing");
 	}
 
+	/**
+	 * @brief Compare database entries with the successful and skipped destinations in a mixed batch.
+	 */
 	static void checkMixedDestinationImports() {
 		TempDir tmp;
 		const auto src = tmp.path/"source;image.iso", a = tmp.path/"a", b = tmp.path/"b", c = tmp.path/"c";
@@ -172,6 +196,9 @@ namespace isocmd_tests {
 		CHECK(readFile(src) == "new" && readFile(a/src.filename()) == "new" && readFile(b/src.filename()) == "existing");
 	}
 
+	/**
+	 * @brief Exercise copy/move database destination eligibility.
+	 */
 	void transferDestinationImports() {
 		for (bool isMove : {false, true}) {
 			checkExistingDestinationImport(isMove);
@@ -180,12 +207,18 @@ namespace isocmd_tests {
 		checkMixedDestinationImports();
 	}
 
+	/**
+	 * @brief Read the filesystem identity used to verify a move.
+	 */
 	static posix::Stat moveStat(const fs::path& path) {
 		posix::Stat st{};
 		CHECK(posix::lstat(path.c_str(), &st) == 0);
 		return st;
 	}
 
+	/**
+	 * @brief Verify the final rename and preceding copies on a common filesystem.
+	 */
 	static void checkSameDeviceMultiMove(std::size_t count) {
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso";
@@ -209,8 +242,11 @@ namespace isocmd_tests {
 		}
 	}
 
+	/**
+	 * @brief Check the result of retrying a partially completed move.
+	 */
 	static void checkMultiMoveRetry(const fs::path& src, const fs::path& a,
-	                                const fs::path& b, const fs::path& c) {
+		const fs::path& b, const fs::path& c) {
 		writeFile(src, "next");
 		const auto failed = runTransfer(src, {a, b, c});
 		CHECK(failed.done == 0 && failed.failed == 3 && failed.bytes == 0 && readFile(src) == "next");
@@ -224,6 +260,9 @@ namespace isocmd_tests {
 		for (const auto& dir : {a, b, c}) CHECK(readFile(dir/src.filename()) == "next");
 	}
 
+	/**
+	 * @brief Verify the reported failures when some move destinations are invalid.
+	 */
 	static void checkMultiMoveErrors() {
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", a = tmp.path/"a", b = tmp.path/"b", c = tmp.path/"c";
@@ -238,6 +277,9 @@ namespace isocmd_tests {
 		checkMultiMoveRetry(src, a, b, c);
 	}
 
+	/**
+	 * @brief Verify source handling when the final rename fails.
+	 */
 	static void checkMultiMoveRenameFailure() {
 		// The native test runner is unprivileged. A non-writable source
 		// directory makes rename fail while still allowing buffered copies.
@@ -249,6 +291,10 @@ namespace isocmd_tests {
 		writeFile(src, "fallback");
 		struct RestorePermissions {
 			fs::path path;
+
+			/**
+			 * @brief Restore directory access after the failure case.
+			 */
 			~RestorePermissions() {
 				std::error_code ec;
 				fs::permissions(path, fs::perms::owner_all, fs::perm_options::add, ec);
@@ -263,6 +309,9 @@ namespace isocmd_tests {
 		CHECK(!fs::equivalent(src, a/src.filename()) && !fs::equivalent(src, b/src.filename()));
 	}
 
+	/**
+	 * @brief Verify the outcome when a move names the same destination more than once.
+	 */
 	static void checkDuplicateMultiMoveDestinations() {
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", a = tmp.path/"a";
@@ -274,6 +323,9 @@ namespace isocmd_tests {
 		CHECK(!fs::exists(src) && readFile(a/src.filename()) == "duplicate");
 	}
 
+	/**
+	 * @brief Exercise multi-destination moves where source paths refer to linked files.
+	 */
 	static void checkLinkedMultiMoveSources() {
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", target = tmp.path/"target.iso";
@@ -292,6 +344,9 @@ namespace isocmd_tests {
 		}
 	}
 
+	/**
+	 * @brief Exercise move destinations that span different filesystems.
+	 */
 	static void checkMixedDeviceMultiMove() {
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", local = tmp.path/"local";
@@ -303,6 +358,10 @@ namespace isocmd_tests {
 		if (!posix::mkdtemp(pattern.data())) return;
 		struct Cleanup {
 			fs::path path;
+
+			/**
+			 * @brief Remove the temporary filesystem artifacts created by the test.
+			 */
 			~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
 		} remote{pattern};
 		const auto result = runTransfer(src, {local, remote.path});
@@ -319,6 +378,9 @@ namespace isocmd_tests {
 		CHECK(readFile(remote.path/src.filename()) == "cross" && readFile(secondRemote/src.filename()) == "cross");
 	}
 
+	/**
+	 * @brief Exercise multi-destination move rename optimization.
+	 */
 	void multiDestinationMoves() {
 		for (std::size_t count : {2, 3, 4}) checkSameDeviceMultiMove(count);
 		checkMultiMoveErrors();
@@ -328,6 +390,9 @@ namespace isocmd_tests {
 		checkMixedDeviceMultiMove();
 	}
 
+	/**
+	 * @brief Exercise directory traversal and depth.
+	 */
 	void directoryTraversal() {
 
 		TempDir tmp; fs::create_directories(tmp.path/"nested/deeper");

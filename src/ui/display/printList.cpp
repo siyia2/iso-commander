@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file printList.cpp
+ * @brief Paginated list rendering, selection markers and refresh banners.
+ */
+
 module isocmd.ui.display.printList;
 
 import std;
 import isocmd.input.history;
-import isocmd.app.main;
 import isocmd.core.isoList;
 import isocmd.core.paths;
 import isocmd.core.sharedRefreshState;
@@ -20,22 +24,30 @@ import isocmd.util.stringManipulation;
 
 namespace fs = std::filesystem;
 
-/// Clear screen + scrollback, home cursor, reset attributes. Emitted inside the
-/// sync frame so the clear and the new content are presented atomically.
+/**
+ * @brief Clear screen + scrollback, home cursor, reset attributes. Emitted inside the
+ * sync frame so the clear and the new content are presented atomically.
+ */
 constexpr std::string_view kClearSeq = "\033[2J\033[3J\033[H\033[0m";
 
-/// Rough per-row overhead (index digits, color escapes, separators) used to size
-/// the buffer.
+/**
+ * @brief Rough per-row overhead (index digits, color escapes, separators) used to size
+ * the buffer.
+ */
 constexpr std::size_t kPerRowOverhead = 96;
 
-/// Retained capacity (per list-type buffer) above which we release memory after a
-/// render. The release happens only *after* the frame has been flushed, so a
-/// large page never incurs a reallocation mid-write.
+/**
+ * @brief Retained capacity (per list-type buffer) above which we release memory after a
+ * render. The release happens only *after* the frame has been flushed, so a
+ * large page never incurs a reallocation mid-write.
+ */
 constexpr std::size_t kMaxRetainedCapacity = 4u << 20; // 4 MiB
 
 namespace {
 
-	/// Which list a frame is being rendered for. Each kind owns its own retained buffer.
+	/**
+	 * @brief Which list a frame is being rendered for. Each kind owns its own retained buffer.
+	 */
 	enum class ListKind : std::size_t { Iso, Image, Mounted, Count };
 
 	/**
@@ -144,17 +156,17 @@ namespace {
 		syncLine.append(UI::Palette::Dim);
 		if (historyOk) {
 			syncLine.append(disablePagination
-			    ? "[↻ Syncing: NewISO → Restructure]\n\n"
-			    : "\n\n[↻ Syncing: NewISO → Restructure]");
+					? "[↻ Syncing: NewISO → Restructure]\n\n"
+					: "\n\n[↻ Syncing: NewISO → Restructure]");
 			if (state->filteringIndicator.load()) {
 				syncLine.append(disablePagination
-				    ? "\033[1A\033[K[ℹ  Filtering locked during sync]\n\n"
-				    : "\n[ℹ  Filtering locked during sync]");
+						? "\033[1A\033[K[ℹ  Filtering locked during sync]\n\n"
+						: "\n[ℹ  Filtering locked during sync]");
 			}
 		} else {
 			syncLine.append(disablePagination
-			    ? "[No FolderPath history — nothing to sync]\n\n"
-			    : "\n\n[No FolderPath history — nothing to sync]");
+					? "[No FolderPath history — nothing to sync]\n\n"
+					: "\n\n[No FolderPath history — nothing to sync]");
 		}
 		syncLine.append(UI::Palette::BoldReset);
 		return syncLine;
@@ -174,20 +186,20 @@ namespace {
 	 *         caller must pass it to flushOutput().
 	 */
 	std::size_t appendHeader(std::string& output, bool disablePagination, std::size_t effectivePage, std::size_t totalPages,
-	                    std::size_t startIndex, std::size_t endIndex, std::size_t totalItems, const PrintListTheme& c)
+		std::size_t startIndex, std::size_t endIndex, std::size_t totalItems, const PrintListTheme& c)
 	{
 
 		if (!disablePagination) {
 			output.append(c.head).append("Page ");
 			output.append(c.accent);
 			appendNum(output, effectivePage + 1);
-			output.append(c.head).append("/").append(c.num);
+			appendText(output, {c.head, "/", c.num});
 			appendNum(output, totalPages);
-			output.append(c.head).append(" (Items (").append(c.accent);
+			appendText(output, {c.head, " (Items (", c.accent});
 			appendNum(output, startIndex + 1);
 			output.append("-");
 			appendNum(output, endIndex);
-			output.append(c.head).append(")/").append(c.num);
+			appendText(output, {c.head, ")/", c.num});
 			appendNum(output, totalItems);
 			output.append(c.head).append(")");
 
@@ -241,6 +253,9 @@ namespace {
 	/**
 	 * @brief Appends the alternating sequence number and optional original-index badge to the row.
 	 *
+	 * @param cfg Colors, widths and display options for the current row.
+	 * @param filterCtx Filter projection used to look up original entry numbers.
+	 * @param output Destination buffer for the rendered row.
 	 * @param rowIndex          Absolute (global) index into the list view, i.e. the
 	 *                          startIndex..endIndex loop counter. Used to look up
 	 *                          filterCtx.origIdx[rowIndex].
@@ -251,17 +266,17 @@ namespace {
 	 *                          range), emit "orig^" badge padded to maxOrigDigits.
 	 */
 	void appendRowIndexPrefix(
-	    std::string& output,
-	    std::size_t rowIndex,
-	    std::size_t displayIndex,
-	    std::size_t maxDigits,
-	    const PrintFilterContext& filterCtx,
-	    const RowConfig& cfg,
-	    bool showSourceIndices)
+		std::string& output,
+		std::size_t rowIndex,
+		std::size_t displayIndex,
+		std::size_t maxDigits,
+		const PrintFilterContext& filterCtx,
+		const RowConfig& cfg,
+		bool showSourceIndices)
 	{
 
 		const std::string_view seqColor =
-		    (displayIndex % 2 == 0) ? cfg.colors.indexA : cfg.colors.indexB;
+			(displayIndex % 2 == 0) ? cfg.colors.indexA : cfg.colors.indexB;
 
 		output.append(seqColor);
 		appendNumPadded(output, displayIndex + 1, maxDigits);
@@ -270,9 +285,9 @@ namespace {
 		// view-local offset.
 		if (showSourceIndices && filterCtx.origIdx && rowIndex < filterCtx.origSize) {
 			const std::size_t origVal =
-			    static_cast<std::size_t>((*filterCtx.origIdx)[rowIndex]) + 1;
+				static_cast<std::size_t>((*filterCtx.origIdx)[rowIndex]) + 1;
 
-			output.append(":").append(UI::Palette::BoldReset).append(cfg.colors.square);
+			appendText(output, {":", UI::Palette::BoldReset, cfg.colors.square});
 			appendNum(output, origVal);
 			output.append("^");
 
@@ -289,13 +304,17 @@ namespace {
 	/**
 	 * @brief Appends a file-mode entry with left-ellipsized directory clipping and filename coloring.
 	 *
+	 * @param cfg Colors, widths and display options for the current row.
+	 * @param item Path or label for the current row.
+	 * @param listSubType Operation-specific display mode.
+	 * @param output Destination buffer for the rendered row.
 	 * @param rowStart  Byte offset in @p output where this row began. Used to
 	 *                  measure the already-emitted prefix (index + badge) so the
 	 *                  directory/filename budget can be computed against
 	 *                  cfg.usableCols.
 	 */
 	void appendFileModeBody(std::string& output, std::size_t rowStart, const std::string& item,
-	                        const std::string& listSubType, const RowConfig& cfg)
+		const std::string& listSubType, const RowConfig& cfg)
 	{
 
 		auto [dir, fname] = extractDirectoryAndFilename(item, listSubType);
@@ -324,23 +343,23 @@ namespace {
 		if (!dirDrop) {
 			output.append(cfg.colors.dir);
 			if (dirCut) output.append("\u2026");
-			output.append(dirShown).append(UI::Palette::BoldReset).append("/");
+			appendText(output, {dirShown, UI::Palette::BoldReset, "/"});
 		}
 
 		output.append(cfg.isIsoMode ? cfg.colors.iso : cfg.colors.img).append(nameView);
 
 	}
 
-	/// Appends a mounted-ISO entry, optionally including mount point and hash components.
+	/**
+	 * @brief Appends a mounted-ISO entry, optionally including mount point and hash components.
+	 */
 	void appendMountedModeBody(std::string& output, const std::string& item, const RowConfig& cfg)
 	{
 
 		auto [dirPart, pathPart, hashPart] = parseMountPointComponents(item);
 		if (cfg.showFullUmount) {
-			output.append(cfg.colors.mnt)
-			      .append(dirPart).append(UI::Palette::Reset).append(UI::Palette::BoldReset)
-			      .append(cfg.colors.iso).append(pathPart)
-			      .append(cfg.colors.square).append(hashPart);
+			appendText(output, {cfg.colors.mnt, dirPart, UI::Palette::Reset, UI::Palette::BoldReset,
+								cfg.colors.iso, pathPart, cfg.colors.square, hashPart});
 		} else {
 			output.append(cfg.colors.iso).append(pathPart);
 		}
@@ -350,32 +369,40 @@ namespace {
 	/**
 	 * @brief Renders and clips a single item row into the output buffer with uniform alignment.
 	 *
+	 * @param cfg Colors, widths and display options for the current row.
+	 * @param displayIndexOffset Offset applied to the displayed entry numbers.
+	 * @param filterCtx Filter projection used to look up original entry numbers.
+	 * @param items Entries exposed by the current list view.
+	 * @param listSubType Operation-specific display mode.
+	 * @param maxDigits Width of the entry number field.
+	 * @param output Destination buffer for the rendered row.
+	 * @param rowIndex Absolute index of the row in the supplied view.
 	 * @param showSourceIndices Forwarded to appendRowIndexPrefix; when false the
 	 *                          "orig^" badge is never emitted.
 	 */
 	void appendItemRow(
-	    std::string& output,
-	    const StringListView& items,
-	    std::size_t rowIndex,
-	    std::size_t displayIndexOffset,
-	    std::size_t maxDigits,
-	    const PrintFilterContext& filterCtx,
-	    const std::string& listSubType,
-	    const RowConfig& cfg,
-	    bool showSourceIndices)
+		std::string& output,
+		const StringListView& items,
+		std::size_t rowIndex,
+		std::size_t displayIndexOffset,
+		std::size_t maxDigits,
+		const PrintFilterContext& filterCtx,
+		const std::string& listSubType,
+		const RowConfig& cfg,
+		bool showSourceIndices)
 	{
 
 		const std::size_t rowStart = output.size();
 		const std::size_t displayIndex = rowIndex + displayIndexOffset;
 
 		appendRowIndexPrefix(
-		    output,
-		    rowIndex,
-		    displayIndex,
-		    maxDigits,
-		    filterCtx,
-		    cfg,
-		    showSourceIndices);
+			output,
+			rowIndex,
+			displayIndex,
+			maxDigits,
+			filterCtx,
+			cfg,
+			showSourceIndices);
 
 		const std::string& item = items[rowIndex];
 
@@ -389,8 +416,7 @@ namespace {
 			fitRowToWidth(output, rowStart, cfg.usableCols);
 		}
 
-		output.append(UI::Palette::Reset).append(UI::Palette::BoldReset).append("\n");
-
+		appendText(output, {UI::Palette::Reset, UI::Palette::BoldReset, "\n"});
 	}
 
 	/**
@@ -405,22 +431,21 @@ namespace {
 	 * (e.g. (1-4)^), while individual indices use the standard notation (e.g. 7^).
 	 */
 	void appendFooterAndPending(std::string& output, bool disablePagination, std::size_t effectivePage,
-	                            std::size_t totalPages, bool showPendingIndices, bool hasPendingSelection,
-	                            const std::vector<std::string>& pendingIndices, bool isImgMode, const PrintListTheme& c)
+		std::size_t totalPages, bool showPendingIndices, bool hasPendingSelection,
+		const std::vector<std::string>& pendingIndices, bool isImgMode, const PrintListTheme& c)
 	{
 
 		if (!disablePagination) {
 			output.append("\n").append(c.head);
 			if (effectivePage > 0) output.append("[PgUp] Prev | ");
 			if (effectivePage < totalPages - 1) output.append("[PgDn] Next | ");
-			output.append("[g#] ↵ GoTo").append(UI::Palette::BoldReset).append("\n");
+			appendText(output, {"[g#] ↵ GoTo", UI::Palette::BoldReset, "\n"});
 		}
 
 		if (showPendingIndices && hasPendingSelection && !pendingIndices.empty()) {
 			output.append("\n");
-			output.append(c.bracketBg).append("Pending Indices [")
-			      .append(c.procText).append("P")
-			      .append(UI::Palette::BoldReset).append(c.bracketBg).append("]: ");
+			appendText(output, {c.bracketBg, "Pending Indices [", c.procText, "P", UI::Palette::BoldReset,
+								c.bracketBg, "]: "});
 
 			output.append(!isImgMode ? c.iso : c.img);
 
@@ -444,7 +469,7 @@ namespace {
 				if (i < pendingIndices.size() - 1) output.push_back(' ');
 			}
 
-			output.append(UI::Palette::Reset).append(UI::Palette::BoldReset).append("\n");
+			appendText(output, {UI::Palette::Reset, UI::Palette::BoldReset, "\n"});
 		}
 
 	}
@@ -491,8 +516,8 @@ namespace {
 		const std::size_t usableCols = termCols > 1 ? termCols - 1 : 0;
 
 		const bool noFilterResults =
-		    (items.empty() && !GlobalState::globalIsoFileList.empty() && isIsoMode) ||
-		    (items.empty() && !isIsoMode);
+			(items.empty() && !GlobalState::globalIsoFileList.empty() && isIsoMode) ||
+			(items.empty() && !isIsoMode);
 
 		return {isIsoMode, isImgMode, isMountedMode, isFileMode, showNamesOnly, showFullUmount, getListColors(), usableCols, noFilterResults};
 
@@ -518,7 +543,9 @@ namespace {
 		std::size_t maxDigits;
 	};
 
-	/// Calculates pagination boundaries using the caller-selected page size.
+	/**
+	 * @brief Calculates pagination boundaries using the caller-selected page size.
+	 */
 	PaginationInfo computePagination(const StringListView& items, std::size_t currentPage, std::size_t pageSize) {
 
 		const std::size_t totalItems = items.size();
@@ -544,8 +571,8 @@ namespace {
 	 * kPerRowOverhead per row.
 	 */
 	void reserveAndBuildOutput(std::string& output, std::size_t startIndex, std::size_t endIndex,
-	                           const StringListView& items, bool clearFirst, bool noFilterResults,
-	                           const PrintListTheme& c) {
+		const StringListView& items, bool clearFirst, bool noFilterResults,
+		const PrintListTheme& c) {
 
 		{
 			std::size_t estimate = 1024;
@@ -567,7 +594,9 @@ namespace {
 
 	}
 
-	/// Computes original index mappings and padding digit bounds when a filter is active.
+	/**
+	 * @brief Computes original index mappings and padding digit bounds when a filter is active.
+	 */
 	PrintFilterContext computePrintFilterContext(std::size_t startIndex, std::size_t endIndex) {
 
 		const auto* origIdx = !activeFilter.has_value() ? nullptr : &activeFilter->originalIndices;
@@ -578,7 +607,7 @@ namespace {
 			const std::size_t lim = std::min(endIndex, origSize);
 			for (std::size_t k = startIndex; k < lim; ++k) {
 				maxOrigDigits = std::max(maxOrigDigits,
-				    digitCount(static_cast<std::size_t>((*origIdx)[k]) + 1));
+					digitCount(static_cast<std::size_t>((*origIdx)[k]) + 1));
 			}
 		}
 
@@ -596,19 +625,19 @@ namespace {
 	 * the underlying file descriptor.
 	 */
 	void flushOutput(const std::shared_ptr<RefreshState>& state, const std::string& output,
-	                 const std::string& syncLine, std::size_t syncInsertPos, bool maybeSyncing) {
+		const std::string& syncLine, std::size_t syncInsertPos, bool maybeSyncing) {
 
 		std::lock_guard<std::mutex> lk(state->printMutex);
 		SyncOutput sync;
 
 		const bool syncing = maybeSyncing
-		    && state->isImportRunning.load(std::memory_order_acquire);
+			&& state->isImportRunning.load(std::memory_order_acquire);
 
 		if (syncing) {
 			std::cout.write(output.data(), static_cast<std::streamsize>(syncInsertPos));
 			std::cout.write(syncLine.data(), static_cast<std::streamsize>(syncLine.size()));
 			std::cout.write(output.data() + syncInsertPos,
-			                static_cast<std::streamsize>(output.size() - syncInsertPos));
+				static_cast<std::streamsize>(output.size() - syncInsertPos));
 		} else {
 			std::cout.write(output.data(), static_cast<std::streamsize>(output.size()));
 		}
@@ -630,10 +659,11 @@ namespace {
  *   - Splices the "Syncing" banner into the frame at the header boundary when
  *     an import is in progress (see prepareSyncLine / flushOutput).
  *
- * @param items        List entries to render.
- * @param listType     Type of list being rendered.
- * @param listSubType  Subtype used to configure row formatting.
- * @param ctx          Rendering state and display options. Notable fields:
+ * @par Arguments
+ * - @p items        List entries to render.
+ * - @p listType     Type of list being rendered.
+ * - @p listSubType  Subtype used to configure row formatting.
+ * - @p ctx          Rendering state and display options. Notable fields:
  *                     clearFirst (emit clear-screen), displayIndexOffset
  *                     (numbering offset), showSourceIndices (emit "orig^"
  *                     badge), showPendingIndices / hasPendingSelection /
@@ -641,38 +671,38 @@ namespace {
  *                     and state (shared refresh state / print mutex).
  */
 void printList(const StringListView& items,
-               const std::string& listType,
-               const std::string& listSubType,
-               const PrintListContext& ctx) {
+	const std::string& listType,
+	const std::string& listSubType,
+	const PrintListContext& ctx) {
 
 	const ListConfig cfg = getListConfig(items, listType);
 	const PaginationInfo page = computePagination(items, ctx.currentPage, ctx.unpaginated ? 0 : GlobalState::ITEMS_PER_PAGE);
 
 	const std::size_t displayMaxDigits =
-	    digitCount(ctx.displayIndexOffset + page.endIndex);
+		digitCount(ctx.displayIndexOffset + page.endIndex);
 
 	std::string syncLine = prepareSyncLine(
-	    cfg.isIsoMode, cfg.noFilterResults, ctx.state, page.disablePagination);
+		cfg.isIsoMode, cfg.noFilterResults, ctx.state, page.disablePagination);
 
 	const bool maybeSyncing = !syncLine.empty();
 
 	const ListKind kind = cfg.isIsoMode ? ListKind::Iso
-	                    : cfg.isImgMode ? ListKind::Image
-	                                    : ListKind::Mounted;
+		: cfg.isImgMode ? ListKind::Image
+										: ListKind::Mounted;
 
 	std::string& output = bufferFor(kind);
 	output.clear();
 
 	reserveAndBuildOutput(
-	    output, page.startIndex, page.endIndex, items,
-	    ctx.clearFirst, cfg.noFilterResults, cfg.colors);
+		output, page.startIndex, page.endIndex, items,
+		ctx.clearFirst, cfg.noFilterResults, cfg.colors);
 
 	std::size_t syncInsertPos = appendHeader(
-	    output, page.disablePagination, page.effectivePage, page.totalPages,
-	    page.startIndex, page.endIndex, items.size(), cfg.colors);
+		output, page.disablePagination, page.effectivePage, page.totalPages,
+		page.startIndex, page.endIndex, items.size(), cfg.colors);
 
 	const PrintFilterContext filterCtx =
-	    ctx.showSourceIndices ? computePrintFilterContext(page.startIndex, page.endIndex)
+		ctx.showSourceIndices ? computePrintFilterContext(page.startIndex, page.endIndex)
 	                          : PrintFilterContext{};
 
 	const RowConfig rowCfg{
@@ -687,27 +717,27 @@ void printList(const StringListView& items,
 
 	for (std::size_t i = page.startIndex; i < page.endIndex; ++i) {
 		appendItemRow(
-		    output,
-		    items,
-		    i,
-		    ctx.displayIndexOffset,
-		    displayMaxDigits,
-		    filterCtx,
-		    listSubType,
-		    rowCfg,
-		    ctx.showSourceIndices);
+			output,
+			items,
+			i,
+			ctx.displayIndexOffset,
+			displayMaxDigits,
+			filterCtx,
+			listSubType,
+			rowCfg,
+			ctx.showSourceIndices);
 	}
 
 	appendFooterAndPending(
-	    output,
-	    page.disablePagination,
-	    page.effectivePage,
-	    page.totalPages,
-	    ctx.showPendingIndices,
-	    ctx.hasPendingSelection,
-	    ctx.pendingIndices,
-	    cfg.isImgMode,
-	    cfg.colors);
+		output,
+		page.disablePagination,
+		page.effectivePage,
+		page.totalPages,
+		ctx.showPendingIndices,
+		ctx.hasPendingSelection,
+		ctx.pendingIndices,
+		cfg.isImgMode,
+		cfg.colors);
 
 	flushOutput(ctx.state, output, syncLine, syncInsertPos, maybeSyncing);
 

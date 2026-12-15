@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file formatting.cpp
+ * @brief Formatting of USB progress values and transfer rates.
+ */
+
 module isocmd.write2usb.util.formatting;
 
 import std;
@@ -18,13 +23,13 @@ std::string formatFileSize(std::uint64_t size) {
 	std::ostringstream oss;
 	if (size < 1024 * 1024) {
 		oss << std::fixed << std::setprecision(2)
-		    << static_cast<double>(size) / 1024 << " KB";
+			<< static_cast<double>(size) / 1024 << " KB";
 	} else if (size < 1024ULL * 1024 * 1024) {
 		oss << std::fixed << std::setprecision(2)
-		    << static_cast<double>(size) / (1024 * 1024) << " MB";
+			<< static_cast<double>(size) / (1024 * 1024) << " MB";
 	} else {
 		oss << std::fixed << std::setprecision(2)
-		    << static_cast<double>(size) / (1024ULL * 1024 * 1024) << " GB";
+			<< static_cast<double>(size) / (1024ULL * 1024 * 1024) << " GB";
 	}
 	return oss.str();
 

@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file mainUI.cpp
+ * @brief Interactive image-to-device mapping and USB write confirmation.
+ */
+
 module isocmd.write2usb.ui.mainUI;
 
 import std;
@@ -35,23 +40,69 @@ namespace fs = std::filesystem;
 
 namespace MappingPrompt {
 
-	/// Represents summary information for a physical removable storage device.
+	/**
+	 * @brief Represents summary information for a physical removable storage device.
+	 */
 	struct DeviceInfo {
-		std::string path;     ///< Device node path (e.g., /dev/sdb).
-		std::uint64_t size;        ///< Total storage capacity in bytes.
-		std::string driveName;///< Vendor or model drive name.
-		std::string sizeStr;  ///< Human-readable formatted file size string.
-		std::string_view status; ///< Static status label, if mounted or busy.
-		bool error;           ///< True if an error occurred while probing the device.
+		/**
+		 * @brief Device node path (e.g., /dev/sdb).
+		 */
+		std::string path;
+
+		/**
+		 * @brief Total storage capacity in bytes.
+		 */
+		std::uint64_t size;
+
+		/**
+		 * @brief Vendor or model drive name.
+		 */
+		std::string driveName;
+
+		/**
+		 * @brief Human-readable formatted file size string.
+		 */
+		std::string sizeStr;
+
+		/**
+		 * @brief Static status label, if mounted or busy.
+		 */
+		std::string_view status;
+
+		/**
+		 * @brief True if an error occurred while probing the device.
+		 */
+		bool error;
 	};
 
-	/// Represents a single row in the pre-burn warning confirmation table.
+	/**
+	 * @brief Represents a single row in the pre-burn warning confirmation table.
+	 */
 	struct WarnRow {
-		std::string device;       ///< Target device path.
-		std::string driveName;    ///< Drive model/name description.
-		std::string deviceSizeStr;///< Formatted storage device size.
-		std::string filename;     ///< Source ISO filename.
-		std::string isoSizeStr;   ///< Formatted ISO image size.
+		/**
+		 * @brief Target device path.
+		 */
+		std::string device;
+
+		/**
+		 * @brief Drive model/name description.
+		 */
+		std::string driveName;
+
+		/**
+		 * @brief Formatted storage device size.
+		 */
+		std::string deviceSizeStr;
+
+		/**
+		 * @brief Source ISO filename.
+		 */
+		std::string filename;
+
+		/**
+		 * @brief Formatted ISO image size.
+		 */
+		std::string isoSizeStr;
 	};
 
 	/**
@@ -63,16 +114,9 @@ namespace MappingPrompt {
 	std::string buildIdxPrompt(const WriteTheme& wt) {
 
 		std::string prompt("\n");
-		prompt
-		    .append(UI::Palette::PromptIndexGreen)
-		    .append("IDX>DEVICE")
-		    .append(wt.editorPrimaryCol)
-		    .append(" ↵ for ")
-		    .append(UI::Palette::PromptYellow)
-		    .append("write2usb")
-		    .append(wt.editorPrimaryCol)
-		    .append(", ? for help: ")
-		    .append(wt.editorResetCol);
+		appendText(prompt, {UI::Palette::PromptIndexGreen, "IDX>DEVICE", wt.editorPrimaryCol, " ↵ for ",
+							UI::Palette::PromptYellow, "write2usb", wt.editorPrimaryCol,
+							", ? for help: ", wt.editorResetCol});
 		return prompt;
 
 	}
@@ -142,6 +186,7 @@ namespace MappingPrompt {
 	/**
 	 * @brief Builds the comprehensive device selection prompt string listing ISOs and targets.
 	 *
+	 * @param discover Callback that supplies the available USB devices.
 	 * @param selectedIsos Original collection of selected ISO inputs.
 	 * @param[out] sortedIsos Output parameter containing size-sorted ISO metadata.
 	 * @param[out] usbDevices Output parameter containing detected removable block devices.
@@ -149,10 +194,10 @@ namespace MappingPrompt {
 	 * @return std::string The fully formatted multi-line console prompt.
 	 */
 	std::string buildDevicePromptString(
-	    const std::vector<IsoInfo>& selectedIsos,
-	    std::vector<IsoInfo>& sortedIsos,
-	    std::vector<std::string>& usbDevices,
-	    const WriteTheme& wt, WriteMapping::Discover discover
+		const std::vector<IsoInfo>& selectedIsos,
+		std::vector<IsoInfo>& sortedIsos,
+		std::vector<std::string>& usbDevices,
+		const WriteTheme& wt, WriteMapping::Discover discover
 	) {
 
 		sortedIsos = selectedIsos;
@@ -192,7 +237,7 @@ namespace MappingPrompt {
 					       << "> " << UI::Palette::DimGray << "(" << wt.sizeCol << dev.sizeStr
 					       << UI::Palette::DimGray << ")";
 					if (!dev.status.empty())
-					    stream << wt.colorFailure << " " << dev.status << wt.editorResetCol;
+						stream << wt.colorFailure << " " << dev.status << wt.editorResetCol;
 					stream << "\n";
 				}
 			}
@@ -219,10 +264,10 @@ namespace MappingPrompt {
 		warnRows.reserve(validPairs.size());
 		for (const auto& [iso, device] : validPairs) {
 			warnRows.push_back({ device,
-				                 getDriveName(device),
-				                 formatFileSize(getBlockDeviceSize(device)),
-				                 iso.filename,
-				                 iso.sizeStr });
+				getDriveName(device),
+				formatFileSize(getBlockDeviceSize(device)),
+				iso.filename,
+				iso.sizeStr });
 		}
 		return warnRows;
 
@@ -240,12 +285,12 @@ namespace MappingPrompt {
 	 * @return std::vector<size_t> Calculated character widths per rendered line for window resizing hooks.
 	 */
 	std::vector<std::size_t> renderConfirmRows(
-	    std::size_t cols,
-	    bool clearFirst,
-	    const std::string& devicePrompt,
-	    const std::string& mainInputString,
-	    const std::vector<WarnRow>& warnRows,
-	    const WriteTheme& wt
+		std::size_t cols,
+		bool clearFirst,
+		const std::string& devicePrompt,
+		const std::string& mainInputString,
+		const std::vector<WarnRow>& warnRows,
+		const WriteTheme& wt
 	) {
 
 		const std::size_t usableCols = cols > 1 ? cols - 1 : 1;
@@ -270,17 +315,17 @@ namespace MappingPrompt {
 		editorBindKeySequence("?", editorInsertKey);
 		for (const auto& r : warnRows) {
 			const std::size_t fixedWidth = 17 + r.device.size() + utf8Cols(r.driveName)
-			                        + utf8Cols(r.deviceSizeStr) + utf8Cols(r.isoSizeStr);
+									+ utf8Cols(r.deviceSizeStr) + utf8Cols(r.isoSizeStr);
 			const std::size_t availForName = usableCols > fixedWidth ? usableCols - fixedWidth : 0;
 			const std::string shownName = truncateIsoName(r.filename, availForName);
 
 			std::ostringstream row;
 			row << UI::Palette::DimGray << " {" << wt.deviceCol << r.device
-			    << " " << wt.infoLabel << "<" << r.driveName << ">" << UI::Palette::DimGray << " ("
-			    << wt.sizeCol << r.deviceSizeStr
-			    << UI::Palette::DimGray << ")} " << color << "←" << UI::Palette::DimGray << " {" << wt.fileCol
-			    << shownName << UI::Palette::DimGray << " (" << wt.sizeCol
-			    << r.isoSizeStr << UI::Palette::DimGray << ")}";
+				<< " " << wt.infoLabel << "<" << r.driveName << ">" << UI::Palette::DimGray << " ("
+				<< wt.sizeCol << r.deviceSizeStr
+				<< UI::Palette::DimGray << ")} " << color << "←" << UI::Palette::DimGray << " {" << wt.fileCol
+				<< shownName << UI::Palette::DimGray << " (" << wt.sizeCol
+				<< r.isoSizeStr << UI::Palette::DimGray << ")}";
 
 			const std::string clipped = clipToWidth(row.str(), usableCols);
 			std::cout << clipped << "\n";
@@ -296,16 +341,17 @@ namespace MappingPrompt {
 	/**
 	 * @brief Renders error messages with the specified prompt, main input string, and theme styling.
 	 *
+	 * @param devicePrompt Device list and mapping prompt to redraw.
 	 * @param mainInputString The raw input string entered by the user.
 	 * @param errors Vector of error messages to display.
 	 * @param wt The current write theme configuration.
 	 * @param color Color formatting string for error bullets.
 	 */
 	void renderErrorMessage(const std::string& devicePrompt,
-	                               const std::string& mainInputString,
-	                               const std::vector<std::string>& errors,
-	                               const WriteTheme& wt,
-	                               std::string_view color)
+		const std::string& mainInputString,
+		const std::vector<std::string>& errors,
+		const WriteTheme& wt,
+		std::string_view color)
 	{
 
 		SyncOutput sync;
@@ -322,6 +368,7 @@ namespace MappingPrompt {
 	/**
 	 * @brief Confirms valid ISO-to-device mappings.
 	 *
+	 * @param devicePrompt Device list and mapping prompt to redraw.
 	 * @param mainInputString The raw input string entered by the user.
 	 * @param warnRows        Warning rows generated for the valid pairs.
 	 * @param wt              The current write theme configuration.
@@ -329,11 +376,11 @@ namespace MappingPrompt {
 	 * @return true when confirmed; false when declined or aborted.
 	 */
 	bool confirmDeviceMappings(
-	    const std::string& devicePrompt,
-	    const std::string& mainInputString,
-	    const std::vector<WarnRow>& warnRows,
-	    const WriteTheme& wt,
-	    std::string_view color)
+		const std::string& devicePrompt,
+		const std::string& mainInputString,
+		const std::vector<WarnRow>& warnRows,
+		const WriteTheme& wt,
+		std::string_view color)
 	{
 
 		const std::size_t drawnCols = terminalSize().cols;
@@ -341,30 +388,27 @@ namespace MappingPrompt {
 
 		SyncOutput promptFrame;
 		drawnWidths = renderConfirmRows(
-		    drawnCols, false,
-		    devicePrompt, mainInputString, warnRows, wt);
+			drawnCols, false,
+			devicePrompt, mainInputString, warnRows, wt);
 
 		const std::string promptText = "Proceed? (y/n): ";
 
 		std::string confirmPrompt("\001");
-		confirmPrompt.append(color)
-		             .append("\002")
-		             .append(promptText)
-		             .append(wt.editorResetCol);
+		appendText(confirmPrompt, {color, "\002", promptText, wt.editorResetCol});
 
 		EditorLine confirmation;
 
 		{
 			ConfirmationModeGuard confirmGuard;
 			ConfirmResizeWatcher watcher(
-			    [&](std::size_t cols) {
+				[&](std::size_t cols) {
 
 					return renderConfirmRows(
-					    cols, true,
-					    devicePrompt, mainInputString, warnRows, wt);
+						cols, true,
+						devicePrompt, mainInputString, warnRows, wt);
 
 				},
-			    drawnCols, drawnWidths);
+				drawnCols, drawnWidths);
 
 			confirmation = editLineWithResize(confirmPrompt);
 			watcher.stop();
@@ -376,8 +420,8 @@ namespace MappingPrompt {
 			ans = *confirmation;
 
 			while (!ans.empty() &&
-			       std::isspace(static_cast<unsigned char>(ans.back())))
-			    ans.pop_back();
+				std::isspace(static_cast<unsigned char>(ans.back())))
+				ans.pop_back();
 		}
 
 		return ans == "y" || ans == "Y";
@@ -410,9 +454,7 @@ namespace {
 		previousStartupHook = nullptr;
 		activePrefillText.clear();
 
-		if (prefill.empty()) {
-			return;
-		}
+		if (prefill.empty()) return;
 
 		activePrefillText = prefill;
 		previousStartupHook = editorStartupHook;
@@ -428,7 +470,9 @@ namespace {
 
 	}
 
-	/// Clears any temporary line editor startup hook installed for input prefilling.
+	/**
+	 * @brief Clears any temporary line editor startup hook installed for input prefilling.
+	 */
 	void clearPrefillStartupHook()
 	{
 
@@ -455,7 +499,8 @@ namespace {
 	}
 
 	/**
-	 * @brief Prompts the user to acknowledge parse or validation errors with window-resize repaint support.
+	 * @brief Prompts the user to acknowledge parse or validation errors with window-resize
+	 * repaint support.
 	 *
 	 * Disables `SIGINT` and `Ctrl+D` before waiting for acknowledgement when validation fails.
 	 *
@@ -467,12 +512,12 @@ namespace {
 	 * @param ignoreSignals True to ignore `SIGINT` and disable `Ctrl+D` prior to prompting.
 	 */
 	void handlePromptErrors(
-	    const std::string& devicePrompt,
-	    const std::string& rawInput,
-	    const std::vector<std::string>& messages,
-	    const WriteTheme& wt,
-	    bool pauseForContinue,
-	    bool ignoreSignals)
+		const std::string& devicePrompt,
+		const std::string& rawInput,
+		const std::vector<std::string>& messages,
+		const WriteTheme& wt,
+		bool pauseForContinue,
+		bool ignoreSignals)
 	{
 
 		if (ignoreSignals) {
@@ -494,7 +539,9 @@ namespace {
 
 	}
 
-	/// Finalizes confirmed ISO-to-device mappings and prepares signal state for writing.
+	/**
+	 * @brief Finalizes confirmed ISO-to-device mappings and prepares signal state for writing.
+	 */
 	void finalizeConfirmedMappings()
 	{
 
@@ -506,18 +553,22 @@ namespace {
 } // namespace
 
 /**
- * @brief Interactive loop to collect, parse, validate, and confirm mappings between ISO images and USB storage targets.
+ * @brief Interactive loop to collect, parse, validate, and confirm mappings between ISO images
+ * and USB storage targets.
  *
  * Manages the interactive terminal session using the native line editor, displaying available ISOs and USB devices,
  * parsing user mapping inputs, validating device permissions and constraints, displaying warnings, and prompting
  * for final user confirmation before returning confirmed association pairs.
  *
+ * @param discover Callback that supplies the available USB devices.
+ * @param noPermissions Whether the caller lacks authorization to write the devices.
+ * @param validate Callback that checks the requested mappings and collects diagnostics.
  * @param selectedIsos Vector of selected ISO files designated for writing.
  * @return std::vector<std::pair<IsoInfo, std::string>> Vector of confirmed (ISO, Target Device) association pairs,
  *         or an empty vector if cancelled or stopped by thread pool limits.
  */
 std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
-    const std::vector<IsoInfo>& selectedIsos, Discover discover, Validate validate, bool noPermissions)
+	const std::vector<IsoInfo>& selectedIsos, Discover discover, Validate validate, bool noPermissions)
 {
 
 	PendingLineEditorTextClearGuard pendingTextGuard;
@@ -527,16 +578,14 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 	while (true) {
 		TerminalStateGuard termGuard;
 		ThreadPool& pool = getStaticThreadPool();
-		if (MappingPrompt::checkWriteJobsExceedThreadPool(pool, selectedIsos, wt)) {
-			return {};
-		}
+		if (MappingPrompt::checkWriteJobsExceedThreadPool(pool, selectedIsos, wt)) return {};
 
 		displayErrors();
 
 		std::vector<IsoInfo> sortedIsos;
 		std::vector<std::string> usbDevices;
 		const std::string devicePrompt =
-		    MappingPrompt::buildDevicePromptString(selectedIsos, sortedIsos, usbDevices, wt, discover);
+			MappingPrompt::buildDevicePromptString(selectedIsos, sortedIsos, usbDevices, wt, discover);
 
 		const auto repaintDevices = [&] {
 
@@ -554,17 +603,11 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 		EditorLine deviceInput = editLineWithResize(devicePrompt, repaintDevices);
 		clearPrefillStartupHook();
 
-		if (!deviceInput) {
-			return {};
-		}
+		if (!deviceInput) return {};
 
 		std::string mainInputString(*deviceInput);
-		if (mainInputString.empty()) {
-			continue;
-		}
-		if (mainInputString == "\x1b") {
-			return {};
-		}
+		if (mainInputString.empty()) continue;
+		if (mainInputString == "\x1b") return {};
 		if (mainInputString == "?") {
 			helpMappings();
 			continue;
@@ -603,8 +646,11 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 
 }
 
+/**
+ * @brief Prompt for source-to-device assignments and return the confirmed pairs.
+ */
 std::vector<std::pair<IsoInfo, std::string>> collectDeviceMappings(
-    const std::vector<IsoInfo>& selectedIsos) {
+	const std::vector<IsoInfo>& selectedIsos) {
 
 	return WriteMapping::collectWithDevices(selectedIsos, getRemovableUsbDevices, validateDevices, posix::geteuid() != 0);
 

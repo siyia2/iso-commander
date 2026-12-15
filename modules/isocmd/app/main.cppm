@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file main.cppm
+ * @brief Interactive menu entry points and background refresh hooks.
+ */
+
 export module isocmd.app.main;
 
 import std;
@@ -7,59 +12,91 @@ import isocmd.core.sharedRefreshState;
 
 export {
 
-/// Binds the native editor's event hook to one interactive refresh session.
-/// Construct and destroy on the editor thread, with the session still alive.
-class RefreshHookScope {
-public:
-    explicit RefreshHookScope(const std::shared_ptr<RefreshState>& state);
-    ~RefreshHookScope();
-    RefreshHookScope(const RefreshHookScope&) = delete;
-    RefreshHookScope& operator=(const RefreshHookScope&) = delete;
-private:
-    std::shared_ptr<RefreshState> state_;
-    const std::shared_ptr<RefreshState>* previousState_;
-    int (*previousHook_)();
-};
+	/**
+	 * @brief Binds the native editor's event hook to one interactive refresh session.
+	 * Construct and destroy on the editor thread, with the session still alive.
+	 */
+	class RefreshHookScope {
+	public:
+		/**
+		 * @brief Install the refresh callback for the active menu.
+		 */
+		explicit RefreshHookScope(const std::shared_ptr<RefreshState>& state);
+
+		/**
+		 * @brief Restore the editor hook that preceded this menu.
+		 */
+		~RefreshHookScope();
+
+		/**
+		 * @brief Disallow copy construction of this RefreshHookScope instance.
+		 */
+		RefreshHookScope(const RefreshHookScope&) = delete;
+
+		/**
+		 * @brief Disallow copy assignment of this RefreshHookScope instance.
+		 */
+		RefreshHookScope& operator=(const RefreshHookScope&) = delete;
+	private:
+		std::shared_ptr<RefreshState> state_;
+		const std::shared_ptr<RefreshState>* previousState_;
+		int (*previousHook_)();
+	};
 
 
-/**
- * USER INTERFACE & NAVIGATION
- * Functions responsible for rendering the visual state and managing submenus.
- */
+	// USER INTERFACE & NAVIGATION
+	// Functions responsible for rendering the visual state and managing submenus.
 
-// Visual decorative elements
-void printAsciiLogo();
-void printMenu();
+	// Visual decorative elements
+	/**
+	 * @brief Renders the multi-colored ASCII art banner to the terminal.
+	 */
+	void printAsciiLogo();
 
-// Primary navigation logic for the ISO list and scanning
-void showIsoManagementMenu(
-    std::shared_ptr<RefreshState> state,
-    std::vector<std::thread>& backgroundThreads
-);
+	/**
+	 * @brief Prints the primary application menu options.
+	 */
+	void printMenu();
 
-// Secondary navigation logic for settings and global status
-void showConversionMenu(
-    std::shared_ptr<RefreshState> state
-);
+	// Primary navigation logic for the ISO list and scanning
+	/**
+	 * @brief Display the available operations for ISO images.
+	 */
+	void showIsoManagementMenu(
+		std::shared_ptr<RefreshState> state,
+		std::vector<std::thread>& backgroundThreads
+	);
 
-/**
- * ASYNCHRONOUS UI MONITORING
- * Threaded workers that manage temporary UI states like status messages.
- */
+	// Secondary navigation logic for settings and global status
+	/**
+	 * @brief Display the supported source formats for conversion to ISO.
+	 */
+	void showConversionMenu(
+		std::shared_ptr<RefreshState> state
+	);
 
-// Clears the status bar after a timeout if the user is in the Main view
-void clearMessageAfterTimeoutInMain(
-    int timeoutSeconds,
-    std::shared_ptr<RefreshState> state,
-    std::atomic<bool>& messageActive,
-    std::atomic<bool>& stopMessage
-);
+	// ASYNCHRONOUS UI MONITORING
+	// Threaded workers that manage temporary UI states like status messages.
 
-// Dedicated monitor thread to react to message clear signals
-void monitorAndClearMessage(
-    std::shared_ptr<RefreshState> state,
-    std::atomic<bool>& messageActive,
-    std::atomic<bool>& stopSignal
-);
+	// Clears the status bar after a timeout if the user is in the Main view
+	/**
+	 * @brief Threaded worker that requests a status-message clear/redraw after a delay.
+	 */
+	void clearMessageAfterTimeoutInMain(
+		int timeoutSeconds,
+		std::shared_ptr<RefreshState> state,
+		std::atomic<bool>& messageActive,
+		std::atomic<bool>& stopMessage
+	);
+
+	// Dedicated monitor thread to react to message clear signals
+	/**
+	 * @brief Observes background task completion and requests an asynchronous UI refresh.
+	 */
+	void monitorAndClearMessage(
+		std::shared_ptr<RefreshState> state,
+		std::atomic<bool>& messageActive,
+		std::atomic<bool>& stopSignal
+	);
 
 }

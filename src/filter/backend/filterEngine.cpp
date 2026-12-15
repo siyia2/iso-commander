@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file filterEngine.cpp
+ * @brief Filtering of list entries and management of matching indices.
+ */
+
 module isocmd.filter.backend.filterState;
 
 import std;
@@ -12,19 +17,18 @@ std::optional<FilteringState> activeFilter;
  * @brief Collects matching source indices without copying candidate strings.
  */
 static std::vector<std::size_t> collectFilterMatches(
-    const std::vector<std::string>& sourceList,
-    const std::string& searchString,
-    bool useNameOnly,
-    bool useUnmountKey)
+	const std::vector<std::string>& sourceList,
+	const std::string& searchString,
+	bool useNameOnly,
+	bool useUnmountKey)
 {
 
-	if (!useNameOnly && !useUnmountKey)
-	    return filterFilesIndices(sourceList, searchString);
+	if (!useNameOnly && !useUnmountKey) return filterFilesIndices(sourceList, searchString);
 
 	std::vector<std::string_view> derived;
 	derived.reserve(sourceList.size());
 	for (const auto& path : sourceList)
-	    derived.push_back(filterTargetView(path, useNameOnly, useUnmountKey));
+		derived.push_back(filterTargetView(path, useNameOnly, useUnmountKey));
 
 	return filterViewIndices(derived, searchString);
 
@@ -44,11 +48,11 @@ static std::vector<std::size_t> collectFilterMatches(
  * @param matchedIndices Indices in the original source list.
  */
 static void commitFilteredResults(
-    const std::string& searchString,
-    FilterCommitContext& ctx,
-    bool useNameOnly,
-    std::vector<std::string>&& filteredFiles,
-    const std::vector<std::size_t>& matchedIndices)
+	const std::string& searchString,
+	FilterCommitContext& ctx,
+	bool useNameOnly,
+	std::vector<std::string>&& filteredFiles,
+	const std::vector<std::size_t>& matchedIndices)
 {
 
 	ctx.currentPage  = 0;
@@ -93,34 +97,32 @@ static void commitFilteredResults(
  *         without replacing the committed filter, when the query matches every entry.
  */
 bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
-                     bool useNameOnly, bool useUnmountKey) {
+	bool useNameOnly, bool useUnmountKey) {
 
-	if (searchString.empty())
-	    return false;
+	if (searchString.empty()) return false;
 
 	const std::vector<std::string>& sourceList =
-	    ctx.sourceOverride ? *ctx.sourceOverride : ctx.files;
+		ctx.sourceOverride ? *ctx.sourceOverride : ctx.files;
 
 	const auto tempIndices = collectFilterMatches(
-	    sourceList, searchString, useNameOnly, useUnmountKey);
+		sourceList, searchString, useNameOnly, useUnmountKey);
 
-	if (tempIndices.empty())
-	    return false;
+	if (tempIndices.empty()) return false;
 
 	if (tempIndices.size() == sourceList.size())
-	    return true; // Matches everything: nothing to filter.
+		return true; // Matches everything: nothing to filter.
 
 	std::vector<std::string> tempFiltered;
 	tempFiltered.reserve(tempIndices.size());
 	for (std::size_t idx : tempIndices)
-	    tempFiltered.push_back(sourceList[idx]);
+		tempFiltered.push_back(sourceList[idx]);
 
 	commitFilteredResults(
-	    searchString,
-	    ctx,
-	    useNameOnly,
-	    std::move(tempFiltered),
-	    tempIndices);
+		searchString,
+		ctx,
+		useNameOnly,
+		std::move(tempFiltered),
+		tempIndices);
 
 	return true;
 

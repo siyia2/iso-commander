@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file mount.cpp
  * @brief Checks real ISO mounting and unmounting in an isolated mount namespace.
  */
 
@@ -36,9 +36,9 @@ namespace isocmd_tests {
 	 * @brief Checks cancelled mount/unmount accounting and subsequent recovery.
 	 */
 	static void checkMountCancellation(
-	    const fs::path& iso, const fs::path& mountPoint,
-	    std::atomic<std::size_t>& done, std::atomic<std::size_t>& failed,
-	    std::atomic<std::size_t>& skipped) {
+		const fs::path& iso, const fs::path& mountPoint,
+		std::atomic<std::size_t>& done, std::atomic<std::size_t>& failed,
+		std::atomic<std::size_t>& skipped) {
 
 		std::atomic<std::size_t> cancelled{0};
 		GlobalState::g_operationCancelled = true;

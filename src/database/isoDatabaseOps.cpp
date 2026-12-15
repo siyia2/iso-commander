@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file isoDatabaseOps.cpp
+ * @brief ISO database loading, deduplication and size-limited persistence.
+ */
+
 // Maintains the persistent ISO database: scan, add, load and remove missing paths.
 
 module isocmd.database.databaseOps;
@@ -12,14 +17,16 @@ import isocmd.core.isoList;
 import isocmd.core.paths;
 import isocmd.core.threadCaps;
 import isocmd.database.isoListState;
-import isocmd.threadpool.threadpool;
+import isocmd.threadpool.workerGroup;
 
-bool isValidDirectory(const std::string& path) {
+/**
+ * @brief Return whether the supplied path resolves to a directory.
+ */
+bool isValidDirectory(const std::string& path) { return std::filesystem::is_directory(path); }
 
-	return std::filesystem::is_directory(path);
-
-}
-
+/**
+ * @brief Normalize a search root while preserving the original filesystem target.
+ */
 std::optional<std::string> normalizeIsoSearchPath(std::string_view path) {
 
 	namespace fs = std::filesystem;
@@ -29,8 +36,8 @@ std::optional<std::string> normalizeIsoSearchPath(std::string_view path) {
 	// A symlink followed by ".." may resolve to a different directory than
 	// its lexical spelling. Also avoid reviving paths with missing components.
 	if (std::any_of(original.begin(), original.end(), [](const fs::path& component) {
-		return component == "..";
-	})) {
+			return component == "..";
+		})) {
 		std::error_code ec;
 		if (!fs::equivalent(original, normalized, ec)) {
 			normalized = fs::canonical(original, ec);
@@ -38,9 +45,7 @@ std::optional<std::string> normalizeIsoSearchPath(std::string_view path) {
 		}
 	}
 
-	if (normalized.has_root_directory() && !normalized.has_relative_path()) {
-		return "/";
-	}
+	if (normalized.has_root_directory() && !normalized.has_relative_path()) return "/";
 
 	std::string result = normalized.string();
 	if (result.size() > 1 && result.back() == '/') result.pop_back();
@@ -64,52 +69,23 @@ namespace {
  * @return size_t          The total count of surviving (existing) paths found.
  */
 static std::size_t checkPathsParallel(
-    const std::vector<std::string>& cache,
-    std::vector<int>& pathExists
+	const std::vector<std::string>& cache,
+	std::vector<int>& pathExists
 ) {
 
-	ThreadPool& pool = getStaticThreadPool();
 	std::size_t existingCount = 0;
-
-	const std::size_t numThread = std::min({
-		pool.threadCount(),
-		static_cast<std::size_t>(GlobalThreadCaps::CLEAN_THREAD_CAP),
-		cache.size()
-	});
-
-	if (numThread == 0) return 0;
-
-	const std::size_t chunkSize = (cache.size() + numThread - 1) / numThread;
-	std::vector<std::future<std::size_t>> futures;
-	futures.reserve(numThread);
-
-	for (std::size_t i = 0; i < numThread; ++i) {
-		const std::size_t start = i * chunkSize;
-		const std::size_t end   = std::min(cache.size(), start + chunkSize);
-
-		if (start >= end) break;
-
-		futures.emplace_back(
-		    pool.enqueue([&cache, &pathExists, start, end] {
-
-				std::size_t localCount = 0;
-
-				for (std::size_t j = start; j < end; ++j) {
-					if (posix::access(cache[j].c_str(), posix::kF_OK) == 0) {
-						pathExists[j] = 1;
-						++localCount;
-					}
-				}
-				return localCount;
-
-			})
-		);
-	}
-
-	for (auto& future : futures) {
-		existingCount += future.get();
-	}
-
+	processChunks(
+		cache.size(), GlobalThreadCaps::CLEAN_THREAD_CAP,
+		[&](std::size_t begin, std::size_t end) {
+			std::size_t local = 0;
+			for (auto i = begin; i < end; ++i) {
+				if (posix::access(cache[i].c_str(), posix::kF_OK) != 0) continue;
+				pathExists[i] = 1;
+				++local;
+			}
+			return local;
+		},
+		[&](std::size_t n) { existingCount += n; });
 	return existingCount;
 
 }
@@ -153,11 +129,11 @@ static std::size_t trimCacheToByteLimit(std::vector<std::string>& cache) {
  * @return false              If any I/O, permissions, or system call fails.
  */
 static bool writeAndRenameDatabase(
-    const std::string& dbPath,
-    std::vector<std::string>& cache,
-    const std::vector<int>& pathExists,
-    std::size_t survivingCount,
-    std::vector<std::string>& retained
+	const std::string& dbPath,
+	std::vector<std::string>& cache,
+	const std::vector<int>& pathExists,
+	std::size_t survivingCount,
+	std::vector<std::string>& retained
 ) {
 
 	retained.clear();
@@ -178,8 +154,8 @@ static bool writeAndRenameDatabase(
 	}
 
 	std::string tmpPath =
-	    (std::filesystem::path(dbPath).parent_path() /
-	     "iso_commander_database_saved_XXXXXX").string();
+		(std::filesystem::path(dbPath).parent_path() /
+			"iso_commander_database_saved_XXXXXX").string();
 
 	int tmpFd = posix::mkstemp(tmpPath.data());
 	if (tmpFd == -1) return false;
@@ -197,7 +173,7 @@ static bool writeAndRenameDatabase(
 	}
 
 	if (posix::write(tmpFd, buf.data(), buf.size()) !=
-	    static_cast<posix::ssize_t>(buf.size())) {
+		static_cast<posix::ssize_t>(buf.size())) {
 		cleanupTmp();
 		return false;
 	}
@@ -232,10 +208,10 @@ static bool writeAndRenameDatabase(
  * Early returns (due to lock failure, empty cache, all paths surviving, or system call failures)
  * leave both the database file and the in-memory cache completely untouched.
  *
- * @param[out] globalIsoFileList Reference to the in-memory list of ISO files to update if changes occur.
+ * - @p globalIsoFileList Reference to the in-memory list of ISO files to update if changes occur.
  */
 void removeNonExistentPathsFromDatabase(
-    std::vector<std::string>& globalIsoFileList
+	std::vector<std::string>& globalIsoFileList
 ) {
 
 	std::vector<std::string> retained;
@@ -257,6 +233,9 @@ void removeNonExistentPathsFromDatabase(
 		struct FdGuard {
 			int fd;
 
+			/**
+			 * @brief Close the descriptor if ownership has not been released.
+			 */
 			~FdGuard() {
 
 				if (fd != -1) {
@@ -266,6 +245,9 @@ void removeNonExistentPathsFromDatabase(
 
 			}
 
+			/**
+			 * @brief Relinquish ownership so the guard leaves the descriptor open.
+			 */
 			void release() {
 
 				fd = -1;
@@ -316,12 +298,12 @@ void removeNonExistentPathsFromDatabase(
 		if (existingCount == cache.size()) return;
 
 		if (!writeAndRenameDatabase(
-		        GlobalState::databaseFilePath,
-		        cache,
-		        pathExists,
-		        existingCount,
-		        retained
-		    )) {
+				GlobalState::databaseFilePath,
+				cache,
+				pathExists,
+				existingCount,
+				retained
+			)) {
 			return;
 		}
 
@@ -348,7 +330,7 @@ namespace {
 	bool ensureDatabaseDirectory(const std::filesystem::path& dir) {
 
 		if (!std::filesystem::exists(dir) &&
-		    !std::filesystem::create_directories(dir)) {
+			!std::filesystem::create_directories(dir)) {
 			return false;
 		}
 
@@ -357,59 +339,42 @@ namespace {
 	}
 
 	/**
-	 * @brief Reads and parses existing ISO entries from the database file.
+	 * @brief Read a locked database snapshot for both list loading and batch imports.
 	 *
-	 * Opens the database file in read-only mode, acquires a shared file lock (flock),
-	 * and reads all lines into a vector of strings, stripping any carriage return characters.
-	 *
-	 * @param cachePath Const reference to the full filesystem path of the database file.
-	 * @return Cached ISO paths, or an empty vector if the file doesn't exist or is empty.
+	 * Callers hold dbFileMutex. Open, lock or read failure leaves the destination
+	 * unchanged. An empty file or failed stat clears it as in the list loader.
 	 */
-	std::vector<std::string> readExistingCache(
-	    const std::filesystem::path& cachePath
-	) {
-
-		std::vector<std::string> cache;
-
-		int fd = posix::open(cachePath.c_str(), posix::kO_RDONLY);
-		if (fd == -1) return cache;
-
-		if (posix::flock(fd, posix::kLOCK_SH) == 0) {
-			posix::Stat fileStat;
-
-			if (posix::fstat(fd, &fileStat) == 0 && fileStat.st_size > 0) {
-				std::vector<char> buffer(fileStat.st_size);
-
-				posix::ssize_t bytesRead = posix::read(fd, buffer.data(), fileStat.st_size);
-
-				if (bytesRead > 0 && bytesRead <= fileStat.st_size) {
-					const char* start = buffer.data();
-					const char* end = buffer.data() + bytesRead;
-
-					while (start < end) {
-						const auto* newline = static_cast<const char*>(std::memchr(start, '\n', end - start));
-						const char* lineEnd = newline ? newline : end;
-						std::string line(start, lineEnd);
-
-						if (!line.empty() && line.back() == '\r') {
-							line.pop_back();
-						}
-
-						if (!line.empty()) {
-							cache.push_back(std::move(line));
-						}
-
-						start = (lineEnd < end) ? lineEnd + 1 : end;
-					}
-				}
+	void readExistingCache(const std::filesystem::path& path, std::vector<std::string>& paths) {
+		struct Snapshot {
+			int fd;
+			~Snapshot() {
+				if (fd < 0) return;
+				posix::flock(fd, posix::kLOCK_UN);
+				posix::close(fd);
 			}
-
-			posix::flock(fd, posix::kLOCK_UN);
+		};
+		std::string buffer;
+		{
+			Snapshot file{posix::open(path.c_str(), posix::kO_RDONLY)};
+			if (file.fd < 0 || posix::flock(file.fd, posix::kLOCK_SH) != 0) return;
+			posix::Stat info{};
+			if (posix::fstat(file.fd, &info) != 0 || info.st_size <= 0) {
+				paths.clear();
+				return;
+			}
+			buffer.resize(info.st_size);
+			const auto bytes = posix::read(file.fd, buffer.data(), buffer.size());
+			if (bytes <= 0 || bytes > info.st_size) return;
+			buffer.resize(bytes);
 		}
 
-		posix::close(fd);
-		return cache;
-
+		std::vector<std::string> loaded;
+		for (auto row : std::views::split(buffer, '\n')) {
+			std::string_view line(row.begin(), row.end());
+			if (line.ends_with('\r')) line.remove_suffix(1);
+			if (!line.empty()) loaded.emplace_back(line);
+		}
+		paths = std::move(loaded);
 	}
 
 	/**
@@ -429,8 +394,8 @@ namespace {
 	 * @return false if any operation fails.
 	 */
 	bool atomicWriteCache(
-	    const std::filesystem::path& cachePath,
-	    std::vector<std::string>& cache
+		const std::filesystem::path& cachePath,
+		std::vector<std::string>& cache
 	) {
 
 		std::string output;
@@ -444,7 +409,7 @@ namespace {
 		const std::filesystem::path parentPath = cachePath.parent_path();
 
 		std::string tmpPath =
-		    (parentPath / "iso_commander_database_saved_XXXXXX").string();
+			(parentPath / "iso_commander_database_saved_XXXXXX").string();
 
 		int tmpFd = posix::mkstemp(tmpPath.data());
 		if (tmpFd == -1) return false;
@@ -469,14 +434,12 @@ namespace {
 
 		while (written < output.size()) {
 			posix::ssize_t n = posix::write(
-			    tmpFd,
-			    output.data() + written,
-			    output.size() - written
+				tmpFd,
+				output.data() + written,
+				output.size() - written
 			);
 
-			if (n == -1 && posix::error() == posix::kEINTR) {
-				continue;
-			}
+			if (n == -1 && posix::error() == posix::kEINTR) continue;
 
 			if (n <= 0) {
 				cleanupTmp();
@@ -525,14 +488,14 @@ namespace {
  * via an unordered_set of string_views, then appends new entries directly to
  * the cache and trims it to GlobalState::maxDatabaseSize bytes, including newlines.
  *
- * @param discoveredISO Vector of ISO file paths to add.
- * @param newISOFound Set to true if at least one new entry was added.
+ * - @p discoveredISO Vector of ISO file paths to add.
+ * - @p newISOFound Set to true if at least one new entry was added.
  * @return true if new entries were written successfully.
  * @return false if no new entries were found, or if an I/O error occurred.
  */
 bool saveToDatabase(
-    const std::vector<std::string>& discoveredISO,
-    bool* newISOFound
+	const std::vector<std::string>& discoveredISO,
+	bool* newISOFound
 ) {
 
 	if (newISOFound) {
@@ -542,13 +505,12 @@ bool saveToDatabase(
 	std::filesystem::path cachePath = GlobalState::databaseDirectory;
 	cachePath /= GlobalState::databaseFilename;
 
-	if (!ensureDatabaseDirectory(GlobalState::databaseDirectory)) {
-		return false;
-	}
+	if (!ensureDatabaseDirectory(GlobalState::databaseDirectory)) return false;
 
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
 
-	std::vector<std::string> combinedCache = readExistingCache(cachePath);
+	std::vector<std::string> combinedCache;
+	readExistingCache(cachePath, combinedCache);
 	const std::size_t oldSize = combinedCache.size();
 
 	// Reserve up front: no reallocation, so the string_views below stay valid.
@@ -569,13 +531,9 @@ bool saveToDatabase(
 		}
 	}
 
-	if (combinedCache.size() == oldSize) {
-		return false;
-	}
+	if (combinedCache.size() == oldSize) return false;
 
-	if (!atomicWriteCache(cachePath, combinedCache)) {
-		return false;
-	}
+	if (!atomicWriteCache(cachePath, combinedCache)) return false;
 
 	if (newISOFound) {
 		*newISOFound = true;
@@ -595,61 +553,12 @@ bool saveToDatabase(
  * reads the whole file, splits on newline, strips trailing carriage returns,
  * skips empty lines, and replaces outList with the parsed entries.
  *
- * @param outList Reference to vector that will receive the loaded ISO paths.
+ * - @p outList Reference to vector that will receive the loaded ISO paths.
  */
 void loadFromDatabase(std::vector<std::string>& outList) {
 
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
-
-	int fd = posix::open(GlobalState::databaseFilePath.c_str(), posix::kO_RDONLY);
-	if (fd == -1) return;
-
-	if (posix::flock(fd, posix::kLOCK_SH) == -1) {
-		posix::close(fd);
-		return;
-	}
-
-	posix::Stat fileStat;
-
-	if (posix::fstat(fd, &fileStat) == -1 || fileStat.st_size == 0) {
-		posix::flock(fd, posix::kLOCK_UN);
-		posix::close(fd);
-		outList.clear();
-		return;
-	}
-
-	std::vector<char> buffer(fileStat.st_size);
-	posix::ssize_t bytesRead = posix::read(fd, buffer.data(), fileStat.st_size);
-
-	posix::flock(fd, posix::kLOCK_UN);
-	posix::close(fd);
-
-	if (bytesRead <= 0 || bytesRead > fileStat.st_size) {
-		return;
-	}
-
-	std::vector<std::string> loadedFiles;
-	const char* start = buffer.data();
-	const char* end = buffer.data() + bytesRead;
-
-	while (start < end) {
-		const auto* newline = static_cast<const char*>(std::memchr(start, '\n', end - start));
-		const char* lineEnd = newline ? newline : end;
-		std::string line(start, lineEnd);
-
-		if (!line.empty() && line.back() == '\r') {
-			line.pop_back();
-		}
-
-		if (!line.empty()) {
-			loadedFiles.push_back(std::move(line));
-		}
-
-		start = (lineEnd < end) ? lineEnd + 1 : end;
-	}
-
-	outList = std::move(loadedFiles);
-
+	readExistingCache(GlobalState::databaseFilePath, outList);
 }
 
 /**
@@ -659,19 +568,18 @@ bool clearIsoDatabase() {
 
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
 	std::ofstream ofs(GlobalState::databaseFilePath, std::ios::out | std::ios::trunc);
-	if (!ofs) {
-		return false;
-	}
+	if (!ofs) return false;
 
 	ofs.close();
-	if (!ofs) {
-		return false;
-	}
+	if (!ofs) return false;
 	GlobalCaches::transformationCache.clear();
 	return true;
 
 }
 
+/**
+ * @brief Clear the in-memory ISO list under its synchronization policy.
+ */
 void clearIsoDatabaseList() {
 
 	std::vector<std::string>().swap(GlobalState::globalIsoFileList);

@@ -18,8 +18,8 @@ import isocmd.ui.cli.textWidth;
  * At least four stem code points are retained, so the result may exceed the
  * requested width. If the stem needs no clipping, the original name is returned.
  *
- * @param name UTF-8 filename, with or without an ISO extension.
- * @param maxCols Approximate column budget, subject to the minimum stem length.
+ * - @p name UTF-8 filename, with or without an ISO extension.
+ * - @p maxCols Approximate column budget, subject to the minimum stem length.
  * @return Original filename or a shortened name containing an ellipsis.
  */
 std::string truncateIsoName(const std::string& name, std::size_t maxCols) {
@@ -31,9 +31,9 @@ std::string truncateIsoName(const std::string& name, std::size_t maxCols) {
 	if (name.size() >= 4) {
 		const std::string tail = name.substr(name.size() - 4);
 		if (tail[0] == '.' &&
-		    std::tolower(static_cast<unsigned char>(tail[1])) == 'i' &&
-		    std::tolower(static_cast<unsigned char>(tail[2])) == 's' &&
-		    std::tolower(static_cast<unsigned char>(tail[3])) == 'o') {
+			std::tolower(static_cast<unsigned char>(tail[1])) == 'i' &&
+			std::tolower(static_cast<unsigned char>(tail[2])) == 's' &&
+			std::tolower(static_cast<unsigned char>(tail[3])) == 'o') {
 			ext  = tail;
 			stem = name.substr(0, name.size() - 4);
 		}
@@ -48,7 +48,7 @@ std::string truncateIsoName(const std::string& name, std::size_t maxCols) {
 	while (i < stem.size() && cols < keep) {
 		std::size_t len = 1;
 		while (i + len < stem.size() &&
-		       (static_cast<unsigned char>(stem[i + len]) & 0xC0) == 0x80) ++len;
+			(static_cast<unsigned char>(stem[i + len]) & 0xC0) == 0x80) ++len;
 		out.append(stem, i, len);
 		i += len;
 		++cols;

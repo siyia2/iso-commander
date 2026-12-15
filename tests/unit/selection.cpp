@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file selection.cpp
  * @brief Checks selection parsing, ranges, duplicates and invalid indices.
  */
 
@@ -14,6 +14,9 @@ import isocmd.ui.info.verbose;
 
 namespace isocmd_tests {
 
+	/**
+	 * @brief Exercise valid and malformed list indices.
+	 */
 	static void strictIndexParsing() {
 
 		using namespace index_parsing;
@@ -28,10 +31,13 @@ namespace isocmd_tests {
 		CHECK(parseIndexRange(overflow + "-x", lo, hi) == ParseResult::Malformed);
 		CHECK(parseIndexRange("x-" + overflow, lo, hi) == ParseResult::Malformed);
 		for (std::string_view token : {"", "0", "01", "-1", "+1", "1-", "1-2-3", "1^", "1-02", "1x"})
-		    CHECK(parseIndexRange(token, lo, hi) == ParseResult::Malformed);
+			CHECK(parseIndexRange(token, lo, hi) == ParseResult::Malformed);
 
 	}
 
+	/**
+	 * @brief Verify that staged paths retain their identity as the view changes.
+	 */
 	static void pendingSelection() {
 
 		using namespace select_shared::pending;
@@ -56,6 +62,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Exercise selection parsing.
+	 */
 	void selection() {
 
 		strictIndexParsing();
@@ -73,9 +82,14 @@ namespace isocmd_tests {
 		const auto& errors = verboseSets.uniqueErrorTokenMessages;
 		CHECK(errors.size() == 3);
 		for (std::string_view label : {"Invalid inputs", "Invalid indices", "Invalid range"})
-		    CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& e) { return e.find(label) != std::string::npos; }));
+			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& e) { return e.find(label) != std::string::npos; }));
 		verboseSets.uniqueErrorTokenMessages.clear();
 		selected.clear();
+		tokenizeInput("01 01 02-3 10-11", files, selected);
+		CHECK(selected.empty());
+		for (std::string_view message : {"Invalid index: '01'", "Invalid input: '02-3'", "Invalid range: '10-11'"})
+			CHECK(std::ranges::any_of(errors, [&](const auto& e) { return e.contains(message); }));
+		verboseSets.uniqueErrorTokenMessages.clear();
 		tokenizeInput("1", {}, selected);
 		CHECK(selected.empty());
 		CHECK(verboseSets.uniqueErrorTokenMessages.size() == 1);

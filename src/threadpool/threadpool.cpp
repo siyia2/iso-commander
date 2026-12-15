@@ -1,524 +1,179 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file threadpool.cpp
+ * @brief Thread pool scheduling, worker execution and shutdown.
+ */
+
 module isocmd.threadpool.threadpool;
 
 import std;
 import isocmd.core.threadCaps;
 import isocmd.threadpool.moveOnlyTask;
 
-namespace {
+// A slot belongs to the queue and is borrowed for one operation. Each slot
+// keeps its own retired list, so no thread-local destructors, global registry
+// or orphan handoff are needed. Slots are never unlinked until pool teardown.
+struct ThreadPool::TaskQueue::Node {
+	MoveOnlyTask data;
+	std::atomic<Node*> next{nullptr};
+	Node* retiredNext = nullptr;
+};
 
-	// ─────────────────────────────────────────────────────────────────────────────
-	//  HazardPointerDomain
-	// ─────────────────────────────────────────────────────────────────────────────
-
-	/**
-	 * @brief Prevents queue nodes from being freed while another thread uses them.
-	 *
-	 * Before reading a shared node, a thread publishes its address in a hazard
-	 * slot and checks that the pointer is still current. The sequentially
-	 * consistent store and reload prevent unsafe reordering of these steps.
-	 * Removing a node only retires it; a later scan frees retired nodes that
-	 * are not protected by any active hazard slot.
-	 *
-	 * This is based on Maged Michael's hazard-pointer reclamation algorithm
-	 * (PODC 2002; expanded in 2004). It is designed for this pool, not as a
-	 * general-purpose reclamation library.
-	 */
-	class HazardPointerDomain {
-	public:
-		/// Hazard-pointer slots reserved per thread. Two suffices for
-		/// Michael–Scott: `dequeue` must simultaneously protect `first` (head)
-		/// and `next` (the node whose data is being extracted).
-		static constexpr std::size_t HAZARDS_PER_THREAD = 2;
-
-		/// One record per thread that has ever touched the queue, reused
-		/// across a thread's lifetime and recyclable once a thread exits.
-		struct HPRecord {
-			std::atomic<void*> hazards[HAZARDS_PER_THREAD];
-			std::atomic<HPRecord*> next{nullptr};
-			std::atomic<bool> active{false};
-		};
-
-		/// Returns the single process-wide domain instance.
-		static HazardPointerDomain& instance() {
-
-			static HazardPointerDomain domain;
-			return domain;
-
-		}
-
-		/**
-		 * @brief Acquires an @ref HPRecord for the calling thread.
-		 *
-		 * Scans the intrusive registry list for a record some other, now-exited
-		 * thread released (`active == false`) and claims it via CAS; if none is
-		 * free, allocates a new one and lock-free-pushes it onto the list head.
-		 * Records are never freed once allocated — they are recycled — so the
-		 * registry list only ever grows to the high-water mark of concurrent
-		 * threads that have used the domain, and scans stay O(that mark).
-		 *
-		 * @return Pointer to a record owned by the calling thread until
-		 *         @ref releaseRecord is called on it.
-		 */
-		HPRecord* acquireRecord() {
-
-			HPRecord* rec = head_.load(std::memory_order_acquire);
-			while (rec) {
-				bool expected = false;
-				if (!rec->active.load(std::memory_order_relaxed) &&
-				    rec->active.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
-					for (auto& h : rec->hazards) h.store(nullptr, std::memory_order_relaxed);
-					return rec;
-				}
-				rec = rec->next.load(std::memory_order_acquire);
-			}
-
-			HPRecord* new_rec = new HPRecord();
-			new_rec->active.store(true, std::memory_order_relaxed);
-			for (auto& h : new_rec->hazards) h.store(nullptr, std::memory_order_relaxed);
-
-			HPRecord* old_head = head_.load(std::memory_order_relaxed);
-			do {
-				new_rec->next.store(old_head, std::memory_order_relaxed);
-			} while (!head_.compare_exchange_weak(old_head, new_rec,
-			             std::memory_order_release, std::memory_order_relaxed));
-			return new_rec;
-
-		}
-
-		/**
-		 * @brief Releases @p rec back to the pool for reuse by a future thread.
-		 *
-		 * Clears its hazard slots first so a concurrent @ref scanAndReclaim never
-		 * sees stale, no-longer-meaningful published addresses from this thread.
-		 */
-		void releaseRecord(HPRecord* rec) noexcept {
-
-			for (auto& h : rec->hazards) h.store(nullptr, std::memory_order_release);
-			rec->active.store(false, std::memory_order_release);
-
-		}
-
-		/**
-		 * @brief Deletes a retired node using its original type.
-		 * @tparam T Node type.
-		 * @param q Type-erased pointer to the node.
-		 */
-		template <typename T>
-		static void deleteAs(void* q) {
-
-			delete static_cast<T*>(q);
-
-		}
-
-		/**
-		 * @brief Defers reclamation of @p p until no hazard pointer protects it.
-		 *
-		 * Adds @p p to the calling thread's private retire list; once that list
-		 * grows past @ref RETIRE_THRESHOLD entries, triggers a scan that frees
-		 * every retired node not currently published in any active hazard slot.
-		 *
-		 * @tparam T   Node type (deduced).
-		 * @param  p   Node to retire. Ownership transfers to the domain; the
-		 *             caller must not touch @p p again after this call.
-		 */
-		template <typename T>
-		void retire(T* p) {
-
-			auto& list = retireList();
-			list.ptrs.push_back(p);
-			list.deleters.push_back(&deleteAs<T>);
-			if (list.ptrs.size() >= RETIRE_THRESHOLD) {
-				scanAndReclaim();
-			}
-
-		}
-
-	private:
-		/// Batch size that triggers a reclamation scan. Sized relative to
-		/// a generous upper bound on concurrent threads so that, even at that
-		/// bound, no more than a small multiple of (threads × HAZARDS_PER_THREAD)
-		/// retired nodes are ever outstanding at once.
-		static constexpr std::size_t MAX_EXPECTED_THREADS = 128;
-		static constexpr std::size_t RETIRE_THRESHOLD = 2 * MAX_EXPECTED_THREADS * HAZARDS_PER_THREAD;
-
-		/**
-		 * @brief Per-thread retire list.
-		 *
-		 * @par Thread-exit leak fix
-		 * A thread that retires only a handful of nodes (fewer than
-		 * @ref RETIRE_THRESHOLD) and then exits would, under the original
-		 * design, simply drop that list — the pointers it held were never
-		 * freed, because nothing but @ref retire's threshold check ever
-		 * triggered a scan. Confirmed by AddressSanitizer's LeakSanitizer:
-		 * short-lived-thread-churn workloads (many threads each touching the
-		 * queue once or twice, well below threshold, then exiting) leaked
-		 * hundreds of KB of retired nodes in testing.
-		 *
-		 * The destructor below closes that gap: at thread-exit time it forces
-		 * one last reclamation attempt on whatever remains in this thread's
-		 * list, using the exact same guarded-address scan as
-		 * @ref scanAndReclaim. Anything that scan still finds hazarded by some
-		 * other, still-running thread (a legitimate, if rare, possibility even
-		 * at the exact moment this thread is exiting) is handed off to a
-		 * process-wide orphan list rather than dropped — @ref scanAndReclaim
-		 * always folds that orphan list into its own next scan, so an orphaned
-		 * node is guaranteed to be freed the next time *any* thread in the
-		 * process crosses its own threshold, rather than being lost.
-		 */
-		struct RetireList {
-			std::vector<void*> ptrs;
-			std::vector<void (*)(void*)> deleters;
-
-			~RetireList() {
-
-				if (!ptrs.empty()) {
-					HazardPointerDomain::instance().reclaimOnThreadExit(ptrs, deleters);
-				}
-
-			}
-		};
-
-		/// Intrusive singly-linked list of every HPRecord ever allocated
-		/// by this domain (active or recycled-but-inactive).
-		std::atomic<HPRecord*> head_{nullptr};
-
-		/**
-		 * @brief Singly-linked-list node used only for the orphan stack below.
-		 * Distinct from the queue's own `Node` — this one belongs entirely to
-		 * the reclamation machinery and is never hazard-protected itself: once
-		 * a thread's @ref drainOrphans call atomically swaps @ref orphan_head_
-		 * to `nullptr`, that thread holds the *only* reference to the whole
-		 * chain, so no other thread can ever be mid-dereference of an
-		 * OrphanNode. That's what makes exchange-based draining safe without
-		 * hazard pointers of its own, and immune to the classic Treiber-stack
-		 * pop ABA hazard (which arises from popping node-by-node while another
-		 * thread might free-and-reuse the node in between reading it and
-		 * CASing on it — draining the entire chain in one exchange has no such
-		 * window).
-		 */
-		struct OrphanNode {
-			void* ptr;
-			void (*deleter)(void*);
-			OrphanNode* next;
-		};
-
-		/// Lock-free Treiber stack of nodes left behind by a thread that
-		/// force-reclaimed on exit (see @ref RetireList's destructor) but found
-		/// some still hazarded by another live thread at that moment.
-		std::atomic<OrphanNode*> orphan_head_{nullptr};
-
-		static RetireList& retireList() {
-
-			static thread_local RetireList list;
-			return list;
-
-		}
-
-		/**
-		 * @brief Collects every address currently published in any active
-		 *        hazard-pointer slot, process-wide.
-		 * @return Sorted vector suitable for `std::binary_search`.
-		 */
-		std::vector<void*> collectGuardedAddresses() {
-
-			std::vector<void*> guarded;
-			guarded.reserve(MAX_EXPECTED_THREADS * HAZARDS_PER_THREAD);
-			HPRecord* rec = head_.load(std::memory_order_acquire);
-			while (rec) {
-				if (rec->active.load(std::memory_order_acquire)) {
-					for (auto& h : rec->hazards) {
-						void* p = h.load(std::memory_order_acquire);
-						if (p) guarded.push_back(p);
-					}
-				}
-				rec = rec->next.load(std::memory_order_acquire);
-			}
-			std::sort(guarded.begin(), guarded.end());
-			return guarded;
-
-		}
-
-		/**
-		 * @brief Publishes a batch of leftover (ptr, deleter) pairs onto the
-		 * orphan stack in a single CAS, regardless of batch size.
-		 *
-		 * Builds the whole chain locally first (not yet visible to any other
-		 * thread), then attaches it in front of whatever @ref orphan_head_
-		 * currently points to with one `compare_exchange_weak` loop — a
-		 * standard batched Treiber push.
-		 */
-		void pushOrphans(const std::vector<void*>& ptrs, const std::vector<void (*)(void*)>& deleters) {
-
-			OrphanNode* first = nullptr;
-			OrphanNode* last = nullptr;
-			for (std::size_t i = 0; i < ptrs.size(); ++i) {
-				OrphanNode* node = new OrphanNode{ptrs[i], deleters[i], nullptr};
-				if (!first) { first = last = node; }
-				else { last->next = node; last = node; }
-			}
-			if (!first) return;
-
-			OrphanNode* old_head = orphan_head_.load(std::memory_order_relaxed);
-			do {
-				last->next = old_head;
-			} while (!orphan_head_.compare_exchange_weak(old_head, first,
-			             std::memory_order_release, std::memory_order_relaxed));
-
-		}
-
-		/**
-		 * @brief Atomically takes ownership of the entire orphan stack and
-		 * appends its contents to @p target_ptrs / @p target_deleters, freeing
-		 * the (now exclusively-owned) OrphanNode wrappers as it walks the chain.
-		 */
-		void adoptOrphans(std::vector<void*>& target_ptrs, std::vector<void (*)(void*)>& target_deleters) {
-
-			OrphanNode* node = orphan_head_.exchange(nullptr, std::memory_order_acquire);
-			while (node) {
-				target_ptrs.push_back(node->ptr);
-				target_deleters.push_back(node->deleter);
-				OrphanNode* next = node->next;
-				delete node;
-				node = next;
-			}
-
-		}
-
-		/**
-		 * @brief Forces a final reclamation pass for a thread's leftover retired
-		 *        list at thread-exit time, called from @ref RetireList's
-		 *        destructor. Anything still hazarded goes to the orphan stack.
-		 */
-		void reclaimOnThreadExit(std::vector<void*>& ptrs, std::vector<void (*)(void*)>& deleters) {
-
-			std::vector<void*> guarded = collectGuardedAddresses();
-
-			std::vector<void*> leftover_ptrs;
-			std::vector<void (*)(void*)> leftover_deleters;
-			for (std::size_t i = 0; i < ptrs.size(); ++i) {
-				if (std::binary_search(guarded.begin(), guarded.end(), ptrs[i])) {
-					leftover_ptrs.push_back(ptrs[i]);
-					leftover_deleters.push_back(deleters[i]);
-				} else {
-					deleters[i](ptrs[i]);
-				}
-			}
-			pushOrphans(leftover_ptrs, leftover_deleters);
-
-		}
-
-		/**
-		 * @brief Frees every retired node in the calling thread's retire list
-		 *        that is not currently published by any active hazard record.
-		 *
-		 * Also adopts and attempts to reclaim anything sitting in the global
-		 * orphan stack (see @ref reclaimOnThreadExit), so nodes left behind by
-		 * an exited thread are guaranteed to eventually be freed by whichever
-		 * thread next crosses its own @ref RETIRE_THRESHOLD.
-		 */
-		void scanAndReclaim() {
-
-			auto& list = retireList();
-
-			adoptOrphans(list.ptrs, list.deleters);
-
-			std::vector<void*> guarded = collectGuardedAddresses();
-
-			std::vector<void*> stillRetired;
-			std::vector<void (*)(void*)> stillDeleters;
-			stillRetired.reserve(list.ptrs.size());
-			stillDeleters.reserve(list.deleters.size());
-
-			for (std::size_t i = 0; i < list.ptrs.size(); ++i) {
-				if (std::binary_search(guarded.begin(), guarded.end(), list.ptrs[i])) {
-					stillRetired.push_back(list.ptrs[i]);
-					stillDeleters.push_back(list.deleters[i]);
-				} else {
-					list.deleters[i](list.ptrs[i]);
-				}
-			}
-			list.ptrs.swap(stillRetired);
-			list.deleters.swap(stillDeleters);
-
-		}
-	};
+struct ThreadPool::TaskQueue::Slot {
+	Slot* next = nullptr;
+	std::atomic<bool> busy{true};
+	std::atomic<Node*> current{nullptr}, successor{nullptr};
+	Node* retired = nullptr;
+	std::size_t count = 0;
 
 	/**
-	 * @brief scope-bound holder that acquires an @ref HazardPointerDomain::HPRecord on
-	 * first use by the calling thread and releases it back to the pool when the
-	 * thread exits.
-	 *
-	 * Meant to back a `thread_local` instance (see @ref localHPRecord) so every
-	 * thread — whether a pool worker or an external caller submitting/dequeuing
-	 * directly — gets exactly one record, lazily, without any explicit
-	 * registration step.
+	 * @brief Test whether this hazard slot currently references the specified queue node.
 	 */
-	class HazardPointerHolder {
-	public:
-		HazardPointerHolder() : rec_(HazardPointerDomain::instance().acquireRecord()) {}
-
-		~HazardPointerHolder() {
-
-			HazardPointerDomain::instance().releaseRecord(rec_);
-
-		}
-
-		HazardPointerDomain::HPRecord* record() const noexcept {
-
-			return rec_;
-
-		}
-
-		HazardPointerHolder(const HazardPointerHolder&) = delete;
-		HazardPointerHolder& operator=(const HazardPointerHolder&) = delete;
-
-	private:
-		HazardPointerDomain::HPRecord* rec_;
-	};
+	bool protects(Node* node) const { return current.load() == node || successor.load() == node; }
 
 	/**
-	 * @brief Returns the calling thread's hazard-pointer record, creating it on
-	 *        first call.
-	 *
-	 * Implemented as a function-local `thread_local` so each thread's record is
-	 * initialised exactly once, lazily, and destroyed (releasing the record for
-	 * reuse) when that thread exits — mirroring the Meyers-singleton pattern
-	 * used for @ref getStaticThreadPool below, but per-thread instead of once
-	 * per process.
+	 * @brief Defer reclamation of an unlinked node and periodically free unprotected nodes.
 	 */
-	inline HazardPointerDomain::HPRecord* localHPRecord() {
+	void retire(Node* node, Slot* all) {
 
-		static thread_local HazardPointerHolder holder;
-		return holder.record();
+		node->retiredNext = retired;
+		retired = node;
+		if (++count < 128) return;
+
+		// Only the slot owner touches retiredNext. Other readers may still
+		// access the queue link, so that link stays intact until deletion.
+		auto link = &retired;
+		while (auto item = *link) {
+			auto slot = all;
+			while (slot && !slot->protects(item))
+				slot = slot->next;
+			if (slot)
+				link = &item->retiredNext;
+			else {
+				*link = item->retiredNext;
+				delete item;
+				--count;
+			}
+		}
+
+	}
+};
+
+struct ThreadPool::TaskQueue::Guard {
+	Slot* slot;
+
+	/**
+	 * @brief Borrow an idle hazard slot or publish a new slot in the queue.
+	 */
+	explicit Guard(TaskQueue& queue) {
+
+		for (slot = queue.slots.load(); slot; slot = slot->next) {
+			if (!slot->busy.load(std::memory_order_relaxed) && !slot->busy.exchange(true)) return;
+		}
+		slot = new Slot;
+		slot->next = queue.slots.load();
+		while (!queue.slots.compare_exchange_weak(slot->next, slot)) {
+		}
 
 	}
 
-} // namespace
+	/**
+	 * @brief Clear both hazard pointers before making the slot available for reuse.
+	 */
+	~Guard() {
 
-// Private queue implementation: unchanged Michael–Scott CAS and hazard protocol.
-// Each dereference of a shared node is protected by a published hazard and
-// revalidation of the queue pointer. The sentinel is reclaimed only after
-// all hazard slots cease referencing it. No extra allocation or indirection
-// is introduced into the embedded queue.
-struct ThreadPool::TaskQueue::Node {
-	MoveOnlyTask data;
-	std::atomic<Node*> next;
+		slot->successor.store(nullptr);
+		slot->current.store(nullptr);
+		slot->busy.store(false);
 
-	Node() : data(), next(nullptr) {}
+	}
 
-	Node(MoveOnlyTask&& val) : data(std::move(val)), next(nullptr) {}
+	// Publication, validation, unlink and reclamation scans participate in
+	// a single sequentially consistent order. Only dereference after validation.
+	/**
+	 * @brief Publish a hazard pointer and retry until the queue root is stable.
+	 */
+	Node* protect(const std::atomic<Node*>& root) {
+
+		Node* node;
+		do {
+			node = root.load();
+			slot->current.store(node);
+		} while (node != root.load());
+		return node;
+
+	}
 };
 
-inline void ThreadPool::TaskQueue::pause_processor() noexcept {
-
-    #if defined(__x86_64__) || defined(_M_X64)
-		__builtin_ia32_pause();
-    #else
-		std::this_thread::yield();
-    #endif
-
+/**
+ * @brief Initialize the FIFO with a shared dummy head and tail node.
+ */
+ThreadPool::TaskQueue::TaskQueue() : head(new Node), tail(head.load()) {
 }
 
-ThreadPool::TaskQueue::TaskQueue() {
-
-	Node* dummy = new Node();
-	head.store(dummy, std::memory_order_relaxed);
-	tail.store(dummy, std::memory_order_relaxed);
-
-}
-
+/**
+ * @brief Reclaim live and retired nodes after all queue users have stopped.
+ */
 ThreadPool::TaskQueue::~TaskQueue() {
 
-	Node* node = head.load(std::memory_order_relaxed);
-	while (node) {
-		Node* next = node->next.load(std::memory_order_relaxed);
+	// All workers and submitters have finished.
+	for (auto node = head.load(); node;) {
+		auto next = node->next.load();
 		delete node;
 		node = next;
 	}
-
-}
-
-void ThreadPool::TaskQueue::enqueuePrepared(MoveOnlyTask&& value) {
-
-	Node* new_node = new Node(std::move(value));
-	auto* hp = localHPRecord();
-
-	while (true) {
-		Node* last = tail.load(std::memory_order_acquire);
-
-		// Publish + re-validate (hazard pointer protocol step 1).
-		hp->hazards[0].store(last, std::memory_order_seq_cst);
-		if (last != tail.load(std::memory_order_seq_cst)) {
-			continue; // tail moved before we finished publishing; retry.
+	for (auto slot = slots.load(); slot;) {
+		auto next = slot->next;
+		while (auto item = slot->retired) {
+			slot->retired = item->retiredNext;
+			delete item;
 		}
-
-		Node* next = last->next.load(std::memory_order_acquire);
-
-		if (last == tail.load(std::memory_order_relaxed)) {
-			if (next == nullptr) {
-				// Tail truly points to the last node; try to link new_node.
-				if (last->next.compare_exchange_weak(next, new_node,
-				    std::memory_order_release, std::memory_order_relaxed)) {
-					// Link succeeded; try to swing tail (failure is benign).
-					tail.compare_exchange_weak(last, new_node, std::memory_order_release);
-					hp->hazards[0].store(nullptr, std::memory_order_release);
-					return;
-				}
-			} else {
-				// Tail is lagging; help advance it.
-				tail.compare_exchange_weak(last, next, std::memory_order_release);
-			}
-		}
-		pause_processor();
+		delete slot;
+		slot = next;
 	}
 
 }
 
+/**
+ * @brief Link a prepared job at the tail, helping advance a lagging tail pointer.
+ */
+void ThreadPool::TaskQueue::enqueuePrepared(MoveOnlyTask&& value) {
+
+	Guard guard(*this);
+	auto node = new Node{std::move(value)};
+	for (;;) {
+		auto last = guard.protect(tail);
+		Node* next = nullptr;
+		if (last->next.compare_exchange_strong(next, node)) {
+			tail.compare_exchange_strong(last, node);
+			return;
+		}
+		tail.compare_exchange_strong(last, next);
+	}
+
+}
+
+/**
+ * @brief Claim the next job while protecting both queue nodes and return false for an empty queue.
+ */
 bool ThreadPool::TaskQueue::dequeue(MoveOnlyTask& result) {
 
-	auto* hp = localHPRecord();
-
-	while (true) {
-		Node* first = head.load(std::memory_order_acquire);
-		hp->hazards[0].store(first, std::memory_order_seq_cst);
-		if (first != head.load(std::memory_order_seq_cst)) {
-			continue; // head moved before we finished publishing; retry.
+	Guard guard(*this);
+	for (;;) {
+		auto first = guard.protect(head);
+		auto last = tail.load();
+		auto next = first->next.load();
+		guard.slot->successor.store(next);
+		if (first != head.load()) continue;
+		if (!next) return false;
+		if (first == last)
+			tail.compare_exchange_strong(last, next);
+		else if (head.compare_exchange_strong(first, next)) {
+			result = std::move(next->data);
+			guard.slot->retire(first, slots.load());
+			return true;
 		}
-
-		Node* last = tail.load(std::memory_order_acquire);
-		Node* next = first->next.load(std::memory_order_acquire);
-
-		hp->hazards[1].store(next, std::memory_order_seq_cst);
-		if (first != head.load(std::memory_order_seq_cst)) {
-			continue; // first was retired mid-publish of `next`; retry.
-		}
-
-		if (first == head.load(std::memory_order_relaxed)) {
-			if (first == last) {
-				if (next == nullptr) {
-					// Truly empty.
-					hp->hazards[0].store(nullptr, std::memory_order_release);
-					hp->hazards[1].store(nullptr, std::memory_order_release);
-					return false;
-				}
-				// Tail is lagging; help advance it.
-				tail.compare_exchange_weak(last, next, std::memory_order_release);
-			} else if (next != nullptr) {
-				// Attempt to swing head to the next node.
-				Node* expected_first = first;
-				if (head.compare_exchange_weak(expected_first, next, std::memory_order_acq_rel)) {
-					// Sole owner of next->data; extract it now that we've won.
-					result = std::move(next->data);
-					hp->hazards[0].store(nullptr, std::memory_order_release);
-					hp->hazards[1].store(nullptr, std::memory_order_release);
-					HazardPointerDomain::instance().retire(first);
-					return true;
-				}
-			}
-		}
-		pause_processor();
 	}
 
 }
@@ -541,7 +196,7 @@ void ThreadPool::submitTask(MoveOnlyTask task) {
  * @brief Executes one dequeued task and releases its "active" slot.
  *
  * Runs @p task, swallowing any exception (tasks submitted through
- * enqueue() already route exceptions into their std::promise, so nothing
+ * enqueue() already route exceptions into their future, so nothing
  * should escape; this keeps a stray throw from killing a worker thread).
  * Afterwards the active counter in @c task_state is decremented, and if
  * that left the pool with no active and no pending work, all waiters
@@ -590,22 +245,19 @@ void ThreadPool::workerThread() {
 	while (true) {
 		std::uint64_t current_state = task_state.load(std::memory_order_acquire);
 
-		if (stopFromState(current_state)) {
-			return;
-		}
+		if (stopFromState(current_state)) return;
 
 		while (pendingFromState(current_state) == 0) {
 			task_state.wait(current_state, std::memory_order_relaxed);
 			current_state = task_state.load(std::memory_order_acquire);
-			if (stopFromState(current_state))
-			    return;
+			if (stopFromState(current_state)) return;
 		}
 
 		std::uint64_t expected = current_state;
 		std::uint64_t desired = current_state - PENDING_ONE + ACTIVE_ONE;
 
 		if (!task_state.compare_exchange_weak(expected, desired, std::memory_order_acq_rel,
-		                                      std::memory_order_relaxed)) {
+				std::memory_order_relaxed)) {
 #if defined(__x86_64__) || defined(_M_X64)
 			__builtin_ia32_pause();
 #else
@@ -619,7 +271,7 @@ void ThreadPool::workerThread() {
 			runTask(task);
 		} else {
 			std::uint64_t prev =
-			    task_state.fetch_add(PENDING_ONE - ACTIVE_ONE, std::memory_order_acq_rel);
+				task_state.fetch_add(PENDING_ONE - ACTIVE_ONE, std::memory_order_acq_rel);
 			if (activeFromState(prev) == 1 && pendingFromState(prev) == 0) {
 				task_state.notify_all();
 			}
@@ -637,8 +289,7 @@ void ThreadPool::workerThread() {
  */
 ThreadPool::ThreadPool(std::size_t n) : num_threads(n) {
 
-	if (n == 0)
-	    throw std::invalid_argument("ThreadPool: n > 0 required");
+	if (n == 0) throw std::invalid_argument("ThreadPool: n > 0 required");
 	workers.reserve(n);
 	for (std::size_t i = 0; i < n; ++i) {
 		workers.emplace_back(&ThreadPool::workerThread, this);
@@ -646,7 +297,9 @@ ThreadPool::ThreadPool(std::size_t n) : num_threads(n) {
 
 }
 
-/// Stops the pool: calls shutdown(), joining all workers.
+/**
+ * @brief Stops the pool: calls shutdown(), joining all workers.
+ */
 ThreadPool::~ThreadPool() {
 
 	shutdown();
@@ -712,7 +365,7 @@ ThreadPool &getStaticThreadPool() {
 
 	unsigned int maxThreads = std::max(2u, std::thread::hardware_concurrency());
 	static ThreadPool instance(
-	    std::min({static_cast<std::size_t>(maxThreads), GlobalThreadCaps::MAX_USEFUL_THREADS}));
+		std::min({static_cast<std::size_t>(maxThreads), GlobalThreadCaps::MAX_USEFUL_THREADS}));
 	return instance;
 
 }

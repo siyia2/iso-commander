@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file testHarness.h
  * @brief Provides release-active assertions, temporary fixtures and test-group execution.
  */
 
@@ -17,7 +17,7 @@ namespace isocmd_tests {
 
 	// Unlike assert(), this remains active in release builds.
 #define CHECK(...) do { if (!(__VA_ARGS__)) throw std::runtime_error( \
-    std::string(__FILE__) + ":" + std::to_string(__LINE__) + ": " #__VA_ARGS__); } while (false)
+	std::string(__FILE__) + ":" + std::to_string(__LINE__) + ": " #__VA_ARGS__); } while (false)
 
 	/**
 	 * @brief Owns a temporary directory and removes its contents on scope exit.
@@ -25,6 +25,9 @@ namespace isocmd_tests {
 	struct TempDir {
 		fs::path path;
 
+		/**
+		 * @brief Create an isolated directory for test files.
+		 */
 		TempDir() {
 
 			auto pattern = (fs::temp_directory_path() / "isocmd-unit-XXXXXX").string();
@@ -34,13 +37,23 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Remove the temporary test directory and its contents.
+		 */
 		~TempDir() {
 
 			std::error_code ec; fs::remove_all(path, ec);
 
 		}
 
+		/**
+		 * @brief Disallow copy construction of this TempDir instance.
+		 */
 		TempDir(const TempDir&) = delete;
+
+		/**
+		 * @brief Disallow copy assignment of this TempDir instance.
+		 */
 		TempDir& operator=(const TempDir&) = delete;
 	};
 
@@ -50,26 +63,40 @@ namespace isocmd_tests {
 	struct ReadFd {
 		int fd;
 
+		/**
+		 * @brief Open a fixture file for reading.
+		 */
 		explicit ReadFd(const fs::path& p) : fd(posix::open(p.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC)) {
 
 			CHECK(fd >= 0);
 
 		}
 
+		/**
+		 * @brief Close the fixture's read descriptor.
+		 */
 		~ReadFd() {
 
 			posix::close(fd);
 
 		}
 
+		/**
+		 * @brief Disallow copy construction of this ReadFd instance.
+		 */
 		ReadFd(const ReadFd&) = delete;
+
+		/**
+		 * @brief Disallow copy assignment of this ReadFd instance.
+		 */
 		ReadFd& operator=(const ReadFd&) = delete;
 	};
 
 	using Test = std::pair<const char*, void(*)()>;
 
 	/**
-	 * @brief Runs every registered test group, reports failures and returns a nonzero status on failure.
+	 * @brief Runs every registered test group, reports failures and returns a nonzero status on
+	 * failure.
 	 */
 	inline int runTests(std::string_view suite, std::initializer_list<Test> tests) {
 

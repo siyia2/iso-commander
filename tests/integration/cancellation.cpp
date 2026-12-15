@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file cancellation.cpp
  * @brief Exercises SIGINT cancellation and recovery of filesystem operations.
  */
 
@@ -17,18 +17,27 @@ import isocmd.search.backend.searchObservers;
 
 namespace isocmd_tests {
 
+	/**
+	 * @brief Exercise SIGINT cancellation and recovery.
+	 */
 	void cancellation() {
 
 		struct Restore {
 			posix::SignalAction previous{};
 			bool flag = GlobalState::g_operationCancelled.exchange(false);
 
+			/**
+			 * @brief Save the operation state that this test changes.
+			 */
 			Restore() {
 
 				CHECK(posix::sigaction(posix::kSIGINT, nullptr, &previous) == 0);
 
 			}
 
+			/**
+			 * @brief Restore the state saved before the fixture ran.
+			 */
 			~Restore() {
 
 				posix::sigaction(posix::kSIGINT, &previous, nullptr); GlobalState::g_operationCancelled = flag;
@@ -50,7 +59,7 @@ namespace isocmd_tests {
 		reporter.flush(); CHECK(errors.size() == 2 && successes.empty());
 		for (const auto& error : errors) {
 			CHECK(error.contains(std::string(resolveVerboseTheme().label) + ": " +
-			      std::string(getCpMvRmColors().error_label) + "Cancelled") && !error.contains('\n'));
+			          std::string(getCpMvRmColors().error_label) + "Cancelled") && !error.contains('\n'));
 		}
 		std::vector<std::string> files; std::size_t scanCancellations = 0; std::mutex fm;
 		const SearchObservers observers{.cancelled = [&] { ++scanCancellations; }};
@@ -61,6 +70,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Supply input while a copy is in progress to exercise cancellation.
+	 */
 	static bool feedActiveCopy(int fd, const std::atomic<std::size_t>& bytes) {
 
 		const auto deadline = std::chrono::steady_clock::now()+std::chrono::seconds(10);
@@ -72,23 +84,32 @@ namespace isocmd_tests {
 			else break;
 		}
 		while (bytes.load() == 0 && std::chrono::steady_clock::now()<deadline)
-		    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		return sent == chunk.size() && bytes.load() == chunk.size();
 
 	}
 
+	/**
+	 * @brief Exercise active copy cancellation and recovery.
+	 */
 	void activeCancellation() {
 
 		struct Restore {
 			posix::SignalAction previous{};
 			bool flag = GlobalState::g_operationCancelled.load();
 
+			/**
+			 * @brief Save the operation state that this test changes.
+			 */
 			Restore() {
 
 				CHECK(posix::sigaction(posix::kSIGINT, nullptr, &previous) == 0); GlobalState::g_operationCancelled = false;
 
 			}
 
+			/**
+			 * @brief Restore the state saved before the fixture ran.
+			 */
 			~Restore() {
 
 				posix::sigaction(posix::kSIGINT, &previous, nullptr); GlobalState::g_operationCancelled = flag;
@@ -103,7 +124,12 @@ namespace isocmd_tests {
 		// open. Copy cannot finish successfully before SIGINT is delivered.
 		std::jthread worker;
 
-		struct Pipe { int fd; ~Pipe() {
+		struct Pipe { int fd;
+
+			/**
+			 * @brief Close the pipe descriptor used to coordinate cancellation.
+			 */
+			~Pipe() {
 
 				if (fd >= 0) posix::close(fd);
 

@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * @file mdf2iso.cpp
+ * @brief MDF sector detection and batched ISO payload extraction.
+ */
 // Modified for ISO Commander; modified version dated 2026-11-30.
 // ISO Commander port: GPL-3.0-or-later.
 // The original GPL-2.0-or-later copyright and license notice below is retained for attribution.
@@ -26,7 +31,7 @@ namespace fs = std::filesystem;
     but WITHOUT ANY WARRANTY; without even the implied warranty of
     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
     GNU General Public License for more details.
-*/
+ */
 
 /**
  * @brief Detects the MDF sector layout using the original mdf2iso signatures.
@@ -42,23 +47,19 @@ namespace fs = std::filesystem;
 bool MdfTypeInfo::determineMdfType(std::ifstream& mdfFile) {
 
 	static constexpr char kSyncPattern[] =
-	    "\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00";
+		"\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00";
 	static constexpr char kMdfDataPattern[] =
-	    "\x80\xc0\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80";
+		"\x80\xc0\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80";
 	static constexpr char kMdfAudioPattern[] =
-	    "\x80\x80\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80";
+		"\x80\x80\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80";
 	char buf[12];
 
 	mdfFile.seekg(0);
-	if (!mdfFile.read(buf, sizeof(buf))) {
-		return false;
-	}
+	if (!mdfFile.read(buf, sizeof(buf))) return false;
 
 	const bool hasSync = std::memcmp(kSyncPattern, buf, sizeof(buf)) == 0;
 	mdfFile.seekg(2352);
-	if (!mdfFile.read(buf, sizeof(buf))) {
-		return false;
-	}
+	if (!mdfFile.read(buf, sizeof(buf))) return false;
 
 	if (hasSync && std::memcmp(kMdfDataPattern, buf, sizeof(buf)) == 0) {
 		seek_head = 16;
@@ -130,13 +131,14 @@ namespace {
 		char buf[8];
 
 		return mdfFile.read(buf, sizeof(buf)) &&
-		       std::memcmp("\x01" "CD001" "\x01\x00", buf, sizeof(buf)) != 0;
+			std::memcmp("\x01" "CD001" "\x01\x00", buf, sizeof(buf)) != 0;
 
 	}
 
 	/**
 	 * @brief Extracts sector data payloads from the MDF stream and writes them to the ISO stream.
 	 *
+	 * @param cancelled Optional flag recording cancellation observed during conversion.
 	 * @param[in,out] mdfFile Source MDF binary input stream.
 	 * @param[in,out] isoFile Destination ISO binary output stream.
 	 * @param[in] isoPath Path to the destination ISO file (used on cancellation cleanup).
@@ -146,28 +148,24 @@ namespace {
 	 * @return true if all sectors are written without error or cancellation, false otherwise.
 	 */
 	bool copySectors(
-	    std::ifstream& mdfFile,
-	    std::ofstream& isoFile,
-	    const std::string& isoPath,
-	    const MdfTypeInfo& layout,
-	    std::size_t sectorCount,
-	    std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
+		std::ifstream& mdfFile,
+		std::ofstream& isoFile,
+		const std::string& isoPath,
+		const MdfTypeInfo& layout,
+		std::size_t sectorCount,
+		std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
 
 		constexpr std::size_t sectorsPerBatch = 128;
 		std::vector<char> rawBuffer(sectorsPerBatch * layout.sector_size);
 		std::vector<char> payloadBuffer(sectorsPerBatch * layout.sector_data);
 
 		while (sectorCount > 0) {
-			if (consumeCancellationFlag(cancelled)) {
-				return abortConversion(isoFile, isoPath);
-			}
+			if (consumeCancellationFlag(cancelled)) return abortConversion(isoFile, isoPath);
 
 			const auto count = std::min(sectorCount, sectorsPerBatch);
 			const auto rawBytes = count * layout.sector_size;
 			const auto payloadBytes = count * layout.sector_data;
-			if (!mdfFile.read(rawBuffer.data(), rawBytes)) {
-				return false;
-			}
+			if (!mdfFile.read(rawBuffer.data(), rawBytes)) return false;
 
 			for (std::size_t i = 0; i < count; ++i) {
 				const char* source = rawBuffer.data() + i * layout.sector_size + layout.seek_head;
@@ -179,13 +177,9 @@ namespace {
 				}
 			}
 
-			if (consumeCancellationFlag(cancelled)) {
-				return abortConversion(isoFile, isoPath);
-			}
+			if (consumeCancellationFlag(cancelled)) return abortConversion(isoFile, isoPath);
 
-			if (!isoFile.write(payloadBuffer.data(), payloadBytes)) {
-				return false;
-			}
+			if (!isoFile.write(payloadBuffer.data(), payloadBytes)) return false;
 
 			if (completedBytes) {
 				completedBytes->fetch_add(payloadBytes, std::memory_order_relaxed);
@@ -203,54 +197,44 @@ namespace {
 /**
  * @brief Converts an MDF disc image into an ISO image by stripping sector headers and ECC data.
  *
- * @param[in,out] completedBytes Optional atomic byte counter updated as payload data is written.
+ * - @p completedBytes Optional atomic byte counter updated as payload data is written.
  * @return true if conversion completes successfully, false on I/O failure or cancellation.
  */
 bool convertMdfToIso(
-    const std::string& mdfPath,
-    const std::string& isoPath,
-    std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
+	const std::string& mdfPath,
+	const std::string& isoPath,
+	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
 
-	if (consumeCancellationFlag(cancelled)) {
-		return false;
-	}
+	if (consumeCancellationFlag(cancelled)) return false;
 
 	std::ifstream mdfFile(mdfPath, std::ios::binary);
 
-	if (!mdfFile.is_open() || !validateHeaderOffset(mdfFile)) {
-		return false;
-	}
+	if (!mdfFile.is_open() || !validateHeaderOffset(mdfFile)) return false;
 
-	if (consumeCancellationFlag(cancelled)) {
-		return false;
-	}
+	if (consumeCancellationFlag(cancelled)) return false;
 
 	MdfTypeInfo layout;
 
-	if (!layout.determineMdfType(mdfFile)) {
-		return false;
-	}
+	if (!layout.determineMdfType(mdfFile)) return false;
 
 	std::ofstream isoFile(isoPath, std::ios::binary);
 
-	if (!isoFile.is_open()) {
-		return false;
-	}
+	if (!isoFile.is_open()) return false;
 
 	mdfFile.seekg(0, std::ios::end);
 
 	const std::size_t sourceLength =
-	    static_cast<std::size_t>(mdfFile.tellg()) / layout.sector_size;
+		static_cast<std::size_t>(mdfFile.tellg()) / layout.sector_size;
 
 	mdfFile.seekg(0, std::ios::beg);
 
 	return copySectors(
-	    mdfFile,
-	    isoFile,
-	    isoPath,
-	    layout,
-	    sourceLength,
-	    completedBytes, cancelled
+		mdfFile,
+		isoFile,
+		isoPath,
+		layout,
+		sourceLength,
+		completedBytes, cancelled
 	);
 
 }

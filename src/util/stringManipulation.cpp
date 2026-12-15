@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file stringManipulation.cpp
+ * @brief Path transformations and string formatting for displayed entries.
+ */
+
 module isocmd.util.stringManipulation;
 
 import std;
@@ -8,6 +13,7 @@ import isocmd.ui.display.display;
 
 /**
  * @brief Converts a string to lowercase in-place.
+ *
  * @param str The string to modify.
  */
 void toLowerInPlace(std::string& str) {
@@ -18,17 +24,18 @@ void toLowerInPlace(std::string& str) {
 	static const auto lower = [] {
 		std::array<unsigned char, 256> table{};
 		for (std::size_t i = 0; i < table.size(); ++i)
-		    table[i] = static_cast<unsigned char>(std::tolower(static_cast<int>(i)));
+			table[i] = static_cast<unsigned char>(std::tolower(static_cast<int>(i)));
 		return table;
 	}();
 
 	for (char& c : str)
-	    c = static_cast<char>(lower[static_cast<unsigned char>(c)]);
+		c = static_cast<char>(lower[static_cast<unsigned char>(c)]);
 
 }
 
 /**
- * @brief Checks whether the full path should be displayed based on the UI location and global configuration flags.
+ * @brief Checks whether the full path should be displayed based on the UI location and global
+ * configuration flags.
  *
  * @param location A string key representing the specific UI context.
  * @return true if the full path should be displayed without shortening, false otherwise.
@@ -36,9 +43,9 @@ void toLowerInPlace(std::string& str) {
 static bool shouldShowFullPath(const std::string& location) {
 
 	return (displayConfig::toggleFullListMount && location == "mount") ||
-	       (displayConfig::toggleFullListCpMvRm && location == "cp_mv_rm") ||
-	       (displayConfig::toggleFullListConvert2iso && location == "convert2iso") ||
-	       (displayConfig::toggleFullListWrite2usb && location == "write2usb");
+		(displayConfig::toggleFullListCpMvRm && location == "cp_mv_rm") ||
+		(displayConfig::toggleFullListConvert2iso && location == "convert2iso") ||
+		(displayConfig::toggleFullListWrite2usb && location == "write2usb");
 
 }
 
@@ -92,7 +99,8 @@ static std::string shortenDirectory(std::string_view originalDir) {
 }
 
 /**
- * @brief Decomposes a file path into a directory and filename, applying shortening logic to the directory.
+ * @brief Decomposes a file path into a directory and filename, applying shortening logic to the
+ * directory.
  *
  * @details This function separates the filename from the directory path. Depending on the 'location'
  *          and global configuration, the directory path is either returned as-is or processed through a
@@ -101,8 +109,8 @@ static std::string shortenDirectory(std::string_view originalDir) {
  *          To optimize performance and avoid redundant string manipulations, the results of shortened
  *          directories are stored in a global cache (GlobalCaches::transformationCache).
  *
- * @param path The full input path to process.
- * @param location A string key used to check if full-path display is toggled for specific UI contexts.
+ * - @p path The full input path to process.
+ * - @p location A string key used to check if full-path display is toggled for specific UI contexts.
  * @return A pair of string_views:
  *         - first: The processed (shortened or original) directory.
  *         - second: The original filename.
@@ -118,16 +126,12 @@ std::pair<std::string_view, std::string_view> extractDirectoryAndFilename(std::s
 	const std::string_view filename = (lastSlashPos == std::string_view::npos) ?
 	                                   path : path.substr(lastSlashPos + 1);
 
-	if (lastSlashPos == std::string_view::npos) {
-		return {"", filename};
-	}
+	if (lastSlashPos == std::string_view::npos) return {"", filename};
 
 	const std::string_view originalDir = path.substr(0, lastSlashPos);
 
 	// 2. Check for "Full Path" flags (no processing needed)
-	if (shouldShowFullPath(location)) {
-		return {originalDir, filename};
-	}
+	if (shouldShowFullPath(location)) return {originalDir, filename};
 
 	// 3. Fast-Path: Transparent Cache Lookup
 	if (auto it = GlobalCaches::transformationCache.find(originalDir);
@@ -140,8 +144,8 @@ std::pair<std::string_view, std::string_view> extractDirectoryAndFilename(std::s
 
 	// 5. Store result in cache and return a view of it
 	auto [it, inserted] = GlobalCaches::transformationCache.emplace(
-	    std::string(originalDir),
-	    std::move(processedDir)
+		std::string(originalDir),
+		std::move(processedDir)
 	);
 
 	return {std::string_view(it->second), filename};
@@ -162,7 +166,7 @@ std::tuple<std::string_view, std::string_view, std::string_view> parseMountPoint
 
 	// 1. Transparent lookup: 0 allocations to check the cache
 	if (auto it = GlobalCaches::cachedParsesForUmount.find(dir);
-			 it != GlobalCaches::cachedParsesForUmount.end()) {
+		it != GlobalCaches::cachedParsesForUmount.end()) {
 		const auto& [d, f, h] = it->second;
 		return {d, f, h}; // Implicitly converts std::string to std::string_view
 	}
@@ -190,7 +194,7 @@ std::tuple<std::string_view, std::string_view, std::string_view> parseMountPoint
 
 	// 3. Store in cache once
 	auto& stored = GlobalCaches::cachedParsesForUmount[std::string(dir)] =
-	               {std::move(directoryPart), std::move(filenamePart), std::move(hashPart)};
+		{std::move(directoryPart), std::move(filenamePart), std::move(hashPart)};
 
 	// 4. Return views of the strings now owned by the cache
 	return {std::get<0>(stored), std::get<1>(stored), std::get<2>(stored)};
@@ -215,7 +219,7 @@ std::string trimWhitespace(const std::string& str) {
 		if (trimmed[i] == ' ') {
 			// Check neighbors to see if we are adjacent to a semicolon
 			bool adjSemicolon = (i + 1 < trimmed.length() && trimmed[i + 1] == ';') ||
-			                    (i > 0 && trimmed[i - 1] == ';');
+				(i > 0 && trimmed[i - 1] == ';');
 			if (!adjSemicolon) {
 				result += ' ';
 			}

@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file verbose.cpp
+ * @brief Detailed operation outcomes and interactive search reports.
+ */
+
 module isocmd.ui.info.verbose;
 
 import std;
+import isocmd.util.stringManipulation;
 import isocmd.ops.umount;
 import isocmd.ops.mount;
 import isocmd.ops.mountRecords;
@@ -17,6 +23,9 @@ import isocmd.ui.display.themes;
 
 VerboseSets verboseSets;
 
+/**
+ * @brief Clear operation messages and release stored mount and unmount records.
+ */
 void clearGlobalVerboseSets() {
 
 	verboseSets.operationCompleted.clear();
@@ -28,10 +37,13 @@ void clearGlobalVerboseSets() {
 
 }
 
+/**
+ * @brief Return the steady-clock timestamp in nanoseconds for measuring durations.
+ */
 std::int64_t monotonicNowNs() {
 
 	return std::chrono::duration_cast<std::chrono::nanoseconds>(
-	    std::chrono::steady_clock::now().time_since_epoch()).count();
+		std::chrono::steady_clock::now().time_since_epoch()).count();
 
 }
 
@@ -59,175 +71,74 @@ std::string formatVerboseLine(std::string_view operation, std::string_view line)
 	const auto operationColor = getOperationColor(operation);
 	std::string result;
 	result.reserve(line.size() + operationColor.size() + operation.size() +
-	               theme.label.size() + offset + 8);
+		theme.label.size() + offset + 8);
 
 	const auto body = line.substr(offset);
 	for (std::string_view status : {"✓ ", "– ", "✗ "}) {
 		if (!body.starts_with(status)) continue;
 		result.append(line.substr(0, offset + status.size()))
-		      .append(operationColor).append(operation)
-		      .append(theme.label).append(": ")
-		      .append(offset ? line.substr(0, offset) : theme.reset)
-		      .append(body.substr(status.size()));
+			.append(operationColor).append(operation)
+			.append(theme.label).append(": ")
+			.append(offset ? line.substr(0, offset) : theme.reset)
+			.append(body.substr(status.size()));
 		return result;
 	}
 
 	// Token and destination validation messages have no preexisting status.
-	result.append(theme.error).append("✗ ")
-	      .append(operationColor).append(operation)
-	      .append(theme.label).append(": ")
-	      .append(theme.error).append(line);
+	appendText(result, {theme.error, "✗ ", operationColor, operation, theme.label, ": ", theme.error, line});
 	if (!offset) result.append(theme.reset);
 	return result;
 
 }
 
 /**
- * @brief Prints categorized operation results, sorted case-insensitively.
- *
- * Manages terminal state and prints sorted batches of success, warning and
- * error messages.
- *
- * - **Signal safety:** ignores SIGINT and disables Ctrl+D so results are
- *   read before returning to the main menu.
- * - **No copies:** sorts and prints std::string_view views of the input sets.
- * - **Case-insensitive:** std::lexicographical_compare with std::tolower.
- * - **Stream routing:** error-type items go to std::cerr with colors from
- *   VerboseAndDatabaseTheme.
- * - **Resize:** the whole print body is a render lambda handed to
- *   pressEnterToContinueWithRepaint(), so a resize during the wait repaints
- *   the results instead of clearing the screen and leaving only the prompt.
- *
- * @param primarySet   Main data set (e.g. successful unmounts or conversions).
- * @param secondarySet Supporting data (e.g. already unmounted or skipped
- *                     items).
- * @param tertiarySet  Additional context (e.g. specific warning categories).
- * @param errorSet     Explicit failure strings.
- * @param operation    Short operation label on each result.
- * @param layout       Result presentation layout.
+ * @brief Start each group lazily, so compact mount records need no preliminary
+ * count pass. Preserve the strings-before-records order within a group.
  */
-void verbosePrint(std::unordered_set<std::string>& primarySet,
-            std::unordered_set<std::string>& secondarySet,
-            std::unordered_set<std::string>& tertiarySet,
-            std::unordered_set<std::string>& errorSet,
-            VerboseLayout layout, std::string_view operation) {
-
+void verbosePrint(std::string_view operation, VerboseLayout layout) {
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
-	auto render = [&] {
-
-		const VerboseAndDatabaseTheme vt = getVerboseTheme();
+	pressEnterToContinueWithRepaint([&] {
+		const auto vt = getVerboseTheme();
 		SyncOutput sync;
 		clearScrollBuffer();
 		std::cout << "\n";
 
-		// Stored mount/unmount records: how many there are, and how to walk them as
-		// formatted lines (one line in memory at a time).
-		struct RecordSource {
-			std::function<std::size_t()> count;
-			std::function<void(const std::function<void(std::string_view)>&)> each;
-		};
-
-		bool printedGroup = false;
-
-		// Prints @p set sorted, then the stored records of @p records (mount and
-		// unmount results), formatted one at a time while printing, so no second copy
-		// of all lines is built (see forEachMountLine(), forEachUmountLine()).
-		auto printSortedSet = [&](std::unordered_set<std::string>& set, bool isError = false,
-		                          const RecordSource* records = nullptr) {
-
-			const bool hasRecords = records && records->count() > 0;
-			if (set.empty() && !hasRecords) return;
-
-			auto emit = [&](std::string_view item) {
-
-				const auto line = formatVerboseLine(operation, item);
-				if (isError)
-				    std::cerr << vt.red << line << vt.reset << "\n";
+		const bool mount = layout == VerboseLayout::Mount;
+		bool printed = false;
+		auto group = [&](const auto& messages, std::optional<MountRecKind> kind, bool error = false) {
+			bool first = true;
+			auto emit = [&](std::string_view message) {
+				if (first && printed)
+					std::cout << "\n";
+				first = false;
+				printed = true;
+				const auto line = formatVerboseLine(operation, message);
+				if (error)
+					std::cerr << vt.red << line << vt.reset << "\n";
 				else
-				    std::cout << line << "\n";
+					std::cout << line << "\n";
 
 			};
 
-			if (printedGroup) std::cout << "\n";
-			printedGroup = true;
-
-			if (!set.empty()) {
-				std::vector<std::string_view> views;
-				views.reserve(set.size());
-				for (const auto& s : set)
-				    views.emplace_back(s);
-
-				std::sort(views.begin(), views.end(), [](std::string_view a, std::string_view b) {
-
-					return std::lexicographical_compare(
-					    a.begin(), a.end(), b.begin(), b.end(),
-					    [](char x, char y) {
-
-							return std::tolower((unsigned char)x) < std::tolower((unsigned char)y);
-
-						}
-					);
-
-				});
-
-				for (std::string_view item : views) emit(item);
-			}
-
-			if (hasRecords) records->each(emit);
-
+			std::vector<std::string_view> views(messages.begin(), messages.end());
+			std::sort(views.begin(), views.end(),
+				[](auto a, auto b) { return mount_records::compareIgnoreCase(a, b) < 0; });
+			for (auto item : views)
+				emit(item);
+			if (!kind) return;
+			if (mount)
+				forEachMountLine(*kind, emit);
+			else if (layout == VerboseLayout::Basic)
+				forEachUmountLine(*kind == MountRecKind::Completed, emit);
 		};
-
-		auto mountSource = [](MountRecKind kind) {
-
-			return RecordSource{
-				[kind] { return countMountRecords(kind); },
-				[kind](const std::function<void(std::string_view)>& fn) { forEachMountLine(kind, fn); }};
-
-		};
-		auto umountSource = [](bool completed) {
-
-			return RecordSource{
-				[completed] { return countUmountRecords(completed); },
-				[completed](const std::function<void(std::string_view)>& fn) { forEachUmountLine(completed, fn); }};
-
-		};
-		const RecordSource mountCompleted = mountSource(MountRecKind::Completed);
-		const RecordSource mountSkipped   = mountSource(MountRecKind::Skipped);
-		const RecordSource mountFailed    = mountSource(MountRecKind::Failed);
-		const RecordSource umountCompleted = umountSource(true);
-		const RecordSource umountFailed    = umountSource(false);
-
-		switch (layout) {
-			case VerboseLayout::Umount:
-			    printSortedSet(primarySet);
-				printSortedSet(secondarySet);
-				printSortedSet(errorSet, true);
-				break;
-			case VerboseLayout::Basic: // everything but mount; unmount results also come from umount records
-			    printSortedSet(primarySet, false, &umountCompleted);
-				printSortedSet(secondarySet, false, &umountFailed);
-				printSortedSet(errorSet);
-				break;
-			case VerboseLayout::Mount: // mount: completed / skipped / failed also come from mount records
-			    printSortedSet(primarySet, false, &mountCompleted);
-				printSortedSet(tertiarySet, false, &mountSkipped);
-				printSortedSet(secondarySet, true, &mountFailed);
-				printSortedSet(errorSet, true);
-				break;
-			case VerboseLayout::Conversion:
-			    printSortedSet(secondarySet);
-				printSortedSet(tertiarySet);
-				printSortedSet(errorSet);
-				printSortedSet(primarySet);
-				break;
-		}
-
-	};
-
-	pressEnterToContinueWithRepaint(render);
-
+		group(verboseSets.operationCompleted, MountRecKind::Completed);
+		if (layout != VerboseLayout::Basic)
+			group(verboseSets.operationSkipped, MountRecKind::Skipped);
+		group(verboseSets.operationFailed, MountRecKind::Failed, mount);
+		group(verboseSets.uniqueErrorTokenMessages, std::nullopt, mount);
+	});
 }
 
 /**
@@ -258,11 +169,11 @@ void displayErrors() {
 static bool hasNoValidInput() {
 
 	return !verboseSets.uniqueErrorTokenMessages.empty() &&
-	       verboseSets.operationFailed.empty() &&
-	       verboseSets.operationSkipped.empty() &&
-	       verboseSets.operationCompleted.empty() &&
-	       verboseSets.mountRecords.empty() &&
-	       verboseSets.umountRecords.empty();
+		verboseSets.operationFailed.empty() &&
+		verboseSets.operationSkipped.empty() &&
+		verboseSets.operationCompleted.empty() &&
+		verboseSets.mountRecords.empty() &&
+		verboseSets.umountRecords.empty();
 
 }
 
@@ -289,32 +200,6 @@ static void renderNoValidInputNotice() {
 }
 
 /**
- * @brief Clears the scroll buffer and prints detailed operation results via
- *        verbosePrint.
- *
- * Mount operations pass verboseSets.operationSkipped and use layout mode 2;
- * all other operations pass an empty set and use layout mode 1.
- *
- * @param operation Action string ("mount", "mv", "rm", "umount", ...) used to
- *                  select the skipped-items set and layout mode.
- */
-static void printVerboseResults(const std::string& operation) {
-
-	const bool isMount = (operation == "mount");
-	std::unordered_set<std::string> emptySet;
-
-	clearScrollBuffer();
-	verbosePrint(
-	    verboseSets.operationCompleted,
-	    verboseSets.operationFailed,
-	    isMount ? verboseSets.operationSkipped : emptySet,
-	    verboseSets.uniqueErrorTokenMessages,
-	    isMount ? VerboseLayout::Mount : VerboseLayout::Basic, operation
-	);
-
-}
-
-/**
  * @brief Determines whether line-editor history should be cleared after a
  *        destructive operation on filtered results.
  *
@@ -326,12 +211,12 @@ static void printVerboseResults(const std::string& operation) {
  *         and resetFilterAfterOperation are true; false otherwise.
  */
 static bool shouldClearLineEditorHistory(const std::string& operation,
-                                       bool isFiltered,
-                                       bool resetFilterAfterOperation) {
+	bool isFiltered,
+	bool resetFilterAfterOperation) {
 
 	const bool isDestructive = (operation == "mv" ||
-	                            operation == "rm" ||
-	                            operation == "umount");
+		operation == "rm" ||
+		operation == "umount");
 	return isDestructive && isFiltered && resetFilterAfterOperation;
 
 }
@@ -347,8 +232,7 @@ static bool shouldClearLineEditorHistory(const std::string& operation,
  *   umountRecords are all empty, clears the scroll buffer, prints the notice,
  *   and waits for Enter.
  * - **Verbose output:** if @p verbose is true, clears the scroll buffer and
- *   calls verbosePrint. Mount operations pass operationSkipped and use layout
- *   mode 2; all others pass an empty set and use mode 1.
+ *   calls verbosePrint. The mount layout includes the skipped group.
  * - **History clear:** after a destructive operation (mv, rm, umount), if
  *   @p isFiltered and @p resetFilterAfterOperation are both true, line-editor history is
  *   cleared so stale indices cannot be re-run.
@@ -363,12 +247,13 @@ static bool shouldClearLineEditorHistory(const std::string& operation,
  *                        history clear on the next results pass.
  */
 void handleSelectIsoFilesResults(const std::string& operation, bool& verbose,
-                                 bool& isFiltered, bool& resetFilterAfterOperation) {
+	bool& isFiltered, bool& resetFilterAfterOperation) {
 
 	if (hasNoValidInput()) {
 		renderNoValidInputNotice();
 	} else if (verbose) {
-		printVerboseResults(operation);
+		clearScrollBuffer();
+		verbosePrint(operation, operation == "mount" ? VerboseLayout::Mount : VerboseLayout::Basic);
 	}
 
 	if (shouldClearLineEditorHistory(operation, isFiltered, resetFilterAfterOperation)) {
@@ -392,9 +277,9 @@ namespace {
 	 * @param vt               Theme structure providing color codes.
 	 */
 	void printInvalidPathsReport(const std::unordered_set<std::string>& invalidPaths,
-	                             std::size_t totalProcessed,
-	                             bool hasValidPaths,
-	                             const VerboseAndDatabaseTheme& vt) {
+		std::size_t totalProcessed,
+		bool hasValidPaths,
+		const VerboseAndDatabaseTheme& vt) {
 
 		if (invalidPaths.empty()) return;
 
@@ -441,12 +326,12 @@ namespace {
 	 * @param vt            Theme structure providing color codes.
 	 */
 	void printDatabaseRefreshOutcome(bool isCancelled,
-	                                 bool hasIsoFiles,
-	                                 bool hasValidPaths,
-	                                 bool newISOFound,
-	                                 bool saveSuccess,
-	                                 int deltaCount,
-	                                 const VerboseAndDatabaseTheme& vt) {
+		bool hasIsoFiles,
+		bool hasValidPaths,
+		bool newISOFound,
+		bool saveSuccess,
+		int deltaCount,
+		const VerboseAndDatabaseTheme& vt) {
 
 		if (isCancelled) {
 			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.yellow << "Cancelled" << vt.green << "]" << vt.bold << "\n";
@@ -476,8 +361,8 @@ namespace {
 	 * @param repaintCallerHeader Optional callback to reprint caller screen header on resize.
 	 */
 	void renderDatabaseRefreshReport(const DatabaseRefreshReport& report,
-	                                 const VerboseAndDatabaseTheme& vt,
-	                                 const std::function<void()>& repaintCallerHeader = {}) {
+		const VerboseAndDatabaseTheme& vt,
+		const std::function<void()>& repaintCallerHeader = {}) {
 
 		SyncOutput sync;
 		clearScrollBuffer();
@@ -493,34 +378,39 @@ namespace {
 		}
 
 		printInvalidPathsReport(report.invalidPaths,
-		                        report.totalProcessed,
-		                        report.hasValidPaths,
-		                        vt);
+			report.totalProcessed,
+			report.hasValidPaths,
+			vt);
 		printUniqueErrorMessages(report.uniqueErrorMessages);
 
 		std::cout << color << "\nTime Elapsed: " << std::fixed << std::setprecision(1)
 		          << report.totalElapsed << "s\n";
 
 		printDatabaseRefreshOutcome(report.cancelled,
-		                            report.hasIsoFiles,
-		                            report.hasValidPaths,
-		                            report.newISOFound,
-		                            report.saveSuccess,
-		                            report.deltaCount,
-		                            vt);
+			report.hasIsoFiles,
+			report.hasValidPaths,
+			report.newISOFound,
+			report.saveSuccess,
+			report.deltaCount,
+			vt);
 
 	}
 
 } // namespace
 
+/**
+ * @brief Render the completed import statistics and any path errors.
+ */
 void displayDatabaseRefreshReport(const DatabaseRefreshReport& report,
-                                  const VerboseAndDatabaseTheme& vt,
-                                  const std::function<void()>& repaintCallerHeader) {
-    pressEnterToContinueWithRepaint([&] {
-        auto frame = report;
-        frame.cancelled = GlobalState::g_operationCancelled;
-        renderDatabaseRefreshReport(frame, vt, repaintCallerHeader);
-    });
+	const VerboseAndDatabaseTheme& vt,
+	const std::function<void()>& repaintCallerHeader) {
+
+	pressEnterToContinueWithRepaint([&] {
+		auto frame = report;
+		frame.cancelled = GlobalState::g_operationCancelled;
+		renderDatabaseRefreshReport(frame, vt, repaintCallerHeader);
+	});
+
 }
 
 /**
@@ -598,7 +488,7 @@ void verboseFind(std::unordered_set<std::string>& invalidDirectoryPaths, const s
  * @return Captured and normalized diagnostic output from `verboseFind`.
  */
 static std::string captureVerboseFindOutput(ImageSearchReportContext& req,
-                                            const bool hadDirectories) {
+	const bool hadDirectories) {
 
 	std::ostringstream verboseFindBuf;
 	{
@@ -627,12 +517,10 @@ static std::string captureVerboseFindOutput(ImageSearchReportContext& req,
  * @param hasFindContent Whether `verboseFind` produced more than a single character.
  */
 static void printDiscoveryStatusBlocks(const ImageSearchReportContext& req,
-                                       const VerboseAndDatabaseTheme& vt,
-                                       const bool hasFindContent) {
+	const VerboseAndDatabaseTheme& vt,
+	const bool hasFindContent) {
 
-	if (GlobalState::g_operationCancelled.load()) {
-		return;
-	}
+	if (GlobalState::g_operationCancelled.load()) return;
 
 	const char* const sectionPrefix = hasFindContent ? "\n\n" : "\n";
 
@@ -682,13 +570,13 @@ static void printDiscoveryStatusBlocks(const ImageSearchReportContext& req,
  * @param hasFindContent      Whether `verboseFindOutput` has substantial content.
  */
 static void renderImageSearchSummary(const ImageSearchReportContext& req,
-                                     const VerboseAndDatabaseTheme& vt,
-                                     const std::function<void()>& repaintCallerHeader,
-                                     const std::string& verboseFindOutput,
-                                     const std::size_t totalProcessed,
-                                     const double totalElapsedTime,
-                                     const bool hadDirectories,
-                                     const bool hasFindContent) {
+	const VerboseAndDatabaseTheme& vt,
+	const std::function<void()>& repaintCallerHeader,
+	const std::string& verboseFindOutput,
+	const std::size_t totalProcessed,
+	const double totalElapsedTime,
+	const bool hadDirectories,
+	const bool hasFindContent) {
 
 	SyncOutput sync;
 	clearScrollBuffer();
@@ -731,8 +619,9 @@ static void renderImageSearchSummary(const ImageSearchReportContext& req,
  *   6. Hand a render lambda to `pressEnterToContinueWithRepaint`. The lambda
  *      calls `repaintCallerHeader` first when set, then writes the block.
  *
- * @param req                 Search inputs and in/out sets (see struct docs).
- * @param repaintCallerHeader Optional callback that reprints the caller's
+ * @par Arguments
+ * - @p req                 Search inputs and in/out sets (see struct docs).
+ * - @p repaintCallerHeader Optional callback that reprints the caller's
  *                            screen header on a resize during the wait.
  *                            When empty, the block starts from a cleared
  *                            screen with no caller context.
@@ -741,7 +630,7 @@ static void renderImageSearchSummary(const ImageSearchReportContext& req,
  *          cleared unconditionally before this function returns.
  */
 void verboseImageSearchResults(ImageSearchReportContext& req,
-                               const std::function<void()>& repaintCallerHeader) {
+	const std::function<void()>& repaintCallerHeader) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
@@ -753,18 +642,18 @@ void verboseImageSearchResults(ImageSearchReportContext& req,
 	const std::size_t totalProcessed = req.totalFiles.load();
 
 	const double total_elapsed_time =
-	    static_cast<double>(monotonicNowNs() - req.start_time_ns) / 1e9;
+		static_cast<double>(monotonicNowNs() - req.start_time_ns) / 1e9;
 
 	auto render = [&] {
 
 		renderImageSearchSummary(req,
-		                         vt,
-		                         repaintCallerHeader,
-		                         verboseFindOutput,
-		                         totalProcessed,
-		                         total_elapsed_time,
-		                         hadDirectories,
-		                         hasFindContent);
+			vt,
+			repaintCallerHeader,
+			verboseFindOutput,
+			totalProcessed,
+			total_elapsed_time,
+			hadDirectories,
+			hasFindContent);
 
 	};
 

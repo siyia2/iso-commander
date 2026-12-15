@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * @file daa2iso.cpp
+ * @brief DAA and GBI chunk decoding and ISO reconstruction.
+ */
 // Modified for ISO Commander; modified version dated 2026-12-01.
 // ISO Commander port: GPL-3.0-or-later.
 // The original GPL-2.0-or-later copyright and license notice below is retained for attribution.
@@ -39,7 +44,7 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307 USA
 
     http://www.gnu.org/licenses/gpl-2.0.txt
-*/
+ */
 
 module isocmd.converters.daa2iso;
 
@@ -60,14 +65,18 @@ namespace {
 	// ── DAA image type constants ───────────────────────────────────────────────
 	enum { TYPE_DAA, TYPE_GBI };
 
-	/// DAA per-chunk index entry (packed to 1 byte, no padding)
-#pragma pack(1)
+	/**
+	 * @brief DAA per-chunk index entry (packed to 1 byte, no padding)
+	 */
+	#pragma pack(1)
 	struct daa_data_t {
 		std::uint8_t n1, n2, n3;
 	};
-#pragma pack()
+	#pragma pack()
 
-	/// Swap byte order of a 32-bit integer if big-endian
+	/**
+	 * @brief Swap byte order of a 32-bit integer if big-endian
+	 */
 	inline void swap32_if_be(std::uint32_t *n, int endian) {
 
 		if (!endian) return;
@@ -77,7 +86,9 @@ namespace {
 
 	}
 
-	/// Swap byte order of a 64-bit integer if big-endian
+	/**
+	 * @brief Swap byte order of a 64-bit integer if big-endian
+	 */
 	inline void swap64_if_be(std::uint64_t *n, int endian) {
 
 		if (!endian) return;
@@ -95,7 +106,9 @@ namespace {
 
 } // namespace
 
-/// Byte-swap all multi-byte fields of a daa_t header
+/**
+ * @brief Byte-swap all multi-byte fields of a daa_t header
+ */
 void swap_daa_if_be(daa_t *d, int endian) {
 
 	if (!endian) return;
@@ -117,6 +130,9 @@ namespace fs = std::filesystem;
 //  DAA obfuscation functions
 // ═══════════════════════════════════════════════════════════════════════════
 
+/**
+ * @brief Undo the gBurner index transformation using the checksum byte and buffer length.
+ */
 static void gburner_lame(u8 *data, int size, u8 crc8) {
 
 	u8 d = size >> 2;
@@ -124,6 +140,9 @@ static void gburner_lame(u8 *data, int size, u8 crc8) {
 
 }
 
+/**
+ * @brief Decode the PowerISO index using the image size in sectors.
+ */
 static void poweriso_lame(u8 *data, int size, u64 isosize) {
 
 	isosize /= 0x800;
@@ -133,6 +152,9 @@ static void poweriso_lame(u8 *data, int size, u64 isosize) {
 
 }
 
+/**
+ * @brief Reverse PowerISO's x86 branch address transformation in a decoded chunk.
+ */
 static void poweriso_is_shit(u8 *chunk, int chunksize) {
 
 	static const u8 shit[8] = {0,1,2,2,3,3,3,3};
@@ -176,9 +198,12 @@ static void poweriso_is_shit(u8 *chunk, int chunksize) {
 
 static const u8 powerisux[] = "\x0A\x35\x2D\x3F\x08\x33\x09\x15";
 
+/**
+ * @brief Extract a packed DAA index field using the selected bit order.
+ */
 static unsigned daa2iso_read_bits(unsigned bits, const u8 *in, unsigned in_bits,
-                                   unsigned lame, int lame_increase,
-                                   int &powerisuxn) {
+	unsigned lame, int lame_increase,
+	int &powerisuxn) {
 
 	unsigned seek_bits, rem, seek = 0, ret = 0;
 	u32 mask = 0xffffffff;
@@ -205,11 +230,14 @@ static unsigned daa2iso_read_bits(unsigned bits, const u8 *in, unsigned in_bits,
 //  Case-insensitive suffix check
 // ═══════════════════════════════════════════════════════════════════════════
 
+/**
+ * @brief Check the volume filename for the expected extension.
+ */
 static bool find_ext(std::string_view filename, std::string_view ext) {
 
 	if (filename.size() < ext.size()) return false;
 	return std::ranges::equal(filename.substr(filename.size() - ext.size()), ext,
-	    [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
+		[](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
 
 }
 
@@ -224,15 +252,23 @@ struct DaaBuffer {
 	std::unique_ptr<u8[]> storage;
 	std::size_t capacity = 0;
 
+	/**
+	 * @brief Grow the chunk buffer as needed and clear its sixteen padding bytes.
+	 */
 	void prepare(unsigned size) {
+
 		const auto required = static_cast<std::size_t>(size) + 16;
 		if (capacity < required) {
 			storage = std::make_unique_for_overwrite<u8[]>(required);
 			capacity = required;
 		}
 		std::fill_n(storage.get() + size, 16, u8{0});
+
 	}
 
+	/**
+	 * @brief Return the start of the reusable DAA chunk buffer.
+	 */
 	u8* data() const { return storage.get(); }
 };
 
@@ -268,36 +304,43 @@ struct DaaContext {
 struct DaaError {
 	const char *msg;
 
+	/**
+	 * @brief Describe a decoding failure for the enclosing conversion handler.
+	 */
 	explicit DaaError(const char *m) : msg(m) {}
 };
 
-/** @brief Opens and validates the next continuation volume using RAII. */
+/**
+ * @brief Opens and validates the next continuation volume using RAII.
+ */
 static std::ifstream ctx_next_volume(DaaContext &ctx) {
 
 	if (!ctx.multi_filename || ctx.multinum == std::numeric_limits<int>::max())
-	    throw DaaError("invalid volume filename");
+		throw DaaError("invalid volume filename");
 	std::string number = std::to_string(ctx.multinum);
 	const std::size_t width = ctx.multi == 1 ? 3 : 2;
 	if (number.size() < width) number.insert(0, width - number.size(), '0');
 	const std::string filename = *ctx.multi_filename +
-	    (ctx.multi == 3 ? ".d" + number : number + ".daa");
+		(ctx.multi == 3 ? ".d" + number : number + ".daa");
 	std::ifstream fd(filename, std::ios::binary);
 	if (!fd) throw DaaError("cannot open next volume");
 
 	daa_t daa;
 	if (!fd.read(reinterpret_cast<char*>(&daa), sizeof(daa)))
-	    throw DaaError("volume header read error");
+		throw DaaError("volume header read error");
 	swap_daa_if_be(&daa, ctx.endian);
 	if (std::strncmp(reinterpret_cast<const char*>(daa.sign), "DAA VOL", 16) &&
-	    std::strncmp(reinterpret_cast<const char*>(daa.sign), "GBI VOL", 16))
-	    throw DaaError("wrong DAA VOL signature");
+		std::strncmp(reinterpret_cast<const char*>(daa.sign), "GBI VOL", 16))
+		throw DaaError("wrong DAA VOL signature");
 	if (!fd.seekg(daa.size_offset)) throw DaaError("seek on volume");
 	++ctx.multinum;
 	return fd;
 
 }
 
-/** @brief Reads an exact byte count, advancing across continuation volumes if needed. */
+/**
+ * @brief Reads an exact byte count, advancing across continuation volumes if needed.
+ */
 static void ctx_read(DaaContext &ctx, void *data, unsigned size) {
 
 	auto* dest = static_cast<char*>(data);
@@ -313,6 +356,9 @@ static void ctx_read(DaaContext &ctx, void *data, unsigned size) {
 
 }
 
+/**
+ * @brief Close and remove the incomplete image and report failure.
+ */
 static bool daa_fail(DaaContext &ctx) {
 
 	if (ctx.fdo.is_open()) ctx.fdo.close();
@@ -336,17 +382,17 @@ static bool daa_fail(DaaContext &ctx) {
 static void validateDaaHeader(const daa_t &daa, DaaContext &ctx) {
 
 	if (!std::strncmp((char*)daa.sign, "DAA", 16) || !std::strncmp((char*)daa.sign, "\xb8\xbd\xb6", 3))
-	    ctx.daagbi = TYPE_DAA;
+		ctx.daagbi = TYPE_DAA;
 	else if (!std::strncmp((char*)daa.sign, "GBI", 16))
-	    ctx.daagbi = TYPE_GBI;
+		ctx.daagbi = TYPE_GBI;
 	else {
 		if (!std::strncmp((char*)daa.sign, "DAA VOL", 16) || !std::strncmp((char*)daa.sign, "GBI VOL", 16))
-		    throw DaaError("must choose the first DAA file, not a volume");
+			throw DaaError("must choose the first DAA file, not a volume");
 		throw DaaError("unknown DAA signature");
 	}
 
 	if ((daa.version != 0x100 && daa.version != 0x110) || daa.b1 != 1)
-	    throw DaaError("unsupported DAA version");
+		throw DaaError("unsupported DAA version");
 
 }
 
@@ -420,9 +466,9 @@ static void setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
 			out.daas_mem += 0x10000;
 			// The index size is little-endian, independently of host byte order.
 			out.daa_dataz = static_cast<u32>(daa.hdata[1])
-			    | (static_cast<u32>(daa.hdata[2]) << 8)
-			    | (static_cast<u32>(daa.hdata[3]) << 16)
-			    | (static_cast<u32>(daa.hdata[4]) << 24);
+				| (static_cast<u32>(daa.hdata[2]) << 8)
+				| (static_cast<u32>(daa.hdata[3]) << 16)
+				| (static_cast<u32>(daa.hdata[4]) << 24);
 		}
 
 		out.dolamebits = (ver110_y & 0x20000) ? 1 : 0;
@@ -435,7 +481,7 @@ static void setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
 		if (out.dolzma) {
 			out.lzma_filter = daa.hdata[6];
 			if (daa_codec::LzmaDec_Allocate(&ctx.lzma, daa.hdata + 7, daa_codec::LZMA_PROPS_SIZE) != daa_codec::SZ_OK)
-			    throw DaaError("LZMA property allocation failed");
+				throw DaaError("LZMA property allocation failed");
 		}
 
 		setupBtype(ctx, ver110_btype);
@@ -462,7 +508,7 @@ static void processPreDataRecords(DaaContext &ctx, const daa_t &daa) {
 		if (rec_type == 1) ctx.multi = 1;
 		else if (rec_type == 3) throw DaaError("password-protected DAA not supported");
 		if (rec_len < 8 || !ctx.fdi.seekg(rec_len - 8, std::ios::cur))
-		    throw DaaError("seek on pre-data record");
+			throw DaaError("seek on pre-data record");
 	}
 
 }
@@ -509,12 +555,12 @@ static void readAndDecompressIndexTable(DaaContext &ctx, void *daa_data, Version
 		ctx_read(ctx, ctx.in.data(), layout.daa_dataz);
 		std::size_t destLen = layout.daas_mem;
 		if (daa_codec::tinf_uncompress(ctx.tinf, (u8*)daa_data, &destLen, ctx.in.data(), layout.daa_dataz, ctx.swapped_btype) != daa_codec::TINF_OK)
-		    throw DaaError("failed to decompress index table");
+			throw DaaError("failed to decompress index table");
 		// Scrambling filters still traverse the full declared extent. Otherwise
 		// only initialize the padding immediately after the decoded index.
 		const auto unused = layout.daas_mem - destLen;
 		const auto padding = (ctx.daagbi == TYPE_GBI || layout.dolame)
-		    ? unused : std::min<std::size_t>(unused, 16);
+			? unused : std::min<std::size_t>(unused, 16);
 		std::fill_n(static_cast<u8*>(daa_data) + destLen, padding, u8{0});
 		u32 bits_per_entry = (u32)(layout.bittype + layout.bitsize);
 		layout.daas = (u32)(((u64)destLen << 3) / bits_per_entry);
@@ -525,7 +571,8 @@ static void readAndDecompressIndexTable(DaaContext &ctx, void *daa_data, Version
 }
 
 /**
- * @brief Applies vendor-specific scrambling or scrambling filters (e.g., GBI/PowerISO Lame modifications).
+ * @brief Applies vendor-specific scrambling or scrambling filters (e.g., GBI/PowerISO Lame
+ * modifications).
  *
  * @param ctx Reference to the active DAA context.
  * @param daa Reference to the header structure.
@@ -569,28 +616,28 @@ struct ChunkDecodeConfig {
  *                           @c 1 Inflate).
  */
 static void decodeChunkEntry(const void *daa_data, const ChunkDecodeConfig &cfg,
-                             u32 chunk_idx, int &bitpos, int &powerisuxn,
-                             u32 &out_len, int &out_ztype)
+	u32 chunk_idx, int &bitpos, int &powerisuxn,
+	u32 &out_len, int &out_ztype)
 {
 
 	if (cfg.version == 0x100) {
 		const auto *pdata = static_cast<const daa_data_t *>(daa_data);
 		out_len = (static_cast<u32>(pdata[chunk_idx].n1) << 16) |
-		          pdata[chunk_idx].n2 |
-		          (static_cast<u32>(pdata[chunk_idx].n3) << 8);
+			pdata[chunk_idx].n2 |
+			(static_cast<u32>(pdata[chunk_idx].n3) << 8);
 		out_ztype = 1; // DAA v1.00 always uses INFLATE.
 		return;
 	}
 
 	const auto *raw_bits = static_cast<const u8 *>(daa_data);
 	out_len = daa2iso_read_bits(cfg.bitsize, raw_bits, bitpos,
-	                            cfg.dolamebits, 0, powerisuxn);
+		cfg.dolamebits, 0, powerisuxn);
 	bitpos += static_cast<int>(cfg.bitsize);
 	out_len += daa_codec::LZMA_PROPS_SIZE;
 
 	out_ztype = static_cast<int>(
-	    daa2iso_read_bits(cfg.bittype, raw_bits, bitpos,
-	                      cfg.dolamebits, 1, powerisuxn));
+		daa2iso_read_bits(cfg.bittype, raw_bits, bitpos,
+			cfg.dolamebits, 1, powerisuxn));
 	bitpos += static_cast<int>(cfg.bittype);
 
 	if (out_len >= cfg.chunksize) {
@@ -615,7 +662,7 @@ static void decodeChunkEntry(const void *daa_data, const ChunkDecodeConfig &cfg,
  * @throws DaaError If @p ztype is unrecognized or decompression fails.
  */
 static u32 decompressChunk(DaaContext &ctx, u32 chunksize, u32 in_len,
-                           u32 expected, int ztype, int lzma_filter)
+	u32 expected, int ztype, int lzma_filter)
 {
 
 	if (ztype == -1) {
@@ -628,17 +675,15 @@ static u32 decompressChunk(DaaContext &ctx, u32 chunksize, u32 in_len,
 	if (ztype == 0) {
 		daa_codec::LzmaDec_Init(&ctx.lzma);
 		u32 outlen = daa_codec::lzma_decode_full(
-		    &ctx.lzma, ctx.in.data(), in_len, ctx.out_buf.data(), chunksize);
+			&ctx.lzma, ctx.in.data(), in_len, ctx.out_buf.data(), chunksize);
 		// A short final stream may omit the end marker. Try its known size
 		// only if full-chunk decoding failed, preserving padded chunks.
 		if (outlen == 0 && expected != 0 && expected < chunksize) {
 			daa_codec::LzmaDec_Init(&ctx.lzma);
 			outlen = daa_codec::lzma_decode_full(
-			    &ctx.lzma, ctx.in.data(), in_len, ctx.out_buf.data(), expected);
+				&ctx.lzma, ctx.in.data(), in_len, ctx.out_buf.data(), expected);
 		}
-		if (outlen == 0) {
-			throw DaaError("LZMA decompression failed");
-		}
+		if (outlen == 0) throw DaaError("LZMA decompression failed");
 		if (lzma_filter) {
 			poweriso_is_shit(ctx.out_buf.data(), static_cast<int>(outlen));
 		}
@@ -648,7 +693,7 @@ static u32 decompressChunk(DaaContext &ctx, u32 chunksize, u32 in_len,
 	if (ztype == 1) {
 		std::size_t destLen = chunksize;
 		if (daa_codec::tinf_uncompress(ctx.tinf, ctx.out_buf.data(), &destLen, ctx.in.data(), in_len,
-		                    ctx.swapped_btype) != daa_codec::TINF_OK) {
+				ctx.swapped_btype) != daa_codec::TINF_OK) {
 			throw DaaError("INFLATE decompression failed");
 		}
 		return static_cast<u32>(destLen);
@@ -676,7 +721,7 @@ static u32 decompressChunk(DaaContext &ctx, u32 chunksize, u32 in_len,
  * @throws DaaError If a non-final chunk does not match @p chunksize or writing fails.
  */
 static void writeValidatedChunk(DaaContext &ctx, u32 outlen, bool is_last,
-                               u32 chunksize, u64 isosize, u64 &total_out)
+	u32 chunksize, u64 isosize, u64 &total_out)
 {
 
 	if (is_last) {
@@ -737,8 +782,8 @@ static void writeValidatedChunk(DaaContext &ctx, u32 outlen, bool is_last,
  *         final output size does not match @c daa.isosize.
  */
 static bool processAllChunks(DaaContext &ctx, const daa_t &daa, void *daa_data,
-                             u32 daas, u32 bitsize, u32 bittype,
-                             int dolamebits, int lzma_filter)
+	u32 daas, u32 bitsize, u32 bittype,
+	int dolamebits, int lzma_filter)
 {
 
 	const ChunkDecodeConfig decode_cfg {
@@ -762,25 +807,21 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, void *daa_data,
 		int ztype = 1;
 		decodeChunkEntry(daa_data, decode_cfg, i, bitpos, ctx.powerisuxn, len, ztype);
 
-		if (len > 0x1000000) {
-			throw DaaError("excessive chunk length");
-		}
+		if (len > 0x1000000) throw DaaError("excessive chunk length");
 
 		ctx.in.prepare(len);
 		ctx_read(ctx, ctx.in.data(), len);
 		ctx.out_buf.prepare(daa.chunksize);
 
 		const u32 expected = (i == last_chunk && tot < daa.isosize)
-		    ? static_cast<u32>(std::min<u64>(daa.chunksize, daa.isosize - tot))
-		    : daa.chunksize;
+			? static_cast<u32>(std::min<u64>(daa.chunksize, daa.isosize - tot))
+			: daa.chunksize;
 		const u32 outlen = decompressChunk(ctx, daa.chunksize, len, expected, ztype, lzma_filter);
 		writeValidatedChunk(ctx, outlen, i == last_chunk, daa.chunksize,
-		                    daa.isosize, tot);
+			daa.isosize, tot);
 	}
 
-	if (tot != daa.isosize) {
-		throw DaaError("output size mismatch");
-	}
+	if (tot != daa.isosize) throw DaaError("output size mismatch");
 	return true;
 
 }
@@ -799,11 +840,11 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, void *daa_data,
  *          writing an error banner to stderr, preserving the terminal state of
  *          any progress renderer driven by @p completedBytes.
  *
- * @param inputFile       Path to the source DAA (or GBI) file. Multi-part
+ * - @p inputFile       Path to the source DAA (or GBI) file. Multi-part
  *                        archives must be opened via their first volume.
- * @param outputFile      Path to the destination ISO file. Truncated if it
+ * - @p outputFile      Path to the destination ISO file. Truncated if it
  *                        already exists.
- * @param completedBytes  Optional pointer to an atomic counter that is
+ * - @p completedBytes  Optional pointer to an atomic counter that is
  *                        incremented by the number of output bytes produced
  *                        after each chunk. May be @c nullptr if progress
  *                        reporting is not required.
@@ -818,8 +859,8 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, void *daa_data,
  *       via @c daa_fail before returning @c false.
  */
 bool convertDaaToIso(const std::string &inputFile,
-                     const std::string &outputFile,
-                     std::atomic<std::size_t> *completedBytes, std::atomic<bool>* cancelled)
+	const std::string &outputFile,
+	std::atomic<std::size_t> *completedBytes, std::atomic<bool>* cancelled)
 {
 
 	if (GlobalState::observeCancellation(cancelled)) return false;
@@ -859,7 +900,7 @@ bool convertDaaToIso(const std::string &inputFile,
 		const auto end = ctx.fdi.tellg();
 		const u64 indexBytes = layout.daa_dataz ? layout.daa_dataz : layout.daas_mem;
 		if (!ctx.multi && (end == std::streampos(-1) ||
-		    static_cast<u64>(end) < static_cast<u64>(daa.size_offset) + indexBytes)) {
+			static_cast<u64>(end) < static_cast<u64>(daa.size_offset) + indexBytes)) {
 			throw DaaError("incomplete index table");
 		}
 		DaaBuffer indexBuffer;
@@ -876,7 +917,7 @@ bool convertDaaToIso(const std::string &inputFile,
 		// Cancellation returns false silently; indexBuffer releases the table
 		// on every exit path, including exceptions.
 		if (!processAllChunks(ctx, daa, daa_data, layout.daas, layout.bitsize,
-		                      layout.bittype, layout.dolamebits, layout.lzma_filter)) {
+				layout.bittype, layout.dolamebits, layout.lzma_filter)) {
 			return daa_fail(ctx);
 		}
 

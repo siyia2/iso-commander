@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file converters.cpp
  * @brief Checks conversion backends for estimated sizes, byte-exact output, counters and failure paths.
  */
 
@@ -16,7 +16,9 @@ import isocmd.converters.shared.sizeEstimation;
 
 namespace isocmd_tests {
 
-	/** @brief Produces a deterministic payload that includes binary and nonuniform data. */
+	/**
+	 * @brief Produces a deterministic payload that includes binary and nonuniform data.
+	 */
 	static std::string repeatPayload(std::string_view pattern, std::size_t size) {
 
 		std::string payload;
@@ -26,14 +28,27 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Standard sector synchronization bytes for the MDF fixture.
+	 */
 	static constexpr std::string_view mdfSync("\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00", 12);
+
+	/**
+	 * @brief Data subchannel marker for the MDF fixture.
+	 */
 	static constexpr std::string_view mdfDataSync("\x80\xc0\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80", 12);
+
+	/**
+	 * @brief Audio subchannel marker for the MDF fixture.
+	 */
 	static constexpr std::string_view mdfAudioSync("\x80\x80\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80", 12);
 
-	/** @brief Builds a deterministic single-track image using the original sector layouts. */
+	/**
+	 * @brief Builds a deterministic single-track image using the original sector layouts.
+	 */
 	static std::pair<std::string, std::string> makeLegacySectorFixture(std::size_t stride, unsigned skip,
-	                                                                 bool blindwrite, bool bwi,
-	                                                                 unsigned count = 20) {
+		bool blindwrite, bool bwi,
+		unsigned count = 20) {
 		std::string expected = repeatPayload("legacy-sector-payload", count * 2048);
 		expected.replace(16 * 2048, 8, "\x01" "CD001\x01\x00", 8);
 		// ISO 9660 volume space size (fixture counts fit in one byte), and 2048-byte logical block size.
@@ -61,7 +76,9 @@ namespace isocmd_tests {
 		return {std::move(image), std::move(expected)};
 	}
 
-	/** @brief Checks exact sector extraction and estimation for both new converter backends. */
+	/**
+	 * @brief Checks exact sector extraction and estimation for both new converter backends.
+	 */
 	static void checkLegacySectorFixtures(const fs::path& dir, const fs::path& output) {
 		for (const auto& [extension, stride, skip] : std::array<std::tuple<std::string_view, std::size_t, unsigned>, 8>{{
 			{"B5I", 2352, 150}, {"B5I", 2448, 150}, {"BWI", 2352, 0}, {"BWI", 2448, 0},
@@ -85,7 +102,9 @@ namespace isocmd_tests {
 		}
 	}
 
-	/** @brief Checks PDI's cooked and raw Mode 1 layouts and malformed input rejection. */
+	/**
+	 * @brief Checks PDI's cooked and raw Mode 1 layouts and malformed input rejection.
+	 */
 	static void checkPdiFixtures(const fs::path& dir, const fs::path& output) {
 		const auto input = dir / "instant.PDI";
 		std::string header(304, '\0');
@@ -124,7 +143,9 @@ namespace isocmd_tests {
 		CHECK(!convertPdiToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
 	}
 
-	/** @brief Checks CDI footer boundaries, rejects multiple tracks, and verifies cleanup. */
+	/**
+	 * @brief Checks CDI footer boundaries, rejects multiple tracks, and verifies cleanup.
+	 */
 	static void checkLegacyCdiFooter(const fs::path& dir, const fs::path& output) {
 		const auto input = dir / "footer.cdi";
 		const auto [image, expected] = makeLegacySectorFixture(2352, 150, false, false);
@@ -158,10 +179,12 @@ namespace isocmd_tests {
 		CHECK(!result && observed.load() && !completed.load() && !fs::exists(output));
 	}
 
-	/** @brief Rejects truncated volumes and malformed descriptors in every new sector layout. */
+	/**
+	 * @brief Rejects truncated volumes and malformed descriptors in every new sector layout.
+	 */
 	static void checkLegacyVolumeRejection(const fs::path& input, const fs::path& output,
-	                                       std::string image, std::size_t stride, unsigned skip,
-	                                       std::size_t base, bool blindwrite, bool pdi) {
+		std::string image, std::size_t stride, unsigned skip,
+		std::size_t base, bool blindwrite, bool pdi) {
 		const auto convert = pdi ? &convertPdiToIso : blindwrite ? &convertB5iToIso : &convertCdiToIso;
 		const auto estimate = pdi ? &estimatePdiIsoBytes : blindwrite ? &estimateB5iIsoBytes : &estimateCdiIsoBytes;
 		const auto descriptor = base + (skip + 16) * stride + (stride == 2048 ? 0 : 16);
@@ -188,7 +211,9 @@ namespace isocmd_tests {
 		reject(malformed); // zero logical block size
 	}
 
-	/** @brief Applies the malformed-volume tests to the supported layouts. */
+	/**
+	 * @brief Applies the malformed-volume tests to the supported layouts.
+	 */
 	static void checkLegacyVolumeLayouts(const fs::path& dir, const fs::path& output) {
 		for (const auto& [extension, stride, skip] : std::array<std::tuple<std::string_view, std::size_t, unsigned>, 8>{{
 			{"B5I", 2352, 150}, {"B5I", 2448, 150}, {"BWI", 2352, 0}, {"BWI", 2448, 0},
@@ -197,7 +222,7 @@ namespace isocmd_tests {
 			const bool blindwrite = extension != "CDI";
 			auto [image, expected] = makeLegacySectorFixture(stride, skip, blindwrite, extension == "BWI");
 			checkLegacyVolumeRejection(dir / ("malformed." + std::string(extension)), output,
-			                           std::move(image), stride, skip, 0, blindwrite, false);
+				std::move(image), stride, skip, 0, blindwrite, false);
 		}
 		std::string header(304, '\0');
 		header.replace(0, 16, "TTAFMPVOBCDIMG\x01\x00", 16);
@@ -208,7 +233,9 @@ namespace isocmd_tests {
 		}
 	}
 
-	/** @brief Bounds unknown CDI track ends while preserving known track padding and boot descriptors. */
+	/**
+	 * @brief Bounds unknown CDI track ends while preserving known track padding and boot descriptors.
+	 */
 	static void checkLegacyCdiVolumeBoundaries(const fs::path& dir, const fs::path& output) {
 		const auto input = dir / "volume.CDI";
 		auto [image, expected] = makeLegacySectorFixture(2048, 150, false, false);
@@ -253,10 +280,12 @@ namespace isocmd_tests {
 		check(std::string(150 * 2048, '\0') + expected, expected);
 	}
 
-	/** @brief Checks recognition outcomes, exact output, size estimates and progress. */
+	/**
+	 * @brief Checks recognition outcomes, exact output, size estimates and progress.
+	 */
 	static void checkLegacyDescriptorResult(const fs::path& input, const fs::path& output,
-	                                        std::string_view image, std::string_view expected,
-	                                        bool blindwrite, bool pdi, bool accepted) {
+		std::string_view image, std::string_view expected,
+		bool blindwrite, bool pdi, bool accepted) {
 		const auto convert = pdi ? &convertPdiToIso : blindwrite ? &convertB5iToIso : &convertCdiToIso;
 		const auto estimate = pdi ? &estimatePdiIsoBytes : blindwrite ? &estimateB5iIsoBytes : &estimateCdiIsoBytes;
 		writeFile(input, image);
@@ -270,9 +299,11 @@ namespace isocmd_tests {
 		} else CHECK(!fs::exists(output));
 	}
 
-	/** @brief Embeds a replacement payload while retaining the fixture's sector framing. */
+	/**
+	 * @brief Embeds a replacement payload while retaining the fixture's sector framing.
+	 */
 	static std::string legacyDescriptorImage(std::string image, std::string_view payload,
-	                                         std::size_t stride, unsigned skip, bool pdi) {
+		std::size_t stride, unsigned skip, bool pdi) {
 		for (std::size_t i = 0; i < payload.size() / 2048; ++i) {
 			const auto pos = (skip + i) * stride + (stride == 2048 ? 0 : 16);
 			image.replace(pos, 2048, payload, i * 2048, 2048);
@@ -286,7 +317,9 @@ namespace isocmd_tests {
 		return image;
 	}
 
-	/** @brief Probes descriptor recognition limits and CDI's known/unknown track-end distinction. */
+	/**
+	 * @brief Probes descriptor recognition limits and CDI's known/unknown track-end distinction.
+	 */
 	static void checkLegacyDescriptors(const fs::path& dir, const fs::path& output) {
 		for (const auto& [extension, stride, skip] : std::array<std::tuple<std::string_view, std::size_t, unsigned>, 10>{{
 			{"B5I", 2352, 150}, {"B5I", 2448, 150}, {"BWI", 2352, 0}, {"BWI", 2448, 0},
@@ -328,7 +361,9 @@ namespace isocmd_tests {
 		}
 	}
 
-	/** @brief Equal source basenames with different extensions produce independent ISOs. */
+	/**
+	 * @brief Equal source basenames with different extensions produce independent ISOs.
+	 */
 	static void checkConversionOutputNames(const fs::path& dir) {
 		const auto [bwi, expected] = makeLegacySectorFixture(2352, 0, true, true);
 		const auto [cdi, cdiExpected] = makeLegacySectorFixture(2048, 150, false, false);
@@ -383,9 +418,11 @@ namespace isocmd_tests {
 		CHECK(done == 4 && readFile(dir / "collision_CDI.iso") == cdiExpected);
 	}
 
-	/** @brief Exercises sequential extraction for full and partial MDF batches. */
+	/**
+	 * @brief Exercises sequential extraction for full and partial MDF batches.
+	 */
 	static void checkMdfBatchLayouts(const fs::path& input, const fs::path& output,
-	                                 std::size_t sectorCount) {
+		std::size_t sectorCount) {
 
 		for (const auto& [sectorSize, offset, dataSize] : std::array<std::array<std::size_t, 3>, 3>{{
 			{2352, 16, 2048}, {2448, 16, 2048}, {2448, 0, 2352},
@@ -418,7 +455,9 @@ namespace isocmd_tests {
 		}
 	}
 
-	/** @brief Exercises all MDF layouts and checks cancellation and invalid inputs. */
+	/**
+	 * @brief Exercises all MDF layouts and checks cancellation and invalid inputs.
+	 */
 	static void checkMdfFixtures(const fs::path& input, const fs::path& output) {
 
 		checkMdfBatchLayouts(input, output, 20);
@@ -444,7 +483,9 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Rejects unknown MDF layouts before producing output or counting bytes. */
+	/**
+	 * @brief Rejects unknown MDF layouts before producing output or counting bytes.
+	 */
 	static void checkMdfInvalidLayouts(const fs::path& input, const fs::path& output) {
 
 		const std::string blank(2448 * 20, '\0');
@@ -466,7 +507,9 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Requires the complete original ISO signature, not just CD001. */
+	/**
+	 * @brief Requires the complete original ISO signature, not just CD001.
+	 */
 	static void checkMdfIsoSignature(const fs::path& input, const fs::path& output) {
 
 		std::string fixture(2352 * 20, '\0');
@@ -486,17 +529,25 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Generates NRG metadata independently from the production parser. */
+	/**
+	 * @brief Generates NRG metadata independently from the production parser.
+	 */
 	static void nrgFixtureBe(std::string& bytes, std::uint64_t value, unsigned width) {
 		while (width) bytes.push_back(static_cast<char>(value >> (8 * --width)));
 	}
 
+	/**
+	 * @brief Build an NRG metadata chunk with a length-prefixed payload.
+	 */
 	static std::string nrgFixtureChunk(std::string_view id, const std::string& data) {
 		std::string chunk(id);
 		nrgFixtureBe(chunk, data.size(), 4);
 		return chunk + data;
 	}
 
+	/**
+	 * @brief Construct an NRG test image with controlled track metadata.
+	 */
 	static std::string makeNrgFixture(const std::string& payload, std::size_t offset, bool wide, bool dao) {
 		const unsigned width = wide ? 8 : 4;
 		std::string fixture(offset, '\0');
@@ -526,6 +577,9 @@ namespace isocmd_tests {
 		return fixture;
 	}
 
+	/**
+	 * @brief Compare the extracted NRG payload with the expected track bytes.
+	 */
 	static void checkNrgMetadata(const fs::path& input, const fs::path& output) {
 		const auto payload = repeatPayload(std::string_view("NRG\0\xff", 5), 2048 * 513);
 		for (bool wide : {false, true}) {
@@ -560,7 +614,9 @@ namespace isocmd_tests {
 		fs::remove(output);
 	}
 
-	/** @brief Exercises a 64-bit footer and track offset without allocating a large fixture. */
+	/**
+	 * @brief Exercises a 64-bit footer and track offset without allocating a large fixture.
+	 */
 	static void checkNrgLargeOffset(const fs::path& input, const fs::path& output) {
 		const std::uint64_t offset = (std::uint64_t{1} << 32) + 4096;
 		const std::string payload(2048 * 2, '\x5a');
@@ -585,6 +641,9 @@ namespace isocmd_tests {
 		fs::remove(input);
 	}
 
+	/**
+	 * @brief Verify rejection of malformed NRG metadata and track boundaries.
+	 */
 	static void checkNrgMalformed(const fs::path& input, const fs::path& output) {
 		const std::string payload(2048 * 20, '\x5a');
 		const auto valid = makeNrgFixture(payload, 0, true, false);
@@ -614,7 +673,9 @@ namespace isocmd_tests {
 		reject(std::string(307201, '\0')); // no footer or legacy ISO signature
 	}
 
-	/** @brief Decodes embedded independent compressed test vectors. */
+	/**
+	 * @brief Decodes embedded independent compressed test vectors.
+	 */
 	static std::string fixtureHex(std::string_view hex) {
 
 		const auto digit = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
@@ -625,7 +686,9 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Writes little-endian fixture fields without relying on packed production structs. */
+	/**
+	 * @brief Writes little-endian fixture fields without relying on packed production structs.
+	 */
 	static void fixtureLE(std::string& bytes, std::size_t offset, std::uint64_t value, std::size_t width) {
 
 		for (std::size_t i = 0; i < width; ++i) {
@@ -637,6 +700,9 @@ namespace isocmd_tests {
 
 	// Compressed bytes generated independently with Python's zlib and LZMA-alone
 	// encoders; no Python or compression library is needed at test time.
+	/**
+	 * @brief Construct a UIF test image from the supplied blocks.
+	 */
 	static std::string makeUifFixture(unsigned version, bool compressIndex) {
 		const std::string raw(100, 'A');
 		const auto compressed = version < 3 ? fixtureHex("789c73721a05a360148c8251300a46c14803008bcf101f") : fixtureHex("005d00008000ffffffffffffffff00216ffbbffea3b15ee5f83fb2a88296db9effff8a2a0000");
@@ -672,6 +738,9 @@ namespace isocmd_tests {
 		return raw + compressed + header + table + footer;
 	}
 
+	/**
+	 * @brief Compare the converted UIF samples with their expected output.
+	 */
 	static void checkUifFixtures(const fs::path& input, const fs::path& output) {
 		const auto expected = std::string(100, 'A') + std::string(4096 - 100, '\0') + std::string(123, 'B');
 		for (unsigned version : {0u, 1u, 2u, 3u, 4u, 65535u}) {
@@ -688,6 +757,9 @@ namespace isocmd_tests {
 		}
 	}
 
+	/**
+	 * @brief Check rejection and cleanup for unsupported or damaged UIF inputs.
+	 */
 	static void checkUifFailures(const fs::path& input, const fs::path& output) {
 		const auto valid = makeUifFixture(2, false);
 		const auto fails = [&](const std::string& data) {
@@ -720,6 +792,9 @@ namespace isocmd_tests {
 		CHECK(!result && cancelled && completed == 0 && !fs::exists(output));
 	}
 
+	/**
+	 * @brief Check the reconstructed offsets and sizes of UIF blocks.
+	 */
 	static void checkUifLayout(const fs::path& input, const fs::path& output) {
 		const auto valid = makeUifFixture(2, false);
 		const auto table = valid.size() - 64 - 72;
@@ -749,8 +824,11 @@ namespace isocmd_tests {
 	}
 
 	// Single-entry fixture with a separately generated compressed payload.
+	/**
+	 * @brief Build a single-block UIF image for decoder boundary tests.
+	 */
 	static std::string makeUifSingleBlock(const std::string& payload, unsigned version,
-	                                     unsigned count, unsigned type) {
+		unsigned count, unsigned type) {
 		std::string index(40, '\0'), footer(64, '\0');
 		index.replace(0, 4, "blhr");
 		fixtureLE(index, 4, 32, 4);
@@ -769,6 +847,9 @@ namespace isocmd_tests {
 		return payload + index + footer;
 	}
 
+	/**
+	 * @brief Exercise the additional supported UIF block encodings.
+	 */
 	static void checkUifExtended(const fs::path& input, const fs::path& output) {
 		// Python/liblzma raw X86 + LZMA1 chain, independent of production decoder.
 		const auto payload = fixtureHex("015d00008000ffffffffffffffff0074053c193e10516df9c09ac992053b4600de3c4005825bc2d12638c6732476bc141bf7fd02faef66175aaf7774f89b8ca1c71ffee810c50389c67155a900f3c92f3b61ca0de06e59bf067c17652c7b9f6a2127103d72d2c6f592f634d0ddc4186e3c95b3f42cb82a4636c6d3bfa3202cfb0ac67b725579d4b07a2758de8be6ef90c61b684b042e5347149c555d1ca5aab735ed64ccc94f69d7f6ad8aa31a1b15a12e57fa2ee691e379bfa6e3868f44339d2655fc1627faa948c62ccfc9480b9e0751ac9e710d7a32f3041411c5b52b04b13457c5a02d59bb4492ba68426f4313bd58148c6ab319bb8afaaf289ba1655e001399ff3b91e20eb32f419e8e1a6c0099fa2f57979cf667f419ed7cc32cf109660d9c7e99ae597838360c02424d00b793c799459722b4032c255257be70b94dc0cf3918753091f25a6b487fed734933ec992f582818f3e24cc55e60933493bc0051b7495a0214264535e90700cdfffbfb2440");
@@ -793,7 +874,9 @@ namespace isocmd_tests {
 		fs::remove(output);
 	}
 
-	/** @brief Computes the fixture header CRC-32 independently of the converter. */
+	/**
+	 * @brief Computes the fixture header CRC-32 independently of the converter.
+	 */
 	static std::uint32_t daaFixtureHeaderCrc(std::string_view header) {
 
 		std::uint32_t crc = 0xffffffffu;
@@ -805,9 +888,11 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Writes a version-specific chunk index and appends its encoded data. */
+	/**
+	 * @brief Writes a version-specific chunk index and appends its encoded data.
+	 */
 	static void appendDaaFixtureChunk(std::string& fixture, std::size_t pos, bool modern,
-	                                  const std::string& data, unsigned type) {
+		const std::string& data, unsigned type) {
 
 		if (modern) {
 			CHECK(data.size() >= 5 && data.size() - 5 < (1u << 14));
@@ -820,10 +905,12 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Builds a single-volume DAA/GBI fixture with version-specific chunk indexes. */
+	/**
+	 * @brief Builds a single-volume DAA/GBI fixture with version-specific chunk indexes.
+	 */
 	static std::string makeDaaFixture(bool modern, bool gbi,
-	                                 const std::vector<std::pair<std::string, unsigned>>& chunks,
-	                                 std::size_t isoSize, bool invalidLzmaProperties = false) {
+		const std::vector<std::pair<std::string, unsigned>>& chunks,
+		std::size_t isoSize, bool invalidLzmaProperties = false) {
 
 		constexpr std::size_t headerSize = 76, chunkSize = 16384;
 		const std::size_t indexSize = chunks.size() * (modern ? 2 : 3);
@@ -856,9 +943,11 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Checks that multiple continuation volumes can be read across chunk boundaries. */
+	/**
+	 * @brief Checks that multiple continuation volumes can be read across chunk boundaries.
+	 */
 	static void checkDaaVolumes(const fs::path& directory, const fs::path& output,
-	                            const std::string& fixture, const std::string& expected) {
+		const std::string& fixture, const std::string& expected) {
 
 		std::string volumeHeader(76, '\0');
 		volumeHeader.replace(0, 7, "DAA VOL");
@@ -889,7 +978,9 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Reads Linux's peak resident memory in KiB when procfs is available. */
+	/**
+	 * @brief Reads Linux's peak resident memory in KiB when procfs is available.
+	 */
 	static std::optional<std::size_t> peakResidentKiB() {
 
 		std::ifstream status("/proc/self/status");
@@ -906,7 +997,9 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Exercises truncated header-sized buffers and invalid DEFLATE references. */
+	/**
+	 * @brief Exercises truncated header-sized buffers and invalid DEFLATE references.
+	 */
 	static void checkDaaMalformedSizes(const fs::path& input, const fs::path& output) {
 
 		constexpr std::uint32_t largeSize = 128u * 1024 * 1024;
@@ -945,7 +1038,9 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Rejects malformed Huffman trees and truncated DEFLATE streams safely. */
+	/**
+	 * @brief Rejects malformed Huffman trees and truncated DEFLATE streams safely.
+	 */
 	static void checkMalformedDaaDeflate(const fs::path& input, const fs::path& output) {
 
 		constexpr std::array<std::string_view, 5> invalid{{
@@ -977,7 +1072,9 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Checks compressed v1.10 indexes with one- and two-byte encoded sizes. */
+	/**
+	 * @brief Checks compressed v1.10 indexes with one- and two-byte encoded sizes.
+	 */
 	static void checkCompressedDaaIndex(const fs::path& input, const fs::path& output) {
 
 		const std::string chunk(16384, 'X');
@@ -1007,7 +1104,9 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Verifies that an oversized compressed index does not touch its unused pages. */
+	/**
+	 * @brief Verifies that an oversized compressed index does not touch its unused pages.
+	 */
 	static void checkCompressedDaaIndexMemory(const fs::path& input, const fs::path& output) {
 
 		constexpr std::size_t dataOffset = 0xffff00;
@@ -1045,7 +1144,9 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Checks DAA v1.00/v1.10 and GBI decoding against independent known payloads. */
+	/**
+	 * @brief Checks DAA v1.00/v1.10 and GBI decoding against independent known payloads.
+	 */
 	static void checkDaaFixtures(const fs::path& input, const fs::path& output) {
 
 		constexpr std::size_t chunkSize = 16384;
@@ -1059,10 +1160,10 @@ namespace isocmd_tests {
 		stored += raw;
 		// Independent vectors produced with Python zlib (raw DEFLATE) and lzma (raw LZMA1).
 		const auto dynamicDeflate = fixtureHex(
-		    "edc8b10d80200000304fe11d26062e20911013230626aec72f9cdab131a7306a1b75ceab3fe12debeee53c76f4de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7beffd6fff01");
+			"edc8b10d80200000304fe11d26062e20911013230626aec72f9cdab131a7306a1b75ceab3fe12debeee53c76f4de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7beffd6fff01");
 		const auto fixedDeflate = fixtureHex("4bcbcc4bccd12d4e4d2ec92f62f89f36ca1b913c00");
 		const auto lzmaStream = fixtureHex(
-		    "00261685bc45f128cb99fc39e5a7deecbcdefa44ffee3d1fea411f2f85b7c86e26b0aac6f99d8c9ce81af49806b4a73503d950fe6b870ab0fc06dd452616a6f5176743b3575032289b847454b58567d978ffffc0c68000");
+			"00261685bc45f128cb99fc39e5a7deecbcdefa44ffee3d1fea411f2f85b7c86e26b0aac6f99d8c9ce81af49806b4a73503d950fe6b870ab0fc06dd452616a6f5176743b3575032289b847454b58567d978ffffc0c68000");
 		const auto check = [&](bool modern, bool gbi,
 		                       const std::vector<std::pair<std::string, unsigned>>& chunks,
 		                       const std::string& expected) {
@@ -1075,19 +1176,19 @@ namespace isocmd_tests {
 		};
 		check(false, false, {{stored, 1}, {dynamicDeflate, 1}, {fixedDeflate, 1}}, raw + dynamic + tail);
 		checkDaaVolumes(input.parent_path(), output,
-		    makeDaaFixture(false, false, {{stored, 1}, {stored, 1}}, 2 * chunkSize), raw + raw);
+			makeDaaFixture(false, false, {{stored, 1}, {stored, 1}}, 2 * chunkSize), raw + raw);
 		check(false, true, {{stored, 1}, {dynamicDeflate, 1}, {fixedDeflate, 1}}, raw + dynamic + tail);
 		check(true, false, {{raw, 1}, {lzmaStream, 0}, {fixedDeflate, 1}}, raw + lzma + tail);
 		// Exercise repeated ownership swaps and transitions in both directions.
 		check(true, false, {{raw, 1}}, raw);
 		check(true, false, {{raw, 1}, {dynamic, 1}, {lzmaStream, 0}, {raw, 1}},
-		    raw + dynamic + lzma + raw);
+			raw + dynamic + lzma + raw);
 		check(true, false, {{dynamicDeflate, 1}, {raw, 1}, {dynamicDeflate, 1}, {raw, 1}},
-		    dynamic + raw + dynamic + raw.substr(0, 518));
+			dynamic + raw + dynamic + raw.substr(0, 518));
 		check(true, true, {{raw, 1}, {lzmaStream, 0}, {dynamic, 1}},
-		    raw + lzma + dynamic.substr(0, 518));
+			raw + lzma + dynamic.substr(0, 518));
 		check(true, false, {{raw + "pad!", 1}, {dynamicDeflate, 1}, {raw, 1}},
-		    raw + dynamic + raw);
+			raw + dynamic + raw);
 		// The final decoded chunk may contain padding beyond the declared ISO size.
 		check(true, false, {{raw, 1}, {raw, 1}}, raw + raw.substr(0, 517));
 		fs::remove(output);
@@ -1113,10 +1214,10 @@ namespace isocmd_tests {
 		};
 		// Reserved DEFLATE block type, after a successfully decoded chunk.
 		checkFailure(makeDaaFixture(false, false,
-		    {{stored, 1}, {std::string(1, '\x07'), 1}}, 2 * chunkSize), chunkSize);
+			{{stored, 1}, {std::string(1, '\x07'), 1}}, 2 * chunkSize), chunkSize);
 		// Invalid LZMA stream with valid decoder properties.
 		checkFailure(makeDaaFixture(true, false,
-		    {{raw, 1}, {std::string(5, '\xff'), 0}}, 2 * chunkSize), chunkSize);
+			{{raw, 1}, {std::string(5, '\xff'), 0}}, 2 * chunkSize), chunkSize);
 		// Invalid LZMA properties fail before index allocation.
 		checkFailure(makeDaaFixture(true, false, {{lzmaStream, 0}}, chunkSize, true), 0);
 		// A truncated archive attempts to open a missing continuation volume.
@@ -1129,13 +1230,15 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Checks concurrent DAA and UIF use of the shared decoders. */
+	/**
+	 * @brief Checks concurrent DAA and UIF use of the shared decoders.
+	 */
 	static void checkSharedDecompression(const fs::path& directory) {
 		const auto lzmaStream = fixtureHex(
-		    "00261685bc45f128cb99fc39e5a7deecbcdefa44ffee3d1fea411f2f85b7c86e26b0aac6f99d8c9ce81af49806b4a73503d950fe6b870ab0fc06dd452616a6f5176743b3575032289b847454b58567d978ffffc0c68000");
+			"00261685bc45f128cb99fc39e5a7deecbcdefa44ffee3d1fea411f2f85b7c86e26b0aac6f99d8c9ce81af49806b4a73503d950fe6b870ab0fc06dd452616a6f5176743b3575032289b847454b58567d978ffffc0c68000");
 		const auto fixedDeflate = fixtureHex("4bcbcc4bccd12d4e4d2ec92f62f89f36ca1b913c00");
 		const auto daaExpected = repeatPayload(std::string_view("LZMA regression payload\0\xff", 25), 16384) +
-		                         repeatPayload(std::string_view("final-sector\0\xff", 14), 518);
+			repeatPayload(std::string_view("final-sector\0\xff", 14), 518);
 		const auto uifExpected = std::string(100, 'A') + std::string(4096 - 100, '\0') + std::string(123, 'B');
 		const std::array<fs::path, 3> inputs{directory / "shared.daa", directory / "shared2.uif", directory / "shared3.uif"};
 		const std::array<fs::path, 3> outputs{directory / "shared-daa.iso", directory / "shared2.iso", directory / "shared3.iso"};
@@ -1161,6 +1264,9 @@ namespace isocmd_tests {
 		}
 	}
 
+	/**
+	 * @brief Run the conversion fixtures and compare the extracted ISO contents.
+	 */
 	void conversion() {
 
 		TempDir tmp;
@@ -1261,7 +1367,9 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Checks estimator dispatch, sector rounding, and batch totals. */
+	/**
+	 * @brief Checks estimator dispatch, sector rounding, and batch totals.
+	 */
 	void conversionSizeEstimation() {
 
 		TempDir tmp;

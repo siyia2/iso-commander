@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file chOwnership.cpp
+ * @brief Lookup of the invoking user and group for ownership changes.
+ */
+
 module isocmd.ops.cpMvRm.cpMvRm;
 
 import std;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file ioFaults.h
  * @brief Defines inode-specific fault plans and their scoped activation.
  */
 
@@ -25,24 +25,36 @@ namespace isocmd_tests::io_faults {
 		void (*before)() = nullptr;
 	};
 
+	/**
+	 * @brief Create a failing syscall step with the requested error number.
+	 */
 	inline Step error(int code) {
 
 		return {Kind::Error, code};
 
 	}
 
+	/**
+	 * @brief Simulate a transfer that makes no progress.
+	 */
 	inline Step zero() {
 
 		return {Kind::Zero};
 
 	}
 
+	/**
+	 * @brief Arrange to alter the data returned by a read.
+	 */
 	inline Step corruptRead() {
 
 		return {Kind::CorruptRead};
 
 	}
 
+	/**
+	 * @brief Limit the next transfer to the requested byte count.
+	 */
 	inline Step shortTransfer(std::size_t n) {
 
 		return {Kind::Short, 0, n};
@@ -53,18 +65,27 @@ namespace isocmd_tests::io_faults {
 	// request. Commit one complete sector, then rewind its final byte so the
 	// reported count and descriptor offset agree. The last byte may already have
 	// reached storage; a successful restart must overwrite it correctly.
+	/**
+	 * @brief Simulate a direct transfer ending off a sector boundary.
+	 */
 	inline Step unalignedDirectShort(std::size_t sector) {
 
 		return {Kind::UnalignedShort, 0, sector};
 
 	}
 
+	/**
+	 * @brief Request cancellation immediately after a partial transfer.
+	 */
 	inline Step cancelAfterShort(std::size_t n, void (*cancel)()) {
 
 		return {Kind::CancelAfterShort, 0, n, cancel};
 
 	}
 
+	/**
+	 * @brief Run the observation callback just before the intercepted operation.
+	 */
 	inline Step observeBefore(void (*observe)()) {
 
 		Step step;
@@ -76,14 +97,20 @@ namespace isocmd_tests::io_faults {
 	struct Identity {
 		posix::Stat value{};
 
+		/**
+		 * @brief Capture the descriptor identity used to restrict fault injection.
+		 */
 		explicit Identity(int fd) {
 
 			if (posix::fstat(fd, &value) != 0) throw std::runtime_error("fault target fstat failed");
 			if (!posix::isRegular(value.st_mode) && !posix::isBlock(value.st_mode))
-			    throw std::runtime_error("fault target must be a regular file or verified block device");
+				throw std::runtime_error("fault target must be a regular file or verified block device");
 
 		}
 
+		/**
+		 * @brief Compare a descriptor's filesystem identity with the fixture target.
+		 */
 		bool matches(int fd) const noexcept;
 	};
 
@@ -96,6 +123,9 @@ namespace isocmd_tests::io_faults {
 		// Count simulated results that require an actual successful syscall first.
 		std::atomic<std::size_t> effects{0};
 
+		/**
+		 * @brief Install an ordered sequence of faults for a specific file.
+		 */
 		void set(const Identity& identity, std::initializer_list<Step> sequence) {
 
 			target = identity;
@@ -106,6 +136,9 @@ namespace isocmd_tests::io_faults {
 
 		}
 
+		/**
+		 * @brief Report whether the planned fault steps have all run.
+		 */
 		bool consumed() const {
 
 			return calls.load() >= steps.size();
@@ -116,6 +149,9 @@ namespace isocmd_tests::io_faults {
 	struct Plan {
 		std::array<Rule, static_cast<std::size_t>(Call::Count)> rules;
 
+		/**
+		 * @brief Return the injection plan for a particular system call.
+		 */
 		Rule& operator[](Call op) {
 
 			return rules[static_cast<std::size_t>(op)];
@@ -127,9 +163,24 @@ namespace isocmd_tests::io_faults {
 	// before its scope ends. Counters are atomic; rules are immutable while active.
 	class Scope {
 	public:
+		/**
+		 * @brief Install the fault injection plan for the lifetime of this scope.
+		 */
 		explicit Scope(Plan& plan);
+
+		/**
+		 * @brief Restore the previous fault injection state.
+		 */
 		~Scope();
+
+		/**
+		 * @brief Disallow copy construction of this Scope instance.
+		 */
 		Scope(const Scope&) = delete;
+
+		/**
+		 * @brief Disallow copy assignment of this Scope instance.
+		 */
 		Scope& operator=(const Scope&) = delete;
 	};
 

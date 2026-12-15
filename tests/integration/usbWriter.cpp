@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file usbWriter.cpp
  * @brief Tests USB writer validation and Windows copy behavior using regular files.
  */
 
@@ -15,6 +15,9 @@ import isocmd.write2usb.util.checksum;
 
 namespace isocmd_tests {
 
+	/**
+	 * @brief Exercise USB writer validation and Windows copy engine.
+	 */
 	void usbWriter() {
 
 		TempDir tmp;
@@ -56,7 +59,11 @@ namespace isocmd_tests {
 		total = 0; CHECK(!processEntries({{tmp.path/"missing", fat/"missing", 1, false}}, IsoType::FatOnly, "", buf.size(), buf.data(), total));
 		CHECK(total == 0 && !fs::exists(fat/"missing"));
 
-		struct Reset { ~Reset() {
+		struct Reset {
+			/**
+			 * @brief Clear the temporary test overrides on scope exit.
+			 */
+			~Reset() {
 
 				GlobalState::g_operationCancelled = false;
 

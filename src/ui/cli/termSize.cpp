@@ -26,10 +26,10 @@ TermSize terminalSize() {
 	posix::winsize ws{};
 
 	if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) == 0 &&
-	    ws.ws_col > 0 && ws.ws_row > 0) {
+		ws.ws_col > 0 && ws.ws_row > 0) {
 		lastGood.store(
-		    (std::uint64_t{ws.ws_col} << 32) | std::uint64_t{ws.ws_row},
-		    std::memory_order_relaxed);
+			(std::uint64_t{ws.ws_col} << 32) | std::uint64_t{ws.ws_row},
+			std::memory_order_relaxed);
 
 		return {ws.ws_col, ws.ws_row};
 	}
@@ -49,16 +49,14 @@ TermSize terminalSize() {
  * Copies everything before the final newline, omitting the line editor's
  * invisible-text markers (\001 and \002) while retaining ANSI sequences.
  *
- * @param prompt Full line editor prompt.
+ * - @p prompt Full line editor prompt.
  * @return Header without its final newline, or empty if no newline exists.
  */
 std::string promptHeaderForRepaint(const std::string& prompt) {
 
 	const std::size_t nl = prompt.rfind('\n');
 
-	if (nl == std::string::npos) {
-		return {};
-	}
+	if (nl == std::string::npos) return {};
 
 	std::string out;
 	out.reserve(nl);

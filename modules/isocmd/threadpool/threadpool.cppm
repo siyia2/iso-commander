@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-export module isocmd.threadpool.threadpool;
-
-import std;
-import isocmd.threadpool.moveOnlyTask;
-
-export {
-
 /**
  * @file threadpool.cppm
  * @brief Worker threads, task submission and the shared task queue.
@@ -18,172 +11,206 @@ export {
  * when there is no work.
  */
 
-// Common future-state operations for void tasks, implemented once in taskPromise.cpp.
-namespace threadpool_detail {
-	std::shared_ptr<std::promise<void>> preparePromise(std::future<void>& result);
-	void completePromise(std::promise<void>& promise);
-	void failPromise(std::promise<void>& promise);
+export module isocmd.threadpool.threadpool;
 
-	template <typename R>
-	std::shared_ptr<std::promise<R>> preparePromise(std::future<R>& result) {
+import std;
+import isocmd.threadpool.moveOnlyTask;
 
-		auto promise = std::make_shared<std::promise<R>>();
-		result = promise->get_future();
-		return promise;
+export {
 
-	}
-}
-
-/**
- * @brief Runs submitted jobs on a fixed number of worker threads.
- *
- * enqueue() returns a future: the caller can wait for the result or receive
- * an exception thrown by the job. The destructor shuts down the pool.
- *
- * A single atomic 64-bit state tracks pending jobs (bits 63–32), the shutdown
- * flag (bit 31) and running jobs (bits 30–0). Updating the shutdown flag in
- * this same value wakes waiting workers without losing either count.
- * Workers wait when no work is pending and are notified on submission or shutdown.
- *
- * @code
- * ThreadPool pool(4);
- * auto result = pool.enqueue([x = 7] { return x * x; });
- * // result.get() returns 49.
- * pool.waitAllTasksCompleted();
- * @endcode
- */
-class ThreadPool {
-private:
-	const std::size_t num_threads;
-
-	alignas(64) std::atomic<std::uint64_t> task_state{0};
-
-	static constexpr std::uint64_t PENDING_ONE = std::uint64_t(1) << 32;
-	static constexpr std::uint64_t ACTIVE_ONE  = std::uint64_t(1);
-	static constexpr std::uint64_t STOP_BIT    = std::uint64_t(1) << 31;
-	static constexpr std::uint64_t ACTIVE_MASK = STOP_BIT - 1;
-
-	std::vector<std::thread> workers;
 	/**
-	 * @brief Embedded Michael–Scott FIFO for MoveOnlyTask, reclaimed via hazard pointers.
+	 * @brief Runs submitted jobs on a fixed number of worker threads.
 	 *
-	 * Only the layout and declarations are needed by pool importers. Node
-	 * construction, CAS loops and reclamation live in threadpool.cpp.
+	 * enqueue() returns a future: the caller can wait for the result or receive
+	 * an exception thrown by the job. The destructor shuts down the pool.
+	 *
+	 * A single atomic 64-bit state tracks pending jobs (bits 63–32), the shutdown
+	 * flag (bit 31) and running jobs (bits 30–0). Updating the shutdown flag in
+	 * this same value wakes waiting workers without losing either count.
+	 * Workers wait when no work is pending and are notified on submission or shutdown.
+	 *
+	 * @code
+	 * ThreadPool pool(4);
+	 * auto result = pool.enqueue([x = 7] { return x * x; });
+	 * // result.get() returns 49.
+	 * pool.waitAllTasksCompleted();
+	 * @endcode
 	 */
-	class TaskQueue {
-		struct Node;
-		alignas(64) std::atomic<Node*> head;
-		alignas(64) std::atomic<Node*> tail;
-		static void pause_processor() noexcept;
+	class ThreadPool {
+	private:
+		const std::size_t num_threads;
+
+		alignas(64) std::atomic<std::uint64_t> task_state{0};
+
+		static constexpr std::uint64_t PENDING_ONE = std::uint64_t(1) << 32;
+		static constexpr std::uint64_t ACTIVE_ONE  = std::uint64_t(1);
+		static constexpr std::uint64_t STOP_BIT    = std::uint64_t(1) << 31;
+		static constexpr std::uint64_t ACTIVE_MASK = STOP_BIT - 1;
+
+		std::vector<std::thread> workers;
+
+		/**
+		 * @brief Embedded Michael–Scott FIFO for MoveOnlyTask, reclaimed via hazard pointers.
+		 *
+		 * Only the layout and declarations are needed by pool importers. Node
+		 * construction, CAS loops and reclamation live in threadpool.cpp.
+		 */
+		class TaskQueue {
+			struct Node;
+			alignas(64) std::atomic<Node*> head;
+			alignas(64) std::atomic<Node*> tail;
+			struct Slot;
+			struct Guard;
+			std::atomic<Slot*> slots{nullptr};
+
+		public:
+			/**
+			 * @brief Initialize the FIFO with a shared dummy head and tail node.
+			 */
+			TaskQueue();
+
+			/**
+			 * @brief Reclaim live and retired nodes after all queue users have stopped.
+			 */
+			~TaskQueue();
+
+			/**
+			 * @brief Disallow copy construction of this TaskQueue instance.
+			 */
+			TaskQueue(const TaskQueue&) = delete;
+
+			/**
+			 * @brief Disallow copy assignment of this TaskQueue instance.
+			 */
+			TaskQueue& operator=(const TaskQueue&) = delete;
+
+			/**
+			 * @brief Link a prepared job at the tail, helping advance a lagging tail pointer.
+			 */
+			void enqueuePrepared(MoveOnlyTask&& value);
+
+			/**
+			 * @brief Claim the next job while protecting both queue nodes and return false for an
+			 * empty queue.
+			 */
+			bool dequeue(MoveOnlyTask& result);
+		};
+
+		TaskQueue task_queue;
+
+		/**
+		 * @brief Extract the number of queued tasks from the packed worker state.
+		 */
+		static std::uint32_t pendingFromState(std::uint64_t s) noexcept {
+
+			return static_cast<std::uint32_t>(s >> 32);
+
+		}
+
+		/**
+		 * @brief Extract the number of running tasks from the packed worker state.
+		 */
+		static std::uint32_t activeFromState(std::uint64_t s) noexcept {
+
+			return static_cast<std::uint32_t>(s & ACTIVE_MASK);
+
+		}
+
+		/**
+		 * @brief Test the shutdown bit in the packed worker state.
+		 */
+		static bool stopFromState(std::uint64_t s) noexcept { return (s & STOP_BIT) != 0; }
+
+		/**
+		 * @brief Publishes an already type-erased task and wakes a worker.
+		 */
+		void submitTask(MoveOnlyTask task);
+
+		/**
+		 * @brief Execute the claimed task and notify idle waiters after the last completion.
+		 */
+		void runTask(MoveOnlyTask& task);
+
+		/**
+		 * @brief Claim queued tasks until shutdown, waiting on the packed task state when idle.
+		 */
+		void workerThread();
+
 	public:
-		TaskQueue();
-		~TaskQueue();
-		TaskQueue(const TaskQueue&) = delete;
-		TaskQueue& operator=(const TaskQueue&) = delete;
-		void enqueuePrepared(MoveOnlyTask&& value);
-		bool dequeue(MoveOnlyTask& result);
+		/**
+		 * @brief Start the specified number of worker threads for this pool.
+		 */
+		explicit ThreadPool(std::size_t n);
+
+		/**
+		 * @brief Shut down the pool and join all workers.
+		 */
+		~ThreadPool();
+
+		// Submit a bound, zero-argument callable; capture any required arguments.
+		/**
+		 * @brief Submit a callable and return a future for its result or exception.
+		 */
+		template <class F>
+		auto enqueue(F&& f) -> std::future<std::invoke_result_t<F>> {
+
+			// The packaged task owns the result and propagates exceptions through the future.
+			std::packaged_task<std::invoke_result_t<F>()> job(
+				[func = std::forward<F>(f)]() mutable -> decltype(auto) { return std::move(func)(); });
+			auto result = job.get_future();
+			submitTask(std::move(job));
+			return result;
+
+		}
+
+		/**
+		 * @brief Blocks until no task is pending or running.
+		 */
+		void waitAllTasksCompleted();
+
+		/**
+		 * @brief Stops all workers and discards tasks that never started.
+		 */
+		void shutdown();
+
+		/**
+		 * @brief Report whether both the queued and running task counts are zero.
+		 */
+		bool isIdle() const {
+
+			std::uint64_t s = task_state.load(std::memory_order_acquire);
+			return pendingFromState(s) == 0 && activeFromState(s) == 0;
+
+		}
+
+		/**
+		 * @brief Return the configured number of worker threads.
+		 */
+		std::size_t threadCount() const { return num_threads; }
+
+		/**
+		 * @brief Return the current number of queued tasks.
+		 */
+		std::uint64_t pendingCount() const {
+
+			return pendingFromState(task_state.load(std::memory_order_acquire));
+
+		}
+
+		/**
+		 * @brief Return the current number of running tasks.
+		 */
+		std::uint64_t activeCount() const {
+
+			return activeFromState(task_state.load(std::memory_order_acquire));
+
+		}
 	};
 
-	TaskQueue task_queue;
-
-	static std::uint32_t pendingFromState(std::uint64_t s) noexcept {
-
-		return static_cast<std::uint32_t>(s >> 32);
-
-	}
-
-	static std::uint32_t activeFromState(std::uint64_t s) noexcept {
-
-		return static_cast<std::uint32_t>(s & ACTIVE_MASK);
-
-	}
-
-	static bool stopFromState(std::uint64_t s) noexcept {
-
-		return (s & STOP_BIT) != 0;
-
-	}
-
-	void submitTask(MoveOnlyTask task);
-
-	void runTask(MoveOnlyTask& task);
-
-	void workerThread();
-
-public:
-	explicit ThreadPool(std::size_t n);
-
-	~ThreadPool();
-
-	// Submit a bound, zero-argument callable; capture any required arguments.
-	template <class F>
-	auto enqueue(F&& f) -> std::future<std::invoke_result_t<F>> {
-
-		using return_type = std::invoke_result_t<F>;
-
-		std::future<return_type> result;
-		auto promise = threadpool_detail::preparePromise(result);
-
-		submitTask(MoveOnlyTask([
-		    func = std::forward<F>(f),
-		    p    = std::move(promise)]() mutable
-		{
-
-			try {
-				if constexpr (std::is_void_v<return_type>) {
-					std::move(func)();
-					threadpool_detail::completePromise(*p);
-				} else {
-					p->set_value(std::move(func)());
-				}
-			} catch (...) {
-				if constexpr (std::is_void_v<return_type>) {
-					threadpool_detail::failPromise(*p);
-				} else {
-					p->set_exception(std::current_exception());
-				}
-			}
-
-		}));
-
-		return result;
-
-	}
-
-	void waitAllTasksCompleted();
-
-	void shutdown();
-
-	bool isIdle() const {
-
-		std::uint64_t s = task_state.load(std::memory_order_acquire);
-		return pendingFromState(s) == 0 && activeFromState(s) == 0;
-
-	}
-
-	std::size_t threadCount() const {
-
-		return num_threads;
-
-	}
-
-	std::uint64_t pendingCount() const {
-
-		return pendingFromState(task_state.load(std::memory_order_acquire));
-
-	}
-
-	std::uint64_t activeCount() const {
-
-		return activeFromState(task_state.load(std::memory_order_acquire));
-
-	}
-};
-
-/**
- * @brief Thread-safe retrieval of the process-wide ThreadPool singleton.
- *        Defined in src/threadpool/threadpool.cpp.
- */
-ThreadPool& getStaticThreadPool();
+	/**
+	 * @brief Thread-safe retrieval of the process-wide ThreadPool singleton.
+	 *        Defined in src/threadpool/threadpool.cpp.
+	 */
+	ThreadPool& getStaticThreadPool();
 
 }

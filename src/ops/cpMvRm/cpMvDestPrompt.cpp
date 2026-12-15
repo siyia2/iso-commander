@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file cpMvDestPrompt.cpp
+ * @brief Interactive destination collection and overwrite selection.
+ */
+
 module isocmd.ops.cpMvRm.cpMvDestPrompt;
 
 import std;
@@ -7,14 +12,11 @@ import isocmd.ui.info.help;
 import isocmd.input.lineEditor.editorGuards;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.core.cancellation;
 import isocmd.input.history;
-import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ops.cpMvRm.cpMvRm;
 
-import isocmd.search.ui.search;
 import isocmd.ui.display.display;
 import isocmd.ui.interface.pagination;
 import isocmd.ui.display.themes;
@@ -23,6 +25,7 @@ import isocmd.util.sort;
 import isocmd.util.stringManipulation;
 
 namespace fs = std::filesystem;
+
 /**
  * @brief Constructs formatted display entries for selected ISO files.
  *
@@ -31,8 +34,8 @@ namespace fs = std::filesystem;
  * @return Formatted strings ready for console output.
  */
 std::vector<std::string> generateIsoEntries(
-    const std::vector<std::vector<int>>& indexChunks,
-    const std::vector<std::string>& isoFiles
+	const std::vector<std::vector<int>>& indexChunks,
+	const std::vector<std::string>& isoFiles
 )
 {
 
@@ -42,12 +45,10 @@ std::vector<std::string> generateIsoEntries(
 
 	for (const auto& chunk : indexChunks) {
 		for (int index : chunk) {
-			if (index <= 0 || static_cast<std::size_t>(index) > isoFiles.size()) {
-				continue;
-			}
+			if (index <= 0 || static_cast<std::size_t>(index) > isoFiles.size()) continue;
 
 			auto [isoDir, filename] =
-			    extractDirectoryAndFilename(isoFiles[index - 1], "cp_mv_rm");
+				extractDirectoryAndFilename(isoFiles[index - 1], "cp_mv_rm");
 
 			std::string entry;
 			entry.reserve(isoDir.length() + filename.length() + 64);
@@ -75,6 +76,17 @@ std::vector<std::string> generateIsoEntries(
 }
 
 /**
+ * @brief Use identical path quoting and prompt colors for validation and creation errors.
+ */
+static std::string destinationError(std::string_view path, std::string_view prefix, std::string_view suffix) {
+	const auto colors = getCpMvRmColors();
+	std::string message;
+	appendText(message, {colors.error_label, "Error: ", prefix, colors.error_path, "'", path, "'",
+	                     colors.error_label, suffix, UI::Palette::PromptBoldAlt});
+	return message;
+}
+
+/**
  * @brief Validates a Linux filesystem path.
  *
  * Checks absolute format, control characters, blank content, directory type,
@@ -87,97 +99,26 @@ std::vector<std::string> generateIsoEntries(
 static std::string validateDestinationPath(const std::string& path, bool allowMissing = false)
 {
 
-	const CpMvRmColors colors = getCpMvRmColors();
-
-	auto makeError = [&](const std::string& msg) -> std::string {
-
-		return msg + std::string(UI::Palette::PromptBoldAlt);
-
+	auto error = [&](std::string_view prefix, std::string_view suffix) {
+		return destinationError(path, prefix, suffix);
 	};
+	auto denied = [&] { return error("Permission denied accessing path ", "."); };
 
-	if (path.empty() || path[0] != '/') {
-		return makeError(
-		    std::string(colors.error_label) +
-		    "Error: Path " +
-		    std::string(colors.error_path) +
-		    "'" + path + "'" +
-		    std::string(colors.error_label) +
-		    " must be absolute (start with '/')."
-		);
-	}
+	if (!path.starts_with('/')) return error("Path ", " must be absolute (start with '/').");
+	for (unsigned char c : path)
+		if (std::iscntrl(c)) return error("Control characters in path ", ".");
 
-	for (char c : path) {
-		if (std::iscntrl(static_cast<unsigned char>(c))) {
-			return makeError(
-			    std::string(colors.error_label) +
-			    "Error: Control characters in path " +
-			    std::string(colors.error_path) +
-			    "'" + path + "'" +
-			    std::string(colors.error_label) + "."
-			);
-		}
-	}
-
-	if (path.find_first_not_of(" \t") == std::string::npos) {
-		return makeError(
-		    std::string(colors.error_label) +
-		    "Error: Path " +
-		    std::string(colors.error_path) +
-		    "'" + path + "'" +
-		    std::string(colors.error_label) +
-		    " is blank."
-		);
-	}
-
-	posix::Stat pathStat {};
-
+	posix::Stat pathStat{};
 	if (posix::stat(path.c_str(), &pathStat) != 0) {
-		const int error = posix::error();
-		if (allowMissing && error == posix::kENOENT) {
-			return {};
-		}
-		if (error == posix::kEACCES || error == posix::kEPERM) {
-			return makeError(
-			    std::string(colors.error_label) +
-			    "Error: Permission denied accessing path " +
-			    std::string(colors.error_path) +
-			    "'" + path + "'" +
-			    std::string(colors.error_label) + "."
-			);
-		}
-
-		return makeError(
-		    std::string(colors.error_label) +
-		    "Error: Path " +
-		    std::string(colors.error_path) +
-		    "'" + path + "'" +
-		    std::string(colors.error_label) +
-		    " cannot be accessed: " + std::error_code(error, std::generic_category()).message() + "."
-		);
+		const int code = posix::error();
+		if (allowMissing && code == posix::kENOENT) return {};
+		if (code == posix::kEACCES || code == posix::kEPERM) return denied();
+		const auto reason = std::error_code(code, std::generic_category()).message();
+		return error("Path ", " cannot be accessed: " + reason + ".");
 	}
 
-	if (!posix::isDirectory(pathStat.st_mode)) {
-		return makeError(
-		    std::string(colors.error_label) +
-		    "Error: " +
-		    std::string(colors.error_path) +
-		    "'" + path + "'" +
-		    std::string(colors.error_label) +
-		    " is not a directory."
-		);
-	}
-
-	// Verify the directory is actually accessible (readable + executable).
-	if (posix::access(path.c_str(), posix::kR_OK | posix::kX_OK) != 0) {
-		return makeError(
-		    std::string(colors.error_label) +
-		    "Error: Permission denied accessing path " +
-		    std::string(colors.error_path) +
-		    "'" + path + "'" +
-		    std::string(colors.error_label) + "."
-		);
-	}
-
+	if (!posix::isDirectory(pathStat.st_mode)) return error("", " is not a directory.");
+	if (posix::access(path.c_str(), posix::kR_OK | posix::kX_OK) != 0) return denied();
 	return {};
 
 }
@@ -220,28 +161,17 @@ static std::string buildCpMvPromptSuffix(const CpMvPromptContext& ctx)
 	const CpMvRmColors colors = getCpMvRmColors();
 
 	const std::string green =
-	    "\001" + std::string(colors.prompt_green) + "\002";
+		"\001" + std::string(colors.prompt_green) + "\002";
 
 	const std::string blue =
-	    "\001" + std::string(colors.prompt_blue) + "\002";
+		"\001" + std::string(colors.prompt_blue) + "\002";
 
 	const std::string reset =
-	    "\001" + std::string(UI::Palette::BoldReset) + "\002";
+		"\001" + std::string(UI::Palette::BoldReset) + "\002";
 
 	std::string prompt(green);
-	prompt
-	    .append("FolderPaths")
-	    .append(blue)
-	    .append(" ↵ for selected ")
-	    .append(green)
-	    .append("ISO")
-	    .append(blue)
-	    .append(" to be ")
-	    .append(ctx.operationColor)
-	    .append(ctx.operationDescription)
-	    .append(blue)
-	    .append(" into, ? for help:\n")
-	    .append(reset);
+	appendText(prompt, {"FolderPaths", blue, " ↵ for selected ", green, "ISO", blue, " to be ",
+						ctx.operationColor, ctx.operationDescription, blue, " into, ? for help:\n", reset});
 	return prompt;
 
 }
@@ -266,19 +196,17 @@ static void trimPathToken(std::string& token)
  * directories or override the permissions selected by umask/default ACLs.
  */
 static std::error_code setNewDestinationOwner(const fs::path& path,
-    posix::uid_t uid, posix::gid_t gid)
+	posix::uid_t uid, posix::gid_t gid)
 {
 
 	if (posix::geteuid() != 0 ||
-	    (uid == posix::geteuid() && gid == posix::getegid())) {
+		(uid == posix::geteuid() && gid == posix::getegid())) {
 		return {};
 	}
 
 	const int fd = posix::open(path.c_str(),
-	    posix::kO_RDONLY | posix::kO_DIRECTORY | posix::kO_NOFOLLOW | posix::kO_CLOEXEC);
-	if (fd < 0) {
-		return {posix::error(), std::generic_category()};
-	}
+		posix::kO_RDONLY | posix::kO_DIRECTORY | posix::kO_NOFOLLOW | posix::kO_CLOEXEC);
+	if (fd < 0) return {posix::error(), std::generic_category()};
 
 	std::error_code ec;
 	posix::Stat st{};
@@ -286,9 +214,9 @@ static std::error_code setNewDestinationOwner(const fs::path& path,
 		ec = {posix::error(), std::generic_category()};
 	} else {
 		const auto inheritedGroup = (st.st_mode & static_cast<unsigned>(fs::perms::set_gid))
-		    ? st.st_gid : gid;
+			? st.st_gid : gid;
 		if ((st.st_uid != uid || st.st_gid != inheritedGroup) &&
-		    posix::fchown(fd, uid, inheritedGroup) != 0) {
+			posix::fchown(fd, uid, inheritedGroup) != 0) {
 			ec = {posix::error(), std::generic_category()};
 		}
 	}
@@ -304,19 +232,15 @@ static std::error_code setNewDestinationOwner(const fs::path& path,
  * default ACLs). Ownership is adjusted only for components created by this call.
  */
 static std::error_code createDestinationDirectories(const fs::path& path,
-    posix::uid_t uid, posix::gid_t gid)
+	posix::uid_t uid, posix::gid_t gid)
 {
 
 	std::vector<fs::path> missing;
 	std::error_code ec;
 	for (auto current = path; ; current = current.parent_path()) {
 		const auto status = fs::status(current, ec);
-		if (fs::is_directory(status)) {
-			break;
-		}
-		if (ec && ec != std::errc::no_such_file_or_directory) {
-			return ec;
-		}
+		if (fs::is_directory(status)) break;
+		if (ec && ec != std::errc::no_such_file_or_directory) return ec;
 		if (fs::exists(status) || current.empty() || current == current.parent_path()) {
 			return std::make_error_code(std::errc::not_a_directory);
 		}
@@ -328,9 +252,7 @@ static std::error_code createDestinationDirectories(const fs::path& path,
 
 	for (auto it = missing.rbegin(); it != missing.rend(); ++it) {
 		const bool created = fs::create_directory(*it, ec);
-		if (ec) {
-			return ec;
-		}
+		if (ec) return ec;
 		if (created) {
 			if (auto ownerError = setNewDestinationOwner(*it, uid, gid); ownerError) {
 				return ownerError;
@@ -355,9 +277,9 @@ static std::error_code createDestinationDirectories(const fs::path& path,
  * @return true if all tokens are valid, false otherwise.
  */
 static bool parseAndValidateDestPaths(
-    const std::string& rawPathsInput,
-    std::string& normalizedPaths,
-    std::string& invalidPathError)
+	const std::string& rawPathsInput,
+	std::string& normalizedPaths,
+	std::string& invalidPathError)
 {
 
 	normalizedPaths.clear();
@@ -383,13 +305,9 @@ static bool parseAndValidateDestPaths(
 	posix::gid_t gid;
 	std::string username, groupname;
 	getRealUserId(uid, gid, username, groupname);
-	const auto colors = getCpMvRmColors();
 	for (const auto& path : paths) {
 		if (const auto ec = createDestinationDirectories(path, uid, gid); ec) {
-			invalidPathError = std::string(colors.error_label) +
-			    "Error: Cannot create destination " + std::string(colors.error_path) +
-			    "'" + path + "'" + std::string(colors.error_label) +
-			    ": " + ec.message() + "." + std::string(UI::Palette::PromptBoldAlt);
+			invalidPathError = destinationError(path, "Cannot create destination ", ": " + ec.message() + ".");
 			return false;
 		}
 		if (auto err = validateDestinationPath(path); !err.empty()) {
@@ -414,22 +332,20 @@ static bool parseAndValidateDestPaths(
  * @param shouldContinue Loop control flag cleared when a valid destination is accepted.
  */
 static void processCpMvInput(
-    CpMvPromptContext& ctx,
-    const std::string& userInput,
-    bool& shouldContinue)
+	CpMvPromptContext& ctx,
+	const std::string& userInput,
+	bool& shouldContinue)
 {
 
-	if (userInput.empty()) {
-		return;
-	}
+	if (userInput.empty()) return;
 
 	const bool hasOverwriteFlag =
-	    userInput.size() >= 3 &&
-	    userInput.substr(userInput.size() - 3) == " -o";
+		userInput.size() >= 3 &&
+		userInput.substr(userInput.size() - 3) == " -o";
 
 	const std::string rawPathsInput = hasOverwriteFlag
-	    ? userInput.substr(0, userInput.size() - 3)
-	    : userInput;
+		? userInput.substr(0, userInput.size() - 3)
+		: userInput;
 
 	std::string pathsInput;
 	std::string invalidPathError;
@@ -463,10 +379,10 @@ static void processCpMvInput(
  * @param shouldContinue Loop control flag updated on exit, cancel, or completion.
  */
 static void handleCpMvIteration(
-    CpMvPromptContext& ctx,
-    const std::vector<std::string>& entries,
-    std::size_t& currentPage,
-    bool& shouldContinue)
+	CpMvPromptContext& ctx,
+	const std::vector<std::string>& entries,
+	std::size_t& currentPage,
+	bool& shouldContinue)
 {
 
 	bool isPageTurn = false;
@@ -485,13 +401,13 @@ static void handleCpMvIteration(
 		EditorStartupHookGuard hookGuard;
 
 		userInput = handlePaginatedDisplay(
-		    entries,
-		    promptPrefix,
-		    promptSuffix,
-		    setupEnv,
-		    isPageTurn,
-		    currentPage,
-		    false
+			entries,
+			promptPrefix,
+			promptSuffix,
+			setupEnv,
+			isPageTurn,
+			currentPage,
+			false
 		);
 	}
 
@@ -540,7 +456,7 @@ std::string promptForFileOperation(CpMvPromptContext& ctx)
 	editorCompletionHook = nullptr;
 
 	std::vector<std::string> entries =
-	    generateIsoEntries(ctx.indexChunks, ctx.isoFiles);
+		generateIsoEntries(ctx.indexChunks, ctx.isoFiles);
 
 	sortFilesCaseInsensitive(entries);
 	clearScrollBuffer();
@@ -561,10 +477,10 @@ std::string promptForFileOperation(CpMvPromptContext& ctx)
 			handleCpMvIteration(ctx, entries, currentPage, shouldContinue);
 		} else {
 			const bool proceedWithDelete = handleDeleteOperation(
-			    ctx.isoFiles,
-			    ctx.indexChunks,
-			    ctx.resetFilterAfterOperation,
-			    ctx.deleteAborted
+				ctx.isoFiles,
+				ctx.indexChunks,
+				ctx.resetFilterAfterOperation,
+				ctx.deleteAborted
 			);
 
 			if (!proceedWithDelete) {

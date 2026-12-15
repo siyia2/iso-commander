@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file pendingSelection.cpp
+ * @brief Staging and reconciliation of selections across list views.
+ */
+
 module isocmd.select.pendingSelection;
 
 import std;
@@ -12,14 +17,18 @@ namespace select_shared {
 
 		namespace {
 
-			/// One parsed pending token: "N" or "A-B", with an optional trailing '^'.
+			/**
+			 * @brief One parsed pending token: "N" or "A-B", with an optional trailing '^'.
+			 */
 			struct IndexToken {
 				std::size_t lo     = 0;
 				std::size_t hi     = 0;
 				bool   source = false;   // '^' suffix: indices refer to the source list
 			};
 
-			/// A caret selects the source list; numeric validation is shared with tokenizeInput.
+			/**
+			 * @brief A caret selects the source list; numeric validation is shared with tokenizeInput.
+			 */
 			bool parseIndexToken(std::string_view token, IndexToken& out) {
 
 				out = {};
@@ -42,18 +51,17 @@ namespace select_shared {
 		 *
 		 * @param paths Pending paths to resolve.
 		 * @param source Reference list defining the indices.
-		 * @param prune Remove unmatched paths from paths when true; otherwise leave it unchanged.
+		 * - @p prune Remove unmatched paths from paths when true; otherwise leave it unchanged.
 		 * @return Sorted, deduplicated indices of matching paths.
 		 */
 		std::vector<std::size_t> resolveIndices(std::vector<std::string> &paths,
-		                                   const std::vector<std::string> &source, bool prune) {
+			const std::vector<std::string> &source, bool prune) {
 
-			if (paths.empty())
-			    return {};
+			if (paths.empty()) return {};
 			std::unordered_map<std::string_view, std::size_t> indexOf;
 			indexOf.reserve(source.size());
 			for (std::size_t i = 0; i < source.size(); ++i)
-			    indexOf.emplace(source[i], i + 1); // first occurrence wins
+				indexOf.emplace(source[i], i + 1); // first occurrence wins
 
 			std::vector<std::size_t> idx;
 			idx.reserve(paths.size());
@@ -63,8 +71,7 @@ namespace select_shared {
 				kept.reserve(paths.size());
 				for (auto &p : paths) {
 					const auto it = indexOf.find(p);
-					if (it == indexOf.end())
-					    continue;
+					if (it == indexOf.end()) continue;
 					idx.push_back(it->second);
 					kept.push_back(std::move(p));
 				}
@@ -73,7 +80,7 @@ namespace select_shared {
 				for (const auto &p : paths) {
 					const auto it = indexOf.find(p);
 					if (it != indexOf.end())
-					    idx.push_back(it->second);
+						idx.push_back(it->second);
 				}
 			}
 
@@ -95,7 +102,7 @@ namespace select_shared {
 			for (std::size_t i = 0; i < idx.size();) {
 				std::size_t j = i;
 				while (j + 1 < idx.size() && idx[j + 1] == idx[j] + 1)
-				    ++j;
+					++j;
 				out.push_back(i == j ? std::to_string(idx[i])
 				                     : std::to_string(idx[i]) + "-" + std::to_string(idx[j]));
 				i = j + 1;
@@ -115,7 +122,7 @@ namespace select_shared {
 			std::string s;
 			for (const auto &t : tokens) {
 				if (!s.empty())
-				    s += ' ';
+					s += ' ';
 				s += t;
 			}
 			return s;
@@ -139,13 +146,13 @@ namespace select_shared {
 		 *         even if no new paths were added; false otherwise.
 		 */
 		bool stagePending(const std::string &inputString, std::vector<std::string> &paths,
-		                  bool &hasPendingSelection, bool &needsScreenClear,
-		                  const std::vector<std::string> &viewList,
-		                  const std::vector<std::string> &sourceList) {
+			bool &hasPendingSelection, bool &needsScreenClear,
+			const std::vector<std::string> &viewList,
+			const std::vector<std::string> &sourceList) {
 
 			const std::size_t semi = inputString.find(';');
 			if (semi == std::string::npos || inputString.find('/') != std::string::npos)
-			    return false;
+				return false;
 
 			std::istringstream iss(inputString.substr(0, semi));
 			std::unordered_set<std::string> seen(paths.begin(), paths.end());
@@ -153,28 +160,24 @@ namespace select_shared {
 			std::string tok;
 			while (iss >> tok) {
 				IndexToken t;
-				if (!parseIndexToken(tok, t))
-				    continue;
+				if (!parseIndexToken(tok, t)) continue;
 
 				const std::vector<std::string> &list = t.source ? sourceList : viewList;
 
 				// Match tokenizeInput(): reject the entire token if either
 				// endpoint exceeds the available list size.
-				if (t.lo > list.size() || t.hi > list.size())
-				    continue;
+				if (t.lo > list.size() || t.hi > list.size()) continue;
 
 				for (std::size_t n = t.lo;; ++n) {
 					const std::string &path = list[n - 1];
 					if (seen.insert(path).second)
-					    paths.push_back(path);
+						paths.push_back(path);
 
-					if (n == t.hi)
-					    break;
+					if (n == t.hi) break;
 				}
 			}
 
-			if (paths.empty())
-			    return false;
+			if (paths.empty()) return false;
 			hasPendingSelection = true;
 			needsScreenClear = true;
 			return true;
@@ -195,6 +198,7 @@ namespace select_shared {
  * reloaded and sorted list. Every redraw path therefore shows correct
  * numbers: loop redraws, resize repaints and asynchronous import refreshes.
  *
+ * @param state Selection and refresh state for the current ISO list.
  * @param pendingIndices    Receives the 1-based source indices compressed into ranges for display.
  * @param hasPendingSelection Set to true if there are active pending selections, otherwise false.
  * @param importRunning     True while a background import is rebuilding the list;
@@ -204,8 +208,8 @@ namespace select_shared {
  *         handles its own pending state.
  */
 bool syncIsoPendingDisplay(RefreshState* state, std::vector<std::string>& pendingIndices,
-                           bool& hasPendingSelection,
-                           bool importRunning) {
+	bool& hasPendingSelection,
+	bool importRunning) {
 
 	if (!state || !state->isoPending.source) return false;
 	auto& selection = state->isoPending;
@@ -214,7 +218,7 @@ bool syncIsoPendingDisplay(RefreshState* state, std::vector<std::string>& pendin
 	// repopulated; keep the last good display. (Vanished paths are pruned by "P".)
 	if (selection.source->empty() && !selection.paths.empty()) return true;
 	pendingIndices =
-	    select_shared::pending::compressRuns(select_shared::pending::resolveIndices(selection.paths, *selection.source, false));
+		select_shared::pending::compressRuns(select_shared::pending::resolveIndices(selection.paths, *selection.source, false));
 	hasPendingSelection = !pendingIndices.empty();
 	return true;
 

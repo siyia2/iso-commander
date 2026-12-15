@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file signalsAndTermios.cpp
+ * @brief Signal handling and terminal mode management.
+ */
+
 module isocmd.input.terminalControl;
 
 import std;
@@ -38,7 +43,9 @@ void enable_ctrl_d() {
 
 }
 
-/// Discards any unread data in the terminal input buffer.
+/**
+ * @brief Discards any unread data in the terminal input buffer.
+ */
 void flushStdin() {
 
 	editorDiscardPendingInput();
@@ -61,7 +68,9 @@ void disableInput() {
 
 }
 
-/// Restores standard canonical input and echoing.
+/**
+ * @brief Restores standard canonical input and echoing.
+ */
 void restoreInput() {
 
 	posix::termios term;
@@ -91,6 +100,7 @@ void setupLineEditorToIgnoreCtrlC() {
 
 /**
  * @brief Internal handler for cancellation signals.
+ *
  * @param signal The signal number caught (expected SIGINT).
  */
 void signalHandlerCancellations(int signal) {

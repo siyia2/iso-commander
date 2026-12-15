@@ -1,82 +1,91 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file selectShared.cppm
+ * @brief Shared navigation and selection helpers for numbered lists.
+ */
+
 export module isocmd.select.selectShared;
 
 import std;
 
 export {
 
-// Selection-specific scope guards and event-loop helpers shared by both screens.
+	// Selection-specific scope guards and event-loop helpers shared by both screens.
 
-// Scope guards restore terminal state, keybindings and UI flags on every exit path.
+	// Scope guards restore terminal state, keybindings and UI flags on every exit path.
 
-/**
- * @brief Installs selection keybindings and restores them automatically on exit.
- * Also clears pending prompt text so it cannot leak into another screen.
- * Call restore() after a sub-mode replaces the keybindings.
- */
-class LineEditorKeybindingGuard {
-public:
-	LineEditorKeybindingGuard();
-	~LineEditorKeybindingGuard();
+	/**
+	 * @brief Installs selection keybindings and restores them automatically on exit.
+	 * Also clears pending prompt text so it cannot leak into another screen.
+	 * Call restore() after a sub-mode replaces the keybindings.
+	 */
+	class LineEditorKeybindingGuard {
+	public:
+		/**
+		 * @brief Installs the custom line-editor keybindings used during selection.
+		 */
+		LineEditorKeybindingGuard();
 
-	/// Re-establish custom keybindings after a sub-mode overrode them.
-	void restore();
+		/**
+		 * @brief Resets selection keybindings and clears retained pending editor text.
+		 */
+		~LineEditorKeybindingGuard();
 
-	LineEditorKeybindingGuard(const LineEditorKeybindingGuard&) = delete;
-	LineEditorKeybindingGuard& operator=(const LineEditorKeybindingGuard&) = delete;
-};
+		/**
+		 * @brief Re-establish custom keybindings after a sub-mode overrode them.
+		 */
+		void restore();
 
-/**
- * @brief Restores the ISO-list flag on exit except during unmount.
- * The unmount check runs at destruction time. Always clear the filtering
- * indicator so the "Filtering locked during sync" message cannot remain stuck.
- */
-class IsoListStateGuard {
-public:
-	IsoListStateGuard(std::atomic<bool>& isAtISOList,
-	                   std::atomic<bool>& filteringIndicator,
-	                   const std::function<bool()>& isUnmountCheck)
-	    : isAtISOList_(isAtISOList),
-	      filteringIndicator_(filteringIndicator),
-	      wasAtList_(isAtISOList.load(std::memory_order_acquire)),
-	      isUnmountCheck_(isUnmountCheck) {}
+		/**
+		 * @brief Disallow copy construction of this LineEditorKeybindingGuard instance.
+		 */
+		LineEditorKeybindingGuard(const LineEditorKeybindingGuard&) = delete;
 
-	~IsoListStateGuard();
+		/**
+		 * @brief Disallow copy assignment of this LineEditorKeybindingGuard instance.
+		 */
+		LineEditorKeybindingGuard& operator=(const LineEditorKeybindingGuard&) = delete;
+	};
 
-	IsoListStateGuard(const IsoListStateGuard&) = delete;
-	IsoListStateGuard& operator=(const IsoListStateGuard&) = delete;
+	/**
+	 * @brief Restores the ISO-list flag on exit except during unmount.
+	 * The unmount check runs at destruction time. Always clear the filtering
+	 * indicator so the "Filtering locked during sync" message cannot remain stuck.
+	 */
+	class IsoListStateGuard {
+	public:
+		/**
+		 * @brief Mark an ISO selection session active and save the prior list state.
+		 */
+		IsoListStateGuard(std::atomic<bool>& isAtISOList,
+			std::atomic<bool>& filteringIndicator,
+			const std::function<bool()>& isUnmountCheck)
+			: isAtISOList_(isAtISOList),
+			  filteringIndicator_(filteringIndicator),
+			  wasAtList_(isAtISOList.load(std::memory_order_acquire)),
+			  isUnmountCheck_(isUnmountCheck) {}
 
-private:
-	std::atomic<bool>& isAtISOList_;
-	std::atomic<bool>& filteringIndicator_;
-	bool wasAtList_;
-	std::function<bool()> isUnmountCheck_;
-};
+		/**
+		 * @brief Restores the previous ISO-list state unless the unmount check succeeds.
+		 */
+		~IsoListStateGuard();
 
-// ======================================================================
-// Helpers shared by selectIso.cpp and selectImage.cpp
-// ======================================================================
-// Each .cpp brings these in with `using namespace select_shared;`.
+		/**
+		 * @brief Disallow copy construction of this IsoListStateGuard instance.
+		 */
+		IsoListStateGuard(const IsoListStateGuard&) = delete;
 
-namespace select_shared {
+		/**
+		 * @brief Disallow copy assignment of this IsoListStateGuard instance.
+		 */
+		IsoListStateGuard& operator=(const IsoListStateGuard&) = delete;
 
-	// ─── Shared by both select screens ───────────────────────────────────────────
-	//
-	// Each screen's event loop is split into small steps that live in a session
-	// class (iso_select::SelectSession, image_select::ImageSession). Each input
-	// handler either declines the input (LoopAction::Proceed) or consumes it and
-	// tells the loop what to do next (Continue / Break / Return). The handlers are
-	// tried in a fixed order that is the same order as the original if-chain.
-	namespace select_common {
-
-		enum class LoopAction { Proceed, Continue, Break, Return };
-
-		/// True for filter commands ("/...").
-		bool isFilterCommand(const std::string& input);
-
-	} // namespace select_common
-
-} // namespace select_shared
+	private:
+		std::atomic<bool>& isAtISOList_;
+		std::atomic<bool>& filteringIndicator_;
+		bool wasAtList_;
+		std::function<bool()> isUnmountCheck_;
+	};
 
 }

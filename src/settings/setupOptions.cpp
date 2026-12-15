@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file setupOptions.cpp
+ * @brief Configuration file setup and option loading.
+ */
+
 module isocmd.settings.settings;
 
 import std;
 import isocmd.core.paths;
 import isocmd.core.threadCaps;
 import isocmd.settings.paginationState;
-import isocmd.ui.display.display;
-import isocmd.ui.display.themes;
 
 namespace fs = std::filesystem;
 
@@ -15,40 +18,50 @@ namespace ConfigValues {
 	extern const std::vector<std::string> base    = {"ash", "black", "charcoal", "gray", "silver", "steel", "white"};
 	extern const std::vector<std::string> skin    = {"amber", "black", "cyan", "gray", "green", "purple", "rose", "white"};
 	extern const std::vector<std::string> theme   = {"classic", "crimson", "dracula", "forest", "high_contrast",
-		                                             "midnight", "mono", "neon", "ocean", "original", "paper",
-		                                             "retro", "sakura", "sunset", "tokyo"};
+		"midnight", "mono", "neon", "ocean", "original", "paper",
+		"retro", "sakura", "sunset", "tokyo"};
 	extern const std::vector<std::string> onOff   = {"off", "on"};
 	extern const std::vector<std::string> display = {"compact", "full"};
 }
 
-// True if @p v is one of @p values.
-bool isOneOf(const std::vector<std::string>& values, const std::string& v) {
+// Unsigned decimal only. Reject signs, spaces, trailing bytes and leading zeros.
+/**
+ * @brief Parse an unsigned decimal string without signs, padding or trailing characters.
+ */
+template <class Integer> static std::optional<Integer> decimal(std::string_view text) {
 
-	return std::find(values.begin(), values.end(), v) != values.end();
+	if (text.empty() || text.front() == '-' || (text.size() > 1 && text.front() == '0'))
+		return std::nullopt;
+	Integer n;
+	const auto end = text.data() + text.size();
+	const auto [ptr, ec] = std::from_chars(text.data(), end, n);
+	if (ec != std::errc{} || ptr != end) return std::nullopt;
+	return n;
 
 }
 
 /**
- * @brief Validates that a string represents a plain non-negative integer within [min, max].
- * Rejects leading zeros, signs, decimals, or any non-digit characters.
+ * @brief Check that a decimal value lies within the inclusive setting bounds.
  */
 bool isNum(const std::string& v, int min, int max) {
 
-	if (v.empty() ||
-	    !std::all_of(v.begin(), v.end(),
-	                 [](unsigned char c) { return std::isdigit(c); }))
-	    return false;
-	if (v.size() > 1 && v[0] == '0') return false;
-	try {
-		int n = std::stoi(v);
-		return n >= min && n <= max;
-	} catch (...) {
-		return false;
-	}
+	const auto n = decimal<int>(v);
+	return n && *n >= min && *n <= max;
 
 }
 
-/// Removes leading and trailing whitespace from a string.
+/**
+ * @brief Check membership in the allowed values or validate the configured numeric range.
+ */
+bool ConfigEntry::validate(const std::string& value) const {
+
+	return values ? std::ranges::contains(*values, value) : isNum(value, minValue, maxValue);
+
+}
+
+/**
+ * @brief Remove spaces and tabs from both ends of a configuration field.
+ */
 std::string trim(std::string str) {
 
 	if (str.empty()) return str;
@@ -59,142 +72,60 @@ std::string trim(std::string str) {
 
 }
 
-/**
- * @brief Builds an enumerated setting whose validator and editor metadata share @p values.
- *
- * @p values must have static storage duration (use the @c ConfigValues lists).
- */
-ConfigEntry enumEntry(std::string key, std::string def, std::string comment,
-                             std::string section, const std::vector<std::string>& values) {
-
-	const std::vector<std::string>* p = &values;
-	ConfigEntry e{std::move(key), std::move(def), std::move(comment), std::move(section),
-		          [p](const std::string& v) { return isOneOf(*p, v); }};
-	e.values = p;
-	return e;
-
-}
-
-/// Builds a numeric setting whose validator and editor range hint share [min, max].
-ConfigEntry numericEntry(std::string key, std::string def, std::string comment,
-                                std::string section, int min, int max) {
-
-	ConfigEntry e{std::move(key), std::move(def), std::move(comment), std::move(section),
-		          [min, max](const std::string& v) { return isNum(v, min, max); }};
-	e.numeric  = true;
-	e.minValue = min;
-	e.maxValue = max;
-	return e;
-
-}
-
-/**
- * CONFIGURATION DEFINITIONS
- * Static list of all supported settings, defaults, and sections.
- */
+// Key, default, help, section, permitted values or numeric bounds.
 extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
-	// --- Appearance Settings ---
-	enumEntry("base", "white",
-	          "Default state and input color (Tab-complete)",
-	          "Appearance Settings",
-	          ConfigValues::base),
-	enumEntry("skin", "white",
-	          "Menu and header color (Tab-complete)",
-	          "",
-	          ConfigValues::skin),
-	enumEntry("theme", "original",
-	          "List and prompt theme (Tab-complete)",
-	          "",
-	          ConfigValues::theme),
+	{"base", "white", "Default state and input color (Tab-complete)", "Appearance Settings",
+		&ConfigValues::base},
+	{"skin", "white", "Menu and header color (Tab-complete)", "", &ConfigValues::skin},
+	{"theme", "original", "List and prompt theme (Tab-complete)", "", &ConfigValues::theme},
 
-	// --- General Settings ---
-	enumEntry("auto_update", "off",
-	          "Refresh ISO DB on startup using FolderPath history",
-	          "General Settings",
-	          ConfigValues::onOff),
-	enumEntry("filenames_only", "off",
-	          "Display only filenames instead of full paths",
-	          "",
-	          ConfigValues::onOff),
-	numericEntry("pagination", "25",
-	             "Items per page in list view (0 to disable)",
-	             "", 0, 1000),
+	{"auto_update", "off", "Refresh ISO DB on startup using FolderPath history", "General Settings",
+		&ConfigValues::onOff},
+	{"filenames_only", "off", "Display only filenames instead of full paths", "", &ConfigValues::onOff},
+	{"pagination", "25", "Items per page in list view (0 to disable)", "", nullptr, 0, 1000},
 
-	// --- Write2USB Settings ---
-	enumEntry("verify_checksum", "off",
-	          "Verify data integrity after writing to USB (CRC-64)",
-	          "Write2USB Settings",
-	          ConfigValues::onOff),
-	enumEntry("buffered_writes", "on",
-	          "Use buffered I/O for Windows ISO writes",
-	          "",
-	          ConfigValues::onOff),
+	{"verify_checksum", "off", "Verify data integrity after writing to USB (CRC-64)", "Write2USB Settings",
+		&ConfigValues::onOff},
+	{"buffered_writes", "on", "Use buffered I/O for Windows ISO writes", "", &ConfigValues::onOff},
 
-	// --- History Settings ---
-	numericEntry("folder_path_history_lines", "30",
-	             "Max unique searched FolderPaths to persist in history (0 to disable)",
-	             "History Settings", 0, 5000),
-	numericEntry("filter_history_lines", "15",
-	             "Max unique FilterTerms to persist in history (0 to disable)",
-	             "", 0, 1000),
+	{"folder_path_history_lines", "30",
+		"Max unique searched FolderPaths to persist in history (0 to disable)", "History Settings", nullptr, 0,
+		5000},
+	{"filter_history_lines", "15", "Max unique FilterTerms to persist in history (0 to disable)", "", nullptr,
+		0, 1000},
 
-	// --- Display Modes ---
-	enumEntry("mount_list", "compact",
-	          "Display mode for mount operations",
-	          "Display Modes",
-	          ConfigValues::display),
-	enumEntry("umount_list", "full",
-	          "Display mode for unmount operations",
-	          "",
-	          ConfigValues::display),
-	enumEntry("cp_mv_rm_list", "full",
-	          "Display mode for file operations",
-	          "",
-	          ConfigValues::display),
-	enumEntry("write2usb_list", "compact",
-	          "Display mode for write2usb operations",
-	          "",
-	          ConfigValues::display),
-	enumEntry("convert2iso_lists", "compact",
-	          "Display mode for convert2iso operations",
-	          "",
-	          ConfigValues::display),
+	{"mount_list", "compact", "Display mode for mount operations", "Display Modes", &ConfigValues::display},
+	{"umount_list", "full", "Display mode for unmount operations", "", &ConfigValues::display},
+	{"cp_mv_rm_list", "full", "Display mode for file operations", "", &ConfigValues::display},
+	{"write2usb_list", "compact", "Display mode for write2usb operations", "", &ConfigValues::display},
+	{"convert2iso_lists", "compact", "Display mode for convert2iso operations", "", &ConfigValues::display},
 
-	// --- Thread Configuration ---
-	numericEntry("combined_thread_cap", "16",
-	             "Global thread pool size limit (requires restart to apply)",
-	             "Thread Configuration", 1, 256),
-	numericEntry("thread_cap_for_mount", "8",
-	             "Max concurrent mounting tasks within the global pool",
-	             "", 1, 128),
-	numericEntry("thread_cap_for_umount", "8",
-	             "Max concurrent unmounting tasks within the global pool",
-	             "", 1, 128),
-	numericEntry("thread_cap_for_cp_mv", "4",
-	             "Max concurrent copy/move tasks within the global pool",
-	             "", 1, 128),
-	numericEntry("thread_cap_for_rm", "8",
-	             "Max concurrent removal tasks within the global pool",
-	             "", 1, 128),
-	numericEntry("thread_cap_for_convert2iso", "4",
-	             "Max concurrent ISO conversions within the global pool",
-	             "", 1, 128),
-	numericEntry("thread_cap_for_database_cleanup", "4",
-	             "Max concurrent threads for ISO DB cleanup within the global pool",
-	             "", 1, 128),
-	numericEntry("thread_cap_for_list_sorting", "2",
-	             "Max concurrent threads for list sorting within the global pool",
-	             "", 1, 64),
-	numericEntry("thread_cap_for_list_filtering", "2",
-	             "Max concurrent threads for list filtering within the global pool",
-	             "", 1, 64),
+	{"combined_thread_cap", "16", "Global thread pool size limit (requires restart to apply)",
+		"Thread Configuration", nullptr, 1, 256},
+	{"thread_cap_for_mount", "8", "Max concurrent mounting tasks within the global pool", "", nullptr, 1,
+		128},
+	{"thread_cap_for_umount", "8", "Max concurrent unmounting tasks within the global pool", "", nullptr, 1,
+		128},
+	{"thread_cap_for_cp_mv", "4", "Max concurrent copy/move tasks within the global pool", "", nullptr, 1,
+		128},
+	{"thread_cap_for_rm", "8", "Max concurrent removal tasks within the global pool", "", nullptr, 1, 128},
+	{"thread_cap_for_convert2iso", "4", "Max concurrent ISO conversions within the global pool", "", nullptr,
+		1, 128},
+	{"thread_cap_for_database_cleanup", "4",
+		"Max concurrent threads for ISO DB cleanup within the global pool", "", nullptr, 1, 128},
+	{"thread_cap_for_list_sorting", "2", "Max concurrent threads for list sorting within the global pool", "",
+		nullptr, 1, 64},
+	{"thread_cap_for_list_filtering", "2", "Max concurrent threads for list filtering within the global pool",
+		"", nullptr, 1, 64},
 };
 
 // ---------------------------------------------------------------------------
 // Core Config I/O
 // ---------------------------------------------------------------------------
 
-/// Logic to write the current configuration state back to disk.
+/**
+ * @brief Logic to write the current configuration state back to disk.
+ */
 bool writeConfig(const std::string& configPath, const std::map<std::string, std::string>& config) {
 
 	std::ofstream outFile(configPath);
@@ -210,100 +141,50 @@ bool writeConfig(const std::string& configPath, const std::map<std::string, std:
 
 }
 
-/// Reads the configuration file into a key-value map.
-std::map<std::string, std::string> readConfig(const std::string& configPath) {
-
+/**
+ * @brief Read and validate the settings in one pass, checking key order and duplicates.
+ */
+void syncCache(const std::string& filePath) {
+	using namespace ConfigCaches;
+	if (!g_configCache.empty() && g_cachedPath == filePath) return;
 	std::map<std::string, std::string> config;
-	std::ifstream inFile(configPath);
-	if (inFile.is_open()) {
-		std::string line;
-		while (std::getline(inFile, line)) {
-			line = trim(line);
-			if (line.empty() || line[0] == '#') continue;
-			std::size_t equalPos = line.find('=');
-			if (equalPos != std::string::npos) {
-				config[trim(line.substr(0, equalPos))] = trim(line.substr(equalPos + 1));
-			}
+	std::size_t count = 0;
+	bool rewrite = false;
+	{
+		std::ifstream file(filePath);
+		for (std::string line; std::getline(file, line);) {
+			line = trim(std::move(line));
+			const auto eq = line.find('=');
+			if (eq == std::string::npos || line.front() == '#') continue;
+			auto key = trim(line.substr(0, eq));
+			if (count >= CONFIG_ORDERED_DEFAULTS.size() || CONFIG_ORDERED_DEFAULTS[count].key != key)
+				rewrite = true;
+			++count;
+			config[key] = trim(line.substr(eq + 1));
 		}
-		inFile.close();
 	}
-	return config;
-
-}
-
-/// Self-Healing logic: Checks for missing keys, bad values, OR wrong ordering.
-static bool ensureDefaults(std::map<std::string, std::string>& configMap, const std::string& configPath) {
-
-	bool needsUpdate = false;
-
-	// Check for missing keys or invalid values
 	for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
-		auto it = configMap.find(entry.key);
-		if (it == configMap.end() || (entry.validate && !entry.validate(it->second))) {
-			configMap[entry.key] = entry.defaultValue;
-			needsUpdate = true;
-		}
+		auto it = config.find(entry.key);
+		if (it != config.end() && entry.validate(it->second)) continue;
+		config[entry.key] = entry.defaultValue;
+		rewrite = true;
 	}
-
-	// Check if on-disk ordering matches CONFIG_ORDERED_DEFAULTS
-	if (!needsUpdate) {
-		std::ifstream inFile(configPath);
-		if (inFile.is_open()) {
-			std::vector<std::string> diskKeys;
-			std::string line;
-			while (std::getline(inFile, line)) {
-				line = trim(line);
-				if (line.empty() || line[0] == '#') continue;
-				std::size_t equalPos = line.find('=');
-				if (equalPos != std::string::npos)
-				    diskKeys.push_back(trim(line.substr(0, equalPos)));
-			}
-			inFile.close();
-
-			// Build expected key order from CONFIG_ORDERED_DEFAULTS
-			std::vector<std::string> expectedKeys;
-			for (const auto& entry : CONFIG_ORDERED_DEFAULTS)
-			    expectedKeys.push_back(entry.key);
-
-			if (diskKeys != expectedKeys)
-			    needsUpdate = true;
-		}
-	}
-
-	if (needsUpdate) return writeConfig(configPath, configMap);
-	return true;
-
+	g_configCache = std::move(config);
+	if (rewrite)
+		writeConfig(filePath, g_configCache);
+	g_cachedPath = filePath;
 }
 
 /**
- * @brief Internal helper to ensure the memory cache is ready.
- * Eliminates redundant disk reads by checking if we already have the data.
+ * @brief Load worker limits and history capacities with defaults for missing or invalid fields.
  */
-void syncCache(const std::string& filePath) {
-
-	if (ConfigCaches::g_configCache.empty() || ConfigCaches::g_cachedPath != filePath) {
-		ConfigCaches::g_configCache = readConfig(filePath);
-		ensureDefaults(ConfigCaches::g_configCache, filePath);
-		ConfigCaches::g_cachedPath = filePath;
-	}
-
-}
-
-/// Synchronizes configuration map values with internal global variables.
 void applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& configMap) {
 
 	auto getVal = [&](const std::string& key, std::size_t defaultVal) -> std::size_t {
 
 		auto it = configMap.find(key);
 		if (it == configMap.end()) return defaultVal;
-		const std::string& s = it->second;
-		if (s.empty() || !std::all_of(s.begin(), s.end(), [](unsigned char c) {return std::isdigit(c);}))
-		return defaultVal;
-		if (s.size() > 1 && s[0] == '0') return defaultVal;
-		try {
-			return static_cast<std::size_t>(std::stoull(s));
-		} catch (...) { return defaultVal; }
-
+		return decimal<unsigned long long>(it->second).value_or(defaultVal);
 	};
 
 	GlobalState::MAX_HISTORY_LINES         		 = getVal("folder_path_history_lines",    30);
@@ -325,7 +206,9 @@ void applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& c
 // Read-only accessors
 // ---------------------------------------------------------------------------
 
-/// Optimized: Checks if auto_update is enabled using cache.
+/**
+ * @brief Optimized: Checks if auto_update is enabled using cache.
+ */
 bool readUserConfigUpdates(const std::string& filePath) {
 
 	syncCache(filePath);
@@ -334,7 +217,9 @@ bool readUserConfigUpdates(const std::string& filePath) {
 
 }
 
-/// Returns the current interactive USB checksum verification setting.
+/**
+ * @brief Returns the current interactive USB checksum verification setting.
+ */
 bool write2usbChecksumEnabled() {
 
 	const auto it = ConfigCaches::g_configCache.find("verify_checksum");
@@ -342,7 +227,9 @@ bool write2usbChecksumEnabled() {
 
 }
 
-/// Returns whether Windows USB writes should use the kernel page cache (default: on).
+/**
+ * @brief Returns whether Windows USB writes should use the kernel page cache (default: on).
+ */
 bool write2usbBufferedEnabled() {
 
 	const auto it = ConfigCaches::g_configCache.find("buffered_writes");
@@ -350,27 +237,18 @@ bool write2usbBufferedEnabled() {
 
 }
 
-/// Optimized: Loads pagination setting into the global ITEMS_PER_PAGE via cache.
+/**
+ * @brief Optimized: Loads pagination setting into the global ITEMS_PER_PAGE via cache.
+ */
 bool paginationSet(const std::string& filePath) {
 
 	syncCache(filePath);
-	auto it = ConfigCaches::g_configCache.find("pagination");
-
-	if (it != ConfigCaches::g_configCache.end()) {
-		for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
-			if (entry.key == "pagination") {
-				if (entry.validate && entry.validate(it->second)) {
-					try {
-						GlobalState::ITEMS_PER_PAGE = std::stoi(it->second);
-						return true;
-					} catch (...) { return false; }
-				}
-				break;
-			}
-		}
-	}
-	return false;
-
+	const auto* entry = findConfigEntry("pagination");
+	const auto it = ConfigCaches::g_configCache.find("pagination");
+	if (!entry || it == ConfigCaches::g_configCache.end() || !entry->validate(it->second))
+		return false;
+	GlobalState::ITEMS_PER_PAGE = *decimal<int>(it->second);
+	return true;
 }
 
 /**
@@ -381,27 +259,12 @@ std::map<std::string, std::string> readUserConfigLists(const std::string& filePa
 
 	fs::path configFilePath(filePath);
 	if (!fs::exists(configFilePath.parent_path()) && !configFilePath.parent_path().empty())
-	    fs::create_directories(configFilePath.parent_path());
+		fs::create_directories(configFilePath.parent_path());
 
 	syncCache(filePath);
 
 	// Existing configuration mappings
-	displayConfig::toggleFullListMount         = (ConfigCaches::g_configCache["mount_list"]         == "full");
-	displayConfig::toggleFullListUmount        = (ConfigCaches::g_configCache["umount_list"]        == "full");
-	displayConfig::toggleFullListCpMvRm        = (ConfigCaches::g_configCache["cp_mv_rm_list"]      == "full");
-	displayConfig::toggleFullListWrite2usb     = (ConfigCaches::g_configCache["write2usb_list"]     == "full");
-	displayConfig::toggleFullListConvert2iso   = (ConfigCaches::g_configCache["convert2iso_lists"] == "full");
-	displayConfig::toggleNamesOnly             = (ConfigCaches::g_configCache["filenames_only"]      == "on");
-
-	skin          = ConfigCaches::g_configCache["skin"];
-	color         = updateSkinColor();
-	globalTheme   = ConfigCaches::g_configCache["theme"];
-
-	// --- New: Update Default Text Color ---
-	UI::Palette::defaultColor = ConfigCaches::g_configCache["base"];
-	UI::Palette::updateDefaultColors();
-	// --------------------------------------
-
+	applyDisplaySettings(ConfigCaches::g_configCache, {});
 	applyThreadCapsAndHistoryLimits(ConfigCaches::g_configCache);
 
 	return ConfigCaches::g_configCache;

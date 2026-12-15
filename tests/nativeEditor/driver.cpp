@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file driver.cpp
  * @brief Exercises the standalone native line editor through a parent-controlled PTY.
  */
 
@@ -11,6 +11,10 @@ import isocmd.input.lineEditor.lineEditor;
 
 namespace {
 	using namespace std::chrono;
+
+	/**
+	 * @brief Report an unmet native editor assertion.
+	 */
 	void check(bool ok, const char* message) {
 
 		if (!ok) throw std::runtime_error(message);
@@ -22,19 +26,28 @@ namespace {
 	int eventResizeTicks = 0;
 	volatile std::sig_atomic_t ordinaryWinchCalls = 0, ordinaryWinchMask = 0;
 
+	/**
+	 * @brief Provide a pre-existing resize handler for preservation tests.
+	 */
 	void previousWinch(int) {
 
 		const int saved = posix::error();
 		ordinaryWinchCalls = ordinaryWinchCalls + 1;
 		posix::sigset_t mask{};
 		ordinaryWinchMask = posix::sigprocmask(posix::kSIG_SETMASK, nullptr, &mask) == 0 &&
-		                    posix::sigismember(&mask, posix::kSIGUSR1) == 1;
+			posix::sigismember(&mask, posix::kSIGUSR1) == 1;
 		posix::error() = saved;
 
 	}
 
+	/**
+	 * @brief Provide a three-argument resize handler for signal restoration tests.
+	 */
 	void previousWinchInfo(int sig, posix::siginfo_t*, void*) { previousWinch(sig); }
 
+	/**
+	 * @brief Verify that the editor detects size changes without a usable wake signal.
+	 */
 	int checkResizeFallback() {
 
 		check(editorResizeHook && editorResizeWakeFd == -1, "ordinary prompt has resize polling fallback");
@@ -43,6 +56,9 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Check that the editor preserves a caller-owned resize handler.
+	 */
 	int checkCustomResizeSetup() {
 
 		checkResizeFallback();
@@ -51,6 +67,9 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Verify the wake descriptor installed for an ordinary editor session.
+	 */
 	int checkOrdinaryResizeSetup() {
 
 		check(editorResizeHook && editorResizeWakeFd >= 0, "ordinary prompt has a resize wake pipe");
@@ -59,7 +78,9 @@ namespace {
 
 	}
 
-	/// Writes a notification from the signal handler, just like the list watcher.
+	/**
+	 * @brief Writes a notification from the signal handler, just like the list watcher.
+	 */
 	void notifyResize(int) {
 
 		const int saved = posix::error();
@@ -70,7 +91,9 @@ namespace {
 
 	}
 
-	/// Records a signal-driven resize on the editor thread.
+	/**
+	 * @brief Records a signal-driven resize on the editor thread.
+	 */
 	void eventResizeHook() {
 
 		++eventResizeTicks;
@@ -78,8 +101,15 @@ namespace {
 		std::fflush(posix::outputStream());
 
 	}
+
+	/**
+	 * @brief Run the native editor's test event callback.
+	 */
 	int hook() { if (++ticks == 2) { std::fputs("IDLE-HOOK\n", posix::outputStream()); std::fflush(posix::outputStream()); } return 0; }
-	/// Signals that the independent resize callback is running without input.
+
+	/**
+	 * @brief Signals that the independent resize callback is running without input.
+	 */
 	void resizeHook() {
 
 		if (++resizeTicks == 3) {
@@ -88,10 +118,30 @@ namespace {
 		}
 
 	}
+
+	/**
+	 * @brief Insert the fixture text before the first input event.
+	 */
 	int prefill() { editorInsertText("prefill"); editorStartupHook = nullptr; return 0; }
+
+	/**
+	 * @brief Raise an exception from an editor hook to exercise unwinding.
+	 */
 	int throwHook() { throw std::runtime_error("intentional unwind"); }
+
+	/**
+	 * @brief Simulate an application key binding in the standalone editor.
+	 */
 	int hotkey(int, int) { editorReplaceLine("page-command"); return editorSubmit(1, '\n'); }
+
+	/**
+	 * @brief Read editor input through the test's custom byte reader.
+	 */
 	int customGetc(std::FILE* stream) { return editorReadByte(stream); }
+
+	/**
+	 * @brief Supply deterministic completion candidates for the active word.
+	 */
 	std::vector<std::string> complete(std::string_view text, int, int) {
 
 		editorCompletionHandled = 1;
@@ -100,7 +150,15 @@ namespace {
 		for (std::string_view v : {"alpha", "alpine", "beta"}) if (v.starts_with(text)) values.emplace_back(v);
 		return editorCompletionMatches(std::move(values));
 	}
+
+	/**
+	 * @brief Invoke completion through the test's Tab binding.
+	 */
 	int tab(int, int) { return editorCompleteInternal(editorLastCommand == tab ? '?' : '!'); }
+
+	/**
+	 * @brief Capture the completion listing requested by the editor.
+	 */
 	void listing(const std::vector<std::string>& matches, int n, int longest) {
 
 		check(n == 2 && longest == 6, "completion count");
@@ -119,6 +177,10 @@ namespace {
 		check(posix::tcgetattr(0, &after) == 0, "tcgetattr after");
 		check(before.c_iflag == after.c_iflag && before.c_oflag == after.c_oflag && before.c_cflag == after.c_cflag && before.c_lflag == after.c_lflag && std::memcmp(before.c_cc, after.c_cc, posix::kNCCS) == 0 && posix::cfgetispeed(&before) == posix::cfgetispeed(&after) && posix::cfgetospeed(&before) == posix::cfgetospeed(&after), "terminal restoration");
 	}
+
+	/**
+	 * @brief Read an edited line and compare it with the expected result.
+	 */
 	void readExpected(const char* prompt, std::string_view expected, const posix::termios& before) {
 
 		Line result = editLine(prompt);
@@ -127,7 +189,9 @@ namespace {
 		terminalMatches(before);
 	}
 
-	/// Checks default bindings, completion matching and idle callbacks.
+	/**
+	 * @brief Checks default bindings, completion matching and idle callbacks.
+	 */
 	void testDefaultBindings(const posix::termios& before) {
 
 		editorEventHook = hook;
@@ -146,7 +210,9 @@ namespace {
 
 	}
 
-	/// Checks polling and event-driven resize callbacks.
+	/**
+	 * @brief Checks polling and event-driven resize callbacks.
+	 */
 	void testResizeCallbacks(const posix::termios& before) {
 
 		// With no background hook or fallback polling, the resize hook must
@@ -179,7 +245,9 @@ namespace {
 
 	}
 
-	/// Checks ordinary prompt resizing, blocked signals and restoration.
+	/**
+	 * @brief Checks ordinary prompt resizing, blocked signals and restoration.
+	 */
 	void testOrdinaryResize(const posix::termios& before) {
 
 		posix::SignalAction ordinaryAction{}, oldOrdinary{}, afterOrdinary{};
@@ -190,7 +258,7 @@ namespace {
 		readExpected("ORDINARY-RESIZE> ", "abXc", before);
 		check(!editorResizeHook && editorResizeWakeFd == -1, "ordinary resize hook restoration");
 		check(posix::sigaction(posix::kSIGWINCH, nullptr, &afterOrdinary) == 0 &&
-		      posix::signalHandler(afterOrdinary) == posix::defaultSignal(), "ordinary signal restoration");
+				posix::signalHandler(afterOrdinary) == posix::defaultSignal(), "ordinary signal restoration");
 		// Inherited signal masks must not disable idle resizing or be changed
 		// by the editor. The next unblocked prompt must use its wake pipe again.
 		posix::sigset_t blocked{}, savedMask{}, afterMask{};
@@ -200,10 +268,10 @@ namespace {
 		editorStartupHook = checkResizeFallback;
 		readExpected("BLOCKED-RESIZE> ", "abXc", before);
 		check(posix::sigprocmask(posix::kSIG_SETMASK, nullptr, &afterMask) == 0 &&
-		      posix::sigismember(&afterMask, posix::kSIGWINCH) == 1, "blocked signal mask preserved");
+				posix::sigismember(&afterMask, posix::kSIGWINCH) == 1, "blocked signal mask preserved");
 		check(!editorResizeHook && editorResizeWakeFd == -1, "blocked resize hook restoration");
 		check(posix::sigaction(posix::kSIGWINCH, nullptr, &afterOrdinary) == 0 &&
-		      posix::signalHandler(afterOrdinary) == posix::defaultSignal(), "blocked signal disposition preserved");
+				posix::signalHandler(afterOrdinary) == posix::defaultSignal(), "blocked signal disposition preserved");
 		check(posix::sigprocmask(posix::kSIG_SETMASK, &savedMask, nullptr) == 0, "restore signal mask");
 		editorStartupHook = checkOrdinaryResizeSetup;
 		readExpected("RESUMED-RESIZE> ", "abXc", before);
@@ -212,7 +280,9 @@ namespace {
 
 	}
 
-	/// Checks that custom handler flags and masks remain kernel-managed.
+	/**
+	 * @brief Checks that custom handler flags and masks remain kernel-managed.
+	 */
 	void testCustomResize(const posix::termios& before) {
 
 		posix::SignalAction action{}, previous{}, after{};
@@ -227,8 +297,8 @@ namespace {
 		readExpected("CUSTOM-RESIZE> ", "abXc", before);
 		check(ordinaryWinchCalls >= 2 && ordinaryWinchMask, "custom handler calls and mask preserved");
 		check(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0 &&
-		      posix::signalAction(after) == previousWinchInfo && (after.sa_flags & action.sa_flags) == action.sa_flags &&
-		      posix::sigismember(&after.sa_mask, posix::kSIGUSR1) == 1, "custom signal action preserved");
+				posix::signalAction(after) == previousWinchInfo && (after.sa_flags & action.sa_flags) == action.sa_flags &&
+				posix::sigismember(&after.sa_mask, posix::kSIGUSR1) == 1, "custom signal action preserved");
 		posix::signalHandler(action) = previousWinch;
 		action.sa_flags = posix::kSA_RESETHAND;
 		check(posix::sigaction(posix::kSIGWINCH, &action, nullptr) == 0, "install one-shot resize handler");
@@ -238,14 +308,16 @@ namespace {
 		readExpected("ONESHOT-RESIZE> ", "abXc", before);
 		check(ordinaryWinchCalls == 1 && ordinaryWinchMask, "one-shot handler invoked once with its mask");
 		check(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0 &&
-		      posix::signalHandler(after) == posix::defaultSignal(), "one-shot handler remains reset");
+				posix::signalHandler(after) == posix::defaultSignal(), "one-shot handler remains reset");
 		editorStartupHook = checkOrdinaryResizeSetup;
 		readExpected("RESET-RESIZE> ", "abXc", before);
 		check(posix::sigaction(posix::kSIGWINCH, &previous, nullptr) == 0, "restore custom resize handler");
 
 	}
 
-	/// Checks that ignored resize signals remain ignored while the editor repaints.
+	/**
+	 * @brief Checks that ignored resize signals remain ignored while the editor repaints.
+	 */
 	void testIgnoredResize(const posix::termios& before) {
 
 		posix::SignalAction action{}, previous{}, after{};
@@ -255,12 +327,14 @@ namespace {
 		editorStartupHook = checkResizeFallback;
 		readExpected("IGNORED-RESIZE> ", "abXc", before);
 		check(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0 &&
-		      posix::signalHandler(after) == posix::ignoreSignal(), "ignored signal disposition preserved");
+				posix::signalHandler(after) == posix::ignoreSignal(), "ignored signal disposition preserved");
 		check(posix::sigaction(posix::kSIGWINCH, &previous, nullptr) == 0, "restore ignored resize disposition");
 
 	}
 
-	/// Checks UTF-8 input, custom byte bindings and bracketed paste.
+	/**
+	 * @brief Checks UTF-8 input, custom byte bindings and bracketed paste.
+	 */
 	void testBasicEditing(const posix::termios& before) {
 
 		readExpected("UTF8> ", "aΩz", before);
@@ -274,7 +348,9 @@ namespace {
 
 	}
 
-	/// Checks history navigation, edits and draft restoration.
+	/**
+	 * @brief Checks history navigation, edits and draft restoration.
+	 */
 	void testHistory(const posix::termios& before) {
 
 		editorAddHistory("one");
@@ -298,18 +374,20 @@ namespace {
 
 	}
 
-	/// Checks supported and removed editing commands.
+	/**
+	 * @brief Checks supported and removed editing commands.
+	 */
 	void testEditingCommands(const posix::termios& before) {
 
 		check(!editorKeySequenceHandler("\022"), "Ctrl+R unbound");
 		for (std::string_view key : {"\001", "\002", "\005", "\006", "\007", "\016", "\020", "\031", "\027", "\037", "\024", "\032",
-		                            "\033b", "\033f", "\033d", "\033\177", "\033[1;5D", "\033[1;5C",
-		                            "\033[1;2D", "\033[1;2C", "\033[1;2H", "\033[1;2F", "\033[1;6D", "\033[1;6C"})
+		         "\033b", "\033f", "\033d", "\033\177", "\033[1;5D", "\033[1;5C",
+		         "\033[1;2D", "\033[1;2C", "\033[1;2H", "\033[1;2F", "\033[1;6D", "\033[1;6C"})
 			check(!editorKeySequenceHandler(key), "removed editing command unbound");
 		readExpected("UNBOUND> ", "abXcd", before);
 		check(!editorKeySequenceHandler(std::string_view("\0", 1)), "Ctrl+Space unbound");
 		check(editorBindKeySequence("\033[1;5D", hotkey) == -1 &&
-		      !editorKeySequenceHandler("\033[1;5D"), "unsupported sequence cannot be added");
+				!editorKeySequenceHandler("\033[1;5D"), "unsupported sequence cannot be added");
 		readExpected("CTRL-U-MIDDLE> ", "Xcd", before);
 		readExpected("CTRL-U-END> ", "", before);
 		readExpected("CTRL-U-UTF8> ", "Ωz", before);
@@ -326,10 +404,20 @@ namespace {
 	}
 
 	int redrawCount = 0;
+
+	/**
+	 * @brief Count redisplay requests while exercising the custom renderer.
+	 */
 	void countedRedisplay() { ++redrawCount; editorRedisplay(); }
+
+	/**
+	 * @brief Run a custom command that leaves the text unchanged.
+	 */
 	int unchangedCustomCommand(int, int) { return 0; }
 
-	/// No-op built-ins skip redisplay; callbacks and changed history still repaint.
+	/**
+	 * @brief No-op built-ins skip redisplay; callbacks and changed history still repaint.
+	 */
 	void testRedrawSuppression(const posix::termios& before) {
 
 		editorRedisplayHook = countedRedisplay;
@@ -354,7 +442,9 @@ namespace {
 
 	}
 
-	/// Checks prefilled input and custom escape sequence bindings.
+	/**
+	 * @brief Checks prefilled input and custom escape sequence bindings.
+	 */
 	void testCustomBindings(const posix::termios& before) {
 
 		editorStartupHook = prefill;
@@ -367,7 +457,9 @@ namespace {
 
 	}
 
-	/// Checks custom and filesystem completion.
+	/**
+	 * @brief Checks custom and filesystem completion.
+	 */
 	void testCompletion(const posix::termios& before) {
 
 		editorCompletionHook = complete;
@@ -392,7 +484,9 @@ namespace {
 
 	}
 
-	/// Checks custom input, EOF, exception cleanup and history clearing.
+	/**
+	 * @brief Checks custom input, EOF, exception cleanup and history clearing.
+	 */
 	void testSessionCleanup(const posix::termios& before) {
 
 		editorInputReader = customGetc;
@@ -441,7 +535,7 @@ namespace {
 			std::puts("NATIVE-EDITOR-PASS");
 			return 0;
 		} catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n';
-		return 1;
+			return 1;
 		}
 	}
 
@@ -453,7 +547,15 @@ namespace {
 		posix::pid_t pid = -1;
 		std::string output;
 		std::size_t offset = 0;
+
+		/**
+		 * @brief Release the child and terminal resources owned by the parent fixture.
+		 */
 		~Parent() { if (pid > 0) { posix::kill(pid, posix::kSIGKILL); posix::waitpid(pid, nullptr, 0); } if (fd >= 0) posix::close(fd); }
+
+		/**
+		 * @brief Wait for the expected terminal event or child output.
+		 */
 		void wait(std::string_view marker) {
 
 			const auto limit = steady_clock::now() + seconds(5);
@@ -472,10 +574,18 @@ namespace {
 				output.append(buf, static_cast<std::size_t>(n));
 			}
 		}
+
+		/**
+		 * @brief Write simulated keyboard input to the child terminal.
+		 */
 		void send(std::string_view input) {
 
 			while (!input.empty()) { posix::ssize_t n = posix::write(fd, input.data(), input.size()); if (n < 0 && posix::error() == posix::kEINTR) continue; check(n > 0, "PTY write"); input.remove_prefix(static_cast<std::size_t>(n)); }
 		}
+
+		/**
+		 * @brief Advance the terminal fixture through one input and output exchange.
+		 */
 		void step(std::string_view marker, std::string_view input) {
 
 			wait(marker);
@@ -484,7 +594,9 @@ namespace {
 		}
 	};
 
-	/// Runs a single ordinary prompt with the wake pipe installed.
+	/**
+	 * @brief Runs a single ordinary prompt with the wake pipe installed.
+	 */
 	int missedResizeChild(const char* prompt) {
 
 		posix::alarm(15);
@@ -508,6 +620,9 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Apply the requested pseudo-terminal dimensions.
+	 */
 	void resizeTerminal(int fd, unsigned short cols) {
 
 		posix::winsize size{};
@@ -517,6 +632,9 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Verify recovery when a terminal-size change has no matching signal.
+	 */
 	void finishMissedResize(Parent& p, std::string_view prompt) {
 
 		p.wait(std::string(prompt) + "abc\033[K\033[1D");
@@ -529,7 +647,9 @@ namespace {
 
 	}
 
-	/// A new session with inherited PTY descriptors has no controlling terminal.
+	/**
+	 * @brief A new session with inherited PTY descriptors has no controlling terminal.
+	 */
 	void testDetachedResize() {
 
 		Parent p;
@@ -553,8 +673,10 @@ namespace {
 
 	}
 
-	/// Acts as a shell: moves the stopped editor out of the foreground, resizes,
-	/// restores its foreground process group and resumes it without SIGWINCH.
+	/**
+	 * @brief Acts as a shell: moves the stopped editor out of the foreground, resizes,
+	 * restores its foreground process group and resumes it without SIGWINCH.
+	 */
 	void resumeAfterResize(posix::pid_t pid, int trigger) {
 
 		char byte{};
@@ -569,6 +691,9 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Coordinate the job-control resize fixture and its child process.
+	 */
 	int jobResizeSupervisor(int trigger) {
 
 		posix::alarm(18);
@@ -606,6 +731,9 @@ namespace {
 
 	}
 
+	/**
+	 * @brief Verify terminal resize handling across job-control transitions.
+	 */
 	void testJobResize() {
 
 		Parent p;
@@ -633,6 +761,9 @@ namespace {
 
 }
 
+/**
+ * @brief Run the standalone terminal editor tests and return their exit status.
+ */
 int main() {
 
 	Parent p;
@@ -658,7 +789,7 @@ int main() {
 		p.send("X\n");
 		// Resize twice while the cursor is inside the buffer and stdin is idle.
 		for (std::string_view prompt : {"ORDINARY-RESIZE> ", "BLOCKED-RESIZE> ", "RESUMED-RESIZE> ",
-		                               "CUSTOM-RESIZE> ", "ONESHOT-RESIZE> ", "RESET-RESIZE> ", "IGNORED-RESIZE> "}) {
+		         "CUSTOM-RESIZE> ", "ONESHOT-RESIZE> ", "RESET-RESIZE> ", "IGNORED-RESIZE> "}) {
 			p.step(prompt, "abc\033[D");
 			p.wait("abc\033[K\033[1D");
 			for (unsigned short cols : {40, 100}) {
@@ -724,6 +855,6 @@ int main() {
 		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven, blocked and custom-signal resize, detached PTY and job-control resize, callbacks, EOF and terminal restoration\n";
 		return 0;
 	} catch (const std::exception& e) { std::cerr << e.what() << "\n" << p.output.substr(p.output.size() > 2000 ? p.output.size() - 2000:0) << '\n';
-	return 1;
+		return 1;
 	}
 }

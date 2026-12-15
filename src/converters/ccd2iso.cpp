@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * @file ccd2iso.cpp
+ * @brief CloneCD image conversion to ISO sectors.
+ */
 // Modified for ISO Commander; modified version dated 2026-11-30.
 // ISO Commander port: GPL-3.0-or-later.
 // The original GPL-2.0-or-later copyright and license notice below is retained for attribution.
@@ -49,9 +54,9 @@ namespace fs = std::filesystem;
  * processing. If cancellation is detected after opening the output file, the stream is
  * closed and the partial output file at `isoPath` is removed before returning `false`.
  *
- * @param[in] ccdPath Path to the source binary sector image file.
- * @param[in] isoPath Destination path for the generated ISO output file.
- * @param[out] completedBytes Optional atomic counter incremented by `bytesWritten`
+ * - @p ccdPath Path to the source binary sector image file.
+ * - @p isoPath Destination path for the generated ISO output file.
+ * - @p completedBytes Optional atomic counter incremented by the payload size
  *             (`DATA_SIZE`) after each sector is written using relaxed memory ordering.
  *             May be `nullptr` if progress tracking is not needed.
  *
@@ -62,13 +67,11 @@ namespace fs = std::filesystem;
  * @note On failure or cancellation after output creation, partial files are cleaned up only
  *       on cancellation paths; I/O or unsupported-mode failures return `false` without
  *       explicitly removing `isoPath`.
- * @warning `CcdSector` is read directly into memory via `reinterpret_cast<char*>`; ensure
- *          `CcdSector` is trivially copyable with layout matching the input stream.
  */
 bool convertCcdToIso(
-    const std::string& ccdPath,
-    const std::string& isoPath,
-    std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
+	const std::string& ccdPath,
+	const std::string& isoPath,
+	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
 
 	if (GlobalState::observeCancellation(cancelled)) {
 		GlobalState::g_operationCancelled.store(true);
@@ -76,79 +79,29 @@ bool convertCcdToIso(
 	}
 
 	std::ifstream ccdFile(ccdPath, std::ios::binary);
-	if (!ccdFile) {
-		return false;
-	}
+	if (!ccdFile) return false;
 
 	std::ofstream isoFile(isoPath, std::ios::binary);
-	if (!isoFile) {
-		return false;
-	}
+	if (!isoFile) return false;
+
+	auto stopIfCancelled = [&] {
+		if (!GlobalState::observeCancellation(cancelled)) return false;
+		isoFile.close();
+		fs::remove(isoPath);
+		GlobalState::g_operationCancelled.store(true);
+		return true;
+	};
 
 	CcdSector sector;
+	while (ccdFile.read(sector.bytes, sizeof sector.bytes)) {
+		if (stopIfCancelled()) return false;
+		if (sector.mode() == 0xe2) return true;
+		if (sector.mode() != 1 && sector.mode() != 2) return false;
 
-	while (ccdFile.read(reinterpret_cast<char*>(&sector), sizeof(CcdSector))) {
-		if (GlobalState::observeCancellation(cancelled)) {
-			isoFile.close();
-			fs::remove(isoPath);
-			GlobalState::g_operationCancelled.store(true);
-			return false;
-		}
-
-		std::size_t bytesWritten = 0;
-
-		switch (sector.sectheader.header.mode) {
-			case 1: {
-				isoFile.write(
-				    reinterpret_cast<char*>(sector.content.mode1.data),
-				    DATA_SIZE
-				);
-				bytesWritten = DATA_SIZE;
-				break;
-			}
-
-			case 2: {
-				isoFile.write(
-				    reinterpret_cast<char*>(sector.content.mode2.data),
-				    DATA_SIZE
-				);
-				bytesWritten = DATA_SIZE;
-				break;
-			}
-
-			case 0xe2:
-			    return true;
-
-			default:
-			    return false;
-		}
-
-		if (GlobalState::observeCancellation(cancelled)) {
-			isoFile.close();
-			fs::remove(isoPath);
-			GlobalState::g_operationCancelled.store(true);
-			return false;
-		}
-
-		if (!isoFile || bytesWritten != DATA_SIZE) {
-			return false;
-		}
-
-		if (completedBytes) {
-			completedBytes->fetch_add(
-			    bytesWritten,
-			    std::memory_order_relaxed
-			);
-		}
-
-		if (GlobalState::observeCancellation(cancelled)) {
-			isoFile.close();
-			fs::remove(isoPath);
-			GlobalState::g_operationCancelled.store(true);
-			return false;
-		}
+		isoFile.write(sector.payload(), DATA_SIZE);
+		if (stopIfCancelled() || !isoFile) return false;
+		if (completedBytes) completedBytes->fetch_add(DATA_SIZE, std::memory_order_relaxed);
+		if (stopIfCancelled()) return false;
 	}
-
 	return true;
-
 }

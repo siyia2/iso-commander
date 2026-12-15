@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file sorting.cpp
  * @brief Checks natural ordering, sort modes and list views.
  */
 
 #include "../common/testHarness.h"
 
 import isocmd.core.imageCacheStore;
+import isocmd.converters.shared.imageFormat;
 import isocmd.core.isoList;
 import isocmd.ui.display.display;
 import isocmd.ui.display.stringListView;
@@ -15,7 +16,34 @@ import isocmd.util.sort;
 
 namespace isocmd_tests {
 
-	/** @brief Supported modes resolve to distinct entries; unknown modes do not resolve. */
+	/**
+	 * @brief Check the mapping between image formats, extensions and conversion operations.
+	 */
+	static void checkConversionFormats() {
+		constexpr std::string_view keys[]{"bin", "daa", "mdf", "nrg", "uif", "b5i", "cdi", "pdi"};
+		constexpr ImageFormat expected[]{ImageFormat::Ccd, ImageFormat::Daa, ImageFormat::Mdf,
+			ImageFormat::Nrg, ImageFormat::Uif, ImageFormat::B5i,
+			ImageFormat::Cdi, ImageFormat::Pdi};
+		CHECK(std::size(imageFormats) == std::size(keys));
+		for (std::size_t i = 0; i < std::size(keys); ++i) {
+			CHECK(imageFormats[i].key == keys[i]);
+			CHECK(imageFormatForKey(keys[i]) == expected[i]);
+			CHECK(conversionFormat(keys[i]) == expected[i]);
+			CHECK(imageInfo(expected[i]).key == keys[i]);
+		}
+		CHECK(conversionFormat("ccd") == ImageFormat::Ccd);
+		CHECK(conversionFormat("img") == ImageFormat::Ccd);
+		CHECK(conversionFormat("bwi") == ImageFormat::B5i);
+		CHECK(conversionFormat("gbi") == ImageFormat::Daa);
+		for (auto key : {"ccd", "img", "bwi", "gbi"})
+			CHECK(!imageInfoForKey(key));
+		for (auto key : {"", ".img", "iso", "unknown"})
+			CHECK(!conversionFormat(key));
+	}
+
+	/**
+	 * @brief Supported modes resolve to distinct entries; unknown modes do not resolve.
+	 */
 	static void checkImageCacheMapping() {
 		using Kind = ImageCacheStore::Kind;
 		const std::array<std::pair<std::string_view, Kind>, 8> mappings{{
@@ -37,7 +65,9 @@ namespace isocmd_tests {
 			CHECK(!ImageCacheStore::kindFor(mode));
 	}
 
-	/** @brief Empty caches remain empty while populated caches are re-sorted. */
+	/**
+	 * @brief Empty caches remain empty while populated caches are re-sorted.
+	 */
 	static void checkCacheSorting() {
 		const std::array caches{
 			&GlobalState::globalIsoFileList, &imageCaches.entry(ImageCacheStore::Kind::binImg).files,
@@ -50,6 +80,10 @@ namespace isocmd_tests {
 			decltype(caches)& targets;
 			std::array<std::vector<std::string>, 9> saved;
 			bool namesOnly = displayConfig::toggleNamesOnly;
+
+			/**
+			 * @brief Restore the global file lists after cache sorting tests.
+			 */
 			~RestoreCaches() {
 				for (std::size_t i = 0; i < targets.size(); ++i) targets[i]->swap(saved[i]);
 				displayConfig::toggleNamesOnly = namesOnly;
@@ -72,6 +106,9 @@ namespace isocmd_tests {
 			CHECK(i % 2 == 0 ? *caches[i] == byPath : caches[i]->empty());
 	}
 
+	/**
+	 * @brief Exercise natural sorting and views.
+	 */
 	void sortingAndViews() {
 
 		CHECK(naturalCompare("disk2.iso", "disk10.iso") < 0);
@@ -106,6 +143,12 @@ namespace isocmd_tests {
 		for (int n = 4096; n > 0; --n) many.push_back("disk" + std::to_string(n) + ".iso");
 		sortFilesCaseInsensitive(many);
 		for (int n = 1; n <= 4096; ++n) CHECK(many[n-1] == "disk" + std::to_string(n) + ".iso");
+		// Three initial chunks leave a short final run for the second merge.
+		many.resize(2003);
+		const auto ordered = many;
+		std::reverse(many.begin(), many.end());
+		sortFilesCaseInsensitive(many);
+		CHECK(many == ordered);
 		const Indices subset{2, 0};
 		StringListView view(files, subset);
 		CHECK(view.size() == 2 && !view.empty());
@@ -117,6 +160,7 @@ namespace isocmd_tests {
 		for (std::size_t i = 0; i < fullView.size(); ++i) CHECK(&fullView[i] == &files[i]);
 		const std::vector<std::string> emptyFiles;
 		CHECK(StringListView(emptyFiles).empty());
+		checkConversionFormats();
 		checkImageCacheMapping();
 		checkCacheSorting();
 

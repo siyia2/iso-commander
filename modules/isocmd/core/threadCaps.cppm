@@ -1,37 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file threadCaps.cppm
+ * @brief Concurrency limits for file operations and image processing.
+ */
+
 export module isocmd.core.threadCaps;
 
 import std;
 
 export {
 
-//=======================================
-//     GLOBAL CONCURRENCY SETTINGS
-//=======================================
-namespace GlobalThreadCaps {
+	//=======================================
+	//     GLOBAL CONCURRENCY SETTINGS
+	//=======================================
+	namespace GlobalThreadCaps {
 
-	// Global cap for static threads
-	extern std::size_t MAX_USEFUL_THREADS;
+		// Global cap for static threads
+		extern std::size_t MAX_USEFUL_THREADS;
 
-	// Operation thread caps for static pool
+		// Operation thread caps for static pool
 
-	// High I/O
-	extern std::size_t CPMV_THREAD_CAP;
-	extern std::size_t CONV_THREAD_CAP;
+		// High I/O
+		extern std::size_t CPMV_THREAD_CAP;
+		extern std::size_t CONV_THREAD_CAP;
 
-	// Moderate I/O
-	extern std::size_t MOUNT_THREAD_CAP;
-	extern std::size_t CLEAN_THREAD_CAP;
+		// Moderate I/O
+		extern std::size_t MOUNT_THREAD_CAP;
+		extern std::size_t CLEAN_THREAD_CAP;
 
-	// Low I/O
-	extern std::size_t UMOUNT_THREAD_CAP;
-	extern std::size_t RM_THREAD_CAP;
+		// Low I/O
+		extern std::size_t UMOUNT_THREAD_CAP;
+		extern std::size_t RM_THREAD_CAP;
 
-	// Low I/O but fast
-	extern std::size_t SORT_THREAD_CAP;
-	extern std::size_t FILTER_THREAD_CAP;
+		// Low I/O but fast
+		extern std::size_t SORT_THREAD_CAP;
+		extern std::size_t FILTER_THREAD_CAP;
 
-}
+	}
 
 }

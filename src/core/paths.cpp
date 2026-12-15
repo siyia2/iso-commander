@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file paths.cpp
+ * @brief User-specific paths for application data and configuration.
+ */
+
 module isocmd.core.paths;
 
 import std;

@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file eventKeys.cpp
+ * @brief Editor hotkeys, command submission and pending input restoration.
+ */
+
 // Handles interactive line editor hotkeys and turns them into commands for the active screen.
 
 module isocmd.input.lineEditor.promptCompletion;
 
+import std;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.input.lineEditor.inputHandling;
 
 //=============================================================================
 // Event Driven Keys
@@ -19,16 +24,23 @@ import isocmd.input.lineEditor.inputHandling;
  * Callers no longer need any "step below the prompt row" fix-up after a hotkey.
  */
 
+/**
+ * @brief Retain the current input before a hotkey replaces the editor buffer.
+ */
 static void stashTypedInput() {
 
 	RetainAndRestoreLineEditorBuffer::g_editorPendingText.assign(
-	    editorLineBuffer ? editorLineBuffer : "", editorBufferEnd);
+		editorLineBuffer ? editorLineBuffer : "", editorBufferEnd);
 
 }
 
-/// Replaces the line with @p command and submits it exactly as Enter would.
-/// @param stash true to remember what the user had typed (restored by
-///              armPendingInputRestore on the next prompt).
+/**
+ * @brief Replaces the line with @p command and submits it exactly as Enter would.
+ *
+ * @param command Text to submit through the active editor.
+ * @param stash true to remember what the user had typed (restored by
+ *              armPendingInputRestore on the next prompt).
+ */
 static int submitHotkey(const char* command, bool stash) {
 
 	if (stash) stashTypedInput();
@@ -39,77 +51,66 @@ static int submitHotkey(const char* command, bool stash) {
 
 /* --- Navigation & View Handlers --- */
 
-int pgup_handler(int, int) {
+/**
+ * @brief Submit the previous-page command while retaining typed input.
+ */
+int pgup_handler(int, int) { return submitHotkey("PgUp", true); }
 
-	return submitHotkey("PgUp", true);
+/**
+ * @brief Submit the next-page command while retaining typed input.
+ */
+int pgdn_handler(int, int) { return submitHotkey("PgDn", true); }
 
-}
-
-int pgdn_handler(int, int) {
-
-	return submitHotkey("PgDn", true);
-
-}
-
-int toggleList_handler(int, int) {
-
-	return submitHotkey("~",    true);
-
-}
+/**
+ * @brief Submit the command that switches the list display mode.
+ */
+int toggleList_handler(int, int) { return submitHotkey("~", true); }
 
 /* --- Action & Command Handlers --- */
 
-int proc_handler(int, int) {
+/**
+ * @brief Submit the pending selection for processing.
+ */
+int proc_handler(int, int) { return submitHotkey("P", true); }
 
-	return submitHotkey("P",   true);
+/**
+ * @brief Submit the command that clears staged selections.
+ */
+int clr_handler(int, int) { return submitHotkey("clr", true); }
 
-}
+/**
+ * @brief Request a refresh of the current list.
+ */
+int refresh_handler(int, int) { return submitHotkey("R", false); }
 
-int clr_handler(int, int) {
+/**
+ * @brief Submit the command that opens the filter prompt.
+ */
+int filter_handler(int, int) { return submitHotkey("/", false); }
 
-	return submitHotkey("clr", true);
-
-}
-
-int refresh_handler(int, int) {
-
-	return submitHotkey("R",   false);
-
-}
-
-int filter_handler(int, int) {
-
-	return submitHotkey("/",   false);
-
-}
-
-int toggleFlno_handler(int, int) {
-
-	return submitHotkey("*",   true);
-
-}
+/**
+ * @brief Toggle filename-only display while retaining the current input.
+ */
+int toggleFlno_handler(int, int) { return submitHotkey("*", true); }
 
 /* --- Settings & State Handlers --- */
 
-int reset_handler(int, int) {
-
-	return submitHotkey("r", false);
-
-}
+/**
+ * @brief Submit the settings reset command.
+ */
+int reset_handler(int, int) { return submitHotkey("r", false); }
 
 /* --- Global Utility Handlers --- */
 
-int help_handler(int, int) {
+/**
+ * @brief Open help while retaining the unfinished input.
+ */
+int help_handler(int, int) { return submitHotkey("?", true); }
 
-	return submitHotkey("?",     true);
-
-}
-
-int exit_handler(int, int) {
-
-	return submitHotkey("\x1b",  false);
-
-}
+/**
+ * @brief Submit Escape through the editor's normal command path.
+ */
+int exit_handler(int, int) { return submitHotkey("\x1b", false); }
 
 /**
  * @brief Keybindings for the main File Selection interface.
@@ -136,7 +137,9 @@ void setup_custom_keybindingsForSelect(void) {
 
 }
 
-/// Keybindings for the Settings Editor.
+/**
+ * @brief Keybindings for the Settings Editor.
+ */
 void setup_custom_keybindingsForSettingsEditor(void) {
 
 	editorBindKeySequence("r", reset_handler);
@@ -145,7 +148,9 @@ void setup_custom_keybindingsForSettingsEditor(void) {
 
 }
 
-/// Keybindings for the Search Prompts.
+/**
+ * @brief Keybindings for the Search Prompts.
+ */
 void setup_custom_keybindingsForSearches(void) {
 
 	editorBindKeySequence("\033[5~", editorPreviousHistory);
@@ -156,88 +161,61 @@ void setup_custom_keybindingsForSearches(void) {
 
 }
 
-/// Restores all bindings used in the Selection UI to defaults.
-void reset_custom_keybindingsForSelect(void) {
+/**
+ * @brief Restores all bindings used in the Selection UI to defaults.
+ */
+static void restoreInsertKeys(std::string_view keys) {
+	for (unsigned char key : keys)
+		editorBindKey(key, editorInsertKey);
+}
 
-	// Restore navigation to history
+/**
+ * @brief Restore history navigation and ordinary character insertion after selection.
+ */
+void reset_custom_keybindingsForSelect() {
+
 	editorBindKeySequence("\033[5~", editorPreviousHistory);
 	editorBindKeySequence("\033[6~", editorNextHistory);
 
-	// Restore characters to standard insertion
-	editorBindKeySequence("*", editorInsertKey);
-	editorBindKeySequence("/", editorInsertKey);
-	editorBindKeySequence("P", editorInsertKey);
-	editorBindKeySequence("C", editorInsertKey);
-	editorBindKeySequence("R", editorInsertKey);
-	editorBindKeySequence("~", editorInsertKey);
-	editorBindKeySequence("?", editorInsertKey);
-
-	// Esc special case
-	editorBindKeySequence("\033", exit_handler);
+	reset_custom_keybindingsForRm();
 
 }
 
 /**
- * @brief Restores bindings used in File Operations (Cp/Mv/USB).
- *
- * Reverts the single-character hotkeys (`*`, `/`, `P`, `R`, `C`, `~`) to
- * plain text insertion so they can be typed into path/name prompts. Esc is
- * intentionally left untouched here.
+ * @brief Restore text insertion for keys reserved by the selection screen.
  */
-void reset_custom_keybindingsForCpMvWrite2Usb(void) {
+void reset_custom_keybindingsForCpMvWrite2Usb() {
 
-	editorBindKeySequence("*", editorInsertKey);
-	editorBindKeySequence("/", editorInsertKey);
-	editorBindKeySequence("P", editorInsertKey);
-	editorBindKeySequence("R", editorInsertKey);
-	editorBindKeySequence("C", editorInsertKey);
-	editorBindKeySequence("~", editorInsertKey);
+	restoreInsertKeys("*/PRC~");
 
 }
 
 /**
- * @brief Restores bindings used in File Operations (Rm).
- *
- * Reverts the single-character hotkeys (`*`, `/`, `P`, `C`, `R`, `~`, `?`) to
- * plain text insertion and rebinds Esc to @c exit_handler.
+ * @brief Release selection and search shortcuts before the removal prompt.
  */
-void reset_custom_keybindingsForRm(void) {
+void reset_custom_keybindingsForRm() {
 
-	// Restore characters to standard insertion
-	editorBindKeySequence("*", editorInsertKey);
-	editorBindKeySequence("/", editorInsertKey);
-	editorBindKeySequence("P", editorInsertKey);
-	editorBindKeySequence("C", editorInsertKey);
-	editorBindKeySequence("R", editorInsertKey);
-	editorBindKeySequence("~", editorInsertKey);
-	editorBindKeySequence("?", editorInsertKey);
-
-	// Esc special case
-	editorBindKeySequence("\033", exit_handler);
-
-}
-
-/// Restores bindings used in the Settings Editor.
-void reset_custom_keybindingsForSettingsEditor(void) {
-
-	editorBindKeySequence("r", editorInsertKey);
-	editorBindKeySequence("?", editorInsertKey);
-
-	// Esc special case
-	editorBindKeySequence("\033", exit_handler);
+	restoreInsertKeys("*/PCR~");
+	reset_custom_keybindingsForSearches();
 
 }
 
 /**
- * @brief Restores bindings used in the Search Prompts.
- *
- * Reverts `?` to plain text insertion and rebinds Esc to @c exit_handler.
+ * @brief Restore ordinary input for reset and help keys after settings editing.
  */
-void reset_custom_keybindingsForSearches(void) {
+void reset_custom_keybindingsForSettingsEditor() {
 
-	editorBindKeySequence("?", editorInsertKey);
+	editorBindKey('r', editorInsertKey);
+	reset_custom_keybindingsForSearches();
 
-	// Esc special case
+}
+
+/**
+ * @brief Restore question-mark insertion and the standard Escape handler.
+ */
+void reset_custom_keybindingsForSearches() {
+
+	editorBindKey('?', editorInsertKey);
 	editorBindKeySequence("\033", exit_handler);
 
 }

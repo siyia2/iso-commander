@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file writeState.cpp
  * @brief USB cancellation checks and progress row construction and moves.
  */
 
@@ -12,7 +12,7 @@ import isocmd.core.cancellation;
 
 /**
  * @brief Checks whether immediate or latched USB write cancellation is requested.
- * @param token Batch stop token; an empty token leaves only the global flag check.
+ * - @p token Batch stop token; an empty token leaves only the global flag check.
  * @return true if either cancellation source requests a stop.
  */
 bool isUsbWriteCancelled(const std::stop_token& token) noexcept {
@@ -23,6 +23,7 @@ bool isUsbWriteCancelled(const std::stop_token& token) noexcept {
 
 /**
  * @brief Records a cancellation request actually observed by the worker.
+ *
  * @param token Batch stop token.
  * @param observed Optional flag recording observed cancellation.
  * @return true if cancellation is requested, otherwise false.
@@ -35,45 +36,48 @@ bool observeUsbWriteCancellation(const std::stop_token& token, std::atomic<bool>
 
 /**
  * @brief Constructs a progress row with initial task identity and default telemetry.
+ *
  * @param filename Display name of the source image.
  * @param device Target device path.
  * @param totalSize Formatted source image size.
  * @param sourcePath Full path of the source image.
  */
 ProgressInfo::ProgressInfo(std::string filename, std::string device, std::string totalSize,
-                           std::string sourcePath)
-    : filename(std::move(filename)),
-      device(std::move(device)),
-      totalSize(std::move(totalSize)),
-      sourcePath(std::move(sourcePath)) {}
+	std::string sourcePath)
+	: filename(std::move(filename)),
+	  device(std::move(device)),
+	  totalSize(std::move(totalSize)),
+	  sourcePath(std::move(sourcePath)) {}
 
 /**
  * @brief Move-constructs a progress row, transferring metadata and loading atomic values.
+ *
  * @param other Source progress row.
  * @note Atomic values are loaded individually, not as a coherent snapshot.
  *       Active rows must remain at stable addresses while workers use them.
  */
 ProgressInfo::ProgressInfo(ProgressInfo&& other) noexcept
-    : filename(std::move(other.filename)),
-      device(std::move(other.device)),
-      totalSize(std::move(other.totalSize)),
-      sourcePath(std::move(other.sourcePath)),
-      cancelToken(std::move(other.cancelToken)),
-      bufferedWrites(other.bufferedWrites),
-      verifyRequested(other.verifyRequested),
-      verifying(other.verifying.load()),
-      bytesVerified(other.bytesVerified.load()),
-      writeCompleted(other.writeCompleted.load()),
-      completed(other.completed.load()),
-      cancelObserved(other.cancelObserved.load()),
-      failed(other.failed.load()),
-      bytesWritten(other.bytesWritten.load()),
-      progress(other.progress.load()),
-      speed(other.speed.load()),
-      verificationSpeed(other.verificationSpeed.load()) {}
+	: filename(std::move(other.filename)),
+	  device(std::move(other.device)),
+	  totalSize(std::move(other.totalSize)),
+	  sourcePath(std::move(other.sourcePath)),
+	  cancelToken(std::move(other.cancelToken)),
+	  bufferedWrites(other.bufferedWrites),
+	  verifyRequested(other.verifyRequested),
+	  verifying(other.verifying.load()),
+	  bytesVerified(other.bytesVerified.load()),
+	  writeCompleted(other.writeCompleted.load()),
+	  completed(other.completed.load()),
+	  cancelObserved(other.cancelObserved.load()),
+	  failed(other.failed.load()),
+	  bytesWritten(other.bytesWritten.load()),
+	  progress(other.progress.load()),
+	  speed(other.speed.load()),
+	  verificationSpeed(other.verificationSpeed.load()) {}
 
 /**
  * @brief Move-assigns task metadata and individually copies atomic telemetry values.
+ *
  * @param other Source progress row.
  * @return Reference to this progress row.
  * @note Handles self-assignment; not intended for concurrent use on active rows.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file terminalGuards.cpp
  * @brief Implementation of USB prompt editor guards.
  */
 
@@ -37,7 +37,9 @@ namespace {
 
 } // namespace
 
-/// Establishes the mapping-prompt configuration and terminal input policy.
+/**
+ * @brief Establishes the mapping-prompt configuration and terminal input policy.
+ */
 TerminalStateGuard::TerminalStateGuard() {
 
 	applyMappingPromptBindings();
@@ -48,28 +50,36 @@ TerminalStateGuard::TerminalStateGuard() {
 
 }
 
-/// Resets editor hooks and bindings; signal and VEOF settings are not restored.
+/**
+ * @brief Resets editor hooks and bindings; signal and VEOF settings are not restored.
+ */
 TerminalStateGuard::~TerminalStateGuard() {
 
 	restoreLineEditor();
 
 }
 
-/// Disables completion, clearing and history keys for confirmation.
+/**
+ * @brief Disables completion, clearing and history keys for confirmation.
+ */
 ConfirmationModeGuard::ConfirmationModeGuard() {
 
 	disableLineEditorForConfirmation();
 
 }
 
-/// Reinstates the mapping-prompt configuration on scope exit.
+/**
+ * @brief Reinstates the mapping-prompt configuration on scope exit.
+ */
 ConfirmationModeGuard::~ConfirmationModeGuard() {
 
 	setupLineEditor();
 
 }
 
-/// Uses the same binding configuration as TerminalStateGuard.
+/**
+ * @brief Uses the same binding configuration as TerminalStateGuard.
+ */
 void ConfirmationModeGuard::setupLineEditor() {
 
 	applyMappingPromptBindings();

@@ -20,7 +20,7 @@ namespace {
 	std::size_t textWidthCsiEnd(std::string_view s, std::size_t i) {
 
 		if (static_cast<unsigned char>(s[i]) != 0x1B ||
-		    i + 1 >= s.size() || s[i + 1] != '[') {
+			i + 1 >= s.size() || s[i + 1] != '[') {
 			return i;
 		}
 
@@ -38,17 +38,41 @@ namespace {
 
 	}
 
-	/// Returns the byte length of the UTF-8 character starting at s[i].
+	/**
+	 * @brief Returns the byte length of the UTF-8 character starting at s[i].
+	 */
 	std::size_t textWidthCharLength(std::string_view s, std::size_t i) {
 
 		std::size_t len = 1;
 
 		while (i + len < s.size() &&
-		       (static_cast<unsigned char>(s[i + len]) & 0xC0) == 0x80) {
+			(static_cast<unsigned char>(s[i + len]) & 0xC0) == 0x80) {
 			++len;
 		}
 
 		return len;
+
+	}
+
+	// Count leading bytes outside CSI sequences. Record the byte offset of the
+	// last available column so an overflowing row can be shortened in place.
+	/**
+	 * @brief Scan display cells to determine text width and the last fitting byte boundary.
+	 */
+	std::pair<std::size_t, std::size_t> measure(std::string_view s, std::size_t from, std::size_t limit) {
+
+		std::size_t width = 0, cut = s.npos;
+		for (auto i = from; i < s.size();) {
+			const auto end = textWidthCsiEnd(s, i);
+			if (end != i) {
+				i = end;
+				continue;
+			}
+			if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80 && ++width == limit)
+				cut = i;
+			++i;
+		}
+		return {width, cut};
 
 	}
 
@@ -61,34 +85,15 @@ namespace {
  * if incomplete. Counts non-continuation UTF-8 bytes as one column each.
  * Other escape sequence types are not parsed.
  *
- * @param s Input string, possibly containing ANSI CSI escapes.
- * @param from Starting byte offset.
+ * - @p s Input string, possibly containing ANSI CSI escapes.
+ * - @p from Starting byte offset.
  * @return Approximate visible width of the suffix, or zero past the end.
  */
 std::size_t visibleWidth(
-    std::string_view s,
-    std::size_t from) {
+	std::string_view s,
+	std::size_t from) {
 
-	std::size_t w = 0;
-
-	for (std::size_t i = from; i < s.size();) {
-		const unsigned char c = static_cast<unsigned char>(s[i]);
-
-		const std::size_t escEnd = textWidthCsiEnd(s, i);
-		if (escEnd != i) {
-			i = escEnd;
-			continue;
-		}
-
-		if ((c & 0xC0) != 0x80) {
-			++w;
-		}
-
-		++i;
-	}
-
-	return w;
-
+	return measure(s, from, 0).first;
 }
 
 /**
@@ -97,7 +102,7 @@ std::size_t visibleWidth(
  * Counts non-continuation bytes without validating the encoding or
  * interpreting ANSI escape sequences.
  *
- * @param s Plain UTF-8 string.
+ * - @p s Plain UTF-8 string.
  * @return Number of code points, assuming valid UTF-8 input.
  */
 std::size_t utf8Cols(std::string_view s) noexcept {
@@ -120,17 +125,15 @@ std::size_t utf8Cols(std::string_view s) noexcept {
  * Scans backward over continuation bytes to avoid splitting a valid
  * multi-byte character. Returns the entire view if it is short enough.
  *
- * @param s Plain UTF-8 string.
- * @param cols Maximum number of trailing code points to retain.
+ * - @p s Plain UTF-8 string.
+ * - @p cols Maximum number of trailing code points to retain.
  * @return A view into the original string, or an empty view if cols is zero.
  */
 std::string_view tailColumns(
-    std::string_view s,
-    std::size_t cols) noexcept {
+	std::string_view s,
+	std::size_t cols) noexcept {
 
-	if (cols == 0) {
-		return {};
-	}
+	if (cols == 0) return {};
 
 	std::size_t seen = 0;
 
@@ -138,7 +141,7 @@ std::string_view tailColumns(
 		--i;
 
 		if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80 &&
-		    ++seen == cols) {
+			++seen == cols) {
 			return s.substr(i);
 		}
 	}
@@ -161,37 +164,13 @@ std::string_view tailColumns(
  * @param maxCols Approximate column budget, including the ellipsis.
  */
 void fitRowToWidth(
-    std::string& out,
-    std::size_t from,
-    std::size_t maxCols) {
+	std::string& out,
+	std::size_t from,
+	std::size_t maxCols) {
 
-	if (maxCols < 2) {
-		return;
-	}
+	if (maxCols < 2) return;
 
-	std::size_t w = 0;
-	std::size_t cutAt = std::string::npos;
-
-	for (std::size_t i = from; i < out.size();) {
-		const unsigned char c = static_cast<unsigned char>(out[i]);
-
-		const std::size_t escEnd = textWidthCsiEnd(out, i);
-		if (escEnd != i) {
-			i = escEnd;
-			continue;
-		}
-
-		if ((c & 0xC0) != 0x80) {
-			if (w == maxCols - 1) {
-				cutAt = i;
-			}
-
-			++w;
-		}
-
-		++i;
-	}
-
+	const auto [w, cutAt] = measure(out, from, maxCols);
 	if (w > maxCols && cutAt != std::string::npos) {
 		out.resize(cutAt);
 		out.append("\u2026");
@@ -199,7 +178,9 @@ void fitRowToWidth(
 
 }
 
-/// Clips one line to maxCols visible columns, keeping ANSI escapes intact.
+/**
+ * @brief Clips one line to maxCols visible columns, keeping ANSI escapes intact.
+ */
 std::string clipToWidth(std::string_view s, std::size_t maxCols) {
 
 	std::string out;
@@ -218,9 +199,7 @@ std::string clipToWidth(std::string_view s, std::size_t maxCols) {
 
 		const std::size_t len = textWidthCharLength(s, i);
 
-		if (w >= maxCols) {
-			break;
-		}
+		if (w >= maxCols) break;
 
 		out.append(s.substr(i, len));
 		i += len;

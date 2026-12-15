@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file threadPool.cpp
  * @brief Checks concurrent task execution, callable ownership, futures and shutdown.
  */
 
 #include "../common/testHarness.h"
 
-import isocmd.ops.shared.batchExecution;
+import isocmd.threadpool.workerGroup;
 import isocmd.ops.shared.operationResults;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.moveOnlyTask;
@@ -24,27 +24,42 @@ namespace isocmd_tests {
 			int& calls;
 			std::array<std::byte, Padding> padding{};
 
+			/**
+			 * @brief Track construction and destruction of a callable with the selected storage size.
+			 */
 			LifetimeCallable(int& a, int& c) noexcept : alive(a), calls(c) {
 
 				++alive;
 
 			}
 
+			/**
+			 * @brief Track construction and destruction of a callable with the selected storage size.
+			 */
 			LifetimeCallable(LifetimeCallable&& other) noexcept
-			    : alive(other.alive), calls(other.calls) {
+				: alive(other.alive), calls(other.calls) {
 
 				++alive;
 
 			}
 
+			/**
+			 * @brief Disallow copy construction of this LifetimeCallable instance.
+			 */
 			LifetimeCallable(const LifetimeCallable&) = delete;
 
+			/**
+			 * @brief Decrement the fixture's count of live callable instances.
+			 */
 			~LifetimeCallable() {
 
 				--alive;
 
 			}
 
+			/**
+			 * @brief Run the test callable and record the invocation.
+			 */
 			void operator()() {
 
 				++calls;
@@ -57,10 +72,19 @@ namespace isocmd_tests {
 		struct CopyOnlyCallable {
 			std::shared_ptr<int> owner;
 
+			/**
+			 * @brief Provide a copyable callable that shares its invocation counter.
+			 */
 			explicit CopyOnlyCallable(const std::shared_ptr<int>& p) : owner(p) {}
 
+			/**
+			 * @brief Provide a copyable callable that shares its invocation counter.
+			 */
 			CopyOnlyCallable(const CopyOnlyCallable&) noexcept = default;
 
+			/**
+			 * @brief Run the test callable and record the invocation.
+			 */
 			void operator()() {
 
 				++*owner;
@@ -73,17 +97,29 @@ namespace isocmd_tests {
 		struct ThrowingMoveCallable {
 			int& moves;
 
+			/**
+			 * @brief Detect an unexpected additional relocation of the stored callable.
+			 */
 			explicit ThrowingMoveCallable(int& n) : moves(n) {}
 
+			/**
+			 * @brief Detect an unexpected additional relocation of the stored callable.
+			 */
 			ThrowingMoveCallable(ThrowingMoveCallable&& other) : moves(other.moves) {
 
 				if (++moves > 1) throw std::runtime_error("unexpected callable relocation");
 
 			}
 
+			/**
+			 * @brief Run the test callable and record the invocation.
+			 */
 			void operator()() {}
 		};
 
+		/**
+		 * @brief Check the callable's live instance count through moves, invocation and reset.
+		 */
 		template <std::size_t Padding>
 		void checkTaskLifetime() {
 
@@ -109,6 +145,9 @@ namespace isocmd_tests {
 
 	} // namespace
 
+	/**
+	 * @brief Exercise move-only task ownership and lifetime.
+	 */
 	void taskLifetime() {
 
 		checkTaskLifetime<1>();   // inline storage
@@ -145,6 +184,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Verify that concurrent producers execute each submitted job exactly once.
+	 */
 	static void checkConcurrentSubmission(ThreadPool& pool) {
 
 		constexpr int producers = 4, perProducer = 2000;
@@ -176,21 +218,24 @@ namespace isocmd_tests {
 			for (int j = 0; j < perProducer; ++j) {
 				int id = p * perProducer + j;
 				CHECK(futures[p][j].get() == id &&
-				        visits[id].load() == 1);
+					visits[id].load() == 1);
 			}
 		}
 
 		CHECK(pool.isIdle() &&
-		        pool.pendingCount() == 0 &&
-		        pool.activeCount() == 0);
+			pool.pendingCount() == 0 &&
+			pool.activeCount() == 0);
 
 	}
 
+	/**
+	 * @brief Exercise result and exception delivery for different task return types.
+	 */
 	static void checkFutureTypes(ThreadPool& pool) {
 
 		// Transfer a move-only argument to a bound callable.
 		CHECK(pool.enqueue(
-		    [p = std::make_unique<int>(42)]() mutable {
+			[p = std::make_unique<int>(42)]() mutable {
 
 				auto consume = [](std::unique_ptr<int> value) { return *value; };
 				return consume(std::move(p));
@@ -199,7 +244,7 @@ namespace isocmd_tests {
 
 		// Move-only callable captures.
 		CHECK(pool.enqueue(
-		    [p = std::make_unique<int>(17)] {
+			[p = std::make_unique<int>(17)] {
 
 				return *p;
 
@@ -227,6 +272,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check future exceptions and repeated shutdown after workers finish.
+	 */
 	static void checkExceptionShutdown(ThreadPool& pool) {
 
 		// Exception propagation for non-void and void futures.
@@ -276,6 +324,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check that queued futures become ready or broken when the pool stops.
+	 */
 	static void checkPendingShutdown() {
 
 		// After shutdown all queued futures must be either completed or broken,
@@ -293,19 +344,47 @@ namespace isocmd_tests {
 
 			for (int i = 0; i < 500; ++i) {
 				CHECK(pending[i].wait_for(std::chrono::seconds(0)) ==
-				        std::future_status::ready);
+					std::future_status::ready);
 
 				try {
 					CHECK(pending[i].get() == i);
 				} catch (const std::future_error& e) {
 					CHECK(e.code() ==
-					        std::make_error_code(std::future_errc::broken_promise));
+						std::make_error_code(std::future_errc::broken_promise));
 				}
 			}
 		}
 
 	}
 
+	/**
+	 * @brief Check that later jobs finish before a collection error escapes the worker scope.
+	 */
+	static void checkResultLifetime() {
+		ThreadPool pool(2);
+		std::vector<int> values;
+		std::atomic<bool> lastFinished{false};
+		bool caught = false;
+		try {
+			WorkerGroup<int> jobs(pool, 1);
+			jobs.submit([] { return 12; });
+			jobs.submit([]() -> int { throw std::runtime_error("middle"); });
+			jobs.submit([&] {
+				std::this_thread::sleep_for(std::chrono::milliseconds(15));
+				lastFinished = true;
+				return 34;
+			});
+			jobs.collect([&](int value) { values.push_back(value); });
+		} catch (const std::runtime_error& e) {
+			caught = std::string_view(e.what()) == "middle";
+		}
+		CHECK(caught && lastFinished.load());
+		CHECK(values == std::vector<int>{12});
+	}
+
+	/**
+	 * @brief Exercise thread pool stress and shutdown.
+	 */
 	void threadPool() {
 
 		bool rejected = false;
@@ -325,20 +404,32 @@ namespace isocmd_tests {
 			checkExceptionShutdown(pool);
 		}
 
+		// Two independent queues with overlapping submitter lifetimes. One
+		// queue is repeatedly destroyed while the other keeps its slots.
+		{
+			ThreadPool persistent(3);
+			for (int round = 0; round < 3; ++round) {
+				auto submit = std::async(std::launch::async, [&] { checkConcurrentSubmission(persistent); });
+				ThreadPool temporary(2);
+				checkConcurrentSubmission(temporary);
+				submit.get();
+			}
+		}
 		checkPendingShutdown();
+		checkResultLifetime();
 
-        ThreadPool pool(2);
-        OperationBatchResults results;
-        {
-            BatchExecution batch(pool, 4);
-            batch.submit([&] { ++results.completedTasks; });
-            batch.submit([&] { ++results.failedTasks; });
-            batch.submit([&] { ++results.skippedTasks; });
-            batch.submit([&] { ++results.cancelledTasks; });
-        }
-        const auto counts = results.snapshot();
-        CHECK(counts.successful == 1 && counts.failed == 1 &&
-              counts.skipped == 1 && counts.cancelled == 1);
+		ThreadPool pool(2);
+		OperationBatchResults results;
+		{
+			WorkerGroup<void> batch(pool, 4);
+			batch.submit([&] { ++results.completedTasks; });
+			batch.submit([&] { ++results.failedTasks; });
+			batch.submit([&] { ++results.skippedTasks; });
+			batch.submit([&] { ++results.cancelledTasks; });
+		}
+		const auto counts = results.snapshot();
+		CHECK(counts.successful == 1 && counts.failed == 1 &&
+			counts.skipped == 1 && counts.cancelled == 1);
 
 	}
 

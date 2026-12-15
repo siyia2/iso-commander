@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file deviceDiscovery.cpp
+ * @brief Removable USB device discovery and metadata collection.
+ */
+
 // Finds removable USB block devices and checks their properties through Linux sysfs.
 
 module isocmd.write2usb.device.deviceDiscovery;
@@ -16,8 +21,9 @@ namespace fs = std::filesystem;
 /**
  * @brief Reads a block device's model name from sysfs.
  *
- * Reads /sys/block/<name>/device/model and trims surrounding whitespace.
+ * Reads /sys/block/DEVICE/device/model and trims surrounding whitespace.
  *
+ * @param paths Filesystem locations used to query device metadata.
  * @param device Absolute block-device path (e.g. /dev/sdc).
  * @return Model name, or "Unknown Drive" if the file is absent or empty.
  */
@@ -51,12 +57,10 @@ namespace {
 
 		std::ifstream file(attributePath);
 		std::string value;
-		if (!file || !std::getline(file, value)) {
-			return std::nullopt;
-		}
+		if (!file || !std::getline(file, value)) return std::nullopt;
 
 		while (!value.empty() &&
-		       std::isspace(static_cast<unsigned char>(value.back()))) {
+			std::isspace(static_cast<unsigned char>(value.back()))) {
 			value.pop_back();
 		}
 
@@ -68,14 +72,15 @@ namespace {
 	 * @brief Resolves a device path under /dev/ to its /sys/block entry path.
 	 *
 	 * Validates the input prefix, resolves symlinks to a canonical device node,
-	 * and verifies that a corresponding /sys/block/<name> entry exists.
+	 * and verifies that a corresponding /sys/block/DEVICE entry exists.
 	 *
+	 * @param paths Filesystem locations used to query device metadata.
 	 * @param devicePath Block-device path (must start with /dev/).
 	 * @param ec Output error code populated on filesystem errors.
 	 * @return Canonical path under /sys/block if valid and existing, otherwise std::nullopt.
 	 */
 	static std::optional<fs::path> resolveSysBlockPath(const std::string& devicePath,
-	                                                   std::error_code& ec, const DeviceDiscoveryPaths& paths) {
+		std::error_code& ec, const DeviceDiscoveryPaths& paths) {
 
 		const auto prefix = paths.dev.string() + "/";
 		if (devicePath.size() <= prefix.size() || devicePath.rfind(prefix, 0) != 0) {
@@ -83,19 +88,13 @@ namespace {
 		}
 
 		const fs::path devNode = fs::canonical(devicePath, ec);
-		if (ec) {
-			return std::nullopt;
-		}
+		if (ec) return std::nullopt;
 
 		const std::string name = devNode.filename().string();
-		if (name.empty()) {
-			return std::nullopt;
-		}
+		if (name.empty()) return std::nullopt;
 
 		const fs::path sysPath = paths.sysBlock / name;
-		if (!fs::exists(sysPath, ec) || ec) {
-			return std::nullopt;
-		}
+		if (!fs::exists(sysPath, ec) || ec) return std::nullopt;
 
 		return sysPath;
 
@@ -114,9 +113,7 @@ namespace {
 	static bool hasUsbVendorAncestor(const fs::path& canonicalSysPath, std::error_code& ec) {
 
 		for (fs::path p = canonicalSysPath; p != p.root_path(); p = p.parent_path()) {
-			if (fs::exists(p / "idVendor", ec)) {
-				return true;
-			}
+			if (fs::exists(p / "idVendor", ec)) return true;
 			ec.clear();
 		}
 
@@ -134,6 +131,7 @@ namespace {
  * sysfs path looking for a USB device node (identified by its "idVendor"
  * file). Fails closed on any error.
  *
+ * @param paths Filesystem locations used to query device metadata.
  * @param devicePath Block-device path (must start with /dev/).
  * @return true if the device is a removable USB block device.
  */
@@ -143,19 +141,13 @@ bool isRemovableUsbDevice(const std::string& devicePath, const DeviceDiscoveryPa
 		std::error_code ec;
 
 		const auto sysPath = resolveSysBlockPath(devicePath, ec, paths);
-		if (!sysPath) {
-			return false;
-		}
+		if (!sysPath) return false;
 
 		const auto removableValue = readTrimmedSysfsAttribute(*sysPath / "removable");
-		if (!removableValue || *removableValue != "1") {
-			return false;
-		}
+		if (!removableValue || *removableValue != "1") return false;
 
 		const fs::path resolved = fs::canonical(*sysPath, ec);
-		if (ec) {
-			return false;
-		}
+		if (ec) return false;
 
 		return hasUsbVendorAncestor(resolved, ec);
 	} catch (...) {
@@ -183,8 +175,8 @@ std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& path
 			const std::string deviceName = entry.path().filename().string();
 
 			if (deviceName.rfind("loop", 0) == 0 ||
-			    deviceName.rfind("ram",  0) == 0 ||
-			    deviceName.rfind("zram", 0) == 0) {
+				deviceName.rfind("ram",  0) == 0 ||
+				deviceName.rfind("zram", 0) == 0) {
 				continue;
 			}
 
@@ -194,9 +186,7 @@ std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& path
 
 			std::ifstream removableFile(entry.path() / "removable");
 			std::string removable;
-			if (!(removableFile >> removable) || removable != "1") {
-				continue;
-			}
+			if (!(removableFile >> removable) || removable != "1") continue;
 
 			const std::string devPath = (paths.dev / deviceName).string();
 
@@ -227,9 +217,7 @@ std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& path
 bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& paths) {
 
 	std::ifstream mountsFile(paths.mounts);
-	if (!mountsFile.is_open()) {
-		return false;
-	}
+	if (!mountsFile.is_open()) return false;
 
 	std::string line;
 	std::string deviceName = device;
@@ -249,8 +237,8 @@ bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& path
 		}
 
 		if (mountDevice == deviceName ||
-		    (mountDevice.find(deviceName) == 0 &&
-		     std::isdigit(static_cast<unsigned char>(mountDevice[deviceName.length()])))) {
+			(mountDevice.find(deviceName) == 0 &&
+				std::isdigit(static_cast<unsigned char>(mountDevice[deviceName.length()])))) {
 			mountsFile.close();
 			return true;
 		}
@@ -262,34 +250,30 @@ bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& path
 }
 
 // Production entry points retain their original system paths.
-std::string getDriveName(const std::string& device) {
+/**
+ * @brief Read the display name for a block device.
+ */
+std::string getDriveName(const std::string& device) { return getDriveName(device, {}); }
 
-	return getDriveName(device, {});
+/**
+ * @brief Check whether the candidate is an eligible removable USB device.
+ */
+bool isRemovableUsbDevice(const std::string& device) { return isRemovableUsbDevice(device, {}); }
 
-}
+/**
+ * @brief Enumerate removable USB targets from the configured device discovery paths.
+ */
+std::vector<std::string> getRemovableUsbDevices() { return getRemovableUsbDevices({}); }
 
-bool isRemovableUsbDevice(const std::string& device) {
-
-	return isRemovableUsbDevice(device, {});
-
-}
-
-std::vector<std::string> getRemovableUsbDevices() {
-
-	return getRemovableUsbDevices({});
-
-}
-
-bool isDeviceMounted(const std::string& device) {
-
-	return isDeviceMounted(device, {});
-
-}
+/**
+ * @brief Check whether the device or any of its partitions is mounted.
+ */
+bool isDeviceMounted(const std::string& device) { return isDeviceMounted(device, {}); }
 
 /**
  * @brief Queries the size of a block device in bytes.
  *
- * Reads @c /sys/block/<name>/size from sysfs, which reports the device
+ * Reads @c /sys/block/DEVICE/size from sysfs, which reports the device
  * size in 512-byte units. This avoids opening the block device
  * directly, preventing thread blocking during active kernel I/O flushes.
  *
@@ -303,9 +287,7 @@ std::uint64_t getBlockDeviceSize(const std::string& device, const DeviceDiscover
 	std::ifstream sizeFile(paths.sysBlock / deviceName / "size");
 
 	std::uint64_t sectors = 0;
-	if (!(sizeFile >> sectors)) {
-		return 0;
-	}
+	if (!(sizeFile >> sectors)) return 0;
 
 	// sysfs /size is always in 512-byte units regardless of
 	// the drive's physical sector size
@@ -313,6 +295,9 @@ std::uint64_t getBlockDeviceSize(const std::string& device, const DeviceDiscover
 
 }
 
+/**
+ * @brief Read the device capacity in bytes, returning zero if unavailable.
+ */
 std::uint64_t getBlockDeviceSize(const std::string& device) {
 
 	return getBlockDeviceSize(device, {});

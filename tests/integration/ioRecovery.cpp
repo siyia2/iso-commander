@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file
+ * @file ioRecovery.cpp
  * @brief Exercises Windows copy-engine I/O recovery, write modes and cancellation using injected faults.
  */
 
@@ -28,6 +28,9 @@ namespace isocmd_tests {
 			std::string data = std::string(10003, '\0');
 			std::vector<char> buffer = std::vector<char>(4096);
 
+			/**
+			 * @brief Prepare source and destination files for the transfer recovery tests.
+			 */
 			CopyFixture() {
 
 				for (std::size_t i = 0; i < data.size(); ++i) data[i] = static_cast<char>(i % 251);
@@ -36,9 +39,16 @@ namespace isocmd_tests {
 
 			}
 
+			/**
+			 * @brief Execute the fixture's transfer with the selected I/O settings.
+			 */
 			void run(Plan& plan, bool success, std::uint64_t expectedBytes, bool ntfs = false, std::size_t remaining = 0, bool buffered = false) {
 
-				struct Reset { ~Reset() {
+				struct Reset {
+					/**
+					 * @brief Clear the temporary test overrides on scope exit.
+					 */
+					~Reset() {
 
 						GlobalState::g_operationCancelled = false;
 
@@ -66,6 +76,9 @@ namespace isocmd_tests {
 			}
 		};
 
+		/**
+		 * @brief Trigger cancellation while the transfer is active.
+		 */
 		void cancel() {
 
 			GlobalState::g_operationCancelled = true;
@@ -78,6 +91,9 @@ namespace isocmd_tests {
 	namespace {
 		std::atomic<bool> readStarted{false}, writeStarted{false}, overlapTimedOut{false};
 
+		/**
+		 * @brief Wait for the reader and writer to overlap in the test pipeline.
+		 */
 		void waitForOverlap(const std::atomic<bool>& flag) {
 
 			const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
@@ -91,6 +107,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Record reader activity during a transfer.
+		 */
 		void observeRead() {
 
 			readStarted = true;
@@ -98,6 +117,9 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Record writer activity during a transfer.
+		 */
 		void observeWrite() {
 
 			writeStarted = true;
@@ -143,11 +165,17 @@ namespace isocmd_tests {
 	namespace {
 		std::binary_semaphore blockedWrite{0}, resumeWrite{0};
 
+		/**
+		 * @brief Hold the writer until the test releases it.
+		 */
 		void blockWrite() {
 			blockedWrite.release();
 			resumeWrite.acquire();
 		}
 
+		/**
+		 * @brief Verify that resetting the global flag cannot resume a cancelled Windows copy.
+		 */
 		void checkLatchedWindowsCancellation(bool buffered) {
 			CopyFixture f;
 			const auto second = f.tmp.path / "second";
@@ -158,7 +186,7 @@ namespace isocmd_tests {
 			std::stop_source cancellation;
 			const auto token = cancellation.get_token();
 			const std::vector<IsoCopyEntry> entries{
-			    {f.src, f.dst, 4096, false}, {f.src, second, 4096, false}};
+				{f.src, f.dst, 4096, false}, {f.src, second, 4096, false}};
 			writeFile(f.src, f.data.substr(0, 4096));
 			GlobalState::g_operationCancelled = false;
 			{
@@ -210,7 +238,7 @@ namespace isocmd_tests {
 			Scope scope(plan);
 			auto task = std::async(std::launch::async, [&] {
 				return usb_verify::verifyFile(path, 9, 0x6C40DF5F0B497347ULL,
-				    buffer, sizeof buffer, readback);
+					buffer, sizeof buffer, readback);
 			});
 			const bool entered = blockedWrite.try_acquire_for(std::chrono::seconds(5));
 			GlobalState::g_operationCancelled = true;
@@ -333,8 +361,8 @@ namespace isocmd_tests {
 
 		});
 		for (const auto& [name, onSource, code] : std::initializer_list<std::tuple<const char*, bool, int>>{
-				 {"source close EINTR after failed copy", true, posix::kEINTR},
-			     {"destination close EIO after failed copy", false, posix::kEIO}}) {
+			{"source close EINTR after failed copy", true, posix::kEINTR},
+			{"destination close EIO after failed copy", false, posix::kEIO}}) {
 			scenario(name, [&] {
 
 				CopyFixture f;
@@ -355,7 +383,9 @@ namespace isocmd_tests {
 
 	}
 
-	/** @brief Checks the actual single-chunk padding before final file truncation. */
+	/**
+	 * @brief Checks the actual single-chunk padding before final file truncation.
+	 */
 	static void checkWindowsTailPadding() {
 
 		TempDir tmp;
@@ -370,14 +400,14 @@ namespace isocmd_tests {
 				std::fill_n(buffer.data, buffer.size, 'Z');
 				std::atomic<std::uint64_t> total{0};
 				CHECK(processEntries({{src, dst, data.size(), false}},
-				    ntfs ? IsoType::WindowsInstall : IsoType::FatOnly,
-				    ntfs ? tmp.path.string() : "", buffer.size, buffer.data, total,
-				    windowsWriter_engine::copy::CopyOptions{.buffered = buffered}));
+					ntfs ? IsoType::WindowsInstall : IsoType::FatOnly,
+					ntfs ? tmp.path.string() : "", buffer.size, buffer.data, total,
+					windowsWriter_engine::copy::CopyOptions{.buffered = buffered}));
 				CHECK(readFile(dst) == data && total == data.size());
 				CHECK(std::equal(data.begin(), data.end(), buffer.data));
 				const char expected = buffered ? 'Z' : '\0';
 				CHECK(std::all_of(buffer.data + data.size(), buffer.data + buffer.size,
-				    [expected](char value) { return value == expected; }));
+					[expected](char value) { return value == expected; }));
 			}
 		}
 
@@ -424,6 +454,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Verify the synchronization requests issued during a buffered copy.
+	 */
 	static void checkBufferedWriteback(bool ntfs) {
 
 		CopyFixture f;
@@ -467,6 +500,9 @@ namespace isocmd_tests {
 
 	}
 
+	/**
+	 * @brief Check buffered writeback when a transfer crosses file boundaries.
+	 */
 	static void checkBufferedCrossFileWriteback() {
 
 		CopyFixture f;
@@ -479,8 +515,8 @@ namespace isocmd_tests {
 		{
 			Scope scope(p);
 			CHECK(processEntries({{f.src, f.dst, f.data.size(), false},
-			    {f.src, second, f.data.size(), false}}, IsoType::FatOnly, "",
-			    f.buffer.size(), f.buffer.data(), total));
+				{f.src, second, f.data.size(), false}}, IsoType::FatOnly, "",
+				f.buffer.size(), f.buffer.data(), total));
 		}
 		// Default buffered mode: the first small file is submitted and waited on by the second file.
 		CHECK(p[Call::SyncRange].calls.load() == 2);
@@ -566,7 +602,7 @@ namespace isocmd_tests {
 				Plan p;
 				const auto shortWrite = unalignedDirectShort(4096);
 				p[Call::Pwrite].set(output, {shortWrite, shortWrite, shortWrite,
-				    shortWrite, shortWrite, shortWrite, shortWrite, shortWrite, shortWrite});
+					shortWrite, shortWrite, shortWrite, shortWrite, shortWrite, shortWrite});
 				f.run(p, false, 4095, ntfs);
 				CHECK(p[Call::Pwrite].effects.load() == 9);
 			}

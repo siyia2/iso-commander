@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file writer.cpp
+ * @brief Raw ISO streaming to USB devices and optional checksum verification.
+ *
+ * The reader and writer exchange aligned buffers. Progress and verification
+ * track the logical image bytes separately from direct I/O padding.
+ */
+
 // Writes raw ISO images to USB devices and dispatches Windows media to the filesystem-based writer.
 
 module isocmd.write2usb.writer.writer;
@@ -24,36 +32,63 @@ namespace {
 	//---- io: descriptors, sector size, buffers, ISO preparation --
 	namespace io {
 
-		/// Target size of each I/O buffer (rounded down to a sector multiple at use).
+		/**
+		 * @brief Target size of each I/O buffer (rounded down to a sector multiple at use).
+		 */
 		constexpr std::size_t kDesiredBuffer  = 4 * 1024 * 1024;
 
-		/// Upper bound for a single device write(); keeps progress/cancel granularity fine.
+		/**
+		 * @brief Upper bound for a single device write(); keeps progress/cancel granularity fine.
+		 */
 		constexpr std::size_t kMaxWriteChunk  = 4 * 1024 * 1024;
 
-		/// Number of circulating buffers (double buffering).
+		/**
+		 * @brief Number of circulating buffers (double buffering).
+		 */
 		constexpr int    kNumBuffers     = 2;
-		/// Maximum aligned restarts after anomalous short direct writes, per write chunk.
+
+		/**
+		 * @brief Maximum aligned restarts after anomalous short direct writes, per write chunk.
+		 */
 		constexpr unsigned kMaxDirectWriteRestarts = 8;
 		static_assert(kMaxWriteChunk <= kDesiredBuffer,
-		              "write chunk larger than the buffer is pointless");
+			"write chunk larger than the buffer is pointless");
 
-		/// Pool of sector-aligned buffers. AlignedBuffer owns its allocation and cannot be moved,
-		/// so the pool holds unique_ptrs.
+		/**
+		 * @brief Pool of sector-aligned buffers. AlignedBuffer owns its allocation and cannot be
+		 * moved,
+		 * so the pool holds unique_ptrs.
+		 */
 		using IsoBufferPool = std::vector<std::unique_ptr<AlignedBuffer>>;
 
-		/// Owns an open file descriptor and closes it automatically on scope exit.
+		/**
+		 * @brief Owns an open file descriptor and closes it automatically on scope exit.
+		 */
 		struct FdGuard {
 			int fd;
 
+			/**
+			 * @brief Take responsibility for closing the supplied file descriptor.
+			 */
 			explicit FdGuard(int f) : fd(f) {}
 
+			/**
+			 * @brief Close the descriptor if ownership has not been released.
+			 */
 			~FdGuard() {
 
 				if (fd != -1) posix::close(fd);
 
 			}
 
+			/**
+			 * @brief Disallow copy construction of this FdGuard instance.
+			 */
 			FdGuard(const FdGuard&)            = delete;
+
+			/**
+			 * @brief Disallow copy assignment of this FdGuard instance.
+			 */
 			FdGuard& operator=(const FdGuard&) = delete;
 		};
 
@@ -69,10 +104,9 @@ namespace {
 			int logical  = 0;
 			int physical = 0;
 
-			if (posix::ioctl(devFd, posix::kBLKSSZGET, &logical) < 0 || logical <= 0)
-			    return false;
+			if (posix::ioctl(devFd, posix::kBLKSSZGET, &logical) < 0 || logical <= 0) return false;
 			if (posix::ioctl(devFd, posix::kBLKPBSZGET, &physical) < 0 || physical <= 0)
-			    physical = logical;
+				physical = logical;
 
 			sectorSize = std::max(logical, physical);
 			return true;
@@ -97,8 +131,7 @@ namespace {
 
 			for (int i = 0; i < kNumBuffers; ++i) {
 				auto buf = std::make_unique<AlignedBuffer>(bufferSize, static_cast<std::size_t>(sectorSize));
-				if (!buf->ok())
-				    return false;
+				if (!buf->ok()) return false;
 				out.push_back(std::move(buf));
 			}
 			return true;
@@ -121,8 +154,8 @@ namespace {
 		bool prepareIso(int isoFd, posix::Stat& sb) {
 
 			return iso_detect::hasIso9660OrUdfDescriptor(isoFd)
-			    && posix::lseek(isoFd, 0, posix::kSEEK_SET) != -1
-			    && posix::fstat(isoFd, &sb) != -1;
+				&& posix::lseek(isoFd, 0, posix::kSEEK_SET) != -1
+				&& posix::fstat(isoFd, &sb) != -1;
 
 		}
 
@@ -131,7 +164,9 @@ namespace {
 	//---- progress: failure flag and speed estimation -------------
 	namespace progress {
 
-		/// Clock used for all progress and speed timing.
+		/**
+		 * @brief Clock used for all progress and speed timing.
+		 */
 		using Clock = std::chrono::high_resolution_clock;
 
 		/**
@@ -161,7 +196,9 @@ namespace {
 		using progress::Clock;
 		using io::IsoBufferPool;
 
-		/// Logical sizes and direct-I/O geometry for a raw ISO transfer.
+		/**
+		 * @brief Logical sizes and direct-I/O geometry for a raw ISO transfer.
+		 */
 		struct StreamGeometry {
 			std::uint64_t fileSize, paddedSize;
 			std::size_t bufferSize, writeChunk, sectorSize;
@@ -178,6 +215,8 @@ namespace {
 		class IsoStreamer {
 		public:
 			/**
+			 * @brief Bind the source image, destination device, buffers and progress slot.
+			 *
 			 * @param isoFd         ISO descriptor, positioned at offset 0 (not owned).
 			 * @param devFd         Block device opened with O_DIRECT (not owned).
 			 * @param geometry      Logical sizes, buffer sizes and direct-I/O alignment.
@@ -186,16 +225,16 @@ namespace {
 			 * @param progressIndex Slot of this operation in @p progressData.
 			 */
 			IsoStreamer(int isoFd, int devFd, const StreamGeometry& geometry,
-			            IsoBufferPool& buffers,
-			            std::vector<ProgressInfo>& progressData, std::size_t progressIndex)
-			    : isoFd_(isoFd), devFd_(devFd), fileSize_(geometry.fileSize), paddedSize_(geometry.paddedSize),
-			      bufferSize_(geometry.bufferSize), writeChunk_(geometry.writeChunk), sectorSize_(geometry.sectorSize),
-			      progressData_(progressData), progressIndex_(progressIndex),
-			      verify_(progressData[progressIndex].verifyRequested),
-			      verifyBuffer_(buffers.front()->data) {
+				IsoBufferPool& buffers,
+				std::vector<ProgressInfo>& progressData, std::size_t progressIndex)
+				: isoFd_(isoFd), devFd_(devFd), fileSize_(geometry.fileSize), paddedSize_(geometry.paddedSize),
+				  bufferSize_(geometry.bufferSize), writeChunk_(geometry.writeChunk), sectorSize_(geometry.sectorSize),
+				  progressData_(progressData), progressIndex_(progressIndex),
+				  verify_(progressData[progressIndex].verifyRequested),
+				  verifyBuffer_(buffers.front()->data) {
 
 				for (auto& b : buffers)
-				    emptyQ_.push_back({b->data, 0});
+					emptyQ_.push_back({b->data, 0});
 
 			}
 
@@ -224,9 +263,7 @@ namespace {
 
 				shutdownThreads();
 
-				if (readFailed_ || ioFailed_) {
-					return markFailed();
-				}
+				if (readFailed_ || ioFailed_) return markFailed();
 
 				posix::posix_fadvise(isoFd_, 0, 0, posix::kPOSIX_FADV_DONTNEED);
 
@@ -241,10 +278,19 @@ namespace {
 			}
 
 		private:
-			/// A buffer handed between the reader and the writer.
+			/**
+			 * @brief A buffer handed between the reader and the writer.
+			 */
 			struct Chunk {
-				char*  buf;   ///< Aligned buffer start.
-				std::size_t len;   ///< Valid bytes; 0 == end-of-stream sentinel.
+				/**
+				 * @brief Aligned buffer start.
+				 */
+				char*  buf;
+
+				/**
+				 * @brief Valid bytes; 0 == end-of-stream sentinel.
+				 */
+				std::size_t len;
 			};
 
 			/**
@@ -272,11 +318,7 @@ namespace {
 			 *
 			 * @return true if this streamer stopped, or the user cancelled.
 			 */
-			bool aborted() const {
-
-				return cancelled_ || isCancelled();
-
-			}
+			bool aborted() const { return cancelled_ || isCancelled(); }
 
 			/**
 			 * @brief Flags this operation as failed.
@@ -286,11 +328,7 @@ namespace {
 			 *
 			 * @return Always false.
 			 */
-			bool markFailed() {
-
-				return progress::markFailed(progressData_, progressIndex_);
-
-			}
+			bool markFailed() { return progress::markFailed(progressData_, progressIndex_); }
 
 			// ---- lifecycle -------------------------------------------------------
 
@@ -336,8 +374,7 @@ namespace {
 			 */
 			bool finishIfComplete() {
 
-				if (localBytesWritten_ < paddedSize_)
-				    return false;
+				if (localBytesWritten_ < paddedSize_) return false;
 
 				auto& info = progressData_[progressIndex_];
 				// The complete image was written and fsynced independently of readback.
@@ -345,11 +382,11 @@ namespace {
 				if (verify_ && aborted()) return false;
 
 				const auto totalElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-				                              Clock::now() - startTime_);
+					Clock::now() - startTime_);
 				const double seconds  = totalElapsed.count() / 1000.0;
 				const double avgSpeed = seconds > 0.0
-				    ? (static_cast<double>(fileSize_) / (1024.0 * 1024.0)) / seconds
-				    : 0.0;
+					? (static_cast<double>(fileSize_) / (1024.0 * 1024.0)) / seconds
+					: 0.0;
 
 				info.speed.store(avgSpeed);
 				info.bytesWritten.store(directBytesWritten_.load());
@@ -357,8 +394,8 @@ namespace {
 					usb_verify::ReadbackProgress readback(info, paddedSize_);
 					std::uint64_t actual = 0;
 					if (posix::lseek(devFd_, 0, posix::kSEEK_SET) != 0 ||
-					    !usb_verify::readChecksum(devFd_, paddedSize_, verifyBuffer_, bufferSize_,
-					                              sectorSize_, readback, actual) || actual != checksum_.value) {
+						!usb_verify::readChecksum(devFd_, paddedSize_, verifyBuffer_, bufferSize_,
+							sectorSize_, readback, actual) || actual != checksum_.value) {
 						if (!info.cancelObserved.load()) markFailed();
 						return false;
 					}
@@ -389,13 +426,16 @@ namespace {
 				{
 					std::unique_lock<std::mutex> lk(monMutex_);
 					monCv_.wait_for(lk, std::chrono::milliseconds(500),
-					                [this] { return !monitoringActive_.load(); });
+						[this] { return !monitoringActive_.load(); });
 				}
 				return monitoringActive_.load();
 
 			}
 
-			/// Publishes logical bytes written and caps progress at 99% until the final flush succeeds.
+			/**
+			 * @brief Publishes logical bytes written and caps progress at 99% until the final
+			 * flush succeeds.
+			 */
 			void publishProgress(std::uint64_t currentWritten) {
 
 				auto& info = progressData_[progressIndex_];
@@ -404,7 +444,9 @@ namespace {
 
 			}
 
-			/// Updates progress and smoothed speed independently of blocking device writes.
+			/**
+			 * @brief Updates progress and smoothed speed independently of blocking device writes.
+			 */
 			void monitorLoop() {
 
 				write_telemetry::SpeedEstimator estimator(Clock::now(), write_telemetry::rawStallTimeoutSeconds);
@@ -418,7 +460,7 @@ namespace {
 					publishProgress(currentWritten);
 
 					if (auto speed = estimator.sample(currentWritten, now))
-					    progressData_[progressIndex_].speed.store(*speed);
+						progressData_[progressIndex_].speed.store(*speed);
 				}
 
 			}
@@ -443,7 +485,9 @@ namespace {
 
 			}
 
-			/// Enqueues a filled buffer and wakes the writer.
+			/**
+			 * @brief Enqueues a filled buffer and wakes the writer.
+			 */
 			void pushFull(const Chunk& c) {
 
 				{
@@ -473,6 +517,8 @@ namespace {
 			 * @brief Fills a buffer until the requested length, EOF or error.
 			 * Retry EINTR (an interrupted system call) and accumulate partial reads.
 			 * Only a zero-byte read means EOF.
+			 * @param buf Transfer buffer used for the requested bytes.
+			 * @param toRead Number of bytes requested from the input.
 			 * @param[out] got Bytes actually read.
 			 * @param[out] reachedEof True if read() returned zero.
 			 * @return False on error or cancellation.
@@ -519,7 +565,7 @@ namespace {
 					if (!acquireEmptyBuffer(c)) return;
 
 					const std::size_t toRead = static_cast<std::size_t>(
-					    std::min<std::uint64_t>(bufferSize_, paddedSize_ - readTotal));
+						std::min<std::uint64_t>(bufferSize_, paddedSize_ - readTotal));
 
 					std::size_t got = 0;
 					bool reachedEof = false;
@@ -537,7 +583,7 @@ namespace {
 					}
 
 					if (got < toRead)
-					    std::fill_n(c.buf + got, toRead - got, char{0});
+						std::fill_n(c.buf + got, toRead - got, char{0});
 
 					c.len = toRead;
 					readTotal += toRead;
@@ -569,7 +615,9 @@ namespace {
 
 			}
 
-			/// Returns a written buffer to the empty queue and wakes the reader.
+			/**
+			 * @brief Returns a written buffer to the empty queue and wakes the reader.
+			 */
 			void recycle(char* buf) {
 
 				{
@@ -597,8 +645,8 @@ namespace {
 
 				// Cap reported progress at the true file size to hide padding.
 				const std::uint64_t reportable = std::min<std::uint64_t>(
-				    static_cast<std::uint64_t>(written),
-				    fileSize_ - std::min(localBytesWritten_, fileSize_));
+					static_cast<std::uint64_t>(written),
+					fileSize_ - std::min(localBytesWritten_, fileSize_));
 
 				localBytesWritten_ += static_cast<std::uint64_t>(written);
 				directBytesWritten_.fetch_add(reportable);
@@ -618,16 +666,15 @@ namespace {
 			 * @return false on I/O failure or cancellation.
 			 */
 			bool recoverWriteAlignment(std::uint64_t chunkStart,
-			                           std::size_t& done,
-			                           unsigned& restarts) {
+				std::size_t& done,
+				unsigned& restarts) {
 
 				if (isCancelled()) {
 					cancelled_ = true;
 					return false;
 				}
 
-				if (done % sectorSize_ == 0)
-				    return true;
+				if (done % sectorSize_ == 0) return true;
 
 				if (restarts == io::kMaxDirectWriteRestarts) {
 					ioFailed_ = true;
@@ -689,10 +736,9 @@ namespace {
 						}
 
 						const posix::ssize_t written =
-						    posix::write(devFd_, c.buf + offset + done, len - done);
+							posix::write(devFd_, c.buf + offset + done, len - done);
 
-						if (written < 0 && posix::error() == posix::kEINTR)
-						    continue;
+						if (written < 0 && posix::error() == posix::kEINTR) continue;
 
 						if (written <= 0 || static_cast<std::size_t>(written) > len - done) {
 							ioFailed_ = true;
@@ -706,8 +752,7 @@ namespace {
 							highWater = done;
 						}
 
-						if (!recoverWriteAlignment(chunkStart, done, restarts))
-						    return false;
+						if (!recoverWriteAlignment(chunkStart, done, restarts)) return false;
 					}
 
 					offset += len;
@@ -839,19 +884,18 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	if (!io::prepareIso(iso.fd, sb)) return fail();
 
 	if (iso_detect::hasWindowsInstallSignatures(iso.fd, sb.st_size))
-	    return writeWindowsIsoToDevice(isoPath, device, progressIndex, progressData);
+		return writeWindowsIsoToDevice(isoPath, device, progressIndex, progressData);
 
 	if (posix::lseek(iso.fd, 0, posix::kSEEK_SET) == -1) return fail();
 	posix::posix_fadvise(iso.fd, 0, 0, posix::kPOSIX_FADV_SEQUENTIAL);
 
 	if (observeUsbWriteCancellation(token, &row.cancelObserved)) return false;
 	io::FdGuard dev(posix::open(device.c_str(),
-	    (progressData[progressIndex].verifyRequested ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT));
+		(progressData[progressIndex].verifyRequested ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT));
 	if (dev.fd == -1) return fail();
 
 	int sectorSize = 0;
-	if (!io::queryEffectiveSectorSize(dev.fd, sectorSize))
-	    return fail();
+	if (!io::queryEffectiveSectorSize(dev.fd, sectorSize)) return fail();
 
 	const std::uint64_t fileSize = static_cast<std::uint64_t>(sb.st_size);
 	if (fileSize == 0) return fail();
@@ -869,11 +913,10 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	// monitor's speed samples noisy. Must stay a multiple of sectorSize for
 	// O_DIRECT.
 	const std::size_t writeChunk = std::max<std::size_t>((io::kMaxWriteChunk / sectorSize) * sectorSize,
-	                                           static_cast<std::size_t>(sectorSize));
+		static_cast<std::size_t>(sectorSize));
 
 	io::IsoBufferPool buffers;
-	if (!io::allocateAlignedBuffers(buffers, sectorSize, bufferSize))
-	    return fail();
+	if (!io::allocateAlignedBuffers(buffers, sectorSize, bufferSize)) return fail();
 
 	stream::IsoStreamer streamer(iso.fd, dev.fd, stream::StreamGeometry{fileSize, paddedSize, bufferSize, writeChunk,
 	                             static_cast<std::size_t>(sectorSize)}, buffers, progressData, progressIndex);
