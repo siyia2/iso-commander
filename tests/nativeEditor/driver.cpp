@@ -195,9 +195,9 @@ namespace {
 	void testDefaultBindings(const posix::termios& before) {
 
 		editorEventHook = hook;
-		// The first lookup must initialize default bindings without an explicit setup call.
-		check(editorKeySequenceHandler("A") == editorInsertKey, "lazy default printable binding");
-		check(editorKeySequenceHandler("\t") == editorComplete, "lazy default Tab binding");
+		// The constinit binding tables make defaults available on the first lookup.
+		check(editorKeySequenceHandler("A") == editorInsertKey, "default printable binding");
+		check(editorKeySequenceHandler("\t") == editorComplete, "default Tab binding");
 		check(editorKeySequenceHandler("\033OA") == editorPreviousHistory, "SS3 alias");
 		check(editorKeySequenceHandler("\033[1~") == editorKeySequenceHandler("\033[H"), "Home alias");
 		check(editorBindKey(-1, hotkey) == -1 && editorBindKey(256, hotkey) == -1, "byte range");

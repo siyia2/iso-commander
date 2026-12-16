@@ -49,7 +49,7 @@ namespace {
 
 			auto appendError = [&](std::string_view tag) {
 
-				appendText(buf, {tc.error, "✗ ", tc.warning, path, tc.label, "  {", tag, "}", tc.reset});
+				appendText(buf, {tc.error, "✗ ", tc.warning, path, tc.label, " {", tag, "}", tc.reset});
 			};
 
 			// Compare mount paths without allocating strings.

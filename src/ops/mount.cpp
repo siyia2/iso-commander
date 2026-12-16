@@ -22,95 +22,8 @@ import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;
 
-namespace {
-
-	/**
-	 * @brief High-performance formatter for mount-related terminal output.
-	 * @details Utilizes a persistent internal buffer to minimize heap allocations
-	 * and leverages std::string_view for zero-copy parameter passing. This ensures
-	 * that verbose logging remains fast even during high-volume batch operations.
-	 */
-	struct VerbosityFormatter {
-		const SemanticUIColors tc;
-		std::string outputBuffer;
-
-		/**
-		 * @brief Resolve the colors used to format mount results.
-		 */
-		VerbosityFormatter() : tc(resolveVerboseTheme()) {
-
-			outputBuffer.reserve(512); // Reused for every call
-
-		}
-
-		// Keep status, path, destination and filesystem/error code distinct.
-		/**
-		 * @brief Format the source, mount point and filesystem of a successful mount.
-		 */
-		std::string formatMountSuccess(std::string_view isoDir, std::string_view isoFile,
-			std::string_view mntDir, std::string_view mntFile,
-			std::string_view fsType = "") {
-
-			outputBuffer.clear();
-			appendText(outputBuffer, {tc.path, "✓ ", getPath(isoDir, isoFile), tc.label, " → ", tc.highlight,
-			                          mntDir, "/", mntFile});
-
-			if (!fsType.empty()) {
-				outputBuffer.append(tc.label).append("  {").append(fsType).append("}");
-			}
-			return outputBuffer.append(tc.reset);
-
-		}
-
-		/**
-		 * @brief Format a mount failure with its source and diagnostic.
-		 */
-		std::string formatError(std::string_view isoDir, std::string_view isoFile,
-			std::string_view errorCode) {
-
-			outputBuffer.clear();
-			return outputBuffer.append(tc.error).append("✗ ")
-						.append(tc.warning).append(getPath(isoDir, isoFile))
-						.append(tc.label).append("  {").append(errorCode).append("}")
-						.append(tc.reset);
-
-		}
-
-		/**
-		 * @brief Format the result for an image that is already mounted.
-		 */
-		std::string formatSkipped(std::string_view isoDir, std::string_view isoFile,
-			std::string_view mntDir, std::string_view mntFile) {
-
-			outputBuffer.clear();
-			return outputBuffer.append(tc.warning).append("– ")
-						.append(tc.path).append(getPath(isoDir, isoFile))
-						.append(tc.label).append(" → ")
-						.append(tc.highlight).append(mntDir).append("/").append(mntFile)
-						.append(tc.label).append("  {alrMounted}")
-						.append(tc.reset);
-
-		}
-
-	private:
-		// Helper now returns std::string because it might perform concatenation
-		/**
-		 * @brief Build the displayed image path from the supplied directory and filename.
-		 */
-		std::string getPath(std::string_view dir, std::string_view file) const {
-
-			if (displayConfig::toggleNamesOnly) return std::string(file);
-			std::string fullPath;
-			fullPath.reserve(dir.size() + file.size() + 1);
-			appendText(fullPath, {dir, "/", file});
-			return fullPath;
-
-		}
-	};
-
-} // namespace
-
 namespace fs = std::filesystem;
+using MountCounter = std::atomic<std::size_t>;
 
 /**
  * @brief Provides default LSan suppression rules for known third-party leaks.
@@ -230,8 +143,7 @@ namespace {
 	 */
 	std::uint32_t le32(const unsigned char* p) {
 
-		return (std::uint32_t(p[3]) << 24) | (std::uint32_t(p[2]) << 16) |
-			(std::uint32_t(p[1]) << 8)  |  std::uint32_t(p[0]);
+		return std::byteswap(be32(p));
 
 	}
 
@@ -256,23 +168,14 @@ namespace {
 	 */
 	ImageKind probeVolumeAt(const ImageReader& rd, posix::off_t base) {
 
-		unsigned char sig[4];
+		char sig[2];
+		const auto isPlus = [&] { return sig[0] == 'H' && (sig[1] == '+' || sig[1] == 'X'); };
+		if (!rd.read(base + 1024, sig, 2)) return ImageKind::None;
+		if (isPlus()) return ImageKind::HfsPlus;
+		if (sig[0] != 'B' || sig[1] != 'D') return ImageKind::None;
 
-		if (rd.read(base + 1024, sig, 2) &&
-			(std::memcmp(sig, "H+", 2) == 0 || std::memcmp(sig, "HX", 2) == 0))
-			return ImageKind::HfsPlus;
-
-		// HFS wrapper around an embedded HFS+ volume.
-		unsigned char embedSig[2];
-		if (rd.read(base + 1024, sig, 2) && std::memcmp(sig, "BD", 2) == 0 &&
-			rd.read(base + 1024 + 124, embedSig, 2) &&
-			(std::memcmp(embedSig, "H+", 2) == 0 || std::memcmp(embedSig, "HX", 2) == 0))
-			return ImageKind::HfsPlus;
-
-		// Plain classic HFS: MDB signature "BD" with no embedded HFS+ volume.
-		if (rd.read(base + 1024, sig, 2) && std::memcmp(sig, "BD", 2) == 0) return ImageKind::Hfs;
-
-		return ImageKind::None;
+		return rd.read(base + 1024 + 124, sig, 2) && isPlus()
+			? ImageKind::HfsPlus : ImageKind::Hfs;
 
 	}
 
@@ -283,6 +186,20 @@ namespace {
 
 		const std::uint64_t maxBytes = static_cast<std::uint64_t>(rd.fileSize() - base);
 		return (bytes == 0 || bytes > maxBytes) ? 0 : static_cast<posix::off_t>(bytes);
+
+	}
+
+	/**
+	 * @brief Record the first recognized APM or GPT volume within the image.
+	 */
+	bool probePartition(const ImageReader& rd, std::uint64_t base, std::uint64_t bytes, ImageInfo& out) {
+
+		if (base >= static_cast<std::uint64_t>(rd.fileSize())) return false;
+		const auto offset = static_cast<posix::off_t>(base);
+		const auto kind = probeVolumeAt(rd, offset);
+		if (kind == ImageKind::None) return false;
+		out = {kind, offset, clampedSize(rd, offset, bytes)};
+		return true;
 
 	}
 
@@ -304,16 +221,7 @@ namespace {
 
 			const std::uint64_t start = be32(e + 8);
 			const std::uint64_t count = be32(e + 12);
-			const std::uint64_t base  = start * bs;
-			if (base >= static_cast<std::uint64_t>(rd.fileSize())) continue;
-
-			const ImageKind kind = probeVolumeAt(rd, static_cast<posix::off_t>(base));
-			if (kind != ImageKind::None) {
-				out.kind   = kind;
-				out.offset = static_cast<posix::off_t>(base);
-				out.size   = clampedSize(rd, out.offset, count * bs);
-				return true;
-			}
+			if (probePartition(rd, start * bs, count * bs, out)) return true;
 		}
 		return false;
 
@@ -390,16 +298,7 @@ namespace {
 			const std::uint64_t last = le64(e + 40);
 			if (last < first) continue;
 
-			const std::uint64_t base = first * ss;
-			if (base >= fileSize) continue;
-
-			const ImageKind kind = probeVolumeAt(rd, static_cast<posix::off_t>(base));
-			if (kind != ImageKind::None) {
-				out.kind = kind;
-				out.offset = static_cast<posix::off_t>(base);
-				out.size = clampedSize(rd, out.offset, (last - first + 1) * ss);
-				return true;
-			}
+			if (probePartition(rd, first * ss, (last - first + 1) * ss, out)) return true;
 		}
 
 		return false;
@@ -482,16 +381,12 @@ namespace {
 	 */
 	bool hasUdfVolumeRecognition(const ImageReader& rd) {
 
-		unsigned char sig[5]{};
-		for (const posix::off_t stride : {posix::off_t{2048}, posix::off_t{4096}}) {
+		char sig[5];
+		for (int stride : {2048, 4096}) {
 			for (int i = 0; i < 6; ++i) {
 				if (!rd.read(32768 + i * stride + 1, sig, 5)) break;
-				if (std::memcmp(sig, "BEA01", 5) == 0 ||
-					std::memcmp(sig, "NSR02", 5) == 0 ||
-					std::memcmp(sig, "NSR03", 5) == 0 ||
-					std::memcmp(sig, "TEA01", 5) == 0) {
-					return true;
-				}
+				const std::string_view id(sig, 5);
+				if (id == "BEA01" || id == "NSR02" || id == "NSR03" || id == "TEA01") return true;
 			}
 		}
 		return false;
@@ -689,59 +584,31 @@ namespace {
 namespace {
 
 	/**
-	 * @brief Scans /proc/mounts and returns the set of currently active mount targets.
+	 * @brief Visit a mount table, releasing the iterator and table on every exit.
 	 */
-	std::unordered_set<std::string> buildMountPointCache() {
+	void visitMounts(const char* path, auto visit) {
 
-		std::unordered_set<std::string> mounted;
-		struct libmnt_table* tb = mnt_new_table_from_file("/proc/mounts");
-		if (!tb) return mounted;
-
-		struct libmnt_iter* itr = mnt_new_iter(MNT_ITER_FORWARD);
-		struct libmnt_fs*   fs  = nullptr;
-
-		while (mnt_table_next_fs(tb, itr, &fs) == 0) {
-			if (const char* target = mnt_fs_get_target(fs))
-				mounted.emplace(target);
-		}
-
-		mnt_free_iter(itr);
-		mnt_unref_table(tb);
-		return mounted;
+		std::unique_ptr<libmnt_table, decltype(&mnt_unref_table)> table(mnt_new_table_from_file(path), mnt_unref_table);
+		if (!table) return;
+		std::unique_ptr<libmnt_iter, decltype(&mnt_free_iter)> iter(mnt_new_iter(MNT_ITER_FORWARD), mnt_free_iter);
+		if (!iter) return;
+		libmnt_fs* entry = nullptr;
+		while (mnt_table_next_fs(table.get(), iter.get(), &entry) == 0) visit(entry);
 
 	}
 
 	/**
-	 * @brief Frees a libmnt_table on scope exit.
+	 * @brief Collect currently active mount targets.
 	 */
-	struct TableGuard {
-		libmnt_table* t;
+	auto buildMountPointCache() {
 
-		/**
-		 * @brief Release the libmount table when enumeration ends.
-		 */
-		~TableGuard() {
+		std::unordered_set<std::string> mounted;
+		visitMounts("/proc/mounts", [&](libmnt_fs* entry) {
+			if (const char* target = mnt_fs_get_target(entry)) mounted.emplace(target);
+		});
+		return mounted;
 
-			if (t) mnt_free_table(t);
-
-		}
-	};
-
-	/**
-	 * @brief Frees a libmnt_iter on scope exit.
-	 */
-	struct IterGuard {
-		libmnt_iter* i;
-
-		/**
-		 * @brief Release the iterator used to traverse the mount table.
-		 */
-		~IterGuard() {
-
-			if (i) mnt_free_iter(i);
-
-		}
-	};
+	}
 
 	/**
 	 * @brief Packs (st_dev, st_ino) into a single uint64_t key so the cache is correct
@@ -813,23 +680,11 @@ namespace {
 	std::unordered_set<std::uint64_t> buildMountedInodeCache() {
 
 		std::unordered_set<std::uint64_t> inodes;
-		libmnt_table* tbl = mnt_new_table_from_file("/proc/self/mountinfo");
-		if (!tbl) return inodes;
-		TableGuard tableGuard{tbl};
-
-		libmnt_iter* itr = mnt_new_iter(MNT_ITER_FORWARD);
-		if (!itr) return inodes;
-		IterGuard iterGuard{itr};
-
-		libmnt_fs* fs = nullptr;
-		while (mnt_table_next_fs(tbl, itr, &fs) == 0) {
-			const char* src = mnt_fs_get_source(fs);
-			if (!src) continue;
-
+		visitMounts("/proc/self/mountinfo", [&](libmnt_fs* entry) {
+			const char* src = mnt_fs_get_source(entry);
 			std::uint64_t key = 0;
-			if (mountSourceInodeKey(src, key))
-				inodes.insert(key);
-		}
+			if (src && mountSourceInodeKey(src, key)) inodes.insert(key);
+		});
 		return inodes;
 
 	}
@@ -859,10 +714,22 @@ namespace {
 	};
 
 	/**
+	 * @brief Publish a batch of mount results under the shared result lock.
+	 */
+	void publishRecords(std::vector<MountRecord>& records) {
+
+		std::lock_guard lock(GlobalMutexes::resultSetsMutex);
+		auto& results = verboseSets.mountRecords;
+		results.insert(results.end(), std::make_move_iterator(records.begin()),
+			std::make_move_iterator(records.end()));
+
+	}
+
+	/**
 	 * @brief Records "needsRoot" for every file and counts them all as failed.
 	 */
 	void failAllNeedsRoot(const std::vector<std::string>& isoFiles,
-		std::atomic<std::size_t>* failedTasks,
+		MountCounter* failedTasks,
 		bool silentMode) {
 
 		if (!silentMode) {
@@ -870,10 +737,7 @@ namespace {
 			fails.reserve(isoFiles.size());
 			for (const auto& isoFile : isoFiles)
 				fails.push_back({isoFile, "needsRoot", MountRecKind::Failed});
-			std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
-			verboseSets.mountRecords.insert(verboseSets.mountRecords.end(),
-				std::make_move_iterator(fails.begin()),
-				std::make_move_iterator(fails.end()));
+			publishRecords(fails);
 		}
 		failedTasks->fetch_add(isoFiles.size(), std::memory_order_relaxed);
 
@@ -885,7 +749,7 @@ namespace {
 	void reportContextFailure(bool silentMode) {
 
 		if (silentMode) return;
-		std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
+		std::lock_guard lock(GlobalMutexes::resultSetsMutex);
 		const auto tc = resolveVerboseTheme();
 		verboseSets.operationFailed.insert(std::string(tc.error) + "✗ Failed to create mount context" + std::string(tc.reset));
 
@@ -959,7 +823,7 @@ namespace {
 
 		static std::mutex poolMutex;
 		static std::unordered_set<std::string> pool;
-		std::lock_guard<std::mutex> lock(poolMutex);
+		std::lock_guard lock(poolMutex);
 		return pool.emplace(fsType).first->c_str(); // node-based: address stays valid
 
 	}
@@ -975,10 +839,10 @@ namespace {
 		 * @brief Bind the mount inputs, counters and shared state used by one worker.
 		 */
 		MountBatch(libmnt_context* context,
-			std::atomic<std::size_t>* completed,
-			std::atomic<std::size_t>* failed,
-			std::atomic<std::size_t>* skipped,
-			bool silent, std::atomic<std::size_t>* cancelled)
+			MountCounter* completed,
+			MountCounter* failed,
+			MountCounter* skipped,
+			bool silent, MountCounter* cancelled)
 			: ctx_(context),
 			  completedTasks_(completed),
 			  failedTasks_(failed),
@@ -1013,7 +877,7 @@ namespace {
 			const std::string mountPoint = buildMountPoint(isoFile);
 
 			if (isAlreadyMounted(mountPoint, isoStat)) {
-				recordSkip(isoFile, mountPoint);
+				recordSkip(isoFile);
 				return;
 			}
 
@@ -1046,10 +910,7 @@ namespace {
 		void flush() {
 
 			if (silentMode_ || tempRecords_.empty()) return;
-			std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
-			verboseSets.mountRecords.insert(verboseSets.mountRecords.end(),
-				std::make_move_iterator(tempRecords_.begin()),
-				std::make_move_iterator(tempRecords_.end()));
+			publishRecords(tempRecords_);
 			tempRecords_.clear();
 
 		}
@@ -1100,7 +961,7 @@ namespace {
 		/**
 		 * @brief Account for an image already present in the mount table.
 		 */
-		void recordSkip(const std::string& isoFile, const std::string& /*mountPoint*/) {
+		void recordSkip(const std::string& isoFile) {
 
 			// The mount point is derived from the path again when the line is printed.
 			if (!silentMode_) tempRecords_.push_back({isoFile, nullptr, MountRecKind::Skipped});
@@ -1172,15 +1033,15 @@ namespace {
 
 		}
 
-		libmnt_context*                ctx_;
-		std::atomic<std::size_t>*           completedTasks_;
-		std::atomic<std::size_t>*           failedTasks_;
-		std::atomic<std::size_t>*           skippedTasks_;
-		std::atomic<std::size_t>*       cancelledTasks_;
-		const bool                     silentMode_;
-		std::unordered_set<std::string> mountPointCache_;
-		std::unordered_set<std::uint64_t>   mountedInodes_;
-		std::vector<MountRecord>       tempRecords_;
+		libmnt_context*                    ctx_;
+		MountCounter*                      completedTasks_;
+		MountCounter*                      failedTasks_;
+		MountCounter*                      skippedTasks_;
+		MountCounter*                      cancelledTasks_;
+		const bool                         silentMode_;
+		std::unordered_set<std::string>    mountPointCache_;
+		std::unordered_set<std::uint64_t>  mountedInodes_;
+		std::vector<MountRecord>           tempRecords_;
 	};
 
 } // namespace
@@ -1204,8 +1065,8 @@ namespace {
  * 1. **Path-based:** Filters via `mountPointCache` for quick lookups.
  * 2. **Inode-based:** Inspects `/sys/block/loopN/loop/backing_file` to detect files that have
  * been renamed or hard-linked but are already active, ensuring idempotency.
- * - **Concurrency Strategy:** Results are buffered in thread-local vectors and flushed to
- * `globalSets` periodically to minimize lock contention on `GlobalMutexes::resultSetsMutex`.
+ * - **Concurrency Strategy:** Each batch buffers verbose records locally and appends them
+ * to `verboseSets.mountRecords` under `GlobalMutexes::resultSetsMutex`.
  *
  * ### Mount Path Schema:
  * `/mnt/ISOs/<stem>~<5-char base-36 FNV-1a suffix>`
@@ -1233,11 +1094,11 @@ namespace {
  */
 void mountIsoFiles(
 	const std::vector<std::string>& isoFiles,
-	std::atomic<std::size_t>* completedTasks,
-	std::atomic<std::size_t>* failedTasks,
-	std::atomic<std::size_t>* skippedTasks,
+	MountCounter* completedTasks,
+	MountCounter* failedTasks,
+	MountCounter* skippedTasks,
 	bool silentMode,
-	std::atomic<std::size_t>* cancelledTasks)
+	MountCounter* cancelledTasks)
 {
 
 	if (posix::geteuid() != 0) {
@@ -1293,17 +1154,31 @@ namespace {
 	/**
 	 * @brief Builds the printed line for one record (formatted only when displayed).
 	 */
-	std::string formatMountLine(VerbosityFormatter& formatter, const MountRecord& r) {
+	std::string formatMountLine(const SemanticUIColors& tc, const MountRecord& r) {
 
-		auto [isoDir, isoName] = extractDirectoryAndFilename(r.isoPath, "mount");
-		if (r.kind == MountRecKind::Failed)
-			return formatter.formatError(isoDir, isoName, r.code ? r.code : "");
+		std::string line;
+		line.reserve(512);
+		const auto path = displayedPathKey(r.isoPath);
+		std::string_view code = r.code ? r.code : "";
 
-		const std::string mountPoint = buildMountPoint(r.isoPath);
-		auto [mntDir, mntName] = extractDirectoryAndFilename(mountPoint, "mount");
-		return r.kind == MountRecKind::Completed
-			? formatter.formatMountSuccess(isoDir, isoName, mntDir, mntName, r.code ? r.code : "")
-			: formatter.formatSkipped(isoDir, isoName, mntDir, mntName);
+		if (r.kind == MountRecKind::Failed) {
+			appendText(line, {tc.error, "✗ ", tc.warning, path});
+		} else {
+			const auto mountPoint = buildMountPoint(r.isoPath);
+			const auto [dir, name] = extractDirectoryAndFilename(mountPoint, "mount");
+			if (r.kind == MountRecKind::Skipped) {
+				appendText(line, {tc.warning, "– ", tc.path});
+				code = "alrMounted";
+			} else {
+				appendText(line, {tc.path, "✓ "});
+			}
+			appendText(line, {path, tc.label, " → ", tc.highlight, dir, "/", name});
+		}
+
+		if (!code.empty() || r.kind == MountRecKind::Failed)
+			appendText(line, {tc.label, r.kind == MountRecKind::Failed ? " {" : "  {", code, "}"});
+		line.append(tc.reset);
+		return line;
 
 	}
 
@@ -1314,10 +1189,10 @@ namespace {
  */
 void forEachMountLine(MountRecKind kind, const std::function<void(std::string_view)>& fn) {
 
-	VerbosityFormatter formatter;
+	const auto tc = resolveVerboseTheme();
 	mount_records::emitSorted(
 		verboseSets.mountRecords, [kind](const MountRecord& r) { return r.kind == kind; },
 		[](const MountRecord& r) { return displayedPathKey(r.isoPath); },
-		[&](const MountRecord& r) { return formatMountLine(formatter, r); }, fn);
+		[&](const MountRecord& r) { return formatMountLine(tc, r); }, fn);
 
 }

@@ -5,7 +5,11 @@
 POSIX terminal APIs, exposed by `isocmd.platform.posix`. Production and standalone
 editor builds both use `import std;` and require GCC 15 or newer.
 
-The line entry point is `std::optional<std::string> editLine(std::string_view)`.
+```cpp
+std::optional<std::string> editLine(std::string_view prompt, void (*afterInitialDraw)() = nullptr);
+```
+
+If supplied, `afterInitialDraw` runs once after the first redraw and before the editor reads input.
 An empty submitted line has a value; EOF returns `std::nullopt`. Application prompt controllers retain their current
 bindings and guards; the editor owns the editable string, cursor and
 history position for each prompt session. Global

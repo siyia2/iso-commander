@@ -20,9 +20,9 @@ export {
 	/**
 	 * @brief Calls @p fn once per distinct mount result of @p kind, as a formatted line.
 	 *
-	 * Lines are produced in the same order verbosePrint() uses for string sets
-	 * (case-insensitive, by displayed path), duplicates are dropped, and only one
-	 * line exists in memory at a time. Defined in mount.cpp.
+	 * Results are sorted by displayed path, ignoring case. When paths compare
+	 * equal, the sorter formats both records to break the tie. During output,
+	 * the previous line is retained to suppress exact duplicates.
 	 */
 	void forEachMountLine(MountRecKind kind, const std::function<void(std::string_view)>& fn);
 

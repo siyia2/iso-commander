@@ -127,7 +127,7 @@ namespace isocmd_tests {
 			const auto lines = mountLines(MountRecKind::Failed);
 			CHECK(lines.size() == 7);
 			for (std::string_view code : {"badFS", "cxl", "missingISO", "mkdirFailed", "needsRoot", "needsHFS", "needsHFSPlus"}) {
-				const auto expected = "✗ mount: /images/broken.iso  {" + std::string(code) + "}";
+				const auto expected = "✗ mount: /images/broken.iso {" + std::string(code) + "}";
 				CHECK(std::find(lines.begin(), lines.end(), expected) != lines.end());
 			}
 
@@ -146,9 +146,9 @@ namespace isocmd_tests {
 			};
 			CHECK(umountLines(true) == std::vector<std::string>{"✓ umount: /mnt/ISOs/alpha~abcde"});
 			CHECK(umountLines(false) == (std::vector<std::string>{
-				"✗ umount: /mnt/ISOs/beta~abcde  {notAnISO}",
-				"✗ umount: /mnt/ISOs/cancel~abcde  {cxl}",
-				"✗ umount: /mnt/ISOs/root~abcde  {needsRoot}"
+				"✗ umount: /mnt/ISOs/beta~abcde {notAnISO}",
+				"✗ umount: /mnt/ISOs/cancel~abcde {cxl}",
+				"✗ umount: /mnt/ISOs/root~abcde {needsRoot}"
 			}));
 			displayConfig::toggleFullListUmount = false;
 			CHECK(umountLines(true) == std::vector<std::string>{"✓ umount: alpha"});
