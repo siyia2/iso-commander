@@ -72,20 +72,24 @@ bool bufferedCopyWithProgress(const fs::path& src, const fs::path& dst,
 		ec = std::make_error_code(std::errc::operation_canceled);
 		return false;
 	}
-	std::ifstream input(src, std::ios::binary);
+	auto inputBuffer = std::make_unique_for_overwrite<char[]>(bufferSize);
+	auto outputBuffer = std::make_unique_for_overwrite<char[]>(bufferSize);
+	std::ifstream input;
+	input.rdbuf()->pubsetbuf(inputBuffer.get(), bufferSize);
+	input.open(src, std::ios::binary);
 	if (!input) {
 		ec = std::make_error_code(std::errc::no_such_file_or_directory);
 		return false;
 	}
 
-	auto buffer = std::make_unique_for_overwrite<char[]>(bufferSize);
 	std::ofstream output;
+	output.rdbuf()->pubsetbuf(outputBuffer.get(), bufferSize);
 	const auto tmp = openCopyTemp(output, dst.parent_path());
 	if (tmp.empty()) {
 		ec = std::make_error_code(std::errc::permission_denied);
 		return false;
 	}
-	auto failure = copyContents(input, output, buffer.get(), src, completedBytes);
+	auto failure = copyContents(input, output, inputBuffer.get(), src, completedBytes);
 	output.close();
 	if (!failure && !output) failure = std::make_error_code(std::errc::io_error);
 	if (!failure) fs::rename(tmp, dst, failure);
