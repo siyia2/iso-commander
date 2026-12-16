@@ -186,6 +186,25 @@ namespace {
 
 } // namespace
 
+namespace {
+
+    struct OperationInfo {
+    	FileOperation type;
+    	std::string description;
+    	std::string color;
+    };
+
+    OperationInfo describeOperation(const std::string& process) {
+    	if (process == "rm")
+    		return {FileOperation::Remove, "*PERMANENTLY DELETED*", std::string(UI::Palette::Red)};
+    	if (process == "mv")
+    		return {FileOperation::Move, "*MOVED*", std::string(UI::Palette::Yellow)};
+    	return {FileOperation::Copy, "*COPIED*",
+    		std::string(process == "cp" ? UI::Palette::Green : UI::Palette::Yellow)};
+    }
+
+} // namespace
+
 /**
  * @brief Handles bulk copy, move, or remove operations with threading and progress visualization.
  *
@@ -215,9 +234,10 @@ void processInputForCpMvRm(const std::string& input,
 
 	setupSignalHandlerCancellations();
 
-	bool isDelete = (process == "rm");
-	bool isMove   = (process == "mv");
-	bool isCopy   = (process == "cp");
+	const OperationInfo op = describeOperation(process);
+	const bool isDelete = op.type == FileOperation::Remove;
+	const bool isCopy   = process == "cp";
+	const bool needsDestination = isCopy || process == "mv";
 
 	std::unordered_set<int> processedIndices;
 	tokenizeInput(input, isoFiles, processedIndices);
@@ -226,9 +246,6 @@ void processInputForCpMvRm(const std::string& input,
 		resetFilterAfterOperation = false;
 		return;
 	}
-
-	std::string operationDescription = isDelete ? "*PERMANENTLY DELETED*" : (isMove ? "*MOVED*" : "*COPIED*");
-	std::string operationColor = std::string(isDelete ? UI::Palette::Red : (isCopy ? UI::Palette::Green : UI::Palette::Yellow));
 
 	ThreadPool& pool = getStaticThreadPool();
 	const std::size_t numThreads = computeTargetThreadCount(processedIndices.size(), isDelete, pool.threadCount());
@@ -241,8 +258,8 @@ void processInputForCpMvRm(const std::string& input,
 	CpMvPromptContext promptCtx{
 		.isoFiles = isoFiles,
 		.indexChunks = indexChunks,
-		.operationColor = operationColor,
-		.operationDescription = operationDescription,
+		.operationColor = op.color,
+		.operationDescription = op.description,
 		.isDelete = isDelete,
 		.isCopy = isCopy,
 		.destinationInput = destinationInput,
@@ -253,22 +270,19 @@ void processInputForCpMvRm(const std::string& input,
 	};
 	const std::string validatedDestinationInput = promptForFileOperation(promptCtx);
 
-	// CpMvPromptContext holds copies of these in/out values; propagate the
-	// results back to this function's variables.
-	resetFilterAfterOperation   = promptCtx.resetFilterAfterOperation;
-	filterHistory     = promptCtx.filterHistory;
-	deleteAborted          = promptCtx.deleteAborted;
-	overwriteExisting = promptCtx.overwriteExisting;
+	// Propagate the in/out values back to the caller.
+	resetFilterAfterOperation = promptCtx.resetFilterAfterOperation;
+	filterHistory = promptCtx.filterHistory;
 
 	GlobalState::g_operationCancelled.store(false);
 	verboseSets.uniqueErrorTokenMessages.clear();
 
-	if ((validatedDestinationInput.empty() && (isCopy || isMove)) || deleteAborted) return;
+	if ((needsDestination && validatedDestinationInput.empty()) || promptCtx.deleteAborted) return;
 
 	std::size_t totalBytes = 0;
 	std::size_t totalTasks = 0;
 	computeWorkloadTotals(indexChunks, isoFiles, validatedDestinationInput,
-		processedIndices.size(), isCopy || isMove,
+		processedIndices.size(), needsDestination,
 		totalBytes, totalTasks);
 
 	BatchProgress bar(ProgressMode::FileOperation, process, totalTasks, totalBytes, verbose);
@@ -279,8 +293,8 @@ void processInputForCpMvRm(const std::string& input,
 	FileOperationOptions options{
 		isoFiles,
 		validatedDestinationInput,
-		isDelete ? FileOperation::Remove : (isMove ? FileOperation::Move : FileOperation::Copy),
-		overwriteExisting
+		op.type,
+		promptCtx.overwriteExisting
 	};
 
 	FileOperationProgress progress{r.completedBytes,    r.completedTasks, r.failedTasks,

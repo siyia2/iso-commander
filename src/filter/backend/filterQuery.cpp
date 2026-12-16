@@ -403,49 +403,55 @@ namespace {
 	using LowerCache = std::vector<std::string>;
 
 	/**
-	 * @brief Match full or projected indices in parallel and combine hits in candidate order.
-	 */
-	template <class Entry, class Index>
-	Indices filterRange(const std::vector<Entry>& files, const std::string& query, const LowerCache* cache,
-		std::size_t count, Index index) {
+		 * @brief Match full or projected indices in parallel and combine hits in candidate order.
+		 */
+		template <class Entry, class Index>
+		Indices filterRange(const std::vector<Entry>& files, const std::string& query, const LowerCache* cache,
+			std::size_t count, Index index) {
 
-		if (files.empty() || !count || query.empty()) return {};
-		const auto groups = buildQueryGroups(query);
-		Indices result;
-		result.reserve(count);
-		if (groups.empty()) {
-			for (std::size_t i = 0; i < count; ++i)
-				result.push_back(index(i));
+			if (files.empty() || !count || query.empty()) return {};
+
+			const auto groups = buildQueryGroups(query);
+			Indices result;
+			result.reserve(count);
+			if (groups.empty()) {
+				for (std::size_t i = 0; i < count; ++i)
+					result.push_back(index(i));
+				return result;
+			}
+
+			const bool lower = groupsNeedLower(groups);
+			const bool useScratch = lower && (!cache || cache->size() != files.size());
+
+			auto match = [&](std::size_t first, std::size_t last) {
+				Indices hits;
+				hits.reserve((last - first) / 4);
+				std::string scratch;
+				if (useScratch)
+					scratch.reserve(256);
+
+				for (auto pos = first; pos < last; ++pos) {
+					const auto i = index(pos);
+					const std::string_view path = files[i];
+					const std::string* key = nullptr;
+					if (useScratch) {
+						scratch = path;
+						toLowerInPlace(scratch);
+						key = &scratch;
+					} else if (lower) {
+						key = &(*cache)[i];
+					}
+					if (matchesAnyGroup(groups, path, key))
+						hits.push_back(i);
+				}
+				return hits;
+			};
+
+			processChunks(count, GlobalThreadCaps::FILTER_THREAD_CAP, match,
+				[&](const Indices& hits) { result.insert(result.end(), hits.begin(), hits.end()); });
 			return result;
 		}
-		const bool lower = groupsNeedLower(groups);
-		if (cache && cache->size() != files.size())
-			cache = nullptr;
-		auto match = [&](std::size_t first, std::size_t last) {
-			Indices hits;
-			hits.reserve((last - first) / 4);
-			std::string scratch;
-			if (lower && !cache)
-				scratch.reserve(256);
-			for (auto pos = first; pos < last; ++pos) {
-				const auto i = index(pos);
-				const std::string_view path = files[i];
-				if (lower && !cache) {
-					scratch = path;
-					toLowerInPlace(scratch);
-				}
-				const auto* key = lower ? (cache ? &(*cache)[i] : &scratch) : nullptr;
-				if (matchesAnyGroup(groups, path, key))
-					hits.push_back(i);
-			}
-			return hits;
-		};
-		processChunks(count, GlobalThreadCaps::FILTER_THREAD_CAP, match,
-			[&](const Indices& hits) { result.insert(result.end(), hits.begin(), hits.end()); });
-		return result;
-
-	}
-}
+} // namespace
 
 /**
  * @brief Return matching indices for the complete list of owned paths.
