@@ -94,6 +94,7 @@ namespace usb_verify {
 		slot_.progress.store(0);
 		slot_.verificationSpeed.store(0);
 		slot_.bytesVerified.store(0);
+		slot_.readbackComplete.store(false);
 		slot_.verifying.store(true);
 
 	}
@@ -105,6 +106,7 @@ namespace usb_verify {
 
 		done_ += bytes;
 		slot_.bytesVerified.store(done_);
+		if (done_ == total_) slot_.readbackComplete.store(true);
 		if (total_) slot_.progress.store(write_telemetry::transferPercent(done_, total_));
 		if (auto speed = estimator_.sample(done_, write_telemetry::Clock::now()))
 			slot_.verificationSpeed.store(*speed);

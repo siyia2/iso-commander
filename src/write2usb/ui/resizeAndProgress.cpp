@@ -267,10 +267,9 @@ void ConfirmResizeWatcher::stop() {
  * although the final row may be clipped on narrow terminals. The bar has
  * 5 cells, advancing in 10% steps while writing (empty ░, half ▄, full ▇)
  * and during verification (empty space, half ⠆, full ⠶). Both styles
- * floor the displayed percentage, so the bar is full only at 100%. Successful
- * verification retains the full Braille bar; other terminal states use
- * the write bar. Failure or cancellation after a completed write displays
- * a full write bar instead of the interrupted verification percentage.
+ * floor the displayed percentage, so the bar is full only at 100%. Failed or
+ * cancelled verification retains the Braille bar at the fraction read,
+ * including a full bar if all expected bytes were read.
  * The status column shows the live percentage, DONE (write only), PASS
  * (verified), FAIL or CXL (cancelled). Completed rows show the write-only
  * average speed; incomplete rows show verification speed once readback
@@ -793,6 +792,7 @@ private:
 			row.failed = source.failed.load();
 			row.writeCompleted = source.writeCompleted.load();
 			row.verifying = source.verifying.load();
+			row.readbackComplete = source.readbackComplete.load();
 			row.verifyRequested = source.verifyRequested;
 			row.progress = source.progress.load();
 			row.speed = source.speed.load();
@@ -810,19 +810,19 @@ private:
 	 * @brief Builds the filled and empty parts of a USB progress bar.
 	 *
 	 * @param pct Progress percentage, clamped to 0–100 by the caller.
-	 * @param verificationActive Selects Braille glyphs during verification or after a pass.
+	 * @param showReadback Selects Braille glyphs for live and final readback rows.
 	 * @return Filled and empty portions, kept separate for coloring.
 	 */
-	static std::pair<std::string, std::string> buildProgressBar(int pct, bool verificationActive) {
+	static std::pair<std::string, std::string> buildProgressBar(int pct, bool showReadback) {
 
 		int steps = (pct * BAR_STEPS) / 100;
 		int full  = steps / 2;
 		bool half = (steps % 2) != 0;
 
 		std::string bar, empty;
-		for (int j = 0; j < full; ++j) bar += (verificationActive ? "⠶" : "▇");
-		if (half)                      bar += (verificationActive ? "⠆" : "▄");
-		for (int j = 0; j < BAR_WIDTH - full - (half ? 1 : 0); ++j) empty += (verificationActive ? " " : "░");
+		for (int j = 0; j < full; ++j) bar += (showReadback ? "⠶" : "▇");
+		if (half)                      bar += (showReadback ? "⠆" : "▄");
+		for (int j = 0; j < BAR_WIDTH - full - (half ? 1 : 0); ++j) empty += (showReadback ? " " : "░");
 
 		return {std::move(bar), std::move(empty)};
 
@@ -873,28 +873,16 @@ private:
 		const std::string& name = rowShortNames_[i];
 		const std::string namePad(maxNameWidth_ - utf8Cols(name), ' ');
 
-		// Writing uses half blocks; verification uses Braille patterns.
-		// Both advance in 10% steps. Successful verification retains
-		// the full Braille bar.
 		const bool failed = prog.failed.load();
 		const bool cancelled = isRowCancelled(prog, speed.completed, failed);
-		const bool verifying = prog.verifying.load();
+		const bool showReadback = prog.verifying.load();
 
-		const bool verificationActive = phase_ == Phase::Running &&
-			verifying && !speed.completed && !failed && !cancelled;
-
-		const bool verificationPassed = speed.completed && verifying;
-
-		// On failure or cancellation after a completed write,
-		// restore the full write bar.
-		const bool restoreWriteProgress = !speed.completed &&
-			(failed || cancelled) && prog.writeCompleted.load();
-
-		const int pct = (restoreWriteProgress || verificationPassed)
-			? 100 : std::clamp(prog.progress.load(), 0, 100);
-
-		const auto [bar, empty] =
-			buildProgressBar(pct, verificationActive || verificationPassed);
+		// A failed or cancelled checksum can follow a complete readback.
+		const bool fullBar = speed.completed || (showReadback
+			? (failed || cancelled) && prog.readbackComplete.load()
+			: cancelled && prog.writeCompleted.load());
+		const int pct = fullBar ? 100 : std::clamp(prog.progress.load(), 0, 100);
+		const auto [bar, empty] = buildProgressBar(pct, showReadback);
 
 		std::ostringstream row;
 		row << wt_.fileCol << paddedFilename

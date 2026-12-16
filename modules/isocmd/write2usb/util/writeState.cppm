@@ -106,6 +106,11 @@ export {
 		std::atomic<std::uint64_t> bytesVerified{0};
 
 		/**
+		 * @brief All expected bytes were read, regardless of the checksum result.
+		 */
+		std::atomic<bool> readbackComplete{false};
+
+		/**
 		 * @brief Write and final flush succeeded.
 		 */
 		std::atomic<bool> writeCompleted{false};

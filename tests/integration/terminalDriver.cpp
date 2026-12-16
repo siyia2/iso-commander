@@ -1621,8 +1621,10 @@ namespace isocmd_tests {
 	 */
 	static void checkWriteSpeed(const std::string& frame, int i) {
 
-		if (i == 0) CHECK(has(frame, "PASS") && has(frame, "20.0 MB/s (avg)") && !has(frame, "100.0 MB/s (avg)"));
-		if (i == 3) CHECK(has(frame, "DONE") && !has(frame, "PASS") && has(frame, "20.0 MB/s (avg)"));
+		if (i == 1) CHECK(has(frame, "[⠶⠶⠶⠶⠶] FAIL"));
+		if (i == 2) CHECK(has(frame, "[▇▇░░░] FAIL"));
+		if (i == 0) CHECK(has(frame, "[⠶⠶⠶⠶⠶] PASS") && has(frame, "20.0 MB/s (avg)") && !has(frame, "100.0 MB/s (avg)"));
+		if (i == 3) CHECK(has(frame, "[▇▇▇▇▇] DONE") && !has(frame, "PASS") && has(frame, "20.0 MB/s (avg)"));
 
 	}
 
@@ -1782,10 +1784,11 @@ namespace isocmd_tests {
 		term.send("\n"); auto frame = screenFrame(term, start, "INTERRUPTED");
 		checkSpeedSpacing(frame);
 		CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "PASS") && has(frame, "FAIL") && has(frame, "] CXL  ") && has(frame, "(avg)"));
-		CHECK(has(frame, "▇▇▇▇▇"));
+		CHECK(has(frame, "[⠶⠶⠶  ] CXL"));
+		CHECK(has(frame, "[⠶⠶⠶⠶⠶] FAIL"));
 		CHECK(has(frame, "51.2 KB/s (avg)") && !has(frame, "100.0 MB/s (avg)"));
 		start = term.output.size(); term.resize(20, 100);
-		frame = screenFrame(term, start, "INTERRUPTED"); CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "] CXL  "));
+		frame = screenFrame(term, start, "INTERRUPTED"); CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "[⠶⠶⠶  ] CXL  "));
 
 	}
 
@@ -1802,6 +1805,7 @@ namespace isocmd_tests {
 		start = pauseStart; term.resize(24, 110);
 		const auto frame = screenFrame(term, start, "INTERRUPTED");
 		CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "to continue..."));
+		CHECK(has(frame, "[⠶⠶⠶  ] CXL"));
 		const auto begin = term.output.find("\033[?2026h", pauseStart);
 		CHECK(begin < start && term.output.find("\033[?2026h", begin+1) >= start);
 		term.waitFor(terminal_sync::pause, start);
@@ -1817,6 +1821,7 @@ namespace isocmd_tests {
 			start = term.output.size(); term.send("\n");
 			const auto frame = screenFrame(term, start, status);
 			CHECK(!has(frame, "CXL") && !has(frame, "INTERRUPTED"));
+			if (std::string_view(status) == "PARTIAL") CHECK(has(frame, "[⠶⠶⠶  ] FAIL"));
 		}
 
 	}

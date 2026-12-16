@@ -74,7 +74,7 @@ namespace isocmd_tests {
 			row.progress = 50; row.speed = 12.3; row.bytesWritten = 100;
 			// The slowest device has distinct write and verification phases.
 			std::this_thread::sleep_for(device == "/dev/zero" ? 200ms : 10ms);
-			if (mode == 2) return false;
+			if (mode == 2) { row.progress = 40; row.bytesWritten = 80; return false; }
 			row.progress = 100; row.speed = 20.0; row.bytesWritten = 200;
 			row.writeCompleted = true;
 			if (row.verifyRequested) {
@@ -260,6 +260,8 @@ namespace isocmd_tests {
 		const std::shared_ptr<WriteSync>& sync) {
 		// A late signal must not turn a finished failure or a success into CXL.
 		for (bool success : {false, true}) {
+			(*rows)[1].progress = success ? 100 : 60;
+			(*rows)[1].readbackComplete = success;
 			(*rows)[1].failed = !success;
 			(*rows)[1].completed = success;
 			sync->finishedTasks = rows->size();
@@ -301,9 +303,10 @@ namespace isocmd_tests {
 			waitProgressInput();
 			(*rows)[0].progress = 100; (*rows)[0].writeCompleted = true;
 			(*rows)[0].verificationSpeed = 100.0; (*rows)[0].verifying = true; (*rows)[0].completed = true;
+			(*rows)[1].progress = 99; (*rows)[1].readbackComplete = true;
 			(*rows)[1].failed = true;
 			// Third device finished writing, but its readback was cancelled.
-			(*rows)[2].verificationSpeed = 40; (*rows)[2].writeCompleted = true; (*rows)[2].verifying = true;
+			(*rows)[2].progress = 60; (*rows)[2].verificationSpeed = 40; (*rows)[2].writeCompleted = true; (*rows)[2].verifying = true;
 			sync->completedTasks = 1; sync->finishedTasks = 2;
 			GlobalState::g_operationCancelled = true;
 			CHECK(!finishWriteScreen(*screen, std::chrono::steady_clock::now()-batchStart));

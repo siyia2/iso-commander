@@ -100,6 +100,11 @@ namespace isocmd_tests {
 		writeFile(path, "123456788");
 		CHECK(!verifyFile(path, 9, crc.value, buffer, sizeof buffer, badProgress));
 		CHECK(!bad.completed && bad.progress < 100);
+		CHECK(bad.readbackComplete && bad.bytesVerified == 9);
+		ProgressInfo partial("test", "fixture", "100 B", "source");
+		ReadbackProgress incomplete(partial, 100);
+		incomplete.record(99);
+		CHECK(partial.progress == 99 && !partial.readbackComplete);
 		writeFile(path, "12345678");
 		CHECK(!verifyFile(path, 9, crc.value, buffer, sizeof buffer, badProgress));
 		writeFile(path, "");
@@ -163,6 +168,7 @@ namespace isocmd_tests {
 			const auto& p = progress[i];
 			CHECK(p.filename == std::to_string(i) && p.device == "fake-device" && p.sourcePath == "source.iso" && p.totalSize == "4 MB");
 			CHECK(p.completed.load() == (i % 2 == 0) && p.failed.load() == (i % 3 == 0));
+			CHECK(p.readbackComplete.load() == (i % 7 == 0));
 			CHECK(p.writeCompleted.load() == (i % 5 == 0));
 			CHECK(p.verifyRequested == (i % 2 == 0) && p.verifying.load() == (i % 3 == 0) && p.bytesVerified.load() == i * 128u);
 			CHECK(p.bytesWritten.load() == i * 4096u && p.progress.load() == i % 101 && p.speed.load() == i * 0.5);
@@ -180,6 +186,7 @@ namespace isocmd_tests {
 		target = std::move(progress.back());
 		CHECK(target.filename == "4095" && target.bytesWritten.load() == 4095u * 4096u);
 		CHECK(!target.verifyRequested && target.verifying && target.bytesVerified == 4095u * 128u);
+		CHECK(target.readbackComplete);
 		CHECK(target.writeCompleted && target.verificationSpeed == 4095 * 0.25);
 		auto& alias = target; target = std::move(alias);
 		CHECK(target.filename == "4095" && target.progress.load() == 4095 % 101);
@@ -196,6 +203,7 @@ namespace isocmd_tests {
 			progress.emplace_back(std::to_string(i), "fake-device", "4 MB", "source.iso");
 			auto& p = progress.back();
 			p.completed = i % 2 == 0; p.failed = i % 3 == 0;
+			p.readbackComplete = i % 7 == 0;
 			p.writeCompleted = i % 5 == 0;
 			p.verifyRequested = i % 2 == 0; p.verifying = i % 3 == 0; p.bytesVerified = i * 128u;
 			p.bytesWritten = i * 4096u; p.progress = i % 101; p.speed = i * 0.5; p.verificationSpeed = i * 0.25;

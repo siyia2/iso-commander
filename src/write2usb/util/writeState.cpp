@@ -66,6 +66,7 @@ ProgressInfo::ProgressInfo(ProgressInfo&& other) noexcept
 	  verifyRequested(other.verifyRequested),
 	  verifying(other.verifying.load()),
 	  bytesVerified(other.bytesVerified.load()),
+	  readbackComplete(other.readbackComplete.load()),
 	  writeCompleted(other.writeCompleted.load()),
 	  completed(other.completed.load()),
 	  cancelObserved(other.cancelObserved.load()),
@@ -94,6 +95,7 @@ ProgressInfo& ProgressInfo::operator=(ProgressInfo&& other) noexcept {
 		verifyRequested = other.verifyRequested;
 		verifying.store(other.verifying.load());
 		bytesVerified.store(other.bytesVerified.load());
+		readbackComplete.store(other.readbackComplete.load());
 		writeCompleted.store(other.writeCompleted.load());
 		completed.store(other.completed.load());
 		cancelObserved.store(other.cancelObserved.load());
