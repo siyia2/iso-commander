@@ -29,108 +29,108 @@ import isocmd.ui.info.verbose;
  * @brief High-level processing functions for copy, move and remove operations.
  */
 
-/**
- * @brief Groups file indices into chunks for parallel processing, preventing
- *        race conditions by grouping identical filenames.
- *
- * When @p isDelete is false, indices whose files share a base filename are
- * kept in the same chunk so concurrent workers cannot race on the same
- * destination name (e.g. two copies into the same directory that would
- * collide). Remaining unique-name indices are then spread evenly across the
- * leftover threads. When @p isDelete is true, no such collision is possible,
- * so indices are simply round-robined across @p numThreads chunks.
- *
- * @param processedIndices Set of indices selected by the user.
- * @param isoFiles         Master list of file paths.
- * @param numThreads       Desired concurrency level.
- * @param isDelete         True for deletion (skips name-collision grouping).
- * @return A vector of chunks, where each chunk is a vector of indices.
- */
-static std::vector<std::vector<int>> groupFilesIntoChunksForCpMvRm(
-	const std::unordered_set<int>& processedIndices, const std::vector<std::string>& isoFiles,
-	unsigned int numThreads, bool isDelete) {
-	std::vector<std::vector<int>> chunks;
-	std::vector<int> independent;
-	if (isDelete) {
-		independent.assign(processedIndices.begin(), processedIndices.end());
-	} else {
-		std::unordered_map<std::string, std::vector<int>> groups;
-		for (int idx : processedIndices)
-			groups[std::filesystem::path(isoFiles[idx - 1]).filename().string()].push_back(idx);
-		for (auto& [name, indices] : groups) {
-			if (indices.size() == 1)
-				independent.push_back(indices.front());
-			else
-				chunks.push_back(std::move(indices));
-		}
-	}
-
-	const auto offset = chunks.size();
-	const auto available = numThreads > offset ? numThreads - offset : 1;
-	const auto count = std::min(available, independent.size());
-	chunks.resize(offset + count);
-	for (std::size_t i = 0; i < independent.size(); ++i)
-		chunks[offset + i % count].push_back(independent[i]);
-	return chunks;
-}
-
-/**
- * @brief Calculates the total byte size of all files contained within the index chunks.
- *
- * Iterates through each chunk of file indices, queries the filesystem using `stat`,
- * and accumulates the file sizes for progress tracking.
- *
- * @param indexChunks Vector of index chunks grouping the file indices to process.
- * @param isoFiles    Master list of files used for index resolution.
- * @return size_t     Total size in bytes of all targeted files.
- */
-static std::size_t calculateTotalBytes(const std::vector<std::vector<int>>& indexChunks,
-	const std::vector<std::string>& isoFiles) {
-
-	std::size_t totalBytes = 0;
-	for (const auto& chunk : indexChunks) {
-		for (int idx : chunk) {
-			posix::Stat st;
-			if (posix::stat(isoFiles[idx - 1].c_str(), &st) == 0)
-				totalBytes += st.st_size;
-		}
-	}
-	return totalBytes;
-
-}
-
-/**
- * @brief Enqueues file operation tasks into the static thread pool and waits
- *        for completion.
- *
- * Distributes the provided @p indexChunks across the pool, invoking
- * `executeFileOperationChunk` for each chunk with the shared @p options and
- * @p progress state, then blocks until every submitted future completes.
- *
- * @param pool        Reference to the static thread pool instance.
- * @param indexChunks Grouped index chunks of files to process.
- * @param options     Immutable operation configuration (paths, flags).
- * @param progress    Shared mutable progress counters and output-path collection.
- */
-static void executeFileOperations(ThreadPool& pool,
-	const std::vector<std::vector<int>>& indexChunks,
-	const FileOperationOptions& options,
-	FileOperationProgress& progress) {
-
-	WorkerGroup<void> batchExecution(pool, indexChunks.size());
-
-	for (const auto& chunk : indexChunks) {
-		batchExecution.submit([&chunk, &options, &progress]() {
-			executeFileOperationChunk(options, chunk, progress);
-
-		});
-	}
-
-	batchExecution.wait();
-
-}
-
 namespace {
+
+	/**
+	 * @brief Groups file indices into chunks for parallel processing, preventing
+	 *        race conditions by grouping identical filenames.
+	 *
+	 * When @p isDelete is false, indices whose files share a base filename are
+	 * kept in the same chunk so concurrent workers cannot race on the same
+	 * destination name (e.g. two copies into the same directory that would
+	 * collide). Remaining unique-name indices are then spread evenly across the
+	 * leftover threads. When @p isDelete is true, no such collision is possible,
+	 * so indices are simply round-robined across @p numThreads chunks.
+	 *
+	 * @param processedIndices Set of indices selected by the user.
+	 * @param isoFiles         Master list of file paths.
+	 * @param numThreads       Desired concurrency level.
+	 * @param isDelete         True for deletion (skips name-collision grouping).
+	 * @return A vector of chunks, where each chunk is a vector of indices.
+	 */
+	std::vector<std::vector<int>> groupFilesIntoChunksForCpMvRm(
+		const std::unordered_set<int>& processedIndices, const std::vector<std::string>& isoFiles,
+		unsigned int numThreads, bool isDelete) {
+		std::vector<std::vector<int>> chunks;
+		std::vector<int> independent;
+		if (isDelete) {
+			independent.assign(processedIndices.begin(), processedIndices.end());
+		} else {
+			std::unordered_map<std::string, std::vector<int>> groups;
+			for (int idx : processedIndices)
+				groups[std::filesystem::path(isoFiles[idx - 1]).filename().string()].push_back(idx);
+			for (auto& [name, indices] : groups) {
+				if (indices.size() == 1)
+					independent.push_back(indices.front());
+				else
+					chunks.push_back(std::move(indices));
+			}
+		}
+
+		const auto offset = chunks.size();
+		const auto available = numThreads > offset ? numThreads - offset : 1;
+		const auto count = std::min(available, independent.size());
+		chunks.resize(offset + count);
+		for (std::size_t i = 0; i < independent.size(); ++i)
+			chunks[offset + i % count].push_back(independent[i]);
+		return chunks;
+	}
+
+	/**
+	 * @brief Calculates the total byte size of all files contained within the index chunks.
+	 *
+	 * Iterates through each chunk of file indices, queries the filesystem using `stat`,
+	 * and accumulates the file sizes for progress tracking.
+	 *
+	 * @param indexChunks Vector of index chunks grouping the file indices to process.
+	 * @param isoFiles    Master list of files used for index resolution.
+	 * @return size_t     Total size in bytes of all targeted files.
+	 */
+	std::size_t calculateTotalBytes(const std::vector<std::vector<int>>& indexChunks,
+		const std::vector<std::string>& isoFiles) {
+
+		std::size_t totalBytes = 0;
+		for (const auto& chunk : indexChunks) {
+			for (int idx : chunk) {
+				posix::Stat st;
+				if (posix::stat(isoFiles[idx - 1].c_str(), &st) == 0)
+					totalBytes += st.st_size;
+			}
+		}
+		return totalBytes;
+
+	}
+
+	/**
+	 * @brief Enqueues file operation tasks into the static thread pool and waits
+	 *        for completion.
+	 *
+	 * Distributes the provided @p indexChunks across the pool, invoking
+	 * `executeFileOperationChunk` for each chunk with the shared @p options and
+	 * @p progress state, then blocks until every submitted future completes.
+	 *
+	 * @param pool        Reference to the static thread pool instance.
+	 * @param indexChunks Grouped index chunks of files to process.
+	 * @param options     Immutable operation configuration (paths, flags).
+	 * @param progress    Shared mutable progress counters and output-path collection.
+	 */
+	void executeFileOperations(ThreadPool& pool,
+		const std::vector<std::vector<int>>& indexChunks,
+		const FileOperationOptions& options,
+		FileOperationProgress& progress) {
+
+		WorkerGroup<void> batchExecution(pool, indexChunks.size());
+
+		for (const auto& chunk : indexChunks) {
+			batchExecution.submit([&chunk, &options, &progress]() {
+				executeFileOperationChunk(options, chunk, progress);
+
+			});
+		}
+
+		batchExecution.wait();
+
+	}
 
 	/**
 	 * @brief Computes the target worker thread count for a bulk operation.
@@ -184,24 +184,20 @@ namespace {
 
 	}
 
-} // namespace
+	struct OperationInfo {
+		FileOperation type;
+		std::string description;
+		std::string color;
+	};
 
-namespace {
-
-    struct OperationInfo {
-    	FileOperation type;
-    	std::string description;
-    	std::string color;
-    };
-
-    OperationInfo describeOperation(const std::string& process) {
-    	if (process == "rm")
-    		return {FileOperation::Remove, "*PERMANENTLY DELETED*", std::string(UI::Palette::Red)};
-    	if (process == "mv")
-    		return {FileOperation::Move, "*MOVED*", std::string(UI::Palette::Yellow)};
-    	return {FileOperation::Copy, "*COPIED*",
-    		std::string(process == "cp" ? UI::Palette::Green : UI::Palette::Yellow)};
-    }
+	OperationInfo describeOperation(const std::string& process) {
+		if (process == "rm")
+			return {FileOperation::Remove, "*PERMANENTLY DELETED*", std::string(UI::Palette::Red)};
+		if (process == "mv")
+			return {FileOperation::Move, "*MOVED*", std::string(UI::Palette::Yellow)};
+		return {FileOperation::Copy, "*COPIED*",
+			std::string(process == "cp" ? UI::Palette::Green : UI::Palette::Yellow)};
+	}
 
 } // namespace
 
