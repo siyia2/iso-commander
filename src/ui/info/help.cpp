@@ -180,8 +180,7 @@ void helpSelections(bool& isAtISOListForHelp, const bool& isUnmount, const bool&
 		    std::string(tc.keysPurple) +
 		    "'1-3 5;'" + ((isUnmount || isMount) ? " or '00'" : "")
 		);
-		// The ISO-only refresh entry uses the spacer above this section.
-		printSection(tc, isAtISOListForHelp ? "3. Special Keys:" : "\n3. Special Keys:",
+		printSection(tc, "\n3. Special Keys:",
 		    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysBlue) + "'~'" + std::string(UI::Palette::BoldReset) + "                : View Full/Compact\n" +
 		    (!isUnmount ?
 		        "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysBlue) + "'*'" + std::string(UI::Palette::BoldReset) + "                : View FilenamesOnly\n"
