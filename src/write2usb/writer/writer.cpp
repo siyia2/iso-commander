@@ -20,7 +20,6 @@ import isocmd.write2usb.util.checksum;
 import isocmd.write2usb.util.writeState;
 import isocmd.write2usb.util.isoDetection;
 import isocmd.write2usb.windows.windowsWriter;
-import isocmd.write2usb.device.deviceDiscovery;
 
 namespace {
 

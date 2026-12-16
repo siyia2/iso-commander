@@ -17,7 +17,6 @@ import isocmd.settings.paginationState;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.ops.cpMvRm.cpMvRm;
 import isocmd.input.lineEditor.editorGuards;
 import isocmd.search.ui.search;
 import isocmd.select.selectShared;

@@ -14,7 +14,6 @@ import isocmd.select.pendingSelection;
 import isocmd.util.scopeGuards;
 import isocmd.select.selectShared;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.ops.cpMvRm.cpMvRm;
 import isocmd.input.lineEditor.editorGuards;
 
 namespace isocmd_tests {

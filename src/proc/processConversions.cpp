@@ -12,7 +12,6 @@ module isocmd.proc.processConversions;
 import std;
 import isocmd.converters.shared.imageFormat;
 import isocmd.converters.shared.sizeEstimation;
-import isocmd.ops.shared.operationResults;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
 import isocmd.database.databaseOps;

@@ -8,7 +8,6 @@
 #include "../common/testHarness.h"
 
 import isocmd.settings.settings;
-import isocmd.app.main;
 import isocmd.settings.paginationState;
 
 namespace isocmd_tests {
