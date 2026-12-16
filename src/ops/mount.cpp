@@ -8,7 +8,6 @@
 module;
 
 #include <libmount/libmount.h>
-#include <unistd.h>  // environ
 
 module isocmd.ops.mount;
 
@@ -512,7 +511,7 @@ namespace {
 
 		for (const char* exe : {"/usr/sbin/modprobe", "/sbin/modprobe"}) {
 			posix::pid_t pid = 0;
-			if (posix::posix_spawn(&pid, exe, &actions, nullptr, argv, environ) != 0)
+			if (posix::posix_spawn(&pid, exe, &actions, nullptr, argv, posix::environment()) != 0)
 				continue; // binary not at this path, try the next one
 
 			int status = 0;

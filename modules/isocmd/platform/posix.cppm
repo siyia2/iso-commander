@@ -261,6 +261,11 @@ export namespace posix {
 	inline constexpr auto kX_OK = X_OK;
 	inline constexpr auto k_POSIX_VDISABLE = _POSIX_VDISABLE;
 
+	/**
+	 * @brief Return the current process environment for child processes.
+	 */
+	inline char** environment() noexcept { return ::environ; }
+
 	// Thread-local errno must be read/written at the call site.
 	/**
 	 * @brief Return a reference to the calling thread's errno value.
