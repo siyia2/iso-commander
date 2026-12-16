@@ -12,7 +12,6 @@ module isocmd.filter.ui.filterPreview;
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;
 import isocmd.filter.backend.filterQuery;
 import isocmd.ui.cli.syncOutput;
