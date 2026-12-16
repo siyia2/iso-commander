@@ -7,9 +7,8 @@
 
 #pragma once
 
-// Share the test harness and its standard-library import.
+// Share the test harness and its standard-library and POSIX imports.
 #include "testHarness.h"
-import isocmd.platform.posix;
 
 // A rule matches one explicitly registered file/device identity,
 // never an arbitrary descriptor or a path prefix.

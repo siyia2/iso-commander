@@ -7,8 +7,6 @@
 
 #include "ioFaults.h"
 
-import isocmd.platform.posix;
-
 namespace isocmd_tests::io_faults {
 
 	namespace {

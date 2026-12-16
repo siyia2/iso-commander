@@ -7,7 +7,6 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.platform.posix;
 import isocmd.input.terminalControl;
 import isocmd.core.cancellation;
 import isocmd.ops.cpMvRm.cpMvRm;

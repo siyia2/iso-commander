@@ -8,7 +8,6 @@
 #include "../common/testHarness.h"
 #include "../common/terminalSync.h"
 
-import isocmd.platform.posix;
 import isocmd.ui.cli.textWidth;
 
 namespace isocmd_tests {

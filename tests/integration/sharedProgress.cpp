@@ -8,7 +8,6 @@
 #include "../common/testHarness.h"
 
 import isocmd.core.cancellation;
-import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.terminalControl;
 import isocmd.ui.bar.progressBar;

@@ -8,7 +8,6 @@
 #include <blkid/blkid.h>
 #include "../common/testHarness.h"
 
-import isocmd.platform.posix;
 import isocmd.write2usb.writer.writer;
 import isocmd.write2usb.util.writeState;
 import isocmd.core.cancellation;

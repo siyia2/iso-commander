@@ -7,7 +7,6 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.termSize;

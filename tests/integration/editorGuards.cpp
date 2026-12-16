@@ -8,7 +8,6 @@
 #include "../common/testHarness.h"
 #include "../common/terminalSync.h"
 
-import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.filter.backend.filterState;
 import isocmd.filter.ui.filterPreview;
