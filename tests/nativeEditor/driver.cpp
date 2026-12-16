@@ -380,7 +380,7 @@ namespace {
 	void testEditingCommands(const posix::termios& before) {
 
 		check(!editorKeySequenceHandler("\022"), "Ctrl+R unbound");
-		for (std::string_view key : {"\001", "\002", "\005", "\006", "\007", "\016", "\020", "\031", "\027", "\037", "\024", "\032",
+		for (std::string_view key : {"\001", "\002", "\005", "\006", "\016", "\020", "\031", "\027", "\037", "\024", "\032",
 		         "\033b", "\033f", "\033d", "\033\177", "\033[1;5D", "\033[1;5C",
 		         "\033[1;2D", "\033[1;2C", "\033[1;2H", "\033[1;2F", "\033[1;6D", "\033[1;6C"})
 			check(!editorKeySequenceHandler(key), "removed editing command unbound");
@@ -388,6 +388,12 @@ namespace {
 		check(!editorKeySequenceHandler(std::string_view("\0", 1)), "Ctrl+Space unbound");
 		check(editorBindKeySequence("\033[1;5D", hotkey) == -1 &&
 				!editorKeySequenceHandler("\033[1;5D"), "unsupported sequence cannot be added");
+		check(editorKeySequenceHandler("\007") != nullptr, "Ctrl+G bound");
+		readExpected("CTRL-G-EVEN> ", "abXcd", before);
+		readExpected("CTRL-G-ODD> ", "abXcde", before);
+		readExpected("CTRL-G-UTF8> ", "界😀Xabz", before);
+		readExpected("CTRL-G-ONE> ", "XΩ", before);
+		readExpected("CTRL-G-EMPTY> ", "X", before);
 		readExpected("CTRL-U-MIDDLE> ", "Xcd", before);
 		readExpected("CTRL-U-END> ", "", before);
 		readExpected("CTRL-U-UTF8> ", "Ωz", before);
@@ -814,7 +820,12 @@ int main() {
 		p.step("HISTORY-DIRECT> ", "\033[A\033[A\025replacement\n");
 		p.step("HISTORY-REVISIT> ", "\033[A\033[A\025temporary\033[B\033[A\n");
 		p.step("HISTORY-MULTIPLE> ", "draft\033[Asecond edit\033[A\025first edit\033[B\033[B\n");
-		p.step("UNBOUND> ", "abcd\033[D\033[D\001\002\005\006\007\016\020\022\031\027\037\024\033b\033f\033d\033\177\033[1;5D\033[1;2C\033[1;6DX\n");
+		p.step("UNBOUND> ", "abcd\033[D\033[D\001\002\005\006\016\020\022\031\027\037\024\033b\033f\033d\033\177\033[1;5D\033[1;2C\033[1;6DX\n");
+		p.step("CTRL-G-EVEN> ", "abcd\007X\n");
+		p.step("CTRL-G-ODD> ", "abcde\033[H\007X\n");
+		p.step("CTRL-G-UTF8> ", "界😀abz\007\007X\n");
+		p.step("CTRL-G-ONE> ", "Ω\007X\n");
+		p.step("CTRL-G-EMPTY> ", "\007X\n");
 		p.step("CTRL-U-MIDDLE> ", "abcd\033[D\033[D\025X\n");
 		p.step("CTRL-U-END> ", "abcd\025\n");
 		p.step("CTRL-U-UTF8> ", "é界Ωz\033[D\033[D\025\n");
@@ -852,7 +863,7 @@ int main() {
 		check(posix::waitpid(p.pid, &status, 0) == p.pid, "waitpid");
 		p.pid = -1;
 		check(posix::exited(status) && posix::exitStatus(status) == 0, "child result");
-		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven, blocked and custom-signal resize, detached PTY and job-control resize, callbacks, EOF and terminal restoration\n";
+		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+G/Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven, blocked and custom-signal resize, detached PTY and job-control resize, callbacks, EOF and terminal restoration\n";
 		return 0;
 	} catch (const std::exception& e) { std::cerr << e.what() << "\n" << p.output.substr(p.output.size() > 2000 ? p.output.size() - 2000:0) << '\n';
 		return 1;

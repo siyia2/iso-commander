@@ -217,6 +217,21 @@ namespace native_editor {
 	}
 
 	/**
+	 * @brief Moves to the midpoint, before the central code point on odd-length lines.
+	 */
+	int middle(int, int) {
+
+		int first = 0, last = editorBufferEnd;
+		while (first < last) {
+			last = previous(last);
+			if (first < last) first = next(first);
+		}
+		editorCursor = first;
+		return 0;
+
+	}
+
+	/**
 	 * @brief Moves the cursor to the end of the buffer.
 	 */
 	int end(int, int) {
@@ -327,6 +342,7 @@ namespace native_editor {
 		k['\f'] = clear;
 		k['\010'] = k['\177'] = backspace;
 		k['\004'] = eofOrDelete;
+		k['\007'] = middle;
 		k['\025'] = killStart;
 		k['\013'] = killEnd;
 		k['\033'] = noAction;
@@ -765,6 +781,15 @@ namespace native_editor {
 
 	}
 
+	/**
+	 * @brief Identifies commands that only reposition the input cursor.
+	 */
+	bool cursorCommand(EditorCommand* fn) {
+
+		return fn == left || fn == right || fn == home || fn == middle || fn == end;
+
+	}
+
 	// Only these built-ins are known not to print, invoke application callbacks
 	// or modify any display state other than the text and cursor. Completion,
 	// clear-screen and custom keybindings must retain their normal redraw.
@@ -774,7 +799,7 @@ namespace native_editor {
 	bool stateOnlyCommand(EditorCommand* fn) {
 
 		return !fn || fn == noAction || fn == editorInsertKey ||
-			fn == left || fn == right || fn == home || fn == end ||
+			cursorCommand(fn) ||
 			fn == backspace || fn == del || fn == eofOrDelete ||
 			fn == killStart || fn == killEnd ||
 			fn == editorPreviousHistory || fn == editorNextHistory;

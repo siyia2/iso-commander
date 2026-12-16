@@ -24,9 +24,10 @@ contracts and pointer-identity tests remain applicable.
   Existing handlers, ignored signals and signal masks are preserved; an installed
   handler is restored on prompt exit.
 - ASCII and UTF-8 code-point insertion, Backspace/Delete, Left/Right, Home/End,
-  history navigation, Ctrl+U (delete from the start to the cursor), and
-  Ctrl+K (delete from the cursor to the end).
-  Ctrl+D returns EOF on empty input and deletes forward otherwise.
+  history navigation, Ctrl+g (move to the midpoint of the full input, before
+  the central UTF-8 code point for odd lengths), Ctrl+u (delete from the start to the cursor), and
+  Ctrl+k (delete from the cursor to the end).
+  Ctrl+d returns EOF on empty input and deletes forward otherwise.
   Editing or clearing a recalled history entry and navigating away retains the
   change in memory when the prompt is submitted; the history writer omits cleared
   entries when a caller saves history. FolderPath edits are persisted only by

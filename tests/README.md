@@ -87,7 +87,8 @@ CXXFLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/
 ```
 
 This test is also run by `make test-integration`. It covers UTF-8 editing,
-Ctrl+U and Ctrl+K at the beginning, middle and end of the line, forward deletion,
+Ctrl+g midpoint jumps on even, odd, mixed UTF-8, single-character and empty lines,
+Ctrl+u and Ctrl+k at the beginning, middle and end of the line, forward deletion,
 multiline bracketed paste, history navigation, unbound editing shortcuts,
 startup/idle/custom-input hooks, byte-key rebinding, CSI/SS3 aliases, hotkeys,
 filesystem and callback completion, sorted/deduplicated candidates, empty
@@ -110,7 +111,7 @@ attempted-completion, redisplay and event hooks, including scope unwinding.
 
 The PTY tests compare terminal flags, control characters, speeds, SIGINT and
 SIGWINCH dispositions (including masks and flags), and the process signal
-mask after Esc, Ctrl+D, a resize followed by cancellation, and a throwing
+mask after Esc, Ctrl+d, a resize followed by cancellation, and a throwing
 pause repaint callback. A directed SIGWINCH on a worker thread immediately
 before the pause wait must also repaint without keyboard input. Tests
 distinguish restoration of previous state from resetting to application defaults. In particular, the USB mapping guard's
@@ -135,7 +136,7 @@ fake writer. Configuration tests cover duplicate keys and comment retention.
 
 ### Shared progress-bar cancellation regression coverage
 
-An isolated PTY fixture sends Ctrl+C during task-only and byte-tracked
+An isolated PTY fixture sends Ctrl+c during task-only and byte-tracked
 operations, changes worker counters during cancellation cleanup, and checks
 that interrupted and resized reports preserve the last visible percentage and
 bytes while displaying the actual final successful-task count. It also covers
@@ -359,16 +360,16 @@ tests/
 | Integration: USB writer | Invalid ISO, rejection of regular-file target, Windows copy engine (file bytes, directories, empty files, early EOF, missing file, cancellation) |
 | Integration: I/O recovery | Windows copy engine: EINTR, short reads and positional writes, premature EOF, EIO, ENOSPC, zero writes, aligned/unaligned direct-write recovery, unsupported preallocation, active cancellation, exact partial-byte counters, truncation and clean retry (regular files); transient and permanent cleanup truncation faults, close EINTR/EIO after failed copies, FAT32 and NTFS O_DIRECT flags, configured FAT and NTFS chunk sizes, byte-exact direct tail zeroing and untouched buffered tails, exact CRC/progress, restart exhaustion and tail truncation failure; deterministic double-buffered read/write overlap in both write modes on both filesystem paths, worker cleanup and retry; buffered mode flags, unaligned short writes, exact CRC/progress, ENOSPC, cancellation and empty files |
 | Integration: background import | History parsing, shared ISO search-root normalization (dot components, repeated separators, parent paths and symlink semantics), nested discovery, duplicate suppression, completion and worker accounting, stopped import, restart and missing history |
-| Native editor: PTY | UTF-8 editing, Ctrl+U/Ctrl+K, ignored shortcuts, paste, history, completion, keybindings, hooks, cursor reports, EOF and terminal restoration in C and C.UTF-8 locales |
+| Native editor: PTY | UTF-8 editing, Ctrl+g/Ctrl+u/Ctrl+k, ignored shortcuts, paste, history, completion, keybindings, hooks, cursor reports, EOF and terminal restoration in C and C.UTF-8 locales |
 | Integration: editor guards | Exact handler and hook restoration, scope unwinding, signal and terminal state, settings and USB mapping guard policies |
 | Integration: live search progress | Shared production renderer with ISO and image prompts, stable count during width and height changes, clipping down to one column, synchronized full repaint, final counts and SIGWINCH restoration |
 | Integration: PTY | Terminal resizes and a rapid resize burst during typed input, independent resize/background hooks, repaint, input preservation, input styling with a clipped prompt label and line-editor/signal state restoration |
 | Integration: menus | Real application main menu, invalid choice, resize with typed input, ManageISO, Convert2ISO and image search, ImportISO, Settings, Esc/EOF return and normal exit |
-| Integration: interactive workflows | Real PageUp/PageDown and page jumps, live filter scroll, query replacement, resize, no-match retry, cancellation, staged copy, rejected/confirmed delete and move with filesystem checks; database registration after all-conflict copy/move batches without overwriting existing files; byte-exact shared FolderPath history preservation across copy/move and recalled-entry edits; compact status-symbol copy, delete and move reports, resize repaint, Enter/Esc/Ctrl+D dismissal and no stale report text |
+| Integration: interactive workflows | Real PageUp/PageDown and page jumps, live filter scroll, query replacement, resize, no-match retry, cancellation, staged copy, rejected/confirmed delete and move with filesystem checks; database registration after all-conflict copy/move batches without overwriting existing files; byte-exact shared FolderPath history preservation across copy/move and recalled-entry edits; compact status-symbol copy, delete and move reports, resize repaint, Enter/Esc/Ctrl+d dismissal and no stale report text |
 | Integration: interactive settings | Real settings editor help, multi-setting PageUp/PageDown and direct jump, invalid numeric value, typed input through resize, persisted update across process restart, skip, Escape and declined/confirmed reset |
 | Integration: interactive appearance | Switch original → dracula → ocean through Settings, change base and skin, assert raw ANSI palette on menu borders, prompts, settings headers and ISO rows, row reset and width after resize, restart persistence and restoration of defaults |
 | Integration: interactive import | Invalid and mixed directory input, overlapping directory scans, exact database contents, repeat import, report resize, statistics, independent history clearing and database clearing without deleting source files |
-| Integration: interactive conversion | BIN/IMG discovery and empty cache, shared FolderPath history persistence for valid conversion search paths, retention of existing import paths and exclusion of invalid paths, staged selection clearing, filtering, executing a staged source index from a different filtered view, exact ISO bytes, invalid-sector failure and cleanup, existing output preservation, database registration of new and skipped regular ISO outputs, shared statistics and filter-history clearing from image search, cache listing and clearing; accept/decline verbose results, assert compact success/failure/skip symbols and original diagnostic codes and dismiss with Enter/Esc/Ctrl+D |
+| Integration: interactive conversion | BIN/IMG discovery and empty cache, shared FolderPath history persistence for valid conversion search paths, retention of existing import paths and exclusion of invalid paths, staged selection clearing, filtering, executing a staged source index from a different filtered view, exact ISO bytes, invalid-sector failure and cleanup, existing output preservation, database registration of new and skipped regular ISO outputs, shared statistics and filter-history clearing from image search, cache listing and clearing; accept/decline verbose results, assert compact success/failure/skip symbols and original diagnostic codes and dismiss with Enter/Esc/Ctrl+d |
 | Integration: USB UI | Injected discovery/validation using harmless device names; invalid mapping retry, confirmation resize, decline and prefill, multi-device task ordering, completed/partial/failed summaries |
 | Integration: progress | Real WriteScreen rendering at 10/50/99/100%, speed and bar glyphs, filename clipping, active/result resize, DONE/PASS/FAIL/CXL, verification bars and interrupted summary; copy result resize at verbose prompt |
 | Privileged | Raw writer on verified disposable loop device; 16 raw I/O scenarios (EINTR, short reads, aligned and unaligned short writes with bounded restart, premature EOF, EIO, ENOSPC, zero writes, final fsync EINTR retries and hard failure, close EIO during failure cleanup, active cancellation and clean retry), exact device prefix/padding and untouched tail; CLI USB argument and device validation (including multiple errors and duplicate targets); 26 real raw-writer CLI cases (14 ordinary and 12 with `--verify`): single/broadcast/paired success, invalid image, mixed batch, capacity/duplicate/mounted/busy rejection, verbose per-job status and summary, silent output, exit codes and full-device data checks; optional full Windows FAT-only and FAT32 + NTFS verified writes in direct and buffered modes on disposable partitioned loops, independent read-only remount and byte comparisons; optional private-namespace ISO mount/read/unmount and CLI success, skip, failure, mixed results, status/summary and silent mode |

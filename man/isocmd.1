@@ -187,7 +187,7 @@ do not contribute paths.
 .B Convert2ISO
 Convert supported disc images to ISO using ported converters. Output naming
 and database registration follow the same conventions as the c2iso action.
-Cancelling image discovery with Ctrl+C before the cache merge discards newly
+Cancelling image discovery with Ctrl+c before the cache merge discards newly
 discovered paths while preserving previously cached images.
 Conversion is intended for archival use; disc-specific data needed by
 emulators may not be preserved.
@@ -235,13 +235,17 @@ Refresh the ISO list from shared ImportISO and Convert2ISO folder path history i
 .BR PgUp ", " PgDn ", " gN
 Navigate to the previous, next or specified page.
 .TP
-.BR Esc ", " Ctrl+D
+.BR Esc ", " Ctrl+d
 Return from the current prompt or list, as applicable.
 .TP
-.B Ctrl+U
+.B Ctrl+g
+Move to the middle of the input line. For an odd number of UTF-8 code points,
+place the cursor before the central one.
+.TP
+.B Ctrl+u
 Delete input from the beginning of the line to the cursor.
 .TP
-.B Ctrl+K
+.B Ctrl+k
 Delete input from the cursor to the end of the line.
 .SH USB WRITING
 .B Warning:
@@ -297,7 +301,7 @@ Press
 .B /
 in a list to open the filter prompt. Matching is a plain substring search.
 The preview updates as you type; Enter applies the filter.
-Esc or Ctrl+D exits the prompt.
+Esc or Ctrl+d exits the prompt.
 .SS Syntax
 .TP
 .B ;
