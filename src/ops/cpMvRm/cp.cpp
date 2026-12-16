@@ -39,22 +39,29 @@ namespace {
 		return !name.empty() && std::ranges::all_of(name, [](char c) { return c >= '0' && c <= '9'; });
 	}
 
+	/** @brief Check whether an entry is an owned, singly linked regular file. */
+	bool ownedCopyTemp(const posix::Stat& entry) {
+		return posix::isRegular(entry.st_mode) && entry.st_uid == posix::geteuid() && entry.st_nlink == 1;
+	}
+
+	/** @brief Recover one partial after locking and revalidating its directory entry. */
+	void recoverCopyTemp(const fs::path& path) {
+		posix::Stat entry{}, opened{};
+		if (posix::lstat(path.c_str(), &entry) != 0 || !ownedCopyTemp(entry)) return;
+		CopyFd file{posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_NOFOLLOW |
+			posix::kO_NONBLOCK | posix::kO_CLOEXEC)};
+		if (file.fd < 0 || posix::flock(file.fd, posix::kLOCK_EX | posix::kLOCK_NB) != 0 ||
+			posix::fstat(file.fd, &opened) != 0) return;
+		if (posix::lstat(path.c_str(), &entry) == 0 && entry.st_dev == opened.st_dev &&
+			entry.st_ino == opened.st_ino && ownedCopyTemp(entry)) posix::unlink(path.c_str());
+	}
+
 	/** @brief Recover unlocked, owned regular partials, never symlinks or hardlinks. */
 	void recoverCopyTemps(const fs::path& directory) {
 		std::error_code ec;
 		for (fs::directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec)) {
 			const auto& path = it->path();
-			if (!copyTempName(path.filename().native())) continue;
-			posix::Stat entry{}, opened{};
-			if (posix::lstat(path.c_str(), &entry) != 0 || !posix::isRegular(entry.st_mode) ||
-				entry.st_uid != posix::geteuid() || entry.st_nlink != 1) continue;
-			CopyFd file{posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_NOFOLLOW |
-				posix::kO_NONBLOCK | posix::kO_CLOEXEC)};
-			if (file.fd < 0 || posix::flock(file.fd, posix::kLOCK_EX | posix::kLOCK_NB) != 0 ||
-				posix::fstat(file.fd, &opened) != 0) continue;
-			if (posix::lstat(path.c_str(), &entry) == 0 && entry.st_dev == opened.st_dev &&
-				entry.st_ino == opened.st_ino && posix::isRegular(entry.st_mode) &&
-				entry.st_uid == posix::geteuid() && entry.st_nlink == 1) posix::unlink(path.c_str());
+			if (copyTempName(path.filename().native())) recoverCopyTemp(path);
 		}
 	}
 
