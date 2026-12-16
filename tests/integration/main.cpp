@@ -55,6 +55,7 @@ namespace isocmd_tests {
 	 * @brief Exercise active copy cancellation and recovery.
 	 */
 	void activeCancellation();
+	void killedCopyRecovery();
 
 	/**
 	 * @brief Exercise USB writer validation and Windows copy engine.
@@ -238,6 +239,7 @@ int main(int argc, char** argv) {
 		{"directory traversal and depth", directoryTraversal},
 		{"SIGINT cancellation and recovery", cancellation},
 		{"active copy cancellation and recovery", activeCancellation},
+		{"SIGKILL copy recovery", killedCopyRecovery},
 		{"USB writer validation and Windows copy engine", usbWriter},
 		{"Windows copy I/O retries and short transfers", windowsIoRecovery},
 		{"Windows double-buffered read/write overlap", windowsDoubleBuffering},

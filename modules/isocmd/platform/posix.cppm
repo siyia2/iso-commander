@@ -182,6 +182,7 @@ export namespace posix {
 	inline constexpr auto kIXON = IXON;
 	inline constexpr auto kLC_CTYPE = LC_CTYPE;
 	inline constexpr auto kLOCK_EX = LOCK_EX;
+	inline constexpr auto kLOCK_NB = LOCK_NB;
 	inline constexpr auto kLOCK_SH = LOCK_SH;
 	inline constexpr auto kLOCK_UN = LOCK_UN;
 	inline constexpr auto kLO_FLAGS_PARTSCAN = LO_FLAGS_PARTSCAN;
@@ -197,6 +198,7 @@ export namespace posix {
 	inline constexpr auto kNSIG = NSIG;
 	inline constexpr auto kO_CLOEXEC = O_CLOEXEC;
 	inline constexpr auto kO_CREAT = O_CREAT;
+	inline constexpr auto kO_EXCL = O_EXCL;
 	inline constexpr auto kO_DIRECT = O_DIRECT;
 	inline constexpr auto kO_DIRECTORY = O_DIRECTORY;
 	inline constexpr auto kO_DSYNC = O_DSYNC;

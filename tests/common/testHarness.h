@@ -92,6 +92,19 @@ namespace isocmd_tests {
 		ReadFd& operator=(const ReadFd&) = delete;
 	};
 
+	/** @brief List reserved copy partials, including non-regular directory entries. */
+	inline std::vector<fs::path> copyPartials(const fs::path& directory) {
+
+		std::vector<fs::path> result;
+		for (const auto& entry : fs::directory_iterator(directory)) {
+			const auto name = entry.path().filename().string();
+			if (name.starts_with(".isocmd-copy-v2-") && name.ends_with(".part"))
+				result.push_back(entry.path());
+		}
+		return result;
+
+	}
+
 	using Test = std::pair<const char*, void(*)()>;
 
 	/**

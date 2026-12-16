@@ -121,6 +121,24 @@ namespace {
 		return dirs;
 	}
 
+	/** @brief Compare identities without following the destination's final symlink. */
+	bool sameIdentity(const posix::Stat& a, const posix::Stat& b) {
+		return a.st_dev == b.st_dev && a.st_ino == b.st_ino;
+	}
+
+	/** @brief Reject the source entry itself and a symlink source's referent. */
+	bool unsafeDestination(const fs::path& source, const fs::path& destination,
+		const posix::Stat& src, const posix::Stat& dst, bool move) {
+		posix::Stat entry{}, a{}, b{};
+		if (posix::lstat(source.c_str(), &entry) != 0) return true;
+		if (!sameIdentity(entry, dst) && !sameIdentity(src, dst)) return false;
+		if (!sameIdentity(entry, src) || move) return true;
+		// Distinct hardlinks are safe to replace by an independent copy.
+		return posix::stat((source.has_parent_path() ? source.parent_path() : fs::path(".")).c_str(), &a) != 0 ||
+			posix::stat(destination.parent_path().c_str(), &b) != 0 ||
+			(sameIdentity(a, b) && source.filename() == destination.filename());
+	}
+
 	// Keep the legacy buffered-copy behavior for symbolic links and multiply
 	// linked sources: renaming them would change the independence of the output.
 	/**
@@ -157,10 +175,14 @@ namespace {
 
 			const fs::path destPath = dir / srcPath.filename();
 			std::error_code ec;
-			const bool exists = fs::exists(destPath, ec);
+			const auto status = fs::symlink_status(destPath, ec);
+			const bool exists = fs::exists(status);
+			if (ec == std::errc::no_such_file_or_directory) ec.clear();
 			if (ec || (exists && !overwriteExisting)) continue;
-			if (exists && (fs::equivalent(srcPath, destPath, ec) || ec)) continue;
-			if (exists && (fs::is_directory(destPath, ec) || ec)) continue;
+			posix::Stat entry{};
+			if (exists && (posix::lstat(destPath.c_str(), &entry) != 0 ||
+				unsafeDestination(srcPath, destPath, sourceStat, entry, true))) continue;
+			if (exists && (fs::is_directory(status) || ec)) continue;
 			return i - 1;
 		}
 		return std::nullopt;
@@ -211,11 +233,11 @@ namespace {
 			posix::Stat src{}, dst{};
 			if (posix::stat(source.c_str(), &src) != 0) {
 				reportErrorCpMvRm(ctx, TransferError::MissingFile, dir, name);
-			} else if (posix::stat(paths.destPath.c_str(), &dst) != 0) {
+			} else if (posix::lstat(paths.destPath.c_str(), &dst) != 0) {
 				const int error = posix::error();
 				if (error == posix::kENOENT) return true;
 				return logOperationResult(ctx, paths, false, {error, std::generic_category()});
-			} else if (src.st_dev == dst.st_dev && src.st_ino == dst.st_ino) {
+			} else if (unsafeDestination(source, paths.destPath, src, dst, options.operation == FileOperation::Move)) {
 				reportErrorCpMvRm(ctx, TransferError::SameFile, dir, name);
 			} else if (options.overwriteExisting) {
 				return true;
@@ -230,8 +252,11 @@ namespace {
 		 */
 		bool renameLast(const TransferPaths& paths) const {
 			posix::Stat st{};
-			std::error_code ec;
-			if (!canRenameMultiDestSource(source, st) || fs::equivalent(source, paths.destPath, ec)) return false;
+			if (!canRenameMultiDestSource(source, st)) return false;
+			posix::Stat dst{};
+			if (posix::lstat(paths.destPath.c_str(), &dst) == 0) {
+				if (unsafeDestination(source, paths.destPath, st, dst, true)) return false;
+			} else if (posix::error() != posix::kENOENT) return false;
 			if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) return false;
 			return renameTransfer(ctx, paths, bytes);
 		}

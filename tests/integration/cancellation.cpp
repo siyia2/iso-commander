@@ -48,7 +48,7 @@ namespace isocmd_tests {
 		setupSignalHandlerCancellations(); CHECK(std::raise(posix::kSIGINT) == 0); CHECK(GlobalState::g_operationCancelled);
 		std::atomic<std::size_t> bytes{0}; std::error_code ec;
 		CHECK(!bufferedCopyWithProgress(src, dst, &bytes, ec));
-		CHECK(ec == std::errc::operation_canceled && bytes == 0 && readFile(dst) == "sentinel" && !fs::exists(dst.string()+".part"));
+		CHECK(ec == std::errc::operation_canceled && bytes == 0 && readFile(dst) == "sentinel" && copyPartials(dst.parent_path()).empty());
 		std::unordered_set<std::string> successes, errors; std::mutex mutex;
 		BatchReporter reporter(successes, errors, mutex); std::atomic<bool> ok{true};
 		std::atomic<std::size_t> done{0}, failed{0}, cancelled{0}; OperationContext ctx{reporter, &done, &failed, ok, {}, &bytes, &cancelled};
@@ -148,6 +148,71 @@ namespace isocmd_tests {
 		GlobalState::g_operationCancelled = false; const auto src = tmp.path/"regular.iso";
 		writeFile(src, "recovered"); bytes = 0; ec.clear();
 		CHECK(bufferedCopyWithProgress(src, dst, &bytes, ec) && bytes == 9 && readFile(dst) == "recovered");
+
+	}
+
+	/** @brief Kill a real FIFO-fed copy and recover its abandoned output. */
+	void killedCopyRecovery() {
+
+		TempDir tmp;
+		const auto fifo = tmp.path/"stream", dst = tmp.path/"destination.iso";
+		const auto legacy = tmp.path/"destination.iso.part", src = tmp.path/"source.iso";
+		writeFile(dst, "sentinel"); writeFile(legacy, "unrelated"); writeFile(src, "recovered");
+		CHECK(posix::mkfifo(fifo.c_str(), 0600) == 0);
+		struct Child {
+			int fd = -1;
+			int pid = -1;
+			/** @brief Release the FIFO and reap the child even on assertion failure. */
+			~Child() {
+				if (pid > 0) {
+					posix::kill(pid, posix::kSIGKILL);
+					while (posix::waitpid(pid, nullptr, 0) < 0 && posix::error() == posix::kEINTR) {}
+				}
+				if (fd >= 0) posix::close(fd);
+			}
+		} child;
+		child.fd = posix::open(fifo.c_str(), posix::kO_RDWR | posix::kO_NONBLOCK | posix::kO_CLOEXEC);
+		CHECK(child.fd >= 0);
+		child.pid = posix::fork();
+		CHECK(child.pid >= 0);
+		if (child.pid == 0) {
+			posix::close(child.fd);
+			GlobalState::g_operationCancelled = false;
+			std::error_code ec;
+			posix::_exit(bufferedCopyWithProgress(fifo, dst, nullptr, ec) ? 0 : 1);
+		}
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		const std::string chunk(4*1024*1024, 'x');
+		std::size_t sent = 0;
+		while (sent < chunk.size() && std::chrono::steady_clock::now() < deadline) {
+			const auto n = posix::write(child.fd, chunk.data()+sent, chunk.size()-sent);
+			if (n > 0) sent += static_cast<std::size_t>(n);
+			else if (n < 0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR))
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			else break;
+		}
+		CHECK(sent == chunk.size());
+		fs::path abandoned;
+		while (std::chrono::steady_clock::now() < deadline) {
+			const auto partials = copyPartials(tmp.path);
+			if (partials.size() == 1 && fs::file_size(partials.front()) == chunk.size()) {
+				abandoned = partials.front(); break;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		CHECK(!abandoned.empty() && readFile(dst) == "sentinel");
+		CHECK(posix::kill(child.pid, posix::kSIGKILL) == 0);
+		int status = 0, waited;
+		do { waited = posix::waitpid(child.pid, &status, 0); }
+		while (waited < 0 && posix::error() == posix::kEINTR);
+		CHECK(waited == child.pid);
+		child.pid = -1;
+		CHECK(!posix::exited(status) && fs::file_size(abandoned) == chunk.size());
+		CHECK(readFile(dst) == "sentinel" && readFile(legacy) == "unrelated");
+		std::error_code ec;
+		CHECK(bufferedCopyWithProgress(src, dst, nullptr, ec));
+		CHECK(readFile(dst) == "recovered" && readFile(src) == "recovered");
+		CHECK(copyPartials(tmp.path).empty() && readFile(legacy) == "unrelated");
 
 	}
 

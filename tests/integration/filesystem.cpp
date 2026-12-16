@@ -24,11 +24,11 @@ namespace isocmd_tests {
 
 		std::error_code ec;
 		CHECK(!bufferedCopyWithProgress(directory/"missing", dst, &bytes, ec) && ec);
-		CHECK(!fs::exists(dst) && !fs::exists(dst.string()+".part"));
+		CHECK(!fs::exists(dst) && copyPartials(dst.parent_path()).empty());
 		// Rename failure after copying must preserve both source and existing directory.
 		fs::create_directory(dst); writeFile(dst/"keep", "sentinel"); ec.clear();
 		CHECK(!bufferedCopyWithProgress(src, dst, nullptr, ec) && ec);
-		CHECK(readFile(src) == payload && readFile(dst/"keep") == "sentinel" && !fs::exists(dst.string()+".part"));
+		CHECK(readFile(src) == payload && readFile(dst/"keep") == "sentinel" && copyPartials(dst.parent_path()).empty());
 
 	}
 
@@ -95,7 +95,7 @@ namespace isocmd_tests {
 		int ownershipCalls = 0;
 		OperationContext ctx{reporter, &done, &failed, ok, [&](const fs::path&) {++ownershipCalls;}, &bytes};
 		CHECK(performBufferedCopyOperation(ctx, {src, dst, "test", "source.iso", "test/", "copy.iso"}));
-		CHECK(readFile(src) == payload && readFile(dst) == payload && !fs::exists(dst.string()+".part"));
+		CHECK(readFile(src) == payload && readFile(dst) == payload && copyPartials(dst.parent_path()).empty());
 		CHECK(done == 1 && failed == 0 && bytes == payload.size() && ownershipCalls == 1 && ok);
 		checkMoveAndDelete(ctx, dst, moved, payload, done, failed, bytes, ok);
 		reporter.flush(); CHECK(successes.size() == 3 && errors.size() == 1 && ownershipCalls == 2);
@@ -228,11 +228,33 @@ namespace isocmd_tests {
 		CHECK(std::ranges::distance(fs::directory_iterator(dir)) == 2);
 	}
 
+	/** @brief Recover abandoned partials without touching active or unrelated entries. */
+	static void checkCopyTempRecovery() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest";
+		fs::create_directory(dir);
+		writeFile(src, "new");
+		const auto stale = dir/".isocmd-copy-v2-1.part", active = dir/".isocmd-copy-v2-2.part";
+		const auto link = dir/".isocmd-copy-v2-3.part", hard = dir/".isocmd-copy-v2-4.part";
+		writeFile(stale, "abandoned"); writeFile(active, "active");
+		fs::create_symlink(src, link); fs::create_hard_link(src, hard);
+		const int fd = posix::open(active.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC);
+		CHECK(fd >= 0);
+		CHECK(posix::flock(fd, posix::kLOCK_EX) == 0);
+		CHECK(runTransfer(src, {dir}, true, false, false).done == 1);
+		CHECK(!fs::exists(stale) && readFile(active) == "active");
+		CHECK(fs::is_symlink(link) && fs::equivalent(src, hard));
+		CHECK(posix::close(fd) == 0);
+		CHECK(runTransfer(src, {dir}, true, false, false).done == 1);
+		CHECK(!fs::exists(active) && readFile(src) == "new");
+	}
+
 	/**
 	 * @brief Exercise copy/move database destination eligibility.
 	 */
 	void transferDestinationImports() {
 		checkPartialFilePreservation();
+		checkCopyTempRecovery();
 		for (bool isMove : {false, true}) {
 			checkExistingDestinationImport(isMove);
 			checkExcludedDestinationImports(isMove);
@@ -271,7 +293,7 @@ namespace isocmd_tests {
 		CHECK(result.bytes == count * payload.size() && result.paths.size() == count);
 		for (std::size_t i = 0; i < count; ++i) {
 			const auto dst = dirs[i]/src.filename();
-			CHECK(readFile(dst) == payload && !fs::exists(dst.string()+".part"));
+			CHECK(readFile(dst) == payload && copyPartials(dst.parent_path()).empty());
 			const auto actual = moveStat(dst);
 			CHECK(actual.st_dev == original.st_dev && (actual.st_ino == original.st_ino) == (i + 1 == count));
 			CHECK(result.paths[i] == dst.string());
@@ -435,7 +457,7 @@ namespace isocmd_tests {
 			CHECK(result.paths.empty());
 			// A blocked rename fails after writing the temporary file.
 			CHECK(result.bytes == (other == blocked ? 4u : 0u));
-			CHECK(!fs::exists(blocked/"source.iso.part"));
+			CHECK(copyPartials(blocked).empty());
 		}
 
 		const auto mixed = runTransfer(src, {alias, valid}, true);
@@ -444,24 +466,37 @@ namespace isocmd_tests {
 		CHECK(!fs::exists(src) && readFile(valid/src.filename()) == "keep");
 	}
 
-	/**
-	 * @brief Neither copying nor moving onto an equivalent file may report success.
-	 */
+	/** @brief Replace distinct links without permitting a destructive source alias. */
 	static void checkEquivalentOverwriteTargets() {
+		for (bool move : {false, true}) {
+			TempDir tmp;
+			const auto src = tmp.path/"source.iso", dir = tmp.path/"dest";
+			fs::create_directory(dir);
+			writeFile(src, "keep");
+			const auto dst = dir/src.filename();
+			fs::create_symlink(src, dst);
+			const auto result = runTransfer(src, {dir}, true, false, move);
+			CHECK(result.done == 1 && result.failed == 0 && result.paths.size() == 1);
+			CHECK(!fs::is_symlink(dst) && readFile(dst) == "keep" && fs::exists(src) == !move);
+			if (!move) CHECK(!fs::equivalent(src, dst));
+		}
 		TempDir tmp;
-		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest";
+		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest", alias = tmp.path/"alias";
 		fs::create_directory(dir);
 		writeFile(src, "keep");
 		const auto dst = dir/src.filename();
-		for (bool symlink : {false, true}) {
-			if (symlink) fs::create_symlink(src, dst);
-			else fs::create_hard_link(src, dst);
-			for (bool move : {false, true}) {
-				const auto result = runTransfer(src, {dir}, true, false, move);
-				CHECK(result.done == 0 && result.failed == 1 && result.paths.empty());
-				CHECK(fs::equivalent(src, dst) && readFile(src) == "keep");
-			}
-			fs::remove(dst);
+		fs::create_hard_link(src, dst);
+		CHECK(runTransfer(src, {dir}, true).failed == 1);
+		CHECK(runTransfer(src, {dir}, true, false, false).done == 1);
+		CHECK(!fs::equivalent(src, dst) && readFile(src) == "keep" && readFile(dst) == "keep");
+		fs::create_directory_symlink(tmp.path, alias);
+		CHECK(runTransfer(src, {alias}, true, false, false).failed == 1);
+		fs::remove(src);
+		fs::create_symlink(dst, src);
+		for (bool move : {false, true}) {
+			CHECK(runTransfer(src, {alias}, true, false, move).failed == 1);
+			CHECK(runTransfer(src, {dir}, true, false, move).failed == 1);
+			CHECK(fs::is_symlink(src) && readFile(src) == "keep");
 		}
 	}
 

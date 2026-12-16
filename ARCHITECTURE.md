@@ -345,17 +345,26 @@ unmounting and mount-directory cleanup.
 [`src/ops/cpMvRm/cpMvRm.cpp`](src/ops/cpMvRm/cpMvRm.cpp) contains common dispatch and verbose result reporting.
 A `Transfer` tracks one source across destinations, including whether a
 multi-destination move still needs to remove the source after copying.
-Before dispatch, a matching device and inode identify a destination that aliases
-the source. These destinations report `SameFile` even with `-o` and cannot
-trigger source cleanup or database import.
+Before dispatch, destination identity is checked without following its final symlink.
+The source entry itself (including directory aliases) and a symlink source’s
+referent are rejected as `SameFile`. Distinct destination symlinks may be
+replaced with `-o`; distinct hardlinks may be replaced by an independent copy.
+Moves onto hardlinks remain rejected to avoid a successful no-op rename.
 Destination prompting and validation live in `src/ops/cpMvRm/cpMvDestPrompt.cpp`
 (`isocmd.ops.cpMvRm.cpMvDestPrompt`); reusable editor scope guards live in
 `src/input/lineEditor/editorGuards.cpp` (`isocmd.input.lineEditor.editorGuards`). The actual copy, move
 and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`
 within `src/ops/cpMvRm/`. Their common module interface is
 `isocmd.ops.cpMvRm.cpMvRm`.
-Copies and move fallbacks exclusively create a temporary sibling with
-`std::ios::noreplace`. They leave existing `.part` files alone even with `-o`.
+Copies and move fallbacks exclusively create a reserved `.isocmd-copy-v2-<digits>.part`
+sibling using `O_EXCL`. A directory lock serializes recovery and creation;
+an exclusive file lock protects each active partial through publication.
+Later copies into the same directory recover unlocked, same-owner regular
+partials with one link in this reserved namespace. Existing legacy `.part`
+files and symlinks are left alone even with `-o`.
+Recovery and temporary creation require destination directory read access and
+advisory `flock` support on the directory and temporary files. Abandoned
+partials are recovered on a subsequent copy into that directory, not at startup.
 Only a complete, successfully closed file may be renamed to its destination.
 Cancellation and errors must not be reported as successful copies. Use filesystem paths rather than string
 concatenation when constructing destination paths.
