@@ -32,7 +32,7 @@ template <class Integer> static std::optional<Integer> decimal(std::string_view 
 
 	if (text.empty() || text.front() == '-' || (text.size() > 1 && text.front() == '0'))
 		return std::nullopt;
-	Integer n;
+	Integer n{};
 	const auto end = text.data() + text.size();
 	const auto [ptr, ec] = std::from_chars(text.data(), end, n);
 	if (ec != std::errc{} || ptr != end) return std::nullopt;
