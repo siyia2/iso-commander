@@ -113,7 +113,12 @@ namespace {
 
 			if (offset < 0 || n == 0) return false;
 			if (offset > size_ || static_cast<posix::off_t>(n) > size_ - offset) return false;
-			return posix::pread(fd_, dst, n, offset) == static_cast<posix::ssize_t>(n);
+
+			posix::ssize_t bytesRead;
+			do {
+				bytesRead = posix::pread(fd_, dst, n, offset);
+			} while (bytesRead < 0 && posix::error() == posix::kEINTR);
+			return bytesRead == static_cast<posix::ssize_t>(n);
 
 		}
 
