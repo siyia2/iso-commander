@@ -170,10 +170,13 @@ static int openAndLockTruncatedFile(const std::string& filePath) {
  * empty entries, deduplicates lines, stops once @p maxLines unique entries are
  * gathered, and reverses the result to oldest-first order.
  *
+ * Repeated path separators are collapsed before deduplication for folder history.
+ *
+ * @param kind Selects folder-path or filter-term history.
  * @param maxLines Maximum number of unique history entries to retain.
  * @return Vector of history lines ordered from oldest to newest.
  */
-static std::vector<std::string> collectUniqueHistoryLines(std::size_t maxLines) {
+static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std::size_t maxLines) {
 
 	std::vector<std::string> finalLines;
 	const auto& histList = editorHistoryList();
@@ -185,8 +188,14 @@ static std::vector<std::string> collectUniqueHistoryLines(std::size_t maxLines) 
 	seen.reserve(maxLines);
 
 	for (std::size_t i = count; i > 0; --i) {
-		const auto& line = histList[i - 1];
+		auto line = histList[i - 1];
 		if (line.empty()) continue;
+
+		if (kind == HistoryKind::FolderPath) {
+			line.erase(std::unique(line.begin(), line.end(), [](char a, char b) {
+				return a == '/' && b == '/';
+			}), line.end());
+		}
 
 		if (seen.insert(line).second) {
 			finalLines.push_back(line);
@@ -265,7 +274,7 @@ void saveHistory(HistoryKind kind) {
 	const int fd = openAndLockTruncatedFile(targetFilePath);
 	if (fd == -1) return;
 
-	const std::vector<std::string> finalLines = collectUniqueHistoryLines(maxLines);
+	const std::vector<std::string> finalLines = collectUniqueHistoryLines(kind, maxLines);
 	writeLinesAndUnlock(fd, finalLines);
 
 }

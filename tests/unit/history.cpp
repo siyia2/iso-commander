@@ -42,8 +42,14 @@ namespace isocmd_tests {
 		editorClearHistory(); editorAddHistory("stale"); loadHistory(mode);
 		CHECK(editorHistoryList().size() == 2 && std::string(editorHistoryList()[0]) == "/third" && std::string(editorHistoryList()[1]) == "/second");
 		CHECK(!isHistoryFileEmpty(path.string()));
+		editorClearHistory();
+		editorAddHistory("/home/"); editorAddHistory("/mnt//Data///;/home//"); editorAddHistory("/home///");
+		saveHistory(mode); CHECK(readFile(path) == "/mnt/Data/;/home/\n/home/\n");
+		editorClearHistory(); editorAddHistory("/third"); editorAddHistory("/second"); saveHistory(mode);
 		mode = HistoryKind::FilterTerm; GlobalState::MAX_HISTORY_PATTERN_LINES = 1;
-		editorClearHistory(); editorAddHistory("foo"); editorAddHistory("bar"); saveHistory(mode);
+		editorClearHistory(); editorAddHistory("foo"); editorAddHistory("a//b"); saveHistory(mode);
+		CHECK(readFile(filter) == "a//b\n");
+		editorAddHistory("bar"); saveHistory(mode);
 		CHECK(readFile(filter) == "bar\n" && readFile(path) == "/third\n/second\n");
 		loadHistory(mode); CHECK(editorHistoryList().size() == 1 && std::string(editorHistoryList()[0]) == "bar");
 		GlobalState::MAX_HISTORY_PATTERN_LINES = 0; editorAddHistory("ignored"); saveHistory(mode);
