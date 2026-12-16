@@ -147,7 +147,8 @@ namespace {
 	 */
 	std::uint32_t le32(const unsigned char* p) {
 
-		return std::byteswap(be32(p));
+		return (std::uint32_t(p[3]) << 24) | (std::uint32_t(p[2]) << 16) |
+			(std::uint32_t(p[1]) << 8)  |  std::uint32_t(p[0]);
 
 	}
 
