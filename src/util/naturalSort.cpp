@@ -106,6 +106,58 @@ int naturalCompare(std::string_view a, std::string_view b) {
 }
 
 /**
+ * @brief Reserve workers across concurrent lists and distribute one round of independent jobs.
+ *
+ * Only callers wait for capacity. Pool workers claim further chunks until the round ends.
+ * The reservation outlives the worker group even when submission or a comparison throws.
+ */
+void runSortJobs(std::size_t count, const std::function<void(std::size_t)>& job) {
+
+	if (!count) return;
+	auto& pool = getStaticThreadPool();
+	const auto limit = std::min(pool.threadCount(), GlobalThreadCaps::SORT_THREAD_CAP);
+	static std::atomic<std::size_t> reserved{0};
+
+	auto used = reserved.load();
+	std::size_t workers;
+	for (;;) {
+		if (used >= limit) {
+			reserved.wait(used);
+			used = reserved.load();
+			continue;
+		}
+		workers = std::min(count, limit - used);
+		if (reserved.compare_exchange_weak(used, used + workers)) break;
+	}
+
+	struct Reservation {
+		std::size_t slots;
+
+		/**
+		 * @brief Return the round's slots and wake other list coordinators.
+		 */
+		~Reservation() {
+			reserved.fetch_sub(slots);
+			reserved.notify_all();
+		}
+	} reservation{workers};
+
+	std::atomic<std::size_t> next{0};
+	WorkerGroup<void> group(pool, workers);
+	for (std::size_t i = 0; i < workers; ++i) {
+		group.submit([&] {
+			for (;;) {
+				const auto index = next.fetch_add(1, std::memory_order_relaxed);
+				if (index >= count) break;
+				job(index);
+			}
+		});
+	}
+	group.collect();
+
+}
+
+/**
  * @brief Sorts file paths using case-insensitive natural ordering.
  *
  * Sorts the supplied file paths using a parallel divide-and-conquer merge-sort
@@ -120,13 +172,13 @@ int naturalCompare(std::string_view a, std::string_view b) {
  * - Divides the input into multiple independently sortable chunks.
  * - Sorts the chunks concurrently using the application's static ThreadPool.
  * - Merges adjacent sorted chunks in parallel over multiple passes.
- * - Limits the number of concurrently used sorting threads through
- *   @c GlobalThreadCaps::SORT_THREAD_CAP.
+ * - Uses the supplied scheduler for both sorting and merging.
  *
  * The comparator uses std::string_view when extracting filename components,
  * avoiding allocations and copies when @p namesOnly is enabled. Path
  * manipulation is therefore performed without constructing temporary strings.
  *
+ * @param runRound Scheduler for independent jobs in a single round.
  * @param files Vector of file paths to sort. The vector is reordered in place.
  *
  * @note The function returns immediately when @p files is empty.
@@ -147,7 +199,7 @@ int naturalCompare(std::string_view a, std::string_view b) {
  *          This requirement is satisfied internally because the views are used
  *          only during individual comparator invocations.
  */
-void sortFilesCaseInsensitive(std::vector<std::string>& files) {
+static void sortFileList(std::vector<std::string>& files, auto runRound) {
 
 	if (files.empty()) return;
 
@@ -177,24 +229,44 @@ void sortFilesCaseInsensitive(std::vector<std::string>& files) {
 	};
 
 	const auto first = files.begin();
-	WorkerGroup<void> sorts(pool, numChunks);
-	for (std::size_t start = 0; start < n; start += chunkSize) {
+	runRound(1 + (n - 1) / chunkSize, [&](std::size_t index) {
+		const auto start = index * chunkSize;
 		const auto end = std::min(n, start + chunkSize);
-		sorts.submit([=] { std::sort(first + start, first + end, comparator); });
-	}
-	sorts.collect();
+		std::sort(first + start, first + end, comparator);
+	});
 
-	// Adjacent runs double in width each round. Leave an unpaired tail
-	// untouched until a later round reaches it.
+	// Merge complete pairs of runs, leaving any unpaired tail for the next round.
 	for (auto width = chunkSize; width < n; width *= 2) {
-		WorkerGroup<void> merges(pool, (n / width + 1) / 2);
-		for (std::size_t start = 0; start + width < n; start += 2 * width) {
+		const auto pairs = ((n - 1) / width + 1) / 2;
+		runRound(pairs, [&](std::size_t index) {
+			const auto start = index * 2 * width;
 			const auto end = std::min(n, start + 2 * width);
-			merges.submit(
-				[=] { std::inplace_merge(first + start, first + start + width, first + end, comparator); });
-		}
-		merges.collect();
+			std::inplace_merge(first + start, first + start + width, first + end, comparator);
+		});
 	}
+
+}
+
+/**
+ * @brief Apply the shared sorting limit to ordinary lists in either display mode.
+ */
+void sortFilesCaseInsensitive(std::vector<std::string>& files) {
+
+	sortFileList(files, runSortJobs);
+
+}
+
+/**
+ * @brief Submit every chunk directly to the shared pool during a filename-only toggle.
+ *
+ * The sorting setting still sizes the chunks. Only the pool limits concurrent execution.
+ */
+static void runToggleJobs(std::size_t count, const std::function<void(std::size_t)>& job) {
+
+	WorkerGroup<void> group(getStaticThreadPool(), count);
+	for (std::size_t i = 0; i < count; ++i)
+		group.submit([&job, i] { job(i); });
+	group.collect();
 
 }
 
@@ -210,7 +282,7 @@ void sortAfterFilenamesOnlyFlag() {
 	auto sortJob = [](std::vector<std::string>& list, std::mutex& mtx) {
 
 		std::lock_guard<std::mutex> lock(mtx);
-		sortFilesCaseInsensitive(list);
+		sortFileList(list, runToggleJobs);
 
 	};
 

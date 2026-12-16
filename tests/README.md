@@ -337,7 +337,7 @@ tests/
 | --- | --- |
 | Unit: filtering | Smart case, AND/OR, exclusions, escaped delimiters, subset order, caches, explicit path/basename/unmount projections, committed source indices and fixed-seed scalar oracle for SIMD filtering |
 | Unit: selection | Shared strict index/range parser, malformed-versus-overflow precedence, caret suffixes, invalid staging tokens, duplicates, path stability across reordering and pruning |
-| Unit: sorting | Natural ordering, path/name modes, parallel cache sorting, cache mode mapping and distinct cache/mutex ownership, list views |
+| Unit: sorting | Natural ordering, path/name modes, parallel cache sorting during a filename-only toggle with the ordinary sort slot occupied, shared sort caps of 1 and 2, recovery after worker exceptions, cache mode mapping and distinct cache/mutex ownership, list views |
 | Unit: configuration | Validators, defaults, self-repair, on-disk order and pagination |
 | Unit: rendering | Themes, fallback colors, ANSI/line-editor markers, shared UTF-8 and ANSI CSI width/clipping (including offsets, incomplete CSI and zero budgets), list-row ellipsis fitting, ISO extension and minimum stem preservation, actual list pagination and filtered pending-index rendering |
 | Unit: compact verbose results | Mount and unmount inline operation labels and status symbols, all mount filesystem types and error codes, names-only/full-path views, ordering and duplicate suppression |

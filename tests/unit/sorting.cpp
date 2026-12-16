@@ -10,6 +10,9 @@
 import isocmd.core.imageCacheStore;
 import isocmd.converters.shared.imageFormat;
 import isocmd.core.isoList;
+import isocmd.core.threadCaps;
+import isocmd.threadpool.threadpool;
+import isocmd.util.scopeGuards;
 import isocmd.ui.display.display;
 import isocmd.ui.display.stringListView;
 import isocmd.util.sort;
@@ -66,9 +69,38 @@ namespace isocmd_tests {
 	}
 
 	/**
+	 * @brief A display toggle can refresh caches while the ordinary sorting slot is busy.
+	 */
+	static void checkToggleScheduling() {
+
+		if (getStaticThreadPool().threadCount() == 1) {
+			sortAfterFilenamesOnlyFlag();
+			return;
+		}
+		// Hold the only ordinary sorting slot while refreshing the caches.
+		std::promise<void> release;
+		auto gate = release.get_future();
+		std::promise<void> started;
+		auto occupied = std::async(std::launch::async, [&] {
+			runSortJobs(1, [&](std::size_t) {
+				started.set_value();
+				gate.wait_for(std::chrono::seconds(10));
+			});
+		});
+		started.get_future().wait();
+		auto refresh = std::async(std::launch::async, sortAfterFilenamesOnlyFlag);
+		const auto status = refresh.wait_for(std::chrono::seconds(5));
+		release.set_value();
+		occupied.get();
+		refresh.get();
+		CHECK(status == std::future_status::ready);
+	}
+
+	/**
 	 * @brief Empty caches remain empty while populated caches are re-sorted.
 	 */
 	static void checkCacheSorting() {
+		ScopedOverride<std::size_t> limit(GlobalThreadCaps::SORT_THREAD_CAP, 1);
 		const std::array caches{
 			&GlobalState::globalIsoFileList, &imageCaches.entry(ImageCacheStore::Kind::binImg).files,
 			&imageCaches.entry(ImageCacheStore::Kind::mdfMds).files, &imageCaches.entry(ImageCacheStore::Kind::nrg).files,
@@ -95,7 +127,7 @@ namespace isocmd_tests {
 		const std::vector<std::string> unsorted{"/a/disk10.iso", "/z/disk2.iso", "/b/disk1.iso"};
 		for (std::size_t i = 0; i < caches.size(); i += 2) *caches[i] = unsorted;
 		displayConfig::toggleNamesOnly = true;
-		sortAfterFilenamesOnlyFlag();
+		checkToggleScheduling();
 		const std::vector<std::string> byName{"/b/disk1.iso", "/z/disk2.iso", "/a/disk10.iso"};
 		for (std::size_t i = 0; i < caches.size(); ++i)
 			CHECK(i % 2 == 0 ? *caches[i] == byName : caches[i]->empty());
@@ -104,6 +136,43 @@ namespace isocmd_tests {
 		const std::vector<std::string> byPath{"/a/disk10.iso", "/b/disk1.iso", "/z/disk2.iso"};
 		for (std::size_t i = 0; i < caches.size(); ++i)
 			CHECK(i % 2 == 0 ? *caches[i] == byPath : caches[i]->empty());
+	}
+
+	/**
+	 * @brief Concurrent callers share the limit, including after a worker throws.
+	 */
+	static void checkSortLimit(std::size_t cap) {
+
+		ScopedOverride<std::size_t> limit(GlobalThreadCaps::SORT_THREAD_CAP, cap);
+		bool caught = false;
+		try {
+			runSortJobs(4, [](std::size_t) { throw std::runtime_error("sort fixture"); });
+		} catch (const std::runtime_error&) {
+			caught = true;
+		}
+		CHECK(caught);
+
+		std::atomic<std::size_t> active{0};
+		std::atomic<bool> exceeded{false};
+		std::latch ready(3);
+		auto round = [&] {
+			ready.arrive_and_wait();
+			std::array<std::atomic<int>, 8> visits{};
+			runSortJobs(visits.size(), [&](std::size_t index) {
+				if (++active > cap) exceeded = true;
+				++visits.at(index);
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+				--active;
+			});
+			for (const auto& visitsToJob : visits) CHECK(visitsToJob.load() == 1);
+		};
+		auto first = std::async(std::launch::async, round);
+		auto second = std::async(std::launch::async, round);
+		round();
+		first.get();
+		second.get();
+		CHECK(!exceeded.load());
+
 	}
 
 	/**
@@ -162,6 +231,8 @@ namespace isocmd_tests {
 		CHECK(StringListView(emptyFiles).empty());
 		checkConversionFormats();
 		checkImageCacheMapping();
+		checkSortLimit(1);
+		checkSortLimit(2);
 		checkCacheSorting();
 
 	}

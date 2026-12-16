@@ -529,8 +529,13 @@ USB streaming, progress rendering and background imports also use dedicated thre
 Declare the group after the state borrowed by workers. Destruction and
 `wait()` wait for outstanding jobs without propagating worker exceptions.
 `collect()` retrieves results in submission order and propagates errors.
-List sorting uses one group per merge round. Database cleanup and both
-filter projections share the contiguous partitioner in `processChunks()`.
+Ordinary list sorts share one worker limit in either display mode. Before each sort or merge
+round, the caller reserves available slots. Workers claim chunks dynamically
+and the caller releases the slots after the group drains, including on errors.
+Toggling filename-only mode re-sorts caches directly on the shared pool. The
+sort setting still determines chunk sizes for this refresh, but it does not
+limit concurrent jobs during the toggle.
+Database cleanup and both filter projections share the contiguous partitioner in `processChunks()`.
 The USB writer shares task submission and progress initialization across
 silent and visible runs. Silent runs retain argument order and wait for every
 job. Visible runs sort the rows and keep the separate cancellation drain.

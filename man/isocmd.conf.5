@@ -118,7 +118,8 @@ Maximum threads for ISO database cleanup.
 Range: 1\-128. Default: 4.
 .TP
 .B thread_cap_for_list_sorting
-Maximum threads for list sorting.
+Maximum workers shared by ordinary list sorts. Re-sorting caches when
+toggling filename-only mode is limited only by the global pool.
 Range: 1\-64. Default: 2.
 .TP
 .B thread_cap_for_list_filtering
