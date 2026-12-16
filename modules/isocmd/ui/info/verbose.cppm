@@ -71,7 +71,7 @@ export {
 	std::string formatVerboseLine(std::string_view operation, std::string_view line);
 
 	/**
-	 * @brief Prints categorized results with a status symbol and inline operation label on each entry.
+	 * @brief Selects the result groups and their display order for verbose output.
 	 */
 	enum class VerboseLayout {
 		Basic,

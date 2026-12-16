@@ -42,15 +42,12 @@ import isocmd.ui.display.themes;
  * 3. **Progress estimation:** computes the total byte size of the selected
  *    files via estimateConversionBatchBytes() and the task count (one per
  *    file).
- * 4. **Execution:** spawns a dedicated thread for the live progress bar and
- *    enqueues at most numThreads workers into the static thread pool. Each
- *    worker pulls the next file index from a shared atomic counter and calls
- *    convertToISO() until none remain. This caps concurrency at
- *    CONV_THREAD_CAP while keeping load balanced, regardless of whether the
- *    file count divides evenly or individual files vary widely in size.
- * 5. **Post-processing & cleanup:** disables signal handlers, joins the
- *    progress thread, and — if importable ISO paths were collected — triggers a
- *    synchronous database update for the output paths before returning.
+ * 4. **Execution:** BatchProgress starts the renderer. runConvertWorkers()
+ *    submits numThreads jobs to the shared pool. Each worker claims indices
+ *    from an atomic counter and calls convertToISO() for each claimed file.
+ * 5. **Post-processing & cleanup:** BatchProgress::finish() ignores SIGINT
+ *    and joins the renderer. The controller then saves any importable ISO
+ *    paths to the database in one synchronous update.
  *
  * @param input    Raw user input string (indices, ranges, or keywords).
  * @param fileList Master list of image files used for index mapping (passed

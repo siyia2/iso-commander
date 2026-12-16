@@ -104,7 +104,9 @@ The operation processing interfaces are split into `processConversions`,
 `processCpMvRm` and `processMountUmount`; file-operation worker inputs and
 execution are declared in `isocmd.ops.cpMvRm.cpMvRm`. The shared progress renderer has its
 own `isocmd.ui.bar.progressBar` interface. The mount and conversion CLI handlers
-keep their own directory scanners.
+share `collectInputs()` and its recursive directory scanner, `scanDirectory()`,
+in [`src/cmd/cmdAutomationShared.cpp`](src/cmd/cmdAutomationShared.cpp).
+Each handler supplies its own file acceptance predicate.
 Database refresh persistence and report construction are in
 `isocmd.database.refreshReport`; the search controller calls the verbose renderer
 only after finalization. The committed filter is a single optional state.
@@ -123,14 +125,14 @@ background database import and enters the main menu.
 [`src/app/menu.cpp`](src/app/menu.cpp) routes the user to ISO management, legacy
 image conversion, database refresh or settings. The shared selection loop in
 `selection.cpp` maintains the active list, filtering,
-pagination and pending selections. They dispatch selected entries to the relevant
+pagination and pending selections. It dispatches selected entries to the relevant
 batch processor or the USB writer interface. The `isocmd.select.selectEntry` module
 exports only the two selection entry points. List loading is owned by
 `isocmd.ui.display.listLoader` (`src/ui/display/listLoader.cpp`); pagination,
 operation input processing, USB dispatch and result reporting are imported
 from their respective interfaces (`ui.interface.pagination`,
 `proc.processConversions`, `proc.processCpMvRm`, `proc.processMountUmount`,
-`write2usb.ui.mainUI` and `ui.info.verbose`).
+`write2usb.ui.dispatch` and `ui.info.verbose`).
 
 ### Non-interactive mode
 
@@ -142,7 +144,9 @@ corresponding `cmdAutomation*.cpp` files. CLI execution returns before interacti
 menu initialization and does not acquire the interactive single-instance lock.
 The CLI controls validation, silent mode and exit codes. The shared command
 implementation in `src/cmd/cmdAutomationShared.cpp` collects mount and conversion
-inputs and prints grouped summaries. After each handler validates its paths,
+inputs and prints grouped summaries through `printSummary()`. Interactive
+results use `verbosePrint()`. Both call `formatVerboseLine()` for individual
+entries. After each handler validates its paths,
 `executeMountBatch()` owns progress, scheduling and exit status for both mount
 and unmount. Only unmount attempts to remove the empty parent directory here.
 `BatchProgress` owns the ordinary operation counters and joins the renderer
@@ -440,8 +444,8 @@ flowchart TD
 ```
 
 The diagram shows the successful write path and optional verification, not every
-validation, failure or cancellation branch. The silent CLI has its own task
-execution path but calls the same writer entry point.
+validation, failure or cancellation branch. Silent CLI writes use `performSilent()`. Both silent and visible
+writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
 
 ### Main components
 
@@ -473,9 +477,8 @@ responsibility:
 - `ui/resizeAndProgress.cppm`: progress screen interface and lifecycle.
 - `ui/isoName.cppm`: USB-specific filename shortening; imports of shared text width
   helpers are explicit in the implementation and rendering callers.
-- `ui/dispatch.cppm`: batch execution interface.
-- `ui/mainUI.cppm`: interactive mapping and workflow entry points;
-  callers import the separated interfaces directly as needed.
+- `ui/dispatch.cppm`: interactive `writeToUsb()` entry point and USB batch execution.
+- `ui/mainUI.cppm`: device mapping and confirmation through `collectDeviceMappings()`.
 
 Module names follow these paths (for example,
 `isocmd.write2usb.device.deviceDiscovery` and `isocmd.write2usb.device.pairValidation`).
@@ -515,10 +518,12 @@ Each lock-free queue owns reusable hazard pointer slots. A queue operation
 borrows one slot to protect the current node and its successor. Each slot
 keeps its own retired nodes until a scan finds them unprotected or the
 queue is destroyed after all workers join.
-Concurrency is bounded by the combined pool limit and operation-specific caps
-loaded from configuration (`src/settings/setupOptions.cpp`). Not every subsystem
-uses only this pool: USB streaming, progress rendering and background imports
-also coordinate dedicated threads.
+The combined thread cap limits the size of the shared pool. Operation-specific
+settings in `src/settings/setupOptions.cpp` guide scheduling. Interactive
+controllers can submit more jobs than the configured operation cap. For example,
+conversion schedules at least two workers, mount batches use chunks of at most
+100 entries, and copy or move batches keep each duplicate filename group together.
+USB streaming, progress rendering and background imports also use dedicated threads.
 
 `WorkerGroup<Result>` generalizes the previous `BatchExecution` lifetime rule.
 Declare the group after the state borrowed by workers. Destruction and

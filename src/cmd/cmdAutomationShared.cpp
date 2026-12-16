@@ -34,7 +34,7 @@ using namespace IsoCli;
 
 /**
  * @brief Print a bold/reset-coloured informational line to stdout.
- *        Applies BoldReset prefix and appends a newline; gated by silentMode.
+ *        Unless silentMode is set, print BoldReset and a newline before the message.
  */
 void IsoCli::verboseInfo(bool silentMode, const std::string& msg) {
 
@@ -43,7 +43,7 @@ void IsoCli::verboseInfo(bool silentMode, const std::string& msg) {
 }
 
 /**
- * @brief Print a yellow warning notice to stdout and append a blank line.
+ * @brief Print a themed warning notice to stdout and append a blank line.
  *        Gated by silentMode.
  */
 void IsoCli::verboseWarn(bool silentMode, const std::string& msg) {
@@ -56,7 +56,7 @@ void IsoCli::verboseWarn(bool silentMode, const std::string& msg) {
 /**
  * @brief Emit a coloured warning to stderr, gated by silentMode.
  *
- * Prints the path in red, followed by the reason for the warning.
+ * Prints the optional path in the list theme’s index colour, followed by the reason.
  * Pass an empty @p path to omit the quoted-path segment entirely.
  * Adds a terminating period if the reason does not already have one.
  */

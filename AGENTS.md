@@ -53,7 +53,7 @@ Inspect the actual implementation and relevant callers before editing. Documenta
 
 ### Concurrency and terminal behavior
 
-- Preserve configured worker limits and existing scheduling policies. Ensure borrowed objects outlive `BatchExecution`; snapshot final counters after workers finish.
+- Preserve configured worker limits and existing scheduling policies. Declare `WorkerGroup<Result>` after the objects its workers borrow so those objects remain alive until the group finishes. Snapshot final counters after workers finish.
 - Ordinary operations use `GlobalState::g_operationCancelled` and `observeCancellation()`. USB batches use the latched stop source in `WriteSync` and per-row stop tokens.
 - USB cancellation may return to the UI before workers finish. Preserve shared ownership and drain management; never capture short-lived references in asynchronous tasks that can outlive their caller. Active progress rows must not move.
 - Restore descriptors, mounts, buffers, threads, signal handlers, keybindings and terminal attributes on all relevant exit paths.

@@ -35,7 +35,7 @@ export {
 	/**
 	 * @brief Loads ISO paths from the database into an output list.
 	 *
-	 * @param outList Vector to receive the loaded ISO paths.
+	 * @param globalIsoFileList Vector to receive the loaded ISO paths.
 	 */
 	void loadFromDatabase(std::vector<std::string>& globalIsoFileList);
 
@@ -45,7 +45,7 @@ export {
 	 * Duplicate paths are ignored. Oldest entries are evicted as needed to keep
 	 * the serialized database within its 1 MiB byte limit.
 	 *
-	 * @param discoveredISO Paths to add to the database.
+	 * @param globalIsoFileList Discovered ISO paths to merge into the database.
 	 * @param newISOFound Optional output flag set to true if new paths were saved.
 	 * @return true if new entries were successfully saved; false otherwise.
 	 */
