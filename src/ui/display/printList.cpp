@@ -321,29 +321,13 @@ namespace {
 		const std::string_view dirView{dir};
 		const std::string_view nameView{fname};
 
-		std::string_view dirShown = dirView;
-		bool dirCut = false;
-		bool dirDrop = cfg.showNamesOnly;
-
-		if (!cfg.showNamesOnly && cfg.usableCols > 0) {
-			const std::size_t prefixW = visibleWidth(output, rowStart);
-			const std::size_t nameW = utf8Cols(nameView);
-			if (prefixW + utf8Cols(dirView) + 1 + nameW > cfg.usableCols) {
-				const std::size_t fixed = prefixW + 1 + nameW;
-				const std::size_t budget = cfg.usableCols > fixed ? cfg.usableCols - fixed : 0;
-				if (budget >= 2) {
-					dirShown = tailColumns(dirView, budget - 1);
-					dirCut = true;
-				} else {
-					dirDrop = true;
-				}
+		if (!cfg.showNamesOnly) {
+			const auto reserved = visibleWidth(output, rowStart) + utf8Cols(nameView);
+			if (auto shown = fitListDirectory(dirView, reserved, cfg.usableCols)) {
+				output.append(cfg.colors.dir);
+				if (shown->size() < dirView.size()) output.append("\u2026");
+				appendText(output, {*shown, UI::Palette::BoldReset, "/"});
 			}
-		}
-
-		if (!dirDrop) {
-			output.append(cfg.colors.dir);
-			if (dirCut) output.append("\u2026");
-			appendText(output, {dirShown, UI::Palette::BoldReset, "/"});
 		}
 
 		output.append(cfg.isIsoMode ? cfg.colors.iso : cfg.colors.img).append(nameView);

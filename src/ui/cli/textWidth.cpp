@@ -210,3 +210,19 @@ std::string clipToWidth(std::string_view s, std::size_t maxCols) {
 
 }
 
+/**
+ * @brief Fit a directory before a slash and reserved row text. A shorter view
+ * needs a leading ellipsis. Omit the directory and slash for an empty optional.
+ */
+std::optional<std::string_view> fitListDirectory(
+	std::string_view directory, std::size_t reservedCols, std::size_t usableCols) {
+
+	if (!usableCols) return directory;
+	if (usableCols <= reservedCols) return std::nullopt;
+
+	const auto budget = usableCols - reservedCols - 1;
+	if (utf8Cols(directory) <= budget) return directory;
+	if (budget < 2) return std::nullopt;
+	return tailColumns(directory, budget - 1);
+
+}

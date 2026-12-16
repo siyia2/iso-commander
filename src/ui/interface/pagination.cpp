@@ -20,6 +20,7 @@ import isocmd.ui.display.display;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
+import isocmd.ui.cli.textWidth;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.util.sort;
@@ -217,12 +218,41 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
 }
 
 /**
+ * @brief Fit a copy, move or delete preview to the current terminal width.
+ * Keep the arrow and filename visible before allocating space to the directory.
+ */
+static std::string selectedPathRow(std::string_view path, std::size_t usableCols, const CpMvRmColors& colors) {
+
+	const auto slash = path.rfind('/');
+	const auto name = slash == path.npos ? path : path.substr(slash + 1);
+	std::string row;
+	row.reserve(path.size() + 64);
+	appendText(row, {colors.arrow, "-> "});
+
+	if (slash != path.npos) {
+		const auto dir = path.substr(0, slash);
+		const auto reserved = visibleWidth(row) + utf8Cols(name);
+		if (auto shown = fitListDirectory(dir, reserved, usableCols)) {
+			row += colors.dir;
+			if (shown->size() < dir.size()) row += "…";
+			appendText(row, {*shown, "/"});
+		}
+	}
+
+	appendText(row, {colors.iso, name});
+	if (usableCols) fitRowToWidth(row, 0, usableCols);
+	appendText(row, {UI::Palette::BoldReset, "\n"});
+	return row;
+
+}
+
+/**
  * @brief Renders a single page of entries with optional pagination headers and footers.
  *
  * Clears the scroll buffer, optionally displays errors, and outputs the subset of
  * entries corresponding to the given page index along with pagination navigation hints.
  *
- * @param entries             Pre-formatted strings to display.
+ * @param entries             Sorted, unclipped ISO display paths.
  * @param currentPage         Current page index (0-based) to render.
  * @param disablePagination   True if pagination is bypassed (all items fit on one page).
  * @param totalPages          Total number of available pages.
@@ -260,9 +290,12 @@ static void drawPaginatedPage(const std::vector<std::string>& entries,
 		          << UI::Palette::BoldReset << "\n\n";
 	}
 
-	// 3. Entries, directly to stdout
+	// 3. Refit only the visible page, without changing its order.
+	const auto cols = terminalSize().cols;
+	const auto usableCols = cols > 1 ? cols - 1 : 0;
+	const auto colors = getCpMvRmColors();
 	for (std::size_t i = start; i < end; ++i) {
-		std::cout << entries[i];
+		std::cout << selectedPathRow(entries[i], usableCols, colors);
 	}
 
 	// 4. Pagination footer (only if enabled and more than one page)
@@ -343,7 +376,7 @@ static bool handleNavigation(const std::string& userInput,
  * preventing completion matches from being displayed. The previous Tab
  * binding and completion callback are restored automatically afterward.
  *
- * @param entries              Pre-formatted strings to display.
+ * @param entries              Sorted, unclipped ISO display paths.
  * @param promptPrefix         Text prepended to the prompt string.
  * @param promptSuffix         Text appended to the prompt string.
  * @param setupEnvironmentFn   Callback to refresh the environment (e.g. re-print

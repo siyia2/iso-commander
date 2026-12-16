@@ -57,6 +57,13 @@ export {
 		std::size_t cols) noexcept;
 
 	/**
+	 * @brief Fit a directory before a slash and reserved row text. A shorter view
+	 * needs a leading ellipsis. Omit the directory and slash for an empty optional.
+	 */
+	std::optional<std::string_view> fitListDirectory(
+		std::string_view directory, std::size_t reservedCols, std::size_t usableCols);
+
+	/**
 	 * @brief Cuts the row that starts at @c out[from] to at most @p maxCols
 	 *        visible columns.
 	 *

@@ -79,7 +79,7 @@ export {
 	};
 
 	/**
-	 * @brief Builds formatted display entries for the selected ISO files.
+	 * @brief Builds unclipped display paths for the selected ISO files.
 	 *
 	 * Shared by the copy/move destination prompt and the remove confirmation.
 	 */

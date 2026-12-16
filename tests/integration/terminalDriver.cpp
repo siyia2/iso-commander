@@ -820,12 +820,32 @@ namespace isocmd_tests {
 		}
 
 		/**
+		 * @brief Check directory clipping and restoration without leaving the prompt.
+		 */
+		void checkFilePreviewResize(TerminalSession& term, const std::string& filename) {
+
+			const auto start = term.output.size();
+			term.resize(24, 32);
+			const auto end = waitForRepaintedInput(term, start);
+			const auto narrow = listFrame(term, start, end);
+			CHECK(has(narrow, "-> …") && has(narrow, "/" + filename + "\n"));
+
+			const auto restore = term.output.size();
+			term.resize(24, 120);
+			const auto next = waitForRepaintedInput(term, restore);
+			const auto wide = listFrame(term, restore, next);
+			CHECK(has(wide, "-> /") && has(wide, "/" + filename + "\n"));
+
+		}
+
+		/**
 		 * @brief Drive a copy from the interactive selection screen and check its destination.
 		 */
 		void checkWorkflowCopy(TerminalSession& term, const fs::path& source, const fs::path& dest) {
 
 			// Execute the original staged path, regardless of filter history.
 			workflowStep(term, "P", inputPrompt);
+			checkFilePreviewResize(term, "groupalpha1.iso");
 			const auto other = dest.parent_path().parent_path()/"second destination";
 			const auto existingParent = dest.parent_path().parent_path();
 			const auto parentMode = fs::status(existingParent).permissions();
@@ -870,6 +890,7 @@ namespace isocmd_tests {
 			workflowStep(term, "\x1b", inputPrompt);
 			workflowStep(term, "3\n", selectPrompt);
 			workflowStep(term, "1\n", inputPrompt);
+			checkFilePreviewResize(term, "groupalpha1.iso");
 			workflowStep(term, "n\n", selectPrompt); CHECK(fs::exists(source/"groupalpha1.iso"));
 			workflowStep(term, "1\n", inputPrompt);
 			const auto begin = term.output.size(); term.send("y\n"); waitForNewInput(term, begin);
@@ -891,6 +912,7 @@ namespace isocmd_tests {
 			workflowStep(term, "\x1b", inputPrompt);
 			auto frame = workflowStep(term, "4\n", selectPrompt); CHECK(has(frame, "groupalpha2.iso"));
 			workflowStep(term, "1\n", inputPrompt);
+			checkFilePreviewResize(term, "groupalpha2.iso");
 			CHECK(!fs::exists(dest));
 			const auto begin = term.output.size(); term.send(dest.string()+"\n");
 			waitForNewInput(term, begin);
@@ -1645,6 +1667,26 @@ namespace isocmd_tests {
 	}
 
 	/**
+	 * @brief Check that selected ISO paths shrink and expand during the same prompt.
+	 */
+	static std::size_t checkSelectedIsoResize(TerminalSession& term, unsigned short restoreCols) {
+
+		constexpr auto full = " 1> /fixture/selected/images/collection/playstation/samples/iso2.iso (200 B)";
+		const auto start = term.output.size();
+		term.resize(24, 60);
+		const auto end = waitForRepaintedInput(term, start);
+		const auto narrow = listFrame(term, start, end);
+		CHECK(has(narrow, " 1> …") && has(narrow, "/samples/iso2.iso (200 B)"));
+		CHECK(!has(narrow, full));
+		const auto restored = term.output.size();
+		term.resize(24, restoreCols);
+		const auto next = waitForRepaintedInput(term, restored);
+		CHECK(has(listFrame(term, restored, next), full));
+		return next;
+
+	}
+
+	/**
 	 * @brief Drive the pseudo-terminal scenario for USB mapping and confirmation.
 	 */
 	int writeUiTest(const char* binary) {
@@ -1657,6 +1699,8 @@ namespace isocmd_tests {
 				// One Tab completes a unique index and the common device prefix.
 				term.send("1\t");
 				end = waitForInputRow(term, term.waitFor("1>/dev/", end));
+				CHECK(inputRow(term, end).ends_with("1>/dev/"));
+				end = checkSelectedIsoResize(term, 120);
 				CHECK(inputRow(term, end).ends_with("1>/dev/"));
 				term.send("z\t");
 				end = waitForInputRow(term, term.waitFor("1>/dev/zero", end));
@@ -1674,8 +1718,7 @@ namespace isocmd_tests {
 				term.send("\n"); end = waitForNewInput(term, end);
 				const std::string mapping = "1>/dev/zero;2>/dev/null;1>/dev/full";
 				term.send(mapping+"\n"); end = waitForNewInput(term, end);
-				const auto start = term.output.size(); term.resize(24, 100);
-				end = waitForRepaintedInput(term, start);
+				end = checkSelectedIsoResize(term, 100);
 				term.send("n\n"); end = waitForNewInput(term, end);
 				// Declining retains the input for editing; resubmit it unchanged.
 				CHECK(inputRow(term, end).ends_with(mapping)); term.send("\n"); end = waitForNewInput(term, end);

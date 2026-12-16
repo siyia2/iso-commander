@@ -184,46 +184,55 @@ namespace MappingPrompt {
 	}
 
 	/**
-	 * @brief Builds the comprehensive device selection prompt string listing ISOs and targets.
-	 *
-	 * @param discover Callback that supplies the available USB devices.
-	 * @param selectedIsos Original collection of selected ISO inputs.
-	 * @param[out] sortedIsos Output parameter containing size-sorted ISO metadata.
-	 * @param[out] usbDevices Output parameter containing detected removable block devices.
-	 * @param wt The active write theme configuration.
-	 * @return std::string The fully formatted multi-line console prompt.
+	 * @brief Shorten the directory first and reserve space for the ISO size.
 	 */
-	std::string buildDevicePromptString(
-		const std::vector<IsoInfo>& selectedIsos,
-		std::vector<IsoInfo>& sortedIsos,
-		std::vector<std::string>& usbDevices,
-		const WriteTheme& wt, WriteMapping::Discover discover
-	) {
+	std::string selectedIsoRow(const IsoInfo& iso, std::size_t index, std::size_t usableCols, const WriteTheme& wt) {
 
-		sortedIsos = selectedIsos;
-		std::sort(sortedIsos.begin(), sortedIsos.end(), [](const IsoInfo& a, const IsoInfo& b) {
+		const auto [dir, name] = extractDirectoryAndFilename(iso.path, "write2usb");
+		std::string row = wt.indexCol + " " + std::to_string(index) + "> ";
+		const auto fixed = visibleWidth(row) + utf8Cols(iso.sizeStr) + 3; // " (size)"
+		if (!displayConfig::toggleNamesOnly) {
+			if (auto shown = fitListDirectory(dir, fixed + utf8Cols(name), usableCols)) {
+				row += wt.pathCol;
+				if (shown->size() < dir.size()) row += "…";
+				appendText(row, {*shown, "/"});
+			}
+		}
+		const auto nameStart = row.size();
+		appendText(row, {wt.fileCol, name});
+		if (usableCols > fixed + 1) fitRowToWidth(row, nameStart, usableCols - fixed);
+		appendText(row, {" ", UI::Palette::DimGray, "(", wt.sizeCol, iso.sizeStr, UI::Palette::DimGray, ")"});
+		if (usableCols && usableCols <= fixed + 1) fitRowToWidth(row, 0, usableCols);
+		return row;
 
-			return a.size > b.size;
+	}
 
-		});
+	/**
+	 * @brief Rebuild the prompt at the current width without rediscovering devices
+	 * or changing the indices used by completion and validation.
+	 */
+	struct DevicePrompt {
+		const std::vector<IsoInfo>& sortedIsos;
+		std::vector<DeviceInfo> deviceInfos;
+		const WriteTheme& wt;
 
+		/**
+		 * @brief Render selected images, devices and the mapping prompt.
+		 */
+		std::string render(std::size_t cols) const;
+	};
+
+	std::string DevicePrompt::render(std::size_t cols) const {
+
+		const auto usableCols = cols > 1 ? cols - 1 : 0;
 		std::ostringstream stream;
 		stream << "\n" << color << "Selected " << wt.fileCol << "ISO" << color << ":\n\n";
 
 		for (std::size_t i = 0; i < sortedIsos.size(); ++i) {
-			auto [isoDir, filename] = extractDirectoryAndFilename(sortedIsos[i].path, "write2usb");
-			stream << wt.indexCol << " " << (i + 1) << ">" << " ";
-			if (!displayConfig::toggleNamesOnly) {
-				stream << wt.pathCol << isoDir << "/";
-			}
-			stream << wt.fileCol << filename;
-			stream << " " << UI::Palette::DimGray << "(" << wt.sizeCol << sortedIsos[i].sizeStr
-			       << UI::Palette::DimGray << ")\n";
+			stream << selectedIsoRow(sortedIsos[i], i + 1, usableCols, wt) << "\n";
 		}
 
 		stream << "\n" << color << "Removable USB Flash Devices:" << wt.editorResetCol << "\n\n";
-		usbDevices = discover();
-		auto deviceInfos = collectAndSortDeviceInfos(usbDevices);
 
 		if (deviceInfos.empty()) {
 			stream << " " << wt.colorFailure << "No USB flash drives detected!" << wt.editorResetCol << "\n";
@@ -242,10 +251,6 @@ namespace MappingPrompt {
 				}
 			}
 		}
-
-		g_completerData.sortedIsos = &sortedIsos;
-		g_completerData.usbDevices = &usbDevices;
-		reset_custom_keybindingsForCpMvWrite2Usb();
 
 		stream << buildIdxPrompt(wt);
 		return stream.str();
@@ -278,7 +283,7 @@ namespace MappingPrompt {
 	 *
 	 * @param cols Current terminal column width constraint.
 	 * @param clearFirst If true, issues screen reset sequence codes before painting.
-	 * @param devicePrompt Original prompt content block string.
+	 * @param devicePrompt Device list and ISO selection to redraw.
 	 * @param mainInputString User-supplied input string to echo back.
 	 * @param warnRows Structural warning metadata row items.
 	 * @param wt The active write theme configuration.
@@ -287,7 +292,7 @@ namespace MappingPrompt {
 	std::vector<std::size_t> renderConfirmRows(
 		std::size_t cols,
 		bool clearFirst,
-		const std::string& devicePrompt,
+		const MappingPrompt::DevicePrompt& devicePrompt,
 		const std::string& mainInputString,
 		const std::vector<WarnRow>& warnRows,
 		const WriteTheme& wt
@@ -298,7 +303,7 @@ namespace MappingPrompt {
 
 		if (clearFirst) {
 			std::cout << "\033[H\033[2J\033[3J";
-			std::cout << promptHeaderForRepaint(devicePrompt);
+			std::cout << promptHeaderForRepaint(devicePrompt.render(cols));
 			std::cout << buildIdxPrompt(wt) << mainInputString << "\n";
 			std::cout << "\n";
 		} else {
@@ -347,7 +352,7 @@ namespace MappingPrompt {
 	 * @param wt The current write theme configuration.
 	 * @param color Color formatting string for error bullets.
 	 */
-	void renderErrorMessage(const std::string& devicePrompt,
+	void renderErrorMessage(const MappingPrompt::DevicePrompt& devicePrompt,
 		const std::string& mainInputString,
 		const std::vector<std::string>& errors,
 		const WriteTheme& wt,
@@ -356,7 +361,7 @@ namespace MappingPrompt {
 
 		SyncOutput sync;
 		clearScrollBuffer();
-		std::cout << promptHeaderForRepaint(devicePrompt);
+		std::cout << promptHeaderForRepaint(devicePrompt.render(terminalSize().cols));
 		std::cout << buildIdxPrompt(wt) << mainInputString << "\n";
 		std::cerr << "\n" << wt.editorErrorCol << "Errors:" << wt.editorResetCol << "\n";
 		for (const auto& e : errors) {
@@ -376,7 +381,7 @@ namespace MappingPrompt {
 	 * @return true when confirmed; false when declined or aborted.
 	 */
 	bool confirmDeviceMappings(
-		const std::string& devicePrompt,
+		const MappingPrompt::DevicePrompt& devicePrompt,
 		const std::string& mainInputString,
 		const std::vector<WarnRow>& warnRows,
 		const WriteTheme& wt,
@@ -504,7 +509,7 @@ namespace {
 	 *
 	 * Disables `SIGINT` and `Ctrl+D` before waiting for acknowledgement when validation fails.
 	 *
-	 * @param devicePrompt Rendered line editor prompt string.
+	 * @param devicePrompt Device list and ISO selection to redraw.
 	 * @param rawInput Raw user input string to re-display alongside the error message.
 	 * @param messages List of parse or validation error messages to render.
 	 * @param wt Active write theme configuration.
@@ -512,7 +517,7 @@ namespace {
 	 * @param ignoreSignals True to ignore `SIGINT` and disable `Ctrl+D` prior to prompting.
 	 */
 	void handlePromptErrors(
-		const std::string& devicePrompt,
+		const MappingPrompt::DevicePrompt& devicePrompt,
 		const std::string& rawInput,
 		const std::vector<std::string>& messages,
 		const WriteTheme& wt,
@@ -582,16 +587,26 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 
 		displayErrors();
 
-		std::vector<IsoInfo> sortedIsos;
-		std::vector<std::string> usbDevices;
-		const std::string devicePrompt =
-			MappingPrompt::buildDevicePromptString(selectedIsos, sortedIsos, usbDevices, wt, discover);
+		auto sortedIsos = selectedIsos;
+		std::sort(sortedIsos.begin(), sortedIsos.end(), [](const IsoInfo& a, const IsoInfo& b) {
+
+			return a.size > b.size;
+
+		});
+
+		auto usbDevices = discover();
+		const MappingPrompt::DevicePrompt devicePrompt{
+			sortedIsos, MappingPrompt::collectAndSortDeviceInfos(usbDevices), wt};
+
+		g_completerData.sortedIsos = &sortedIsos;
+		g_completerData.usbDevices = &usbDevices;
+		reset_custom_keybindingsForCpMvWrite2Usb();
 
 		const auto repaintDevices = [&] {
 
 			SyncOutput sync;
 			clearScrollBuffer();
-			std::cout << promptHeaderForRepaint(devicePrompt);
+			std::cout << promptHeaderForRepaint(devicePrompt.render(terminalSize().cols));
 
 		};
 
@@ -600,7 +615,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 		installPrefillStartupHook(pendingInput);
 		pendingInput.clear();
 
-		EditorLine deviceInput = editLineWithResize(devicePrompt, repaintDevices);
+		EditorLine deviceInput = editLineWithResize(devicePrompt.render(terminalSize().cols), repaintDevices);
 		clearPrefillStartupHook();
 
 		if (!deviceInput) return {};

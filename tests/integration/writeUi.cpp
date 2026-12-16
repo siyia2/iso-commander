@@ -211,7 +211,7 @@ namespace isocmd_tests {
 			setupLineEditorToIgnoreCtrlC(); editorBindKeySequence("\033", exit_handler);
 			updateSkinColor(); UI::Palette::updateDefaultColors();
 			const std::vector<IsoInfo> isos{{"/fixture/iso10.iso", "iso10.iso", 100, "100 B"},
-				{"/fixture/iso2.iso", "iso2.iso", 200, "200 B"}};
+				{"/fixture/selected/images/collection/playstation/samples/iso2.iso", "iso2.iso", 200, "200 B"}};
 			auto twoDevices = [] { return std::vector<std::string>{"/dev/zero", "/dev/null"}; };
 			auto cancelled = WriteMapping::collectWithDevices(isos, twoDevices, fakeValidate, false);
 			CHECK(cancelled.empty());
@@ -224,7 +224,7 @@ namespace isocmd_tests {
 			CHECK(mappings[1].first.filename == "iso10.iso" && mappings[1].second == "/dev/null");
 			CHECK(mappings[2].first.filename == "iso2.iso" && mappings[2].second == "/dev/full");
 			const std::vector<std::tuple<std::size_t, std::string, std::string>> expected{
-				{0, "/fixture/iso2.iso", "/dev/full"}, {1, "/fixture/iso2.iso", "/dev/zero"}, {2, "/fixture/iso10.iso", "/dev/null"}};
+				{0, "/fixture/selected/images/collection/playstation/samples/iso2.iso", "/dev/full"}, {1, "/fixture/selected/images/collection/playstation/samples/iso2.iso", "/dev/zero"}, {2, "/fixture/iso10.iso", "/dev/null"}};
 			for (int result = 0;result<4;++result) {
 				mode = result == 3?0:result; calls.clear();
 				setupSignalHandlerCancellations(); GlobalState::g_operationCancelled = false;

@@ -12,7 +12,7 @@ import std;
 export {
 
 	/**
-	 * @brief Renders a paginated list and captures one line of user input.
+	 * @brief Fits selected ISO display paths to the current page and reads one line of input.
 	 */
 	std::string handlePaginatedDisplay(
 		const std::vector<std::string>& entries,

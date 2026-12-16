@@ -27,11 +27,11 @@ import isocmd.util.stringManipulation;
 namespace fs = std::filesystem;
 
 /**
- * @brief Constructs formatted display entries for selected ISO files.
+ * @brief Constructs unclipped display paths for selected ISO files.
  *
  * @param indexChunks Chunks of indices pointing to selected files.
  * @param isoFiles Full list of available ISO file paths.
- * @return Formatted strings ready for console output.
+ * @return Display paths for sorting before width-dependent rendering.
  */
 std::vector<std::string> generateIsoEntries(
 	const std::vector<std::vector<int>>& indexChunks,
@@ -41,8 +41,6 @@ std::vector<std::string> generateIsoEntries(
 
 	std::vector<std::string> entries;
 
-	const CpMvRmColors colors = getCpMvRmColors();
-
 	for (const auto& chunk : indexChunks) {
 		for (int index : chunk) {
 			if (index <= 0 || static_cast<std::size_t>(index) > isoFiles.size()) continue;
@@ -51,22 +49,11 @@ std::vector<std::string> generateIsoEntries(
 				extractDirectoryAndFilename(isoFiles[index - 1], "cp_mv_rm");
 
 			std::string entry;
-			entry.reserve(isoDir.length() + filename.length() + 64);
-
-			entry += colors.arrow;
-			entry += "-> ";
-
 			if (!displayConfig::toggleNamesOnly) {
-				entry += colors.dir;
-				entry.append(isoDir);
-				entry += "/";
+				entry.reserve(isoDir.size() + 1 + filename.size());
+				entry.append(isoDir).append("/");
 			}
-
-			entry += colors.iso;
 			entry.append(filename);
-			entry += UI::Palette::BoldReset;
-			entry += '\n';
-
 			entries.push_back(std::move(entry));
 		}
 	}
