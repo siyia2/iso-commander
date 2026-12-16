@@ -217,6 +217,30 @@ namespace isocmd_tests {
 		return status;
 	}
 
+	/** @brief Check whether the fixture filesystem can store and lock recovery markers. */
+	static bool supportsCopyRecovery(const fs::path& path) {
+		ReadFd file(path);
+		if (posix::flock(file.fd, posix::kLOCK_EX | posix::kLOCK_NB) != 0) return false;
+		if (posix::fsetxattr(file.fd, "user.isocmd.probe", "1", 1, 0) != 0) return false;
+		CHECK(posix::fremovexattr(file.fd, "user.isocmd.probe") == 0);
+		return true;
+	}
+
+	/** @brief Scan while locked and confirm that the same batch skips a second scan after SIGKILL. */
+	static void checkBatchRecovery(Child& child, const fs::path& src, const fs::path& abandoned) {
+		CopyRecovery batch;
+		std::error_code ec;
+		const auto dir = src.parent_path();
+		CHECK(bufferedCopyWithProgress(src, dir/"first.iso", nullptr, ec, &batch));
+		CHECK(fs::exists(abandoned));
+		const int status = killCopyChild(child);
+		CHECK(!posix::exited(status) && fs::file_size(abandoned) == 4*1024*1024);
+		CHECK(bufferedCopyWithProgress(src, dir/"."/"second.iso", nullptr, ec, &batch));
+		CHECK(batch.directories.size() == 1 && fs::exists(abandoned));
+		ReadFd finished(dir/"second.iso");
+		CHECK(posix::fgetxattr(finished.fd, "user.isocmd.copy-v3", nullptr, 0) < 0);
+	}
+
 	/** @brief Kill a real FIFO-fed copy and recover its abandoned output. */
 	void killedCopyRecovery() {
 
@@ -232,13 +256,17 @@ namespace isocmd_tests {
 		feedKilledCopy(child.fd, chunk, deadline);
 		const auto abandoned = waitForCopyPartial(tmp.path, chunk.size(), deadline);
 		CHECK(!abandoned.empty() && readFile(dst) == "sentinel");
-		const int status = killCopyChild(child);
-		CHECK(!posix::exited(status) && fs::file_size(abandoned) == chunk.size());
+		checkBatchRecovery(child, src, abandoned);
 		CHECK(readFile(dst) == "sentinel" && readFile(legacy) == "unrelated");
 		std::error_code ec;
 		CHECK(bufferedCopyWithProgress(src, dst, nullptr, ec));
 		CHECK(readFile(dst) == "recovered" && readFile(src) == "recovered");
-		CHECK(copyPartials(tmp.path).empty() && readFile(legacy) == "unrelated");
+		CHECK(readFile(legacy) == "unrelated");
+		if (supportsCopyRecovery(src)) {
+			CHECK(copyPartials(tmp.path).empty());
+		} else {
+			CHECK(fs::file_size(abandoned) == chunk.size());
+		}
 
 	}
 

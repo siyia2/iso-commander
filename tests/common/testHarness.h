@@ -98,7 +98,7 @@ namespace isocmd_tests {
 		std::vector<fs::path> result;
 		for (const auto& entry : fs::directory_iterator(directory)) {
 			const auto name = entry.path().filename().string();
-			if (name.starts_with(".isocmd-copy-v2-") && name.ends_with(".part"))
+			if (name.starts_with(".isocmd-copy-v3-") && name.ends_with(".part"))
 				result.push_back(entry.path());
 		}
 		return result;

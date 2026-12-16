@@ -228,25 +228,39 @@ namespace isocmd_tests {
 		CHECK(std::ranges::distance(fs::directory_iterator(dir)) == 2);
 	}
 
-	/** @brief Recover abandoned partials without touching active or unrelated entries. */
+	/** @brief Directory locks held by other tools must not delay a copy. */
+	static void checkLockedDirectory(const fs::path& src, const fs::path& dir) {
+		ReadFd guard(dir);
+		const int locked = posix::flock(guard.fd, posix::kLOCK_SH);
+		if (locked != 0 && posix::error() == posix::kEOPNOTSUPP) return;
+		CHECK(locked == 0);
+		auto copy = std::async(std::launch::async, [&] {
+			std::error_code ec;
+			return bufferedCopyWithProgress(src, dir / "locked.iso", nullptr, ec);
+		});
+		const auto status = copy.wait_for(std::chrono::seconds(5));
+		const int unlocked = posix::flock(guard.fd, posix::kLOCK_UN);
+		CHECK(unlocked == 0 && status == std::future_status::ready);
+		CHECK(copy.get() && readFile(dir / "locked.iso") == "new");
+	}
+
+	/** @brief Preserve unmarked files, symlinks and hardlinks in both naming schemes. */
 	static void checkCopyTempRecovery() {
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest";
 		fs::create_directory(dir);
 		writeFile(src, "new");
-		const auto stale = dir/".isocmd-copy-v2-1.part", active = dir/".isocmd-copy-v2-2.part";
-		const auto link = dir/".isocmd-copy-v2-3.part", hard = dir/".isocmd-copy-v2-4.part";
-		writeFile(stale, "abandoned"); writeFile(active, "active");
-		fs::create_symlink(src, link); fs::create_hard_link(src, hard);
-		const int fd = posix::open(active.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC);
-		CHECK(fd >= 0);
-		CHECK(posix::flock(fd, posix::kLOCK_EX) == 0);
+		const auto legacy = dir/".isocmd-copy-v2-1.part", unrelated = dir/".isocmd-copy-v3-2.part";
+		const auto link = dir/".isocmd-copy-v3-3.part", hard = dir/".isocmd-copy-v3-4.part";
+		writeFile(legacy, "legacy");
+		writeFile(unrelated, "unrelated");
+		fs::create_symlink(src, link);
+		fs::create_hard_link(src, hard);
 		CHECK(runTransfer(src, {dir}, true, false, false).done == 1);
-		CHECK(!fs::exists(stale) && readFile(active) == "active");
+		checkLockedDirectory(src, dir);
+		CHECK(readFile(legacy) == "legacy" && readFile(unrelated) == "unrelated");
 		CHECK(fs::is_symlink(link) && fs::equivalent(src, hard));
-		CHECK(posix::close(fd) == 0);
-		CHECK(runTransfer(src, {dir}, true, false, false).done == 1);
-		CHECK(!fs::exists(active) && readFile(src) == "new");
+		CHECK(readFile(src) == "new" && readFile(dir/src.filename()) == "new");
 	}
 
 	/**

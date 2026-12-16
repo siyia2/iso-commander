@@ -51,7 +51,7 @@ bool performMoveOperation(OperationContext& ctx, const TransferPaths& paths, std
 	if (renameTransfer(ctx, paths, fileSize)) return true;
 
 	std::error_code ec;
-	if (!bufferedCopyWithProgress(paths.srcPath, paths.destPath, ctx.completedBytes, ec)) {
+	if (!bufferedCopyWithProgress(paths.srcPath, paths.destPath, ctx.completedBytes, ec, ctx.recovery)) {
 		return logOperationResult(ctx, paths, false, ec);
 	}
 	if (!fs::remove(paths.srcPath, ec)) {

@@ -32,6 +32,7 @@ module;
 #include <sys/sysmacros.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <sys/xattr.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -42,6 +43,7 @@ export namespace posix {
 	// Native types; aliases preserve the original ABI and layout.
 	using dev_t = ::dev_t;
 	using gid_t = ::gid_t;
+	using ino_t = ::ino_t;
 	using loop_info64 = ::loop_info64;
 	using nfds_t = ::nfds_t;
 	using off_t = ::off_t;
@@ -74,10 +76,13 @@ export namespace posix {
 	using ::fchown;
 	using ::fcntl;
 	using ::fdopen;
+	using ::fgetxattr;
 	using ::fileno;
 	using ::flock;
 	using ::fork;
 	using ::forkpty;
+	using ::fremovexattr;
+	using ::fsetxattr;
 	using ::fstat;
 	using ::fsync;
 	using ::ftruncate;

@@ -356,15 +356,26 @@ Destination prompting and validation live in `src/ops/cpMvRm/cpMvDestPrompt.cpp`
 and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`
 within `src/ops/cpMvRm/`. Their common module interface is
 `isocmd.ops.cpMvRm.cpMvRm`.
-Copies and move fallbacks exclusively create a reserved `.isocmd-copy-v2-<digits>.part`
-sibling using `O_EXCL`. A directory lock serializes recovery and creation;
-an exclusive file lock protects each active partial through publication.
-Later copies into the same directory recover unlocked, same-owner regular
-partials with one link in this reserved namespace. Existing legacy `.part`
-files and symlinks are left alone even with `-o`.
-Recovery and temporary creation require destination directory read access and
-advisory `flock` support on the directory and temporary files. Abandoned
-partials are recovered on a subsequent copy into that directory, not at startup.
+Copies and move fallbacks create a unique sibling named
+`.isocmd-copy-v3-<digits>.part` with `O_EXCL`. Each batch tracks destination
+directories by device and inode in `FileOperationProgress::recovery`. Only the
+first buffered transfer per directory scans for abandoned partials. The mutex
+protects the directory set only. No directory lock is taken, and the scan
+checks cancellation between entries. Standalone copies have their own scan.
+
+After acquiring a nonblocking exclusive file lock, the writer sets the
+`user.isocmd.copy-v3` extended attribute to the temporary name and inode.
+Recovery requires the matching marker, a regular file owned by the effective
+user with a single link, and a nonblocking exclusive lock. It rechecks the
+marker under lock and verifies the directory entry before unlinking it.
+The writer removes the marker before closing and publishing the file.
+Unmarked files, including v2 partials, are never reclaimed by the scan.
+
+If locking or marking is unavailable, copying still works. Cancellation and
+ordinary errors still trigger cleanup. A forced exit can leave an unmarked
+partial requiring manual cleanup, including if interrupted before marking or
+between marker removal and publication. A later batch can reclaim marked
+partials left by a killed worker.
 Only a complete, successfully closed file may be renamed to its destination.
 Cancellation and errors must not be reported as successful copies. Use filesystem paths rather than string
 concatenation when constructing destination paths.

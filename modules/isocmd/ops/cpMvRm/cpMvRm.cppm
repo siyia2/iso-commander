@@ -37,6 +37,12 @@ export {
 		bool overwriteExisting = false;
 	};
 
+	/** @brief Share one recovery scan per destination across a batch's workers. */
+	struct CopyRecovery {
+		std::mutex mutex;
+		std::set<std::pair<posix::dev_t, posix::ino_t>> directories;
+	};
+
 	/**
 	 * @brief Shared progress counters and recorded destination paths for an ISO operation.
 	 */
@@ -70,6 +76,7 @@ export {
 		 * @brief Subset of failed tasks that were cancelled.
 		 */
 		std::atomic<std::size_t>* cancelledTasks = nullptr;
+		CopyRecovery recovery{};
 	};
 
 	/**
@@ -246,6 +253,8 @@ export {
 		 */
 		std::atomic<std::size_t>* completedBytes = nullptr;
 		std::atomic<std::size_t>* cancelledTasks = nullptr;
+		CopyRecovery* recovery = nullptr;
+
 		/**
 		 * @brief Account for one failed task, including observed cancellation.
 		 */
@@ -277,7 +286,8 @@ export {
 		const fs::path& src,
 		const fs::path& dst,
 		std::atomic<std::size_t>* completedBytes,
-		std::error_code& ec
+		std::error_code& ec,
+		CopyRecovery* recovery = nullptr
 	);
 
 	/**

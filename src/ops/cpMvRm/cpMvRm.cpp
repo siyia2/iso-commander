@@ -344,6 +344,7 @@ void executeFileOperationChunk(
 		},
 		.completedBytes = &progress.completedBytes,
 		.cancelledTasks = progress.cancelledTasks,
+		.recovery = &progress.recovery,
 	};
 
 	// Parse destinations.

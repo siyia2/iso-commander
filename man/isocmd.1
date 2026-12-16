@@ -183,6 +183,12 @@ when no transfers succeed. Existing files are not overwritten without
 \-o; registration does not indicate a successful transfer or verify that
 the destination matches the source. Cancelled operations and other failures
 do not contribute paths.
+.sp
+After an abrupt exit, a later buffered copy into the same directory can
+remove abandoned temporary files marked by ISO Commander. Recovery requires
+file locking and user extended attributes. Copies still work without them.
+Unmarked temporary files, including those from earlier releases, are left
+in place and may require manual cleanup.
 .TP
 .B Convert2ISO
 Convert supported disc images to ISO using ported converters. Output naming
