@@ -26,59 +26,38 @@ import isocmd.ui.info.verbose;
 import isocmd.util.sort;
 import isocmd.util.stringManipulation;
 
+/**
+ * @brief Parse a decimal prefix just as the editor's previous stoi/stoul calls did.
+ * A recognized but invalid jump must never become an operation selection.
+ */
+static PageAction jumpToPage(std::string_view command, std::size_t total, std::size_t& page) {
+	if (command.size() < 2 || command.front() != 'g' || command[1] < '0' || command[1] > '9')
+		return PageAction::Input;
+	std::size_t target = 0;
+	const auto parsed = std::from_chars(command.data() + 1, command.data() + command.size(), target);
+	if (parsed.ec != std::errc{} || !target || target > total) return PageAction::Invalid;
+	page = target - 1;
+	return PageAction::Selected;
+}
+
+/**
+ * @brief Move within the page bounds or delegate a direct jump to the parser.
+ */
+PageAction navigatePage(std::string_view command, std::size_t total, std::size_t& page, bool signedJump) {
+	if (command == "PgUp") {
+		if (!page) return PageAction::Boundary;
+		--page;
+	} else if (command == "PgDn") {
+		if (!total || page >= total - 1) return PageAction::Boundary;
+		++page;
+	} else {
+		if (signedJump) total = std::min(total, std::size_t(std::numeric_limits<int>::max()));
+		return jumpToPage(command, total, page);
+	}
+	return PageAction::Selected;
+}
+
 namespace {
-
-	/**
-	 * @brief Handles 'PgDn' (next page) and 'PgUp' (previous page) navigation commands.
-	 *
-	 * @param command The input command string from the user.
-	 * @param totalPages The total number of available pages.
-	 * @param currentPage Reference to the current page index, updated if navigation occurs.
-	 * @param needsScreenClear Reference to the flag set to true if the screen needs to be cleared/redrawn.
-	 * @return true if the command was a pagination command and successfully handled; false otherwise.
-	 */
-	bool handlePaginationCommand(const std::string& command, std::size_t totalPages, std::size_t& currentPage, bool& needsScreenClear) {
-
-		if (command == "PgDn") {
-			if (totalPages > 0 && currentPage < totalPages - 1)
-				currentPage++;
-			needsScreenClear = true;
-			return true;
-		}
-		if (command == "PgUp") {
-			if (currentPage > 0)
-				currentPage--;
-			needsScreenClear = true;
-			return true;
-		}
-		return false;
-
-	}
-
-	/**
-	 * @brief Handles 'g<num>' direct page-jump commands.
-	 *
-	 * @param command The input command string from the user.
-	 * @param totalPages The total number of available pages.
-	 * @param currentPage Reference to the current page index, updated if jump is valid.
-	 * @param needsScreenClear Reference to the flag set to true if the screen needs to be cleared/redrawn.
-	 * @return true if the command matched the go-to pattern and was handled; false otherwise.
-	 */
-	bool handleGoToCommand(const std::string& command, std::size_t totalPages, std::size_t& currentPage, bool& needsScreenClear) {
-
-		if (command.size() >= 2 && command[0] == 'g' && std::isdigit(command[1])) {
-			try {
-				int pageNum = std::stoi(command.substr(1)) - 1;
-				if (totalPages > 0 && pageNum >= 0 && pageNum < static_cast<int>(totalPages)) {
-					currentPage = pageNum;
-					needsScreenClear = true;
-				}
-			} catch (...) {}
-			return true;
-		}
-		return false;
-
-	}
 
 	/**
 	 * @brief Handles the '?' help command, updating ISO list state and triggering help selections.
@@ -194,9 +173,11 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
 	if (totalPages > 0 && currentPage >= totalPages)
 		currentPage = totalPages - 1;
 
-	if (handlePaginationCommand(command, totalPages, currentPage, needsScreenClear)) return true;
-
-	if (handleGoToCommand(command, totalPages, currentPage, needsScreenClear)) return true;
+	const auto action = navigatePage(command, totalPages, currentPage, true);
+	if (action != PageAction::Input) {
+		if (action != PageAction::Invalid) needsScreenClear = true;
+		return true;
+	}
 
 	if (command == "?") {
 		handleHelpCommand(isUnmount, isMount, isAtISOList, needsScreenClear, filteringIndicator);
@@ -309,63 +290,6 @@ static void drawPaginatedPage(const std::vector<std::string>& entries,
 }
 
 /**
- * @brief Parses and executes navigation commands such as page turns or direct jumps.
- *
- * Recognizes inputs like "PgUp", "PgDn", or page jump commands matching "g<num>".
- * Updates the current page reference and page-turn flag if a valid page change
- * is possible. Recognized navigation commands are consumed even when they
- * cannot change the current page.
- *
- * @param userInput    The trimmed string input provided by the user.
- * @param totalPages   Total number of valid pages available.
- * @param currentPage  Reference to the current page index (modified if navigation succeeds).
- * @param isPageTurn   Reference to the page-turn flag (set to true if the page changes).
- * @return true        If the input is a recognized navigation command.
- * @return false       If the input is not a recognized navigation command.
- */
-static bool handleNavigation(const std::string& userInput,
-	std::size_t totalPages,
-	std::size_t& currentPage,
-	bool& isPageTurn) {
-
-	if (userInput.empty()) return false;
-
-	if (userInput.size() >= 2 &&
-		userInput[0] == 'g' &&
-		std::isdigit(static_cast<unsigned char>(userInput[1]))) {
-		try {
-			const std::size_t requestedPage = std::stoul(userInput.substr(1));
-
-			if (requestedPage >= 1 && requestedPage <= totalPages) {
-				currentPage = requestedPage - 1;
-				isPageTurn = true;
-			}
-		} catch (...) {}
-
-		return true;
-	}
-	else if (userInput == "PgDn") {
-		if (totalPages > 0 && currentPage < totalPages - 1) {
-			++currentPage;
-			isPageTurn = true;
-		}
-
-		return true;
-	}
-	else if (userInput == "PgUp") {
-		if (currentPage > 0) {
-			--currentPage;
-			isPageTurn = true;
-		}
-
-		return true;
-	}
-
-	return false;
-
-}
-
-/**
  * @brief Paginated display loop used by secondary prompts (e.g. confirming
  * files for Copy/Move/Delete).
  *
@@ -377,12 +301,8 @@ static bool handleNavigation(const std::string& userInput,
  * binding and completion callback are restored automatically afterward.
  *
  * @param entries              Sorted, unclipped ISO display paths.
- * @param promptPrefix         Text prepended to the prompt string.
- * @param promptSuffix         Text appended to the prompt string.
- * @param setupEnvironmentFn   Callback to refresh the environment (e.g. re-print
- *                             static headers).
- * @param isPageTurn           Set to true when the last input was a pagination
- *                             command, false otherwise.
+ * @param finalPrompt Complete prompt, including the blank line above it.
+ * @param setupEnvironmentFn Receives whether a valid navigation request preceded this draw.
  * @param currentPage          Current page index (0-based). Persists across calls
  *                             to avoid resetting on re-entry.
  * @param disableTabCompletion Set to true to disable Tab completion temporarily;
@@ -390,10 +310,8 @@ static bool handleNavigation(const std::string& userInput,
  * @return std::string         The user's non-navigation input string, or "EOF_SIGNAL" on Ctrl+D.
  */
 std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
-	const std::string& promptPrefix,
-	const std::string& promptSuffix,
-	const std::function<void()>& setupEnvironmentFn,
-	bool& isPageTurn,
+	const std::string& finalPrompt,
+	const std::function<void(bool)>& setupEnvironmentFn,
 	std::size_t& currentPage,
 	bool disableTabCompletion) {
 
@@ -403,6 +321,7 @@ std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
 	std::size_t totalEntries = entries.size();
 	std::size_t totalPages = disablePagination ? 1 : ((totalEntries + GlobalState::ITEMS_PER_PAGE - 1) / GlobalState::ITEMS_PER_PAGE);
 
+	bool isPageTurn = false;
 	auto drawPage = [&](bool withErrors) {
 
 		drawPaginatedPage(entries, currentPage, disablePagination, totalPages, c, withErrors);
@@ -411,11 +330,11 @@ std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
 
 	while (true) {
 		SyncOutput promptFrame;
-		if (setupEnvironmentFn) setupEnvironmentFn();
+		setupEnvironmentFn(isPageTurn);
 
 		drawPage(true);
 
-		const std::string finalPrompt = promptPrefix + promptSuffix;
+
 
 		const auto repaint = [&] {
 
@@ -434,10 +353,9 @@ std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
 
 		std::string userInput = trimWhitespace(*input);
 
-		if (handleNavigation(userInput, totalPages, currentPage, isPageTurn)) continue;
-
-		isPageTurn = false;
-		return userInput;
+		const auto action = navigatePage(userInput, totalPages, currentPage);
+		if (action == PageAction::Selected) isPageTurn = true;
+		if (action == PageAction::Input) return userInput;
 	}
 
 }

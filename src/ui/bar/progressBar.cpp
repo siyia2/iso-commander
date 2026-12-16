@@ -101,31 +101,6 @@ namespace {
 	constexpr int kMinSafeCols = 8;
 
 	/**
-	 * @brief Compare terminal row and column counts.
-	 */
-	bool sameSize(const TermSize& a, const TermSize& b) {
-
-		return a.cols == b.cols && a.rows == b.rows;
-
-	}
-
-	/**
-	 * @brief Count the decimal digits needed to display the value.
-	 */
-	std::size_t numDigits(std::size_t n) {
-
-		std::size_t d = 1;
-
-		while (n >= 10) {
-			n /= 10;
-			++d;
-		}
-
-		return d;
-
-	}
-
-	/**
 	 * @brief Format a byte count in the progress display's size units.
 	 */
 	std::string formatSize(double bytes) {
@@ -160,42 +135,22 @@ namespace {
 	/**
 	 * @brief Clips every line of a multi-line text.
 	 */
-	std::string clipText(const std::string& text, std::size_t maxCols) {
-
+	std::string clipText(std::string_view text, std::size_t maxCols) {
 		std::string out;
-		std::size_t start = 0;
-
-		while (true) {
-			const std::size_t nl = text.find('\n', start);
-
-			if (nl == std::string::npos) {
-				out += clipToWidth(text.substr(start), maxCols);
-				break;
-			}
-
-			out += clipToWidth(text.substr(start, nl - start), maxCols);
-			out += '\n';
-			start = nl + 1;
+		out.reserve(text.size());
+		for (auto line : std::views::split(text, '\n')) {
+			if (line.begin() != text.begin()) out += '\n';
+			out += clipToWidth(std::string_view(line.begin(), line.end()), maxCols);
 		}
-
 		return out;
-
 	}
 
 	/**
 	 * @brief Returns the configured processing bar width for an operation.
 	 */
-	int processingBarWidthFor(const std::string& operation) {
-
-		if (operation.find("mount") != std::string::npos ||
-			operation.find("umount") != std::string::npos) {
-			return 46;
-		}
-
-		if (operation.find("2iso") != std::string::npos) return 47;
-
-		return 41;
-
+	std::size_t processingBarWidthFor(std::string_view operation) {
+		if (operation.contains("mount")) return 46;
+		return operation.contains("2iso") ? 47 : 41;
 	}
 
 	// ============================================================================
@@ -218,10 +173,7 @@ namespace {
 			: pc_(resolveProgressTheme()), job_(context),
 			  processingBarWidth_(processingBarWidthFor(context.operation)),
 			  bytesTrackingEnabled_(context.completedBytes != nullptr),
-			  totalBytesFormatted_(
-		          context.completedBytes != nullptr
-		              ? formatSize(static_cast<double>(context.totalBytes))
-		              : std::string()),
+			  totalBytesFormatted_(bytesTrackingEnabled_ ? formatSize(context.totalBytes) : ""),
 			  curSize_(watcher_.get()),
 			  lastSize_(curSize_) {}
 
@@ -237,16 +189,10 @@ namespace {
 				{watcher_.wakeFd(), posix::kPOLLIN, 0},
 			};
 
-			bool finished = false;
-
-			while (!finished) {
+			do {
 				waitForEvents(pfds);
-				finished = paintFrame();
-
-				if (finished) {
-					finish();
-				}
-			}
+			} while (!paintFrame());
+			finish();
 
 			std::cout << '\n';
 
@@ -271,18 +217,6 @@ namespace {
 			std::size_t bytes;
 		};
 
-		struct LineContext {
-			std::size_t completedTasks = 0;
-			std::string timeStr;
-			std::string pctStr;
-			std::size_t usableCols = 1;
-			int barWidth = 0;
-			int progressPos = 0;
-			bool useFinalLayout = false;
-			bool cancelled = false;
-			double elapsed = 0.0;
-		};
-
 		// ---- main loop ------------------------------------------------------
 
 		/**
@@ -304,15 +238,9 @@ namespace {
 		 */
 		void waitForEvents(posix::pollfd* pfds) {
 
-			if (posix::poll(pfds, 2, 100) > 0) {
-				if (pfds[0].revents & posix::kPOLLIN) {
-					drainStdin();
-				}
-
-				if (pfds[1].revents & posix::kPOLLIN) {
-					watcher_.drainWake();
-				}
-			}
+			if (posix::poll(pfds, 2, 100) <= 0) return;
+			if (pfds[0].revents & posix::kPOLLIN) drainStdin();
+			if (pfds[1].revents & posix::kPOLLIN) watcher_.drainWake();
 
 		}
 
@@ -325,7 +253,7 @@ namespace {
 
 			curSize_ = watcher_.get();
 
-			const bool resized = hasDrawn_ && !sameSize(curSize_, lastSize_);
+			const bool resized = hasDrawn_ && curSize_ != lastSize_;
 
 			std::string frame;
 
@@ -336,18 +264,14 @@ namespace {
 			}
 
 			captureLiveCounters();
-			frame += render(false, false, false);
+			frame += render(false);
 
 			lastSize_ = curSize_;
 			hasDrawn_ = true;
 
 			const bool done = job_.isComplete->load(std::memory_order_acquire);
 
-			if (!done && lastRenderedLines_ > 1) {
-				frame += "\033[";
-				frame += std::to_string(lastRenderedLines_ - 1);
-				frame += "A";
-			}
+			if (!done && bytesTrackingEnabled_) frame += "\033[2A";
 
 			SyncOutput sync;
 			std::cout << frame << std::flush;
@@ -430,252 +354,101 @@ namespace {
 		}
 
 		/**
-		 * @brief Refresh the displayed byte count and throughput for the latest sample.
+		 * @brief Format a byte rate, retaining the zero-duration fallback.
 		 */
-		void updateSpeedCache(std::size_t completedBytesValue, double elapsed) {
-
-			if (!bytesTrackingEnabled_ ||
-				completedBytesValue == lastCompletedBytes_) {
-				return;
-			}
-
-			cachedCompletedBytesFormatted_ =
-				formatSize(static_cast<double>(completedBytesValue));
-
-			const double speed = elapsed > 0.0
-				? static_cast<double>(completedBytesValue) / elapsed
-				: 0.0;
-
-			cachedSpeedFormatted_ = formatSize(speed) + "/s";
-			lastCompletedBytes_ = completedBytesValue;
-
+		static std::string rate(std::size_t bytes, double elapsed) {
+			return formatSize(elapsed > 0 ? bytes / elapsed : 0.0) + "/s";
 		}
 
 		/**
-		 * @brief Returns the widest bar the bytes/speed lines allow.
+		 * @brief Fit the task count, time and optional byte lines in the terminal.
+		 * The processed line always exceeds the minimum speed-line width.
 		 */
-		std::size_t bytesLinesMaxBar(std::size_t usable) const {
-
-			const std::size_t sizeWidth =
-				std::max<std::size_t>(totalBytesFormatted_.size(), 10);
-
-			const std::size_t line2Text = 11 + sizeWidth + 1 + sizeWidth;
-			const std::size_t line3Text = 7 + 10 + 2 + 6;
-			const std::size_t textW = std::max(line2Text, line3Text);
-
-			return usable > 3 + textW ? usable - 3 - textW : 0;
-
-		}
-
-		/**
-		 * @brief Fit the bar into the available columns for the selected layout.
-		 */
-		int barWidthFor(
-			std::size_t timeLen,
-			std::size_t usable,
-			bool useFinalLayout) const {
-
-			const std::size_t taskDigits = numDigits(job_.totalTasks);
-			const std::size_t timeWidth = std::max<std::size_t>(timeLen, 5);
-
-			const std::size_t line1Fixed =
-				1 + 2 + 3 + 3 + taskDigits + 1 + taskDigits + 8 + timeWidth + 1;
-
-			std::size_t maxBar = usable > line1Fixed
-				? usable - line1Fixed
-				: 0;
-
+		std::size_t barWidth(std::size_t timeLength, bool final) const {
+			auto fixed = 19 + 2 * totalTasksText_.size() + std::max<std::size_t>(timeLength, 5);
 			if (bytesTrackingEnabled_) {
-				maxBar = std::min(maxBar, bytesLinesMaxBar(usable));
+				const auto sizeWidth = std::max<std::size_t>(totalBytesFormatted_.size(), 10);
+				fixed = std::max(fixed, 15 + 2 * sizeWidth);
 			}
-
-			const std::size_t configuredBar = static_cast<std::size_t>(
-				useFinalLayout ? finalBarWidth_ : processingBarWidth_);
-
-			return static_cast<int>(
-				std::min(configuredBar, std::max(kMinBarWidth, maxBar)));
-
+			const auto available = usableCols() > fixed ? usableCols() - fixed : 0;
+			return std::clamp(available, kMinBarWidth, final ? std::size_t{30} : processingBarWidth_);
 		}
 
 		/**
-		 * @brief Compose the graphical bar and percentage for a progress frame.
+		 * @brief Append full runs of bar cells, including the live cursor's color reset.
 		 */
-		std::string buildBarLine(const LineContext& ctx) const {
+		std::string barLine(std::size_t width, double fraction, const std::string& time, bool final) const {
+			const auto position = static_cast<std::size_t>(width * fraction);
+			const bool arrow = !final && position < width;
+			std::string line;
+			line.reserve(width + 128);
+			appendText(line, {color, "[", color});
+			line.append(position, '=');
+			if (arrow) appendText(line, {">", color});
+			line.append(width - position - arrow, ' ');
+			appendText(line, {color, "] ", formatFixed(fraction * 100, 0), "% (",
+			                  std::to_string(visibleCounters_.completed), "/", totalTasksText_, ") Time: ", time, "s"});
+			return line;
+		}
 
-			std::ostringstream l1;
+		/**
+		 * @brief Clip the line before erasing stale cells at its right edge.
+		 */
+		void appendLine(std::string& frame, std::string_view line, std::size_t indent = 0) const {
+			const auto space = usableCols() > line.size() ? usableCols() - line.size() : 0;
+			if (!frame.empty()) frame += '\n';
+			frame += '\r';
+			frame.append(std::min(indent, space), ' ');
+			frame += clipToWidth(line, usableCols());
+			frame += "\033[K";
+		}
 
-			l1 << color << "[" << color;
-
-			for (int i = 0; i < ctx.barWidth; ++i) {
-				l1 << (
-					i < ctx.progressPos
-						? "="
-						: (i == ctx.progressPos && !ctx.useFinalLayout ? ">" : " ")
-				);
-
-				if (i == ctx.progressPos && !ctx.useFinalLayout) {
-					l1 << color;
-				}
+		/**
+		 * @brief Show actual byte progress when interrupted or when entries were skipped.
+		 * Hold the live rate until the next sample with a different byte count.
+		 */
+		void appendBytes(std::string& frame, std::size_t indent, double elapsed, bool final) {
+			const auto bytes = visibleCounters_.bytes;
+			if (bytes != lastCompletedBytes_) {
+				cachedCompletedBytesFormatted_ = formatSize(bytes);
+				cachedSpeedFormatted_ = rate(bytes, elapsed);
+				lastCompletedBytes_ = bytes;
 			}
-
-			l1 << color << "] " << ctx.pctStr << "% (" << ctx.completedTasks << "/" << job_.totalTasks
-			   << ") Time: " << ctx.timeStr << "s";
-
-			return l1.str();
-
+			const bool average = final && !finalCancelled_;
+			const bool full = average && !visibleCounters_.skipped;
+			const auto& processed = full ? totalBytesFormatted_ : cachedCompletedBytesFormatted_;
+			appendLine(frame, "Processed: " + processed + "/" + totalBytesFormatted_, indent);
+			const auto speed = average ? rate(full ? job_.totalBytes : bytes, elapsed) + " (avg)" : cachedSpeedFormatted_;
+			appendLine(frame, "Speed: " + speed, indent);
 		}
 
 		/**
-		 * @brief Align secondary text with the progress display.
+		 * @brief Build the one- or three-line frame from a single counter snapshot.
 		 */
-		static std::string indentedLine(
-			const std::string& text,
-			const LineContext& ctx) {
-
-			std::size_t pad = static_cast<std::size_t>(ctx.barWidth) + 3;
-
-			if (pad + text.size() > ctx.usableCols) {
-				pad = ctx.usableCols > text.size()
-					? ctx.usableCols - text.size()
-					: 0;
-			}
-
-			return std::string(pad, ' ') + text;
-
-		}
-
-		/**
-		 * @brief Format the processed task count for this frame.
-		 */
-		std::string buildProcessedLine(const LineContext& ctx) const {
-
-			const std::string processed =
-				"Processed: " +
-				((ctx.useFinalLayout && !ctx.cancelled && visibleCounters_.skipped == 0)
-						? totalBytesFormatted_
-						: cachedCompletedBytesFormatted_) +
-				"/" + totalBytesFormatted_;
-
-			return indentedLine(processed, ctx);
-
-		}
-
-		/**
-		 * @brief Format the throughput and byte totals for this frame.
-		 */
-		std::string buildSpeedLine(const LineContext& ctx) const {
-
-			std::string speedLine = "Speed: ";
-
-			if (ctx.useFinalLayout && !ctx.cancelled) {
-				const std::size_t avgBytes =
-					visibleCounters_.skipped == 0 ? job_.totalBytes : visibleCounters_.bytes;
-				const double avgSpeed = ctx.elapsed > 0.0
-					? static_cast<double>(avgBytes) / ctx.elapsed
-					: 0.0;
-
-				speedLine += formatSize(avgSpeed) + "/s (avg)";
-			} else {
-				speedLine += cachedSpeedFormatted_;
-			}
-
-			return indentedLine(speedLine, ctx);
-
-		}
-
-		/**
-		 * @brief Compose the progress frame and track how many terminal lines it occupies.
-		 */
-		std::string render(
-			bool forceFull,
-			bool useFinalLayout,
-			bool cancelled) {
-
-			const Counters& c = visibleCounters_;
-			const double overall = overallProgress(c, forceFull);
+		std::string render(bool final) {
+			const auto fraction = overallProgress(visibleCounters_, final && finalSnapTo100_);
 			const double elapsed = elapsedSeconds();
-
-			updateSpeedCache(c.bytes, elapsed);
-
-			LineContext ctx;
-
-			ctx.completedTasks = useFinalLayout ? finalCompletedTasks_ : c.completed;
-			ctx.elapsed = elapsed;
-			ctx.timeStr = formatFixed(elapsed, 1);
-			ctx.pctStr = formatFixed(overall * 100.0, 0);
-			ctx.usableCols = usableCols();
-			ctx.useFinalLayout = useFinalLayout;
-			ctx.cancelled = cancelled;
-			ctx.barWidth = barWidthFor(
-				ctx.timeStr.size(),
-				ctx.usableCols,
-				useFinalLayout);
-			ctx.progressPos = static_cast<int>(ctx.barWidth * overall);
-
-			std::vector<std::string> lines;
-			lines.reserve(3);
-
-			lines.push_back(buildBarLine(ctx));
-
-			if (bytesTrackingEnabled_) {
-				lines.push_back(buildProcessedLine(ctx));
-				lines.push_back(buildSpeedLine(ctx));
-			}
-
-			std::string out;
-
-			for (std::size_t i = 0; i < lines.size(); ++i) {
-				if (i > 0) {
-					out += '\n';
-				}
-
-				// Overwrite first, then erase stale trailing cells (also on
-				// terminals without synchronized output).
-				out += '\r';
-				out += clipToWidth(lines[i], ctx.usableCols);
-				out += "\033[K";
-			}
-
-			lastRenderedLines_ = static_cast<int>(lines.size());
-
-			return out;
-
+			const auto time = formatFixed(elapsed, 1);
+			const auto width = barWidth(time.size(), final);
+			std::string frame;
+			frame.reserve(256);
+			appendLine(frame, barLine(width, fraction, time, final));
+			if (bytesTrackingEnabled_) appendBytes(frame, width + 3, elapsed, final);
+			return frame;
 		}
 
 		// ---- completion -----------------------------------------------------
-
-		/**
-		 * @brief Re-reads the terminal size.
-		 *
-		 * @return true if it changed since the last painted frame.
-		 */
-		bool refreshSizeAtEnd() {
-
-			const TermSize nowSize = watcher_.refresh();
-
-			const bool resizedAtEnd = !sameSize(nowSize, lastSize_);
-
-			curSize_ = nowSize;
-			lastSize_ = nowSize;
-
-			return resizedAtEnd;
-
-		}
 
 		/**
 		 * @brief Capture the final outcome and elapsed time for subsequent repaints.
 		 */
 		void freezeFinalState() {
 
-			frozenElapsedSeconds_ =
-				std::chrono::duration_cast<std::chrono::milliseconds>(
-					std::chrono::high_resolution_clock::now() - startTime_
-				).count() / 1000.0;
+			frozenElapsedSeconds_ = elapsedSeconds();
 
 			// Workers have joined. Use their final task and byte counters, not a
 			// frame captured before the cancellation request.
 			visibleCounters_ = readCounters();
-			finalCompletedTasks_ = visibleCounters_.completed;
 			const auto cancelled =
 				job_.cancelledTasks ? job_.cancelledTasks->load(std::memory_order_acquire) : 0;
 			const auto accounted = visibleCounters_.completed + visibleCounters_.failed + visibleCounters_.skipped;
@@ -714,44 +487,16 @@ namespace {
 		}
 
 		/**
-		 * @brief Compose the final operation status and progress bar.
+		 * @brief Position the frozen report above either the live bar or the confirmation prompt.
 		 */
-		std::string statusAndBar() {
-
-			std::ostringstream s;
-
-			s << "\r\033[2K" << color << " Status: " << job_.operation << color << " → ";
-
-			appendStatusLabel(s);
-
-			s << pc_.reset << '\n';
-			s << render(finalSnapTo100_, true, finalCancelled_);
-
-			return s.str();
-
-		}
-
-		/**
-		 * @brief Display the frozen report using the latest terminal dimensions.
-		 */
-		void printFinalReport(bool resizedAtEnd) {
-
-			std::ostringstream fin;
-
-
-			if (resizedAtEnd) {
-				fin << "\033[H\033[2J\033[3J"
-					<< resizeHeaderText()
-					<< "\033[1A";
-			} else {
-				fin << "\033[1J\033[" << lastRenderedLines_ << "A";
-			}
-
-			fin << statusAndBar();
-
-			SyncOutput sync;
-			std::cout << fin.str() << std::flush;
-
+		std::string finalReport(bool resized) {
+			std::ostringstream report;
+			if (resized) report << "\033[H\033[2J\033[3J" << resizeHeaderText() << "\033[1A";
+			else report << "\033[1J\033[" << (bytesTrackingEnabled_ ? 3 : 1) << "A";
+			report << "\r\033[2K" << color << " Status: " << job_.operation << color << " → ";
+			appendStatusLabel(report);
+			report << pc_.reset << '\n' << render(true);
+			return std::move(report).str();
 		}
 
 		/**
@@ -761,10 +506,13 @@ namespace {
 
 			std::signal(posix::kSIGINT, posix::ignoreSignal());
 
-			const bool resizedAtEnd = refreshSizeAtEnd();
-
+			curSize_ = watcher_.refresh();
+			const bool resized = curSize_ != std::exchange(lastSize_, curSize_);
 			freezeFinalState();
-			printFinalReport(resizedAtEnd);
+			{
+				SyncOutput sync;
+				std::cout << finalReport(resized) << std::flush;
+			}
 
 			std::cout << "\n\n";
 
@@ -888,7 +636,7 @@ namespace {
 			// query the actual size. Unchanged dimensions need no repaint.
 			const TermSize now = watcher_.refresh();
 
-			if (sameSize(now, lastSize_)) return;
+			if (now == lastSize_) return;
 
 			curSize_ = now;
 			lastSize_ = now;
@@ -912,26 +660,8 @@ namespace {
 			}
 
 			SyncOutput sync;
-			repaintReportBeforePrompt();
+			std::cout << finalReport(true) << "\n\n" << std::flush;
 			editorForcedUpdateDisplay();
-
-		}
-
-		/**
-		 * @brief Redraw the frozen report above the active confirmation prompt.
-		 */
-		void repaintReportBeforePrompt() {
-
-			std::string body;
-
-
-			body += "\033[H\033[2J\033[3J";
-			body += resizeHeaderText();
-			body += "\033[1A";
-			body += statusAndBar();
-			body += "\n\n";
-
-			std::cout << body << std::flush;
 
 		}
 
@@ -941,8 +671,8 @@ namespace {
 		InputBlocker inputBlocker_;
 
 		const ProgressBarContext& job_;
-		int processingBarWidth_;
-		int finalBarWidth_ = 30;
+		std::size_t processingBarWidth_;
+		const std::string totalTasksText_ = std::to_string(job_.totalTasks);
 
 		std::chrono::high_resolution_clock::time_point startTime_ =
 			std::chrono::high_resolution_clock::now();
@@ -963,12 +693,9 @@ namespace {
 
 		bool hasDrawn_ = false;
 
-		int lastRenderedLines_ = 1;
-
 		double frozenElapsedSeconds_ = -1.0;
 
 		Counters visibleCounters_{};
-		std::size_t finalCompletedTasks_ = 0;
 
 		bool finalCancelled_ = false;
 		bool finalSnapTo100_ = false;

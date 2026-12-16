@@ -317,34 +317,23 @@ namespace {
 	 * database access failure, lack of valid paths, no new ISO found, no ISO found,
 	 * or successful import with delta count).
 	 *
-	 * @param isCancelled   Flag indicating whether the global operation was cancelled.
-	 * @param hasIsoFiles   Flag indicating whether the discovered ISO file list is non-empty.
-	 * @param hasValidPaths Flag indicating whether valid base directories were traversed.
-	 * @param newISOFound   Flag indicating whether the scan produced delta changes.
-	 * @param saveSuccess   Flag indicating whether the database persistence step succeeded.
-	 * @param deltaCount    Number of newly imported ISO entries.
-	 * @param vt            Theme structure providing color codes.
+	 * @param report Final database refresh counters and outcome flags.
+	 * @param vt Colors for the report.
 	 */
-	void printDatabaseRefreshOutcome(bool isCancelled,
-		bool hasIsoFiles,
-		bool hasValidPaths,
-		bool newISOFound,
-		bool saveSuccess,
-		int deltaCount,
+	void printDatabaseRefreshOutcome(const DatabaseRefreshReport& report,
 		const VerboseAndDatabaseTheme& vt) {
-
-		if (isCancelled) {
+		if (report.cancelled) {
 			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.yellow << "Cancelled" << vt.green << "]" << vt.bold << "\n";
-		} else if (hasIsoFiles && newISOFound && !saveSuccess) {
+		} else if (report.hasIsoFiles && report.newISOFound && !report.saveSuccess) {
 			std::cout << "\n" << vt.red << "Database Refresh failed: [" << vt.yellow << "Unable to access the database file" << vt.red << "]" << vt.bold << "\n";
-		} else if (!hasValidPaths) {
+		} else if (!report.hasValidPaths) {
 			std::cout << "\n" << vt.red << "Database refresh failed: [" << vt.yellow << "Lack of valid paths" << vt.red << "]" << vt.bold << "\n";
-		} else if (hasIsoFiles && !newISOFound && !saveSuccess) {
+		} else if (report.hasIsoFiles && !report.newISOFound && !report.saveSuccess) {
 			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.yellow << "No new ISO found" << vt.green << "]" << vt.bold << "\n";
-		} else if (!hasIsoFiles) {
+		} else if (!report.hasIsoFiles) {
 			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.yellow << "No ISO found" << vt.green << "]" << vt.bold << "\n";
-		} else if (hasIsoFiles && saveSuccess && newISOFound) {
-			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.magenta << deltaCount << " ISO imported" << vt.green << "]" << vt.bold << "\n";
+		} else if (report.hasIsoFiles && report.saveSuccess && report.newISOFound) {
+			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.magenta << report.deltaCount << " ISO imported" << vt.green << "]" << vt.bold << "\n";
 		}
 
 	}
@@ -386,13 +375,7 @@ namespace {
 		std::cout << color << "\nTime Elapsed: " << std::fixed << std::setprecision(1)
 		          << report.totalElapsed << "s\n";
 
-		printDatabaseRefreshOutcome(report.cancelled,
-			report.hasIsoFiles,
-			report.hasValidPaths,
-			report.newISOFound,
-			report.saveSuccess,
-			report.deltaCount,
-			vt);
+		printDatabaseRefreshOutcome(report, vt);
 
 	}
 
@@ -414,97 +397,31 @@ void displayDatabaseRefreshReport(const DatabaseRefreshReport& report,
 }
 
 /**
- * @brief Logs deduplicated filesystem errors and invalid search paths.
- *
- * Formats and displays issues found during a crawl (invalid paths, I/O
- * errors), then clears both input sets for the next search cycle.
- *
- * - **Signal suppression:** SIGINT is ignored and Ctrl+D disabled at entry;
- *   neither is restored before return.
- * - **"Total files processed: 0":** printed to std::cout only when
- *   @p directoryPaths is empty and @p invalidDirectoryPaths is non-empty.
- * - **Invalid path output:** the header "Invalid paths omitted from search: "
- *   goes to std::cout; the path values and trailing "." go to std::cerr.
- *   Paths are stored uncolored; the red set by the header applies to them.
- * - **Error message output:** entries in @p searchErrors go to
- *   std::cout, separated by newlines (no trailing newline after the last
- *   entry).
- * - **Cleanup:** both @p searchErrors and @p invalidDirectoryPaths are
- *   cleared unconditionally before return.
- *
- * @param invalidDirectoryPaths Inaccessible or invalid paths; cleared on exit.
- * @param directoryPaths        Source directories from the crawl; only
- *                              .empty() is checked, to gate the
- *                              "Total files processed: 0" line.
- * @param searchErrors   Deduplicated formatted error strings; cleared on
- *                              exit.
+ * @brief Consume the search diagnostics once and retain their text for resize replay.
  */
-void verboseFind(std::unordered_set<std::string>& invalidDirectoryPaths, const std::vector<std::string>& directoryPaths, std::unordered_set<std::string>& searchErrors) {
-
-	std::signal(posix::kSIGINT, posix::ignoreSignal());
-	disable_ctrl_d();
-
-	const VerboseAndDatabaseTheme vt = getVerboseTheme();
-	std::cout << "\n";
-
-	if (directoryPaths.empty() && !invalidDirectoryPaths.empty()) {
-		std::cout << "\r" << color << "Total files processed: 0" << std::flush;
+static std::string formatSearchDiagnostics(ImageSearchReportContext& req,
+	const VerboseAndDatabaseTheme& vt) {
+	std::string output("\n");
+	const auto& invalid = req.invalidDirectoryPaths;
+	if (req.directoryPaths.empty() && !invalid.empty()) {
+		appendText(output, {"\r", color, "Total files processed: 0"});
 	}
-
-	if (!invalidDirectoryPaths.empty()) {
-		std::cout << "\n\n" << color << "Invalid paths omitted from search: " << vt.red;
-		for (auto it = invalidDirectoryPaths.begin(); it != invalidDirectoryPaths.end(); ++it) {
-			std::cerr << "'" << *it << "'" << (std::next(it) != invalidDirectoryPaths.end() ? " " : "");
+	if (!invalid.empty()) {
+		appendText(output, {"\n\n", color, "Invalid paths omitted from search: ", vt.red});
+		for (auto it = invalid.begin(); it != invalid.end(); ++it) {
+			if (it != invalid.begin()) output += ' ';
+			appendText(output, {"'", *it, "'"});
 		}
-		std::cerr << color;
+		output += color;
 	}
-
-	if (!searchErrors.empty()) {
-		std::cout << "\n\n";
-		auto it = searchErrors.begin();
-		while (it != searchErrors.end()) {
-			std::cout << *it;
-			++it;
-			if (it != searchErrors.end()) {
-				std::cout << "\n";
-			}
-		}
+	for (auto it = req.searchErrors.begin(); it != req.searchErrors.end(); ++it) {
+		output += it == req.searchErrors.begin() ? "\n\n" : "\n";
+		output += *it;
 	}
-
-	searchErrors.clear();
-	invalidDirectoryPaths.clear();
-
-}
-
-/**
- * @brief Executes `verboseFind` while capturing `std::cout` and `std::cerr`.
- *
- * Restores both stream buffers before returning and trims a single leading
- * newline when valid directories were scanned and the captured buffer starts
- * with three newlines.
- *
- * @param req            Search inputs and in/out sets forwarded to `verboseFind`.
- * @param hadDirectories Whether `req.directoryPaths` was non-empty before search.
- * @return Captured and normalized diagnostic output from `verboseFind`.
- */
-static std::string captureVerboseFindOutput(ImageSearchReportContext& req,
-	const bool hadDirectories) {
-
-	std::ostringstream verboseFindBuf;
-	{
-		std::streambuf* oldOut = std::cout.rdbuf(verboseFindBuf.rdbuf());
-		std::streambuf* oldErr = std::cerr.rdbuf(verboseFindBuf.rdbuf());
-		verboseFind(req.invalidDirectoryPaths, req.directoryPaths, req.searchErrors);
-		std::cout.rdbuf(oldOut);
-		std::cerr.rdbuf(oldErr);
-	}
-
-	std::string output = verboseFindBuf.str();
-	if (hadDirectories && output.rfind("\n\n\n", 0) == 0) {
-		output.erase(0, 1);
-	}
+	req.searchErrors.clear();
+	req.invalidDirectoryPaths.clear();
+	if (!req.directoryPaths.empty() && output.starts_with("\n\n\n")) output.erase(0, 1);
 	return output;
-
 }
 
 /**
@@ -514,7 +431,7 @@ static std::string captureVerboseFindOutput(ImageSearchReportContext& req,
  *
  * @param req            Search results and cache counts to format.
  * @param vt             Theme color and style tokens.
- * @param hasFindContent Whether `verboseFind` produced more than a single character.
+ * @param hasFindContent Whether the diagnostics contain more than the initial newline.
  */
 static void printDiscoveryStatusBlocks(const ImageSearchReportContext& req,
 	const VerboseAndDatabaseTheme& vt,
@@ -558,76 +475,7 @@ static void printDiscoveryStatusBlocks(const ImageSearchReportContext& req,
 }
 
 /**
- * @brief Renders the full search summary screen block for resize replay.
- *
- * @param req                 Search metadata and extension/cache state.
- * @param vt                  Theme color and style tokens.
- * @param repaintCallerHeader Optional callback to redraw the caller header first.
- * @param verboseFindOutput   Captured output from `verboseFind`.
- * @param totalProcessed      Snapshotted count of processed files.
- * @param totalElapsedTime    Snapshotted elapsed duration in seconds.
- * @param hadDirectories      Whether valid directories were scanned.
- * @param hasFindContent      Whether `verboseFindOutput` has substantial content.
- */
-static void renderImageSearchSummary(const ImageSearchReportContext& req,
-	const VerboseAndDatabaseTheme& vt,
-	const std::function<void()>& repaintCallerHeader,
-	const std::string& verboseFindOutput,
-	const std::size_t totalProcessed,
-	const double totalElapsedTime,
-	const bool hadDirectories,
-	const bool hasFindContent) {
-
-	SyncOutput sync;
-	clearScrollBuffer();
-
-	// Reprint the caller's screen header (the FolderPaths prompt line)
-	// before the block, so a resize during the confirmation wait doesn't
-	// lose the question the user just answered.
-	if (repaintCallerHeader) {
-		repaintCallerHeader();
-	}
-
-	if (hadDirectories) {
-		std::cout << "\n" << "\r" << color << "Total files processed: " << totalProcessed << vt.reset;
-	}
-
-	std::cout << verboseFindOutput;
-
-	printDiscoveryStatusBlocks(req, vt, hasFindContent);
-
-	std::cout << color << "Time Elapsed: " << std::fixed << std::setprecision(1)
-	          << totalElapsedTime << "s" << vt.bold << "\n";
-
-}
-
-/**
- * @brief Renders a color-coded summary of image discovery results and cache
- * deltas.
- *
- * See the header declaration for the full behavioral contract; this
- * definition documents only implementation-level sequencing.
- *
- * Sequencing:
- *   1. Ignore SIGINT and disable Ctrl+D (never restored).
- *   2. Capture whether any valid directory was scanned.
- *   3. Run `verboseFind` exactly once with stdout/stderr redirected into an
- *      `ostringstream`, since it clears its set arguments and we need to
- *      replay its text on resize.
- *   4. Trim one leading newline when the captured text begins with "\n\n\n".
- *   5. Snapshot `totalProcessed`, the elapsed time, and the captured text.
- *   6. Hand a render lambda to `pressEnterToContinueWithRepaint`. The lambda
- *      calls `repaintCallerHeader` first when set, then writes the block.
- *
- * @par Arguments
- * - @p req                 Search inputs and in/out sets (see struct docs).
- * - @p repaintCallerHeader Optional callback that reprints the caller's
- *                            screen header on a resize during the wait.
- *                            When empty, the block starts from a cleared
- *                            screen with no caller context.
- *
- * @warning `req.invalidDirectoryPaths` and `req.searchErrors` are
- *          cleared unconditionally before this function returns.
+ * @brief Snapshot the search results once and replay the summary on resize.
  */
 void verboseImageSearchResults(ImageSearchReportContext& req,
 	const std::function<void()>& repaintCallerHeader) {
@@ -635,29 +483,23 @@ void verboseImageSearchResults(ImageSearchReportContext& req,
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
-	const VerboseAndDatabaseTheme vt = getVerboseTheme();
+	const auto vt = getVerboseTheme();
 	const bool hadDirectories = !req.directoryPaths.empty();
-	const std::string verboseFindOutput = captureVerboseFindOutput(req, hadDirectories);
-	const bool hasFindContent = verboseFindOutput.size() > 1;
-	const std::size_t totalProcessed = req.totalFiles.load();
+	const auto diagnostics = formatSearchDiagnostics(req, vt);
+	const auto totalProcessed = req.totalFiles.load();
+	const double elapsed = static_cast<double>(monotonicNowNs() - req.start_time_ns) / 1e9;
 
-	const double total_elapsed_time =
-		static_cast<double>(monotonicNowNs() - req.start_time_ns) / 1e9;
-
-	auto render = [&] {
-
-		renderImageSearchSummary(req,
-			vt,
-			repaintCallerHeader,
-			verboseFindOutput,
-			totalProcessed,
-			total_elapsed_time,
-			hadDirectories,
-			hasFindContent);
-
-	};
-
-	pressEnterToContinueWithRepaint(render);
+	pressEnterToContinueWithRepaint([&] {
+		SyncOutput sync;
+		clearScrollBuffer();
+		if (repaintCallerHeader) repaintCallerHeader();
+		if (hadDirectories) {
+			std::cout << "\n\r" << color << "Total files processed: " << totalProcessed << vt.reset;
+		}
+		std::cout << diagnostics;
+		printDiscoveryStatusBlocks(req, vt, diagnostics.size() > 1);
+		std::cout << color << "Time Elapsed: " << std::fixed << std::setprecision(1)
+		          << elapsed << "s" << vt.bold << "\n";
+	});
 	clearScrollBuffer();
-
 }

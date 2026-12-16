@@ -19,21 +19,13 @@ namespace {
 	 */
 	std::size_t textWidthCsiEnd(std::string_view s, std::size_t i) {
 
-		if (static_cast<unsigned char>(s[i]) != 0x1B ||
-			i + 1 >= s.size() || s[i + 1] != '[') {
-			return i;
+		if (!s.substr(i).starts_with("\x1b[")) return i;
+
+		auto j = i + 2;
+		while (j < s.size()) {
+			const auto byte = s[j++];
+			if (byte >= 0x40 && byte <= 0x7E) break;
 		}
-
-		std::size_t j = i + 2;
-
-		while (j < s.size() && !(s[j] >= 0x40 && s[j] <= 0x7E)) {
-			++j;
-		}
-
-		if (j < s.size()) {
-			++j;
-		}
-
 		return j;
 
 	}
@@ -107,15 +99,9 @@ std::size_t visibleWidth(
  */
 std::size_t utf8Cols(std::string_view s) noexcept {
 
-	std::size_t w = 0;
-
-	for (unsigned char c : s) {
-		if ((c & 0xC0) != 0x80) {
-			++w;
-		}
-	}
-
-	return w;
+	return std::ranges::count_if(s, [](unsigned char byte) {
+		return (byte & 0xC0) != 0x80;
+	});
 
 }
 
@@ -183,30 +169,18 @@ void fitRowToWidth(
  */
 std::string clipToWidth(std::string_view s, std::size_t maxCols) {
 
-	std::string out;
-	out.reserve(s.size());
-
-	std::size_t w = 0;
-
-	for (std::size_t i = 0; i < s.size();) {
-		const std::size_t escEnd = textWidthCsiEnd(s, i);
-
-		if (escEnd != i) {
-			out.append(s.substr(i, escEnd - i));
-			i = escEnd;
+	std::size_t i = 0;
+	while (i < s.size()) {
+		const auto end = textWidthCsiEnd(s, i);
+		if (end != i) {
+			i = end;
 			continue;
 		}
-
-		const std::size_t len = textWidthCharLength(s, i);
-
-		if (w >= maxCols) break;
-
-		out.append(s.substr(i, len));
-		i += len;
-		++w;
+		if (!maxCols) break;
+		--maxCols;
+		i += textWidthCharLength(s, i);
 	}
-
-	return out;
+	return std::string(s.substr(0, i));
 
 }
 

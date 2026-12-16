@@ -10,251 +10,90 @@ module isocmd.ops.cpMvRm.cpMvRm;
 import std;
 
 import isocmd.core.cancellation;
+import isocmd.platform.posix;
 
-/**
- * @brief Checks whether the global operation cancellation flag is set.
- *
- * @return True if cancellation has been requested, false otherwise.
- */
-static bool isCopyCancelled()
-{
+namespace {
 
-	return GlobalState::g_operationCancelled.load(std::memory_order_acquire);
+	constexpr std::size_t bufferSize = 4 * 1024 * 1024;
 
-}
-
-/**
- * @brief Closes the temporary output stream and removes the partial file.
- *
- * @param output Output file stream associated with the temporary file.
- * @param tmp Path to the temporary ".part" file to remove.
- */
-static void discardTemporaryFile(std::ofstream& output, const fs::path& tmp)
-{
-
-	output.close();
-
-	std::error_code rmEc;
-	fs::remove(tmp, rmEc);
-
-}
-
-/**
- * @brief Opens a binary file stream using a caller-supplied buffer.
- *
- * @tparam StreamT Stream type (`std::ifstream` or `std::ofstream`).
- * @param stream Stream instance to configure and open.
- * @param path Filesystem path to open.
- * @param buffer Backing buffer used via `pubsetbuf`.
- * @return True if the stream was opened successfully, false otherwise.
- */
-template <typename StreamT>
-static bool openBufferedBinaryStream(
-	StreamT& stream,
-	const fs::path& path,
-	std::vector<char>& buffer
-)
-{
-
-	if (auto* sb = stream.rdbuf()) {
-		sb->pubsetbuf(
-			buffer.data(),
-			static_cast<std::streamsize>(buffer.size())
-		);
+	/**
+	 * @brief Check cancellation before opening the source and between chunks.
+	 */
+	bool copyCancelled() {
+		return GlobalState::g_operationCancelled.load(std::memory_order_acquire);
 	}
 
-	stream.open(path, std::ios::binary);
-	return static_cast<bool>(stream);
-
-}
-
-/**
- * @brief Streams chunks from input to output while tracking progress and cancellation.
- *
- * @param input Open source input stream.
- * @param output Open destination output stream.
- * @param inBuf Read buffer for source chunks.
- * @param completedBytes Optional atomic progress counter updated per chunk.
- * @param totalCopied Receives the total number of bytes written to @p output.
- * @param ec Receives the failure reason if reading or writing fails.
- * @return True if the loop exited without a read or write error, false otherwise.
- */
-static bool copyStreamChunks(
-	std::ifstream& input,
-	std::ofstream& output,
-	std::vector<char>& inBuf,
-	std::atomic<std::size_t>* completedBytes,
-	std::uintmax_t& totalCopied,
-	std::error_code& ec
-)
-{
-
-	totalCopied = 0;
-
-	while (!isCopyCancelled()) {
-		input.read(
-			inBuf.data(),
-			static_cast<std::streamsize>(inBuf.size())
-		);
-
-		const std::streamsize bytesRead = input.gcount();
-
-		// badbit means a real read error, not a normal end of file. Any bytes
-		// already read are not trusted: the copy must fail.
-		if (input.bad()) {
-			ec = std::make_error_code(std::errc::io_error);
-			return false;
+	/**
+	 * @brief Create a sibling exclusively, even during overwrite. The clock
+	 * supplies candidate names only. Exclusive creation determines ownership.
+	 */
+	fs::path openCopyTemp(std::ofstream& output, const fs::path& directory) {
+		auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+		for (int attempt = 0; attempt < 16; ++attempt) {
+			auto path = directory / (".isocmd-" + std::to_string(suffix++) + ".part");
+			output.open(path, std::ios::binary | std::ios::noreplace);
+			if (output) return path;
+			if (posix::error() != static_cast<int>(std::errc::file_exists)) break;
 		}
-
-		if (bytesRead == 0) break;
-
-		output.write(inBuf.data(), bytesRead);
-
-		if (!output) {
-			ec = std::make_error_code(std::errc::io_error);
-			return false;
-		}
-
-		totalCopied += static_cast<std::uintmax_t>(bytesRead);
-
-		if (completedBytes) {
-			completedBytes->fetch_add(
-				static_cast<std::size_t>(bytesRead),
-				std::memory_order_relaxed
-			);
-		}
+		return {};
 	}
 
-	return true;
-
-}
+	/**
+	 * @brief Reject read errors and verify the expected byte count when available.
+	 */
+	std::error_code copyContents(std::ifstream& source, std::ofstream& output, char* buffer,
+		const fs::path& path, std::atomic<std::size_t>* progress) {
+		std::error_code sizeError;
+		const auto expected = fs::file_size(path, sizeError);
+		std::uintmax_t copied = 0;
+		const auto ioError = std::make_error_code(std::errc::io_error);
+		while (!copyCancelled()) {
+			source.read(buffer, bufferSize);
+			const auto bytes = source.gcount();
+			if (source.bad()) return ioError;
+			if (!bytes) break;
+			if (!output.write(buffer, bytes)) return ioError;
+			copied += bytes;
+			if (progress) progress->fetch_add(bytes, std::memory_order_relaxed);
+		}
+		if (copyCancelled()) return std::make_error_code(std::errc::operation_canceled);
+		if (!sizeError && copied != expected) return ioError;
+		return {};
+	}
+} // namespace
 
 /**
- * @brief Finalizes the temporary file by flushing, verifying size, and renaming.
- *
- * @param output Temporary output stream to close and verify.
- * @param tmp Path to the temporary ".part" file.
- * @param dst Final destination path.
- * @param totalCopied Total bytes written to @p tmp.
- * @param expectedSize Expected source size in bytes.
- * @param hasKnownSize True if @p expectedSize was determined without error.
- * @param ec Receives the failure reason if finalization fails.
- * @return True if finalized and renamed cleanly, false otherwise.
+ * @brief Publish the temporary file only after a complete transfer and successful close.
+ * A failed open never gives us ownership of an existing partial file.
  */
-static bool finalizeTemporaryFile(
-	std::ofstream& output,
-	const fs::path& tmp,
-	const fs::path& dst,
-	std::uintmax_t totalCopied,
-	std::uintmax_t expectedSize,
-	bool hasKnownSize,
-	std::error_code& ec
-)
-{
-
-	output.close();
-
-	if (!output) {
-		ec = std::make_error_code(std::errc::io_error);
-		return false;
-	}
-
-	// Never publish a short copy: a cross-device move deletes the source
-	// after this function reports success.
-	if (hasKnownSize && totalCopied != expectedSize) {
-		ec = std::make_error_code(std::errc::io_error);
-		return false;
-	}
-
-	std::error_code renameEc;
-	fs::rename(tmp, dst, renameEc);
-
-	if (renameEc) {
-		ec = renameEc;
-		return false;
-	}
-
-	return true;
-
-}
-
-/**
- * @brief Performs a buffered file copy with progress and cancellation support.
- *
- * Writes to a temporary ".part" file and renames it to the destination only
- * after the copy has completed successfully. The existing destination is
- * therefore left intact if the copy fails or is canceled.
- *
- * @param src Source file.
- * @param dst Destination file.
- * @param completedBytes Optional atomic progress counter.
- * @param ec Receives the failure reason.
- * @return True if the copy succeeded.
- */
-bool bufferedCopyWithProgress(
-	const fs::path& src,
-	const fs::path& dst,
-	std::atomic<std::size_t>* completedBytes,
-	std::error_code& ec
-)
-{
-
-	constexpr std::size_t kBufferSize = 4 * 1024 * 1024;
-
-	std::vector<char> inBuf(kBufferSize);
-	std::vector<char> outBuf(kBufferSize);
-
-	if (isCopyCancelled()) {
+bool bufferedCopyWithProgress(const fs::path& src, const fs::path& dst,
+	std::atomic<std::size_t>* completedBytes, std::error_code& ec) {
+	if (copyCancelled()) {
 		ec = std::make_error_code(std::errc::operation_canceled);
 		return false;
 	}
-
-	std::ifstream input;
-	if (!openBufferedBinaryStream(input, src, inBuf)) {
+	std::ifstream input(src, std::ios::binary);
+	if (!input) {
 		ec = std::make_error_code(std::errc::no_such_file_or_directory);
 		return false;
 	}
 
-	fs::path tmp = dst;
-	tmp += ".part";
-
+	auto buffer = std::make_unique_for_overwrite<char[]>(bufferSize);
 	std::ofstream output;
-	if (!openBufferedBinaryStream(output, tmp, outBuf)) {
+	const auto tmp = openCopyTemp(output, dst.parent_path());
+	if (tmp.empty()) {
 		ec = std::make_error_code(std::errc::permission_denied);
 		return false;
 	}
-
-	// Expected size, used to detect a source that ended early without the
-	// stream reporting an error. If it cannot be determined, skip that check.
-	std::error_code sizeEc;
-	const std::uintmax_t expectedSize = fs::file_size(src, sizeEc);
-
-	std::uintmax_t totalCopied = 0;
-	if (!copyStreamChunks(input, output, inBuf, completedBytes, totalCopied, ec)) {
-		discardTemporaryFile(output, tmp);
-		return false;
-	}
-
-	if (isCopyCancelled()) {
-		ec = std::make_error_code(std::errc::operation_canceled);
-		discardTemporaryFile(output, tmp);
-		return false;
-	}
-
-	if (!finalizeTemporaryFile(
-			output,
-			tmp,
-			dst,
-			totalCopied,
-			expectedSize,
-			!sizeEc,
-			ec)) {
-		discardTemporaryFile(output, tmp);
-		return false;
-	}
-
-	return true;
-
+	auto failure = copyContents(input, output, buffer.get(), src, completedBytes);
+	output.close();
+	if (!failure && !output) failure = std::make_error_code(std::errc::io_error);
+	if (!failure) fs::rename(tmp, dst, failure);
+	if (!failure) return true;
+	ec = failure;
+	std::error_code ignored;
+	fs::remove(tmp, ignored);
+	return false;
 }
 
 /**
@@ -272,36 +111,8 @@ bool bufferedCopyWithProgress(
  * @param paths Source/destination paths and display strings.
  * @return True if the copy succeeded, false otherwise.
  */
-bool performBufferedCopyOperation(
-	OperationContext& ctx,
-	const TransferPaths& paths
-)
-{
-
+bool performBufferedCopyOperation(OperationContext& ctx, const TransferPaths& paths) {
 	std::error_code ec;
-
-	const bool success = bufferedCopyWithProgress(
-		paths.srcPath,
-		paths.destPath,
-		ctx.completedBytes,
-		ec
-	);
-
-	if (success && ctx.changeOwnership) {
-		ctx.changeOwnership(paths.destPath);
-	}
-
-	logOperationResult(
-		ctx,
-		success,
-		ec == std::errc::operation_canceled,
-		ec,
-		paths.srcDir,
-		paths.srcFile,
-		paths.destDirProcessed,
-		paths.destFile
-	);
-
-	return success;
-
+	const bool copied = bufferedCopyWithProgress(paths.srcPath, paths.destPath, ctx.completedBytes, ec);
+	return logOperationResult(ctx, paths, copied, ec);
 }

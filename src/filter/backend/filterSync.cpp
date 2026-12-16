@@ -16,72 +16,40 @@ import isocmd.filter.backend.filterQuery;
 // ─── Committed filter sync ───────────────────────────────────────────────────
 
 /**
- * @brief Builds a lookup table mapping each path in @p globalList to its index.
- *
- * @param globalList Sorted list of global paths.
- * @return Hash map from borrowed path views to indices in @p globalList.
- * @note The list and its strings must remain unchanged while the map is used.
+ * @brief Preserve the first occurrence of each displayed path and test only
+ * new entries. Source-order flags avoid sorting or duplicating matched indices.
  */
-static std::unordered_map<std::string_view, std::size_t> buildPathIndexMap(
-	const std::vector<std::string>& globalList)
-{
-
-	std::unordered_map<std::string_view, std::size_t> indexOf;
-	indexOf.reserve(globalList.size());
-
-	for (std::size_t i = 0; i < globalList.size(); ++i) {
-		indexOf.emplace(globalList[i], i);
-	}
-
-	return indexOf;
-
-}
-
-/**
- * @brief Collects new global indices that were not present before reload and
- *        satisfies the committed filter in @p activeFilter.
- *
- * Evaluates one batched search per filter level using the @c namesOnly setting
- * recorded on each @c FilteringState.
- *
- * @param newGlobal      Freshly loaded, sorted global list.
- * @param oldPaths       Set of paths present prior to the reload.
- * @param activeFilter Committed filter applied to new candidates.
- * @return Indices in @p newGlobal of newly added paths matching all filter levels.
- */
-static std::vector<std::size_t> evaluateNewCandidates(
-	const std::vector<std::string>& newGlobal,
+static std::vector<std::size_t> refreshedMatches(
+	const std::vector<std::string>& files,
 	const std::unordered_set<std::string>& oldPaths,
-	const std::optional<FilteringState>& activeFilter)
+	const FilteringState& filter,
+	const std::vector<std::string>& displayed)
 {
 
+	std::unordered_set<std::string_view> retained(displayed.begin(), displayed.end(), displayed.size());
+	std::vector<bool> matched(files.size());
 	std::vector<std::size_t> candidates;
-	for (std::size_t i = 0; i < newGlobal.size(); ++i) {
-		if (oldPaths.find(newGlobal[i]) == oldPaths.end()) {
+	std::vector<std::string_view> texts;
+
+	for (std::size_t i = 0; i < files.size(); ++i) {
+		matched[i] = retained.erase(files[i]) != 0;
+		if (!oldPaths.contains(files[i])) {
 			candidates.push_back(i);
+			texts.push_back(filterTargetView(files[i], filter.namesOnly));
 		}
 	}
 
-	if (activeFilter && !candidates.empty()) {
-		const auto& lvl = *activeFilter;
-
-		std::vector<std::string_view> texts;
-		texts.reserve(candidates.size());
-		for (std::size_t gi : candidates) {
-			texts.push_back(filterTargetView(newGlobal[gi], lvl.namesOnly));
-		}
-
-		const std::vector<std::size_t> hit = filterViewIndices(texts, lvl.query);
-
-		std::vector<std::size_t> next;
-		next.reserve(hit.size());
-		for (std::size_t h : hit) {
-			next.push_back(candidates[h]);
-		}
-		candidates = std::move(next);
+	if (!texts.empty()) {
+		for (auto hit : filterViewIndices(texts, filter.query))
+			matched[candidates[hit]] = true;
 	}
 
-	return candidates;
+	std::vector<std::size_t> result;
+	result.reserve(displayed.size());
+	for (std::size_t i = 0; i < files.size(); ++i) {
+		if (matched[i]) result.push_back(i);
+	}
+	return result;
 
 }
 
@@ -109,35 +77,14 @@ void refreshFilterKeepingResults(
 
 	if (!isFiltered || !activeFilter.has_value()) return;
 
-	const std::unordered_map<std::string_view, std::size_t> indexOf = buildPathIndexMap(newGlobal);
-
-	std::vector<std::size_t> result;
-	result.reserve(filteredFiles.size());
-
-	// 1) Existing results that still exist: kept untouched.
-	for (const auto& p : filteredFiles) {
-		const auto it = indexOf.find(p);
-		if (it != indexOf.end()) {
-			result.push_back(it->second);
-		}
-	}
-
-	// 2) Newly discovered ISOs: must pass the committed query using its saved text mode.
-	std::vector<std::size_t> candidates = evaluateNewCandidates(newGlobal, oldPaths, activeFilter);
-	result.insert(result.end(), candidates.begin(), candidates.end());
-
-	// Global list is sorted, so ascending index == display order.
-	std::sort(result.begin(), result.end());
-	result.erase(std::unique(result.begin(), result.end()), result.end());
-
+	auto result = refreshedMatches(newGlobal, oldPaths, *activeFilter, filteredFiles);
+	filteredFiles.clear();
 	if (result.empty()) {
 		activeFilter.reset();
-		filteredFiles.clear();
 		isFiltered = false;
 		return;
 	}
 
-	filteredFiles.clear();
 	filteredFiles.reserve(result.size());
 	for (std::size_t idx : result) {
 		filteredFiles.push_back(newGlobal[idx]);

@@ -12,14 +12,24 @@ import std;
 export {
 
 	/**
+	 * @brief Distinguish invalid jumps and page boundaries from ordinary input.
+	 */
+	enum class PageAction { Input, Boundary, Invalid, Selected };
+
+	/**
+	 * @brief Apply a page command to a zero-based position.
+	 * The primary list retains its signed integer limit for direct jumps.
+	 */
+	PageAction navigatePage(std::string_view command, std::size_t total, std::size_t& page,
+		bool signedJump = false);
+
+	/**
 	 * @brief Fits selected ISO display paths to the current page and reads one line of input.
 	 */
 	std::string handlePaginatedDisplay(
 		const std::vector<std::string>& entries,
-		const std::string& promptPrefix,
-		const std::string& promptSuffix,
-		const std::function<void()>& setupEnvironmentFn,
-		bool& isPageTurn,
+		const std::string& finalPrompt,
+		const std::function<void(bool)>& setupEnvironmentFn,
 		std::size_t& currentPage,
 		bool disableTabCompletion = false
 	);

@@ -39,11 +39,6 @@ export {
 	};
 
 	/**
-	 * @brief Result of a single @c editSetting screen.
-	 */
-	enum class EditNav { Advance, Updated, Next, Prev, GoTo, Abort, Handled };
-
-	/**
 	 * @brief Global storage for configuration state and file system paths.
 	 *
 	 * @namespace ConfigCaches

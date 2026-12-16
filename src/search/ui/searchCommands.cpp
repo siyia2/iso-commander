@@ -152,42 +152,20 @@ static void displayStatistics(
 			// History database
 			printHeading("History Database");
 
-			std::cout
-				<< label << "FolderPath Entries: "
-				<< data << countNonEmptyLines(GlobalState::historyFilePath)
-				<< "/" << GlobalState::MAX_HISTORY_LINES
-				<< reset << "\n"
-				<< label << "Location: "
-				<< data << "'" << GlobalState::historyFilePath << "'"
-				<< reset << "\n\n";
-
-			std::cout
-				<< label << "FilterTerm Entries: "
-				<< data << countNonEmptyLines(GlobalState::filterHistoryFilePath)
-				<< "/" << GlobalState::MAX_HISTORY_PATTERN_LINES
-				<< reset << "\n"
-				<< label << "Location: "
-				<< data << "'" << GlobalState::filterHistoryFilePath << "'"
-				<< reset << "\n";
-
-			// Cached entries
-			printHeading("Cached Entries");
-
-			printCache(
-				"STR", str,
-				GlobalCaches::transformationCache.size() +
-					GlobalCaches::cachedParsesForUmount.size(),
-				3
-			);
-
+			auto printHistory = [&](std::string_view name, const std::string& file, auto limit) {
+				std::cout << label << name << " Entries: " << data << countNonEmptyLines(file)
+				          << "/" << limit << reset << "\n"
+				          << label << "Location: " << data << "'" << file << "'" << reset << "\n";
+			};
+			printHistory("FolderPath", GlobalState::historyFilePath, GlobalState::MAX_HISTORY_LINES);
 			std::cout << "\n";
+			printHistory("FilterTerm", GlobalState::filterHistoryFilePath, GlobalState::MAX_HISTORY_PATTERN_LINES);
 
-			printCache(
-				"ISO", label,
-				GlobalState::globalIsoFileList.size(),
-				3
-			);
-
+			printHeading("Cached Entries");
+			const auto strings = GlobalCaches::transformationCache.size() + GlobalCaches::cachedParsesForUmount.size();
+			printCache("STR", str, strings, 3);
+			std::cout << "\n";
+			printCache("ISO", label, GlobalState::globalIsoFileList.size(), 3);
 			std::cout << "\n";
 
 			for (const auto& info : imageFormats) {

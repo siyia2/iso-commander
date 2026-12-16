@@ -199,27 +199,23 @@ namespace select_shared {
  * numbers: loop redraws, resize repaints and asynchronous import refreshes.
  *
  * @param state Selection and refresh state for the current ISO list.
- * @param pendingIndices    Receives the 1-based source indices compressed into ranges for display.
- * @param hasPendingSelection Set to true if there are active pending selections, otherwise false.
  * @param importRunning     True while a background import is rebuilding the list;
  *                          the last good display is kept then.
  * @return true if an ISO select screen owns the selection (the display state
  *         is managed here); false if none is active, in which case the caller
  *         handles its own pending state.
  */
-bool syncIsoPendingDisplay(RefreshState* state, std::vector<std::string>& pendingIndices,
-	bool& hasPendingSelection,
-	bool importRunning) {
+bool syncIsoPendingDisplay(RefreshState& state, bool importRunning) {
 
-	if (!state || !state->isoPending.source) return false;
-	auto& selection = state->isoPending;
+	if (!state.isoPending.source) return false;
+	auto& selection = state.isoPending;
 	if (importRunning) return true;
 	// A momentarily empty source list right after an import is still being
 	// repopulated; keep the last good display. (Vanished paths are pruned by "P".)
 	if (selection.source->empty() && !selection.paths.empty()) return true;
-	pendingIndices =
+	state.pendingIndices =
 		select_shared::pending::compressRuns(select_shared::pending::resolveIndices(selection.paths, *selection.source, false));
-	hasPendingSelection = !pendingIndices.empty();
+	state.hasPendingSelection = !state.pendingIndices.empty();
 	return true;
 
 }

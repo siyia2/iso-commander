@@ -82,16 +82,6 @@ export {
 
 
 	/**
-	 * @brief Kind of file transfer performed by the copy/move pipeline.
-	 *
-	 * @enum TransferOp
-	 *
-	 * Replaces the pair of @c isMove / @c isCopy booleans in the internal transfer
-	 * structs, so the invalid "both true" / "both false" states cannot be built.
-	 */
-	enum class TransferOp { Copy, Move };
-
-	/**
 	 * @brief Source/destination paths plus the display strings used in messages.
 	 *
 	 * @struct TransferPaths
@@ -130,87 +120,6 @@ export {
 		 */
 		std::string_view destFile;
 	};
-
-	/**
-	 * @brief Per-source-file tracking state for multi-destination copy/move.
-	 *
-	 * @struct MultiDestState
-	 *
-	 * Updated while the destinations of one source file are processed and read
-	 * afterwards to decide whether the source may be removed after a move.
-	 */
-	struct MultiDestState {
-		/**
-		 * @brief Incremented for each non-same-file destination
-		 */
-		int validDestinations = 0;
-
-		/**
-		 * @brief Set when at least one multi-dest move copy succeeds
-		 */
-		bool atLeastOneCopySucceeded = false;
-
-		/**
-		 * @brief Final destination already consumed the source
-		 */
-		bool sourceRenamed = false;
-	};
-
-	/**
-	 * @brief Inputs for validating and dispatching one copy/move destination.
-	 *
-	 * @struct DestinationCheckParams
-	 */
-	struct DestinationCheckParams {
-		/**
-		 * @brief Source/destination paths and display strings
-		 */
-		TransferPaths paths;
-
-		/**
-		 * @brief Copy or move
-		 */
-		TransferOp op = TransferOp::Copy;
-
-		/**
-		 * @brief True if existing destinations may be overwritten
-		 */
-		bool overwriteExisting = false;
-
-		/**
-		 * @brief Source file size in bytes
-		 */
-		std::size_t fileSize = 0;
-
-		/**
-		 * @brief Number of destination directories targeted
-		 */
-		std::size_t destDirCount = 0;
-
-		/**
-		 * @brief This destination is processed last and may consume the source
-		 */
-		bool tryFinalRename = false;
-
-		/**
-		 * @brief Mutable tracking state shared across a file's destinations
-		 */
-		MultiDestState& state;
-
-		/**
-		 * @brief Optional: collects successful destinations and existing regular-file conflicts
-		 */
-		std::vector<std::string>* importableDestPaths = nullptr;
-
-		/**
-		 * @brief Optional: protects @c importableDestPaths
-		 */
-		std::mutex* destPathsMutex = nullptr;
-	};
-
-	// ======================================================================
-	// Helper classes & functions
-	// ======================================================================
 
 	/**
 	 * @brief Thread-local batched reporter for success/error messages.
@@ -337,6 +246,10 @@ export {
 		 */
 		std::atomic<std::size_t>* completedBytes = nullptr;
 		std::atomic<std::size_t>* cancelledTasks = nullptr;
+		/**
+		 * @brief Account for one failed task, including observed cancellation.
+		 */
+		void fail(std::string message, bool cancelled = false);
 	};
 
 	/**
@@ -353,14 +266,9 @@ export {
 	std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile);
 
 	/**
-	 * @brief Resolves the real (invoking) user and group IDs and names.
+	 * @brief Resolves the invoking user's numeric ownership IDs.
 	 */
-	void getRealUserId(
-		posix::uid_t& real_uid,
-		posix::gid_t& real_gid,
-		std::string& real_username,
-		std::string& real_groupname
-	);
+	std::pair<posix::uid_t, posix::gid_t> invokingOwner();
 
 	/**
 	 * @brief Copies a file to a temporary destination and renames it on success.
@@ -375,16 +283,13 @@ export {
 	/**
 	 * @brief Logs the result of a copy or move and updates operation counters.
 	 */
-	void logOperationResult(
-		OperationContext& ctx,
-		bool success,
-		bool cancelled,
-		const std::error_code& ec,
-		std::string_view srcDir,
-		std::string_view srcFile,
-		std::string_view destDirProcessed,
-		std::string_view destFile
-	);
+	bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
+	                        bool success, const std::error_code& ec);
+
+	/**
+	 * @brief Attempt a rename and account for the full file on success.
+	 */
+	bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize);
 
 	/**
 	 * @brief Performs a buffered copy to one destination and reports its result.
@@ -401,16 +306,6 @@ export {
 		OperationContext& ctx,
 		const TransferPaths& paths,
 		std::size_t fileSize
-	);
-
-	/**
-	 * @brief Handles the interactive confirmation for permanently deleting files.
-	 */
-	bool handleDeleteOperation(
-		const std::vector<std::string>& isoFiles,
-		const std::vector<std::vector<int>>& indexChunks,
-		bool& resetFilterAfterOperation,
-		bool& deleteAborted
 	);
 
 	/**

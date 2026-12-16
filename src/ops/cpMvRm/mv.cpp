@@ -13,130 +13,50 @@ import isocmd.core.cancellation;
 import isocmd.ui.display.themes;
 
 /**
- * @brief Executes a file move operation to a single destination.
- *
- * Tries a fast filesystem rename first. If that fails, typically because the
- * destination is on another device, it falls back to a buffered copy followed
- * by source deletion. The source is removed only after a successful copy.
- *
- * Ownership of the destination file is changed to the real user after a
- * successful operation.
- *
- * @param ctx Operation context for reporting, counters, and ownership.
- * @param paths Source/destination paths and display strings.
- * @param fileSize Source file size in bytes.
- * @return True if the move succeeded, false otherwise.
+ * @brief Account for a successful rename without copying the file.
  */
-bool performMoveOperation(
-	OperationContext& ctx,
-	const TransferPaths& paths,
-	std::size_t fileSize
-)
-{
+bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize) {
+	std::error_code ec;
+	fs::rename(paths.srcPath, paths.destPath, ec);
+	if (ec) return false;
+	if (ctx.completedBytes) ctx.completedBytes->fetch_add(fileSize, std::memory_order_relaxed);
+	return logOperationResult(ctx, paths, true, {});
+}
 
-	const bool cancelled =
-		GlobalState::g_operationCancelled.load(std::memory_order_acquire);
+/**
+ * @brief Report a source left behind after a successful destination copy.
+ * The copy still counts as completed and is eligible for import.
+ */
+static void reportRetainedSource(OperationContext& ctx, const TransferPaths& paths) {
+	const auto* theme = getActiveTheme();
+	const bool original = globalTheme == "original";
+	const auto label = original ? UI::Palette::Red : theme->secondary;
+	const auto path = original ? UI::Palette::Yellow : theme->warning;
+	const auto source = buildDisplaySrc(paths.srcDir, paths.srcFile);
+	std::string msg;
+	msg.reserve(160 + source.size());
+	appendText(msg, {label, "✗ ", path, source, resolveVerboseTheme().label, ": ", label,
+	                 "RemoveSrcFailed", UI::Palette::BoldReset});
+	ctx.reporter.addError(std::move(msg));
+	if (ctx.completedTasks) ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
+}
 
-	if (cancelled) {
-		logOperationResult(
-			ctx, false, true, {},
-			paths.srcDir, paths.srcFile,
-			paths.destDirProcessed, paths.destFile
-		);
-		return false;
+/**
+ * @brief Try a rename before falling back to copy and source removal.
+ */
+bool performMoveOperation(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize) {
+	if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
+		return logOperationResult(ctx, paths, false, std::make_error_code(std::errc::operation_canceled));
 	}
+	if (renameTransfer(ctx, paths, fileSize)) return true;
 
 	std::error_code ec;
-	std::filesystem::rename(paths.srcPath, paths.destPath, ec);
-
-	if (!ec) {
-		if (ctx.completedBytes) {
-			ctx.completedBytes->fetch_add(
-				fileSize,
-				std::memory_order_relaxed
-			);
-		}
-
-		if (ctx.changeOwnership) {
-			ctx.changeOwnership(paths.destPath);
-		}
-
-		logOperationResult(
-			ctx, true, false, {},
-			paths.srcDir, paths.srcFile,
-			paths.destDirProcessed, paths.destFile
-		);
+	if (!bufferedCopyWithProgress(paths.srcPath, paths.destPath, ctx.completedBytes, ec)) {
+		return logOperationResult(ctx, paths, false, ec);
+	}
+	if (!fs::remove(paths.srcPath, ec)) {
+		reportRetainedSource(ctx, paths);
 		return true;
 	}
-
-	// Cross-device fallback.
-	ec.clear();
-
-	const bool success = bufferedCopyWithProgress(
-		paths.srcPath,
-		paths.destPath,
-		ctx.completedBytes,
-		ec
-	);
-
-	if (success) {
-		std::error_code deleteEc;
-
-		if (!std::filesystem::remove(paths.srcPath, deleteEc)) {
-			const MainTheme* theme = getActiveTheme();
-			const bool isOriginal = (globalTheme == "original");
-
-			const std::string_view errLabel =
-				isOriginal ? UI::Palette::Red : theme->secondary;
-
-			const std::string_view errPath =
-				isOriginal ? UI::Palette::Yellow : theme->warning;
-
-			const std::string displaySrc =
-				buildDisplaySrc(paths.srcDir, paths.srcFile);
-
-			std::string msg;
-			msg.reserve(160 + displaySrc.size());
-
-			appendText(msg, {errLabel, "✗ ", errPath, displaySrc, resolveVerboseTheme().label, ": ", errLabel,
-			                 "RemoveSrcFailed", UI::Palette::BoldReset});
-
-			ctx.reporter.addError(std::move(msg));
-
-			if (ctx.completedTasks) {
-				ctx.completedTasks->fetch_add(
-					1,
-					std::memory_order_acq_rel
-				);
-			}
-
-			return true; // The destination copy succeeded.
-		}
-
-		if (ctx.changeOwnership) {
-			ctx.changeOwnership(paths.destPath);
-		}
-
-		logOperationResult(
-			ctx, true, false, {},
-			paths.srcDir, paths.srcFile,
-			paths.destDirProcessed, paths.destFile
-		);
-
-		return true;
-	}
-
-	logOperationResult(
-		ctx,
-		false,
-		ec == std::errc::operation_canceled,
-		ec,
-		paths.srcDir,
-		paths.srcFile,
-		paths.destDirProcessed,
-		paths.destFile
-	);
-
-	return false;
-
+	return logOperationResult(ctx, paths, true, {});
 }

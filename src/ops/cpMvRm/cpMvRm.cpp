@@ -16,71 +16,44 @@ import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;
 
-// Declarations used only by this file (moved out of the module interface).
 /**
- * @brief Record a file-operation error with the corresponding source and destination context.
+ * @brief Record one failure in the worker's batch and shared counters.
  */
-void reportErrorCpMvRm(
-	OperationContext& ctx,
-	std::string_view errorType,
-	std::string_view srcDir,
-	std::string_view srcFile,
-	std::string_view destDir,
-	std::string_view errorDetail
-);
+void OperationContext::fail(std::string message, bool cancelled) {
+	reporter.addError(std::move(message));
+	if (cancelled && cancelledTasks) cancelledTasks->fetch_add(1, std::memory_order_relaxed);
+	if (failedTasks) failedTasks->fetch_add(1, std::memory_order_acq_rel);
+	operationSuccessful.store(false, std::memory_order_release);
+}
 
-namespace fs = std::filesystem;
+enum class TransferError { SameFile, MissingFile, Exists, RemoveSource };
 
 /**
- * @brief Reports a categorized copy/move/delete error.
- *
- * Builds a color-coded error message, adds it to the reporter, increments
- * failedTasks, and marks the operation unsuccessful.
+ * @brief Report a validation or source cleanup failure.
  */
-void reportErrorCpMvRm(
-	OperationContext& ctx,
-	std::string_view errorType,
-	std::string_view srcDir,
-	std::string_view srcFile,
-	std::string_view destDir,
-	std::string_view errorDetail
-)
-{
-
+static void reportErrorCpMvRm(OperationContext& ctx, TransferError errorType,
+                              std::string_view srcDir, std::string_view srcFile,
+                              std::string_view destDir = {}) {
 	const auto vt = getVerboseTheme();
 	const auto label = resolveVerboseTheme().label;
 	const std::string displaySrc = buildDisplaySrc(srcDir, srcFile);
 
 	std::string errorMsg;
-	errorMsg.reserve(256 + displaySrc.size() + errorDetail.size());
+	errorMsg.reserve(256 + displaySrc.size());
 
 	errorMsg.append(vt.red).append("✗ ");
-	if (errorType == "same_file") {
+	if (errorType == TransferError::SameFile) {
 		appendText(errorMsg, {vt.yellow, srcDir, "/", srcFile, label, ": ", vt.red, "SameFile"});
-	} else if (errorType == "source_missing") {
-		appendText(errorMsg, {vt.yellow, displaySrc, label, ": ", vt.purple, "MissingFile"});
-	} else if (errorType == "overwrite_failed") {
-		appendText(errorMsg, {vt.yellow, destDir, srcFile, label, ": ", vt.red, "OverwriteFailed"});
-	} else if (errorType == "file_exists") {
+	} else if (errorType == TransferError::Exists) {
 		appendText(errorMsg, {vt.yellow, displaySrc, label, " → ", vt.yellow, destDir, srcFile, label, ": ",
 		                      vt.red, "ISOalrExists (use -o)"});
-	} else if (errorType == "remove_after_move") {
+	} else if (errorType == TransferError::RemoveSource) {
 		appendText(errorMsg, {vt.yellow, displaySrc, label, ": ", vt.red, "RemoveSrcFailed"});
-	} else if (errorType == "missing_file") {
-		appendText(errorMsg, {vt.yellow, displaySrc, label, ": ", vt.purple, "MissingFile"});
 	} else {
-		errorMsg.append(errorDetail);
+		appendText(errorMsg, {vt.yellow, displaySrc, label, ": ", vt.purple, "MissingFile"});
 	}
 	errorMsg.append(vt.reset);
-
-	ctx.reporter.addError(std::move(errorMsg));
-
-	if (ctx.failedTasks) {
-		ctx.failedTasks->fetch_add(1, std::memory_order_acq_rel);
-	}
-
-	ctx.operationSuccessful.store(false, std::memory_order_release);
-
+	ctx.fail(std::move(errorMsg));
 }
 
 /**
@@ -88,23 +61,15 @@ void reportErrorCpMvRm(
  *
  * Updates the reporter and the operation-context counters.
  */
-void logOperationResult(
-	OperationContext& ctx,
-	bool success,
-	bool cancelled,
-	const std::error_code& ec,
-	std::string_view srcDir,
-	std::string_view srcFile,
-	std::string_view destDirProcessed,
-	std::string_view destFile
-)
-{
-
+bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
+                        bool success, const std::error_code& ec) {
+	const auto& [src, dst, srcDir, srcFile, destDirProcessed, destFile] = paths;
+	if (success && ctx.changeOwnership) ctx.changeOwnership(dst);
 	const CpMvRmColors colors = getCpMvRmColors();
 	const std::string displaySrc = buildDisplaySrc(srcDir, srcFile);
 
 	if (!success || ec) {
-		if (cancelled && ctx.cancelledTasks) ctx.cancelledTasks->fetch_add(1, std::memory_order_relaxed);
+		const bool cancelled = ec == std::errc::operation_canceled;
 		const std::string_view errorDetail = cancelled ? "Cancelled" :
 			(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? "NoAccess" :
 			(ec == std::errc::no_such_file_or_directory) ? "MissingFile" :
@@ -123,13 +88,7 @@ void logOperationResult(
 		                                              : colors.error_label,
 		                 errorDetail, UI::Palette::BoldReset});
 
-		ctx.reporter.addError(std::move(msg));
-
-		if (ctx.failedTasks) {
-			ctx.failedTasks->fetch_add(1, std::memory_order_acq_rel);
-		}
-
-		ctx.operationSuccessful.store(false, std::memory_order_release);
+		ctx.fail(std::move(msg), cancelled);
 	} else {
 		std::string msg;
 		msg.reserve(128 + displaySrc.size() + destDirProcessed.size() + destFile.size());
@@ -144,121 +103,22 @@ void logOperationResult(
 		}
 	}
 
-	// Batching happens automatically inside reporter.addSuccess/addError.
-
+	return success;
 }
 
 namespace {
 
-	/**
-	 * @brief Parses a semicolon-separated list of destination directories.
-	 *
-	 * Empty entries produced by a trailing semicolon are preserved, matching
-	 * the original inline parsing behaviour.
-	 *
-	 * @param destinationInput Semicolon-separated destination directory string.
-	 * @return Normalized destination directory strings in input order.
-	 */
-	std::vector<std::string> parseDestinationDirs(
-		const std::string& destinationInput
-	)
-	{
-
-		std::vector<std::string> destDirs;
-
-		std::istringstream iss(destinationInput);
-		std::string destDir;
-
-		while (std::getline(iss, destDir, ';')) {
-			destDirs.push_back(fs::path(destDir).string());
-		}
-
-		return destDirs;
-
-	}
+	using Destinations = std::vector<fs::path>;
 
 	/**
-	 * @brief Records a destination for batched database registration.
+	 * @brief Parse once per worker so repeated filenames reuse directory paths.
 	 */
-	void collectImportableDestination(const DestinationCheckParams& params)
-	{
-		if (params.importableDestPaths && params.destPathsMutex) {
-			std::lock_guard<std::mutex> lock(*params.destPathsMutex);
-			params.importableDestPaths->push_back(params.paths.destPath.string());
-		}
-	}
-
-	/**
-	 * @brief Collects only existing regular files from non-cancelled conflicts.
-	 */
-	void collectExistingDestination(const DestinationCheckParams& params)
-	{
-		std::error_code ec;
-		const auto status = fs::symlink_status(params.paths.destPath, ec);
-		if (!ec && fs::is_regular_file(status) &&
-			!GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
-			collectImportableDestination(params);
-		}
-	}
-
-	/**
-	 * @brief Checks whether a source/destination pair may proceed.
-	 *
-	 * Checks same-file, source-missing, and destination-exists conditions.
-	 * Existing destinations are not removed here; overwrite is performed by
-	 * the eventual copy/rename operation. Non-overwrite conflicts with regular
-	 * files may contribute database paths without counting as successful transfers.
-	 *
-	 * @param ctx Operation context for error reporting.
-	 * @param params Destination-check parameters.
-	 * @return True if the operation may proceed.
-	 */
-	bool isDestinationReadyForCopyMove(
-		OperationContext& ctx,
-		DestinationCheckParams& params
-	)
-	{
-
-		const TransferPaths& paths = params.paths;
-
-		if (fs::absolute(paths.srcPath) == fs::absolute(paths.destPath)) {
-			reportErrorCpMvRm(
-				ctx, "same_file",
-				paths.srcDir, paths.srcFile,
-				"", ""
-			);
-
-			return false;
-		}
-
-		++params.state.validDestinations;
-
-		if (!fs::exists(paths.srcPath)) {
-			reportErrorCpMvRm(
-				ctx, "source_missing",
-				paths.srcDir, paths.srcFile,
-				"", ""
-			);
-
-			return false;
-		}
-
-		if (!fs::exists(paths.destPath)) return true;
-
-		if (!params.overwriteExisting) {
-			collectExistingDestination(params);
-			reportErrorCpMvRm(
-				ctx, "file_exists",
-				paths.srcDir, paths.srcFile,
-				paths.destDirProcessed, ""
-			);
-
-			return false;
-		}
-
-		// The existing destination is replaced only after a successful copy.
-		return true;
-
+	Destinations parseDestinationDirs(const std::string& input) {
+		Destinations dirs;
+		std::istringstream stream(input);
+		for (std::string value; std::getline(stream, value, ';');)
+			dirs.emplace_back(value);
+		return dirs;
 	}
 
 	// Keep the legacy buffered-copy behavior for symbolic links and multiply
@@ -281,7 +141,7 @@ namespace {
 	 */
 	std::optional<std::size_t> selectFinalRenameDestination(
 		const fs::path& srcPath,
-		const std::vector<std::string>& destDirs,
+		const Destinations& destDirs,
 		bool overwriteExisting
 	)
 	{
@@ -290,7 +150,7 @@ namespace {
 		if (!canRenameMultiDestSource(srcPath, sourceStat)) return std::nullopt;
 
 		for (std::size_t i = destDirs.size(); i > 0; --i) {
-			const fs::path dir(destDirs[i - 1]);
+			const auto& dir = destDirs[i - 1];
 			posix::Stat destStat {};
 			if (posix::stat(dir.c_str(), &destStat) != 0 ||
 				destStat.st_dev != sourceStat.st_dev) continue;
@@ -310,111 +170,109 @@ namespace {
 	// Unlike a single-destination move, leave a failed rename to the normal
 	// multi-destination copy/cleanup path so its error semantics stay unchanged.
 	/**
-	 * @brief Attempt the last same-device move and report whether the rename handled it.
+	 * @brief Per-source transfer state. Only a successful fallback copy in a
+	 * multi-destination move can require deferred removal of the source.
 	 */
-	bool tryFinalMultiDestRename(OperationContext& ctx, const DestinationCheckParams& params)
-	{
+	struct Transfer {
+		OperationContext& ctx;
+		const FileOperationOptions& options;
+		FileOperationProgress& progress;
+		const fs::path& source;
+		std::string_view dir;
+		std::string_view name;
+		std::size_t bytes;
+		bool removeAfterCopy = false;
 
-		const auto& paths = params.paths;
-		posix::Stat sourceStat {};
-		if (!canRenameMultiDestSource(paths.srcPath, sourceStat)) return false;
-
-		std::error_code ec;
-		// A rename between equivalent paths can report success without removing
-		// the source. Never treat that case as a completed fast-path move.
-		if (fs::equivalent(paths.srcPath, paths.destPath, ec)) return false;
-		if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) return false;
-
-		ec.clear();
-		fs::rename(paths.srcPath, paths.destPath, ec);
-		if (ec) return false;
-
-		if (ctx.completedBytes) {
-			ctx.completedBytes->fetch_add(params.fileSize, std::memory_order_relaxed);
+		/**
+		 * @brief Queue a successful output or eligible conflict for database import.
+		 */
+		void collect(const fs::path& path) const {
+			std::lock_guard lock(progress.destPathsMutex);
+			progress.importableDestPaths.push_back(path.string());
 		}
-		if (ctx.changeOwnership) ctx.changeOwnership(paths.destPath);
-		logOperationResult(ctx, true, false, {}, paths.srcDir, paths.srcFile,
-			paths.destDirProcessed, paths.destFile);
-		return true;
 
-	}
+		/**
+		 * @brief Keep regular-file conflicts eligible for database import.
+		 */
+		void reportConflict(const TransferPaths& paths) const {
+			std::error_code ec;
+			const auto status = fs::symlink_status(paths.destPath, ec);
+			if (!ec && fs::is_regular_file(status) &&
+			    !GlobalState::g_operationCancelled.load(std::memory_order_acquire))
+				collect(paths.destPath);
+			reportErrorCpMvRm(ctx, TransferError::Exists, dir, name, paths.destDirProcessed);
+		}
 
-	/**
-	 * @brief Validates and dispatches one copy/move operation.
-	 *
-	 * Multi-destination moves copy all but the selected final destination,
-	 * which may consume the source by rename. Failed renames use the original
-	 * buffered-copy path; the caller cleans up any remaining source.
-	 */
-	void processCopyMoveDestination(
-		OperationContext& ctx,
-		DestinationCheckParams& params
-	)
-	{
-
-		if (!isDestinationReadyForCopyMove(ctx, params)) return;
-
-		const TransferPaths& paths = params.paths;
-
-		bool success = false;
-
-		if (params.op == TransferOp::Move && params.destDirCount > 1) {
-			if (params.tryFinalRename && tryFinalMultiDestRename(ctx, params)) {
-				success = true;
-				params.state.sourceRenamed = true;
+		/**
+		 * @brief Compare file identities before rename or buffered copy. An alias
+		 * must never count as a successful copy permitting deferred source removal.
+		 */
+		bool ready(const TransferPaths& paths) const {
+			posix::Stat src{}, dst{};
+			if (posix::stat(source.c_str(), &src) != 0) {
+				reportErrorCpMvRm(ctx, TransferError::MissingFile, dir, name);
+			} else if (posix::stat(paths.destPath.c_str(), &dst) != 0) {
+				const int error = posix::error();
+				if (error == posix::kENOENT) return true;
+				return logOperationResult(ctx, paths, false, {error, std::generic_category()});
+			} else if (src.st_dev == dst.st_dev && src.st_ino == dst.st_ino) {
+				reportErrorCpMvRm(ctx, TransferError::SameFile, dir, name);
+			} else if (options.overwriteExisting) {
+				return true;
 			} else {
-				success = performBufferedCopyOperation(ctx, paths);
-				if (success) params.state.atLeastOneCopySucceeded = true;
+				reportConflict(paths);
 			}
-		} else if (params.op == TransferOp::Move) {
-			success = performMoveOperation(ctx, paths, params.fileSize);
-		} else {
-			success = performBufferedCopyOperation(ctx, paths);
+			return false;
 		}
 
-		if (success) collectImportableDestination(params);
-
-	}
-
-	/**
-	 * @brief Removes the source after a successful multi-destination move.
-	 *
-	 * The source is removed only when at least one destination was valid and at
-	 * least one copy succeeded, unless the final rename already removed it.
-	 */
-	void removeSourceAfterMultiDestMove(
-		OperationContext& ctx,
-		const fs::path& srcPath,
-		std::string_view srcDir,
-		std::string_view srcFile,
-		TransferOp op,
-		std::size_t destDirCount,
-		const MultiDestState& state
-	)
-	{
-
-		if (!(op == TransferOp::Move &&
-				destDirCount > 1 &&
-				state.validDestinations > 0 &&
-				state.atLeastOneCopySucceeded &&
-				!state.sourceRenamed)) {
-			return;
+		/**
+		 * @brief Revalidate the source and destination immediately before consuming the source.
+		 */
+		bool renameLast(const TransferPaths& paths) const {
+			posix::Stat st{};
+			std::error_code ec;
+			if (!canRenameMultiDestSource(source, st) || fs::equivalent(source, paths.destPath, ec)) return false;
+			if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) return false;
+			return renameTransfer(ctx, paths, bytes);
 		}
 
-		std::error_code deleteEc;
-
-		if (!fs::remove(srcPath, deleteEc)) {
-			reportErrorCpMvRm(
-				ctx,
-				"remove_after_move",
-				srcDir,
-				srcFile,
-				"",
-				deleteEc.message()
-			);
+		/**
+		 * @brief Record the destination only after successful dispatch.
+		 */
+		void send(const fs::path& destination, bool single, bool last) {
+			const std::string_view display = destination.native();
+			const auto split = display.find_last_of('/') + 1;
+			const TransferPaths paths{source, destination, dir, name, display.substr(0, split), display.substr(split)};
+			if (!ready(paths)) return;
+			const bool move = options.operation == FileOperation::Move;
+			if (move && single) {
+				if (!performMoveOperation(ctx, paths, bytes)) return;
+			} else if (last && renameLast(paths)) {
+				removeAfterCopy = false;
+			} else {
+				if (!performBufferedCopyOperation(ctx, paths)) return;
+				removeAfterCopy = move;
+			}
+			collect(destination);
 		}
 
-	}
+		/**
+		 * @brief Preserve input order except for a same-device destination visited last.
+		 */
+		void run(const Destinations& dirs) {
+			const auto last = options.operation == FileOperation::Move && dirs.size() > 1
+				? selectFinalRenameDestination(source, dirs, options.overwriteExisting) : std::nullopt;
+			const auto filename = source.filename();
+			for (std::size_t i = 0; i < dirs.size(); ++i) {
+				if (i != last) send(dirs[i] / filename, dirs.size() == 1, false);
+			}
+			if (last) send(dirs[*last] / filename, false, true);
+
+			std::error_code ec;
+			if (removeAfterCopy && !fs::remove(source, ec))
+				reportErrorCpMvRm(ctx, TransferError::RemoveSource, dir, name);
+		}
+	};
 
 } // namespace
 
@@ -447,18 +305,7 @@ void executeFileOperationChunk(
 	std::atomic<bool> operationSuccessful(true);
 
 	// Resolve the real user for ownership changes.
-	posix::uid_t real_uid;
-	posix::gid_t real_gid;
-
-	std::string real_username;
-	std::string real_groupname;
-
-	getRealUserId(
-		real_uid,
-		real_gid,
-		real_username,
-		real_groupname
-	);
+	const auto [real_uid, real_gid] = invokingOwner();
 
 	OperationContext ctx{
 		.reporter = reporter,
@@ -475,102 +322,23 @@ void executeFileOperationChunk(
 	};
 
 	// Parse destinations.
-	const std::vector<std::string> destDirs =
-		parseDestinationDirs(options.destinationInput);
-
-	const TransferOp op =
-		options.operation == FileOperation::Move ? TransferOp::Move : TransferOp::Copy;
-
-	// Process each selected file.
-	for (const int chunkIdx : chunk) {
-		const std::string& iso = options.isoFiles[chunkIdx - 1];
-
-		fs::path srcPath(iso);
-
-		if (!fs::exists(srcPath)) {
-			auto [isoDir, isoFile] =
-				extractDirectoryAndFilename(srcPath.native(), "cp_mv_rm");
-
-			reportErrorCpMvRm(
-				ctx, "missing_file",
-				isoDir, isoFile,
-				"", ""
-			);
-
+	const auto destinations = parseDestinationDirs(options.destinationInput);
+	for (int index : chunk) {
+		const fs::path source(options.isoFiles[index - 1]);
+		const auto [dir, name] = extractDirectoryAndFilename(source.native(), "cp_mv_rm");
+		if (!fs::exists(source)) {
+			reportErrorCpMvRm(ctx, TransferError::MissingFile, dir, name);
 			continue;
 		}
 
-		auto [srcDir, srcFile] =
-			extractDirectoryAndFilename(srcPath.native(), "cp_mv_rm");
-
-		posix::Stat st {};
-
-		const std::size_t fileSize =
-			(posix::stat(srcPath.c_str(), &st) == 0)
-			? static_cast<std::size_t>(st.st_size)
-			: 0;
-
+		posix::Stat st{};
+		const auto bytes = posix::stat(source.c_str(), &st) == 0 ? std::size_t(st.st_size) : 0;
 		if (options.operation == FileOperation::Remove) {
-			performDeleteOperation(
-				ctx,
-				srcPath,
-				srcDir,
-				srcFile,
-				fileSize
-			);
-
-			continue;
+			performDeleteOperation(ctx, source, dir, name, bytes);
+		} else {
+			Transfer transfer{ctx, options, progress, source, dir, name, bytes};
+			transfer.run(destinations);
 		}
-
-		MultiDestState state;
-
-		const auto renameIndex = op == TransferOp::Move && destDirs.size() > 1
-			? selectFinalRenameDestination(srcPath, destDirs, options.overwriteExisting)
-			: std::nullopt;
-
-		// Keep the relative order of all other destinations and process the
-		// selected rename candidate only after every other copy was attempted.
-		for (std::size_t i = 0; i < destDirs.size(); ++i) {
-			const std::size_t index = !renameIndex || i < *renameIndex ? i :
-				(i + 1 == destDirs.size() ? *renameIndex : i + 1);
-			fs::path destPath = fs::path(destDirs[index]) / srcPath.filename();
-
-			// Use the joined path for display, including its directory separator.
-			const std::string_view displayDest = destPath.native();
-			const auto fileOffset = displayDest.find_last_of('/') + 1;
-
-			DestinationCheckParams destParams{
-				.paths = {
-					.srcPath = srcPath,
-					.destPath = destPath,
-					.srcDir = srcDir,
-					.srcFile = srcFile,
-					.destDirProcessed = displayDest.substr(0, fileOffset),
-					.destFile = displayDest.substr(fileOffset),
-				},
-				.op = op,
-				.overwriteExisting = options.overwriteExisting,
-				.fileSize = fileSize,
-				.destDirCount = destDirs.size(),
-				.tryFinalRename = renameIndex && index == *renameIndex,
-				.state = state,
-				.importableDestPaths = &progress.importableDestPaths,
-				.destPathsMutex = &progress.destPathsMutex,
-			};
-
-			processCopyMoveDestination(ctx, destParams);
-		}
-
-		// Multi-destination move cleanup.
-		removeSourceAfterMultiDestMove(
-			ctx,
-			srcPath,
-			srcDir,
-			srcFile,
-			op,
-			destDirs.size(),
-			state
-		);
 	}
 
 	// Flush any remaining batched messages.

@@ -8,121 +8,9 @@
 module isocmd.ops.cpMvRm.cpMvRm;
 
 import std;
-import isocmd.ops.cpMvRm.cpMvDestPrompt;
-import isocmd.input.lineEditor.editorGuards;
-import isocmd.input.lineEditor.lineEditor;
-import isocmd.ui.interface.pagination;
 import isocmd.core.cancellation;
-import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.display.themes;
-import isocmd.util.sort;
 import isocmd.util.stringManipulation;
-
-namespace fs = std::filesystem;
-
-/**
- * @brief Orchestrates user confirmation for permanent file deletion.
- *
- * Displays the selected ISO files and captures a Y/N confirmation. Line editor
- * bindings are restored automatically through EditorKeyBindGuard.
- *
- * @param isoFiles Full list of ISO paths.
- * @param indexChunks Chunks used to format the displayed selection.
- * @param resetFilterAfterOperation Set according to whether deletion was confirmed.
- * @param deleteAborted Set when the user cancels or sends EOF.
- * @return True if deletion was confirmed.
- */
-bool handleDeleteOperation(
-	const std::vector<std::string>& isoFiles,
-	const std::vector<std::vector<int>>& indexChunks,
-	bool& resetFilterAfterOperation,
-	bool& deleteAborted
-)
-{
-
-	PendingLineEditorTextClearGuard pendingTextGuard;
-
-	editorCompletionHook = nullptr;
-
-	reset_custom_keybindingsForRm();
-	editorBindKeySequence("\033", exit_handler);
-
-	const CpMvRmColors colors = getCpMvRmColors();
-
-	std::string green = "\001" + std::string(colors.prompt_green) + "\002";
-	std::string blue  = "\001" + std::string(colors.prompt_blue) + "\002";
-	std::string red   = "\001" + std::string(UI::Palette::Red) + "\002";
-	std::string reset = "\001" + std::string(UI::Palette::BoldReset) + "\002";
-
-	std::vector<std::string> entries =
-		generateIsoEntries(indexChunks, isoFiles);
-
-	sortFilesCaseInsensitive(entries);
-
-	const std::string promptPrefix = "\n";
-
-	std::string promptSuffix(blue);
-	appendText(promptSuffix, {"The selected ", green, "ISO", blue, " will be ", red, "*PERMANENTLY DELETED*",
-	                          blue, ". Proceed? (y/n): ", reset});
-
-	bool isPageTurn = false;
-
-	auto setupEnv = [&]() {
-
-		restoreLineEditorBuffer();
-
-		editorBindKey('\f', [](int count, int key) -> int {
-
-			clearScreenAndBuffer(count, key);
-
-			editorReplaceLine("");
-			editorDone = 1;
-			return 0;
-
-		});
-
-	};
-
-	std::size_t currentPage = 0;
-
-	while (true) {
-		std::string userInput;
-
-		{
-			EditorKeyBindGuard keyGuard;
-
-			userInput = handlePaginatedDisplay(
-				entries,
-				promptPrefix,
-				promptSuffix,
-				setupEnv,
-				isPageTurn,
-				currentPage,
-				true
-			);
-		}
-
-		if (userInput == "EOF_SIGNAL") {
-			resetFilterAfterOperation = false;
-			deleteAborted = true;
-			return false;
-		}
-
-		if (!isPageTurn && !userInput.empty()) {
-			const std::string choice = trimWhitespace(userInput);
-
-			if (choice == "Y" || choice == "y") {
-				resetFilterAfterOperation = true;
-				return true;
-			}
-
-			resetFilterAfterOperation = false;
-			deleteAborted = true;
-			return false;
-		}
-	}
-
-}
 
 /**
  * @brief Deletes one file and logs the outcome.
@@ -149,71 +37,25 @@ void performDeleteOperation(
 	const CpMvRmColors colors = getCpMvRmColors();
 	const std::string displaySrc = buildDisplaySrc(srcDir, srcFile);
 
-	if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
-		std::string msg;
-		msg.reserve(128 + displaySrc.size());
+	const bool cancelled = GlobalState::g_operationCancelled.load(std::memory_order_acquire);
+	std::error_code ec;
+	std::string msg;
+	msg.reserve(128 + displaySrc.size());
 
-		appendText(msg, {colors.error_label, "✗ ", colors.error_path, displaySrc, colors.success_label, ": ",
-		                 colors.error_label, "Cancelled", UI::Palette::BoldReset});
-
-		ctx.reporter.addError(std::move(msg));
-		if (ctx.cancelledTasks) ctx.cancelledTasks->fetch_add(1, std::memory_order_relaxed);
-
-		if (ctx.failedTasks) {
-			ctx.failedTasks->fetch_add(1, std::memory_order_acq_rel);
-		}
-
-		ctx.operationSuccessful.store(false, std::memory_order_release);
+	if (!cancelled && fs::remove(srcPath, ec)) {
+		if (ctx.completedBytes) ctx.completedBytes->fetch_add(fileSize, std::memory_order_relaxed);
+		appendText(msg, {colors.success_path, "✓ ", displaySrc, colors.success_label, ": Deleted",
+		                 UI::Palette::BoldReset});
+		ctx.reporter.addSuccess(std::move(msg));
+		if (ctx.completedTasks) ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
 		return;
 	}
 
-	std::error_code ec;
-
-	if (fs::remove(srcPath, ec)) {
-		if (ctx.completedBytes) {
-			ctx.completedBytes->fetch_add(
-				fileSize,
-				std::memory_order_relaxed
-			);
-		}
-
-		std::string msg;
-		msg.reserve(
-			2 * colors.success_label.size() +
-			colors.success_path.size() +
-			displaySrc.size() +
-			2 * UI::Palette::BoldReset.size() +
-			16
-		);
-
-		appendText(msg, {colors.success_path, "✓ ", displaySrc, colors.success_label, ": Deleted",
-		                 UI::Palette::BoldReset});
-
-		ctx.reporter.addSuccess(std::move(msg));
-
-		if (ctx.completedTasks) {
-			ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
-		}
-	} else {
-		const std::string_view errorDetail =
-			(!ec || ec == std::errc::no_such_file_or_directory) ? "MissingFile" :
-			(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? "NoAccess" : "Failed";
-
-		std::string msg;
-		msg.reserve(128 + displaySrc.size() + errorDetail.size());
-
-		appendText(msg, {colors.error_label, "✗ ", colors.error_path, displaySrc, colors.success_label, ": ",
-		                 errorDetail == "MissingFile" ? getConversionThemeStrings().missingLabel
-		                                              : colors.error_label,
-		                 errorDetail, UI::Palette::BoldReset});
-
-		ctx.reporter.addError(std::move(msg));
-
-		if (ctx.failedTasks) {
-			ctx.failedTasks->fetch_add(1, std::memory_order_acq_rel);
-		}
-
-		ctx.operationSuccessful.store(false, std::memory_order_release);
-	}
-
+	const std::string_view detail = cancelled ? "Cancelled" :
+		(!ec || ec == std::errc::no_such_file_or_directory) ? "MissingFile" :
+		(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? "NoAccess" : "Failed";
+	const auto label = detail == "MissingFile" ? getConversionThemeStrings().missingLabel : colors.error_label;
+	appendText(msg, {colors.error_label, "✗ ", colors.error_path, displaySrc, colors.success_label,
+	                 ": ", label, detail, UI::Palette::BoldReset});
+	ctx.fail(std::move(msg), cancelled);
 }

@@ -117,6 +117,8 @@ namespace isocmd_tests {
 		} restore;
 		setupSignalHandlerCancellations();
 		TempDir tmp; const auto fifo = tmp.path/"stream", dst = tmp.path/"destination.iso";
+		const auto partial = tmp.path/"destination.iso.part";
+		writeFile(partial, "unfinished");
 		CHECK(posix::mkfifo(fifo.c_str(), 0600) == 0); writeFile(dst, "sentinel");
 		std::atomic<std::size_t> bytes{0}; std::error_code ec; bool result = true;
 		// FIFO producer supplies exactly one copy chunk and then keeps the pipe
@@ -141,7 +143,8 @@ namespace isocmd_tests {
 		posix::close(pipe.fd); pipe.fd = -1; worker.join();
 		CHECK(active && raised == 0 && GlobalState::g_operationCancelled);
 		CHECK(!result && ec == std::errc::operation_canceled && readFile(dst) == "sentinel");
-		CHECK(!fs::exists(dst.string()+".part"));
+		CHECK(fs::exists(partial) && readFile(partial) == "unfinished");
+		CHECK(std::ranges::distance(fs::directory_iterator(tmp.path)) == 3);
 		GlobalState::g_operationCancelled = false; const auto src = tmp.path/"regular.iso";
 		writeFile(src, "recovered"); bytes = 0; ec.clear();
 		CHECK(bufferedCopyWithProgress(src, dst, &bytes, ec) && bytes == 9 && readFile(dst) == "recovered");

@@ -110,212 +110,141 @@ static std::size_t trimCacheToByteLimit(std::vector<std::string>& cache) {
 
 }
 
-/**
- * @brief Filters surviving entries, serializes them, and atomically replaces the database file.
- *
- * Trims surviving paths to the serialized byte limit, then writes them to a secure
- * temporary file using mkstemp, sets permissions (0644),
- * flushes buffers using fsync, and performs an atomic rename over the target database file
- * to guarantee read consistency.
- *
- * @param[in]  dbPath         File system path to the target database file.
- * @param[in,out] cache       Full list of paths originally loaded from the database.
- *                            Surviving entries are moved out of it, so its contents
- *                            are unspecified on return.
- * @param[in]  pathExists     Vector flags denoting which cache items survived.
- * @param[in]  survivingCount Number of set flags in pathExists (used to reserve).
- * @param[out] retained       Surviving path entries retained within the byte limit.
- * @return true               If the temp file creation, writing, syncing, and atomic rename succeed.
- * @return false              If any I/O, permissions, or system call fails.
- */
-static bool writeAndRenameDatabase(
-	const std::string& dbPath,
-	std::vector<std::string>& cache,
-	const std::vector<int>& pathExists,
-	std::size_t survivingCount,
-	std::vector<std::string>& retained
-) {
+namespace {
 
-	retained.clear();
-	retained.reserve(survivingCount);
+	using DatabaseRows = std::vector<std::string>;
 
-	for (std::size_t i = 0; i < cache.size(); ++i) {
-		if (pathExists[i]) {
-			retained.push_back(std::move(cache[i]));
+	/**
+	 * @brief Keep the shared file lock for the lifetime of a read snapshot.
+	 */
+	struct Snapshot {
+		int fd;
+
+		/**
+		 * @brief Unlock the database before closing the original descriptor.
+		 */
+		~Snapshot() {
+			if (fd < 0) return;
+			posix::flock(fd, posix::kLOCK_UN);
+			posix::close(fd);
 		}
-	}
-
-	std::string buf;
-	buf.reserve(trimCacheToByteLimit(retained));
-
-	for (const auto& path : retained) {
-		buf += path;
-		buf += '\n';
-	}
-
-	std::string tmpPath =
-		(std::filesystem::path(dbPath).parent_path() /
-			"iso_commander_database_saved_XXXXXX").string();
-
-	int tmpFd = posix::mkstemp(tmpPath.data());
-	if (tmpFd == -1) return false;
-
-	auto cleanupTmp = [&]() {
-
-		posix::close(tmpFd);
-		posix::unlink(tmpPath.c_str());
-
 	};
 
-	if (posix::fchmod(tmpFd, 0644) == -1) {
-		cleanupTmp();
-		return false;
+	enum class DatabaseWrite { Import, Prune };
+
+	/**
+	 * @brief Preserve the single-write check for cleanup and retry interrupted
+	 * and partial writes during imports.
+	 */
+	bool writeRows(int fd, std::string_view data, DatabaseWrite mode) {
+		if (mode == DatabaseWrite::Prune)
+			return posix::write(fd, data.data(), data.size()) == static_cast<posix::ssize_t>(data.size());
+
+		while (!data.empty()) {
+			const auto n = posix::write(fd, data.data(), data.size());
+			if (n < 0 && posix::error() == posix::kEINTR) continue;
+			if (n <= 0) return false;
+			data.remove_prefix(n);
+		}
+		return true;
 	}
 
-	if (posix::write(tmpFd, buf.data(), buf.size()) !=
-		static_cast<posix::ssize_t>(buf.size())) {
-		cleanupTmp();
-		return false;
+	/**
+	 * @brief Flush the renamed file's directory for imports.
+	 */
+	bool syncDirectory(const std::filesystem::path& directory) {
+		const int fd = posix::open(directory.c_str(), posix::kO_RDONLY | posix::kO_DIRECTORY);
+		if (fd < 0) return false;
+		const bool synced = posix::fsync(fd) == 0;
+		posix::close(fd);
+		return synced;
 	}
 
-	if (posix::fsync(tmpFd) == -1) {
-		cleanupTmp();
-		return false;
+	/**
+	 * @brief Serialize the retained suffix and replace the database atomically.
+	 * Imports also require a successful close and parent directory sync.
+	 */
+	bool atomicWriteCache(const std::filesystem::path& path, DatabaseRows& rows, DatabaseWrite mode) {
+		std::string output;
+		output.reserve(trimCacheToByteLimit(rows));
+		for (const auto& row : rows) {
+			output += row;
+			output += '\n';
+		}
+
+		const auto parent = path.parent_path();
+		auto temp = (parent / "iso_commander_database_saved_XXXXXX").string();
+		const int fd = posix::mkstemp(temp.data());
+		if (fd < 0) return false;
+		const bool written = posix::fchmod(fd, 0644) == 0 &&
+			writeRows(fd, output, mode) && posix::fsync(fd) == 0;
+		const bool closed = posix::close(fd) == 0;
+		if (!written || (!closed && mode == DatabaseWrite::Import) ||
+		    std::rename(temp.c_str(), path.c_str()) != 0) {
+			posix::unlink(temp.c_str());
+			return false;
+		}
+		return mode == DatabaseWrite::Prune || syncDirectory(parent);
 	}
 
-	posix::close(tmpFd);
+	/**
+	 * @brief Read the pruning snapshot line by line, keeping its original
+	 * newline and embedded-NUL handling separate from the bulk loader.
+	 */
+	DatabaseRows readPruningSnapshot(DatabaseRows& displayed) {
+		Snapshot file{posix::open(GlobalState::databaseFilePath.c_str(), posix::kO_RDONLY)};
+		if (file.fd < 0) {
+			if (posix::error() == posix::kENOENT) {
+				std::lock_guard lock(GlobalMutexes::isoListMutex);
+				displayed.clear();
+			}
+			return {};
+		}
+		if (posix::flock(file.fd, posix::kLOCK_SH) < 0) return {};
+		const int copy = posix::dup(file.fd);
+		if (copy < 0) return {};
+		auto* stream = posix::fdopen(copy, "r");
+		if (!stream) {
+			posix::close(copy);
+			return {};
+		}
 
-	if (std::rename(tmpPath.c_str(), dbPath.c_str()) == -1) {
-		posix::unlink(tmpPath.c_str());
-		return false;
+		DatabaseRows rows;
+		char* buffer = nullptr;
+		std::size_t size = 0;
+		while (posix::getline(&buffer, &size, stream) != -1) {
+			std::string_view line(buffer);
+			if (line.ends_with('\n')) line.remove_suffix(1);
+			if (!line.empty()) rows.emplace_back(line);
+		}
+		std::free(buffer);
+		std::fclose(stream);
+		return rows;
 	}
 
-	return true;
-
-}
+} // namespace
 
 /**
- * @brief Removes non-existent ISO paths from the persistent database and the in-memory cache.
- *
- * Acquires dbFileMutex, opens the database with O_RDONLY, and applies a shared file lock (LOCK_SH).
- * - If the database file is missing (ENOENT), clears globalIsoFileList under
- *   GlobalMutexes::isoListMutex and returns.
- * - Reads all valid lines, validates path existence in parallel via the static thread pool, and if
- *   any paths are missing, atomically replaces the database file.
- * - Sets GlobalState::isoListDirty to true upon a successful rewrite and updates
- *   globalIsoFileList under lock if any entries were removed.
- *
- * Early returns (due to lock failure, empty cache, all paths surviving, or system call failures)
- * leave both the database file and the in-memory cache completely untouched.
- *
- * - @p globalIsoFileList Reference to the in-memory list of ISO files to update if changes occur.
+ * @brief Publish surviving paths only after the on-disk replacement succeeds.
  */
-void removeNonExistentPathsFromDatabase(
-	std::vector<std::string>& globalIsoFileList
-) {
-
-	std::vector<std::string> retained;
-	bool anyRemoved = false;
-
+void removeNonExistentPathsFromDatabase(DatabaseRows& displayed) {
+	DatabaseRows retained;
 	{
-		std::lock_guard<std::mutex> fileLock(dbFileMutex);
-
-		int fd = posix::open(GlobalState::databaseFilePath.c_str(), posix::kO_RDONLY);
-
-		if (fd == -1) {
-			if (posix::error() == posix::kENOENT) {
-				std::lock_guard<std::mutex> lock(GlobalMutexes::isoListMutex);
-				globalIsoFileList.clear();
-			}
-			return;
+		std::lock_guard fileLock(dbFileMutex);
+		auto rows = readPruningSnapshot(displayed);
+		if (rows.empty()) return;
+		std::vector<int> exists(rows.size());
+		const auto count = checkPathsParallel(rows, exists);
+		if (count == rows.size()) return;
+		retained.reserve(count);
+		for (std::size_t i = 0; i < rows.size(); ++i) {
+			if (exists[i]) retained.push_back(std::move(rows[i]));
 		}
-
-		struct FdGuard {
-			int fd;
-
-			/**
-			 * @brief Close the descriptor if ownership has not been released.
-			 */
-			~FdGuard() {
-
-				if (fd != -1) {
-					posix::flock(fd, posix::kLOCK_UN);
-					posix::close(fd);
-				}
-
-			}
-
-			/**
-			 * @brief Relinquish ownership so the guard leaves the descriptor open.
-			 */
-			void release() {
-
-				fd = -1;
-
-			}
-		} fdGuard{fd};
-
-		if (posix::flock(fd, posix::kLOCK_SH) == -1) return;
-
-		int dupFd = posix::dup(fd);
-		if (dupFd == -1) return;
-
-		std::FILE* file = posix::fdopen(dupFd, "r");
-
-		if (!file) {
-			posix::close(dupFd);
-			return;
-		}
-
-		std::vector<std::string> cache;
-		char* linePtr = nullptr;
-		std::size_t len = 0;
-
-		while (posix::getline(&linePtr, &len, file) != -1) {
-			std::string line(linePtr);
-
-			if (!line.empty() && line.back() == '\n') {
-				line.pop_back();
-			}
-
-			if (!line.empty()) {
-				cache.push_back(std::move(line));
-			}
-		}
-
-		std::free(linePtr);
-		std::fclose(file);
-
-		fdGuard.release();
-		posix::flock(fd, posix::kLOCK_UN);
-		posix::close(fd);
-
-		if (cache.empty()) return;
-
-		std::vector<int> pathExists(cache.size(), 0);
-		std::size_t existingCount = checkPathsParallel(cache, pathExists);
-
-		if (existingCount == cache.size()) return;
-
-		if (!writeAndRenameDatabase(
-				GlobalState::databaseFilePath,
-				cache,
-				pathExists,
-				existingCount,
-				retained
-			)) {
-			return;
-		}
-
-		anyRemoved = true;
+		if (!atomicWriteCache(GlobalState::databaseFilePath, retained, DatabaseWrite::Prune)) return;
 		GlobalState::isoListDirty.store(true);
 	}
-
-	if (anyRemoved) {
-		std::lock_guard<std::mutex> lock(GlobalMutexes::isoListMutex);
-		globalIsoFileList = std::move(retained);
-	}
-
+	std::lock_guard lock(GlobalMutexes::isoListMutex);
+	displayed = std::move(retained);
 }
 
 namespace {
@@ -345,14 +274,6 @@ namespace {
 	 * unchanged. An empty file or failed stat clears it as in the list loader.
 	 */
 	void readExistingCache(const std::filesystem::path& path, std::vector<std::string>& paths) {
-		struct Snapshot {
-			int fd;
-			~Snapshot() {
-				if (fd < 0) return;
-				posix::flock(fd, posix::kLOCK_UN);
-				posix::close(fd);
-			}
-		};
 		std::string buffer;
 		{
 			Snapshot file{posix::open(path.c_str(), posix::kO_RDONLY)};
@@ -375,106 +296,6 @@ namespace {
 			if (!line.empty()) loaded.emplace_back(line);
 		}
 		paths = std::move(loaded);
-	}
-
-	/**
-	 * @brief Atomically replaces the database cache using a temporary file and rename.
-	 *
-	 * Trims the cache to GlobalState::maxDatabaseSize bytes if necessary, serializes entries
-	 * with newline separators, and writes them to a uniquely created temporary file
-	 * in the destination directory using mkstemp with permissions 0644.
-	 *
-	 * Handles partial writes and EINTR, synchronizes the temporary file with fsync,
-	 * checks close errors, and atomically replaces the destination using rename.
-	 * Finally, synchronizes the parent directory to improve crash durability.
-	 *
-	 * @param cachePath Const reference to the destination cache file path.
-	 * @param cache Reference to the cache strings to be written and trimmed.
-	 * @return true if the replacement and parent-directory synchronization succeed.
-	 * @return false if any operation fails.
-	 */
-	bool atomicWriteCache(
-		const std::filesystem::path& cachePath,
-		std::vector<std::string>& cache
-	) {
-
-		std::string output;
-		output.reserve(trimCacheToByteLimit(cache));
-
-		for (const auto& entry : cache) {
-			output += entry;
-			output += '\n';
-		}
-
-		const std::filesystem::path parentPath = cachePath.parent_path();
-
-		std::string tmpPath =
-			(parentPath / "iso_commander_database_saved_XXXXXX").string();
-
-		int tmpFd = posix::mkstemp(tmpPath.data());
-		if (tmpFd == -1) return false;
-
-		auto cleanupTmp = [&]() {
-
-			if (tmpFd != -1) {
-				posix::close(tmpFd);
-				tmpFd = -1;
-			}
-
-			posix::unlink(tmpPath.c_str());
-
-		};
-
-		if (posix::fchmod(tmpFd, 0644) == -1) {
-			cleanupTmp();
-			return false;
-		}
-
-		std::size_t written = 0;
-
-		while (written < output.size()) {
-			posix::ssize_t n = posix::write(
-				tmpFd,
-				output.data() + written,
-				output.size() - written
-			);
-
-			if (n == -1 && posix::error() == posix::kEINTR) continue;
-
-			if (n <= 0) {
-				cleanupTmp();
-				return false;
-			}
-
-			written += static_cast<std::size_t>(n);
-		}
-
-		if (posix::fsync(tmpFd) == -1) {
-			cleanupTmp();
-			return false;
-		}
-
-		if (posix::close(tmpFd) == -1) {
-			tmpFd = -1;
-			posix::unlink(tmpPath.c_str());
-			return false;
-		}
-
-		tmpFd = -1;
-
-		if (std::rename(tmpPath.c_str(), cachePath.c_str()) == -1) {
-			posix::unlink(tmpPath.c_str());
-			return false;
-		}
-
-		int dirFd = posix::open(parentPath.c_str(), posix::kO_RDONLY | posix::kO_DIRECTORY);
-		if (dirFd == -1) return false;
-
-		bool syncSuccess = posix::fsync(dirFd) == 0;
-		posix::close(dirFd);
-
-		return syncSuccess;
-
 	}
 
 } // namespace
@@ -533,7 +354,7 @@ bool saveToDatabase(
 
 	if (combinedCache.size() == oldSize) return false;
 
-	if (!atomicWriteCache(cachePath, combinedCache)) return false;
+	if (!atomicWriteCache(cachePath, combinedCache, DatabaseWrite::Import)) return false;
 
 	if (newISOFound) {
 		*newISOFound = true;

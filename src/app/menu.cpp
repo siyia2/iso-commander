@@ -27,43 +27,42 @@ import isocmd.ui.display.themes;
  *
  * Writes eight rows of ASCII art to std::cout, one color per row, using
  * 24-bit TrueColor escapes for a vertical flame gradient (near-white heat at
- * the top, burnt maroon at the base). Each row is emitted with its own
- * rgb(...) escape; a final reset ("\033[0m") is appended after the last row,
- * followed by "\n\n". The function does not clear the screen and does not
- * flush explicitly (later output operations flush the stream).
+ * the top, burnt maroon at the base). The fixed banner needs no runtime
+ * color formatting or string allocations.
  */
 void printAsciiLogo() {
+	std::cout <<
+		"\033[38;2;255;255;240m" R"((   (       )            )    *      *              ) (         ( )" "\n"
+		"\033[38;2;255;248;150m" R"( )\ ))\ ) ( /(     (  ( /(  (  `   (  `    (     ( /( )\ )      )\ ) )" "\n"
+		"\033[38;2;255;220;50m" R"((()/(()/( )\())    )\ )\()) )\))(  )\))(   )\    )\()(()/(  (  (()/( )" "\n"
+		"\033[38;2;255;165;0m" R"( /(_)/(_)((_)\   (((_((_)\ ((_)()\((_)()((((_)( ((_)\ /(_)) )\  /(_)) )" "\n"
+		"\033[38;2;240;80;0m" R"((_))(_))   ((_)  )\___ ((_)(_()((_(_()((_)\ _ )\ _((_(_))_ ((_)(_)) )" "\n"
+		"\033[38;2;200;20;0m" R"(|_ _/ __| / _ \ ((/ __/ _ \|  \/  |  \/  (_)_\(_| \| ||   \| __| _ \ )" "\n"
+		"\033[38;2;175;20;15m" R"( | |\__ \| (_) | | (_| (_) | |\/| | |\/| |/ _ \ | .` || |) | _||   / )" "\n"
+		"\033[38;2;110;10;5m" R"(|___|___/ \___/   \___\___/|_|  |_|_|  |_/_/ \_\|_|\_||___/|___|_|_\ )" "\n"
+		"\n\033[0m";
+}
 
-	auto rgb = [](int r, int g, int b) -> std::string {
+/**
+ * @brief Repaint and dispatch single-digit submenu choices until EOF or Esc.
+ */
+static void runSubmenu(char last, auto drawMenu, auto dispatch, RefreshState* isoState = nullptr) {
+	while (true) {
+		editorBindKey('\f', ignoreEditorKeybinding);
+		editorBindKey('\t', ignoreEditorKeybinding);
+		if (isoState) isoState->isAtISOList.store(false);
 
-		return "\033[38;2;" + std::to_string(r) + ";" +
-			std::to_string(g) + ";" + std::to_string(b) + "m";
-
-	};
-
-	const std::string reset = "\033[0m";
-
-	// True flame gradient sampled from real fire photography
-	std::string rows[] = {
-		rgb(255, 255, 240),  // row 0: near-white (hottest tips)
-		rgb(255, 248, 150),  // row 1: pale lemon
-		rgb(255, 220,  50),  // row 2: bright yellow
-		rgb(255, 165,   0),  // row 3: orange
-		rgb(240,  80,   0),  // row 4: red-orange
-		rgb(200,  20,   0),  // row 5: bright red
-		rgb(175,  20,  15),  // row 6: rich crimson
-		rgb(110,  10,   5),  // row 7: burnt maroon
-	};
-
-	std::cout << rows[0] << R"((   (       )            )    *      *              ) (         ( )" << "\n";
-	std::cout << rows[1] << R"( )\ ))\ ) ( /(     (  ( /(  (  `   (  `    (     ( /( )\ )      )\ ) )" << "\n";
-	std::cout << rows[2] << R"((()/(()/( )\())    )\ )\()) )\))(  )\))(   )\    )\()(()/(  (  (()/( )" << "\n";
-	std::cout << rows[3] << R"( /(_)/(_)((_)\   (((_((_)\ ((_)()\((_)()((((_)( ((_)\ /(_)) )\  /(_)) )" << "\n";
-	std::cout << rows[4] << R"((_))(_))   ((_)  )\___ ((_)(_()((_(_()((_)\ _ )\ _((_(_))_ ((_)(_)) )" << "\n";
-	std::cout << rows[5] << R"(|_ _/ __| / _ \ ((/ __/ _ \|  \/  |  \/  (_)_\(_| \| ||   \| __| _ \ )" << "\n";
-	std::cout << rows[6] << R"( | |\__ \| (_) | | (_| (_) | |\/| | |\/| |/ _ \ | .` || |) | _||   / )" << "\n";
-	std::cout << rows[7] << R"(|___|___/ \___/   \___\___/|_|  |_|_|  |_/_/ \_\|_|\_||___/|___|_|_\ )" << "\n\n" << reset;
-
+		SyncOutput promptFrame;
+		drawMenu();
+		std::cout << "\n";
+		const auto theme = getPromptTheme();
+		const auto prompt = std::string(theme.primary) + "Enter choice [1-" + last + "]: " + theme.reset;
+		const auto input = editLineWithResize(prompt, drawMenu);
+		if (!input || (*input)[0] == 27) return;
+		if (input->size() == 1 && input->front() >= '1' && input->front() <= last) {
+			dispatch(input->front() - '1');
+		}
+	}
 }
 
 /**
@@ -92,7 +91,7 @@ void printAsciiLogo() {
  * - The prompt is rebuilt from @c getPromptTheme() every iteration, so a
  *   theme change is reflected on the next redraw.
  * - @c clearScrollBuffer() is called before each @c selectForIsoFiles
- *   dispatch (once per switch arm).
+ *   dispatch.
  *
  * @param refreshState      Shared @c RefreshState forwarded to each
  *                          @c selectForIsoFiles call for import coordination.
@@ -128,30 +127,11 @@ void showIsoManagementMenu(std::shared_ptr<RefreshState> refreshState,
 
 	};
 
-	while (true) {
-		editorBindKey('\f', ignoreEditorKeybinding);
-		editorBindKey('\t', ignoreEditorKeybinding);
-
-		refreshState->isAtISOList.store(false);
-		SyncOutput promptFrame;
-		drawMenu();
-		std::cout << "\n";   // blank line before the prompt
-
-		const LineEditorAndPromptTheme pt = getPromptTheme();
-		const std::string prompt = std::string(pt.primary) +
-			"Enter choice [1-6]: " +
-			std::string(pt.reset);
-
-		EditorLine input = editLineWithResize(prompt, drawMenu);
-
-		if (!input || (*input)[0] == 27) break;
-
-		static constexpr const char* actions[]{"mount", "umount", "rm", "mv", "cp", "write2usb"};
-		if (input->size() != 1 || input->front() < '1' || input->front() > '6') continue;
+	static constexpr const char* actions[]{"mount", "umount", "rm", "mv", "cp", "write2usb"};
+	runSubmenu('6', drawMenu, [&](std::size_t index) {
 		clearScrollBuffer();
-		selectForIsoFiles(actions[input->front() - '1'], backgroundThreads, refreshState);
-	}
-
+		selectForIsoFiles(actions[index], backgroundThreads, refreshState);
+	}, refreshState.get());
 }
 
 /**
@@ -198,27 +178,9 @@ void showConversionMenu(std::shared_ptr<RefreshState> state) {
 			          << "           |\n+------------------------+\n";
 	};
 
-	while (true) {
-		editorBindKey('\f', ignoreEditorKeybinding);
-		editorBindKey('\t', ignoreEditorKeybinding);
-
-		SyncOutput promptFrame;
-		drawMenu();
-		std::cout << "\n";   // blank line before the prompt
-
-		const LineEditorAndPromptTheme pt = getPromptTheme();
-		const std::string prompt = std::string(pt.primary) +
-			"Enter choice [1-8]: " +
-			std::string(pt.reset);
-
-		EditorLine input = editLineWithResize(prompt, drawMenu);
-
-		if (!input || (*input)[0] == 27) break;
-
-		if (input->size() != 1 || input->front() < '1' || input->front() > '8') continue;
-		promptImageSearch(std::string(imageFormats[input->front() - '1'].key), state);
-	}
-
+	runSubmenu('8', drawMenu, [&](std::size_t index) {
+		promptImageSearch(std::string(imageFormats[index].key), state);
+	});
 }
 
 /**
@@ -298,9 +260,7 @@ namespace {
 			redisplayPrompt();
 		} else if (kind == PendingRefreshKind::IsoList) {
 			SyncOutput sync;
-			loadAndDisplayIso(state->filteredFiles, state->isFiltered, state->listSubtype,
-				state->resetFilterAfterOperation, state->pendingIndices, state->hasPendingSelection,
-				state->currentPage, state->originalPage, state);
+			loadAndDisplayIso(state);
 			std::cout << "\n" << std::flush;
 			redisplayPrompt();
 		}

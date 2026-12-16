@@ -77,7 +77,7 @@ void runSearchWithProgress(const std::function<void()>& operation,
 		const bool notified = consumeSearchResize(watcher);
 		const auto size = watcher.refresh();
 		const auto count = totalFiles.load(std::memory_order_relaxed);
-		const bool resized = notified || size.cols != lastSize.cols || size.rows != lastSize.rows;
+		const bool resized = notified || size != lastSize;
 		if (resized || count != lastCount) {
 			paintSearchProgress(repaintPrompt, size, count, resized);
 			lastSize = size;

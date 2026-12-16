@@ -17,7 +17,6 @@ import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ops.cpMvRm.cpMvRm;
 
-import isocmd.ui.display.display;
 import isocmd.ui.interface.pagination;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
@@ -26,41 +25,69 @@ import isocmd.util.stringManipulation;
 
 namespace fs = std::filesystem;
 
-/**
- * @brief Constructs unclipped display paths for selected ISO files.
- *
- * @param indexChunks Chunks of indices pointing to selected files.
- * @param isoFiles Full list of available ISO file paths.
- * @return Display paths for sorting before width-dependent rendering.
- */
-std::vector<std::string> generateIsoEntries(
-	const std::vector<std::vector<int>>& indexChunks,
-	const std::vector<std::string>& isoFiles
-)
-{
+namespace {
 
-	std::vector<std::string> entries;
+	using Entries = std::vector<std::string>;
 
-	for (const auto& chunk : indexChunks) {
-		for (int index : chunk) {
-			if (index <= 0 || static_cast<std::size_t>(index) > isoFiles.size()) continue;
+	/**
+	 * @brief Resolve and sort selected display paths once per operation.
+	 */
+	Entries selectedEntries(const FileOperationOptions& options, const std::vector<std::vector<int>>& chunks) {
+		Entries entries;
+		for (int index : chunks | std::views::join) {
+			if (index <= 0 || std::size_t(index) > options.isoFiles.size()) continue;
+			auto [dir, name] = extractDirectoryAndFilename(options.isoFiles[index - 1], "cp_mv_rm");
+			entries.push_back(buildDisplaySrc(dir, name));
+		}
+		sortFilesCaseInsensitive(entries);
+		return entries;
+	}
 
-			auto [isoDir, filename] =
-				extractDirectoryAndFilename(isoFiles[index - 1], "cp_mv_rm");
+	/**
+	 * @brief Format editor-safe colors for the two confirmation prompts.
+	 */
+	std::string operationPrompt(FileOperation op) {
+		const auto colors = getCpMvRmColors();
+		const auto green = "\001" + std::string(colors.prompt_green) + "\002";
+		const auto blue = "\001" + std::string(colors.prompt_blue) + "\002";
+		std::string text("\n");
+		if (op == FileOperation::Remove) {
+			appendText(text, {blue, "The selected ", green, "ISO", blue, " will be ", "\001", UI::Palette::Red,
+			                  "\002*PERMANENTLY DELETED*", blue, ". Proceed? (y/n): "});
+		} else {
+			const bool copy = op == FileOperation::Copy;
+			appendText(text, {green, "FolderPaths", blue, " ↵ for selected ", green, "ISO", blue, " to be ",
+			                  copy ? UI::Palette::Green : UI::Palette::Yellow, copy ? "*COPIED*" : "*MOVED*",
+			                  blue, " into, ? for help:\n"});
+		}
+		appendText(text, {"\001", UI::Palette::BoldReset, "\002"});
+		return text;
+	}
 
-			std::string entry;
-			if (!displayConfig::toggleNamesOnly) {
-				entry.reserve(isoDir.size() + 1 + filename.size());
-				entry.append(isoDir).append("/");
-			}
-			entry.append(filename);
-			entries.push_back(std::move(entry));
+	/**
+	 * @brief Require an explicit affirmative answer, including after paging.
+	 */
+	bool confirmRemoval(const Entries& entries, const std::string& prompt) {
+		reset_custom_keybindingsForRm();
+		editorBindKeySequence("\033", exit_handler);
+		auto setup = [](bool) {
+			restoreLineEditorBuffer();
+			editorBindKey('\f', [](int count, int key) {
+				clearScreenAndBuffer(count, key);
+				editorReplaceLine("");
+				editorDone = 1;
+				return 0;
+			});
+		};
+		std::size_t page = 0;
+		for (;;) {
+			EditorKeyBindGuard guard;
+			const auto answer = handlePaginatedDisplay(entries, prompt, setup, page, true);
+			if (!answer.empty()) return answer == "Y" || answer == "y";
 		}
 	}
 
-	return entries;
-
-}
+} // namespace
 
 /**
  * @brief Use identical path quoting and prompt colors for validation and creation errors.
@@ -107,59 +134,6 @@ static std::string validateDestinationPath(const std::string& path, bool allowMi
 	if (!posix::isDirectory(pathStat.st_mode)) return error("", " is not a directory.");
 	if (posix::access(path.c_str(), posix::kR_OK | posix::kX_OK) != 0) return denied();
 	return {};
-
-}
-
-/**
- * @brief Configures keybindings, signal handlers, and read-only path history recall.
- *
- * @param ctx Prompt context containing operation flags and history selection.
- * @param isPageTurn Indicates whether the current line editor invocation is a page turn.
- */
-static void configureCpMvLineEditorEnv(CpMvPromptContext& ctx, const bool& isPageTurn)
-{
-
-	enable_ctrl_d();
-	setupSignalHandlerCancellations();
-
-	restoreLineEditorBuffer();
-	editorBindKeySequence("\033", exit_handler);
-
-	if (!ctx.isCopy) {
-		ctx.resetFilterAfterOperation = true;
-	}
-
-	if (!isPageTurn) {
-		ctx.filterHistory = false;
-		loadHistory(HistoryKind::FolderPath);
-	}
-
-}
-
-/**
- * @brief Builds the formatted line editor prompt suffix for Copy/Move destination selection.
- *
- * @param ctx Prompt context providing operation color and description.
- * @return Formatted prompt string with line editor color escape sequences.
- */
-static std::string buildCpMvPromptSuffix(const CpMvPromptContext& ctx)
-{
-
-	const CpMvRmColors colors = getCpMvRmColors();
-
-	const std::string green =
-		"\001" + std::string(colors.prompt_green) + "\002";
-
-	const std::string blue =
-		"\001" + std::string(colors.prompt_blue) + "\002";
-
-	const std::string reset =
-		"\001" + std::string(UI::Palette::BoldReset) + "\002";
-
-	std::string prompt(green);
-	appendText(prompt, {"FolderPaths", blue, " ↵ for selected ", green, "ISO", blue, " to be ",
-						ctx.operationColor, ctx.operationDescription, blue, " into, ? for help:\n", reset});
-	return prompt;
 
 }
 
@@ -251,235 +225,101 @@ static std::error_code createDestinationDirectories(const fs::path& path,
 }
 
 /**
- * @brief Parses and validates semicolon-delimited Linux destination paths.
- *
- * Trims each semicolon-separated token, validates it with validateDestinationPath(),
- * creates missing directories after validating the path list, and rebuilds a
- * normalized semicolon-joined path string. Validation or creation errors are
- * recorded in @p invalidPathError.
- *
- * @param rawPathsInput Raw path list with any trailing overwrite flag stripped.
- * @param normalizedPaths Output string receiving trimmed, valid paths joined by ';'.
- * @param invalidPathError Output error message when validation fails.
- * @return true if all tokens are valid, false otherwise.
+ * @brief Validate every token before creating any directories. Only publish
+ * the normalized destinations after ownership and access checks succeed.
  */
-static bool parseAndValidateDestPaths(
-	const std::string& rawPathsInput,
-	std::string& normalizedPaths,
-	std::string& invalidPathError)
-{
-
-	normalizedPaths.clear();
-	invalidPathError.clear();
-
-	std::istringstream iss(rawPathsInput);
-	std::string token;
-	std::vector<std::string> paths;
-
-	while (std::getline(iss, token, ';')) {
-		trimPathToken(token);
-
-		std::string err = validateDestinationPath(token, true);
-		if (!err.empty()) {
-			invalidPathError = std::move(err);
-			return false;
-		}
-
-		paths.push_back(std::move(token));
+static std::string prepareDestinations(std::string input, FileOperationOptions& options) {
+	const bool overwrite = input.ends_with(" -o");
+	if (overwrite) input.resize(input.size() - 3);
+	std::istringstream stream(std::move(input));
+	Entries paths;
+	for (std::string path; std::getline(stream, path, ';');) {
+		trimPathToken(path);
+		if (auto error = validateDestinationPath(path, true); !error.empty()) return error;
+		paths.push_back(std::move(path));
 	}
 
-	posix::uid_t uid;
-	posix::gid_t gid;
-	std::string username, groupname;
-	getRealUserId(uid, gid, username, groupname);
+	const auto [uid, gid] = invokingOwner();
+	std::string normalized;
 	for (const auto& path : paths) {
-		if (const auto ec = createDestinationDirectories(path, uid, gid); ec) {
-			invalidPathError = destinationError(path, "Cannot create destination ", ": " + ec.message() + ".");
-			return false;
-		}
-		if (auto err = validateDestinationPath(path); !err.empty()) {
-			invalidPathError = std::move(err);
-			return false;
-		}
-		if (!normalizedPaths.empty()) {
-			normalizedPaths += ';';
-		}
-		normalizedPaths += path;
+		if (const auto ec = createDestinationDirectories(path, uid, gid); ec)
+			return destinationError(path, "Cannot create destination ", ": " + ec.message() + ".");
+		if (auto error = validateDestinationPath(path); !error.empty()) return error;
+		if (!normalized.empty()) normalized += ';';
+		normalized += path;
 	}
-
-	return true;
-
+	options.destinationInput = std::move(normalized);
+	options.overwriteExisting = overwrite;
+	return {};
 }
 
 /**
- * @brief Handles non-control Copy/Move input and path validation.
- *
- * @param ctx Prompt context updated with validated paths and overwrite flag.
- * @param userInput Raw line returned by paginated line editor display.
- * @param shouldContinue Loop control flag cleared when a valid destination is accepted.
+ * @brief Keep the current page and recalled history across navigation.
  */
-static void processCpMvInput(
-	CpMvPromptContext& ctx,
-	const std::string& userInput,
-	bool& shouldContinue)
-{
-
-	if (userInput.empty()) return;
-
-	const bool hasOverwriteFlag =
-		userInput.size() >= 3 &&
-		userInput.substr(userInput.size() - 3) == " -o";
-
-	const std::string rawPathsInput = hasOverwriteFlag
-		? userInput.substr(0, userInput.size() - 3)
-		: userInput;
-
-	std::string pathsInput;
-	std::string invalidPathError;
-
-	if (!parseAndValidateDestPaths(rawPathsInput, pathsInput, invalidPathError)) {
-		verboseSets.uniqueErrorTokenMessages.insert(invalidPathError);
-		ctx.destinationInput.clear();
-		resetLineEditorPagination();
-		return;
-	}
-
-	// Input such as " -o" leaves no paths at all.
-	if (pathsInput.empty()) {
-		ctx.destinationInput.clear();
-		return;
-	}
-
-	ctx.overwriteExisting = hasOverwriteFlag;
-	ctx.destinationInput = pathsInput;
-
-	shouldContinue = false;
-
-}
-
-/**
- * @brief Runs a single Copy/Move prompt iteration and updates loop state.
- *
- * @param ctx Prompt context.
- * @param entries Sorted ISO entry list for display.
- * @param currentPage Current pagination page index.
- * @param shouldContinue Loop control flag updated on exit, cancel, or completion.
- */
-static void handleCpMvIteration(
-	CpMvPromptContext& ctx,
-	const std::vector<std::string>& entries,
-	std::size_t& currentPage,
-	bool& shouldContinue)
-{
-
-	bool isPageTurn = false;
-	auto setupEnv = [&]() {
-
-		configureCpMvLineEditorEnv(ctx, isPageTurn);
-
+static bool chooseDestination(const Entries& entries, const std::string& prompt, FileOperationOptions& options,
+	bool& resetFilter, bool& filterHistory) {
+	const bool copy = options.operation == FileOperation::Copy;
+	auto setup = [&](bool turning) {
+		enable_ctrl_d();
+		setupSignalHandlerCancellations();
+		restoreLineEditorBuffer();
+		editorBindKeySequence("\033", exit_handler);
+		if (!copy) resetFilter = true;
+		if (!turning) {
+			filterHistory = false;
+			loadHistory(HistoryKind::FolderPath);
+		}
 	};
 
-	const std::string promptPrefix = "\n";
-	const std::string promptSuffix = buildCpMvPromptSuffix(ctx);
-
-	std::string userInput;
-	{
-		EditorKeyBindGuard keyGuard;
-		EditorStartupHookGuard hookGuard;
-
-		userInput = handlePaginatedDisplay(
-			entries,
-			promptPrefix,
-			promptSuffix,
-			setupEnv,
-			isPageTurn,
-			currentPage,
-			false
-		);
+	std::size_t page = 0;
+	for (;;) {
+		resetLineEditorPagination();
+		RetainAndRestoreLineEditorBuffer::g_editorCompletionMode = 1;
+		std::string input;
+		{
+			EditorKeyBindGuard keys;
+			EditorStartupHookGuard startup;
+			input = handlePaginatedDisplay(entries, prompt, setup, page);
+		}
+		if (input == "EOF_SIGNAL") return false;
+		if (input == "\x1b") {
+			resetFilter = false;
+			return false;
+		}
+		if (input == "?") {
+			helpSearches(true, false, copy);
+			continue;
+		}
+		if (input.empty()) continue;
+		auto error = prepareDestinations(std::move(input), options);
+		if (!error.empty()) verboseSets.uniqueErrorTokenMessages.insert(std::move(error));
+		else if (!options.destinationInput.empty()) return true;
 	}
-
-	if (userInput == "EOF_SIGNAL") {
-		shouldContinue = false;
-		return;
-	}
-
-	if (userInput == "?") {
-		constexpr bool ImportISO = false;
-		constexpr bool isCpMv = true;
-
-		helpSearches(isCpMv, ImportISO, ctx.isCopy);
-		ctx.destinationInput.clear();
-		return;
-	}
-
-	if (userInput == "\x1b") {
-		ctx.resetFilterAfterOperation = false;
-		ctx.destinationInput.clear();
-		editorClearHistory();
-		shouldContinue = false;
-		return;
-	}
-
-	processCpMvInput(ctx, userInput, shouldContinue);
-
 }
 
 /**
- * @brief Prompts for destination directories or routes to deletion confirmation.
- *
- * In Copy/Move mode, validates and creates destination directories, handles pagination, processes
- * overwrite flags (-o), and recalls shared search history without saving changes.
- *
- * In Delete mode, delegates to handleDeleteOperation().
- *
- * @param ctx Prompt context.
- * @return Validated destination path(s), or an empty string if canceled.
+ * @brief Share selection display and editor cleanup across file operations.
  */
-std::string promptForFileOperation(CpMvPromptContext& ctx)
-{
-
-	PendingLineEditorTextClearGuard pendingTextGuard;
-
+bool promptForFileOperation(FileOperationOptions& options, const std::vector<std::vector<int>>& chunks,
+	bool& resetFilter, bool& filterHistory) {
+	PendingLineEditorTextClearGuard pending;
 	editorCompletionHook = nullptr;
-
-	std::vector<std::string> entries =
-		generateIsoEntries(ctx.indexChunks, ctx.isoFiles);
-
-	sortFilesCaseInsensitive(entries);
+	const auto entries = selectedEntries(options, chunks);
 	clearScrollBuffer();
-
 	reset_custom_keybindingsForCpMvWrite2Usb();
+	EditorCompletionModeGuard mode;
 
-	// Restore the previous line editor completion mode on every exit path.
-	EditorCompletionModeGuard completeModeGuard;
-
-	bool shouldContinue = true;
-	std::size_t currentPage = 0;
-
-	while (shouldContinue) {
+	const auto prompt = operationPrompt(options.operation);
+	bool accepted;
+	if (options.operation == FileOperation::Remove) {
 		resetLineEditorPagination();
 		RetainAndRestoreLineEditorBuffer::g_editorCompletionMode = 1;
-
-		if (!ctx.isDelete) {
-			handleCpMvIteration(ctx, entries, currentPage, shouldContinue);
-		} else {
-			const bool proceedWithDelete = handleDeleteOperation(
-				ctx.isoFiles,
-				ctx.indexChunks,
-				ctx.resetFilterAfterOperation,
-				ctx.deleteAborted
-			);
-
-			if (!proceedWithDelete) {
-				ctx.destinationInput.clear();
-			}
-
-			shouldContinue = false;
-		}
+		accepted = confirmRemoval(entries, prompt);
+		resetFilter = accepted;
+	} else {
+		accepted = chooseDestination(entries, prompt, options, resetFilter, filterHistory);
+		editorClearHistory();
 	}
-
-	if (!ctx.isDelete) editorClearHistory();
 	resetLineEditorPagination();
-	return ctx.destinationInput;
-
+	return accepted;
 }

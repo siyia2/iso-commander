@@ -651,12 +651,11 @@ private:
 	void handleActivePhase(bool completion, std::chrono::steady_clock::time_point& lastDraw) {
 
 		const auto size = terminalSize();
-		if (size.cols == 0 || size.rows == 0) {
+		if (!size.known()) {
 			lastDraw = std::chrono::steady_clock::now();            // size unknown: skip, don't spin
 			return;
 		}
-		const bool sizeChanged = hasDrawn_ &&
-			(size.cols != lastCols_ || size.rows != lastRows_);
+		const bool sizeChanged = lastSize_.known() && size != lastSize_;
 		const bool pulse = (std::chrono::steady_clock::now() - lastDraw) >= kPulse;
 		if (sizeChanged || completion || pulse) {
 			renderLocked(size, sizeChanged);
@@ -674,8 +673,7 @@ private:
 		// Finished and no prompt registered: the keeper owns resize
 		// repaints. With a prompt, the resize hook calls repaint().
 		const auto size = terminalSize();
-		if (size.cols != 0 && size.rows != 0 &&
-			hasDrawn_ && (size.cols != lastCols_ || size.rows != lastRows_)) {
+		if (size.known() && lastSize_.known() && size != lastSize_) {
 			renderLocked(size, true);
 		}
 
@@ -740,9 +738,8 @@ private:
 	void renderLocked() {
 
 		const auto size = terminalSize();
-		if (size.cols == 0 || size.rows == 0) return;       // size unknown: skip
-		const bool resized = hasDrawn_ &&
-			(size.cols != lastCols_ || size.rows != lastRows_);
+		if (!size.known()) return;       // size unknown: skip
+		const bool resized = lastSize_.known() && size != lastSize_;
 		renderLocked(size, resized);
 
 	}
@@ -771,9 +768,7 @@ private:
 			if (up > 0) frame += "\033[" + std::to_string(up) + "A";
 			frame += "\r\033[J";
 		}
-		lastCols_ = cols;
-		lastRows_ = rows;
-		hasDrawn_ = true;
+		lastSize_ = {cols, rows};
 		return frame;
 
 	}
@@ -917,7 +912,7 @@ private:
 	 */
 	void renderLocked(TermSize termSize, bool resized) {
 
-		if (termSize.cols == 0 || termSize.rows == 0) return;   // also guards the division below
+		if (!termSize.known()) return;   // also guards the division below
 
 		const bool finished = (phase_ == Phase::Finished);
 		const auto& rowsData = finished ? finalRows_ : progressData_;
@@ -1003,8 +998,7 @@ private:
 	std::vector<std::size_t> lastRowWidths_;
 	// Terminal size at the time of the previous frame. A change in either
 	// dimension triggers a full wipe + repaint instead of a cursor-up redraw.
-	std::size_t              lastCols_ = 0, lastRows_ = 0;
-	bool                hasDrawn_ = false;
+	TermSize lastSize_{};
 
 	// Resize relay. Channel and fallback are set in start() before
 	// the threads run and only cleared after they are joined.

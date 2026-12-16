@@ -35,44 +35,6 @@ static std::vector<std::size_t> collectFilterMatches(
 }
 
 /**
- * @brief Commits a non-trivial filtered result set to UI and committed filter state.
- *
- * Each commit replaces the active filter. Resets pagination,
- * requests a screen clear, replaces @c ctx.files, records original source
- * indices, and stores a new @c FilteringState in @c activeFilter.
- *
- * @param searchString  Original filter query stored for state recovery.
- * @param[in,out] ctx   Filter context updated in place.
- * @param useNameOnly   Recorded in the new @c FilteringState.
- * @param filteredFiles Matched entries moved into @c ctx.files.
- * @param matchedIndices Indices in the original source list.
- */
-static void commitFilteredResults(
-	const std::string& searchString,
-	FilterCommitContext& ctx,
-	bool useNameOnly,
-	std::vector<std::string>&& filteredFiles,
-	const std::vector<std::size_t>& matchedIndices)
-{
-
-	ctx.currentPage  = 0;
-	ctx.needsScreenClear = true;
-	ctx.files        = std::move(filteredFiles);
-
-	// Every commit searches the original source, not the previous result.
-	activeFilter.reset();
-
-	FilteringState newState;
-	newState.originalIndices = matchedIndices;
-	newState.query      = searchString;
-	newState.namesOnly  = useNameOnly;
-
-	activeFilter = std::move(newState);
-	ctx.isFiltered = true;
-
-}
-
-/**
  * @brief Executes the core filter commit: transforms source paths into
  * searchable strings (filename only, unmount keys, or raw paths), runs the
  * query, and records the result in @c activeFilter so local indices map
@@ -104,7 +66,7 @@ bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
 	const std::vector<std::string>& sourceList =
 		ctx.sourceOverride ? *ctx.sourceOverride : ctx.files;
 
-	const auto tempIndices = collectFilterMatches(
+	auto tempIndices = collectFilterMatches(
 		sourceList, searchString, useNameOnly, useUnmountKey);
 
 	if (tempIndices.empty()) return false;
@@ -117,13 +79,12 @@ bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
 	for (std::size_t idx : tempIndices)
 		tempFiltered.push_back(sourceList[idx]);
 
-	commitFilteredResults(
-		searchString,
-		ctx,
-		useNameOnly,
-		std::move(tempFiltered),
-		tempIndices);
-
+	// Build the subset before replacing ctx.files, which can also be the source.
+	ctx.files = std::move(tempFiltered);
+	ctx.currentPage = 0;
+	ctx.needsScreenClear = true;
+	activeFilter = FilteringState{std::move(tempIndices), searchString, useNameOnly};
+	ctx.isFiltered = true;
 	return true;
 
 }

@@ -26,19 +26,19 @@ export {
 		 * @brief Borrow a list of strings with optional index-based projection.
 		 */
 		StringListView(const std::vector<std::string>& base) noexcept
-			: base_(&base) {}
+			: base_(base) {}
 
 		/**
 		 * @brief Borrow a list of strings with optional index-based projection.
 		 */
 		StringListView(const std::vector<std::string>& base,
 			const std::vector<std::size_t>& subset) noexcept
-			: base_(&base), subset_(&subset) {}
+			: base_(base), subset_(subset) {}
 
 		/**
 		 * @brief Return the number of entries exposed by the view.
 		 */
-		std::size_t size()  const noexcept { return subset_ ? subset_->size() : base_->size(); }
+		std::size_t size()  const noexcept { return subset_ ? subset_->size() : base_.size(); }
 
 		/**
 		 * @brief Report whether the projected list has any entries.
@@ -50,13 +50,23 @@ export {
 		 */
 		const std::string& operator[](std::size_t i) const noexcept {
 
-			return subset_ ? (*base_)[(*subset_)[i]] : (*base_)[i];
+			return base_[subset_ ? (*subset_)[i] : i];
 
 		}
 
+		/**
+		 * @brief Borrow a contiguous window of displayed entries, preserving projection.
+		 */
+		StringListView window(std::size_t start, std::size_t count) const noexcept {
+			auto view = *this;
+			if (subset_) view.subset_ = subset_->subspan(start, count);
+			else view.base_ = base_.subspan(start, count);
+			return view;
+		}
+
 	private:
-		const std::vector<std::string>* base_;
-		const std::vector<std::size_t>*      subset_ = nullptr;
+		std::span<const std::string> base_;
+		std::optional<std::span<const std::size_t>> subset_;
 	};
 
 }

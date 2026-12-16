@@ -117,8 +117,6 @@ export {
 	 * the caller manages its own pending state. Called by the ISO / mounted-ISO
 	 * loaders right before they print.
 	 */
-	bool syncIsoPendingDisplay(RefreshState* state, std::vector<std::string>& pendingIndices,
-		bool& hasPendingSelection,
-		bool importRunning);
+	bool syncIsoPendingDisplay(RefreshState& state, bool importRunning);
 
 }

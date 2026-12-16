@@ -182,7 +182,9 @@ interfaces and per-item verbose formatting remain unchanged.
 Shared progress rendering receives a `ProgressBarContext` with owned display text
 and borrowed counters/flags; the caller joins the renderer before those objects
 expire. Interactive conversion dispatch reuses `ImageFormat`. Pagination
-uses `PaginationPosition` for borrowed page indices. Raw USB streaming groups
+uses `PaginationPosition` for borrowed page indices. Lists and settings share
+`navigatePage()` but handle page boundaries and invalid jumps independently.
+Raw USB streaming groups
 transfer geometry in `StreamGeometry`; Windows copying groups optional checksum,
 write mode and cancellation inputs in `CopyOptions`. These are interface-only
 groupings, not changes to transfer algorithms.
@@ -326,9 +328,11 @@ The prompt passes the chosen path projection explicitly to both the commit
 backend and preview. The matcher and committed-state backend do not import
 interactive modules. Live preview does not modify the committed filter; a
 non-trivial Enter submission replaces it. No-match and all-match submissions
-retain the existing view. Refresh-time index maps borrow path strings from stable
-source lists for the duration of synchronization. Keep filtering independent of
-destructive operation logic.
+retain the existing view. A preview window borrows the source strings and any
+matching indices through `StringListView`. Both must remain stable until rendering
+finishes. On database refresh, the backend retains displayed paths, tests only
+new candidates and collects matches in source order. Keep filtering independent
+of destructive operation logic.
 
 ## 5. Mounting and filesystem operations
 
@@ -338,14 +342,22 @@ using libmount. Mount targets are created under `/mnt/ISOs/`, with a determinist
 path-derived suffix to distinguish identical filenames. `ops/umount.cpp` handles
 unmounting and mount-directory cleanup.
 
-[`src/ops/cpMvRm/cpMvRm.cpp`](src/ops/cpMvRm/cpMvRm.cpp) contains common dispatch and verbose result reporting. Destination prompting and validation live in `src/ops/cpMvRm/cpMvDestPrompt.cpp`
+[`src/ops/cpMvRm/cpMvRm.cpp`](src/ops/cpMvRm/cpMvRm.cpp) contains common dispatch and verbose result reporting.
+A `Transfer` tracks one source across destinations, including whether a
+multi-destination move still needs to remove the source after copying.
+Before dispatch, a matching device and inode identify a destination that aliases
+the source. These destinations report `SameFile` even with `-o` and cannot
+trigger source cleanup or database import.
+Destination prompting and validation live in `src/ops/cpMvRm/cpMvDestPrompt.cpp`
 (`isocmd.ops.cpMvRm.cpMvDestPrompt`); reusable editor scope guards live in
 `src/input/lineEditor/editorGuards.cpp` (`isocmd.input.lineEditor.editorGuards`). The actual copy, move
 and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`
 within `src/ops/cpMvRm/`. Their common module interface is
 `isocmd.ops.cpMvRm.cpMvRm`.
-Copying uses temporary output and finalization; cancellation and errors must not
-be reported as successful copies. Use filesystem paths rather than string
+Copies and move fallbacks exclusively create a temporary sibling with
+`std::ios::noreplace`. They leave existing `.part` files alone even with `-o`.
+Only a complete, successfully closed file may be renamed to its destination.
+Cancellation and errors must not be reported as successful copies. Use filesystem paths rather than string
 concatenation when constructing destination paths.
 
 Mount, unmount and USB writing require root privileges. Ordinary ISO discovery,
@@ -548,7 +560,8 @@ Important shared-state contracts:
 - `GlobalMutexes` protects shared result sets and the ISO list.
   Image cache mutexes belong to their corresponding `ImageCacheStore` entries.
   `RefreshState` coordinates background refreshes through atomic state,
-  worker/import condition variables and shared ownership.
+  the import condition variable and shared ownership. Each traversal group joins
+  before the next group starts or the import publishes its result.
   Editor callback bindings are confined to the editor thread.
 - USB execution uses a latched batch `std::stop_source` in `WriteSync` and
   `std::stop_token` in each `ProgressInfo` row. Identity/settings are initialized

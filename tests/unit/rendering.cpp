@@ -8,6 +8,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.ui.display.themes;
+import isocmd.util.stringManipulation;
 import isocmd.ui.cli.resizeChannel;
 import isocmd.ui.info.verbose;
 import isocmd.settings.settings;
@@ -236,6 +237,11 @@ namespace isocmd_tests {
 	static void checkFilteredList(const auto& render, const auto& has, const std::vector<std::string>& files, PrintListContext& context) {
 
 		const std::vector<std::size_t> indices{1, 2};
+		const StringListView projection(files, indices);
+		CHECK(&projection.window(1, 1)[0] == &files[2]);
+		CHECK(projection.window(2, 0).empty());
+		CHECK(&StringListView(files).window(1, 2).window(1, 1)[0] == &files[2]);
+
 		activeFilter = FilteringState{{1, 2}, "test", false};
 		auto filtered = render(StringListView(files, indices));
 		CHECK(!has(filtered, "alpha.iso") && has(filtered, "beta.iso") && has(filtered, "2^") && has(filtered, "(1-2)^ 3^"));
@@ -248,9 +254,30 @@ namespace isocmd_tests {
 	}
 
 	/**
+	 * @brief Pin down directory shortening, mount suffixes and adjacent-space trimming.
+	 */
+	static void checkDisplayPaths() {
+		const auto [dir, file] = extractDirectoryAndFilename(
+			"/.hidden/a-b//12345678901234567/foo.iso", "compact");
+		CHECK(dir == "/.hidden/a//1234567890123456");
+		CHECK(file == "foo.iso");
+		CHECK(extractDirectoryAndFilename("foo.iso", "compact").first.empty());
+
+		const auto parts = parseMountPointComponents("/mnt/ISOs/name~part~hash");
+		CHECK(parts == std::tuple{"/mnt/ISOs/", "name~part", "~hash"});
+		CHECK(parseMountPointComponents("/mnt/ISOs/name~part~hash") == parts);
+		CHECK(parseMountPointComponents("/mnt/~old/ISOs/plain") == std::tuple{"/mnt/~old/ISOs/", "plain", ""});
+		CHECK(parseMountPointComponents("plain~name") == std::tuple{"plain~name", "", ""});
+		CHECK(trimWhitespace(" \t a  ;  b \n") == "a ; b");
+		CHECK(trimWhitespace(" \t\r\n").empty());
+	}
+
+	/**
 	 * @brief Exercise list rendering, pagination and pending indices.
 	 */
 	void listRendering() {
+
+		checkDisplayPaths();
 
 		struct Restore {
 			std::size_t pageSize = GlobalState::ITEMS_PER_PAGE;
@@ -332,6 +359,7 @@ namespace isocmd_tests {
 			{"PgDn", 3, 2, true, true},
 			{"PgDn", 3, 2, true, true},
 			{"g1", 3, 0, true, true},
+			{"g2x", 3, 1, true, true},
 			{"g3", 3, 2, true, true},
 			{"g0", 3, 2, true, false},
 			{"g4", 3, 2, true, false},

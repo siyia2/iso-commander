@@ -111,9 +111,9 @@ namespace isocmd_tests {
 			const std::vector<std::string> paths{"/first.iso", "/second.iso"};
 			select_shared::pending::IsoPendingScope pending(first->isoPending, &paths);
 			first->isoPending.paths = {paths[1]};
-			CHECK(syncIsoPendingDisplay(first.get(), first->pendingIndices, first->hasPendingSelection, false));
+			CHECK(syncIsoPendingDisplay(*first, false));
 			CHECK(first->hasPendingSelection && first->pendingIndices == std::vector<std::string>{"2"});
-			CHECK(!syncIsoPendingDisplay(second.get(), second->pendingIndices, second->hasPendingSelection, false));
+			CHECK(!syncIsoPendingDisplay(*second, false));
 			CHECK(second->isoPending.paths.empty() && !second->hasPendingSelection);
 			const auto original = editorEventHook;
 			{

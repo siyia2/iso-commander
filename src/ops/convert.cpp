@@ -503,8 +503,7 @@ void convertToISO(
 	const ConversionBatchData& batchData) {
 
 	ConversionBatchContext ctx(batchData, mode);
-	std::string real_username, real_groupname;
-	getRealUserId(ctx.real_uid, ctx.real_gid, real_username, real_groupname);
+	std::tie(ctx.real_uid, ctx.real_gid) = invokingOwner();
 
 	for (const std::string& inputPath : imageFiles) {
 		ConversionFileContext file;

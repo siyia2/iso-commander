@@ -23,27 +23,17 @@ import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.util.sort;
 
-// Declarations used only by this file (moved out of the module interface).
+import isocmd.ui.interface.pagination;
+
 /**
- * @brief Edit one setting and return the requested navigation action.
+ * @brief Return false to abort the batch. Navigation updates the zero-based
+ * cursor directly. A completed or skipped entry is erased by the caller.
  */
-EditNav editSetting(const std::string& configPath, const std::string& key,
-	const std::vector<std::string>& inputErrors,
-	std::size_t pos, std::size_t total);
+static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
+	std::vector<std::string>& errors, std::size_t& cursor, std::size_t total);
 
 // Helpers local to the settings editor.
 namespace settings_ops {
-
-	/**
-	 * @brief Read the cached setting value or fall back to its configured default.
-	 */
-	inline std::string resolveCurrent(const std::string& key, const ConfigEntry* entry) {
-
-		auto it = ConfigCaches::g_configCache.find(key);
-		if (it != ConfigCaches::g_configCache.end()) return it->second;
-		return entry->defaultValue;
-
-	}
 
 	/**
 	 * @brief Check the proposed value and let the user retry an invalid entry.
@@ -117,112 +107,6 @@ namespace settings_ops {
 namespace {
 
 	/**
-	 * @brief Batch edit navigation parsing and queue index progression.
-	 */
-	namespace nav {
-
-		/**
-		 * @brief 1-based target index parsed from a `g<number>` jump command.
-		 */
-		std::size_t gotoPos = 0;
-
-		/**
-		 * @brief Translates special navigation keys or jump commands into an `EditNav` action.
-		 *
-		 * @param s Raw line editor input string or key token (`"PgUp"`, `"PgDn"`, etc.).
-		 * @param pos Current 1-based position within the batch queue.
-		 * @param total Total number of items in the batch queue.
-		 * @param newVal Trimmed input text used to detect `g<number>` jump syntax.
-		 * @return Navigation action if matched; `std::nullopt` for standard value/command input.
-		 */
-		std::optional<EditNav> handleInput(const std::string_view& s, std::size_t pos, std::size_t total,
-			const std::string& newVal) {
-
-			if (s == "PgUp" || s == "PgDn") {
-				RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
-
-				if (s == "PgDn") return (pos < total) ? EditNav::Next : EditNav::Handled;
-				return (pos > 1) ? EditNav::Prev : EditNav::Handled;
-			}
-
-			if (newVal.size() >= 2 && newVal[0] == 'g' &&
-				std::isdigit(static_cast<unsigned char>(newVal[1]))) {
-				RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
-				try {
-					const std::size_t target = std::stoul(newVal.substr(1));
-					if (target >= 1 && target <= total && target != pos) {
-						gotoPos = target;
-						return EditNav::GoTo;
-					}
-				} catch (...) {
-				}
-				return EditNav::Handled;
-			}
-
-			return std::nullopt;
-
-		}
-
-		/**
-		 * @brief Removes the item at @p i from @p ordered and wraps the index if needed.
-		 *
-		 * @param ordered Remaining 1-based setting indices in the batch queue.
-		 * @param i In/out index into @p ordered.
-		 * @return `true` if no items remain in @p ordered; `false` otherwise.
-		 */
-		bool removeHandled(std::vector<int>& ordered, std::size_t& i) {
-
-			ordered.erase(ordered.begin() + static_cast<std::ptrdiff_t>(i));
-			if (ordered.empty()) return true;
-			if (i >= ordered.size()) {
-				i = 0;
-			}
-			return false;
-
-		}
-
-		/**
-		 * @brief Updates batch queue state according to the navigation result from `editSetting`.
-		 *
-		 * @param r Navigation result returned by the setting editor.
-		 * @param ordered Mutable list of remaining 1-based setting indices.
-		 * @param i In/out current index within @p ordered.
-		 * @return `true` when the batch edit loop should exit; `false` to continue.
-		 */
-		bool advance(EditNav r, std::vector<int>& ordered, std::size_t& i) {
-
-			const std::size_t n = ordered.size();
-			switch (r) {
-				case EditNav::Advance:
-				case EditNav::Updated:
-					return removeHandled(ordered, i);
-				case EditNav::Next:
-					if (i + 1 < n) {
-						++i;
-					}
-					return false;
-				case EditNav::Prev:
-					if (i > 0) {
-						--i;
-					}
-					return false;
-				case EditNav::GoTo:
-					if (gotoPos >= 1 && gotoPos <= n) {
-						i = gotoPos - 1;
-					}
-					return false;
-				case EditNav::Abort:
-					return true;
-				case EditNav::Handled:
-					break;
-			}
-			return false;
-
-		}
-
-	} // namespace nav
-
-	/**
 	 * @brief Native line editor configuration, resize-aware prompting, and RAII state guards.
 	 */
 	namespace term {
@@ -251,18 +135,12 @@ namespace {
 		}
 
 		/**
-		 * @brief Configures completion, tab/form-feed keys, and batch navigation bindings.
-		 *
-		 * @param total Number of items in the current edit batch (`> 1` enables Page Up/Page Down).
-		 * @param isNumeric `true` if the setting expects a numeric value rather than enumerated choices.
-		 * @param validValues Allowed discrete values for completion when non-empty.
+		 * @brief Borrow the configuration's immutable value list for Tab completion.
 		 */
-		void setupSettingLineEditor(std::size_t total, bool isNumeric,
-			std::vector<std::string>& validValues) {
-
+		void setupSettingLineEditor(std::size_t total, const ConfigEntry& entry) {
 			reset_custom_keybindingsForSettingsEditor();
-
-			g_activeSettingValues = validValues.empty() ? nullptr : &validValues;
+			const bool isNumeric = !entry.values;
+			g_activeSettingValues = entry.values;
 			editorCompletionHook = isNumeric ? nullptr : completeSettingValue;
 			editorCompletionDisplayHook = displayCompletionMatches;
 			editorBindKey('\t', isNumeric ? noopTabHandler : completePrompt);
@@ -527,46 +405,20 @@ namespace {
 		}
 
 		/**
-		 * @brief Prints valid values, numeric range bounds, or description fallback for a setting.
-		 * @tparam ThemeT Resolved theme color struct type.
-		 * @param key Configuration setting key.
-		 * @param tc Active theme color palette.
-		 * @param entry Metadata entry for numeric min/max bounds.
-		 * @param validValues Explicit allowed values when enumerated.
-		 * @param isNumeric `true` if the setting accepts a numeric value.
+		 * @brief Show the configured range or choices, wrapping after the seventh theme.
 		 */
-		template <typename ThemeT>
-		void drawValidValuesSection(const std::string& key, const ThemeT& tc,
-			const ConfigEntry* entry,
-			const std::vector<std::string>& validValues,
-			bool isNumeric) {
-
+		void drawValidValuesSection(const ConfigEntry& entry, const ThemeColors& tc) {
 			std::cout << tc.str << "Valid values: " << tc.reset;
-			if (!validValues.empty()) {
-				const std::size_t wrapAfter = (key == "theme") ? 7 : validValues.size();
-				for (std::size_t k = 0; k < validValues.size(); ++k) {
-					if (k == wrapAfter) {
-						std::cout << "\n               ";
-					} else if (k > 0) {
-						std::cout << ", ";
-					}
-					std::cout << validValues[k];
-					if (k + 1 == wrapAfter && k + 1 < validValues.size()) {
-						std::cout << ",";
-					}
-				}
-				std::cout << "\n";
+			if (!entry.values) {
+				std::cout << "numeric value (min - max: " << entry.minValue << " - " << entry.maxValue << ")\n";
 				return;
 			}
-
-			if (isNumeric) {
-				std::cout << "numeric value (min - max: " << entry->minValue
-				          << " - " << entry->maxValue << ")\n";
-				return;
+			const auto& choices = *entry.values;
+			for (std::size_t i = 0; i < choices.size(); ++i) {
+				if (i) std::cout << (i == 7 && entry.key == "theme" ? ",\n               " : ", ");
+				std::cout << choices[i];
 			}
-
-			std::cout << "Refer to description above\n";
-
+			std::cout << "\n";
 		}
 
 		/**
@@ -593,24 +445,11 @@ namespace {
 		}
 
 		/**
-		 * @brief Renders the single-setting edit screen including metadata, errors, and footer.
-		 * @tparam ThemeT Resolved theme color struct type.
-		 * @param key Configuration setting key.
-		 * @param current Current setting value string.
-		 * @param tc Active theme color palette.
-		 * @param entry Metadata entry for the setting.
-		 * @param validValues Enumerated valid values if applicable.
-		 * @param isNumeric `true` if the setting is numeric.
-		 * @param pos 1-based index within the active batch.
-		 * @param total Total settings in the active batch.
-		 * @param pendingErrors Error messages to display before clearing.
+		 * @brief Render a single setting and consume any initial selection errors.
 		 */
-		template <typename ThemeT>
-		void drawEditScreen(const std::string& key, const std::string& current,
-			const ThemeT& tc, const ConfigEntry* entry,
-			const std::vector<std::string>& validValues,
-			bool isNumeric, std::size_t pos, std::size_t total,
-			std::vector<std::string>& pendingErrors) {
+		void drawEditScreen(const ConfigEntry& entry, const std::string& current, const ThemeColors& tc,
+			std::size_t pos, std::size_t total, std::vector<std::string>& pendingErrors) {
+			const auto& key = entry.key;
 
 			clearScrollBuffer();
 			flushPendingErrors(pendingErrors);
@@ -629,9 +468,8 @@ namespace {
 
 			std::cout << tc.str << "Setting: " << tc.reset << tc.warning << key << tc.reset << "\n";
 			std::cout << tc.str << "Current: " << tc.reset << currentColor << current << tc.reset << "\n";
-			std::cout << "\nDescription: " << formatDescriptionComment(entry->comment) << tc.reset << "\n\n";
-
-			drawValidValuesSection(key, tc, entry, validValues, isNumeric);
+			std::cout << "\nDescription: " << formatDescriptionComment(entry.comment) << tc.reset << "\n\n";
+			drawValidValuesSection(entry, tc);
 			drawBatchNavigationFooter(tc, pos, total);
 
 		}
@@ -709,25 +547,17 @@ namespace {
 		 * @param ordered Sorted 1-based setting indices to edit.
 		 * @param inputErrors Tokenization errors from the initial selection line (shown on first pass).
 		 */
-		void runMultiEdit(const std::string& configPath,
-			std::vector<int> ordered,
-			const std::vector<std::string>& inputErrors) {
-
-			const std::vector<std::string> noErrors;
-			std::size_t i = 0;
-			bool showErrors = true;
-			bool done = false;
-
-			while (!done) {
-				const std::size_t n = ordered.size();
-				const EditNav r = editSetting(configPath,
-					CONFIG_ORDERED_DEFAULTS[ordered[i] - 1].key,
-					showErrors ? inputErrors : noErrors,
-					i + 1, n);
-				showErrors = false;
-				done = nav::advance(r, ordered, i);
+		void runMultiEdit(const std::string& configPath, std::vector<int> ordered,
+			std::vector<std::string> inputErrors) {
+			std::size_t cursor = 0;
+			while (!ordered.empty()) {
+				const auto previous = cursor;
+				const auto& entry = CONFIG_ORDERED_DEFAULTS[ordered[cursor] - 1];
+				if (!editSetting(configPath, entry, inputErrors, cursor, ordered.size())) break;
+				if (cursor != previous) continue;
+				ordered.erase(ordered.begin() + cursor);
+				if (cursor == ordered.size()) cursor = 0;
 			}
-
 		}
 
 		/**
@@ -789,37 +619,24 @@ namespace {
 // ============================================================================
 
 /**
- * @brief Runs the interactive prompt loop for a single configuration setting.
- *
- * @param configPath Path to the configuration file on disk.
- * @param key Configuration key to edit.
- * @param inputErrors Initial error messages to surface on the first draw.
- * @param pos 1-based position of this setting in the current batch.
- * @param total Total number of settings in the current batch.
- * @return Navigation outcome (`Abort`, `Advance`, `Updated`, `Next`, `Prev`, or `GoTo`).
+ * @brief Edit one selected setting, keeping invalid and same-page jumps in the current prompt.
  */
-EditNav editSetting(const std::string& configPath, const std::string& key,
-	const std::vector<std::string>& inputErrors,
-	std::size_t pos, std::size_t total) {
-
+static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
+	std::vector<std::string>& pendingErrors, std::size_t& cursor, std::size_t total) {
 	auto tc = resolveOptionsTheme();
-	const ConfigEntry* entry = findConfigEntry(key);
-	if (!entry) return EditNav::Advance;
-
-	const bool isNumeric = entry->values == nullptr;
-	std::vector<std::string> validValues = entry->values ? *entry->values : std::vector<std::string>{};
+	const auto& key = entry.key;
+	const auto pos = cursor + 1;
 
 	term::NavBindGuard navGuard{total > 1};
 	term::CompletionGuard completionGuard;
 	EditorCompletionModeGuard completeModeGuard;
 	RetainAndRestoreLineEditorBuffer::g_editorCompletionMode = 0;
 
-	std::string current = settings_ops::resolveCurrent(key, entry);
-	std::vector<std::string> pendingErrors = inputErrors;
+	auto current = view::SettingsScreen::currentValue(entry);
 
 	auto drawEdit = [&] {
 
-		view::drawEditScreen(key, current, tc, entry, validValues, isNumeric, pos, total, pendingErrors);
+		view::drawEditScreen(entry, current, tc, pos, total, pendingErrors);
 
 	};
 
@@ -835,7 +652,7 @@ EditNav editSetting(const std::string& configPath, const std::string& key,
 
 	while (true) {
 		resetLineEditorPagination();
-		term::setupSettingLineEditor(total, isNumeric, validValues);
+		term::setupSettingLineEditor(total, entry);
 
 		SyncOutput promptFrame;
 		drawEdit();
@@ -847,23 +664,19 @@ EditNav editSetting(const std::string& configPath, const std::string& key,
 		armPendingInputRestore();
 		editorStartupHook = nullptr;
 
-		if (!rawInput || (*rawInput)[0] == 27) return EditNav::Abort;
+		if (!rawInput || (*rawInput)[0] == 27) return false;
 
-		const std::string newVal = trim(*rawInput);
-
-		if (const auto navAction = nav::handleInput(*rawInput, pos, total, newVal); navAction.has_value()) {
-			if (*navAction == EditNav::Next || *navAction == EditNav::Prev || *navAction == EditNav::GoTo) {
-				return *navAction;
-			}
+		const auto newVal = trim(*rawInput);
+		const auto& command = newVal.starts_with('g') ? newVal : *rawInput;
+		if (navigatePage(command, total, cursor) != PageAction::Input) {
+			RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
+			if (cursor != pos - 1) return true;
 			continue;
 		}
-
-		if (newVal.empty()) return EditNav::Advance;
-
-		if (!settings_ops::validate(entry, newVal, tc, drawEdit)) continue;
-
+		if (newVal.empty()) return true;
+		if (!settings_ops::validate(&entry, newVal, tc, drawEdit)) continue;
 		settings_ops::commitSetting(configPath, key, newVal, tc, current, drawEdit);
-		return EditNav::Updated;
+		return true;
 	}
 
 }
@@ -884,7 +697,7 @@ EditNav editSetting(const std::string& configPath, const std::string& key,
  *   move to the next / previous selected setting without wrapping: at either
  *   end the key is ignored and the matching footer hint is hidden.
  * - **Handled settings leave the loop:** once a setting has been updated
- *   (@c EditNav::Updated) or skipped (@c EditNav::Advance) it is removed from
+ *   or skipped it is removed from
  *   the selection, so the "(n/total)" indicator, PgUp / PgDn navigation and
  *   "g#" numbering only cover the settings that have not been handled yet.
  *   After either result the loop continues with the setting that followed

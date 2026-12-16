@@ -553,8 +553,7 @@ void ListResizeWatcher::Impl::tick() {
 	if (ListWake::installed() && !pending) return;
 
 	const TermSize sz = terminalSize();
-	if (sz.cols == 0 || sz.rows == 0) return;
-	if (sz.cols == last.cols && sz.rows == last.rows) return;
+	if (!sz.known() || sz == last) return;
 	last = sz;
 
 	// Keep the line editor's horizontal viewport in sync with the dimensions used by the list renderer.

@@ -26,6 +26,7 @@ import isocmd.select.pendingSelection;
 import isocmd.proc.processCpMvRm;
 import isocmd.proc.processMountUmount;
 import isocmd.ui.display.listLoader;
+import isocmd.ui.display.printList;
 import isocmd.ui.interface.pagination;
 import isocmd.ui.cli.promptRow;
 import isocmd.util.scopeGuards;
@@ -190,28 +191,17 @@ namespace {
 		bool draw(bool repaint) {
 
 			if constexpr (iso) {
-				bool& reset = v.resetFilterAfterOperation;
-				const bool saved = reset;
-				const bool ok =
-					list.unmount ? loadAndDisplayMountedISOs(list.dirs, v.filteredFiles, v.isFiltered, reset,
-				                       v.pendingIndices, v.hasPendingSelection,
-				                       v.currentPage, v.originalPage, state)
-				                 : loadAndDisplayIso(v.filteredFiles, v.isFiltered, v.listSubtype, reset,
-				                       v.pendingIndices, v.hasPendingSelection, v.currentPage,
-				                       v.originalPage, state);
-				if (repaint)
-					reset = saved;
-				else if (ok)
-					reset = false;
+				const bool ok = list.unmount ? loadAndDisplayMountedISOs(list.dirs, state) : loadAndDisplayIso(state);
+				if (ok && !repaint) v.resetFilterAfterOperation = false;
 				return ok;
 			} else {
 				bool noSort = false;
 				v.pendingIndices =
 					pending::compressRuns(pending::resolveIndices(v.isoPending.paths, list.source(), false));
 				v.hasPendingSelection = !v.pendingIndices.empty();
+				const PrintListContext context{v.pendingIndices, v.hasPendingSelection, v.currentPage, state};
 				loadAndDisplayImageFiles(list.files, list.key, repaint ? noSort : list.sort, v.isFiltered,
-					list.list, v.pendingIndices, v.hasPendingSelection, v.currentPage,
-					state);
+					list.list, context);
 				return true;
 			}
 

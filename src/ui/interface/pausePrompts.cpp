@@ -30,31 +30,26 @@ namespace {
 		if (std::cout.good()) return;
 
 		std::cout.clear();
-		std::cout << "\033[?2026l"
-		          << "\033[0m"
-		          << "\033[r"
-		          << "\033[?7h"
-		          << "\033[?25h"
-		          << std::flush;
+		// End synchronized output, reset styles and margins, restore wrap and cursor.
+		std::cout << "\033[?2026l\033[0m\033[r\033[?7h\033[?25h" << std::flush;
 
 	}
 
 	/**
-	 * @brief scope guard to safely configure and restore terminal raw mode settings.
+	 * @brief Restore terminal input before unblocking resize notifications,
+	 * including when initialization succeeds only in part.
 	 */
-	struct TerminalGuard {
+	struct PauseGuard {
 		posix::termios saved{};
-		bool active = false;
-
-		/**
-		 * @brief Initialize an inactive guard for terminal input attributes.
-		 */
-		TerminalGuard() = default;
+		posix::sigset_t oldMask{};
+		bool rawInput = false;
+		bool blocked = false;
+		bool listening = false;
 
 		/**
 		 * @brief Save the current terminal attributes and enable single-key input.
 		 */
-		bool activate() {
+		bool enableRawInput() {
 
 			if (posix::tcgetattr(posix::kSTDIN_FILENO, &saved) < 0) return false;
 
@@ -63,89 +58,39 @@ namespace {
 			raw.c_cc[posix::kVMIN]  = 1;
 			raw.c_cc[posix::kVTIME] = 0;
 
-			if (posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSAFLUSH, &raw) < 0) return false;
-
-			active = true;
-			return true;
+			rawInput = posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSAFLUSH, &raw) == 0;
+			return rawInput;
 
 		}
 
 		/**
-		 * @brief Restore terminal attributes when activation succeeded.
+		 * @brief Block resize signals outside ppoll and install the wake channel.
 		 */
-		~TerminalGuard() {
-
-			if (active) {
-				posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSAFLUSH, &saved);
-			}
-
-		}
-	};
-
-	/**
-	 * @brief scope guard to manage SIGWINCH signal blocking and action handlers.
-	 */
-	struct SigwinchGuard {
-		posix::sigset_t old_mask{};
-		bool mask_active = false;
-		bool action_active = false;
-
-		/**
-		 * @brief Initialize an inactive guard for the pause prompt's signal mask.
-		 */
-		SigwinchGuard() = default;
-
-		/**
-		 * @brief Save the current signal mask and install the pause resize handler.
-		 */
-		bool activate() {
+		bool watchResize() {
 
 			posix::sigset_t block;
 			posix::sigemptyset(&block);
 			posix::sigaddset(&block, posix::kSIGWINCH);
 
-			if (posix::sigprocmask(posix::kSIG_BLOCK, &block, &old_mask) < 0) return false;
-
-			mask_active = true;
-
-			action_active = PauseWake::start();
-			return action_active;
+			blocked = posix::sigprocmask(posix::kSIG_BLOCK, &block, &oldMask) == 0;
+			if (blocked) listening = PauseWake::start();
+			return listening;
 
 		}
 
 		/**
-		 * @brief Restore the previous resize action and signal mask.
+		 * @brief Release only the resources acquired by this prompt.
 		 */
-		~SigwinchGuard() {
+		~PauseGuard() {
 
-			if (action_active)
-				PauseWake::stop();
-
-			if (mask_active)
-				posix::sigprocmask(posix::kSIG_SETMASK, &old_mask, nullptr);
+			if (rawInput)
+				posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSAFLUSH, &saved);
+			if (listening) PauseWake::stop();
+			if (blocked)
+				posix::sigprocmask(posix::kSIG_SETMASK, &oldMask, nullptr);
 
 		}
-
-		/**
-		 * @brief Return the signal mask to use during the interruptible input wait.
-		 */
-		posix::sigset_t getOldMask() const { return old_mask; }
 	};
-
-	/**
-	 * @brief Synchronizes the line editor's screen dimensions with the current terminal size.
-	 */
-	void syncLineEditorScreenSize() {
-
-		const TermSize sz = terminalSize();
-		if (sz.cols != 0 && sz.rows != 0) {
-			editorSetScreenSize(
-				static_cast<int>(sz.rows),
-				static_cast<int>(sz.cols)
-			);
-		}
-
-	}
 
 	/**
 	 * @brief Draws the prompt layout inside a synchronized output block and flushes stdout.
@@ -159,17 +104,16 @@ namespace {
 		const std::function<void()>& repaint,
 		bool clearScreen) {
 
-		syncLineEditorScreenSize();
+		if (const auto size = terminalSize(); size.known())
+			editorSetScreenSize(static_cast<int>(size.rows), static_cast<int>(size.cols));
+
 		{
 			SyncOutput sync;
 			if (clearScreen) {
 				std::cout << "\033[H\033[2J\033[3J";
 			}
 			if (repaint) repaint();
-			std::cout << "\n"
-			          << color
-			          << prompt
-			          << UI::Palette::BoldReset;
+			std::cout << '\n' << color << prompt << UI::Palette::BoldReset;
 		}
 		std::cout.flush();
 
@@ -241,21 +185,16 @@ namespace {
 		enable_ctrl_d();
 		recoverCoutIfNeeded();
 
-		SigwinchGuard sigGuard;
-		TerminalGuard termGuard;
+		PauseGuard guard;
+		if (!guard.enableRawInput() || !guard.watchResize()) return;
 
-		if (!termGuard.activate()) return;
-
-		if (!sigGuard.activate()) return;
-
-		posix::sigset_t waitMask = sigGuard.getOldMask();
+		auto waitMask = guard.oldMask;
 		posix::sigdelset(&waitMask, posix::kSIGWINCH);
 
 		renderPromptFrame(prompt, repaint, false);
 		SyncOutput::commitPending();
 
-		bool done = false;
-		while (!done) {
+		for (;;) {
 			recoverCoutIfNeeded();
 
 			if (PauseWake::drain()) {
@@ -265,9 +204,7 @@ namespace {
 			char ch = '\0';
 			const int status = pollAndReadKey(waitMask, ch);
 			if (status < 0) continue;
-			if (status == 0 || isDismissKey(ch)) {
-				done = true;
-			}
+			if (status == 0 || isDismissKey(ch)) break;
 		}
 
 		// Clean up and restore output state for subsequent lines.

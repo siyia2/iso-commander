@@ -21,6 +21,13 @@ export {
 	struct TermSize {
 		std::size_t cols;
 		std::size_t rows;
+
+		/**
+		 * @brief True when both dimensions are available for drawing.
+		 */
+		bool known() const noexcept { return cols && rows; }
+
+		bool operator==(const TermSize&) const = default;
 	};
 
 	/**

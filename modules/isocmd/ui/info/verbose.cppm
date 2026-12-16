@@ -95,7 +95,7 @@ export {
 	 * @brief Inputs to a completed image-file search.
 	 *
 	 * Groups the values describing *what was searched* and *what was found*.
-	 * `verboseImageSearchResults` reads these and (via `verboseFind`) clears
+	 * `verboseImageSearchResults` reads these and clears
 	 * the two error/path sets on completion, so the struct is passed by
 	 * non-const reference.
 	 *
@@ -163,8 +163,8 @@ export {
 	/**
 	 * @brief Summarizes the results of an image file search operation.
 	 *
-	 * Prints the total number of files processed, the captured `verboseFind()`
-	 * output (invalid paths, traversal errors, interruption message), the
+	 * Prints the total number of files processed, the saved search
+	 * diagnostics (invalid paths and traversal errors), the
 	 * found/cached summary, and the elapsed time.
 	 *
 	 * The whole block is produced by an internal render lambda that clears
@@ -177,9 +177,7 @@ export {
 	 * printing the block. Use it to reprint the caller's prompt line so it
 	 * survives a resize.
 	 *
-	 * `verboseFind()` mutates its set arguments (clears them), so it runs once,
-	 * before the wait, with its `std::cout`/`std::cerr` writes redirected into
-	 * an `ostringstream`; the captured text is replayed by the render lambda.
+	 * Diagnostics are formatted once before the wait and retained for repaint.
 	 *
 	 * @param req                 Search inputs and in/out sets (see struct docs).
 	 * @param repaintCallerHeader Optional callback that reprints the caller's

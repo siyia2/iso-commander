@@ -246,13 +246,7 @@ namespace {
 		importState->stopImport = stopMessage = true;
 		GlobalState::g_operationCancelled.store(true, std::memory_order_release);
 
-		if (importState) {
-			importState->isImportRunning.store(false, std::memory_order_release);
-			{
-				std::lock_guard<std::mutex> lk(importState->workerMutex);
-				importState->workerCV.notify_all();
-			}
-		}
+		importState->isImportRunning.store(false, std::memory_order_release);
 
 		for (auto& t : backgroundThreads) {
 			if (t.joinable()) {

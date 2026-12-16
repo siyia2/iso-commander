@@ -17,13 +17,11 @@ module;
 #include <cstdlib>
 #include <cwchar>
 #include <fcntl.h>
-#include <grp.h>
 #include <langinfo.h>
 #include <linux/fs.h>
 #include <linux/loop.h>
 #include <poll.h>
 #include <pty.h>
-#include <pwd.h>
 #include <spawn.h>
 #include <sys/file.h>
 #include <sys/ioctl.h>
@@ -60,8 +58,6 @@ export namespace posix {
 	using Stat = struct ::stat;
 	using SignalAction = struct ::sigaction;
 	using FileLock = struct ::flock;
-	using Passwd = struct ::passwd;
-	using Group = struct ::group;
 
 	// Direct libc declarations, not forwarding wrappers.
 	using ::_exit;
@@ -87,10 +83,8 @@ export namespace posix {
 	using ::ftruncate;
 	using ::getegid;
 	using ::geteuid;
-	using ::getgrgid_r;
 	using ::getpgrp;
 	using ::getline;
-	using ::getpwuid_r;
 	using ::ioctl;
 	using ::isatty;
 	using ::kill;

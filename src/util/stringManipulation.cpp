@@ -64,34 +64,19 @@ static std::string shortenDirectory(std::string_view originalDir) {
 	std::string processedDir;
 	processedDir.reserve(originalDir.size());
 
-	std::size_t start = 0;
-	while (start < originalDir.size()) {
-		auto end = originalDir.find_first_of('/', start);
-		if (end == std::string_view::npos) {
-			end = originalDir.size();
+	while (!originalDir.empty()) {
+		const auto slash = originalDir.find('/');
+		const auto component = originalDir.substr(0, slash).substr(0, 16);
+		// Preserve a leading delimiter on multi-character names.
+		std::size_t length = component.size() > 1 ? 1 : 0;
+		for (; length < component.size(); ++length) {
+			const char c = component[length];
+			if (c == ' ' || c == '-' || c == '_' || c == '.') break;
 		}
-
-		std::string_view component = originalDir.substr(start, end - start);
-		std::size_t truncatePos = std::min<std::size_t>(16, component.size());
-
-		for (std::size_t i = 0; i < truncatePos; ++i) {
-			char c = component[i];
-			// Truncate at first special character
-			if (c == ' ' || c == '-' || c == '_' || c == '.') {
-				if (i == 0 && component.size() > 1) {
-					continue; // Allow hidden files/directories starting with '.'
-				}
-				truncatePos = i;
-				break;
-			}
-		}
-
-		processedDir.append(component.substr(0, truncatePos));
-
-		if (end < originalDir.size()) {
-			processedDir.push_back('/');
-		}
-		start = end + 1;
+		processedDir.append(component.substr(0, length));
+		if (slash == std::string_view::npos) break;
+		processedDir.push_back('/');
+		originalDir.remove_prefix(slash + 1);
 	}
 
 	return processedDir;
@@ -122,12 +107,8 @@ std::pair<std::string_view, std::string_view> extractDirectoryAndFilename(std::s
 
 	const auto lastSlashPos = path.find_last_of('/');
 
-	// 1. Filename is always a slice of the input path
-	const std::string_view filename = (lastSlashPos == std::string_view::npos) ?
-	                                   path : path.substr(lastSlashPos + 1);
-
-	if (lastSlashPos == std::string_view::npos) return {"", filename};
-
+	if (lastSlashPos == std::string_view::npos) return {"", path};
+	const auto filename = path.substr(lastSlashPos + 1);
 	const std::string_view originalDir = path.substr(0, lastSlashPos);
 
 	// 2. Check for "Full Path" flags (no processing needed)
@@ -164,40 +145,16 @@ std::tuple<std::string_view, std::string_view, std::string_view> parseMountPoint
 
 	static constexpr std::string_view kDelim = "ISOs/";
 
-	// 1. Transparent lookup: 0 allocations to check the cache
-	if (auto it = GlobalCaches::cachedParsesForUmount.find(dir);
-		it != GlobalCaches::cachedParsesForUmount.end()) {
-		const auto& [d, f, h] = it->second;
-		return {d, f, h}; // Implicitly converts std::string to std::string_view
-	}
+	auto& cache = GlobalCaches::cachedParsesForUmount;
+	if (auto it = cache.find(dir); it != cache.end()) return it->second;
 
-	// 2. Logic: Find positions using string_view (no copies)
-	std::size_t delimPos = dir.find(kDelim);
-	if (delimPos == std::string_view::npos) {
-		auto& stored = GlobalCaches::cachedParsesForUmount[std::string(dir)] = {std::string(dir), "", ""};
-		return {std::get<0>(stored), "", ""};
-	}
-
-	std::size_t lastTildePos = dir.find_last_of('~');
-	std::size_t afterDelim = delimPos + kDelim.size();
-
-	std::string directoryPart(dir.substr(0, afterDelim));
-	std::string filenamePart;
-	std::string hashPart;
-
-	if (lastTildePos == std::string_view::npos || lastTildePos <= afterDelim - 1) {
-		filenamePart = std::string(dir.substr(afterDelim));
-	} else {
-		filenamePart = std::string(dir.substr(afterDelim, lastTildePos - afterDelim));
-		hashPart = std::string(dir.substr(lastTildePos));
-	}
-
-	// 3. Store in cache once
-	auto& stored = GlobalCaches::cachedParsesForUmount[std::string(dir)] =
-		{std::move(directoryPart), std::move(filenamePart), std::move(hashPart)};
-
-	// 4. Return views of the strings now owned by the cache
-	return {std::get<0>(stored), std::get<1>(stored), std::get<2>(stored)};
+	const auto delimiter = dir.find(kDelim);
+	const auto start = delimiter == dir.npos ? dir.size() : delimiter + kDelim.size();
+	const auto tilde = dir.find_last_of('~');
+	const auto split = tilde == dir.npos || tilde < start ? dir.size() : tilde;
+	auto [it, inserted] = cache.try_emplace(std::string(dir), dir.substr(0, start),
+	                                      dir.substr(start, split - start), dir.substr(split));
+	return it->second;
 
 }
 
@@ -211,21 +168,13 @@ std::string trimWhitespace(const std::string& str) {
 	if (first == std::string::npos) return "";
 	std::size_t last = str.find_last_not_of(" \t\n\r\f\v");
 
-	std::string trimmed = str.substr(first, (last - first + 1));
+	const auto trimmed = std::string_view(str).substr(first, last - first + 1);
 	std::string result;
 	result.reserve(trimmed.size());
-
-	for (std::size_t i = 0; i < trimmed.length(); ++i) {
-		if (trimmed[i] == ' ') {
-			// Check neighbors to see if we are adjacent to a semicolon
-			bool adjSemicolon = (i + 1 < trimmed.length() && trimmed[i + 1] == ';') ||
-				(i > 0 && trimmed[i - 1] == ';');
-			if (!adjSemicolon) {
-				result += ' ';
-			}
-		} else {
-			result += trimmed[i];
-		}
+	for (std::size_t i = 0; i < trimmed.size(); ++i) {
+		if (trimmed[i] == ' ' && ((i && trimmed[i - 1] == ';') ||
+		    (i + 1 < trimmed.size() && trimmed[i + 1] == ';'))) continue;
+		result += trimmed[i];
 	}
 
 	return result;

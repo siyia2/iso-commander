@@ -116,7 +116,7 @@ export {
 	 * and non-empty, @c completeSettingValue consumes it as the match
 	 * source. Using a pointer keeps switching per setting cheap.
 	 */
-	inline std::vector<std::string>* g_activeSettingValues;
+	inline const std::vector<std::string>* g_activeSettingValues;
 
 	/**
 	 * @brief Completion entry point for Settings Editor value prompts.

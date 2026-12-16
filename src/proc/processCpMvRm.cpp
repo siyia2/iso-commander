@@ -22,7 +22,6 @@ import isocmd.input.tokenize;
 import isocmd.ops.cpMvRm.cpMvRm;
 import isocmd.ui.bar.progressBar;
 import isocmd.threadpool.threadpool;
-import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 
 /**
@@ -150,55 +149,6 @@ namespace {
 
 	}
 
-	/**
-	 * @brief Calculates total workload size in bytes and tasks across destinations.
-	 *
-	 * Scales base byte and task totals by the number of semicolon-delimited destination
-	 * directories when running a copy (`cp`) or move (`mv`) operation.
-	 *
-	 * @param[in]  indexChunks          Grouped file indices per worker chunk.
-	 * @param[in]  isoFiles             Master list of ISO file paths.
-	 * @param[in]  validatedDestinationInput Semicolon-separated destination directory string.
-	 * @param[in]  taskCount            Base count of selected indices.
-	 * @param[in]  isCopyOrMove         True for `cp` or `mv`; false for `rm`.
-	 * @param[out] totalBytes           Computed total byte size across all tasks and destinations.
-	 * @param[out] totalTasks           Computed total task count across all destinations.
-	 */
-	void computeWorkloadTotals(const std::vector<std::vector<int>>& indexChunks,
-		const std::vector<std::string>& isoFiles,
-		const std::string& validatedDestinationInput,
-		std::size_t taskCount,
-		bool isCopyOrMove,
-		std::size_t& totalBytes,
-		std::size_t& totalTasks) {
-
-		totalBytes = calculateTotalBytes(indexChunks, isoFiles);
-		totalTasks = taskCount;
-
-		if (isCopyOrMove) {
-			const std::size_t destCount = static_cast<std::size_t>(
-			                                  std::count(validatedDestinationInput.begin(), validatedDestinationInput.end(), ';')) + 1;
-			totalBytes *= destCount;
-			totalTasks *= destCount;
-		}
-
-	}
-
-	struct OperationInfo {
-		FileOperation type;
-		std::string description;
-		std::string color;
-	};
-
-	OperationInfo describeOperation(const std::string& process) {
-		if (process == "rm")
-			return {FileOperation::Remove, "*PERMANENTLY DELETED*", std::string(UI::Palette::Red)};
-		if (process == "mv")
-			return {FileOperation::Move, "*MOVED*", std::string(UI::Palette::Yellow)};
-		return {FileOperation::Copy, "*COPIED*",
-			std::string(process == "cp" ? UI::Palette::Green : UI::Palette::Yellow)};
-	}
-
 } // namespace
 
 /**
@@ -230,10 +180,9 @@ void processInputForCpMvRm(const std::string& input,
 
 	setupSignalHandlerCancellations();
 
-	const OperationInfo op = describeOperation(process);
-	const bool isDelete = op.type == FileOperation::Remove;
-	const bool isCopy   = process == "cp";
-	const bool needsDestination = isCopy || process == "mv";
+	const bool isDelete = process == "rm";
+	const auto op = isDelete ? FileOperation::Remove :
+		process == "mv" ? FileOperation::Move : FileOperation::Copy;
 
 	std::unordered_set<int> processedIndices;
 	tokenizeInput(input, isoFiles, processedIndices);
@@ -247,51 +196,20 @@ void processInputForCpMvRm(const std::string& input,
 	const std::size_t numThreads = computeTargetThreadCount(processedIndices.size(), isDelete, pool.threadCount());
 	std::vector<std::vector<int>> indexChunks = groupFilesIntoChunksForCpMvRm(processedIndices, isoFiles, numThreads, isDelete);
 
-	bool overwriteExisting = false;
-	std::string destinationInput;
-	bool deleteAborted = false;
-
-	CpMvPromptContext promptCtx{
-		.isoFiles = isoFiles,
-		.indexChunks = indexChunks,
-		.operationColor = op.color,
-		.operationDescription = op.description,
-		.isDelete = isDelete,
-		.isCopy = isCopy,
-		.destinationInput = destinationInput,
-		.resetFilterAfterOperation = resetFilterAfterOperation,
-		.filterHistory = filterHistory,
-		.deleteAborted = deleteAborted,
-		.overwriteExisting = overwriteExisting,
-	};
-	const std::string validatedDestinationInput = promptForFileOperation(promptCtx);
-
-	// Propagate the in/out values back to the caller.
-	resetFilterAfterOperation = promptCtx.resetFilterAfterOperation;
-	filterHistory = promptCtx.filterHistory;
-
+	FileOperationOptions options{isoFiles, {}, op};
+	const bool accepted = promptForFileOperation(options, indexChunks, resetFilterAfterOperation, filterHistory);
 	GlobalState::g_operationCancelled.store(false);
 	verboseSets.uniqueErrorTokenMessages.clear();
+	if (!accepted) return;
 
-	if ((needsDestination && validatedDestinationInput.empty()) || promptCtx.deleteAborted) return;
-
-	std::size_t totalBytes = 0;
-	std::size_t totalTasks = 0;
-	computeWorkloadTotals(indexChunks, isoFiles, validatedDestinationInput,
-		processedIndices.size(), needsDestination,
-		totalBytes, totalTasks);
+	const auto destinations = 1 + std::ranges::count(options.destinationInput, ';');
+	const auto totalTasks = processedIndices.size() * destinations;
+	const auto totalBytes = calculateTotalBytes(indexChunks, isoFiles) * destinations;
 
 	BatchProgress bar(ProgressMode::FileOperation, process, totalTasks, totalBytes, verbose);
 	auto& r = bar.results;
 	std::vector<std::string> importableDestPaths;
 	std::mutex destPathsMutex;
-
-	FileOperationOptions options{
-		isoFiles,
-		validatedDestinationInput,
-		op.type,
-		promptCtx.overwriteExisting
-	};
 
 	FileOperationProgress progress{r.completedBytes,    r.completedTasks, r.failedTasks,
 		importableDestPaths, destPathsMutex,   &r.cancelledTasks};
