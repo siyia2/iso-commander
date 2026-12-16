@@ -60,6 +60,19 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Exercise the input style while a resize clips the prompt label.
+		 */
+		void clippedPromptColor() {
+
+			// The last escape sets the input style, past any clipping point.
+			const std::string prompt = "\001\033[32m\002" + std::string(40, 'p') + "> \001\033[1;35m\002";
+			auto line = editLineWithResize(prompt);
+			CHECK(line && std::string_view(*line) == "xyz");
+			std::cout << "TEST-CLIPPED-PROMPT-PASS\n" << std::flush;
+
+		}
+
 	}
 
 	/**
@@ -94,6 +107,7 @@ namespace isocmd_tests {
 			std::cout << "TEST-TERMINAL-PASS\n" << std::flush;
 			longInputPrompt();
 			overflowSpacePrompt();
+			clippedPromptColor();
 			auto unicode = editLineWithResize("UNICODE ↵ Ω> ");
 			CHECK(unicode && std::string_view(*unicode) == "é界");
 			std::cout << "TEST-UNICODE-PASS\n" << std::flush;

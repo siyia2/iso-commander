@@ -100,12 +100,14 @@ namespace {
 	 *
 	 * @param prompt Label with optional nonprinting delimiters around styling.
 	 * @param budget Maximum number of visible terminal columns.
-	 * @return Renderable label and its visible width; styling is reset on clipping.
+	 * @return Renderable label and its visible width. Styling past the clipping
+	 *         point is kept, so the input has the same style at any width.
 	 */
 	std::pair<std::string, std::size_t> fitPrompt(std::string_view prompt, std::size_t budget) {
 
 		std::string out;
 		std::size_t width = 0;
+		bool clipped = false;
 		std::mbstate_t state{};
 		for (std::size_t pos = 0; pos < prompt.size();) {
 			if (prompt[pos] == '\001') {
@@ -117,13 +119,13 @@ namespace {
 			}
 			if (prompt[pos] == '\002') { ++pos; continue; }
 			auto cell = inputCell(prompt, pos, width, state);
-			if (cell.width > budget - width) {
-				out += "\033[0m";
-				break;
-			}
+			pos += cell.length;
+			// Once clipped, drop the remaining text but keep scanning: the
+			// escapes that color the editable input are at the end of the prompt.
+			clipped = clipped || cell.width > budget - width;
+			if (clipped) continue;
 			out += cell.text;
 			width += cell.width;
-			pos += cell.length;
 		}
 		return {std::move(out), width};
 

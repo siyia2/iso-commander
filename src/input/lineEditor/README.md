@@ -37,6 +37,8 @@ contracts and pointer-identity tests remain applicable.
   scrolling and overflow markers), live filter, completion listing pagination,
   prefill and resize callbacks are reused. Standalone editor fallback rendering
   is intentionally simpler than the application's fixed-row renderer.
+  A prompt label clipped by a narrow terminal keeps its remaining style
+  sequences, so the input style does not depend on the terminal width.
   Fixed-row prompt updates join the current synchronized terminal frame.
   Known state-only commands skip redisplay when both the text revision and
   cursor are unchanged; completion, custom callbacks, forced updates and

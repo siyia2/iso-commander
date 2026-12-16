@@ -515,6 +515,28 @@ namespace isocmd_tests {
 
 		}
 
+		/**
+		 * @brief Verify that clipping the prompt label does not change the input style.
+		 */
+		void checkClippedPromptColor(TerminalSession& term, std::size_t start) {
+
+			const std::string labelStyle = "\033[32m", inputStyle = "\033[1;35m";
+			const auto prompt = waitForNewInput(term, start);
+			// At 20 columns only 15 label cells fit, and none of its trailing text.
+			term.resize(24, 20);
+			term.send("xy");
+			const auto narrow = waitForInputRow(term, term.waitFor("xy", prompt));
+			CHECK(rawInputRow(term.output, narrow) == labelStyle + std::string(15, 'p') + inputStyle + "xy");
+			// The complete label returns with the same input style after widening.
+			term.resize(32, 120);
+			term.send("z");
+			const auto wide = waitForInputRow(term, term.waitFor("xyz", narrow));
+			CHECK(rawInputRow(term.output, wide) == labelStyle + std::string(40, 'p') + "> " + inputStyle + "xyz");
+			term.send("\n");
+			term.waitFor("TEST-CLIPPED-PROMPT-PASS", wide);
+
+		}
+
 	} // namespace
 
 	/**
@@ -547,7 +569,8 @@ namespace isocmd_tests {
 				const auto passed = terminal.waitFor("TEST-TERMINAL-PASS");
 				checkLongInput(terminal, passed);
 				checkOverflowSpace(terminal, terminal.waitFor("TEST-LONG-INPUT-PASS", passed));
-				const auto unicode = terminal.waitFor("UNICODE ↵ Ω> ", terminal.waitFor("TEST-OVERFLOW-SPACE-PASS", passed));
+				checkClippedPromptColor(terminal, terminal.waitFor("TEST-OVERFLOW-SPACE-PASS", passed));
+				const auto unicode = terminal.waitFor("UNICODE ↵ Ω> ", terminal.waitFor("TEST-CLIPPED-PROMPT-PASS", passed));
 				terminal.send("é界");
 				const auto typed = waitForInputRow(terminal, terminal.waitFor("é界", unicode));
 				CHECK(inputRow(terminal, typed) == "UNICODE ↵ Ω> é界");
