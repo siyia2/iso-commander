@@ -7,8 +7,6 @@
 
 export module isocmd.ui.cli.promptRow;
 
-import std;
-
 export {
 
 	// Enter and hotkeys finish one row below the fixed-row prompt.

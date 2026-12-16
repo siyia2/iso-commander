@@ -21,7 +21,6 @@ import isocmd.write2usb.util.writeState;
 import isocmd.write2usb.util.isoDetection;
 import isocmd.write2usb.windows.windowsWriter;
 import isocmd.write2usb.device.deviceDiscovery;
-import isocmd.write2usb.util.formatting;
 
 namespace {
 

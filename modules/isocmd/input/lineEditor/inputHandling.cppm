@@ -7,8 +7,6 @@
 
 export module isocmd.input.lineEditor.inputHandling;
 
-import std;
-
 export {
 
 	// --- Line Editor Interface & UI Customization ---

@@ -7,7 +7,6 @@
 
 module isocmd.input.lineEditor.editorGuards;
 
-import std;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.lineEditor.promptCompletion;
 

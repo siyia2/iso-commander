@@ -8,7 +8,6 @@
 export module isocmd.write2usb.util.formatting;
 
 import std;
-import isocmd.write2usb.util.writeState;
 
 export {
 	// --- Filesystem & Formatting Utilities ---

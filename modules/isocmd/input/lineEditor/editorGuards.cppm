@@ -7,8 +7,6 @@
 
 export module isocmd.input.lineEditor.editorGuards;
 
-import std;
-
 export {
 	/**
 	 * @brief scope guard to restore the form feed key binding to @c ignoreEditorKeybinding.
