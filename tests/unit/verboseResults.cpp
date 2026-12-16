@@ -102,14 +102,14 @@ namespace isocmd_tests {
 			};
 			const auto lines = mountLines(MountRecKind::Completed);
 			CHECK(lines.size() == 5);
-			CHECK(lines[0].starts_with("✓ mount: /images/alpha disk.iso → /mnt/ISOs/alpha disk~") && lines[0].ends_with("  {iso9660}"));
-			CHECK(lines[1].starts_with("✓ mount: /images/Beta.iso → ") && lines[1].ends_with("  {hfsplus}"));
-			CHECK(lines[2].ends_with("  {hfs}"));
-			CHECK(lines[3].ends_with("  {unknown}"));
-			CHECK(lines[4].ends_with("  {udf}"));
+			CHECK(lines[0].starts_with("✓ mount: /images/alpha disk.iso → /mnt/ISOs/alpha disk~") && lines[0].ends_with(" {iso9660}"));
+			CHECK(lines[1].starts_with("✓ mount: /images/Beta.iso → ") && lines[1].ends_with(" {hfsplus}"));
+			CHECK(lines[2].ends_with(" {hfs}"));
+			CHECK(lines[3].ends_with(" {unknown}"));
+			CHECK(lines[4].ends_with(" {udf}"));
 			const auto skipped = mountLines(MountRecKind::Skipped);
 			CHECK(skipped.size() == 1 && skipped[0].starts_with("– mount: /images/existing.iso → /mnt/ISOs/existing~") &&
-				skipped[0].ends_with("  {alrMounted}"));
+				skipped[0].ends_with(" {alrMounted}"));
 			displayConfig::toggleNamesOnly = true;
 			CHECK(mountLines(MountRecKind::Completed).front().starts_with("✓ mount: alpha disk.iso → "));
 			displayConfig::toggleNamesOnly = false;

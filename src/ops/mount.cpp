@@ -1181,7 +1181,7 @@ namespace {
 		}
 
 		if (!code.empty() || r.kind == MountRecKind::Failed)
-			appendText(line, {tc.label, r.kind == MountRecKind::Failed ? " {" : "  {", code, "}"});
+			appendText(line, {tc.label, " {", code, "}"});
 		line.append(tc.reset);
 		return line;
 
