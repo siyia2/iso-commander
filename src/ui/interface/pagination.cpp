@@ -13,6 +13,8 @@ import isocmd.ui.info.help;
 
 // Third-Party Library Headers
 import isocmd.core.isoList;
+import isocmd.core.globalMutexes;
+import isocmd.core.imageCacheStore;
 import isocmd.settings.paginationState;
 import isocmd.filter.backend.filterEngine;
 import isocmd.input.terminalControl;
@@ -71,12 +73,19 @@ namespace {
 	}
 
 	/** @brief Rebuild filtered indices after switching the filename sort key. */
-	void toggleNames(bool filtered, std::vector<std::string>& files) {
+	void toggleNames(bool filtered, std::vector<std::string>& files, const ImageFormatInfo* conversion) {
 
 		displayConfig::toggleNamesOnly = !displayConfig::toggleNamesOnly;
 		sortAfterFilenamesOnlyFlag();
-		if (filtered && activeFilter)
+		if (!filtered || !activeFilter) return;
+		if (conversion) {
+			auto& entry = imageCaches.entry(*ImageCacheStore::kindFor(conversion->key));
+			std::lock_guard lock(entry.mutex);
+			refreshFilteredSourceIndices(entry.files, activeFilter, files);
+		} else {
+			std::lock_guard lock(GlobalMutexes::isoListMutex);
 			refreshFilteredSourceIndices(GlobalState::globalIsoFileList, activeFilter, files);
+		}
 
 	}
 
@@ -96,10 +105,11 @@ namespace {
 		bool filtered, bool& needsSorting, std::vector<std::string>& files) {
 
 		const bool unmount = operation == "umount";
-		const bool conversion = std::ranges::contains(imageFormats, operation, &ImageFormatInfo::operation);
+		const auto format = std::ranges::find(imageFormats, operation, &ImageFormatInfo::operation);
+		const bool conversion = format != std::end(imageFormats);
 		if (command == "*") {
-			if (!unmount) toggleNames(filtered, files);
-			if (conversion) needsSorting = true;
+			if (!unmount) toggleNames(filtered, files, conversion ? format : nullptr);
+			if (conversion) needsSorting = !filtered;
 		} else if (command == "~") {
 			if (unmount || !displayConfig::toggleNamesOnly) {
 				auto& full = listLayout(operation, conversion);

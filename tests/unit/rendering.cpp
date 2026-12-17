@@ -21,6 +21,10 @@ import isocmd.filter.backend.filterEngine;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.stringListView;
 import isocmd.ui.interface.pagination;
+import isocmd.core.isoList;
+import isocmd.core.imageCacheStore;
+import isocmd.ui.display.display;
+import isocmd.util.scopeGuards;
 
 namespace isocmd_tests {
 
@@ -331,10 +335,44 @@ namespace isocmd_tests {
 
 	}
 
+	/** @brief Toggle a committed filter in both directions without changing membership. */
+	static void checkFilteredToggle(std::vector<std::string>& source, const std::string& operation) {
+
+		const std::vector<std::string> byPath{"/a/game10.iso", "/b/game2.iso", "/c/other.iso", "/z/Game2.iso"};
+		struct Restore {
+			std::vector<std::string>& source;
+			std::vector<std::string> saved;
+			std::optional<FilteringState> filter;
+			~Restore() { source.swap(saved); activeFilter = std::move(filter); }
+		} restore{source, source, activeFilter};
+		source = byPath;
+		ScopedOverride modeGuard(displayConfig::toggleNamesOnly, false);
+		activeFilter = FilteringState{{0, 1}, "saved", false};
+		std::vector<std::string> files{byPath[0], byPath[1]};
+		std::size_t total = 1, page = 0;
+		bool filtered = true, redraw = false, sort = false;
+		for (bool namesOnly : {true, false}) {
+			CHECK(processPaginationHelpAndDisplay("*", {total, page}, filtered, redraw,
+				operation, sort, nullptr, files));
+			CHECK(displayConfig::toggleNamesOnly == namesOnly);
+			CHECK(filtered && redraw && !sort);
+			CHECK(files == (namesOnly ? std::vector<std::string>{byPath[1], byPath[0]}
+				: std::vector<std::string>{byPath[0], byPath[1]}));
+			CHECK(activeFilter->query == "saved" && !activeFilter->namesOnly);
+			CHECK(activeFilter->originalIndices.size() == files.size());
+			for (std::size_t i = 0; i < files.size(); ++i)
+				CHECK(source.at(activeFilter->originalIndices[i]) == files[i]);
+		}
+
+	}
+
 	/**
 	 * @brief Exercise pagination command boundaries and jumps.
 	 */
 	void paginationCommands() {
+
+		checkFilteredToggle(GlobalState::globalIsoFileList, "cp");
+		checkFilteredToggle(imageCaches.entry(ImageCacheStore::Kind::binImg).files, "ccd2iso");
 
 		std::size_t total = 3, page = 0;
 		bool filtered = false, redraw = false, sort = false;

@@ -331,7 +331,9 @@ non-trivial Enter submission replaces it. No-match and all-match submissions
 retain the existing view. A preview window borrows the source strings and any
 matching indices through `StringListView`. Both must remain stable until rendering
 finishes. On database refresh, the backend retains displayed paths, tests only
-new candidates and collects matches in source order. Keep filtering independent
+new candidates and collects matches in source order. Filename-only toggles reorder
+committed matches in the sorted source order and rebuild their indices without
+reapplying the query. Keep filtering independent
 of destructive operation logic.
 
 ## 5. Mounting and filesystem operations

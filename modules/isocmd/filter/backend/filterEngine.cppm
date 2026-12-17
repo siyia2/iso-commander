@@ -58,11 +58,11 @@ export {
 		bool& isFiltered);
 
 	/**
-	 * @brief Rebuilds the source indices for the current filtered results.
+	 * @brief Reorders filtered results and rebuilds indices in sorted source order.
 	 */
 	void refreshFilteredSourceIndices(
 		const std::vector<std::string>& globalIsoFileList,
 		std::optional<FilteringState>& activeFilter,
-		const std::vector<std::string>& filteredFiles);
+		std::vector<std::string>& filteredFiles);
 
 }

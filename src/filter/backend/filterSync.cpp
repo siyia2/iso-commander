@@ -95,58 +95,30 @@ void refreshFilterKeepingResults(
 }
 
 /**
- * @brief Refreshes source indices for the currently filtered ISO files.
- *
- * Maps each path in @p filteredFiles to its position in that list, then scans
- * @p globalIsoFileList once to find each path's current index there. The
- * resulting indices replace @c originalIndices of the committed filter,
- * in the same order as @p filteredFiles. No filter queries are reapplied.
- *
- * The filter is left unmodified if @p activeFilter or @p filteredFiles is
- * empty, or if any filtered path is not found in @p globalIsoFileList (which
- * includes an empty global list).
- *
- * Keeps source indices synchronized after the global ISO list is reordered,
- * such as when toggling filenames-only display mode, while preserving the
- * current filtered results.
- *
- * @note Paths are assumed to be unique in both @p filteredFiles and
- *       @p globalIsoFileList. Only the first occurrence of a path in the
- *       global list is used.
- *
- * @param globalIsoFileList Complete ISO list used to resolve the current paths.
- * @param activeFilter    The committed filter whose source indices are updated.
- * @param filteredFiles     The currently filtered ISO file paths. Must
- *                          outlive the call, since the lookup map holds
- *                          views into it.
+ * @brief Reorder committed matches to follow the newly sorted source list.
+ * Preserve membership and query settings; leave the view unchanged if a path
+ * is missing. Use the first source occurrence of each displayed path.
  */
 void refreshFilteredSourceIndices(
 	const std::vector<std::string>& globalIsoFileList,
 	std::optional<FilteringState>& activeFilter,
-	const std::vector<std::string>& filteredFiles)
+	std::vector<std::string>& filteredFiles)
 {
 
-	if (!activeFilter.has_value() || filteredFiles.empty()) return;
+	if (!activeFilter || filteredFiles.empty()) return;
 
-	// Only the F filtered paths are stored; views avoid copying strings.
-	std::unordered_map<std::string_view, std::size_t> wanted;
-	wanted.reserve(filteredFiles.size());
-	for (std::size_t k = 0; k < filteredFiles.size(); ++k)
-		wanted.emplace(filteredFiles[k], k);
-
-	std::vector<std::size_t> currentIndices(filteredFiles.size());
-	std::size_t found = 0;
-
-	for (std::size_t i = 0; i < globalIsoFileList.size() && found < wanted.size(); ++i) {
-		const auto it = wanted.find(globalIsoFileList[i]);
-		if (it != wanted.end()) {
-			currentIndices[it->second] = i;
-			++found;
-		}
+	std::unordered_set<std::string_view> wanted(filteredFiles.begin(), filteredFiles.end());
+	std::vector<std::size_t> indices;
+	indices.reserve(wanted.size());
+	for (std::size_t i = 0; i < globalIsoFileList.size() && !wanted.empty(); ++i) {
+		if (wanted.erase(globalIsoFileList[i])) indices.push_back(i);
 	}
+	if (!wanted.empty()) return;
 
-	if (found != wanted.size()) return;   // incomplete mapping, leave filter alone
-
-	activeFilter->originalIndices = std::move(currentIndices);
+	std::vector<std::string> ordered;
+	ordered.reserve(indices.size());
+	for (auto i : indices) ordered.push_back(globalIsoFileList[i]);
+	filteredFiles.swap(ordered);
+	activeFilter->originalIndices = std::move(indices);
 
 }

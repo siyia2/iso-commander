@@ -61,9 +61,11 @@ namespace isocmd_tests {
 		CHECK(committed->originalIndices == Indices({1, 2}));
 		const std::vector<std::string> reordered{"/iso/beta.iso", "/iso/beta-new.iso", "/iso/alpha.iso"};
 		refreshFilteredSourceIndices(reordered, committed, displayed);
-		CHECK(committed->originalIndices == Indices({1, 0}));
+		CHECK(committed->originalIndices == Indices({0, 1}));
+		CHECK(displayed == std::vector<std::string>({"/iso/beta.iso", "/iso/beta-new.iso"}));
 		refreshFilteredSourceIndices({"/iso/beta.iso"}, committed, displayed);
-		CHECK(committed->originalIndices == Indices({1, 0}));
+		CHECK(committed->originalIndices == Indices({0, 1}));
+		CHECK(displayed == std::vector<std::string>({"/iso/beta.iso", "/iso/beta-new.iso"}));
 		refreshFilterKeepingResults({"/iso/alpha.iso"}, oldPaths, committed, displayed, filtered);
 		CHECK(!filtered && !committed.has_value() && displayed.empty());
 	}
