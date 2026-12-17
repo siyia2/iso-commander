@@ -10,6 +10,7 @@
 module isocmd.write2usb.device.pairValidation;
 
 import std;
+import isocmd.write2usb.util.writeState;
 import isocmd.util.stringManipulation;
 import isocmd.app.execMode;
 import isocmd.ui.display.themes;
@@ -190,45 +191,17 @@ namespace WriteValidation {
 
 		if (iso.size <= deviceSize) return std::nullopt;
 
-		const std::string deviceSizeStr = formatFileSize(deviceSize);
-		const std::string driveName = getDriveName(device);
-
-		constexpr auto isoLabelPadded   = "    ISO   = ";
-		constexpr auto driveLabelPadded = "    Drive = ";
-
 		std::string e;
-		appendText(e, {wt.errLabel,
-		               "ISO exceeds target drive capacity:\n",
-		               wt.errLabel,
-		               isoLabelPadded,
-		               wt.sizeCol,
-		               iso.sizeStr,
-		               " ",
-		               wt.editorResetCol,
-		               UI::Palette::DimGray,
-		               "(",
-		               wt.fileCol,
-		               iso.filename,
-		               UI::Palette::DimGray,
-		               ")\n",
-		               wt.errLabel,
-		               driveLabelPadded,
-		               wt.sizeCol,
-		               deviceSizeStr,
-		               " ",
-		               wt.editorResetCol,
-		               UI::Palette::DimGray,
-		               "(",
-		               wt.warnLabel,
-		               device,
-		               wt.infoLabel,
-		               " <",
-		               driveName,
-		               ">",
-		               UI::Palette::DimGray,
-		               ")",
-		               wt.editorResetCol});
-
+		appendText(e, {wt.errLabel, "ISO exceeds target drive capacity:\n"});
+		auto sizeLabel = [&](std::string_view label, std::string_view size) {
+			appendText(e, {wt.errLabel, label, wt.sizeCol, size, " ", wt.editorResetCol,
+				UI::Palette::DimGray, "("});
+		};
+		sizeLabel("    ISO   = ", iso.sizeStr);
+		appendText(e, {wt.fileCol, iso.filename, UI::Palette::DimGray, ")\n"});
+		sizeLabel("    Drive = ", formatFileSize(deviceSize));
+		appendText(e, {wt.warnLabel, device, wt.infoLabel, " <", getDriveName(device), ">",
+			UI::Palette::DimGray, ")", wt.editorResetCol});
 		return e;
 
 	}
@@ -303,11 +276,11 @@ std::vector<std::pair<IsoInfo, std::string>> validateDevices(
  * INDEX>DEVICE_PATH. Whitespace around the index and the device path is
  * ignored (e.g. "1 > /dev/sdb"). Enforced:
  *  - Valid INDEX>DEVICE format per token.
- *  - Index within [1, selectedIsos.size()].
+ *  - Decimal digits only, with an index within [1, isoCount].
  *  - Device path starts with /dev/ and exists.
  *  - No device used more than once, compared after symlink resolution (e.g.
  *    /dev/sdb and its /dev/disk/by-id/usb-... alias count as the same device).
- *  - Every ISO index in @p selectedIsos has at least one mapping.
+ *  - Every selected ISO index has at least one mapping.
  *
  * @par Symlink resolution
  * Each device path is resolved with std::filesystem::canonical(), so the
@@ -326,91 +299,54 @@ std::vector<std::pair<IsoInfo, std::string>> validateDevices(
  * checks are performed later by validateDevices().
  *
  * @param pairString   Raw input containing semicolon-separated mappings.
- * @param selectedIsos Ordered ISO list; only its size() is used, to bound
- *                     valid indices.
+ * @param isoCount Number of selected images, used to bound valid indices.
  * @param[out] errors  Cleared, then populated with human-readable error
  *                     messages.
  * @return Vector of valid (1-based index, canonical device path) pairs.
  */
 std::vector<std::pair<std::size_t, std::string>> parseDeviceMappings(const std::string& pairString,
-	const std::vector<std::string>& selectedIsos,
-	std::vector<std::string>& errors) {
+	std::size_t isoCount, std::vector<std::string>& errors) {
 
 	std::vector<std::pair<std::size_t, std::string>> deviceMap;
 	std::unordered_set<std::string> usedDevices;
-	std::istringstream pairStream(pairString);
-	std::string pair;
-
-	const WriteTheme wt = getWriteTheme();
-
+	std::vector<bool> mapped(isoCount);
+	const auto wt = getWriteTheme();
 	errors.clear();
 
-	auto trim = [](std::string& s) {
-
-		s.erase(s.find_last_not_of(" \t\n\r\f\v") + 1);
-		s.erase(0, s.find_first_not_of(" \t\n\r\f\v"));
-
+	auto error = [&](std::string_view label, std::string_view value, std::string_view suffix = "") {
+		auto& message = errors.emplace_back();
+		appendText(message, {wt.warnLabel, label, "'", wt.errLabel, value, wt.warnLabel, "'", suffix});
 	};
 
-	while (std::getline(pairStream, pair, ';')) {
-		trim(pair);
-		if (pair.empty()) continue;
+	auto parse = [&](std::string_view pair) {
+		const auto sep = pair.find('>');
+		if (sep == pair.npos) return error("Invalid pair format: ", pair);
+		const auto indexStr = trimMappingPart(pair.substr(0, sep));
+		if (indexStr.empty()) return error("Invalid index: ", indexStr);
 
-		std::size_t sepPos = pair.find('>');
-		if (sepPos == std::string::npos) {
-			errors.push_back(wt.warnLabel + "Invalid pair format: '" + wt.errLabel + pair + wt.warnLabel + "'");
-			continue;
-		}
+		std::size_t index = 0;
+		const auto [end, status] = std::from_chars(indexStr.data(), indexStr.data() + indexStr.size(), index);
+		if (status != std::errc{} || end != indexStr.data() + indexStr.size())
+			return error("Invalid index: ", indexStr);
+		if (!index || index > isoCount) return error("Invalid index ", indexStr);
 
-		std::string indexStr = pair.substr(0, sepPos);
-		std::string device   = pair.substr(sepPos + 1);
-		trim(indexStr);
-		trim(device);
+		const auto device = trimMappingPart(pair.substr(sep + 1));
+		if (!device.starts_with("/dev/")) return error("Invalid device path: ", device);
 
-		try {
-			std::size_t index = std::stoul(indexStr);
+		std::error_code ec;
+		auto path = fs::canonical(device, ec).string();
+		if (ec) return error("Device not found: ", device);
+		if (!usedDevices.insert(path).second) return error("Device ", path, " used multiple times");
+		deviceMap.emplace_back(index, std::move(path));
+		mapped[index - 1] = true;
+	};
 
-			if (index < 1 || index > selectedIsos.size()) {
-				errors.push_back(wt.warnLabel + "Invalid index '" + wt.errLabel + indexStr + wt.warnLabel + "'");
-				continue;
-			}
-
-			if (device.rfind("/dev/", 0) != 0) {
-				errors.push_back(wt.warnLabel + "Invalid device path: '" + wt.errLabel + device + wt.warnLabel + "'");
-				continue;
-			}
-
-			std::error_code ec;
-			const fs::path canon = fs::canonical(device, ec);
-			if (ec) {
-				errors.push_back(wt.warnLabel + "Device not found: '" + wt.errLabel + device + wt.warnLabel + "'");
-				continue;
-			}
-			device = canon.string();
-
-			if (usedDevices.count(device)) {
-				errors.push_back(wt.warnLabel + "Device '" + wt.errLabel + device + wt.warnLabel + "' used multiple times");
-				continue;
-			}
-
-			deviceMap.emplace_back(index, device);
-			usedDevices.insert(device);
-
-		} catch (...) {
-			errors.push_back(wt.warnLabel + "Invalid index: '" + wt.errLabel + indexStr + wt.warnLabel + "'");
-		}
+	for (auto part : std::views::split(pairString, ';')) {
+		auto pair = trimMappingPart(std::string_view(part));
+		if (!pair.empty()) parse(pair);
 	}
-
-	std::unordered_set<std::size_t> mappedIndices;
-	for (const auto& [index, device] : deviceMap) {
-		mappedIndices.insert(index);
-	}
-
-	for (std::size_t i = 1; i <= selectedIsos.size(); ++i) {
-		if (mappedIndices.find(i) == mappedIndices.end()) {
-			errors.push_back(wt.warnLabel + "Missing mapping for ISO '" + wt.errLabel + std::to_string(i) + wt.warnLabel + "'");
-		}
-	}
+	for (std::size_t i = 0; i < isoCount; ++i)
+		if (!mapped[i]) error("Missing mapping for ISO ", std::to_string(i + 1));
 
 	return deviceMap;
 

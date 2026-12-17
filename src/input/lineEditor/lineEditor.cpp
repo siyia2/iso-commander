@@ -172,46 +172,28 @@ namespace native_editor {
 
 	}
 
-	/**
-	 * @brief Erases a byte range.
-	 *
-	 * @param lo Inclusive starting byte offset.
-	 * @param hi Exclusive ending byte offset.
-	 */
-	void erase(int lo, int hi) {
+	/** @brief Absolute boundaries used by both navigation and deletion. */
+	int lineStart(int) { return 0; }
 
-		if (!current) return;
-		if (hi <= lo) return;
-		replace(lo, hi, {});
+	/** @brief Position just beyond the final byte. */
+	int lineEnd(int) { return editorBufferEnd; }
 
-	}
+	/** @brief Navigate to a UTF-8 boundary or a line endpoint. */
+	template<int (*boundary)(int)>
+	int moveTo(int, int) {
 
-	/**
-	 * @brief Moves the cursor one UTF-8 code point left.
-	 */
-	int left(int, int) {
-
-		editorCursor = previous(editorCursor);
+		editorCursor = boundary(editorCursor);
 		return 0;
 
 	}
 
-	/**
-	 * @brief Moves the cursor one UTF-8 code point right.
-	 */
-	int right(int, int) {
+	/** @brief Erase between the cursor and the corresponding navigation target. */
+	template<int (*boundary)(int)>
+	int eraseTo(int, int) {
 
-		editorCursor = next(editorCursor);
-		return 0;
-
-	}
-
-	/**
-	 * @brief Moves the cursor to the beginning of the buffer.
-	 */
-	int home(int, int) {
-
-		editorCursor = 0;
+		const int target = boundary(editorCursor);
+		const auto [begin, end] = std::minmax(editorCursor, target);
+		if (begin != end) replace(begin, end, {});
 		return 0;
 
 	}
@@ -232,36 +214,6 @@ namespace native_editor {
 	}
 
 	/**
-	 * @brief Moves the cursor to the end of the buffer.
-	 */
-	int end(int, int) {
-
-		editorCursor = editorBufferEnd;
-		return 0;
-
-	}
-
-	/**
-	 * @brief Deletes the preceding code point.
-	 */
-	int backspace(int, int) {
-
-		erase(previous(editorCursor), editorCursor);
-		return 0;
-
-	}
-
-	/**
-	 * @brief Deletes the following code point.
-	 */
-	int del(int, int) {
-
-		erase(editorCursor, next(editorCursor));
-		return 0;
-
-	}
-
-	/**
 	 * @brief Signals EOF for an empty buffer; otherwise deletes forward.
 	 */
 	int eofOrDelete(int, int) {
@@ -269,27 +221,7 @@ namespace native_editor {
 		if (!editorBufferEnd) {
 			current->eof = true;
 			editorDone = 1;
-		} else del(1, 0);
-		return 0;
-
-	}
-
-	/**
-	 * @brief Deletes text from the buffer start to the cursor.
-	 */
-	int killStart(int, int) {
-
-		erase(0, editorCursor);
-		return 0;
-
-	}
-
-	/**
-	 * @brief Deletes text from the cursor to the buffer end.
-	 */
-	int killEnd(int, int) {
-
-		erase(editorCursor, editorBufferEnd);
+		} else eraseTo<next>(1, 0);
 		return 0;
 
 	}
@@ -328,8 +260,8 @@ namespace native_editor {
 	}
 
 	constinit std::array<std::pair<string_view, EditorCommand*>, 9> sequenceKeys = {{
-		{"\033[H", home}, {"\033[F", end},
-		{"\033[D", left}, {"\033[C", right}, {"\033[3~", del},
+		{"\033[H", moveTo<lineStart>}, {"\033[F", moveTo<lineEnd>},
+		{"\033[D", moveTo<previous>}, {"\033[C", moveTo<next>}, {"\033[3~", eraseTo<next>},
 		{"\033[A", editorPreviousHistory}, {"\033[B", editorNextHistory},
 		{"\033[5~", editorPreviousHistory}, {"\033[6~", editorNextHistory}
 	}};
@@ -340,11 +272,11 @@ namespace native_editor {
 		k['\r'] = k['\n'] = editorSubmit;
 		k['\t'] = editorComplete;
 		k['\f'] = clear;
-		k['\010'] = k['\177'] = backspace;
+		k['\010'] = k['\177'] = eraseTo<previous>;
 		k['\004'] = eofOrDelete;
 		k['\007'] = middle;
-		k['\025'] = killStart;
-		k['\013'] = killEnd;
+		k['\025'] = eraseTo<lineStart>;
+		k['\013'] = eraseTo<lineEnd>;
 		k['\033'] = noAction;
 		return k;
 	}();
@@ -786,7 +718,8 @@ namespace native_editor {
 	 */
 	bool cursorCommand(EditorCommand* fn) {
 
-		return fn == left || fn == right || fn == home || fn == middle || fn == end;
+		return fn == moveTo<previous> || fn == moveTo<next> || fn == middle ||
+			fn == moveTo<lineStart> || fn == moveTo<lineEnd>;
 
 	}
 
@@ -800,8 +733,8 @@ namespace native_editor {
 
 		return !fn || fn == noAction || fn == editorInsertKey ||
 			cursorCommand(fn) ||
-			fn == backspace || fn == del || fn == eofOrDelete ||
-			fn == killStart || fn == killEnd ||
+			fn == eraseTo<previous> || fn == eraseTo<next> || fn == eofOrDelete ||
+			fn == eraseTo<lineStart> || fn == eraseTo<lineEnd> ||
 			fn == editorPreviousHistory || fn == editorNextHistory;
 
 	}

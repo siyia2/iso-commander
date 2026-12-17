@@ -21,8 +21,7 @@ export {
 	 * with stdin, avoiding the need for a background polling thread.
 	 *
 	 * Terminal dimensions are re-read only when the dirty flag is set, unless
-	 * fallback polling is active. The dimensions are stored in a packed atomic
-	 * value so readers never observe a torn columns/rows pair.
+	 * fallback polling is active. Only the calling thread reads or updates this cache.
 	 *
 	 * @par Hardening
 	 * Failed queries and zero dimensions never overwrite the last known good
@@ -97,17 +96,11 @@ export {
 
 	private:
 		/**
-		 * @brief Refresh the cached dimensions and indicate whether they changed.
+		 * @brief Retain the last valid dimensions on query failure.
 		 */
-		bool update();
+		TermSize update();
 
-		/**
-		 * @brief Decode the atomically cached terminal dimensions.
-		 */
-		TermSize unpack() const;
-
-		std::atomic<std::uint64_t> packed_{(std::uint64_t{80} << 32) | 24u};
-
+		TermSize size_{80, 24};
 		int wakeFd_ = -1;
 	};
 }

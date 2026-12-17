@@ -8,6 +8,8 @@
 export module isocmd.ui.display.lineEditorResize;
 
 import std;
+import isocmd.ui.cli.termSize;
+import isocmd.input.lineEditor.lineEditor;
 
 export {
 
@@ -40,11 +42,6 @@ export {
 		using Repaint = std::function<void()>;
 
 		/**
-		 * @brief Implementation detail; public only so the resize-hook trampoline can name it.
-		 */
-		struct Impl;
-
-		/**
 		 * @brief Installs the @c SIGWINCH handler and the resize hook.
 		 *
 		 * @param repaint Repaint callback.
@@ -74,7 +71,13 @@ export {
 		void stop();
 
 	private:
-		std::unique_ptr<Impl> impl_;
+		Repaint repaint_;
+		TermSize last_;
+		EditorRedisplay* prevHook_;
+		int prevWakeFd_;
+
+		/** @brief Dispatch a resize to the active watcher on the editor thread. */
+		static void listResizeHook();
 	};
 
 	/**
@@ -109,5 +112,9 @@ export {
 		const std::string& prompt,
 		ListResizeWatcher::Repaint repaint = nullptr,
 		bool disableTabCompletion = false);
+
+	/** @brief Read a prompt using an existing resize pipe and its repaint callback. */
+	EditorLine editWithResizePipe(const std::string& prompt, int fd,
+		const std::function<void()>& repaint, bool safetyCheck);
 
 }

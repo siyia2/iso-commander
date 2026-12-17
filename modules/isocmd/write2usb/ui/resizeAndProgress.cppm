@@ -75,57 +75,12 @@ export {
 	 */
 	void stopWriteScreen(WriteScreen& screen);
 
+	using ConfirmationPainter = std::function<std::vector<std::size_t>(std::size_t)>;
+
 	/**
-	 * @brief Watches terminal resizes while the write confirmation prompt is active.
-	 *
-	 * The implementation and its signal/self-pipe state are kept in
-	 * resizeAndProgress.cpp. The painter callback redraws the prompt for the
-	 * supplied terminal width and returns the widths of the rendered lines.
+	 * @brief Read a confirmation line while repainting warnings on width changes.
 	 */
-	class ConfirmResizeWatcher {
-	public:
-		using Painter = std::function<std::vector<std::size_t>(std::size_t cols)>;
-
-		/**
-		 * @brief Monitor terminal changes while awaiting USB write confirmation.
-		 */
-		ConfirmResizeWatcher(Painter paint, std::size_t drawnCols,
-			std::vector<std::size_t> drawnWidths);
-
-		/**
-		 * @brief Restore the editor hooks when confirmation ends.
-		 */
-		~ConfirmResizeWatcher();
-
-		/**
-		 * @brief Disallow copy construction of this ConfirmResizeWatcher instance.
-		 */
-		ConfirmResizeWatcher(const ConfirmResizeWatcher&) = delete;
-
-		/**
-		 * @brief Disallow copy assignment of this ConfirmResizeWatcher instance.
-		 */
-		ConfirmResizeWatcher& operator=(const ConfirmResizeWatcher&) = delete;
-
-		/**
-		 * @brief Disallow move construction of this ConfirmResizeWatcher instance.
-		 */
-		ConfirmResizeWatcher(ConfirmResizeWatcher&&) = delete;
-
-		/**
-		 * @brief Disallow move assignment of this ConfirmResizeWatcher instance.
-		 */
-		ConfirmResizeWatcher& operator=(ConfirmResizeWatcher&&) = delete;
-
-		/**
-		 * @brief Detach the resize watcher and restore the previous terminal handlers.
-		 */
-		void stop();
-
-	private:
-		struct Impl;
-		std::unique_ptr<Impl> impl_;
-	};
-
+	std::optional<std::string> readWriteConfirmation(const std::string& prompt,
+		ConfirmationPainter paint, std::size_t drawnCols, std::vector<std::size_t> drawnWidths);
 
 }

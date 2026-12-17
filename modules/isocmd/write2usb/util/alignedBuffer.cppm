@@ -2,12 +2,13 @@
 
 /**
  * @file alignedBuffer.cppm
- * @brief Scope-bound aligned storage for USB I/O.
+ * @brief Aligned USB storage and shared chunk transfer primitives.
  */
 
 export module isocmd.write2usb.util.alignedBuffer;
 
 import std;
+import isocmd.platform.posix;
 
 export {
 
@@ -24,11 +25,6 @@ export {
 		/**
 		 * @brief Allocation owned by this object.
 		 */
-		void*       ptr  = nullptr;
-
-		/**
-		 * @brief Byte-access alias of ptr.
-		 */
 		char*       data = nullptr;
 
 		/**
@@ -42,16 +38,13 @@ export {
 		 * @param size Requested capacity in bytes.
 		 * @param alignment Nonzero alignment supported by std::aligned_alloc().
 		 * @pre Rounding size up to alignment must not overflow std::size_t.
-		 * @note Check ok() before using data; allocation failure leaves both pointers null.
+		 * @note Check ok() before using data; allocation failure leaves the pointer null.
 		 */
 		AlignedBuffer(std::size_t size, std::size_t alignment) : size(size) {
 
 			std::size_t remainder    = size % alignment;
 			std::size_t adjustedSize = (remainder == 0) ? size : (size + alignment - remainder);
-			ptr = std::aligned_alloc(alignment, adjustedSize);
-			if (ptr) {
-				data = static_cast<char*>(ptr);
-			}
+			data = static_cast<char*>(std::aligned_alloc(alignment, adjustedSize));
 
 		}
 
@@ -80,7 +73,7 @@ export {
 		 */
 		~AlignedBuffer() {
 
-			std::free(ptr);
+			std::free(data);
 
 		}
 
@@ -95,4 +88,61 @@ export {
 		explicit operator bool() const { return ok(); }
 	};
 
+	namespace usb_io {
+
+		inline constexpr posix::ssize_t cancelledRead = -2;
+
+		/** @brief Fill a buffer, distinguishing EOF, errors and cancellation. */
+		posix::ssize_t readChunk(int fd, char* data, std::size_t size, auto cancelled) {
+
+			std::size_t total = 0;
+			while (total < size) {
+				if (cancelled()) return cancelledRead;
+				const auto n = posix::read(fd, data + total, size - total);
+				if (n < 0 && posix::error() == posix::kEINTR) continue;
+				if (n < 0) return -1;
+				if (!n) break;
+				total += static_cast<std::size_t>(n);
+			}
+			return static_cast<posix::ssize_t>(total);
+
+		}
+
+		/**
+		 * @brief Retry short writes without counting replayed bytes twice.
+		 *
+		 * The caller supplies sequential or positional I/O and controls how to
+		 * rewind a misaligned partial write. A complete unaligned FAT tail is valid.
+		 */
+		bool writeChunk(std::size_t length, std::size_t alignment, auto writeAt,
+			auto advance, auto rewind, auto cancelled) {
+
+			std::size_t done = 0, highWater = 0;
+			unsigned restarts = 0;
+			while (done < length) {
+				if (cancelled()) return false;
+				const auto n = writeAt(done, length - done);
+				if (n < 0 && posix::error() == posix::kEINTR) continue;
+				if (n < 0) return false;
+				if (!n || static_cast<std::size_t>(n) > length - done) {
+					posix::error() = posix::kEIO;
+					return false;
+				}
+				done += static_cast<std::size_t>(n);
+				if (done > highWater) {
+					advance(done, highWater);
+					highWater = done;
+				}
+				if (done == length || done % alignment == 0) continue;
+				if (++restarts > 8) {
+					posix::error() = posix::kEIO;
+					return false;
+				}
+				if (!rewind()) return false;
+				done = 0;
+			}
+			return true;
+
+		}
+	}
 }

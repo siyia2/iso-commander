@@ -86,24 +86,9 @@ ProgressInfo::ProgressInfo(ProgressInfo&& other) noexcept
 ProgressInfo& ProgressInfo::operator=(ProgressInfo&& other) noexcept {
 
 	if (this != &other) {
-		filename = std::move(other.filename);
-		device = std::move(other.device);
-		totalSize = std::move(other.totalSize);
-		sourcePath = std::move(other.sourcePath);
-		cancelToken = std::move(other.cancelToken);
-		bufferedWrites = other.bufferedWrites;
-		verifyRequested = other.verifyRequested;
-		verifying.store(other.verifying.load());
-		bytesVerified.store(other.bytesVerified.load());
-		readbackComplete.store(other.readbackComplete.load());
-		writeCompleted.store(other.writeCompleted.load());
-		completed.store(other.completed.load());
-		cancelObserved.store(other.cancelObserved.load());
-		failed.store(other.failed.load());
-		bytesWritten.store(other.bytesWritten.load());
-		progress.store(other.progress.load());
-		speed.store(other.speed.load());
-		verificationSpeed.store(other.verificationSpeed.load());
+		// Reuse the noexcept move constructor for the complete telemetry snapshot.
+		std::destroy_at(this);
+		std::construct_at(this, std::move(other));
 	}
 	return *this;
 

@@ -8,6 +8,7 @@
 export module isocmd.ops.cpMvRm.cpMvRm;
 
 import std;
+import isocmd.ui.info.verbose;
 import isocmd.platform.posix;
 
 export {
@@ -129,91 +130,6 @@ export {
 	};
 
 	/**
-	 * @brief Thread-local batched reporter for success/error messages.
-	 *
-	 * Each worker thread creates its own instance. Messages are first buffered
-	 * locally; when the buffer reaches a threshold they are flushed under the
-	 * global mutex to the shared verboseSets containers. This reduces mutex
-	 * contention compared to locking on every message.
-	 *
-	 * @note Must call flush() when the thread finishes to ensure no messages
-	 *       are left in the local buffers.
-	 */
-	class BatchReporter {
-	public:
-		/**
-		 * @brief Constructs a batched reporter tied to global sets.
-		 *
-		 * @param globalIsos   Reference to the global completed operations set.
-		 * @param globalErrors Reference to the global failed operations set.
-		 * @param mutex        Mutex protecting both global sets.
-		 * @param batchSize    Number of messages to accumulate before auto-flushing.
-		 */
-		BatchReporter(std::unordered_set<std::string>& globalIsos,
-			std::unordered_set<std::string>& globalErrors,
-			std::mutex& mutex,
-			std::size_t batchSize = 50);
-
-		/**
-		 * @brief Buffers a success message and flushes if the batch size is reached.
-		 *
-		 * @param msg The formatted success message to add.
-		 */
-		void addSuccess(std::string msg);
-
-		/**
-		 * @brief Buffers an error message and flushes if the batch size is reached.
-		 *
-		 * @param msg The formatted error message to add.
-		 */
-		void addError(std::string msg);
-
-		/**
-		 * @brief Immediately flushes all buffered messages to the global sets.
-		 * @details Must be called when the worker thread finishes processing
-		 *          to ensure no messages remain in local buffers.
-		 */
-		void flush();
-
-	private:
-		/**
-		 * @brief Checks if either local buffer has reached the batch threshold
-		 *        and flushes if so.
-		 */
-		void tryFlush();
-
-		/**
-		 * @brief Thread-local success buffer
-		 */
-		std::vector<std::string> localIsos_;
-
-		/**
-		 * @brief Thread-local error buffer
-		 */
-		std::vector<std::string> localErrors_;
-
-		/**
-		 * @brief Global completed set
-		 */
-		std::unordered_set<std::string>& globalIsos_;
-
-		/**
-		 * @brief Global failed set
-		 */
-		std::unordered_set<std::string>& globalErrors_;
-
-		/**
-		 * @brief Protects global sets
-		 */
-		std::mutex& mutex_;
-
-		/**
-		 * @brief Flush threshold
-		 */
-		const std::size_t batchSize_;
-	};
-
-	/**
 	 * @brief Bundles all shared state that flows through every file operation.
 	 *
 	 * Groups counters, batch reporting, the operation success flag, and an optional
@@ -260,19 +176,6 @@ export {
 		 */
 		void fail(std::string message, bool cancelled = false);
 	};
-
-	/**
-	 * @brief Builds the display source path respecting the user's display preference.
-	 *
-	 * When displayConfig::toggleNamesOnly is false, returns "srcDir/srcFile";
-	 * when true, returns only "srcFile". This avoids duplicating the conditional
-	 * logic throughout the codebase.
-	 *
-	 * @param srcDir  Source directory path.
-	 * @param srcFile Source filename.
-	 * @return The formatted display string.
-	 */
-	std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile);
 
 	/**
 	 * @brief Resolves the invoking user's numeric ownership IDs.

@@ -9,9 +9,7 @@ module isocmd.ops.cpMvRm.cpMvRm;
 
 import std;
 import isocmd.platform.posix;
-import isocmd.core.globalMutexes;
 import isocmd.core.cancellation;
-import isocmd.ui.display.display;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;
@@ -68,19 +66,14 @@ bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
 	const CpMvRmColors colors = getCpMvRmColors();
 	const std::string displaySrc = buildDisplaySrc(srcDir, srcFile);
 
+	std::string msg;
+	msg.reserve(160 + displaySrc.size() + destDirProcessed.size() + destFile.size());
 	if (!success || ec) {
 		const bool cancelled = ec == std::errc::operation_canceled;
 		const std::string_view errorDetail = cancelled ? "Cancelled" :
 			(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? "NoAccess" :
 			(ec == std::errc::no_such_file_or_directory) ? "MissingFile" :
 			(ec == std::errc::no_space_on_device) ? "NoSpace" : "Failed";
-
-		std::string msg;
-		msg.reserve(
-			128 + displaySrc.size() +
-			destDirProcessed.size() +
-			errorDetail.size()
-		);
 
 		appendText(msg, {colors.error_label, "✗ ", colors.error_path, displaySrc, colors.success_label, " → ",
 		                 colors.error_path, destDirProcessed, destFile, colors.success_label, ": ",
@@ -90,9 +83,6 @@ bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
 
 		ctx.fail(std::move(msg), cancelled);
 	} else {
-		std::string msg;
-		msg.reserve(128 + displaySrc.size() + destDirProcessed.size() + destFile.size());
-
 		appendText(msg, {colors.success_path, "✓ ", displaySrc, colors.success_label, " → ", colors.dest_path,
 		                 destDirProcessed, destFile, UI::Palette::BoldReset});
 
@@ -320,12 +310,7 @@ void executeFileOperationChunk(
 {
 
 	// Thread-local batched reporter.
-	BatchReporter reporter(
-		verboseSets.operationCompleted,
-		verboseSets.operationFailed,
-		GlobalMutexes::resultSetsMutex,
-		50
-	);
+	BatchReporter reporter;
 
 	std::atomic<bool> operationSuccessful(true);
 
@@ -369,76 +354,5 @@ void executeFileOperationChunk(
 
 	// Flush any remaining batched messages.
 	reporter.flush();
-
-}
-
-/**
- * @brief Construct the source label for a transfer result using the active display mode.
- */
-std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile) {
-
-	if (!displayConfig::toggleNamesOnly) {
-		std::string s;
-		s.reserve(srcDir.size() + srcFile.size() + 1);
-		appendText(s, {srcDir, "/", srcFile});
-		return s;
-	}
-	return std::string(srcFile);
-
-}
-
-/**
- * @brief Bind per-worker transfer reporting to the batch's shared results.
- */
-BatchReporter::BatchReporter(std::unordered_set<std::string>& globalIsos,
-	std::unordered_set<std::string>& globalErrors,
-	std::mutex& mutex,
-	std::size_t batchSize) : globalIsos_(globalIsos), globalErrors_(globalErrors),
-                             mutex_(mutex), batchSize_(batchSize) {}
-
-/**
- * @brief Buffer a successful file operation for the next report flush.
- */
-void BatchReporter::addSuccess(std::string msg) {
-
-	localIsos_.push_back(std::move(msg));
-	tryFlush();
-
-}
-
-/**
- * @brief Buffer a failed file operation for the next report flush.
- */
-void BatchReporter::addError(std::string msg) {
-
-	localErrors_.push_back(std::move(msg));
-	tryFlush();
-
-}
-
-/**
- * @brief Publish the accumulated results to the shared batch state.
- */
-void BatchReporter::flush() {
-
-	if (!localIsos_.empty() || !localErrors_.empty()) {
-		std::lock_guard<std::mutex> lock(mutex_);
-		globalIsos_.insert(std::make_move_iterator(localIsos_.begin()),
-			std::make_move_iterator(localIsos_.end()));
-		globalErrors_.insert(std::make_move_iterator(localErrors_.begin()),
-			std::make_move_iterator(localErrors_.end()));
-		localIsos_.clear();
-		localErrors_.clear();
-	}
-
-}
-
-/**
- * @brief Publish buffered results when the reporting threshold is reached.
- */
-void BatchReporter::tryFlush() {
-
-	if (localIsos_.size() >= batchSize_ || localErrors_.size() >= batchSize_)
-		flush();
 
 }

@@ -32,33 +32,52 @@ import isocmd.ui.display.themes;
 bool isHistoryFileEmpty(const std::string& filePath) {
 
 	posix::Stat fileInfo;
-	if (posix::stat(filePath.c_str(), &fileInfo) != 0) return true;
-
-	if (fileInfo.st_size == 0) return true;
+	if (posix::stat(filePath.c_str(), &fileInfo) != 0 || !fileInfo.st_size) return true;
 
 	std::ifstream file(filePath);
-	if (!file.is_open()) return true;
-
-	bool hasNonWhitespace = false;
-	bool hasEntryStartingWithSlash = false;
 	std::string line;
+	while (std::getline(file, line))
+		if (line.starts_with('/')) return false;
+	return true;
 
-	while (std::getline(file, line)) {
-		for (char ch : line) {
-			if (!std::isspace(static_cast<unsigned char>(ch))) {
-				hasNonWhitespace = true;
-				break;
-			}
-		}
+}
 
-		if (!line.empty() && line[0] == '/') {
-			hasEntryStartingWithSlash = true;
-		}
+namespace {
+
+	/** @brief Select the history file and its configured entry limit as a pair. */
+	auto historySettings(HistoryKind kind) {
+
+		using namespace GlobalState;
+		if (kind == HistoryKind::FolderPath) return std::tie(historyFilePath, MAX_HISTORY_LINES);
+		return std::tie(filterHistoryFilePath, MAX_HISTORY_PATTERN_LINES);
+
 	}
 
-	if (!hasNonWhitespace || !hasEntryStartingWithSlash) return true;
+	/** @brief Share the lock and stream lifetime. Only truncate after exclusive acquisition. */
+	void withHistoryFile(const std::string& path, bool writing, auto process) {
 
-	return false;
+		const int flags = writing ? posix::kO_WRONLY | posix::kO_CREAT : posix::kO_RDONLY;
+		const int fd = posix::open(path.c_str(), flags, 0644);
+		if (fd < 0) return;
+		if (posix::flock(fd, writing ? posix::kLOCK_EX : posix::kLOCK_SH) != 0) {
+			posix::close(fd);
+			return;
+		}
+
+		const bool ready = !writing || posix::ftruncate(fd, 0) == 0;
+		std::FILE* file = ready ? posix::fdopen(fd, writing ? "w" : "r") : nullptr;
+		if (!file) {
+			posix::flock(fd, posix::kLOCK_UN);
+			posix::close(fd);
+			return;
+		}
+		const auto close = [](std::FILE* f) { std::fclose(f); };
+		std::unique_ptr<std::FILE, decltype(close)> stream(file, close);
+		process(file);
+		if (writing) std::fflush(file);
+		posix::flock(fd, posix::kLOCK_UN);
+
+	}
 
 }
 
@@ -81,85 +100,16 @@ bool isHistoryFileEmpty(const std::string& filePath) {
 void loadHistory(HistoryKind kind) {
 
 	editorClearHistory();
-	std::string targetFilePath = kind == HistoryKind::FolderPath ? GlobalState::historyFilePath : GlobalState::filterHistoryFilePath;
-	std::size_t maxLines = kind == HistoryKind::FolderPath ? GlobalState::MAX_HISTORY_LINES : GlobalState::MAX_HISTORY_PATTERN_LINES;
-	if (maxLines == 0) return;
-
-	if (!std::filesystem::exists(targetFilePath)) return;
-
-	int fd = posix::open(targetFilePath.c_str(), posix::kO_RDONLY);
-	if (fd == -1) return;
-
-	if (posix::flock(fd, posix::kLOCK_SH) == -1) {
-		posix::close(fd);
-		return;
-	}
-
-	std::FILE* f = posix::fdopen(fd, "r");
-	if (f) {
-		char buf[4096];
-		while (std::fgets(buf, sizeof(buf), f)) {
-			std::string line(buf);
-			if (!line.empty() && line.back() == '\n')
-				line.pop_back();
-			if (!line.empty()) {
-				editorAddHistory(line);
-			}
+	const auto [path, limit] = historySettings(kind);
+	if (!limit || !std::filesystem::exists(path)) return;
+	withHistoryFile(path, false, [](std::FILE* file) {
+		char buffer[4096];
+		while (std::fgets(buffer, sizeof buffer, file)) {
+			std::string_view line(buffer);
+			if (line.ends_with('\n')) line.remove_suffix(1);
+			if (!line.empty()) editorAddHistory(line);
 		}
-		posix::flock(fd, posix::kLOCK_UN);
-		std::fclose(f);
-	} else {
-		posix::flock(fd, posix::kLOCK_UN);
-		posix::close(fd);
-	}
-
-}
-
-/**
- * @brief Ensures the parent directory of a target file path exists.
- *
- * If @p filePath has a non-empty parent directory that does not yet exist on
- * disk, creates the directory tree recursively.
- *
- * @param filePath Target file path whose parent directory should be checked.
- */
-static void ensureParentDirectoryExists(const std::string& filePath) {
-
-	const std::filesystem::path dirPath = std::filesystem::path(filePath).parent_path();
-	if (!dirPath.empty() && !std::filesystem::exists(dirPath)) {
-		std::filesystem::create_directories(dirPath);
-	}
-
-}
-
-/**
- * @brief Opens, exclusively locks, and truncates a history file descriptor.
- *
- * Opens @p filePath with `O_WRONLY | O_CREAT` (mode `0644`), acquires a
- * blocking exclusive lock via `flock(LOCK_EX)`, and truncates the file to zero
- * bytes via `ftruncate()`. Releases resources and returns `-1` if any step
- * fails.
- *
- * @param filePath Path to the history file to open and lock.
- * @return Valid locked file descriptor on success, or `-1` on failure.
- */
-static int openAndLockTruncatedFile(const std::string& filePath) {
-
-	const int fd = posix::open(filePath.c_str(), posix::kO_WRONLY | posix::kO_CREAT, 0644);
-	if (fd == -1) return -1;
-
-	if (posix::flock(fd, posix::kLOCK_EX) == -1) {
-		posix::close(fd);
-		return -1;
-	}
-
-	if (posix::ftruncate(fd, 0) == -1) {
-		posix::flock(fd, posix::kLOCK_UN);
-		posix::close(fd);
-		return -1;
-	}
-
-	return fd;
+	});
 
 }
 
@@ -182,13 +132,9 @@ static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std:
 	const auto& histList = editorHistoryList();
 	if (histList.empty() || maxLines == 0) return finalLines;
 
-	const auto count = histList.size();
-
 	std::unordered_set<std::string> seen;
 	seen.reserve(maxLines);
-
-	for (std::size_t i = count; i > 0; --i) {
-		auto line = histList[i - 1];
+	for (auto line : histList | std::views::reverse) {
 		if (line.empty()) continue;
 
 		if (kind == HistoryKind::FolderPath) {
@@ -198,42 +144,13 @@ static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std:
 		}
 
 		if (seen.insert(line).second) {
-			finalLines.push_back(line);
+			finalLines.push_back(std::move(line));
 			if (finalLines.size() >= maxLines) break;
 		}
 	}
 
 	std::reverse(finalLines.begin(), finalLines.end());
 	return finalLines;
-
-}
-
-/**
- * @brief Writes lines to an already-locked file descriptor and releases the lock.
- *
- * Wraps @p fd in a `FILE*` stream (`"w"`), writes each line followed by a
- * newline, flushes the stream, unlocks @p fd, and closes the stream or
- * descriptor.
- *
- * @param fd    Open, exclusively locked file descriptor.
- * @param lines Lines to write to the file.
- */
-static void writeLinesAndUnlock(int fd, const std::vector<std::string>& lines) {
-
-	std::FILE* f = posix::fdopen(fd, "w");
-	if (!f) {
-		posix::flock(fd, posix::kLOCK_UN);
-		posix::close(fd);
-		return;
-	}
-
-	for (const auto& line : lines) {
-		std::fprintf(f, "%s\n", line.c_str());
-	}
-
-	std::fflush(f);
-	posix::flock(fd, posix::kLOCK_UN);
-	std::fclose(f);
 
 }
 
@@ -259,23 +176,15 @@ static void writeLinesAndUnlock(int fd, const std::vector<std::string>& lines) {
  */
 void saveHistory(HistoryKind kind) {
 
-	const std::string& targetFilePath =
-		kind == HistoryKind::FolderPath ? GlobalState::historyFilePath : GlobalState::filterHistoryFilePath;
-	const std::size_t maxLines =
-		kind == HistoryKind::FolderPath ? GlobalState::MAX_HISTORY_LINES : GlobalState::MAX_HISTORY_PATTERN_LINES;
+	const auto [path, limit] = historySettings(kind);
+	if (!limit) return editorClearHistory();
 
-	if (maxLines == 0) {
-		editorClearHistory();
-		return;
-	}
-
-	ensureParentDirectoryExists(targetFilePath);
-
-	const int fd = openAndLockTruncatedFile(targetFilePath);
-	if (fd == -1) return;
-
-	const std::vector<std::string> finalLines = collectUniqueHistoryLines(kind, maxLines);
-	writeLinesAndUnlock(fd, finalLines);
+	const auto parent = std::filesystem::path(path).parent_path();
+	if (!parent.empty() && !std::filesystem::exists(parent)) std::filesystem::create_directories(parent);
+	withHistoryFile(path, true, [&](std::FILE* file) {
+		for (const auto& line : collectUniqueHistoryLines(kind, limit))
+			std::fprintf(file, "%s\n", line.c_str());
+	});
 
 }
 
@@ -338,34 +247,20 @@ void clearHistory(const std::string& inputSearch,
 	bool firstDraw = true;
 
 	std::ofstream ofs(filePath, std::ofstream::out | std::ofstream::trunc);
-	if (!ofs) {
-		auto render = [&] {
-
-			SyncOutput sync;
-			if (!firstDraw && repaintHeader) repaintHeader();
-			firstDraw = false;
-
-			std::cerr << "\n" << (hc.error)
-			          << "Error clearing " << historyType << " database: "
-			          << (hc.warning) << "File missing or inaccessible" << (hc.error) << "." << "\033[J" << std::endl;
-
-		};
-		pressEnterToContinueWithRepaint(render);
-	} else {
+	const bool cleared = ofs.is_open();
+	if (cleared) {
 		ofs.close();
 		editorClearHistory();
-
-		auto render = [&] {
-
-			SyncOutput sync;
-			if (!firstDraw && repaintHeader) repaintHeader();
-			firstDraw = false;
-
-			std::cout << "\n" << (hc.highlight)
-			          << historyType << " database cleared successfully.\033[J" << std::endl;
-
-		};
-		pressEnterToContinueWithRepaint(render);
 	}
+	pressEnterToContinueWithRepaint([&] {
+		SyncOutput sync;
+		if (!firstDraw && repaintHeader) repaintHeader();
+		firstDraw = false;
+		if (cleared)
+			std::cout << "\n" << hc.highlight << historyType << " database cleared successfully.\033[J" << std::endl;
+		else
+			std::cerr << "\n" << hc.error << "Error clearing " << historyType << " database: "
+			          << hc.warning << "File missing or inaccessible" << hc.error << ".\033[J" << std::endl;
+	});
 
 }

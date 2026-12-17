@@ -230,22 +230,13 @@ LineEditorColors resolveLineEditorTheme() {
  */
 PrintListTheme getListColors() {
 
-	const MainTheme* theme = getActiveTheme();
-	const bool isOriginal = (globalTheme == "original");
-	return {
-		isOriginal ? UI::Palette::DarkCyan  : theme->accent,
-		isOriginal ? UI::Palette::Brown     : theme->muted,
-		isOriginal ? UI::Palette::Yellow    : theme->warning,
-		isOriginal ? UI::Palette::Magenta   : theme->accent,
-		isOriginal ? UI::Palette::Orange    : theme->highlight,
-		isOriginal ? UI::Palette::Blue      : theme->background,
-		UI::Palette::DimGray,
-		isOriginal ? UI::Palette::Red       : theme->secondary,
-		isOriginal ? UI::Palette::Green     : theme->indexDouble,
-		isOriginal ? UI::Palette::BoldReset : theme->muted,
-		isOriginal ? UI::Palette::BGNavy    : theme->background,  // bracketBg
-		isOriginal ? UI::Palette::Green     : theme->accent       // procText
-	};
+	using namespace UI::Palette;
+	if (globalTheme == "original")
+		return {DarkCyan, Brown, Yellow, Magenta, Orange, Blue, DimGray,
+			Red, Green, BoldReset, BGNavy, Green};
+	const auto& t = *getActiveTheme();
+	return {t.accent, t.muted, t.warning, t.accent, t.highlight, t.background, DimGray,
+		t.secondary, t.indexDouble, t.muted, t.background, t.accent};
 
 }
 
@@ -260,23 +251,13 @@ PrintListTheme getListColors() {
  */
 CpMvRmColors getCpMvRmColors() {
 
-	const MainTheme* theme = getActiveTheme();
-	const bool isOriginal = (globalTheme == "original");
-
-	CpMvRmColors colors;
-	colors.arrow         = UI::Palette::BoldReset;
-	colors.dir           = isOriginal ? UI::Palette::BoldReset  : theme->muted;
-	colors.iso           = isOriginal ? UI::Palette::Magenta    : theme->accent;
-	colors.error_label   = isOriginal ? UI::Palette::Red        : theme->secondary;
-	colors.error_path    = isOriginal ? UI::Palette::Yellow      : theme->warning;
-	colors.success_label = isOriginal ? UI::Palette::BoldReset  : theme->muted;
-	colors.success_path  = isOriginal ? UI::Palette::Green      : theme->primary;
-	colors.dest_path     = isOriginal ? UI::Palette::Blue       : theme->accent;
-	colors.abort         = isOriginal ? UI::Palette::Yellow      : theme->warning;
-	colors.prompt_green  = isOriginal ? UI::Palette::Green      : theme->accent;
-	colors.prompt_blue   = isOriginal ? UI::Palette::Blue       : theme->muted;
-
-	return colors;
+	using namespace UI::Palette;
+	if (globalTheme == "original")
+		return {BoldReset, BoldReset, Magenta, Red, Yellow, BoldReset,
+			Green, Blue, Yellow, Green, Blue};
+	const auto& t = *getActiveTheme();
+	return {BoldReset, t.muted, t.accent, t.secondary, t.warning, t.muted,
+		t.primary, t.accent, t.warning, t.accent, t.muted};
 
 }
 
@@ -287,18 +268,11 @@ CpMvRmColors getCpMvRmColors() {
  */
 ConversionThemeStrings getConversionThemeStrings() {
 
-	const MainTheme* theme = getActiveTheme();
-	const bool isOriginal = (globalTheme == "original");
-
-	return ConversionThemeStrings{
-		.errLabel     = isOriginal ? UI::Palette::Red      : theme->secondary,
-		.errPath      = isOriginal ? UI::Palette::Yellow   : theme->warning,
-		.missingLabel = isOriginal ? UI::Palette::Purple   : theme->secondary,
-		.okLabel      = isOriginal ? UI::Palette::BoldReset : theme->muted,
-		.okPath       = isOriginal ? UI::Palette::Green    : theme->primary,
-		.skipLabel    = isOriginal ? UI::Palette::Yellow   : theme->warning,
-		.skipPath     = isOriginal ? UI::Palette::Green    : theme->primary
-	};
+	using namespace UI::Palette;
+	if (globalTheme == "original")
+		return {Red, Yellow, Purple, BoldReset, Green, Yellow, Green};
+	const auto& t = *getActiveTheme();
+	return {t.secondary, t.warning, t.secondary, t.muted, t.primary, t.warning, t.primary};
 
 }
 

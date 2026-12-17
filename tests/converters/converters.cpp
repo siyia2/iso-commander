@@ -10,6 +10,7 @@
 import isocmd.converters.daa2iso;
 import isocmd.converters.mdf2iso;
 import isocmd.ops.convert;
+import isocmd.ui.info.verbose;
 import isocmd.core.cancellation;
 import isocmd.converters.shared.imageFormat;
 import isocmd.converters.shared.sizeEstimation;
@@ -1145,6 +1146,27 @@ namespace isocmd_tests {
 	}
 
 	/**
+	 * @brief Exercise both header byte orders even on little-endian hosts.
+	 */
+	static void checkDaaByteOrder() {
+
+		daa_t header{};
+		header.version = 0x12345678u;
+		header.isosize = 0x0123456789abcdefULL;
+		header.daasize = 0xfedcba9876543210ULL;
+
+		swap_daa_if_be(&header, 0);
+		CHECK(header.version == 0x12345678u);
+		CHECK(header.isosize == 0x0123456789abcdefULL);
+
+		swap_daa_if_be(&header, 1);
+		CHECK(header.version == 0x78563412u);
+		CHECK(header.isosize == 0xefcdab8967452301ULL);
+		CHECK(header.daasize == 0x1032547698badcfeULL);
+
+	}
+
+	/**
 	 * @brief Checks DAA v1.00/v1.10 and GBI decoding against independent known payloads.
 	 */
 	static void checkDaaFixtures(const fs::path& input, const fs::path& output) {
@@ -1265,6 +1287,43 @@ namespace isocmd_tests {
 	}
 
 	/**
+	 * @brief Check mixed results across a full message buffer and a partial tail.
+	 */
+	static void checkConversionBatch() {
+
+		TempDir tmp;
+		std::string sector(2352, 'x');
+		sector[15] = 1;
+		std::vector<std::string> files, outputs;
+		std::mutex mutex;
+		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, skipped{0};
+		const ConversionBatchData data{&bytes, &done, &failed, &skipped, &outputs, &mutex};
+
+		clearGlobalVerboseSets();
+		files.push_back((tmp.path / "missing.img").string());
+		for (int i = 0; i < 51; ++i) {
+			auto path = tmp.path / (std::to_string(i) + ".img");
+			writeFile(path, sector);
+			files.push_back(path.string());
+		}
+		files.push_back(files[1]);
+		convertToISO(files, ImageFormat::Ccd, data);
+
+		CHECK(done == 51 && skipped == 1 && failed == 1);
+		CHECK(bytes == 51 * 2048 && outputs.size() == 52);
+		CHECK(outputs.front() == outputs.back());
+		for (const auto& path : outputs)
+			CHECK(readFile(path) == std::string(2048, 'x'));
+		CHECK(verboseSets.operationCompleted.size() == 51);
+		CHECK(verboseSets.operationSkipped.size() == 1);
+		CHECK(verboseSets.operationFailed.size() == 1);
+		CHECK(verboseSets.operationFailed.begin()->contains("MissingFile"));
+		CHECK(verboseSets.operationSkipped.begin()->contains("ISOalrExists"));
+		clearGlobalVerboseSets();
+
+	}
+
+	/**
 	 * @brief Run the conversion fixtures and compare the extracted ISO contents.
 	 */
 	void conversion() {
@@ -1274,6 +1333,7 @@ namespace isocmd_tests {
 		const auto output = (tmp.path / "converted.iso").string();
 		// Run before other converters raise the process-wide peak RSS.
 		checkCompressedDaaIndexMemory(tmp.path / "large-index.daa", output);
+		checkConversionBatch();
 		const auto write = [&](const std::string& data) {
 
 			std::ofstream out(input, std::ios::binary | std::ios::trunc);
@@ -1301,6 +1361,16 @@ namespace isocmd_tests {
 		// The end marker stops conversion without writing subsequent sectors.
 		std::string endMarker(2352, static_cast<char>(0xa5));
 		endMarker[15] = static_cast<char>(0xe2);
+		fs::remove(output);
+		for (const auto& invalid : {std::string{}, raw.substr(0, 1), raw.substr(0, 2351), endMarker, endMarker + raw}) {
+			write(invalid);
+			completed = 4096;
+			CHECK(!convertCcdToIso(input, output, &completed));
+			CHECK(completed.load() == 4096 && !fs::exists(output));
+		}
+		write(raw.substr(0, 4703));
+		CHECK(convertCcdToIso(input, output, nullptr));
+		CHECK(read() == first);
 		write(raw.substr(0, 2352) + endMarker + raw.substr(2352)); completed = 0;
 		CHECK(convertCcdToIso(input, output, &completed));
 		CHECK(read() == first && completed.load() == first.size());
@@ -1344,6 +1414,7 @@ namespace isocmd_tests {
 		checkMdfFixtures(tmp.path / "image.mdf", output);
 		checkMdfInvalidLayouts(tmp.path / "invalid.mdf", output);
 		checkMdfIsoSignature(tmp.path / "signature.mdf", output);
+		checkDaaByteOrder();
 		checkDaaFixtures(tmp.path / "image.daa", output);
 		fs::remove(output);
 		checkDaaMalformedSizes(tmp.path / "malformed.daa", output);

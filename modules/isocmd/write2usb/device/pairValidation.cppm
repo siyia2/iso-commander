@@ -27,8 +27,7 @@ export {
 	 */
 	std::vector<std::pair<std::size_t, std::string>> parseDeviceMappings(
 		const std::string& pairString,
-		const std::vector<std::string>& selectedIsos,
-		std::vector<std::string>& errors);
+		std::size_t isoCount, std::vector<std::string>& errors);
 
 	// --- Shared validation helpers (pairValidation.cpp) ---
 

@@ -8,11 +8,25 @@
 export module isocmd.ui.info.verbose;
 
 import std;
+import isocmd.core.globalMutexes;
 import isocmd.ops.mountRecords;
 import isocmd.database.refreshReport;
 import isocmd.ui.display.themes;
 
 export {
+
+	/**
+	 * @brief Builds the display source path respecting the user's display preference.
+	 *
+	 * When displayConfig::toggleNamesOnly is false, returns "srcDir/srcFile";
+	 * when true, returns only "srcFile". This avoids duplicating the conditional
+	 * logic throughout the codebase.
+	 *
+	 * @param srcDir  Source directory path.
+	 * @param srcFile Source filename.
+	 * @return The formatted display string.
+	 */
+	std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile);
 
 	/**
 	 * @brief Monotonic timestamp in nanoseconds, for the @c start_time_ns fields below.
@@ -53,6 +67,30 @@ export {
 	};
 
 	extern VerboseSets verboseSets;
+
+	/**
+	 * @brief Buffer worker messages and publish all categories under a single lock.
+	 * Call flush() before the worker returns. Tests can supply isolated result sets.
+	 */
+	struct BatchReporter {
+		using Messages = std::unordered_set<std::string>;
+		Messages& successes = verboseSets.operationCompleted;
+		Messages& errors = verboseSets.operationFailed;
+		std::mutex& mutex = GlobalMutexes::resultSetsMutex;
+		std::size_t limit = 50;
+		Messages& skips = verboseSets.operationSkipped;
+
+		std::vector<std::string> completed{}, failed{}, skipped{};
+
+		/** @brief Publish pending results, retaining local capacity. */
+		void flush();
+
+		/** @brief Buffer a transfer outcome and check only the category that grew. */
+		void addSuccess(std::string message);
+
+		/** @brief Buffer a failed transfer. */
+		void addError(std::string message);
+	};
 
 	/**
 	 * @brief Resets the global verbose tracking state.

@@ -20,7 +20,6 @@ import isocmd.settings.settings;
 import isocmd.write2usb.util.alignedBuffer;
 import isocmd.write2usb.util.telemetry;
 import isocmd.write2usb.util.checksum;
-import isocmd.write2usb.util.threadGuard;
 import isocmd.write2usb.windows.windowsWriterEngine;
 import isocmd.write2usb.util.writeState;
 
@@ -261,22 +260,17 @@ namespace {
 		/**
 		 * @brief Mount @p src at @p target using libmnt_context.
 		 */
-		int libMount(const char* src,
-			const char* target,
-			const char* options = nullptr,
-			const char* fstype = nullptr) {
+		int libMount(const char* src, const char* target, const char* options,
+			const char* kernelDriver) {
 
 			libmnt_context* ctx = mnt_new_context();
 			if (!ctx) return -1;
 
-			if (src) mnt_context_set_source(ctx, src);
-			if (target) mnt_context_set_target(ctx, target);
-
-			if (options && *options)
-				mnt_context_append_options(ctx, options);
-
-			if (fstype && *fstype)
-				mnt_context_set_fstype(ctx, fstype);
+			mnt_context_set_source(ctx, src);
+			mnt_context_set_target(ctx, target);
+			if (kernelDriver) mnt_context_set_fstype(ctx, kernelDriver);
+			mnt_context_append_options(ctx, options);
+			if (kernelDriver) mnt_context_disable_helpers(ctx, true);
 
 			int rc = mnt_context_mount(ctx);
 
@@ -365,21 +359,14 @@ namespace {
 			ScopedMount& operator=(const ScopedMount&) = delete;
 
 			/**
-			 * @brief Disallow move construction of this ScopedMount instance.
+			 * @brief Arm cleanup only after a successful mount, including retries.
 			 */
-			ScopedMount(ScopedMount&&) = delete;
+			bool mount(const std::string& source, const char* options, const char* kernelDriver = nullptr) {
 
-			/**
-			 * @brief Disallow move assignment of this ScopedMount instance.
-			 */
-			ScopedMount& operator=(ScopedMount&&) = delete;
-
-			/**
-			 * @brief Record whether this scope owns an active mount.
-			 */
-			void setMounted() {
-
-				active = true;
+				active = retry::withBackoff([&] {
+					return libMount(source.c_str(), path.c_str(), options, kernelDriver);
+				}) == 0;
+				return active;
 
 			}
 
@@ -390,62 +377,10 @@ namespace {
 
 				if (path.empty()) return;
 				if (active) safeUmount(path.c_str());
-				if (posix::rmdir(path.c_str()) != 0 && posix::error() != posix::kEBUSY) {
-					// Optional: log if needed
-				}
+				(void)posix::rmdir(path.c_str());
 
 			}
 		};
-
-		/**
-		 * @brief libMount() with retry and jittered backoff.
-		 */
-		int libMountRetry(const char* src,
-			const char* target,
-			const char* options = nullptr,
-			const char* fstype = nullptr,
-			int attempts = 3,
-			int baseDelayMs = 500) {
-
-			return retry::withBackoff(
-				[&] { return libMount(src, target, options, fstype); },
-				attempts, baseDelayMs);
-
-		}
-
-		/**
-		 * @brief Mounts an NTFS partition through a specific kernel driver.
-		 */
-		int libMountNtfsRetry(const char* src,
-			const char* target,
-			const char* fstype,
-			int attempts = 3,
-			int baseDelayMs = 500) {
-
-			return retry::withBackoff([&] {
-
-				libmnt_context* ctx = mnt_new_context();
-				if (!ctx) return -1;
-
-				mnt_context_set_source(ctx, src);
-				mnt_context_set_target(ctx, target);
-				mnt_context_set_fstype(ctx, fstype);
-				mnt_context_append_options(ctx, "noatime");
-				mnt_context_disable_helpers(ctx, true);
-
-				int rc = mnt_context_mount(ctx);
-
-				// See libMount(): never retry a mount(2) that succeeded.
-				if (rc != 0 && mnt_context_get_status(ctx) == 1)
-					rc = 0;
-
-				mnt_free_context(ctx);
-
-				return rc;
-
-			}, attempts, baseDelayMs);
-
-		}
 
 	} // namespace mnt
 
@@ -482,11 +417,8 @@ namespace {
 			std::transform(top.begin(), top.end(), top.begin(),
 				[](unsigned char c) { return std::tolower(c); });
 
-			static const std::unordered_set<std::string> topFolders = {
-				"efi", "boot"
-			};
-
-			if (topFolders.count(top) > 0) return true;
+			static constexpr std::string_view bootFolders[]{"efi", "boot"};
+			if (std::ranges::contains(bootFolders, top)) return true;
 
 			std::string relStr = rel.generic_string();
 			std::transform(relStr.begin(), relStr.end(), relStr.begin(),
@@ -497,7 +429,7 @@ namespace {
 		}
 
 		/**
-		 * @brief Walk the ISO tree and classify each entry into NTFS and ESP lists.
+		 * @brief Classify ISO entries into NTFS and ESP lists and reject empty images.
 		 */
 		bool enumerateIsoEntries(const std::string& isoMnt,
 			IsoType isoType,
@@ -524,20 +456,14 @@ namespace {
 
 					totalBytes += sz;
 
-					IsoCopyEntry e{
-						entry.path(), dest, sz, entry.is_directory()
-					};
-
-					if (toESP)
-						espEntries.push_back(std::move(e));
-					else
-						ntfsEntries.push_back(std::move(e));
+					auto& entries = toESP ? espEntries : ntfsEntries;
+					entries.push_back({entry.path(), dest, sz, entry.is_directory()});
 				}
 			} catch (...) {
 				return false;
 			}
 
-			return true;
+			return totalBytes != 0;
 
 		}
 
@@ -705,34 +631,17 @@ namespace {
 		/**
 		 * @brief Mount FAT32 and (WindowsInstall only) NTFS target filesystems.
 		 */
-		bool mountTargetFilesystems(IsoType isoType,
-			const std::string& fatPart,
-			const std::string& ntfsPart,
-			const std::string& fatMnt,
-			const std::string& ntfsMnt,
-			mnt::ScopedMount& fatScope,
-			mnt::ScopedMount& ntfsScope,
-			std::string& ntfsDriver) {
+		bool mountTargetFilesystems(IsoType isoType, const std::string& fatPart,
+			const std::string& ntfsPart, mnt::ScopedMount& fatScope,
+			mnt::ScopedMount& ntfsScope, std::string& ntfsDriver) {
 
-			if (mnt::libMountRetry(
-					fatPart.c_str(), fatMnt.c_str(), "noatime") != 0)
-				return false;
-
-			fatScope.setMounted();
-
+			if (!fatScope.mount(fatPart, "noatime")) return false;
 			if (isoType == IsoType::WindowsInstall) {
 				ntfsDriver = getBestNtfsDriver();
 				if (ntfsDriver.empty()) return false;
-
-				if (mnt::libMountNtfsRetry(
-						ntfsPart.c_str(), ntfsMnt.c_str(),
-						ntfsDriver.c_str()) != 0)
-					return false;
-
-				ntfsScope.setMounted();
+				if (!ntfsScope.mount(ntfsPart, "noatime", ntfsDriver.c_str())) return false;
 			}
-
-			return true;
+			return !windowsCancelled();
 
 		}
 
@@ -759,36 +668,6 @@ namespace {
 	} // namespace disk
 
 	// ===========================================================================
-	// telemetry:: progress / speed monitor thread
-	// ===========================================================================
-
-	namespace telemetry {
-
-		/**
-		 * @brief Polls progress and speed into @p info.
-		 */
-		void runProgressMonitor(std::atomic<std::uint64_t>& accumulator,
-			std::atomic<bool>& active,
-			std::uint64_t totalBytes,
-			ProgressInfo& info) {
-
-			write_telemetry::SpeedEstimator estimator(write_telemetry::Clock::now(),
-				write_telemetry::windowsStallTimeoutSeconds);
-			while (active.load()) {
-				std::this_thread::sleep_for(std::chrono::milliseconds(500));
-				const auto now = write_telemetry::Clock::now();
-				const std::uint64_t currentWritten = accumulator.load();
-				info.bytesWritten.store(currentWritten);
-				info.progress.store(write_telemetry::transferPercent(currentWritten, totalBytes));
-				if (auto speed = estimator.sample(currentWritten, now))
-					info.speed.store(*speed);
-			}
-
-		}
-
-	} // namespace telemetry
-
-	// ===========================================================================
 	// win_iso_steps:: orchestration steps used by writeWindowsIsoToDevice
 	// ===========================================================================
 
@@ -797,70 +676,15 @@ namespace {
 		using EntryVec = std::vector<iso::IsoCopyEntry>;
 
 		/**
-		 * @brief Check whether the current operation has been cancelled.
-		 */
-		bool isCancelled() { return windowsCancelled(); }
-
-		// Centralises the genuine-error vs. user-cancellation failure policy.
-		struct FailureReporter {
-			ProgressInfo& slot;
-
-			/**
-			 * @brief Report a failed Windows write and return failure.
-			 */
-			bool fail() const {
-
-				slot.failed.store(true);
-				return false;
-
-			}
-
-			/**
-			 * @brief Report a write failure unless cancellation accounts for the outcome.
-			 */
-			bool failUnlessCancelled() const {
-
-				if (slot.cancelObserved.load()) return false;
-				return fail();
-
-			}
-		};
-
-		// Mounts the ISO read-only; arms the scope only on success.
-		/**
-		 * @brief Mount the source image for Windows file enumeration.
-		 */
-		bool mountIso(const std::string& isoPath,
-			const char* isoMntBuf,
-			mnt::ScopedMount& isoScope) {
-
-			if (mnt::libMountRetry(
-					isoPath.c_str(), isoMntBuf, "ro,loop") != 0)
-				return false;
-
-			isoScope.setMounted();
-			return true;
-
-		}
-
-		// Wipe, partition and format.
-		/**
-		 * @brief Prepare the validated target using the selected Windows partition layout.
+		 * @brief Partition and format the target before mounting either volume.
 		 */
 		bool prepareDevice(const std::string& device,
 			IsoType isoType,
 			std::string& fatPart,
 			std::string& ntfsPart) {
 
-			if (!disk::setupPartitionedDevice(
-					device, isoType, fatPart, ntfsPart))
-				return false;
-
-			if (!disk::formatTargetPartitions(
-					fatPart, ntfsPart, isoType))
-				return false;
-
-			return !isCancelled();
+			return disk::setupPartitionedDevice(device, isoType, fatPart, ntfsPart) &&
+				disk::formatTargetPartitions(fatPart, ntfsPart, isoType) && !windowsCancelled();
 
 		}
 
@@ -875,60 +699,6 @@ namespace {
 
 		}
 
-		/**
-		 * @brief Return the directory used for the NTFS mount scope.
-		 */
-		std::string ntfsScopePath(IsoType isoType,
-			const char* ntfsMntBuf) {
-
-			return isoType == IsoType::WindowsInstall
-				? std::string(ntfsMntBuf)
-				: std::string{};
-
-		}
-
-		/**
-		 * @brief Mount the prepared target filesystems for copying.
-		 */
-		bool mountTargets(IsoType isoType,
-			const std::string& fatPart,
-			const std::string& ntfsPart,
-			const std::string& fatMnt,
-			const std::string& ntfsMnt,
-			mnt::ScopedMount& fatScope,
-			mnt::ScopedMount& ntfsScope,
-			std::string& ntfsDriver) {
-
-			if (!disk::mountTargetFilesystems(
-					isoType, fatPart, ntfsPart,
-					fatMnt, ntfsMnt, fatScope, ntfsScope, ntfsDriver))
-				return false;
-
-			return !isCancelled();
-
-		}
-
-		// Fails if enumeration fails or the ISO contributes no bytes.
-		/**
-		 * @brief Collect source entries and reject an empty image.
-		 */
-		bool enumerateNonEmpty(const std::string& isoMnt,
-			IsoType isoType,
-			const std::string& fatMnt,
-			const std::string& ntfsMnt,
-			EntryVec& ntfsEntries,
-			EntryVec& espEntries,
-			std::uint64_t& totalBytes) {
-
-			if (!iso::enumerateIsoEntries(
-					isoMnt, isoType, fatMnt, ntfsMnt,
-					ntfsEntries, espEntries, totalBytes))
-				return false;
-
-			return totalBytes != 0;
-
-		}
-
 		// Flushes every target filesystem (both are attempted even if the first
 		// fails). Returns false if any flush failed or a cancel was observed.
 		/**
@@ -938,40 +708,43 @@ namespace {
 			const std::string& ntfsMnt,
 			const std::string& fatMnt) {
 
-			if (isCancelled()) return false;
+			if (windowsCancelled()) return false;
 
 			bool ok = true;
 
 			if (isoType == IsoType::WindowsInstall)
 				ok = disk::syncMount(ntfsMnt) && ok;
 
-			if (isCancelled()) return false;
+			if (windowsCancelled()) return false;
 
 			ok = disk::syncMount(fatMnt) && ok;
 
-			return ok && !isCancelled();
+			return ok && !windowsCancelled();
 
 		}
 
-		// NTFS payload first, then ESP, so the bootloader only lands after
-		// the data it references is already on disk.
+		// Non-owning references to the prepared target filesystems. The writer
+		// retains ownership of both mount scopes throughout copying and readback.
+		struct MountedTargets {
+			IsoType isoType;
+			const std::string& fatPart;
+			const std::string& ntfsPart;
+			mnt::ScopedMount& fatScope;
+			mnt::ScopedMount& ntfsScope;
+			const std::string& ntfsDriver;
+		};
+
 		/**
-		 * @brief Route source entries through the required filesystem copy passes.
+		 * @brief Copy the payload before the bootloader, then flush both volumes.
 		 */
-		template <class RunPass>
-		bool runCopyPasses(RunPass&& runPass,
-			IsoType isoType,
-			const std::string& ntfsMnt,
-			const std::string& fatMnt,
-			EntryVec& ntfsEntries,
-			EntryVec& espEntries) {
+		bool runCopyPasses(auto runPass, const MountedTargets& targets,
+			EntryVec& payload, EntryVec& esp, std::vector<std::uint64_t>& payloadChecksums,
+			std::vector<std::uint64_t>& espChecksums) {
 
-			if (!runPass(ntfsEntries)) return false;
-			if (!runPass(espEntries)) return false;
-
-			if (isCancelled()) return false;
-
-			return finalFlush(isoType, ntfsMnt, fatMnt);
+			if (!runPass(payload, payloadChecksums, copy::kBufferSize)) return false;
+			if (!runPass(esp, espChecksums, copy::kFatBufferSize)) return false;
+			if (windowsCancelled()) return false;
+			return finalFlush(targets.isoType, targets.ntfsScope.path, targets.fatScope.path);
 
 		}
 
@@ -982,19 +755,19 @@ namespace {
 		 */
 		bool reopenReadOnly(const std::string& partition, mnt::ScopedMount& scope, const char* filesystemType) {
 
-			if (isCancelled()) return false;
+			if (windowsCancelled()) return false;
 			int rc;
 			do { rc = posix::umount2(scope.path.c_str(), posix::kUMOUNT_NOFOLLOW); }
-			while (rc != 0 && posix::error() == posix::kEINTR && !isCancelled());
+			while (rc != 0 && posix::error() == posix::kEINTR && !windowsCancelled());
 			if (rc != 0) return false;
 			scope.active = false;
-			if (isCancelled()) return false;
+			if (windowsCancelled()) return false;
 			const int fd = posix::open(partition.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC);
 			if (fd < 0) return false;
 			do { rc = posix::ioctl(fd, posix::kBLKFLSBUF, 0); }
-			while (rc != 0 && posix::error() == posix::kEINTR && !isCancelled());
+			while (rc != 0 && posix::error() == posix::kEINTR && !windowsCancelled());
 			const bool closed = posix::close(fd) == 0;
-			if (rc != 0 || !closed || isCancelled()) return false;
+			if (rc != 0 || !closed || windowsCancelled()) return false;
 			// The writer already selected and loaded the kernel filesystem
 			// drivers. Readback needs no mount helper or external command.
 			if (retry::withBackoff([&] {
@@ -1003,8 +776,8 @@ namespace {
 						posix::kMS_RDONLY | posix::kMS_NOATIME, nullptr);
 
 				}) != 0) return false;
-			scope.setMounted();
-			return !isCancelled();
+			scope.active = true;
+			return !windowsCancelled();
 
 		}
 
@@ -1016,7 +789,7 @@ namespace {
 
 			std::size_t index = 0;
 			for (const auto& entry : entries) {
-				if (isCancelled()) return false;
+				if (windowsCancelled()) return false;
 				if (entry.isDir) {
 					std::error_code ec;
 					if (!fs::is_directory(fs::symlink_status(entry.dst, ec)) || ec) return false;
@@ -1028,19 +801,6 @@ namespace {
 			return index == checksums.size();
 
 		}
-
-		// Non-owning references to the prepared target filesystems. The writer
-		// retains ownership of both mount scopes throughout copying and readback.
-		struct MountedTargets {
-			IsoType isoType;
-			const std::string& fatPart;
-			const std::string& ntfsPart;
-			const std::string& fatMnt;
-			const std::string& ntfsMnt;
-			mnt::ScopedMount& fatScope;
-			mnt::ScopedMount& ntfsScope;
-			const std::string& ntfsDriver;
-		};
 
 		/**
 		 * @brief Check the copied Windows image after the final flush.
@@ -1063,25 +823,16 @@ namespace {
 
 		}
 
-		/**
-		 * @brief Calculate the average transfer rate in megabytes per second.
-		 */
-		double averageSpeedMBps(std::uint64_t totalBytes, double seconds) {
+		/** @brief Sample the Windows copy using its longer stall threshold. */
+		void monitorCopy(std::stop_token stop, ProgressInfo& slot,
+			const std::atomic<std::uint64_t>& written, std::uint64_t totalBytes) {
 
-			if (seconds <= 0.0) return 0.0;
-
-			return (static_cast<double>(totalBytes) /
-			           (1024.0 * 1024.0)) / seconds;
-
-		}
-
-		/**
-		 * @brief Publish the completed write and its final throughput.
-		 */
-		void reportSuccess(ProgressInfo& slot) {
-
-			slot.progress.store(100);
-			slot.completed.store(true);
+			write_telemetry::SpeedEstimator estimator(write_telemetry::Clock::now(),
+				write_telemetry::windowsStallTimeoutSeconds);
+			while (!stop.stop_requested()) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(500));
+				write_telemetry::update(slot, estimator, written, totalBytes);
+			}
 
 		}
 
@@ -1107,68 +858,50 @@ static bool copyAndVerifyWindowsIso(
 
 	namespace steps = win_iso_steps;
 
-	const steps::FailureReporter report{slot};
-
 	std::vector<iso::IsoCopyEntry> ntfsEntries, espEntries;
 	std::uint64_t totalBytes = 0;
 
-	if (!steps::enumerateNonEmpty(
-			isoMnt, targets.isoType, targets.fatMnt, targets.ntfsMnt,
+	if (!iso::enumerateIsoEntries(
+			isoMnt, targets.isoType, targets.fatScope.path, targets.ntfsScope.path,
 			ntfsEntries, espEntries, totalBytes))
-		return report.failUnlessCancelled();
+		return slot.failUnlessCancelled();
 
 	std::atomic<std::uint64_t> totalBytesWrittenAccumulator{0};
-	std::atomic<bool> monitoringActive{true};
-
-	const auto startTime = std::chrono::high_resolution_clock::now();
-
-	std::thread progressMonitorThread([&, totalBytes]() {
-
-		telemetry::runProgressMonitor(
-			totalBytesWrittenAccumulator, monitoringActive,
-			totalBytes, slot);
-
-	});
-
-	// Ensures the thread is stopped and joined on every return path.
-	ThreadGuard threadGuard(progressMonitorThread, monitoringActive);
+	const auto startTime = write_telemetry::Clock::now();
+	std::jthread monitor(steps::monitorCopy, std::ref(slot),
+		std::cref(totalBytesWrittenAccumulator), totalBytes);
 
 	constexpr std::size_t bufferSize = std::max(copy::kBufferSize, copy::kFatBufferSize);
 
 	AlignedBuffer ioBuf(bufferSize, copy::kBufferAlign);
-	if (!ioBuf) return report.failUnlessCancelled();
+	if (!ioBuf) return slot.failUnlessCancelled();
 
 	std::vector<std::uint64_t> ntfsChecksums, espChecksums;
 	const bool buffered = slot.bufferedWrites ? *slot.bufferedWrites : write2usbBufferedEnabled();
 
-	auto runPass = [&](std::vector<iso::IsoCopyEntry>& entries) {
-
-		auto* checksums = slot.verifyRequested
-			? (&entries == &ntfsEntries ? &ntfsChecksums : &espChecksums)
-			: nullptr;
-
-		return copy::processEntries(entries, targets.isoType, targets.ntfsMnt, &entries == &ntfsEntries ? copy::kBufferSize : copy::kFatBufferSize, ioBuf.data, totalBytesWrittenAccumulator, copy::CopyOptions{.checksums = checksums, .buffered = buffered, .cancelToken = slot.cancelToken, .cancelObserved = &slot.cancelObserved});
-
+	auto runPass = [&](steps::EntryVec& entries, std::vector<std::uint64_t>& checksums, std::size_t size) {
+		const copy::CopyOptions options{
+			.checksums = slot.verifyRequested ? &checksums : nullptr,
+			.buffered = buffered,
+			.cancelToken = slot.cancelToken,
+			.cancelObserved = &slot.cancelObserved
+		};
+		return copy::processEntries(entries, targets.isoType, targets.ntfsScope.path, size,
+			ioBuf.data, totalBytesWrittenAccumulator, options);
 	};
 
-	if (!steps::runCopyPasses(
-			runPass, targets.isoType, targets.ntfsMnt, targets.fatMnt,
-			ntfsEntries, espEntries))
-		return report.failUnlessCancelled();
+	if (!steps::runCopyPasses(runPass, targets, ntfsEntries, espEntries, ntfsChecksums, espChecksums))
+		return slot.failUnlessCancelled();
 
 	// Copying and the final filesystem flush have succeeded.
 	slot.writeCompleted.store(true);
-	threadGuard.stop();
+	monitor.request_stop();
+	monitor.join();
 	slot.bytesWritten.store(totalBytesWrittenAccumulator.load());
 
-	if (slot.verifyRequested && steps::isCancelled()) return false;
+	if (slot.verifyRequested && windowsCancelled()) return false;
 
-	const auto totalElapsed =
-		std::chrono::duration_cast<std::chrono::milliseconds>(
-			std::chrono::high_resolution_clock::now() - startTime);
-
-	const double seconds = totalElapsed.count() / 1000.0;
-	slot.speed.store(steps::averageSpeedMBps(totalBytes, seconds));
+	slot.speed.store(write_telemetry::averageSpeed(totalBytes, startTime));
 
 	if (slot.verifyRequested) {
 		usb_verify::ReadbackProgress readback(slot, totalBytes);
@@ -1176,12 +909,12 @@ static bool copyAndVerifyWindowsIso(
 		if (!steps::verifyCopiedEntries(
 				targets, ntfsEntries, espEntries,
 				ntfsChecksums, espChecksums, ioBuf, readback))
-			return report.failUnlessCancelled();
+			return slot.failUnlessCancelled();
 
 		return true;
 	}
 
-	steps::reportSuccess(slot);
+	slot.complete();
 
 	return true;
 
@@ -1209,52 +942,36 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
 	ProgressInfo& slot = progressData[progressIndex];
 	const WindowsCancelScope cancelScope(slot.cancelToken, &slot.cancelObserved);
 	if (windowsCancelled()) return false;
-	const steps::FailureReporter report{slot};
 
 	char isoMntBuf[] = "/tmp/win_iso_XXXXXX";
-	if (!posix::mkdtemp(isoMntBuf)) return report.fail();
+	if (!posix::mkdtemp(isoMntBuf)) return slot.fail();
 
 	mnt::ScopedMount isoScope(isoMntBuf);
 
-	if (!steps::mountIso(isoPath, isoMntBuf, isoScope)) return report.failUnlessCancelled();
+	if (!isoScope.mount(isoPath, "ro,loop")) return slot.failUnlessCancelled();
 
-	const std::string isoMnt = isoMntBuf;
+	const auto& isoMnt = isoScope.path;
 	const IsoType isoType = iso::detectIsoType(isoMnt);
 
 	std::string fatPart, ntfsPart;
 	if (!steps::prepareDevice(device, isoType, fatPart, ntfsPart))
-		return report.failUnlessCancelled();
+		return slot.failUnlessCancelled();
 
 	char fatMntBuf[] = "/tmp/win_fat_XXXXXX";
 	char ntfsMntBuf[] = "/tmp/win_ntfs_XXXXXX";
 
-	if (!posix::mkdtemp(fatMntBuf)) return report.fail();
+	if (!posix::mkdtemp(fatMntBuf)) return slot.fail();
 
 	mnt::ScopedMount fatScope(fatMntBuf);
 
-	if (!steps::makeNtfsDirIfNeeded(isoType, ntfsMntBuf)) return report.fail();
+	if (!steps::makeNtfsDirIfNeeded(isoType, ntfsMntBuf)) return slot.fail();
 
-	mnt::ScopedMount ntfsScope(
-		steps::ntfsScopePath(isoType, ntfsMntBuf));
-
-	const std::string fatMnt = fatMntBuf;
-	const std::string ntfsMnt =
-		(isoType == IsoType::WindowsInstall)
-		? ntfsMntBuf : std::string{};
-
+	mnt::ScopedMount ntfsScope(isoType == IsoType::WindowsInstall ? ntfsMntBuf : "");
 	std::string ntfsDriver;
+	if (!disk::mountTargetFilesystems(isoType, fatPart, ntfsPart, fatScope, ntfsScope, ntfsDriver))
+		return slot.failUnlessCancelled();
 
-	if (!steps::mountTargets(
-			isoType, fatPart, ntfsPart,
-			fatMnt, ntfsMnt, fatScope, ntfsScope, ntfsDriver))
-		return report.failUnlessCancelled();
-
-	// Mount scopes remain alive throughout copying and verification,
-	// then clean up in reverse order: NTFS -> FAT32 -> ISO.
-	const steps::MountedTargets targets{
-		isoType, fatPart, ntfsPart, fatMnt, ntfsMnt,
-		fatScope, ntfsScope, ntfsDriver};
-
+	const steps::MountedTargets targets{isoType, fatPart, ntfsPart, fatScope, ntfsScope, ntfsDriver};
 	return copyAndVerifyWindowsIso(isoMnt, targets, slot);
 
 }

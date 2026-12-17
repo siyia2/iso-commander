@@ -433,12 +433,6 @@ EditorLine editLineWithResize(
 	ListResizeWatcher::Repaint repaint,
 	bool disableTabCompletion) {
 
-	// Use the actual terminal width, including changes between prompts.
-	const TermSize size = terminalSize();
-	if (size.rows && size.cols) {
-		editorSetScreenSize(static_cast<int>(size.rows), static_cast<int>(size.cols));
-	}
-
 	FixedPrompt fixedPrompt;
 
 	// Save and restore the Tab binding and completion callbacks.
@@ -446,41 +440,16 @@ EditorLine editLineWithResize(
 	 * @brief Scoped restoration of the editor's Tab binding and completion hook.
 	 */
 	struct TabCompletionGuard {
-		EditorCommand* tabBinding;
-		EditorCompletion* attemptedCompletion;
+		EditorCommand* saved = editorKeySequenceHandler("\t");
+		ScopedOverride<EditorCompletion*> completion{editorCompletionHook, nullptr};
 
-		/**
-		 * @brief Save the current Tab handler and completion hook.
-		 */
-		TabCompletionGuard()
-			: tabBinding(editorKeySequenceHandler("\t")),
-			  attemptedCompletion(editorCompletionHook) {}
-
-		/**
-		 * @brief Restore the completion callback and Tab binding.
-		 */
-		~TabCompletionGuard() {
-
-			editorCompletionHook = attemptedCompletion;
-			editorBindKey('\t', tabBinding);
-
-		}
-
-		/**
-		 * @brief Disallow copy construction of this TabCompletionGuard instance.
-		 */
-		TabCompletionGuard(const TabCompletionGuard&) = delete;
-
-		/**
-		 * @brief Disallow copy assignment of this TabCompletionGuard instance.
-		 */
-		TabCompletionGuard& operator=(const TabCompletionGuard&) = delete;
+		/** @brief Restore the original key binding on every exit. */
+		~TabCompletionGuard() { editorBindKey('\t', saved); }
 	};
 
 	std::optional<TabCompletionGuard> tabGuard;
 	if (disableTabCompletion) {
 		tabGuard.emplace();
-		editorCompletionHook = nullptr;
 		editorBindKey('\t', [](int, int) { return 0; });
 	}
 
@@ -499,62 +468,24 @@ EditorLine editLineWithResize(
 // ListResizeWatcher                                                         //
 // ------------------------------------------------------------------------- //
 
-/**
- * @brief State for the SIGWINCH-driven resize watcher.
- *
- * The signal handler sets a lock-free flag, wakes the editor through a
- * nonblocking pipe, and forwards to the previous handler if installed.
- * Terminal output and editor operations happen in @ref tick on the UI thread,
- * where the editor buffer and cursor state are safe to touch.
- */
-struct ListResizeWatcher::Impl {
-	/**
-	 * @brief Stores the repaint callback and captures the initial terminal dimensions.
-	 */
-	explicit Impl(Repaint r) : repaint(std::move(r)), last(terminalSize()) {}
-
-	Repaint           repaint;
-	TermSize          last;                     // last dimensions we repainted for (main thread only)
-	EditorRedisplay* prevHook = nullptr;         // resize hook installed before ours
-	int               prevWakeFd = -1;           // previous borrowed wake descriptor
-
-	/**
-	 * @brief Runs from the line editor's resize hook on the main thread. Repaints the list
-	 * after a resize, updates the line editor's screen dimensions, and restores the prompt.
-	 */
-	void tick();
-};
-
 namespace {
-
 	using ListWake = ResizeChannel<ResizeOwner::List>;
-	ListResizeWatcher::Impl* g_activeListWatcher = nullptr;
-
-	/**
-	 * @brief Handles pending resize repainting independently of background refreshes.
-	 */
-	void listResizeHook() {
-
-		if (g_activeListWatcher) g_activeListWatcher->tick();
-
-	}
-
-} // namespace
+	ListResizeWatcher* g_activeListWatcher = nullptr;
+}
 
 /**
- * @brief Check the terminal dimensions and run the list repaint callback when needed.
+ * @brief Repaint the active list and input on the UI thread after a size change.
  */
-void ListResizeWatcher::Impl::tick() {
+void ListResizeWatcher::listResizeHook() {
 
-	// Atomically check if true and reset to false in a single instruction.
-	// If a signal arrives during processing, exchange() will leave/set it to true
-	// so a subsequent tick catches it.
+	if (!g_activeListWatcher) return;
+	auto& watcher = *g_activeListWatcher;
 	const bool pending = ListWake::pending();
 	if (ListWake::installed() && !pending) return;
 
 	const TermSize sz = terminalSize();
-	if (!sz.known() || sz == last) return;
-	last = sz;
+	if (!sz.known() || sz == watcher.last_) return;
+	watcher.last_ = sz;
 
 	// Keep the line editor's horizontal viewport in sync with the dimensions used by the list renderer.
 	editorSetScreenSize(static_cast<int>(sz.rows), static_cast<int>(sz.cols));
@@ -562,7 +493,7 @@ void ListResizeWatcher::Impl::tick() {
 	// The repaint callback performs the normal list display step. Prevent
 	// exceptions from propagating through the editor event loop.
 	SyncOutput sync;
-	try { repaint(); } catch (...) {}
+	try { watcher.repaint_(); } catch (...) {}
 
 	// Leave a blank line after the list, then let line editor redraw the prompt
 	// and the current input, including its cursor position.
@@ -584,14 +515,13 @@ void ListResizeWatcher::Impl::tick() {
  * - @p repaint Callback that repaints the list on the editor thread.
  */
 ListResizeWatcher::ListResizeWatcher(Repaint repaint)
-	: impl_(std::make_unique<Impl>(std::move(repaint))) {
+	: repaint_(std::move(repaint)), last_(terminalSize()),
+	  prevHook_(editorResizeHook), prevWakeFd_(editorResizeWakeFd) {
 
 	// Only one watcher may be active at a time: resize hook and signal state are process-global.
 	if (g_activeListWatcher != nullptr) std::terminate();
 
-	impl_->prevHook = editorResizeHook;
-	impl_->prevWakeFd = editorResizeWakeFd;
-	g_activeListWatcher = impl_.get();
+	g_activeListWatcher = this;
 	editorResizeHook = listResizeHook;
 
 	ListWake::start();
@@ -617,14 +547,32 @@ ListResizeWatcher::~ListResizeWatcher() {
  */
 void ListResizeWatcher::stop() {
 
-	if (!impl_ || g_activeListWatcher != impl_.get()) return;
+	if (g_activeListWatcher != this) return;
 
 	ListWake::stop();
 	g_activeListWatcher = nullptr;
 	// Only undo our own installation; leave it alone if someone replaced the hook since.
 	if (editorResizeHook == listResizeHook) {
-		editorResizeHook = impl_->prevHook;
-		editorResizeWakeFd = impl_->prevWakeFd;
+		editorResizeHook = prevHook_;
+		editorResizeWakeFd = prevWakeFd_;
 	}
+
+}
+
+/**
+ * @brief Let the editor poll a borrowed descriptor alongside stdin.
+ * Restore all hooks before the caller releases its pipe or repaint state.
+ */
+EditorLine editWithResizePipe(const std::string& prompt, int fd,
+	const std::function<void()>& repaint, bool safetyCheck) {
+
+	static const std::function<void()>* active = nullptr;
+	ScopedOverride callback(active, &repaint);
+	ScopedOverride event(editorEventHook, nullptr);
+	ScopedOverride resize(editorResizeHook, [] { (*active)(); });
+	ScopedOverride wake(editorResizeWakeFd, fd);
+	ScopedOverride safety(editorResizeSafetyCheck, safetyCheck);
+	ScopedOverride signals(editorCatchSigwinch, 0);
+	return editLineWithResize(prompt);
 
 }

@@ -8,6 +8,7 @@
 module isocmd.ui.info.verbose;
 
 import std;
+import isocmd.ui.display.display;
 import isocmd.util.stringManipulation;
 import isocmd.ops.umount;
 import isocmd.ops.mount;
@@ -22,6 +23,52 @@ import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
 
 VerboseSets verboseSets;
+
+/** @brief Flush all worker messages when one category reaches its threshold. */
+void BatchReporter::addSuccess(std::string message) {
+
+	completed.push_back(std::move(message));
+	if (completed.size() >= limit) flush();
+
+}
+
+/** @brief Buffer a failed transfer for batched publication. */
+void BatchReporter::addError(std::string message) {
+
+	failed.push_back(std::move(message));
+	if (failed.size() >= limit) flush();
+
+}
+
+/** @brief Move the worker's strings into their deduplicated output sets. */
+void BatchReporter::flush() {
+
+	if (completed.empty() && failed.empty() && skipped.empty()) return;
+	std::lock_guard lock(mutex);
+	auto publish = [](auto& local, auto& shared) {
+		shared.insert(std::make_move_iterator(local.begin()), std::make_move_iterator(local.end()));
+		local.clear();
+	};
+	publish(completed, successes);
+	publish(failed, errors);
+	if (!skipped.empty()) publish(skipped, skips);
+
+}
+
+/**
+ * @brief Construct the source label for a transfer result using the active display mode.
+ */
+std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile) {
+
+	if (!displayConfig::toggleNamesOnly) {
+		std::string s;
+		s.reserve(srcDir.size() + srcFile.size() + 1);
+		appendText(s, {srcDir, "/", srcFile});
+		return s;
+	}
+	return std::string(srcFile);
+
+}
 
 /**
  * @brief Clear operation messages and release stored mount and unmount records.
@@ -148,13 +195,11 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
  */
 void displayErrors() {
 
-	if (!verboseSets.uniqueErrorTokenMessages.empty()) {
-		std::cout << "\n";
-		for (const auto& err : verboseSets.uniqueErrorTokenMessages) {
-			std::cout << err << "\n";
-		}
-		verboseSets.uniqueErrorTokenMessages.clear();
-	}
+	auto& errors = verboseSets.uniqueErrorTokenMessages;
+	if (errors.empty()) return;
+	std::cout << "\n";
+	for (const auto& error : errors) std::cout << error << "\n";
+	errors.clear();
 
 }
 
@@ -185,17 +230,11 @@ static void renderNoValidInputNotice() {
 
 	const auto c = getVerboseTheme();
 
-	auto render = [&] {
-
+	pressEnterToReturnWithRepaint([&] {
 		SyncOutput sync;
 		clearScrollBuffer();
-		std::cout << "\n" << (c.red)
-		          << "No valid input provided."
-		          << UI::Palette::BoldReset << "\n";
-
-	};
-
-	pressEnterToReturnWithRepaint(render);
+		std::cout << "\n" << c.red << "No valid input provided." << UI::Palette::BoldReset << "\n";
+	});
 
 }
 
@@ -214,10 +253,8 @@ static bool shouldClearLineEditorHistory(const std::string& operation,
 	bool isFiltered,
 	bool resetFilterAfterOperation) {
 
-	const bool isDestructive = (operation == "mv" ||
-		operation == "rm" ||
-		operation == "umount");
-	return isDestructive && isFiltered && resetFilterAfterOperation;
+	constexpr std::string_view destructive[] = {"mv", "rm", "umount"};
+	return isFiltered && resetFilterAfterOperation && std::ranges::contains(destructive, operation);
 
 }
 
@@ -264,33 +301,16 @@ void handleSelectIsoFilesResults(const std::string& operation, bool& verbose,
 
 namespace {
 
-	/**
-	 * @brief Prints skipped invalid search paths with color-coded styling.
-	 *
-	 * Handles printing the "Total files processed: 0" line if no files were
-	 * scanned and no valid paths were present, followed by the formatted
-	 * list of invalid directories.
-	 *
-	 * @param invalidPaths     Directories skipped due to permissions or existence errors.
-	 * @param totalProcessed   Atomic count of files successfully scanned.
-	 * @param hasValidPaths    Flag indicating whether valid base directories existed.
-	 * @param vt               Theme structure providing color codes.
-	 */
-	void printInvalidPathsReport(const std::unordered_set<std::string>& invalidPaths,
-		std::size_t totalProcessed,
-		bool hasValidPaths,
+	/** @brief Format the same path diagnostics for image and ISO searches. */
+	void appendInvalidPaths(std::string& output, const std::unordered_set<std::string>& paths,
 		const VerboseAndDatabaseTheme& vt) {
 
-		if (invalidPaths.empty()) return;
-
-		if (totalProcessed == 0 && !hasValidPaths) {
-			std::cout << "\r" << color << "Total files processed: 0\n" << std::flush;
+		appendText(output, {color, "Invalid paths omitted from search: ", vt.red});
+		for (auto it = paths.begin(); it != paths.end(); ++it) {
+			if (it != paths.begin()) output += ' ';
+			appendText(output, {"'", *it, "'"});
 		}
-		std::cout << "\n" << color << "Invalid paths omitted from search: " << vt.red;
-		for (auto it = invalidPaths.begin(); it != invalidPaths.end();) {
-			std::cout << "'" << *it << "'" << (++it != invalidPaths.end() ? " " : "");
-		}
-		std::cout << color << "\n";
+		output += color;
 
 	}
 
@@ -321,8 +341,8 @@ namespace {
 	 * @param vt Colors for the report.
 	 */
 	void printDatabaseRefreshOutcome(const DatabaseRefreshReport& report,
-		const VerboseAndDatabaseTheme& vt) {
-		if (report.cancelled) {
+		const VerboseAndDatabaseTheme& vt, bool cancelled) {
+		if (cancelled) {
 			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.yellow << "Cancelled" << vt.green << "]" << vt.bold << "\n";
 		} else if (report.hasIsoFiles && report.newISOFound && !report.saveSuccess) {
 			std::cout << "\n" << vt.red << "Database Refresh failed: [" << vt.yellow << "Unable to access the database file" << vt.red << "]" << vt.bold << "\n";
@@ -338,6 +358,20 @@ namespace {
 
 	}
 
+	/** @brief Show the zero total only for an all-invalid search with no processed files. */
+	void printScanTotals(const DatabaseRefreshReport& report, const VerboseAndDatabaseTheme& vt) {
+
+		if (report.hasValidPaths)
+			std::cout << "\r" << color << "Total files processed: " << report.totalProcessed << "\n";
+		if (report.invalidPaths.empty()) return;
+		if (!report.totalProcessed && !report.hasValidPaths)
+			std::cout << "\r" << color << "Total files processed: 0\n" << std::flush;
+		std::string paths("\n");
+		appendInvalidPaths(paths, report.invalidPaths, vt);
+		std::cout << paths << "\n";
+
+	}
+
 	/**
 	 * @brief Renders the complete final results screen block.
 	 *
@@ -350,32 +384,21 @@ namespace {
 	 * @param repaintCallerHeader Optional callback to reprint caller screen header on resize.
 	 */
 	void renderDatabaseRefreshReport(const DatabaseRefreshReport& report,
-		const VerboseAndDatabaseTheme& vt,
+		const VerboseAndDatabaseTheme& vt, bool cancelled,
 		const std::function<void()>& repaintCallerHeader = {}) {
 
 		SyncOutput sync;
 		clearScrollBuffer();
 
-		if (repaintCallerHeader) {
-			repaintCallerHeader();
-		}
-
+		if (repaintCallerHeader) repaintCallerHeader();
 		std::cout << "\n";
-
-		if (report.hasValidPaths) {
-			std::cout << "\r" << color << "Total files processed: " << report.totalProcessed << "\n";
-		}
-
-		printInvalidPathsReport(report.invalidPaths,
-			report.totalProcessed,
-			report.hasValidPaths,
-			vt);
+		printScanTotals(report, vt);
 		printUniqueErrorMessages(report.uniqueErrorMessages);
 
 		std::cout << color << "\nTime Elapsed: " << std::fixed << std::setprecision(1)
 		          << report.totalElapsed << "s\n";
 
-		printDatabaseRefreshOutcome(report, vt);
+		printDatabaseRefreshOutcome(report, vt, cancelled);
 
 	}
 
@@ -389,9 +412,7 @@ void displayDatabaseRefreshReport(const DatabaseRefreshReport& report,
 	const std::function<void()>& repaintCallerHeader) {
 
 	pressEnterToContinueWithRepaint([&] {
-		auto frame = report;
-		frame.cancelled = GlobalState::g_operationCancelled;
-		renderDatabaseRefreshReport(frame, vt, repaintCallerHeader);
+		renderDatabaseRefreshReport(report, vt, GlobalState::g_operationCancelled.load(), repaintCallerHeader);
 	});
 
 }
@@ -407,12 +428,8 @@ static std::string formatSearchDiagnostics(ImageSearchReportContext& req,
 		appendText(output, {"\r", color, "Total files processed: 0"});
 	}
 	if (!invalid.empty()) {
-		appendText(output, {"\n\n", color, "Invalid paths omitted from search: ", vt.red});
-		for (auto it = invalid.begin(); it != invalid.end(); ++it) {
-			if (it != invalid.begin()) output += ' ';
-			appendText(output, {"'", *it, "'"});
-		}
-		output += color;
+		output += "\n\n";
+		appendInvalidPaths(output, invalid, vt);
 	}
 	for (auto it = req.searchErrors.begin(); it != req.searchErrors.end(); ++it) {
 		output += it == req.searchErrors.begin() ? "\n\n" : "\n";

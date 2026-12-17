@@ -8,7 +8,6 @@
 module isocmd.ui.bar.progressBar;
 
 import std;
-import isocmd.util.scopeGuards;
 import isocmd.util.stringManipulation;
 import isocmd.ops.shared.operationResults;
 import isocmd.platform.posix;
@@ -28,70 +27,44 @@ import isocmd.ui.display.lineEditorResize;
 namespace {
 
 	// ============================================================================
-	// Progress-specific line editor resize hook
-	// ============================================================================
-
-	/**
-	 * @brief Repaint callback used by the line editor resize hook while the verbose prompt
-	 * waits. editorResizeHook is a plain function pointer and cannot carry state,
-	 * so the active callback is reached through this pointer (set only around
-	 * that one editLine() call).
-	 */
-	std::function<void()>* g_progressResizeHook = nullptr;
-
-	/**
-	 * @brief editorResizeHook trampoline: forwards to the active callback, if any.
-	 */
-	void progressResizeHookTrampoline() {
-
-		if (g_progressResizeHook) (*g_progressResizeHook)();
-
-	}
-
-	// ============================================================================
 	// Progress-bar terminal input handling
 	// ============================================================================
 
 	/**
-	 * @brief Terminal progress bar with input blocking and themed output.
+	 * @brief Keep nonblocking input local to a progress session.
 	 */
+	struct InputBlocker {
+		static constexpr int fd = posix::kSTDIN_FILENO;
+		posix::termios saved{};
+		int flags;
 
-	posix::termios oldt {};
-	int oldf = 0;
+		/**
+		 * @brief Save the input mode before suppressing echo and canonical reads.
+		 */
+		InputBlocker() {
 
-	/**
-	 * @brief Disables terminal canonical mode and echoing to block user input
-	 *        during progress updates.
-	 *
-	 * @param oldt Pointer to store original terminal settings.
-	 * @param oldf Pointer to store original file descriptor flags.
-	 */
-	void disableInputForProgressBar(posix::termios* oldt, int* oldf) {
+			posix::tcgetattr(fd, &saved);
+			auto mode = saved;
+			mode.c_lflag &= ~(posix::kICANON | posix::kECHO);
+			posix::tcsetattr(fd, posix::kTCSANOW, &mode);
+			flags = posix::fcntl(fd, posix::kF_GETFL, 0);
+			posix::fcntl(fd, posix::kF_SETFL, flags | posix::kO_NONBLOCK);
 
-		posix::termios newt;
+		}
 
-		posix::tcgetattr(posix::kSTDIN_FILENO, oldt);
-		newt = *oldt;
-		newt.c_lflag &= ~(posix::kICANON | posix::kECHO);
-		posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &newt);
+		/**
+		 * @brief Restore both terminal attributes and file status flags.
+		 */
+		~InputBlocker() {
 
-		*oldf = posix::fcntl(posix::kSTDIN_FILENO, posix::kF_GETFL, 0);
-		posix::fcntl(posix::kSTDIN_FILENO, posix::kF_SETFL, *oldf | posix::kO_NONBLOCK);
+			posix::tcsetattr(fd, posix::kTCSANOW, &saved);
+			posix::fcntl(fd, posix::kF_SETFL, flags);
 
-	}
+		}
 
-	/**
-	 * @brief Restores terminal settings to their original state.
-	 *
-	 * @param oldt Pointer to original terminal settings.
-	 * @param oldf Original file descriptor flags.
-	 */
-	void restoreInput(posix::termios* oldt, int oldf) {
-
-		posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, oldt);
-		posix::fcntl(posix::kSTDIN_FILENO, posix::kF_SETFL, oldf);
-
-	}
+		InputBlocker(const InputBlocker&) = delete;
+		InputBlocker& operator=(const InputBlocker&) = delete;
+	};
 
 	// ============================================================================
 	// Progress-bar formatting and rendering helpers
@@ -101,27 +74,6 @@ namespace {
 	constexpr int kMinSafeCols = 8;
 
 	/**
-	 * @brief Format a byte count in the progress display's size units.
-	 */
-	std::string formatSize(double bytes) {
-
-		std::stringstream ss;
-
-		const char* units[] = {" B", " KB", " MB", " GB"};
-		int unit = 0;
-		double size = bytes;
-
-		while (size >= 1024 && unit < 3) {
-			size /= 1024;
-			unit++;
-		}
-
-		ss << std::fixed << std::setprecision(2) << size << units[unit];
-		return ss.str();
-
-	}
-
-	/**
 	 * @brief Render a decimal value with the requested precision.
 	 */
 	std::string formatFixed(double value, int precision) {
@@ -129,6 +81,21 @@ namespace {
 		std::ostringstream o;
 		o << std::fixed << std::setprecision(precision) << value;
 		return o.str();
+
+	}
+
+	/**
+	 * @brief Format a byte count in the progress display's size units.
+	 */
+	std::string formatSize(double bytes) {
+
+		constexpr const char* units[] = {" B", " KB", " MB", " GB"};
+		int unit = 0;
+		while (bytes >= 1024 && unit < 3) {
+			bytes /= 1024;
+			++unit;
+		}
+		return formatFixed(bytes, 2) + units[unit];
 
 	}
 
@@ -172,10 +139,8 @@ namespace {
 		explicit ProgressBarSession(const ProgressBarContext& context)
 			: pc_(resolveProgressTheme()), job_(context),
 			  processingBarWidth_(processingBarWidthFor(context.operation)),
-			  bytesTrackingEnabled_(context.completedBytes != nullptr),
-			  totalBytesFormatted_(bytesTrackingEnabled_ ? formatSize(context.totalBytes) : ""),
-			  curSize_(watcher_.get()),
-			  lastSize_(curSize_) {}
+			  totalBytesFormatted_(job_.completedBytes ? formatSize(context.totalBytes) : ""),
+			  lastSize_(watcher_.get()) {}
 
 		/**
 		 * @brief Render the batch until completion, then display its final status.
@@ -199,17 +164,6 @@ namespace {
 		}
 
 	private:
-		struct InputBlocker {
-			/**
-			 * @brief Save the terminal settings and suppress input during progress rendering.
-			 */
-			InputBlocker() {
-
-				disableInputForProgressBar(&oldt, &oldf);
-
-			}
-		};
-
 		struct Counters {
 			std::size_t completed;
 			std::size_t failed;
@@ -251,9 +205,9 @@ namespace {
 		 */
 		bool paintFrame() {
 
-			curSize_ = watcher_.get();
-
-			const bool resized = hasDrawn_ && curSize_ != lastSize_;
+			const auto size = watcher_.get();
+			const bool resized = hasDrawn_ && size != lastSize_;
+			lastSize_ = size;
 
 			std::string frame;
 
@@ -266,12 +220,11 @@ namespace {
 			captureLiveCounters();
 			frame += render(false);
 
-			lastSize_ = curSize_;
 			hasDrawn_ = true;
 
 			const bool done = job_.isComplete->load(std::memory_order_acquire);
 
-			if (!done && bytesTrackingEnabled_) frame += "\033[2A";
+			if (!done && job_.completedBytes) frame += "\033[2A";
 
 			SyncOutput sync;
 			std::cout << frame << std::flush;
@@ -283,7 +236,7 @@ namespace {
 		/**
 		 * @brief Return the drawable width with a margin to prevent terminal wrapping.
 		 */
-		std::size_t usableCols() const { return curSize_.cols > 1 ? curSize_.cols - 1 : 1; }
+		std::size_t usableCols() const { return lastSize_.cols > 1 ? lastSize_.cols - 1 : 1; }
 
 		/**
 		 * @brief Clip the operation header to the available width after a resize.
@@ -304,7 +257,7 @@ namespace {
 			return {job_.completedTasks->load(std::memory_order_acquire),
 				job_.failedTasks->load(std::memory_order_acquire),
 				job_.skippedTasks ? job_.skippedTasks->load(std::memory_order_acquire) : 0,
-				bytesTrackingEnabled_ ? job_.completedBytes->load(std::memory_order_acquire) : 0};
+				job_.completedBytes ? job_.completedBytes->load(std::memory_order_acquire) : 0};
 
 		}
 
@@ -345,7 +298,7 @@ namespace {
 				job_.totalTasks > 0
 				? (static_cast<double>(c.completed) + c.failed + c.skipped) / job_.totalTasks
 				: 0.0;
-			const double bytesProgress = bytesTrackingEnabled_ && job_.totalBytes > 0
+			const double bytesProgress = job_.completedBytes && job_.totalBytes > 0
 				? static_cast<double>(c.bytes) / job_.totalBytes
 				: 0.0;
 
@@ -366,7 +319,7 @@ namespace {
 		 */
 		std::size_t barWidth(std::size_t timeLength, bool final) const {
 			auto fixed = 19 + 2 * totalTasksText_.size() + std::max<std::size_t>(timeLength, 5);
-			if (bytesTrackingEnabled_) {
+			if (job_.completedBytes) {
 				const auto sizeWidth = std::max<std::size_t>(totalBytesFormatted_.size(), 10);
 				fixed = std::max(fixed, 15 + 2 * sizeWidth);
 			}
@@ -433,7 +386,7 @@ namespace {
 			std::string frame;
 			frame.reserve(256);
 			appendLine(frame, barLine(width, fraction, time, final));
-			if (bytesTrackingEnabled_) appendBytes(frame, width + 3, elapsed, final);
+			if (job_.completedBytes) appendBytes(frame, width + 3, elapsed, final);
 			return frame;
 		}
 
@@ -492,7 +445,7 @@ namespace {
 		std::string finalReport(bool resized) {
 			std::ostringstream report;
 			if (resized) report << "\033[H\033[2J\033[3J" << resizeHeaderText() << "\033[1A";
-			else report << "\033[1J\033[" << (bytesTrackingEnabled_ ? 3 : 1) << "A";
+			else report << "\033[1J\033[" << (job_.completedBytes ? 3 : 1) << "A";
 			report << "\r\033[2K" << color << " Status: " << job_.operation << color << " → ";
 			appendStatusLabel(report);
 			report << pc_.reset << '\n' << render(true);
@@ -506,8 +459,8 @@ namespace {
 
 			std::signal(posix::kSIGINT, posix::ignoreSignal());
 
-			curSize_ = watcher_.refresh();
-			const bool resized = curSize_ != std::exchange(lastSize_, curSize_);
+			const auto size = watcher_.refresh();
+			const bool resized = size != std::exchange(lastSize_, size);
 			freezeFinalState();
 			{
 				SyncOutput sync;
@@ -516,7 +469,7 @@ namespace {
 
 			std::cout << "\n\n";
 
-			restoreInput(&oldt, oldf);
+			inputBlocker_.reset();
 			reset_custom_keybindingsForSelect();
 			// Resetting selection bindings restores Page Up/Down history navigation.
 			disableLineEditorForConfirmation();
@@ -538,22 +491,14 @@ namespace {
 
 			if (!GlobalState::isNonInteractive.load()) {
 				*job_.verbose = promptVerbose();
-			} else {
-				autoVerbose();
+				return;
 			}
 
-		}
-
-		/**
-		 * @brief Enable verbose output for the noninteractive progress path.
-		 */
-		void autoVerbose() {
-
-			disableInputForProgressBar(&oldt, &oldf);
+			inputBlocker_.emplace();
 
 			std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
-			restoreInput(&oldt, oldf);
+			inputBlocker_.reset();
 
 			std::cout << "\033[?25h" << std::flush;
 
@@ -600,30 +545,10 @@ namespace {
 
 			// Keep the dimensions of the final painted report. A resize between
 			// that report and the prompt remains pending in the watcher's pipe.
-			const std::string res = readAnswerWithResizeHook(lastSize_);
-
-			return res == "y" || res == "Y";
-
-		}
-
-		/**
-		 * @brief Read confirmation while routing resize events to the frozen report.
-		 */
-		std::string readAnswerWithResizeHook(const TermSize& startSize) {
-
-			std::string prompt = promptFor(static_cast<int>(startSize.cols));
-			std::function<void()> onResize = [&] { onPromptResize(prompt); };
-
-			// Borrow the running watcher's self-pipe rather than installing
-			// another signal handler. Suppress unrelated background refreshes,
-			// as before, and restore every hook even if editing throws.
-			ScopedOverride callback(g_progressResizeHook, &onResize);
-			ScopedOverride event(editorEventHook, nullptr);
-			ScopedOverride resize(editorResizeHook, progressResizeHookTrampoline);
-			ScopedOverride wake(editorResizeWakeFd, watcher_.wakeFd());
-			ScopedOverride safety(editorResizeSafetyCheck, true);
-			ScopedOverride signals(editorCatchSigwinch, 0);
-			return editLineWithResize(prompt).value_or(std::string{});
+			auto prompt = promptFor(static_cast<int>(lastSize_.cols));
+			const auto answer = editWithResizePipe(prompt, watcher_.wakeFd(),
+				[&] { onPromptResize(prompt); }, true);
+			return answer == "y" || answer == "Y";
 
 		}
 
@@ -638,7 +563,6 @@ namespace {
 
 			if (now == lastSize_) return;
 
-			curSize_ = now;
 			lastSize_ = now;
 
 			editorSetScreenSize(
@@ -668,7 +592,7 @@ namespace {
 		// ---- data -----------------------------------------------------------
 
 		ProgressBarColors pc_;
-		InputBlocker inputBlocker_;
+		std::optional<InputBlocker> inputBlocker_{std::in_place};
 
 		const ProgressBarContext& job_;
 		std::size_t processingBarWidth_;
@@ -677,7 +601,6 @@ namespace {
 		std::chrono::high_resolution_clock::time_point startTime_ =
 			std::chrono::high_resolution_clock::now();
 
-		bool bytesTrackingEnabled_;
 
 		std::string totalBytesFormatted_;
 
@@ -688,7 +611,6 @@ namespace {
 
 		ProgressBarResizeWatcher watcher_;
 
-		TermSize curSize_;
 		TermSize lastSize_;
 
 		bool hasDrawn_ = false;

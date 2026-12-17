@@ -97,12 +97,7 @@ namespace MappingPrompt {
 		/**
 		 * @brief Source ISO filename.
 		 */
-		std::string filename;
-
-		/**
-		 * @brief Formatted ISO image size.
-		 */
-		std::string isoSizeStr;
+		const IsoInfo& iso;
 	};
 
 	/**
@@ -268,11 +263,7 @@ namespace MappingPrompt {
 		std::vector<WarnRow> warnRows;
 		warnRows.reserve(validPairs.size());
 		for (const auto& [iso, device] : validPairs) {
-			warnRows.push_back({ device,
-				getDriveName(device),
-				formatFileSize(getBlockDeviceSize(device)),
-				iso.filename,
-				iso.sizeStr });
+			warnRows.push_back({device, getDriveName(device), formatFileSize(getBlockDeviceSize(device)), iso});
 		}
 		return warnRows;
 
@@ -320,9 +311,9 @@ namespace MappingPrompt {
 		editorBindKeySequence("?", editorInsertKey);
 		for (const auto& r : warnRows) {
 			const std::size_t fixedWidth = 17 + r.device.size() + utf8Cols(r.driveName)
-									+ utf8Cols(r.deviceSizeStr) + utf8Cols(r.isoSizeStr);
+									+ utf8Cols(r.deviceSizeStr) + utf8Cols(r.iso.sizeStr);
 			const std::size_t availForName = usableCols > fixedWidth ? usableCols - fixedWidth : 0;
-			const std::string shownName = truncateIsoName(r.filename, availForName);
+			const std::string shownName = truncateIsoName(r.iso.filename, availForName);
 
 			std::ostringstream row;
 			row << UI::Palette::DimGray << " {" << wt.deviceCol << r.device
@@ -330,7 +321,7 @@ namespace MappingPrompt {
 				<< wt.sizeCol << r.deviceSizeStr
 				<< UI::Palette::DimGray << ")} " << color << "←" << UI::Palette::DimGray << " {" << wt.fileCol
 				<< shownName << UI::Palette::DimGray << " (" << wt.sizeCol
-				<< r.isoSizeStr << UI::Palette::DimGray << ")}";
+				<< r.iso.sizeStr << UI::Palette::DimGray << ")}";
 
 			const std::string clipped = clipToWidth(row.str(), usableCols);
 			std::cout << clipped << "\n";
@@ -344,90 +335,34 @@ namespace MappingPrompt {
 	}
 
 	/**
-	 * @brief Renders error messages with the specified prompt, main input string, and theme styling.
-	 *
-	 * @param devicePrompt Device list and mapping prompt to redraw.
-	 * @param mainInputString The raw input string entered by the user.
-	 * @param errors Vector of error messages to display.
-	 * @param wt The current write theme configuration.
-	 * @param color Color formatting string for error bullets.
-	 */
-	void renderErrorMessage(const MappingPrompt::DevicePrompt& devicePrompt,
-		const std::string& mainInputString,
-		const std::vector<std::string>& errors,
-		const WriteTheme& wt,
-		std::string_view color)
-	{
-
-		SyncOutput sync;
-		clearScrollBuffer();
-		std::cout << promptHeaderForRepaint(devicePrompt.render(terminalSize().cols));
-		std::cout << buildIdxPrompt(wt) << mainInputString << "\n";
-		std::cerr << "\n" << wt.editorErrorCol << "Errors:" << wt.editorResetCol << "\n";
-		for (const auto& e : errors) {
-			std::cerr << color << " • " << e << "\n";
-		}
-
-	}
-
-	/**
 	 * @brief Confirms valid ISO-to-device mappings.
 	 *
 	 * @param devicePrompt Device list and mapping prompt to redraw.
 	 * @param mainInputString The raw input string entered by the user.
 	 * @param warnRows        Warning rows generated for the valid pairs.
 	 * @param wt              The current write theme configuration.
-	 * @param color           Color formatting string for the prompts.
 	 * @return true when confirmed; false when declined or aborted.
 	 */
 	bool confirmDeviceMappings(
 		const MappingPrompt::DevicePrompt& devicePrompt,
 		const std::string& mainInputString,
 		const std::vector<WarnRow>& warnRows,
-		const WriteTheme& wt,
-		std::string_view color)
-	{
+		const WriteTheme& wt) {
 
 		const std::size_t drawnCols = terminalSize().cols;
-		std::vector<std::size_t> drawnWidths;
-
 		SyncOutput promptFrame;
-		drawnWidths = renderConfirmRows(
-			drawnCols, false,
-			devicePrompt, mainInputString, warnRows, wt);
-
-		const std::string promptText = "Proceed? (y/n): ";
-
+		auto drawnWidths = renderConfirmRows(drawnCols, false, devicePrompt, mainInputString, warnRows, wt);
 		std::string confirmPrompt("\001");
-		appendText(confirmPrompt, {color, "\002", promptText, wt.editorResetCol});
+		appendText(confirmPrompt, {color, "\002", "Proceed? (y/n): ", wt.editorResetCol});
 
-		EditorLine confirmation;
-
-		{
-			ConfirmationModeGuard confirmGuard;
-			ConfirmResizeWatcher watcher(
-				[&](std::size_t cols) {
-
-					return renderConfirmRows(
-						cols, true,
-						devicePrompt, mainInputString, warnRows, wt);
-
-				},
-				drawnCols, drawnWidths);
-
-			confirmation = editLineWithResize(confirmPrompt);
-			watcher.stop();
-		}
-
-		std::string ans;
-
-		if (confirmation) {
-			ans = *confirmation;
-
-			while (!ans.empty() &&
-				std::isspace(static_cast<unsigned char>(ans.back())))
-				ans.pop_back();
-		}
+		ConfirmationModeGuard confirmGuard;
+		auto repaint = [&](std::size_t cols) {
+			return renderConfirmRows(cols, true, devicePrompt, mainInputString, warnRows, wt);
+		};
+		auto ans = readWriteConfirmation(confirmPrompt, repaint, drawnCols, std::move(drawnWidths))
+			.value_or(std::string{});
+		while (!ans.empty() && std::isspace(static_cast<unsigned char>(ans.back())))
+			ans.pop_back();
 
 		return ans == "y" || ans == "Y";
 
@@ -440,68 +375,6 @@ namespace MappingPrompt {
 // --------------------------------------------------------------------------- //
 
 namespace {
-
-	/**
-	 * @brief Installs a temporary the native line editor startup hook to prefill the next input line.
-	 *
-	 * Restores any previously registered `editorStartupHook` before inserting the prefilled text.
-	 * If `prefill` is empty, no hook is installed.
-	 *
-	 * @param prefill Text to insert into the line-editor buffer when the line editor starts.
-	 */
-	void installPrefillStartupHook(const std::string& prefill)
-	{
-
-		static std::string activePrefillText;
-		static EditorHook* previousStartupHook = nullptr;
-
-		editorStartupHook = nullptr;
-		previousStartupHook = nullptr;
-		activePrefillText.clear();
-
-		if (prefill.empty()) return;
-
-		activePrefillText = prefill;
-		previousStartupHook = editorStartupHook;
-		editorStartupHook = +[]() -> int {
-			if (previousStartupHook) {
-				previousStartupHook();
-			}
-			if (!activePrefillText.empty()) {
-				editorInsertText(activePrefillText);
-			}
-			return 0;
-		};
-
-	}
-
-	/**
-	 * @brief Clears any temporary line editor startup hook installed for input prefilling.
-	 */
-	void clearPrefillStartupHook()
-	{
-
-		editorStartupHook = nullptr;
-
-	}
-
-	/**
-	 * @brief Extracts file paths from sorted ISO descriptors for mapping parsing.
-	 *
-	 * @param sortedIsos Ordered list of available ISO descriptors.
-	 * @return std::vector<std::string> Vector of ISO file paths in matching order.
-	 */
-	std::vector<std::string> extractIsoFilenames(const std::vector<IsoInfo>& sortedIsos)
-	{
-
-		std::vector<std::string> isoFilenames;
-		isoFilenames.reserve(sortedIsos.size());
-		for (const auto& iso : sortedIsos) {
-			isoFilenames.push_back(iso.path);
-		}
-		return isoFilenames;
-
-	}
 
 	/**
 	 * @brief Prompts the user to acknowledge parse or validation errors with window-resize
@@ -531,27 +404,18 @@ namespace {
 		}
 
 		const auto renderError = [&] {
-
-			MappingPrompt::renderErrorMessage(devicePrompt, rawInput, messages, wt, color);
-
+			SyncOutput sync;
+			clearScrollBuffer();
+			std::cout << promptHeaderForRepaint(devicePrompt.render(terminalSize().cols));
+			std::cout << MappingPrompt::buildIdxPrompt(wt) << rawInput << "\n";
+			std::cerr << "\n" << wt.editorErrorCol << "Errors:" << wt.editorResetCol << "\n";
+			std::ranges::for_each(messages, [](const auto& error) {
+				std::cerr << color << " • " << error << "\n";
+			});
 		};
 
-		if (pauseForContinue) {
-			pressEnterToContinueWithRepaint(renderError);
-		} else {
-			pressEnterToTryWithRepaint(renderError);
-		}
-
-	}
-
-	/**
-	 * @brief Finalizes confirmed ISO-to-device mappings and prepares signal state for writing.
-	 */
-	void finalizeConfirmedMappings()
-	{
-
-		setupSignalHandlerCancellations();
-		GlobalState::g_operationCancelled.store(false);
+		const auto pause = pauseForContinue ? pressEnterToContinueWithRepaint : pressEnterToTryWithRepaint;
+		pause(renderError);
 
 	}
 
@@ -578,7 +442,8 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 
 	PendingLineEditorTextClearGuard pendingTextGuard;
 	const WriteTheme wt = getWriteTheme();
-	std::string pendingInput;
+	auto& pendingInput = RetainAndRestoreLineEditorBuffer::g_editorPendingText;
+	pendingInput.clear();
 
 	while (true) {
 		TerminalStateGuard termGuard;
@@ -589,17 +454,14 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 
 		auto sortedIsos = selectedIsos;
 		std::sort(sortedIsos.begin(), sortedIsos.end(), [](const IsoInfo& a, const IsoInfo& b) {
-
 			return a.size > b.size;
-
 		});
 
 		auto usbDevices = discover();
 		const MappingPrompt::DevicePrompt devicePrompt{
 			sortedIsos, MappingPrompt::collectAndSortDeviceInfos(usbDevices), wt};
 
-		g_completerData.sortedIsos = &sortedIsos;
-		g_completerData.usbDevices = &usbDevices;
+		g_completerData = {&sortedIsos, &usbDevices};
 		reset_custom_keybindingsForCpMvWrite2Usb();
 
 		const auto repaintDevices = [&] {
@@ -611,16 +473,13 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 		};
 
 		SyncOutput promptFrame;
+		editorStartupHook = nullptr;
 		armPendingInputRestore();
-		installPrefillStartupHook(pendingInput);
-		pendingInput.clear();
-
-		EditorLine deviceInput = editLineWithResize(devicePrompt.render(terminalSize().cols), repaintDevices);
-		clearPrefillStartupHook();
-
+		auto deviceInput = editLineWithResize(devicePrompt.render(terminalSize().cols), repaintDevices);
+		editorStartupHook = nullptr;
 		if (!deviceInput) return {};
 
-		std::string mainInputString(*deviceInput);
+		auto& mainInputString = *deviceInput;
 		if (mainInputString.empty()) continue;
 		if (mainInputString == "\x1b") return {};
 		if (mainInputString == "?") {
@@ -631,7 +490,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 		editorAddHistory(*deviceInput);
 
 		std::vector<std::string> parseErrors;
-		auto deviceMap = parseDeviceMappings(*deviceInput, extractIsoFilenames(sortedIsos), parseErrors);
+		auto deviceMap = parseDeviceMappings(mainInputString, sortedIsos.size(), parseErrors);
 		if (!parseErrors.empty()) {
 			handlePromptErrors(devicePrompt, mainInputString, parseErrors, wt, false, false);
 			continue;
@@ -645,18 +504,19 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 		}
 
 		if (validPairs.empty()) {
-			pendingInput = mainInputString;
+			pendingInput = std::move(mainInputString);
 			continue;
 		}
 
 		auto warnRows = MappingPrompt::buildWarnRows(validPairs);
-		if (MappingPrompt::confirmDeviceMappings(devicePrompt, mainInputString, warnRows, wt, color)) {
-			finalizeConfirmedMappings();
+		if (MappingPrompt::confirmDeviceMappings(devicePrompt, mainInputString, warnRows, wt)) {
+			setupSignalHandlerCancellations();
+			GlobalState::g_operationCancelled.store(false);
 			return validPairs;
 		}
 
 		editorBindKeySequence("?", help_handler);
-		pendingInput = mainInputString;
+		pendingInput = std::move(mainInputString);
 	}
 
 }

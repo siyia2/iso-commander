@@ -412,6 +412,10 @@ output paths for database import.
 
 The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.ops.convert`.
 The CCD backend also imports `isocmd.converters.ccd2iso` for format-specific types.
+BIN/IMG/CCD conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
+sector. A leading end marker or a short first sector fails before output creation.
+After valid data, an end marker stops conversion and an incomplete trailing sector
+is ignored.
 The batch dispatcher imports two additional modules directly.
 
 - [`isocmd.converters.mdf2iso`](modules/isocmd/converters/mdf2iso.cppm) exports `convertMdfToIso()`.
@@ -518,13 +522,21 @@ responsibility:
 Module names follow these paths (for example,
 `isocmd.write2usb.device.deviceDiscovery` and `isocmd.write2usb.device.pairValidation`).
 Each implementation unit implicitly imports its own primary interface through
-its module declaration. The writer explicitly imports
-`isocmd.write2usb.device.deviceDiscovery` to access the discovery API.
+its module declaration. The raw and Windows writers both use
+`isocmd.write2usb.util.alignedBuffer` for chunk I/O. It tracks the high-water
+mark across short-write retries. The raw writer seeks back to the start of
+the chunk on an unaligned retry. Windows file copies use positional writes.
 
 ### Raw and Windows write paths
 
-The raw writer uses two sector-aligned buffers (nominally 4 MiB each), a reader
-thread and direct writes to the target device. It pads the final sector when
+Windows detection scans at most the first 32 MiB after checking the volume
+header. Shift-And masks match both `boot.wim` and `bootmgr` in ASCII or either
+UTF-16 byte order, ignoring ASCII case.
+
+The raw writer alternates between two sector-aligned buffers (nominally
+4 MiB each). Semaphores hand each slot from the reader to the writer and
+back after the direct write and optional checksum update. Shutdown wakes a
+reader waiting for space before joining it. The writer pads the final sector when
 needed and flushes the device before success. Boot compatibility is inherited
 from the source image.
 
@@ -628,6 +640,12 @@ prompt repaints inside a single nesting-aware `SyncOutput` scope. Construct
 buffered progress and USB frames before opening the scope; overwrite progress
 rows before clearing their tails. Do not retain a synchronized frame while
 waiting for input.
+
+Transfer and conversion workers buffer their verbose messages in
+`BatchReporter` from `isocmd.ui.info.verbose`. Each worker publishes all pending
+categories under one lock when a category reaches 50 entries or its batch
+ends. Mount, conversion and file operations use `buildDisplaySrc()` to honor
+the filename-only setting in result labels.
 
 When changing presentation, keep rendering separate from actual operation
 outcomes. Completed, skipped, failed and cancelled records must match the final

@@ -38,20 +38,13 @@ ProgressBarResizeWatcher::~ProgressBarResizeWatcher() {
 }
 
 /**
- * @brief Decode the atomically cached terminal dimensions.
- *
- * Columns occupy the upper 32 bits and rows the lower 32 bits.
- *
- * @return Cached terminal size.
+ * @brief Keep the session fallback independent of other screens.
  */
-TermSize ProgressBarResizeWatcher::unpack() const {
+TermSize ProgressBarResizeWatcher::update() {
 
-	const std::uint64_t v = packed_.load(std::memory_order_relaxed);
-
-	return {
-		static_cast<std::size_t>(v >> 32),
-		static_cast<std::size_t>(v & 0xFFFFFFFFu)
-	};
+	const auto size = queryTerminalSize();
+	if (size.known()) size_ = size;
+	return size_;
 
 }
 
@@ -68,7 +61,7 @@ TermSize ProgressBarResizeWatcher::get() {
 		update();
 	}
 
-	return unpack();
+	return size_;
 
 }
 
@@ -81,9 +74,7 @@ TermSize ProgressBarResizeWatcher::refresh() {
 
 	ProgressWake::pending();
 
-	update();
-
-	return unpack();
+	return update();
 
 }
 
@@ -114,27 +105,4 @@ void ProgressBarResizeWatcher::stop() {
 
 	if (std::exchange(wakeFd_, -1) >= 0)
 		ProgressWake::stop();
-}
-
-/**
- * @brief Query stdout for valid terminal dimensions and update the cache.
- *
- * Retains the previous dimensions if ioctl fails or either dimension is zero.
- *
- * @return True if the cached dimensions changed; false otherwise.
- */
-bool ProgressBarResizeWatcher::update() {
-
-	posix::winsize ws {};
-
-	if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) != 0 ||
-		ws.ws_col == 0 || ws.ws_row == 0) {
-		return false;
-	}
-
-	const std::uint64_t v =
-		(std::uint64_t{ws.ws_col} << 32) | std::uint64_t{ws.ws_row};
-
-	return packed_.exchange(v, std::memory_order_relaxed) != v;
-
 }

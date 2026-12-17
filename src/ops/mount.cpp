@@ -16,7 +16,6 @@ import isocmd.ops.mountRecords;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.core.globalMutexes;
-import isocmd.ui.display.display;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;
@@ -99,37 +98,32 @@ namespace {
 	/**
 	 * @brief Bounds-checked pread() wrapper over an open image file.
 	 */
-	class ImageReader {
-	public:
-		/**
-		 * @brief Associate the image descriptor with its size for bounded metadata reads.
-		 */
-		ImageReader(int fd, posix::off_t fileSize) : fd_(fd), size_(fileSize) {}
+	struct ImageReader {
+		int fd;
+		posix::off_t fileSize;
 
-		/**
-		 * @brief Read the requested image bytes at an absolute offset after checking the bounds.
-		 */
+		/** @brief Drop cached pages and close the successfully opened probe. */
+		~ImageReader() {
+
+			posix::posix_fadvise(fd, 0, 0, posix::kPOSIX_FADV_DONTNEED);
+			posix::close(fd);
+
+		}
+
+		/** @brief Read an entire bounded region, retrying interruptions. */
 		bool read(posix::off_t offset, void* dst, std::size_t n) const {
 
 			if (offset < 0 || n == 0) return false;
-			if (offset > size_ || static_cast<posix::off_t>(n) > size_ - offset) return false;
+			if (offset > fileSize || static_cast<posix::off_t>(n) > fileSize - offset) return false;
 
 			posix::ssize_t bytesRead;
 			do {
-				bytesRead = posix::pread(fd_, dst, n, offset);
+				bytesRead = posix::pread(fd, dst, n, offset);
 			} while (bytesRead < 0 && posix::error() == posix::kEINTR);
 			return bytesRead == static_cast<posix::ssize_t>(n);
 
 		}
 
-		/**
-		 * @brief Return the size used to validate image metadata offsets.
-		 */
-		posix::off_t fileSize() const { return size_; }
-
-	private:
-		int   fd_;
-		posix::off_t size_;
 	};
 
 	/**
@@ -189,7 +183,7 @@ namespace {
 	 */
 	posix::off_t clampedSize(const ImageReader& rd, posix::off_t base, std::uint64_t bytes) {
 
-		const std::uint64_t maxBytes = static_cast<std::uint64_t>(rd.fileSize() - base);
+		const std::uint64_t maxBytes = static_cast<std::uint64_t>(rd.fileSize - base);
 		return (bytes == 0 || bytes > maxBytes) ? 0 : static_cast<posix::off_t>(bytes);
 
 	}
@@ -199,7 +193,7 @@ namespace {
 	 */
 	bool probePartition(const ImageReader& rd, std::uint64_t base, std::uint64_t bytes, ImageInfo& out) {
 
-		if (base >= static_cast<std::uint64_t>(rd.fileSize())) return false;
+		if (base >= static_cast<std::uint64_t>(rd.fileSize)) return false;
 		const auto offset = static_cast<posix::off_t>(base);
 		const auto kind = probeVolumeAt(rd, offset);
 		if (kind == ImageKind::None) return false;
@@ -261,10 +255,7 @@ namespace {
 	 */
 	bool isZeroGuid(const unsigned char* guid) {
 
-		for (int b = 0; b < 16; ++b) {
-			if (guid[b]) return false;
-		}
-		return true;
+		return std::none_of(guid, guid + 16, [](auto byte) { return byte != 0; });
 
 	}
 
@@ -286,7 +277,7 @@ namespace {
 		std::uint32_t entrySize,
 		ImageInfo& out) {
 
-		const std::uint64_t fileSize = static_cast<std::uint64_t>(rd.fileSize());
+		const std::uint64_t fileSize = static_cast<std::uint64_t>(rd.fileSize);
 		const std::uint32_t limit = numEntries < 256 ? numEntries : 256;
 
 		for (std::uint32_t i = 0; i < limit; ++i) {
@@ -425,40 +416,13 @@ namespace {
 		// open() still succeeds, so this is safe for a read-only validator.
 		if (fd < 0) return info;
 
-		struct FdGuard {
-			int fd;
-
-			/**
-			 * @brief Close the descriptor if ownership has not been released.
-			 */
-			~FdGuard() {
-
-				if (fd >= 0) {
-					posix::posix_fadvise(fd, 0, 0, posix::kPOSIX_FADV_DONTNEED);
-					posix::close(fd);
-				}
-
-			}
-		} fdGuard{fd};
-
 		posix::posix_fadvise(fd, 0, 0, posix::kPOSIX_FADV_RANDOM);
 		const ImageReader rd(fd, st.st_size);
 
-		if (hasIso9660Pvd(rd) || hasUdfVolumeRecognition(rd)) {
-			info.kind = ImageKind::Iso9660Udf;
-			return info;
-		}
-
-		if (const ImageKind k = probeVolumeAt(rd, 0); k != ImageKind::None) {
-			info.kind = k;
-			return info;
-		}
-
-		if (findInApm(rd, info)) return info;
-
-		if (findInGpt(rd, info)) return info;
-
-		return ImageInfo{};
+		if (hasIso9660Pvd(rd) || hasUdfVolumeRecognition(rd)) return {ImageKind::Iso9660Udf};
+		if (const auto kind = probeVolumeAt(rd, 0); kind != ImageKind::None) return {kind};
+		if (!findInApm(rd, info)) findInGpt(rd, info);
+		return info;
 
 	}
 
@@ -480,11 +444,7 @@ namespace {
 		std::ifstream f("/proc/filesystems");
 		std::string line;
 		while (std::getline(f, line)) {
-			const std::string_view sv(line);
-			const auto pos = sv.find_last_of(" \t");
-			const std::string_view fsName =
-				(pos == std::string_view::npos) ? sv : sv.substr(pos + 1);
-			if (fsName == name) return true;
+			if (std::string_view(line).substr(line.find_last_of(" \t") + 1) == name) return true;
 		}
 		return false;
 
@@ -703,22 +663,6 @@ namespace {
 namespace {
 
 	/**
-	 * @brief Frees a libmnt_context on scope exit.
-	 */
-	struct CtxGuard {
-		libmnt_context* c;
-
-		/**
-		 * @brief Free the libmount operation context.
-		 */
-		~CtxGuard() {
-
-			mnt_free_context(c);
-
-		}
-	};
-
-	/**
 	 * @brief Publish a batch of mount results under the shared result lock.
 	 */
 	void publishRecords(std::vector<MountRecord>& records) {
@@ -776,13 +720,11 @@ namespace {
 
 		switch (kind) {
 			case ImageKind::HfsPlus: {
-				static const bool hfsModuleReady = ensureFilesystemModule("hfsplus");
-				(void)hfsModuleReady;
+				[[maybe_unused]] static const bool hfsModuleReady = ensureFilesystemModule("hfsplus");
 				return {"hfsplus", "needsHFSPlus"};
 			}
 			case ImageKind::Hfs: {
-				static const bool hfsClassicModuleReady = ensureFilesystemModule("hfs");
-				(void)hfsClassicModuleReady;
+				[[maybe_unused]] static const bool hfsClassicModuleReady = ensureFilesystemModule("hfs");
 				return {"hfs", "needsHFS"};
 			}
 			default:
@@ -838,28 +780,34 @@ namespace {
 	 * caches, and the buffered verbose results (flushed to verboseSets in batches to
 	 * limit contention on GlobalMutexes::resultSetsMutex).
 	 */
-	class MountBatch {
-	public:
-		/**
-		 * @brief Bind the mount inputs, counters and shared state used by one worker.
-		 */
-		MountBatch(libmnt_context* context,
-			MountCounter* completed,
-			MountCounter* failed,
-			MountCounter* skipped,
-			bool silent, MountCounter* cancelled)
-			: ctx_(context),
-			  completedTasks_(completed),
-			  failedTasks_(failed),
-			  skippedTasks_(skipped),
-			  cancelledTasks_(cancelled),
-			  silentMode_(silent),
-			  mountPointCache_(buildMountPointCache()),
-			  mountedInodes_(buildMountedInodeCache()) {
+	struct MountBatch {
+		libmnt_context* ctx_;
+		MountCounter* completedTasks_;
+		MountCounter* failedTasks_;
+		MountCounter* skippedTasks_;
+		MountCounter* cancelledTasks_;
+		bool silentMode_;
+		std::unordered_set<std::string> mountPointCache_ = buildMountPointCache();
+		std::unordered_set<std::uint64_t> mountedInodes_ = buildMountedInodeCache();
+		std::vector<MountRecord> tempRecords_{};
+
+		/** @brief Publish accumulated results in bounded batches. */
+		void run(const std::vector<std::string>& files) {
 
 			if (!silentMode_) tempRecords_.reserve(kBatchSize);
+			for (const auto& file : files) {
+				process(file);
+				if (tempRecords_.size() == kBatchSize) {
+					publishRecords(tempRecords_);
+					tempRecords_.clear();
+				}
+			}
+			if (!tempRecords_.empty()) publishRecords(tempRecords_);
 
 		}
+
+	private:
+		static constexpr std::size_t kBatchSize = 50;
 
 		/**
 		 * @brief Mounts one image (or records why it was skipped / failed).
@@ -868,28 +816,18 @@ namespace {
 
 			if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) {
 				if (cancelledTasks_) cancelledTasks_->fetch_add(1, std::memory_order_relaxed);
-				recordFail(isoFile, "cxl");
-				return;
+				return recordFail(isoFile, "cxl");
 			}
 
 			posix::Stat isoStat{};
 			ImageInfo imgInfo;
-			if (const char* err = precheck(isoFile, isoStat, imgInfo)) {
-				recordFail(isoFile, err);
-				return;
-			}
+			if (const char* err = precheck(isoFile, isoStat, imgInfo)) return recordFail(isoFile, err);
 
 			const std::string mountPoint = buildMountPoint(isoFile);
 
-			if (isAlreadyMounted(mountPoint, isoStat)) {
-				recordSkip(isoFile);
-				return;
-			}
+			if (isAlreadyMounted(mountPoint, isoStat)) return recordSkip(isoFile);
 
-			if (!prepareMountPointDir(mountPoint)) {
-				recordFail(isoFile, "mkdirFailed");
-				return;
-			}
+			if (!prepareMountPointDir(mountPoint)) return recordFail(isoFile, "mkdirFailed");
 
 			const FsDriver driver = configureMount(isoFile, mountPoint, imgInfo);
 
@@ -899,29 +837,6 @@ namespace {
 				onMountFailure(isoFile, mountPoint, driver);
 
 		}
-
-		/**
-		 * @brief Publish accumulated mount records once the batch threshold is reached.
-		 */
-		void maybeFlush() {
-
-			if (!silentMode_ && tempRecords_.size() >= kBatchSize) flush();
-
-		}
-
-		/**
-		 * @brief Publish the accumulated results to the shared batch state.
-		 */
-		void flush() {
-
-			if (silentMode_ || tempRecords_.empty()) return;
-			publishRecords(tempRecords_);
-			tempRecords_.clear();
-
-		}
-
-	private:
-		static constexpr std::size_t kBatchSize = 50;
 
 		// Existence (single stat() also feeds the inode cache),
 		// regular-file check and image detection. Returns an error code, or nullptr.
@@ -1038,15 +953,6 @@ namespace {
 
 		}
 
-		libmnt_context*                    ctx_;
-		MountCounter*                      completedTasks_;
-		MountCounter*                      failedTasks_;
-		MountCounter*                      skippedTasks_;
-		MountCounter*                      cancelledTasks_;
-		const bool                         silentMode_;
-		std::unordered_set<std::string>    mountPointCache_;
-		std::unordered_set<std::uint64_t>  mountedInodes_;
-		std::vector<MountRecord>           tempRecords_;
 	};
 
 } // namespace
@@ -1106,32 +1012,15 @@ void mountIsoFiles(
 	MountCounter* cancelledTasks)
 {
 
-	if (posix::geteuid() != 0) {
-		failAllNeedsRoot(isoFiles, failedTasks, silentMode);
-		return;
-	}
+	if (posix::geteuid() != 0) return failAllNeedsRoot(isoFiles, failedTasks, silentMode);
 
-	libmnt_context* ctx = mnt_new_context();
-	if (!ctx) {
-		reportContextFailure(silentMode);
-		return;
-	}
-	CtxGuard ctxGuard{ctx};
+	std::unique_ptr<libmnt_context, decltype(&mnt_free_context)> ctx(mnt_new_context(), mnt_free_context);
+	if (!ctx) return reportContextFailure(silentMode);
 
-	// Ensure the base ISOs directory exists once, up front, so we don't
-	// redundantly re-check/re-create it on every iteration of the loop below.
-	{
-		std::error_code baseEc;
-		fs::create_directories("/mnt/ISOs", baseEc);
-	}
-
-	MountBatch batch(ctx, completedTasks, failedTasks, skippedTasks, silentMode, cancelledTasks);
-
-	for (const auto& isoFile : isoFiles) {
-		batch.process(isoFile);
-		batch.maybeFlush();
-	}
-	batch.flush();
+	std::error_code baseEc;
+	fs::create_directories("/mnt/ISOs", baseEc);
+	MountBatch batch{ctx.get(), completedTasks, failedTasks, skippedTasks, cancelledTasks, silentMode};
+	batch.run(isoFiles);
 
 }
 
@@ -1146,14 +1035,7 @@ namespace {
 	std::string displayedPathKey(const std::string& isoPath) {
 
 		auto [dir, file] = extractDirectoryAndFilename(isoPath, "mount");
-		std::string key;
-		if (displayConfig::toggleNamesOnly) {
-			key.assign(file);
-		} else {
-			key.reserve(dir.size() + file.size() + 1);
-			appendText(key, {dir, "/", file});
-		}
-		return key;
+		return buildDisplaySrc(dir, file);
 	}
 
 	/**

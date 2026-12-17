@@ -42,10 +42,7 @@ static std::uint64_t getDaaIsoSize(const std::string& path) {
 	daa_t daa;
 	if (!f.read(reinterpret_cast<char*>(&daa), sizeof(daa))) return 0;
 
-	// Determine host endianness (0 = little-endian, no swap)
-	int endian = 1;
-	if (*reinterpret_cast<const char*>(&endian)) endian = 0;
-	swap_daa_if_be(&daa, endian);
+	swap_daa_if_be(&daa, std::endian::native == std::endian::big);
 
 	// Check signature (basic validation)
 	if (std::strncmp(reinterpret_cast<const char*>(daa.sign), "DAA", 16) != 0 &&

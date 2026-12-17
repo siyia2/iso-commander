@@ -142,12 +142,12 @@ namespace isocmd_tests {
 		const auto null = fs::canonical("/dev/null").string();
 		const auto zero = fs::canonical("/dev/zero").string();
 		const auto full = fs::canonical("/dev/full").string();
-		const auto map = parseDeviceMappings(" 2 > /dev/zero ; 1 > /dev/null ; 1 > /dev/full ;", files, errors);
+		const auto map = parseDeviceMappings(" 2 > /dev/zero ; 1 > /dev/null ; 1 > /dev/full ;", files.size(), errors);
 		CHECK(errors.empty());
 		CHECK(map == std::vector<std::pair<std::size_t, std::string>>({{2, zero}, {1, null}, {1, full}}));
 		auto rejected = [&](std::string_view input, std::string_view expected) {
 
-			parseDeviceMappings(std::string(input), files, errors);
+			parseDeviceMappings(std::string(input), files.size(), errors);
 			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& e) {return e.find(expected) != std::string::npos;}));
 
 		};
@@ -156,6 +156,13 @@ namespace isocmd_tests {
 		rejected("0>/dev/null", "Invalid index");
 		rejected("3>/dev/null", "Invalid index");
 		rejected("x>/dev/null", "Invalid index");
+		rejected("1abc>/dev/null", "Invalid index");
+		rejected("1.5>/dev/null", "Invalid index");
+		rejected("1 2>/dev/null", "Invalid index");
+		rejected("+1>/dev/null", "Invalid index");
+		rejected("-1>/dev/null", "Invalid index");
+		rejected("  >/dev/null", "Invalid index");
+		rejected("18446744073709551616>/dev/null", "Invalid index");
 		rejected("1 /dev/null", "Invalid pair format");
 		rejected("1>relative", "Invalid device path");
 		rejected("1>/dev/isocmd-test-nonexistent-device", "Device not found");

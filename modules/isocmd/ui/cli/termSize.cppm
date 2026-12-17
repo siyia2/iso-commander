@@ -31,6 +31,11 @@ export {
 	};
 
 	/**
+	 * @brief Read stdout dimensions without consulting any cached value.
+	 */
+	TermSize queryTerminalSize();
+
+	/**
 	 * @brief Current terminal size in columns and rows.
 	 *
 	 * Queries @c TIOCGWINSZ on stdout and remembers every successful reading.

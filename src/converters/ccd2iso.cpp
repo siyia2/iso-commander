@@ -47,8 +47,8 @@ namespace fs = std::filesystem;
  *
  * Reads sequential `CcdSector` records from `ccdPath`, extracts payload data of size
  * `DATA_SIZE` for Mode 1 and Mode 2 sectors, and writes them to `isoPath`. Encountering
- * sector mode `0xE2` terminates conversion early and returns `true`; any unsupported sector
- * mode or I/O failure returns `false`.
+ * sector mode `0xE2` ends the stream. At least one complete data sector is required.
+ * An incomplete trailing sector after valid data is ignored.
  *
  * The function polls `GlobalState::g_operationCancelled` before and during sector
  * processing. If cancellation is detected after opening the output file, the stream is
@@ -60,13 +60,10 @@ namespace fs = std::filesystem;
  *             (`DATA_SIZE`) after each sector is written using relaxed memory ordering.
  *             May be `nullptr` if progress tracking is not needed.
  *
- * @return `true` if conversion completes or stops cleanly at sector mode `0xE2`;
- *         `false` if cancelled, if files cannot be opened/written, or if an unexpected
- *         sector mode is encountered.
+ * @return True after writing at least one payload and closing the output successfully.
+ *         Cancellation, unsupported sector modes and I/O errors return false.
  *
- * @note On failure or cancellation after output creation, partial files are cleaned up only
- *       on cancellation paths; I/O or unsupported-mode failures return `false` without
- *       explicitly removing `isoPath`.
+ * @note Cancellation removes the partial output. The batch caller cleans up other failures.
  */
 bool convertCcdToIso(
 	const std::string& ccdPath,
@@ -79,7 +76,8 @@ bool convertCcdToIso(
 	}
 
 	std::ifstream ccdFile(ccdPath, std::ios::binary);
-	if (!ccdFile) return false;
+	CcdSector sector;
+	if (!ccdFile.read(sector.bytes, sizeof sector.bytes) || sector.mode() == 0xe2) return false;
 
 	std::ofstream isoFile(isoPath, std::ios::binary);
 	if (!isoFile) return false;
@@ -92,16 +90,16 @@ bool convertCcdToIso(
 		return true;
 	};
 
-	CcdSector sector;
-	while (ccdFile.read(sector.bytes, sizeof sector.bytes)) {
+	do {
 		if (stopIfCancelled()) return false;
-		if (sector.mode() == 0xe2) return true;
 		if (sector.mode() != 1 && sector.mode() != 2) return false;
 
 		isoFile.write(sector.payload(), DATA_SIZE);
 		if (stopIfCancelled() || !isoFile) return false;
 		if (completedBytes) completedBytes->fetch_add(DATA_SIZE, std::memory_order_relaxed);
 		if (stopIfCancelled()) return false;
-	}
-	return true;
+	} while (ccdFile.read(sector.bytes, sizeof sector.bytes) && sector.mode() != 0xe2);
+
+	isoFile.close();
+	return !ccdFile.bad() && !isoFile.fail();
 }

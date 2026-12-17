@@ -8,6 +8,7 @@
 module isocmd.ui.interface.pagination;
 
 import std;
+import isocmd.converters.shared.imageFormat;
 import isocmd.ui.info.help;
 
 // Third-Party Library Headers
@@ -59,74 +60,55 @@ PageAction navigatePage(std::string_view command, std::size_t total, std::size_t
 
 namespace {
 
-	/**
-	 * @brief Handles the '?' help command, updating ISO list state and triggering help selections.
-	 *
-	 * @param filteringIndicator Shared flag indicating an active filter interaction.
-	 * @param isUnmount Flag indicating whether the current operation is 'umount'.
-	 * @param isMount Flag indicating whether the current operation is 'mount'.
-	 * @param isAtISOList Pointer to an atomic boolean tracking ISO list position state.
-	 * @param needsScreenClear Reference to the flag set to true if the screen needs to be cleared/redrawn.
-	 */
-	void handleHelpCommand(bool isUnmount, bool isMount, std::atomic<bool>* isAtISOList, bool& needsScreenClear, std::atomic<bool>* filteringIndicator) {
+	/** @brief Leave list mode while displaying selection help. */
+	void handleHelpCommand(bool isUnmount, bool isMount, std::atomic<bool>* atList,
+		std::atomic<bool>* filtering) {
 
-		bool isAtISOListForHelp = isAtISOList ? isAtISOList->load() : false;
-		if (isAtISOList) isAtISOList->store(false);
-		helpSelections(isAtISOListForHelp, isUnmount, isMount);
-		if (filteringIndicator) filteringIndicator->store(false);
-		needsScreenClear = true;
+		bool wasAtList = atList && atList->exchange(false);
+		helpSelections(wasAtList, isUnmount, isMount);
+		if (filtering) filtering->store(false);
 
 	}
 
-	/**
-	 * @brief Handles the '*' filename-only toggle command and refreshes sorting/filtering indices.
-	 *
-	 * @param filteredFiles Paths retained by the active filter.
-	 * @param isUnmount Flag indicating whether the current operation is 'umount' (disables toggle).
-	 * @param isFiltered Flag indicating if the current file list is filtered.
-	 * @param isConversion Flag indicating if the current operation is an ISO conversion.
-	 * @param needsSorting Reference to a flag indicating whether sorting needs to be re-run.
-	 * @param needsScreenClear Reference to the flag set to true if the screen needs to be cleared/redrawn.
-	 */
-	void handleToggleNamesCommand(bool isUnmount, bool isFiltered, bool isConversion, bool& needsSorting, bool& needsScreenClear, std::vector<std::string>& filteredFiles) {
+	/** @brief Rebuild filtered indices after switching the filename sort key. */
+	void toggleNames(bool filtered, std::vector<std::string>& files) {
 
-		if (!isUnmount) {
-			displayConfig::toggleNamesOnly = !displayConfig::toggleNamesOnly;
-			sortAfterFilenamesOnlyFlag();
+		displayConfig::toggleNamesOnly = !displayConfig::toggleNamesOnly;
+		sortAfterFilenamesOnlyFlag();
+		if (filtered && activeFilter)
+			refreshFilteredSourceIndices(GlobalState::globalIsoFileList, activeFilter, files);
 
-			if (isFiltered && activeFilter.has_value()) {
-				refreshFilteredSourceIndices(
-					GlobalState::globalIsoFileList,
-					activeFilter,
-					filteredFiles
-				);
+	}
+
+	/** @brief Select the layout setting that belongs to the current operation. */
+	bool& listLayout(std::string_view operation, bool conversion) {
+
+		if (operation == "umount") return displayConfig::toggleFullListUmount;
+		if (operation == "mount") return displayConfig::toggleFullListMount;
+		if (operation == "write2usb") return displayConfig::toggleFullListWrite2usb;
+		if (conversion) return displayConfig::toggleFullListConvert2iso;
+		return displayConfig::toggleFullListCpMvRm;
+
+	}
+
+	/** @brief Apply one of the two display switches, preserving disabled commands. */
+	bool changeLayout(std::string_view command, std::string_view operation,
+		bool filtered, bool& needsSorting, std::vector<std::string>& files) {
+
+		const bool unmount = operation == "umount";
+		const bool conversion = std::ranges::contains(imageFormats, operation, &ImageFormatInfo::operation);
+		if (command == "*") {
+			if (!unmount) toggleNames(filtered, files);
+			if (conversion) needsSorting = true;
+		} else if (command == "~") {
+			if (unmount || !displayConfig::toggleNamesOnly) {
+				auto& full = listLayout(operation, conversion);
+				full = !full;
 			}
+		} else {
+			return false;
 		}
-
-		if (isConversion) {
-			needsSorting = true;
-		}
-		needsScreenClear = true;
-
-	}
-
-	/**
-	 * @brief Handles the '~' full-path display toggle command based on the active operation context.
-	 *
-	 * @param isMount Flag indicating whether the current operation is 'mount'.
-	 * @param isUnmount Flag indicating whether the current operation is 'umount'.
-	 * @param isWrite Flag indicating whether the current operation is 'write2usb'.
-	 * @param isConversion Flag indicating whether the current operation is an ISO conversion.
-	 * @param needsScreenClear Reference to the flag set to true if the screen needs to be cleared/redrawn.
-	 */
-	void handleToggleFullListCommand(bool isMount, bool isUnmount, bool isWrite, bool isConversion, bool& needsScreenClear) {
-
-		if      (isMount      && !displayConfig::toggleNamesOnly) displayConfig::toggleFullListMount       = !displayConfig::toggleFullListMount;
-		else if (isUnmount)                                       displayConfig::toggleFullListUmount      = !displayConfig::toggleFullListUmount;
-		else if (isWrite      && !displayConfig::toggleNamesOnly) displayConfig::toggleFullListWrite2usb   = !displayConfig::toggleFullListWrite2usb;
-		else if (isConversion && !displayConfig::toggleNamesOnly) displayConfig::toggleFullListConvert2iso = !displayConfig::toggleFullListConvert2iso;
-		else if               (!displayConfig::toggleNamesOnly)   displayConfig::toggleFullListCpMvRm      = !displayConfig::toggleFullListCpMvRm;
-		needsScreenClear = true;
+		return true;
 
 	}
 
@@ -158,15 +140,6 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
 
 	auto& [totalPages, currentPage] = position;
 
-	const bool isMount      = (operation == "mount");
-	const bool isUnmount    = (operation == "umount");
-	const bool isWrite      = (operation == "write2usb");
-	static constexpr std::string_view conversionOperations[] = {
-		"ccd2iso", "mdf2iso", "nrg2iso", "daa2iso",
-		"uif2iso", "b5i2iso", "cdi2iso", "pdi2iso"
-	};
-	const bool isConversion = std::ranges::find(conversionOperations, operation) != std::end(conversionOperations);
-
 	if (command.find("//") != std::string::npos)
 		return true;
 
@@ -179,22 +152,12 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
 		return true;
 	}
 
-	if (command == "?") {
-		handleHelpCommand(isUnmount, isMount, isAtISOList, needsScreenClear, filteringIndicator);
-		return true;
-	}
-
-	if (command == "*") {
-		handleToggleNamesCommand(isUnmount, isFiltered, isConversion, needsSorting, needsScreenClear, filteredFiles);
-		return true;
-	}
-
-	if (command == "~") {
-		handleToggleFullListCommand(isMount, isUnmount, isWrite, isConversion, needsScreenClear);
-		return true;
-	}
-
-	return false;
+	if (command == "?")
+		handleHelpCommand(operation == "umount", operation == "mount", isAtISOList, filteringIndicator);
+	else if (!changeLayout(command, operation, isFiltered, needsSorting, filteredFiles))
+		return false;
+	needsScreenClear = true;
+	return true;
 
 }
 

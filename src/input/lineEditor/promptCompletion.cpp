@@ -61,12 +61,16 @@ static int current_page = 0;
 static std::string last_common_prefix;
 
 /**
- * @brief List of available special commands for completion.
+ * @brief Filter command names or setting values before computing their common prefix.
  */
-const char* special_cmds[] = {
-	"!clr", "!clr_paths", "!clr_filter", "*stats",
-	nullptr
-};
+static std::vector<std::string> matchingValues(std::string_view text, const auto& values) {
+
+	std::vector<std::string> matches;
+	for (std::string_view value : values)
+		if (value.starts_with(text)) matches.emplace_back(value);
+	return editorCompletionMatches(std::move(matches));
+
+}
 
 /**
  * @brief Collects matching special commands when a trigger is present.
@@ -83,17 +87,11 @@ const char* special_cmds[] = {
  * @param end End index in line buffer (unused).
  * @return Vector of matches (empty if no match).
  */
-std::vector<std::string> completeSpecialCommands(std::string_view text, int start, int end) {
+std::vector<std::string> completeSpecialCommands(std::string_view text, int /*start*/, int /*end*/) {
 
-	(void)start;
-	(void)end;
-
+	static constexpr std::string_view commands[]{"!clr", "!clr_paths", "!clr_filter", "*stats"};
 	if (text.empty() || (text.front() != '!' && text.front() != '*')) return {};
-	std::vector<std::string> candidates;
-	for (const char* name : special_cmds) {
-		if (name && std::string_view(name).starts_with(text)) candidates.emplace_back(name);
-	}
-	return editorCompletionMatches(std::move(candidates));
+	return matchingValues(text, commands);
 
 }
 
@@ -419,10 +417,7 @@ std::vector<std::string> completeSettingValue(std::string_view text, int /*start
 	if (!g_activeSettingValues || g_activeSettingValues->empty()) return {};
 	editorCompletionHandled = 1;
 	editorCompletionAppendCharacter = ' ';
-	std::vector<std::string> candidates;
-	for (const auto& value : *g_activeSettingValues)
-		if (value.starts_with(text)) candidates.push_back(value);
-	return editorCompletionMatches(std::move(candidates));
+	return matchingValues(text, *g_activeSettingValues);
 
 }
 
@@ -438,18 +433,6 @@ struct MappingAssignments {
 	 */
 	bool valid = true;
 };
-
-/**
- * @brief Removes the same surrounding whitespace accepted by the mapping parser.
- */
-static std::string_view trimMappingPart(std::string_view part) {
-
-	constexpr std::string_view whitespace = " \t\n\r\f\v";
-	const auto first = part.find_first_not_of(whitespace);
-	if (first == std::string_view::npos) return {};
-	return part.substr(first, part.find_last_not_of(whitespace) - first + 1);
-
-}
 
 /**
  * @brief Records a complete mapping to a discovered device, ignoring invalid or duplicate pairs.
@@ -537,7 +520,7 @@ static std::vector<std::string> appendRemainingMapping(std::string_view text, Ma
 /**
  * @brief Suppress completion if every candidate already matches at the cursor.
  */
-static std::vector<std::string> mappingMatches(std::vector<std::string> options, const std::string& line,
+static std::vector<std::string> mappingMatches(std::vector<std::string> options, std::string_view line,
 	int start) {
 	if (std::ranges::all_of(options,
 			[&](const auto& value) { return line.compare(start, value.size(), value) == 0; }))
@@ -549,7 +532,7 @@ static std::vector<std::string> mappingMatches(std::vector<std::string> options,
 /**
  * @brief Offer eligible source indices for the current USB mapping token.
  */
-static std::vector<std::string> completeIsoIndex(std::string_view text, int start, const std::string& line,
+static std::vector<std::string> completeIsoIndex(std::string_view text, int start, std::string_view line,
 	const MappingAssignments& assignments) {
 
 	if (!g_completerData.sortedIsos) return {};
@@ -569,7 +552,7 @@ static std::vector<std::string> completeIsoIndex(std::string_view text, int star
 /**
  * @brief Offer available target devices for the current source index.
  */
-static std::vector<std::string> completeUsbDevice(std::string_view text, int start, const std::string& line,
+static std::vector<std::string> completeUsbDevice(std::string_view text, int start, std::string_view line,
 	const MappingAssignments& assignments) {
 
 	if (!g_completerData.usbDevices) return {};
@@ -608,16 +591,13 @@ std::vector<std::string> completeUsbMapping(std::string_view text, int start, in
 	resetLineEditorPagination();
 	editorCompletionHandled = 1;
 
-	std::string current_word(editorLineBuffer + start, end - start);
-	std::string full_line(editorLineBuffer);
+	const std::string_view full_line(editorLineBuffer);
 
 	const auto assignments = collectMappingAssignments(full_line, start);
 	if (text.empty() && g_completerData.usbDevices && !assignments.used.empty() &&
 		assignments.used.size() == g_completerData.usbDevices->size()) return {};
 
-	bool is_device_completion = (current_word.find('>') != std::string::npos);
-
-	if (is_device_completion) {
+	if (text.contains('>')) {
 		if (static_cast<std::size_t>(end) == full_line.size()) {
 			auto remaining = appendRemainingMapping(text, assignments);
 			if (!remaining.empty()) return remaining;
@@ -735,10 +715,8 @@ int clearScreenAndBuffer(int, int) {
 	// the first Esc still clears the list and the second exits.
 	restoreDefaultEscapeBinding();
 
-	const std::string new_text = editorCopyText(0, editorBufferEnd);
-
 	if (RetainAndRestoreLineEditorBuffer::g_editorCompletionMode == 1) {
-		RetainAndRestoreLineEditorBuffer::g_editorPendingText = new_text;
+		RetainAndRestoreLineEditorBuffer::g_editorPendingText = editorCopyText(0, editorBufferEnd);
 
 		editorReplaceLine("");
 		editorDone = 1;
@@ -771,6 +749,20 @@ int dismissCompletionListAndClearScreen(int a, int b) {
 
 	lastCompletion.reset();
 	return clearScreenAndBuffer(a, b);
+
+}
+
+/**
+ * @brief Append a slash when the active editor buffer names a directory.
+ */
+static void finishDirectory() {
+
+	if (!editorBufferEnd || editorLineBuffer[editorBufferEnd - 1] == '/') return;
+	posix::Stat st;
+	if (posix::stat(editorLineBuffer, &st) == 0 && posix::isDirectory(st.st_mode)) {
+		editorCursor = editorBufferEnd;
+		editorInsertText("/");
+	}
 
 }
 
@@ -808,11 +800,7 @@ int dismissCompletionListAndClearScreen(int a, int b) {
  * @param invoking_key Triggering key (unused).
  * @return Return value of @c editorCompleteInternal.
  */
-int completePrompt(int ignore, int invoking_key)
-{
-
-	(void)ignore;
-	(void)invoking_key;
+int completePrompt(int /*ignore*/, int /*invoking_key*/) {
 
 	const bool had_previous_listing = lastCompletion.has_value();
 
@@ -826,33 +814,13 @@ int completePrompt(int ignore, int invoking_key)
 	const int old_point = editorCursor;
 	const std::string old_text = editorCopyText(0, editorBufferEnd);
 
-	int ret;
-	if (editorLastCommand == completePrompt)
-		ret = editorCompleteInternal('?');
-	else
-		ret = editorCompleteInternal('!');
+	const int ret = editorCompleteInternal(editorLastCommand == completePrompt ? '?' : '!');
+	const std::string_view updated(editorLineBuffer ? editorLineBuffer : "", editorBufferEnd);
+	const bool changed = editorCursor != old_point || old_text != updated;
 
-	const std::string new_text = editorCopyText(0, editorBufferEnd);
+	if (changed) finishDirectory();
 
-	const bool input_changed =
-		editorCursor != old_point || old_text != new_text;
-
-	// Redraw when completion changes the input, or when a previous
-	// listing was dismissed by an attempt that produced no new listing.
-	if (input_changed ||
-		(had_previous_listing && !list_shown_during_completion)) {
-
-		if (input_changed) {
-			posix::Stat st;
-			if (posix::stat(new_text.c_str(), &st) == 0 && posix::isDirectory(st.st_mode)) {
-				const std::size_t len = new_text.size();
-				if (len > 0 && new_text[len - 1] != '/') {
-					editorCursor = static_cast<int>(len);
-					editorInsertText("/");
-				}
-			}
-		}
-
+	if (changed || (had_previous_listing && !list_shown_during_completion)) {
 		clearScreenAndBuffer(0, 0);
 
 		// The redraw restores the default Esc binding. Reinstate the
@@ -864,6 +832,18 @@ int completePrompt(int ignore, int invoking_key)
 	list_shown_during_completion = false;
 
 	return ret;
+
+}
+
+/**
+ * @brief Insert the saved text at startup and consume it once.
+ */
+static void insertPendingText() {
+
+	using namespace RetainAndRestoreLineEditorBuffer;
+	editorInsertText(g_editorPendingText);
+	editorCursor = editorBufferEnd;
+	g_editorPendingText.clear();
 
 }
 
@@ -893,19 +873,13 @@ void restoreLineEditorBuffer() {
 	editorBindKey('\f', clearScreenAndBuffer);
 	editorBindKey('\t', completePrompt);
 
-	if (!RetainAndRestoreLineEditorBuffer::g_editorPendingText.empty()) {
-		editorStartupHook = []() -> int {
-
-			if (!RetainAndRestoreLineEditorBuffer::g_editorPendingText.empty()) {
-				editorInsertText(RetainAndRestoreLineEditorBuffer::g_editorPendingText);
-				editorCursor = editorBufferEnd;
-				RetainAndRestoreLineEditorBuffer::g_editorPendingText = "";
-			}
+	using namespace RetainAndRestoreLineEditorBuffer;
+	editorStartupHook = nullptr;
+	if (!g_editorPendingText.empty()) {
+		editorStartupHook = [] {
+			if (!g_editorPendingText.empty()) insertPendingText();
 			return 0;
-
 		};
-	} else {
-		editorStartupHook = nullptr;
 	}
 
 }
@@ -934,9 +908,7 @@ void armPendingInputRestore() {
 	if (RetainAndRestoreLineEditorBuffer::g_editorPendingText.empty()) return;
 	editorStartupHook = []() -> int {
 
-		editorInsertText(RetainAndRestoreLineEditorBuffer::g_editorPendingText);
-		editorCursor = editorBufferEnd;
-		RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
+		insertPendingText();
 		editorStartupHook = nullptr;   // one-shot
 		return 0;
 

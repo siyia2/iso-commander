@@ -12,6 +12,19 @@ import std;
 export {
 
 	/**
+	 * @brief Remove ASCII whitespace from an ISO index or device path.
+	 */
+	inline std::string_view trimMappingPart(std::string_view part) {
+
+		constexpr std::string_view whitespace = " \t\n\r\f\v";
+		const auto first = part.find_first_not_of(whitespace);
+		if (first == std::string_view::npos) return {};
+		return part.substr(first, part.find_last_not_of(whitespace) - first + 1);
+
+	}
+
+
+	/**
 	 * @brief Checks immediate or latched cancellation of a USB write.
 	 *
 	 * @param token Batch stop token; an empty token checks only the global flag.
@@ -59,7 +72,7 @@ export {
 	 * metadata and loads the atomic values individually, not as a coherent snapshot.
 	 * Rows must remain at stable addresses while workers use them.
 	 */
-	struct ProgressInfo {
+	struct ProgressInfo final {
 		/**
 		 * @brief Display filename of the source image.
 		 */
@@ -149,6 +162,30 @@ export {
 		 * @brief Live readback speed in MiB/s.
 		 */
 		std::atomic<double> verificationSpeed{0.0};
+
+		/** @brief Report a failed task, returning the corresponding operation result. */
+		bool fail() noexcept {
+
+			failed.store(true);
+			return false;
+
+		}
+
+		/** @brief Preserve an observed cancellation instead of reporting an I/O failure. */
+		bool failUnlessCancelled() noexcept {
+
+			return cancelObserved.load() ? false : fail();
+
+		}
+
+		/** @brief Publish completion only after a successful flush or verification. */
+		void complete() noexcept {
+
+			progress.store(100);
+			completed.store(true);
+
+		}
+
 
 		/**
 		 * @brief Creates a progress row with zeroed counters and unset result flags.

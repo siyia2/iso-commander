@@ -11,6 +11,7 @@ import isocmd.util.stringManipulation;
 
 import isocmd.core.cancellation;
 import isocmd.ui.display.themes;
+import isocmd.ui.info.verbose;
 
 /**
  * @brief Account for a successful rename without copying the file.

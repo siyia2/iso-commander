@@ -11,35 +11,30 @@ import std;
 import isocmd.platform.posix;
 
 /**
- * @brief Queries the terminal dimensions and caches the last valid size.
- *
- * Reads TIOCGWINSZ from stdout. If the query fails or returns a zero
- * dimension, falls back to the last successful reading. Both dimensions
- * are packed into one atomic value to prevent torn pairs across threads.
- *
- * @return Terminal columns and rows, or {0, 0} before the first valid query.
+ * @brief Return an unknown size if stdout has no usable terminal dimensions.
+ */
+TermSize queryTerminalSize() {
+
+	posix::winsize ws{};
+	if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) != 0) return {};
+	return {ws.ws_col, ws.ws_row};
+
+}
+
+/**
+ * @brief Retain the last valid pair atomically for callers on different threads.
  */
 TermSize terminalSize() {
 
 	static std::atomic<std::uint64_t> lastGood{0};
-
-	posix::winsize ws{};
-
-	if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) == 0 &&
-		ws.ws_col > 0 && ws.ws_row > 0) {
-		lastGood.store(
-			(std::uint64_t{ws.ws_col} << 32) | std::uint64_t{ws.ws_row},
-			std::memory_order_relaxed);
-
-		return {ws.ws_col, ws.ws_row};
+	const auto size = queryTerminalSize();
+	if (size.known()) {
+		lastGood.store((std::uint64_t{size.cols} << 32) | size.rows, std::memory_order_relaxed);
+		return size;
 	}
 
-	const std::uint64_t v = lastGood.load(std::memory_order_relaxed);
-
-	return {
-		static_cast<std::size_t>(v >> 32),
-		static_cast<std::size_t>(v & 0xFFFFFFFFu)
-	};
+	const auto packed = lastGood.load(std::memory_order_relaxed);
+	return {static_cast<std::size_t>(packed >> 32), static_cast<std::size_t>(packed & 0xFFFFFFFFu)};
 
 }
 

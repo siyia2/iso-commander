@@ -62,365 +62,71 @@ namespace {
 
 	} // namespace iso_layout
 
-	//---- Case folding -------------------------------------------
-	namespace case_fold {
-
-		/**
-		 * @brief Converts ASCII uppercase bytes to lowercase using a lookup table.
-		 * Leaves non-ASCII bytes unchanged so the scan is independent of locale.
-		 */
-		const std::array<std::uint8_t, 256>& table() {
-
-			static const auto t = [] {
-
-				std::array<std::uint8_t, 256> a{};
-				for (int i = 0; i < 256; ++i)
-					a[i] = static_cast<std::uint8_t>((i >= 'A' && i <= 'Z') ? i + ('a' - 'A') : i);
-				return a;
-
-			}();
-			return t;
-
-		}
-
-	} // namespace case_fold
-
-	//---- Windows signature bitmask layout -----------------------
-	//
-	// Each pattern occupies 3 consecutive bits, one per encoding:
-	//   bit (pattern * 3 + encoding)
-	//
-	namespace win_signature {
-
-		/**
-		 * @brief Index of each signature in kPatterns (also its group number in the bitmask).
-		 */
-		enum Pattern  : int { BootWim = 0, BootmgrEfi = 1, Bootmgr = 2 };
-
-		/**
-		 * @brief Byte encoding in which a signature is searched for.
-		 */
-		enum Encoding : int {
-			/**
-			 * @brief one byte per character
-			 */
-			Ascii   = 0,
-
-			/**
-			 * @brief character byte followed by 0x00 (Joliet/UDF on Windows)
-			 */
-			Utf16Le = 1,
-
-			/**
-			 * @brief 0x00 followed by the character byte
-			 */
-			Utf16Be = 2
-		};
-
-		/**
-		 * @brief Number of encodings per pattern.
-		 */
-		constexpr int kEncodingCount = 3;
-
-		/**
-		 * @brief Lower-case signatures, indexed by Pattern.
-		 */
-		constexpr std::array<std::string_view, 3> kPatterns{
-			"boot.wim", "bootmgr.efi", "bootmgr"};
-
-		/**
-		 * @brief Assigns one bit to each filename/encoding pair in the match mask.
-		 */
-		constexpr std::uint32_t bit(int pattern, int encoding) {
-
-			return 1u << (pattern * kEncodingCount + encoding);
-
-		}
-
-		/**
-		 * @brief Combines the bits for ASCII, UTF-16LE and UTF-16BE of one filename.
-		 */
-		constexpr std::uint32_t group(int pattern) {
-
-			return bit(pattern, Ascii) | bit(pattern, Utf16Le) | bit(pattern, Utf16Be);
-
-		}
-
-		/**
-		 * @brief Any encoding of "boot.wim" (0b000000111).
-		 */
-		constexpr std::uint32_t kMaskBootWim = group(BootWim);
-
-		/**
-		 * @brief Any encoding of "bootmgr.efi" or "bootmgr" (0b111111000).
-		 */
-		constexpr std::uint32_t kMaskBootMgr = group(BootmgrEfi) | group(Bootmgr);
-
-		/**
-		 * @brief Recognizes likely Windows media when boot.wim and either bootmgr
-		 * or bootmgr.efi have been found, in any supported encoding.
-		 */
-		constexpr bool isComplete(std::uint32_t found) {
-
-			return (found & kMaskBootWim) != 0 && (found & kMaskBootMgr) != 0;
-
-		}
-
-	} // namespace win_signature
-
-	//---- Aho-Corasick automaton ---------------------------------
-	namespace aho_corasick {
-
-		/**
-		 * @brief A node in the automaton trie.
-		 *
-		 * After construction @c next is a full goto table (no -1 entries remain), so
-		 * the scan loop needs no failure-link chasing.
-		 */
-		struct Node {
-			/**
-			 * @brief Transition per input byte; -1 only while building.
-			 */
-			std::array<int, 256> next{};
-
-			/**
-			 * @brief Longest proper suffix that is also a prefix.
-			 */
-			int                 fail{0};
-
-			/**
-			 * @brief Match bits, including those inherited via failure links.
-			 */
-			std::uint32_t       match{0};
-
-			/**
-			 * @brief Initialize a node used to inspect the image filesystem.
-			 */
-			Node() {
-
-				next.fill(-1);
-
-			}
-		};
-
-		namespace detail {
-
-			/**
-			 * @brief Inserts one pattern in one encoding into the trie.
-			 *
-			 * Characters are case-folded with case_fold::table() and expanded to the
-			 * requested encoding (one byte, or two bytes with a 0x00 before/after). The
-			 * terminal node is tagged with win_signature::bit(pattern, encoding).
-			 *
-			 * @par Utility
-			 * Adds one byte representation of an ASCII filename signature. Searching
-			 * all three supported encodings handles common optical-image layouts
-			 * without parsing the filesystem.
-			 *
-			 * @param trie     Trie under construction; node 0 is the root.
-			 * @param text     Pattern text (any case; folded to lower case).
-			 * @param pattern  Pattern index.
-			 * @param encoding Encoding index.
-			 */
-			void addPattern(std::vector<Node>& trie,
-				std::string_view text, int pattern, int encoding) {
-
-				using namespace win_signature;
-				const auto& fold = case_fold::table();
-
-				int cur = 0;
-				auto step = [&](std::uint8_t byte) {
-
-					if (trie[cur].next[byte] == -1) {
-						trie[cur].next[byte] = static_cast<int>(trie.size());
-						trie.emplace_back();
-					}
-					cur = trie[cur].next[byte];
-
-				};
-
-				for (char raw : text) {
-					const std::uint8_t c = fold[static_cast<std::uint8_t>(raw)];
-					switch (encoding) {
-						case Ascii:   step(c);                 break;
-						case Utf16Le: step(c);    step(0x00);  break;
-						case Utf16Be: step(0x00); step(c);     break;
-					}
-				}
-				trie[cur].match |= bit(pattern, encoding);
-
-			}
-
-			/**
-			 * @brief Computes failure links and completes the goto function (BFS).
-			 *
-			 * Processes nodes in breadth-first order so each node's failure target is
-			 * already finished when it is needed. Missing transitions are filled from the
-			 * failure target, and each node inherits its failure target's match bits.
-			 *
-			 * @par Utility
-			 * Completed transitions allow a single-pass scan without failure-link
-			 * traversal. Inherited matches preserve signatures ending at a suffix
-			 * of a matched prefix.
-			 *
-			 * @param trie Trie whose patterns have all been inserted.
-			 */
-			void buildFailureLinks(std::vector<Node>& trie) {
-
-				std::queue<int> q;
-				for (int c = 0; c < 256; ++c) {
-					int& child = trie[0].next[c];
-					if (child == -1) {
-						child = 0;
-					} else {
-						trie[child].fail = 0;
-						q.push(child);
-					}
-				}
-				while (!q.empty()) {
-					const int u = q.front();
-					q.pop();
-					trie[u].match |= trie[trie[u].fail].match;
-					for (int c = 0; c < 256; ++c) {
-						const int v = trie[u].next[c];
-						if (v == -1) {
-							trie[u].next[c] = trie[trie[u].fail].next[c];
-						} else {
-							trie[v].fail = trie[trie[u].fail].next[c];
-							q.push(v);
-						}
-					}
-				}
-
-			}
-
-		} // namespace detail
-
-		/**
-		 * @brief Builds (once) and returns the immutable automaton.
-		 *
-		 * Matches "boot.wim", "bootmgr.efi" and "bootmgr" case-insensitively in
-		 * ASCII, UTF-16LE and UTF-16BE. Thread-safe via static-local initialisation.
-		 *
-		 * @par Utility
-		 * Building the search tool takes some work, but the result never changes. So
-		 * it is built the first time it is needed and reused after that.
-		 */
-		const std::vector<Node>& automaton() {
-
-			static const auto nodes = [] {
-
-				std::vector<Node> trie;
-				trie.emplace_back();
-
-				for (int p = 0; p < static_cast<int>(win_signature::kPatterns.size()); ++p)
-					for (int e = 0; e < win_signature::kEncodingCount; ++e)
-						detail::addPattern(trie, win_signature::kPatterns[p], p, e);
-
-				detail::buildFailureLinks(trie);
-				return trie;
-
-			}();
-			return nodes;
-
-		}
-
-		/**
-		 * @brief Scans a memory window in a single O(n) pass.
-		 *
-		 * Stops as soon as both signature groups have been seen.
-		 *
-		 * @par Utility
-		 * Looks for all the file names, in all their forms, in a single pass through the
-		 * data, instead of reading it once per name. That matters because up to 32 MiB
-		 * are searched.
-		 *
-		 * @return Bitmask of matched (pattern, encoding) bits.
-		 */
-		std::uint32_t scan(const char* addr, std::size_t size) {
-
-			const auto& ac   = automaton();
-			const auto& fold = case_fold::table();
-
-			std::uint32_t found = 0;
-			int           cur   = 0;
-			for (std::size_t i = 0; i < size; ++i) {
-				cur    = ac[cur].next[fold[static_cast<std::uint8_t>(addr[i])]];
-				found |= ac[cur].match;
-				if (win_signature::isComplete(found)) break;
-			}
-			return found;
-
-		}
-
-	} // namespace aho_corasick
-
-	//---- Read-only file mapping ---------------------------------
 	/**
-	 * @brief Maps part of a file into memory for read-only access.
-	 * The operating system loads pages on demand. The mapping is released when
-	 * this object goes out of scope; check ok() before accessing the data.
+	 * @brief Shift-And masks for a lowercase ASCII filename in three encodings.
+	 *
+	 * One bit represents one byte position. The three encodings occupy consecutive
+	 * ranges separated by unused bits, so matches cannot cross between ranges.
 	 */
-	class ScopedMapping {
-	public:
-		/**
-		 * @brief Maps the first length bytes of an open file without taking ownership
-		 * of the file descriptor. The length must not exceed the file size.
-		 */
-		ScopedMapping(int fd, std::size_t length)
-			: addr_(posix::mmap(nullptr, length, posix::kPROT_READ, posix::kMAP_PRIVATE, fd, 0)),
-			  length_(length) {}
+	struct Signature {
+		std::array<std::uint64_t, 256> matches{};
+		std::uint64_t starts = 0;
+		std::uint64_t ends = 0;
 
 		/**
-		 * @brief Releases a successful mapping automatically.
+		 * @brief Compile ASCII, UTF-16LE and UTF-16BE patterns at build time.
 		 */
-		~ScopedMapping() {
+		consteval explicit Signature(std::string_view name) {
 
-			if (ok()) posix::munmap(addr_, length_);
+			if (name.empty() || name.size() > 12) throw "Invalid signature length";
+			std::uint64_t bit = 1;
+			auto add = [&](unsigned char byte) {
+				matches[byte] |= bit;
+				if (byte >= 'a' && byte <= 'z') matches[byte - 'a' + 'A'] |= bit;
+				bit <<= 1;
+			};
+
+			enum Encoding { Ascii, LittleEndian, BigEndian };
+			for (auto encoding : {Ascii, LittleEndian, BigEndian}) {
+				starts |= bit;
+				for (auto byte : name) {
+					if (encoding == BigEndian) add(0);
+					add(byte);
+					if (encoding == LittleEndian) add(0);
+				}
+				ends |= bit >> 1;
+				bit <<= 1;
+			}
 
 		}
 
 		/**
-		 * @brief Disallow copy construction of this ScopedMapping instance.
+		 * @brief Advance all partial matches and start new ones at this byte.
 		 */
-		ScopedMapping(const ScopedMapping&)            = delete;
+		bool advance(std::uint64_t& state, unsigned char byte) const {
 
-		/**
-		 * @brief Disallow copy assignment of this ScopedMapping instance.
-		 */
-		ScopedMapping& operator=(const ScopedMapping&) = delete;
-
-		/**
-		 * @brief Reports whether the file mapping succeeded.
-		 */
-		bool ok() const { return addr_ != posix::mapFailed(); }
-
-		/**
-		 * @brief Returns the mapped data pointer; valid only if ok() is true.
-		 */
-		const char* data() const { return static_cast<const char*>(addr_); }
-
-		/**
-		 * @brief Returns the mapped length in bytes, not necessarily the file size.
-		 */
-		std::size_t size() const { return length_; }
-
-		/**
-		 * @brief Requests read-ahead for a sequential scan.
-		 * MADV_WILLNEED requests prefetch of the initial region; MADV_SEQUENTIAL
-		 * describes the access pattern for the whole mapping. Both hints are best-effort.
-		 */
-		void adviseSequentialScan(std::size_t eagerBytes) const {
-
-			posix::madvise(addr_, std::min(eagerBytes, length_), posix::kMADV_WILLNEED);
-			posix::madvise(addr_, length_, posix::kMADV_SEQUENTIAL);
+			state = ((state << 1) | starts) & matches[byte];
+			return state & ends;
 
 		}
-
-	private:
-		void*       addr_;
-		std::size_t length_;
 	};
+
+	/**
+	 * @brief Find both signatures in any order. The bootmgr prefix also covers bootmgr.efi.
+	 */
+	bool hasWindowsFiles(std::string_view bytes) {
+
+		static constexpr Signature image("boot.wim"), manager("bootmgr");
+		std::uint64_t imageState = 0, managerState = 0;
+		bool foundImage = false, foundManager = false;
+		for (unsigned char byte : bytes) {
+			foundImage |= image.advance(imageState, byte);
+			foundManager |= manager.advance(managerState, byte);
+			if (foundImage && foundManager) return true;
+		}
+		return false;
+
+	}
 
 } // namespace
 
@@ -466,7 +172,7 @@ namespace iso_detect {
 	 *
 	 * Maps up to the first 32 MiB of the file and checks, in order:
 	 *  1. a valid volume header at sector 16 (PVD "CD001", or UDF "NSR02"/"NSR03");
-	 *  2. a single-pass Aho-Corasick scan for "boot.wim" and "bootmgr[.efi]",
+	 *  2. a single-pass Shift-And scan for "boot.wim" and "bootmgr[.efi]",
 	 *     case-insensitive, in ASCII, UTF-16LE and UTF-16BE.
 	 *
 	 * The 32 MiB window is a heuristic: images with signatures outside that
@@ -489,14 +195,16 @@ namespace iso_detect {
 
 		if (fileSize < kMinFileSize) return false;
 
-		const ScopedMapping map(fd, std::min(static_cast<std::size_t>(fileSize), kMaxWindow));
-		if (!map.ok()) return false;
+		const auto length = std::min(static_cast<std::size_t>(fileSize), kMaxWindow);
+		auto* addr = posix::mmap(nullptr, length, posix::kPROT_READ, posix::kMAP_PRIVATE, fd, 0);
+		if (addr == posix::mapFailed()) return false;
+		const auto unmap = [length](void* data) { posix::munmap(data, length); };
+		std::unique_ptr<void, decltype(unmap)> mapping(addr, unmap);
 
-		map.adviseSequentialScan(kEagerBytes);
-
-		if (!iso_layout::hasValidVolumeHeader(map.data(), map.size())) return false;
-
-		return win_signature::isComplete(aho_corasick::scan(map.data(), map.size()));
+		posix::madvise(addr, std::min(kEagerBytes, length), posix::kMADV_WILLNEED);
+		posix::madvise(addr, length, posix::kMADV_SEQUENTIAL);
+		const auto* data = static_cast<const char*>(addr);
+		return iso_layout::hasValidVolumeHeader(data, length) && hasWindowsFiles({data, length});
 
 	}
 

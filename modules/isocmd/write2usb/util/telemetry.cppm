@@ -8,6 +8,7 @@
 export module isocmd.write2usb.util.telemetry;
 
 import std;
+import isocmd.write2usb.util.writeState;
 
 export namespace write_telemetry {
 
@@ -183,4 +184,25 @@ export namespace write_telemetry {
 		return static_cast<int>(std::min(99.0, (static_cast<double>(written) / total) * 100.0));
 
 	}
-} // namespace write_telemetry
+
+	/** @brief Publish logical bytes, percent and the sampled transfer rate together. */
+	inline void update(ProgressInfo& row, SpeedEstimator& estimator,
+		const std::atomic<std::uint64_t>& written, std::uint64_t total) {
+
+		const auto now = Clock::now();
+		const auto bytes = written.load();
+		row.bytesWritten.store(bytes);
+		row.progress.store(transferPercent(bytes, total));
+		if (auto speed = estimator.sample(bytes, now)) row.speed.store(*speed);
+
+	}
+
+	/** @brief Calculate average MiB/s at the original millisecond resolution. */
+	inline double averageSpeed(std::uint64_t bytes, Clock::time_point start) {
+
+		const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start);
+		return ms.count() > 0 ? (bytes / (1024.0 * 1024.0)) / (ms.count() / 1000.0) : 0.0;
+
+	}
+
+}

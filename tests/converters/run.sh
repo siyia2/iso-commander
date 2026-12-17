@@ -36,6 +36,19 @@ database="$HOME/.local/share/isocmd/database/iso_commander_database.txt"
 cp "$sample" broken.img
 printf '\000' | dd of=broken.img bs=1 seek=2367 conv=notrunc status=none
 
+# No complete payload means no output and no database import.
+mkdir no-payload
+: > no-payload/empty.bin
+head -c 1 "$sample" > no-payload/one.img
+head -c 2351 "$sample" > no-payload/short.IMG
+head -c 2352 "$sample" > no-payload/marker.ccd
+printf '\342' | dd of=no-payload/marker.ccd bs=1 seek=15 conv=notrunc status=none
+cli_run 'c2iso: reject empty and short sectors and leading end markers' 1 c2iso "$PWD/no-payload"
+cli_summary Conversion 0 4; cli_empty stderr
+[ -z "$(find no-payload -name '*.iso' -print)" ] || cli_fail 'empty ISO retained'
+[ ! -s "$database" ] || cli_fail 'invalid output imported'
+cli_pass
+
 cli_run 'c2iso: no paths' 0 c2iso
 cli_has stdout 'No files to c2iso.'; cli_empty stderr; cli_pass
 cli_run 'c2iso: empty directory' 0 c2iso "$PWD/empty"

@@ -37,8 +37,16 @@ namespace windowsWriter_engine::copy {
 			bool requested() const noexcept { return observeUsbWriteCancellation(token, observed); }
 		};
 
-		constexpr unsigned kMaxDirectWriteRestarts = 8;
 		constexpr std::uint64_t kFatMaxFileSize = 0xffffffffULL;
+
+		/** @brief Return a failed copy result with its system error. */
+		bool copyError(int code) {
+
+			posix::error() = code;
+			return false;
+
+		}
+
 
 		/**
 		 * @brief Use the reported DIO alignment, independently of libc's statx
@@ -74,93 +82,6 @@ namespace windowsWriter_engine::copy {
 			}
 
 			return kBufferAlign;
-
-		}
-
-		/**
-		 * @brief Fill a buffer, accumulating short reads and retrying EINTR.
-		 *
-		 * @return Bytes filled (0 = EOF), or -1 on error / cancellation.
-		 */
-		posix::ssize_t fillChunk(int fd_in, char* buf, std::size_t bufferSize, const CopyCancellation& cancelToken) {
-
-			std::size_t total = 0;
-
-			while (total < bufferSize) {
-				if (cancelToken.requested()) return -1;
-
-				const posix::ssize_t n = posix::read(
-					fd_in, buf + total, bufferSize - total
-				);
-
-				if (n < 0) {
-					if (posix::error() == posix::kEINTR) continue;
-
-					return -1;
-				}
-
-				if (n == 0) break;
-
-				total += static_cast<std::size_t>(n);
-			}
-
-			return static_cast<posix::ssize_t>(total);
-
-		}
-
-		/**
-		 * @brief Writes a logical chunk using positional I/O. In direct mode, the final
-		 *        fragment is normally zero-padded by the caller.
-		 *        After an unaligned direct short write, replay the same chunk
-		 *        from its aligned start. Count logical bytes only once.
-		 */
-		bool writeOneChunk(int fd, const char* buf, std::size_t logicalLen,
-			std::size_t writeLen, std::uint64_t chunkOff,
-			std::size_t alignment,
-			std::uint64_t& bytesCopiedTotal,
-			std::atomic<std::uint64_t>& totalAccumulator,
-			const CopyCancellation& cancelToken) {
-
-			std::size_t done = 0;
-			std::size_t highWater = 0;
-			unsigned restarts = 0;
-
-			while (done < writeLen) {
-				if (cancelToken.requested()) return false;
-
-				const posix::ssize_t written = posix::pwrite(fd, buf + done, writeLen - done,
-					static_cast<posix::off_t>(chunkOff + done));
-
-				if (written < 0) {
-					if (posix::error() == posix::kEINTR) continue;
-					return false;
-				}
-
-				if (written == 0 || static_cast<std::size_t>(written) > writeLen - done) {
-					posix::error() = posix::kEIO;
-					return false;
-				}
-
-				done += static_cast<std::size_t>(written);
-				const std::size_t logicalDone = std::min(done, logicalLen);
-				if (logicalDone > highWater) {
-					const auto delta = logicalDone - highWater;
-					bytesCopiedTotal += delta;
-					totalAccumulator.fetch_add(delta);
-					highWater = logicalDone;
-				}
-
-				if (alignment > 1 && done < writeLen && done % alignment != 0) {
-					if (restarts == kMaxDirectWriteRestarts) {
-						posix::error() = posix::kEIO;
-						return false;
-					}
-					++restarts;
-					done = 0;
-				}
-			}
-
-			return true;
 
 		}
 
@@ -267,10 +188,7 @@ namespace windowsWriter_engine::copy {
 			bool syncRange(int fd, std::uint64_t off, std::uint64_t len, unsigned flags) {
 
 				for (;;) {
-					if (cancelToken.requested()) {
-						posix::error() = posix::kECANCELED;
-						return false;
-					}
+					if (cancelToken.requested()) return copyError(posix::kECANCELED);
 					if (posix::sync_file_range(fd, static_cast<posix::off_t>(off),
 							static_cast<posix::off_t>(len), flags) == 0) return true;
 					if (posix::error() != posix::kEINTR) return false;
@@ -345,12 +263,10 @@ namespace windowsWriter_engine::copy {
 			chunk.exactTail = !ctx.toNtfs && chunk.offset + chunk.logicalLen >
 				(kFatMaxFileSize & ~static_cast<std::uint64_t>(ctx.alignment - 1));
 
-			const posix::ssize_t n = fillChunk(ctx.fd_in, chunk.buf, chunk.logicalLen, ctx.cancelToken);
+			const posix::ssize_t n = usb_io::readChunk(ctx.fd_in, chunk.buf, chunk.logicalLen,
+				[&] { return ctx.cancelToken.requested(); });
 			if (n < 0) return false;
-			if (static_cast<std::size_t>(n) != chunk.logicalLen) {
-				posix::error() = posix::kEIO;
-				return false;
-			}
+			if (static_cast<std::size_t>(n) != chunk.logicalLen) return copyError(posix::kEIO);
 
 			if (ctx.checksum) ctx.checksum->update(chunk.buf, chunk.logicalLen);
 			const auto remainder = chunk.logicalLen % ctx.alignment;
@@ -429,6 +345,15 @@ namespace windowsWriter_engine::copy {
 			std::thread worker_;
 		};
 
+		/** @brief Account for newly written payload bytes, excluding padding. */
+		void recordProgress(const CopyContext& ctx, std::uint64_t& copied, std::size_t delta) {
+
+			if (!delta) return;
+			copied += delta;
+			ctx.totalAccumulator.fetch_add(delta);
+
+		}
+
 		/**
 		 * @brief Grow only the current FAT32 chunk, never the prefetched one.
 		 */
@@ -440,8 +365,17 @@ namespace windowsWriter_engine::copy {
 				!truncateFile(ctx.fd_out, chunk.offset + chunk.writeLen))
 				return false;
 
-			return writeOneChunk(ctx.fd_out, chunk.buf, chunk.logicalLen, chunk.writeLen,
-				chunk.offset, ctx.alignment, bytesCopiedTotal, ctx.totalAccumulator, ctx.cancelToken);
+			auto writeAt = [&](std::size_t done, std::size_t count) {
+				return posix::pwrite(ctx.fd_out, chunk.buf + done, count,
+					static_cast<posix::off_t>(chunk.offset + done));
+			};
+			auto advance = [&](std::size_t done, std::size_t previous) {
+				const auto delta = std::min(done, chunk.logicalLen) - std::min(previous, chunk.logicalLen);
+				recordProgress(ctx, bytesCopiedTotal, delta);
+			};
+			// Positional writes need no seek when restarting a chunk.
+			return usb_io::writeChunk(chunk.writeLen, ctx.alignment, writeAt, advance,
+				[] { return true; }, [&] { return ctx.cancelToken.requested(); });
 
 		}
 
@@ -488,8 +422,7 @@ namespace windowsWriter_engine::copy {
 				try {
 					reader.emplace(ctx);
 				} catch (const std::system_error& e) {
-					posix::error() = e.code().value();
-					return false;
+					return copyError(e.code().value());
 				}
 			}
 
@@ -512,8 +445,7 @@ namespace windowsWriter_engine::copy {
 			const auto maxOffset = static_cast<std::uint64_t>(std::numeric_limits<posix::off_t>::max());
 			if (ctx.bufferSize == 0 || !std::has_single_bit(ctx.alignment) ||
 				ctx.bufferSize % ctx.alignment != 0 || ctx.fileSize > maxOffset - padding || !buf) {
-				posix::error() = posix::kEINVAL;
-				return false;
+				return copyError(posix::kEINVAL);
 			}
 			return true;
 
@@ -529,10 +461,7 @@ namespace windowsWriter_engine::copy {
 				scratch.emplace(ctx.bufferSize, ctx.alignment);
 				buffers.primary = scratch->data;
 			}
-			if (!buffers.primary) {
-				posix::error() = posix::kENOMEM;
-				return false;
-			}
+			if (!buffers.primary) return copyError(posix::kENOMEM);
 			return true;
 
 		}
@@ -550,10 +479,7 @@ namespace windowsWriter_engine::copy {
 				reinterpret_cast<std::uintptr_t>(spareStorage->data) % ctx.alignment != 0)
 				spareStorage.emplace(ctx.bufferSize, std::max(ctx.alignment, kBufferAlign));
 			buffers.spare = spareStorage->data;
-			if (!buffers.spare) {
-				posix::error() = posix::kENOMEM;
-				return false;
-			}
+			if (!buffers.spare) return copyError(posix::kENOMEM);
 			return true;
 
 		}
@@ -564,10 +490,7 @@ namespace windowsWriter_engine::copy {
 		bool copyOpenedFile(const CopyContext& ctx, char* buf,
 			std::optional<AlignedBuffer>& spareStorage) {
 
-			if (!ctx.toNtfs && ctx.fileSize > kFatMaxFileSize) {
-				posix::error() = posix::kEFBIG;
-				return false;
-			}
+			if (!ctx.toNtfs && ctx.fileSize > kFatMaxFileSize) return copyError(posix::kEFBIG);
 			const auto padding = (ctx.alignment - ctx.fileSize % ctx.alignment) % ctx.alignment;
 			if (!validCopyGeometry(ctx, buf, padding)) return false;
 
@@ -655,10 +578,7 @@ namespace windowsWriter_engine::copy {
 			// Eliminate duplicate directory paths.
 			std::sort(directories.begin(), directories.end());
 
-			directories.erase(
-				std::unique(directories.begin(), directories.end()),
-				directories.end()
-			);
+			directories.erase(std::ranges::unique(directories).begin(), directories.end());
 
 			// Create each required directory only once.
 			for (const auto& dir : directories) {

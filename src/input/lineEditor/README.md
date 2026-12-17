@@ -57,8 +57,11 @@ contracts and pointer-identity tests remain applicable.
   100 ms resize safety check, including when the wake pipe is unavailable, to
   recover from missed SIGWINCH notifications. Specialized resize watchers retain
   a 16 ms fallback without a wake pipe and remain event-driven with one unless
-  they opt into the 100 ms safety check. Confirmation prompts can retain their
-  custom self-pipe-based input hook.
+  they opt into the 100 ms safety check. USB confirmations and the verbose
+  progress prompt use `editWithResizePipe()` to borrow their existing resize
+  descriptor. The editor polls it alongside stdin and restores the previous
+  hooks on exit. Only the verbose prompt opts into the safety check of
+  these two callers.
 
 ## Scope and limitations
 
