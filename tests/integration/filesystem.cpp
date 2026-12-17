@@ -545,10 +545,35 @@ namespace isocmd_tests {
 		}
 	}
 
+	/** @brief Never overwrite another selected source, even through a directory alias. */
+	static void checkSelectedSourceCollision(bool move) {
+		TempDir tmp;
+		const auto a = tmp.path/"a", b = tmp.path/"b", alias = tmp.path/"alias";
+		fs::create_directory(a); fs::create_directory(b);
+		fs::create_directory_symlink(b, alias);
+		const auto first = a/"test.iso", second = b/"test.iso";
+		writeFile(first, "first"); writeFile(second, "second");
+		const std::vector<std::string> sources{first.string(), second.string()};
+		FileOperationOptions options{sources, a.string() + ';' + alias.string(),
+			move ? FileOperation::Move : FileOperation::Copy, true};
+		protectTransferSources(options, {1, 2});
+		std::atomic<std::size_t> bytes{0}, done{0}, failed{0};
+		std::vector<std::string> paths; std::mutex mutex;
+		FileOperationProgress progress{bytes, done, failed, paths, mutex};
+		clearGlobalVerboseSets();
+		GlobalState::g_operationCancelled.store(false);
+		executeFileOperationChunk(options, {1, 2}, progress);
+		CHECK(done == 0 && failed == 4 && bytes == 0 && paths.empty());
+		CHECK(readFile(first) == "first" && readFile(second) == "second");
+		clearGlobalVerboseSets();
+	}
+
 	/**
 	 * @brief Exercise multi-destination move rename optimization.
 	 */
 	void multiDestinationMoves() {
+		checkSelectedSourceCollision(false);
+		checkSelectedSourceCollision(true);
 		for (std::size_t count : {2, 3, 4}) checkSameDeviceMultiMove(count);
 		checkAliasedMoveDestinations();
 		checkEquivalentOverwriteTargets();

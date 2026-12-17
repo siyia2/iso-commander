@@ -25,7 +25,7 @@ void OperationContext::fail(std::string message, bool cancelled) {
 	operationSuccessful.store(false, std::memory_order_release);
 }
 
-enum class TransferError { SameFile, MissingFile, Exists, RemoveSource };
+enum class TransferError { SameFile, SourceCollision, MissingFile, Exists, RemoveSource };
 
 /**
  * @brief Report a validation or source cleanup failure.
@@ -43,6 +43,9 @@ static void reportErrorCpMvRm(OperationContext& ctx, TransferError errorType,
 	errorMsg.append(vt.red).append("✗ ");
 	if (errorType == TransferError::SameFile) {
 		appendText(errorMsg, {vt.yellow, srcDir, "/", srcFile, label, ": ", vt.red, "SameFile"});
+	} else if (errorType == TransferError::SourceCollision) {
+		appendText(errorMsg, {vt.yellow, displaySrc, label, " → ", vt.yellow, destDir, srcFile, label, ": ",
+		                      vt.red, "SelectedSource"});
 	} else if (errorType == TransferError::Exists) {
 		appendText(errorMsg, {vt.yellow, displaySrc, label, " → ", vt.yellow, destDir, srcFile, label, ": ",
 		                      vt.red, "ISOalrExists (use -o)"});
@@ -110,6 +113,13 @@ namespace {
 		for (std::string value; std::getline(stream, value, ';');)
 			dirs.emplace_back(value);
 		return dirs;
+	}
+
+	/** @brief Resolve directory aliases without following the final entry. */
+	fs::path entryPath(const fs::path& path) {
+		std::error_code ec;
+		const auto parent = fs::weakly_canonical(path.has_parent_path() ? path.parent_path() : fs::path("."), ec);
+		return ec ? fs::path{} : parent / path.filename();
 	}
 
 	/** @brief Compare identities without following the destination's final symlink. */
@@ -226,12 +236,17 @@ namespace {
 				reportErrorCpMvRm(ctx, TransferError::MissingFile, dir, name);
 			} else if (posix::lstat(paths.destPath.c_str(), &dst) != 0) {
 				const int error = posix::error();
-				if (error == posix::kENOENT) return true;
+				if (error == posix::kENOENT) {
+					if (!options.protectedSources.contains(entryPath(paths.destPath))) return true;
+					reportErrorCpMvRm(ctx, TransferError::SourceCollision, dir, name, paths.destDirProcessed);
+					return false;
+				}
 				return logOperationResult(ctx, paths, false, {error, std::generic_category()});
 			} else if (unsafeDestination(source, paths.destPath, src, dst, options.operation == FileOperation::Move)) {
 				reportErrorCpMvRm(ctx, TransferError::SameFile, dir, name);
 			} else if (options.overwriteExisting) {
-				return true;
+				if (!options.protectedSources.contains(entryPath(paths.destPath))) return true;
+				reportErrorCpMvRm(ctx, TransferError::SourceCollision, dir, name, paths.destDirProcessed);
 			} else {
 				reportConflict(paths);
 			}
@@ -291,6 +306,16 @@ namespace {
 	};
 
 } // namespace
+
+void protectTransferSources(FileOperationOptions& options, const std::unordered_set<int>& indices) {
+	if (options.operation == FileOperation::Remove) return;
+	for (int index : indices) {
+		const fs::path source(options.isoFiles[index - 1]);
+		if (auto entry = entryPath(source); !entry.empty()) options.protectedSources.insert(std::move(entry));
+		std::error_code ec;
+		if (auto target = fs::canonical(source, ec); !ec) options.protectedSources.insert(std::move(target));
+	}
+}
 
 /**
  * @brief Handles copy, move, or delete operations for a chunk of ISO files.

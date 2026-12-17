@@ -202,6 +202,8 @@ void processInputForCpMvRm(const std::string& input,
 	verboseSets.uniqueErrorTokenMessages.clear();
 	if (!accepted) return;
 
+	protectTransferSources(options, processedIndices);
+
 	const auto destinations = 1 + std::ranges::count(options.destinationInput, ';');
 	const auto totalTasks = processedIndices.size() * destinations;
 	const auto totalBytes = calculateTotalBytes(indexChunks, isoFiles) * destinations;

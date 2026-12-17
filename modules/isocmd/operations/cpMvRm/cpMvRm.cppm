@@ -36,7 +36,13 @@ export {
 		 * @brief True to overwrite existing destination files.
 		 */
 		bool overwriteExisting = false;
+
+		/** @brief Selected directory entries and symlink referents protected throughout the batch. */
+		std::set<fs::path> protectedSources{};
 	};
+
+	/** @brief Snapshot selected source paths before dispatching any transfers. */
+	void protectTransferSources(FileOperationOptions& options, const std::unordered_set<int>& indices);
 
 	/** @brief Share one recovery scan per destination across a batch's workers. */
 	struct CopyRecovery {

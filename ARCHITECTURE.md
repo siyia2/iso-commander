@@ -350,6 +350,9 @@ The source entry itself (including directory aliases) and a symlink source’s
 referent are rejected as `SameFile`. Distinct destination symlinks may be
 replaced with `-o`; distinct hardlinks may be replaced by an independent copy.
 Moves onto hardlinks remain rejected to avoid a successful no-op rename.
+Before worker dispatch, selected source entries and their symlink referents are
+snapshotted using resolved directory paths. Transfers cannot overwrite another
+selected source, even with `-o` or through a directory alias (`SelectedSource`).
 Destination prompting and validation live in `src/operations/cpMvRm/cpMvDestPrompt.cpp`
 (`isocmd.operations.cpMvRm.cpMvDestPrompt`); reusable editor scope guards live in
 `src/input/lineEditor/editorGuards.cpp` (`isocmd.input.lineEditor.editorGuards`). The actual copy, move
