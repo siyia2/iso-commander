@@ -239,6 +239,17 @@ namespace {
 		std::cout << "PASS: raw I/O: latched cancellation survives UI reset\n";
 	}
 
+	/** @brief Append nonzero bytes after the writer has captured the source size. */
+	void growRawSource() {
+
+		std::ofstream out("source.iso", std::ios::binary | std::ios::app);
+		const std::string extra(8192, '\x7f');
+		out.write(extra.data(), static_cast<std::streamsize>(extra.size()));
+		out.close();
+		CHECK(out.good());
+
+	}
+
 	// Called only after the existing privileged fixture has pinned the loop device
 	// and verified its exact root-owned disposable backing inode and capacity.
 	/**
@@ -339,6 +350,14 @@ namespace {
 		checkRawCleanup(run, output, sector, paddedImage);
 		checkRawVerification(run, output, sector, paddedImage);
 		checkRawLatchedCancellation(src, device, output, sector, resetDevice, checkDevice);
+		for (bool verify : {false, true}) {
+			Plan growth;
+			growth[Call::Read].set(input, {{}, observeBefore(growRawSource)});
+			run(verify ? "verified source growth preserves zero padding" : "source growth preserves zero padding",
+				growth, true, false, paddedImage.size(), 1, 0, 0, verify);
+			CHECK(fs::file_size(src) == actualSize + 8192);
+			fs::resize_file(src, actualSize);
+		}
 		CHECK(failures == 0);
 
 	}

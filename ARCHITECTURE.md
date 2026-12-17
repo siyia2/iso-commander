@@ -542,7 +542,8 @@ The raw writer alternates between two sector-aligned buffers (nominally
 4 MiB each). Semaphores hand each slot from the reader to the writer and
 back after the direct write and optional checksum update. Shutdown wakes a
 reader waiting for space before joining it. The writer pads the final sector when
-needed and flushes the device before success. Boot compatibility is inherited
+needed with zeros, bounds reads to the captured logical source size even if the
+source grows, and flushes the device before success. Boot compatibility is inherited
 from the source image.
 
 Windows installation media is handled by the dedicated Windows writer: GPT,

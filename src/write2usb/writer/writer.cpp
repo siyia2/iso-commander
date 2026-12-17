@@ -300,9 +300,10 @@ namespace {
 			std::size_t fillSlot(char* data, std::uint64_t offset) {
 
 				const auto size = std::min<std::uint64_t>(geometry_.bufferSize, geometry_.paddedSize - offset);
-				const auto n = usb_io::readChunk(isoFd_, data, size, [this] { return isCancelled(); });
+				const auto logicalSize = std::min<std::uint64_t>(size, geometry_.fileSize - offset);
+				const auto n = usb_io::readChunk(isoFd_, data, logicalSize, [this] { return isCancelled(); });
 				if (n == usb_io::cancelledRead) return 0;
-				if (n < 0 || (static_cast<std::size_t>(n) < size && offset + n < geometry_.fileSize)) {
+				if (n < 0 || static_cast<std::uint64_t>(n) != logicalSize) {
 					row_.fail();
 					return 0;
 				}
