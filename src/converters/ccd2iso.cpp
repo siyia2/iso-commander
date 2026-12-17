@@ -43,6 +43,19 @@ namespace fs = std::filesystem;
  ***************************************************************************/
 
 /**
+ * @brief Observe cancellation and remove the partial CloneCD output when requested.
+ */
+static bool cancelCcdOutput(std::ofstream& isoFile, const std::string& isoPath,
+                            std::atomic<bool>* cancelled) {
+
+	if (!GlobalState::observeCancellation(cancelled)) return false;
+	isoFile.close();
+	fs::remove(isoPath);
+	GlobalState::g_operationCancelled.store(true);
+	return true;
+}
+
+/**
  * @brief Converts a CloneCD (.img/.ccd raw sector stream) disc image into a raw ISO image.
  *
  * Reads sequential `CcdSector` records from `ccdPath`, extracts payload data of size
@@ -82,22 +95,14 @@ bool convertCcdToIso(
 	std::ofstream isoFile(isoPath, std::ios::binary);
 	if (!isoFile) return false;
 
-	auto stopIfCancelled = [&] {
-		if (!GlobalState::observeCancellation(cancelled)) return false;
-		isoFile.close();
-		fs::remove(isoPath);
-		GlobalState::g_operationCancelled.store(true);
-		return true;
-	};
-
 	do {
-		if (stopIfCancelled()) return false;
+		if (cancelCcdOutput(isoFile, isoPath, cancelled)) return false;
 		if (sector.mode() != 1 && sector.mode() != 2) return false;
 
 		isoFile.write(sector.payload(), DATA_SIZE);
-		if (stopIfCancelled() || !isoFile) return false;
+		if (cancelCcdOutput(isoFile, isoPath, cancelled) || !isoFile) return false;
 		if (completedBytes) completedBytes->fetch_add(DATA_SIZE, std::memory_order_relaxed);
-		if (stopIfCancelled()) return false;
+		if (cancelCcdOutput(isoFile, isoPath, cancelled)) return false;
 	} while (ccdFile.read(sector.bytes, sizeof sector.bytes) && sector.mode() != 0xe2);
 
 	isoFile.close();
