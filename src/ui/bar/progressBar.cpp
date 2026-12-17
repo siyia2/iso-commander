@@ -10,6 +10,7 @@ module isocmd.ui.bar.progressBar;
 import std;
 import isocmd.util.scopeGuards;
 import isocmd.util.stringManipulation;
+import isocmd.ops.shared.operationResults;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
