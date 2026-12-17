@@ -641,7 +641,9 @@ guard in `src/search/ui/folderSearch.cpp` restores the previous editor state.
 The generic UI in `src/ui/` handles list output, pagination, themes, terminal
 resizing, synchronized output, operation progress and verbose results. The USB
 writer has specialized rendering and telemetry because each device has an
-independent progress row and verification phase. Shared UTF-8 code-point counting,
+independent progress row and verification phase. USB speeds are right-aligned
+using the widest combined status and speed field in each frame, with a minimum
+of one separating space. Shared UTF-8 code-point counting,
 ANSI CSI width measurement, clipping and list-row fitting live in
 `isocmd.ui.cli.textWidth` (`src/ui/cli/textWidth.cpp`), used directly by list,
 ordinary progress and USB rendering. Widths remain code-point approximations,

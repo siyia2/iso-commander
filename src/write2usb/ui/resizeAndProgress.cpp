@@ -159,8 +159,9 @@ std::optional<std::string> readWriteConfirmation(const std::string& prompt,
  * @code
  * filename → /dev/sdX <drive name> [▇▇▄░░] percentage speed
  * @endcode
- * Device path, drive name and speed are padded to the widest value across
- * rows so the bars line up. Drive names are not individually truncated,
+ * Device paths and drive names are padded so the bars line up. The combined
+ * status and speed field is sized to the widest row, with at least one
+ * space between status and speed and right-aligned speed values. Drive names are not individually truncated,
  * although the final row may be clipped on narrow terminals. The bar has
  * 5 cells, advancing in 10% steps while writing (empty ░, half ▄, full ▇)
  * and during verification (empty space, half ⠆, full ⠶). Both styles
@@ -682,7 +683,12 @@ private:
 
 	struct RowSpeed {
 		std::string text;
+		std::string status;
 		bool completed;
+		bool failed;
+		bool cancelled;
+		bool showReadback;
+		int pct;
 	};
 
 	/**
@@ -712,17 +718,13 @@ private:
 	 *
 	 * Preserves completion, failure and cancellation precedence and the existing status colors.
 	 */
-	void appendRowStatus(std::ostringstream& row, const ProgressInfo& prog, bool isCompleted,
-		bool failed, bool cancelled, int pct) {
+	void appendRowStatus(std::ostringstream& row, const RowSpeed& speed) {
 
-		if (isCompleted)                                   row << wt_.colorSuccess << (prog.verifying.load() ? "PASS " : "DONE ");
-		else if (failed)                                   row << wt_.colorFailure << "FAIL ";
-		else if (cancelled)                                row << wt_.colorWarning << "CXL  ";
-		else {
-			std::string pctStr = std::to_string(pct) + "%";
-			pctStr.resize(5, ' ');
-			row << color << pctStr;
-		}
+		if (speed.completed)      row << wt_.colorSuccess;
+		else if (speed.failed)    row << wt_.colorFailure;
+		else if (speed.cancelled) row << wt_.colorWarning;
+		else                     row << color;
+		row << speed.status;
 
 	}
 
@@ -737,11 +739,30 @@ private:
 
 	}
 
+	/** @brief Capture the status, bar and speed once for consistent frame sizing. */
+	RowSpeed captureRowSpeed(const ProgressInfo& prog) const {
+
+		const bool completed = prog.completed.load();
+		const bool failed = prog.failed.load();
+		const bool cancelled = isRowCancelled(prog, completed, failed);
+		const bool showReadback = prog.verifying.load();
+		const bool fullBar = completed || (showReadback
+			? (failed || cancelled) && prog.readbackComplete.load()
+			: cancelled && prog.writeCompleted.load());
+		const int pct = fullBar ? 100 : std::clamp(prog.progress.load(), 0, 100);
+		const double speed = !completed && showReadback
+			? prog.verificationSpeed.load() : prog.speed.load();
+		std::string status = completed ? (showReadback ? "PASS" : "DONE")
+			: failed ? "FAIL" : cancelled ? "CXL" : std::to_string(pct) + "%";
+		return {formatSpeed(speed), std::move(status), completed, failed, cancelled, showReadback, pct};
+
+	}
+
 	/**
 	 * @brief Format a device's filename, progress bar, outcome and speed.
 	 */
 	std::string buildRowString(std::size_t i, const ProgressInfo& prog, const std::string& shortFile, const RowSpeed& speed,
-		std::size_t maxFilenameWidth, std::size_t maxSpeedWidth, std::size_t usableCols) {
+		std::size_t maxFilenameWidth, std::size_t maxStatusSpeedWidth, std::size_t usableCols) {
 
 
 		std::string paddedFilename = shortFile;
@@ -752,16 +773,7 @@ private:
 		const std::string& name = rowShortNames_[i];
 		const std::string namePad(maxNameWidth_ - utf8Cols(name), ' ');
 
-		const bool failed = prog.failed.load();
-		const bool cancelled = isRowCancelled(prog, speed.completed, failed);
-		const bool showReadback = prog.verifying.load();
-
-		// A failed or cancelled checksum can follow a complete readback.
-		const bool fullBar = speed.completed || (showReadback
-			? (failed || cancelled) && prog.readbackComplete.load()
-			: cancelled && prog.writeCompleted.load());
-		const int pct = fullBar ? 100 : std::clamp(prog.progress.load(), 0, 100);
-		const auto [bar, empty] = buildProgressBar(pct, showReadback);
+		const auto [bar, empty] = buildProgressBar(speed.pct, speed.showReadback);
 
 		std::ostringstream row;
 		row << wt_.fileCol << paddedFilename
@@ -771,13 +783,11 @@ private:
 			<< bar << wt_.speedCol << empty
 			<< color << "] ";
 
-		const auto& [speedStr, isCompleted] = speed;
+		appendRowStatus(row, speed);
 
-		appendRowStatus(row, prog, isCompleted, failed, cancelled, pct);
-
-		const std::string speedPad(maxSpeedWidth - utf8Cols(speedStr), ' ');
-		row << color << speedPad << speedStr;
-		if (isCompleted)
+		const std::string speedPad(maxStatusSpeedWidth - speed.status.size() - utf8Cols(speed.text), ' ');
+		row << color << speedPad << speed.text;
+		if (speed.completed)
 			row << " (avg)";
 
 		// Last line of defense: if the terminal is too narrow even for the
@@ -801,23 +811,21 @@ private:
 		const auto& rowsData = finished ? finalRows_ : progressData_;
 
 		std::size_t maxFilenameWidth = 0;
-		std::size_t maxSpeedWidth    = 0;
+		std::size_t maxStatusSpeedWidth    = 0;
 
 		std::vector<RowSpeed> speeds;
 		speeds.reserve(rowsData.size());
 		bool anyCompleted = false;
 		for (const auto& prog : rowsData) {
-			const bool completed = prog.completed.load();
-			const double speed = !completed && prog.verifying.load()
-				? prog.verificationSpeed.load() : prog.speed.load();
-			speeds.push_back({formatSpeed(speed), completed});
-			maxSpeedWidth = std::max(maxSpeedWidth, utf8Cols(speeds.back().text));
-			anyCompleted |= completed;
+			speeds.push_back(captureRowSpeed(prog));
+			const auto& speed = speeds.back();
+			maxStatusSpeedWidth = std::max(maxStatusSpeedWidth, speed.status.size() + 1 + utf8Cols(speed.text));
+			anyCompleted |= speed.completed;
 		}
 		const std::size_t avgExtra = anyCompleted ? 6 : 0;
 
 		const std::size_t fixedWidth = 3 + maxDeviceLen_ + (maxNameWidth_ + 3) + 2 + BAR_WIDTH
-								+ 2 + 5 + maxSpeedWidth + avgExtra;
+								+ 2 + maxStatusSpeedWidth + avgExtra;
 
 		const std::size_t cols = termSize.cols;
 		const std::size_t rows = termSize.rows;
@@ -839,7 +847,7 @@ private:
 
 		for (std::size_t i = 0; i < rowsData.size(); ++i) {
 			const std::string line = buildRowString(i, rowsData[i], shortFiles[i], speeds[i],
-				maxFilenameWidth, maxSpeedWidth, usableCols);
+				maxFilenameWidth, maxStatusSpeedWidth, usableCols);
 			lastRowWidths_.push_back(std::min(visibleWidth(line), usableCols));
 			frame += line;
 			frame += "\033[0m\n";

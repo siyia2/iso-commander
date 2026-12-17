@@ -1772,8 +1772,8 @@ namespace isocmd_tests {
 
 	}
 
-	// Original layout: one space after the bar, a left-aligned
-	// five-character status field, then right-aligned speed values.
+	// Compact layout: one space after the bar, then the minimum padding
+	// needed to right-align speeds across the frame.
 	/**
 	 * @brief Check the spacing between transfer rates and their units.
 	 */
@@ -1782,6 +1782,7 @@ namespace isocmd_tests {
 		std::istringstream rows(text); std::string row;
 		std::size_t count = 0;
 		std::size_t speedEndColumn = 0;
+		std::size_t minGap = std::string::npos;
 		while (std::getline(rows, row)) {
 			if (!has(row, "/dev/")) continue;
 			auto unit = row.find(" MB/s");
@@ -1794,8 +1795,9 @@ namespace isocmd_tests {
 			const auto statusEnd = row.find(' ', statusStart);
 			CHECK(statusEnd != std::string::npos && statusEnd <= statusStart + 4);
 			const auto speedStart = row.find_first_not_of(' ', statusEnd);
-			CHECK(speedStart != std::string::npos && speedStart >= statusStart + 5);
+			CHECK(speedStart != std::string::npos && speedStart > statusEnd);
 			CHECK(speedStart < unit);
+			minGap = std::min(minGap, speedStart - statusEnd);
 			CHECK(row[speedStart] >= '0' && row[speedStart] <= '9');
 			const auto column = visibleWidth(row.substr(0, unit + 5));
 			if (count == 0) speedEndColumn = column;
@@ -1803,6 +1805,7 @@ namespace isocmd_tests {
 			++count;
 		}
 		CHECK(count == 3);
+		CHECK(minGap == 1);
 
 	}
 
@@ -1848,12 +1851,12 @@ namespace isocmd_tests {
 
 		term.send("\n"); auto frame = screenFrame(term, start, "INTERRUPTED");
 		checkSpeedSpacing(frame);
-		CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "PASS") && has(frame, "FAIL") && has(frame, "] CXL  ") && has(frame, "(avg)"));
+		CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "PASS") && has(frame, "FAIL") && has(frame, "] CXL ") && has(frame, "(avg)"));
 		CHECK(has(frame, "[⠶⠶⠶  ] CXL"));
 		CHECK(has(frame, "[⠶⠶⠶⠶⠶] FAIL"));
 		CHECK(has(frame, "51.2 KB/s (avg)") && !has(frame, "100.0 MB/s (avg)"));
 		start = term.output.size(); term.resize(20, 100);
-		frame = screenFrame(term, start, "INTERRUPTED"); CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "[⠶⠶⠶  ] CXL  "));
+		frame = screenFrame(term, start, "INTERRUPTED"); CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "[⠶⠶⠶  ] CXL "));
 
 	}
 
