@@ -84,6 +84,7 @@ export namespace posix {
 	using ::fremovexattr;
 	using ::fsetxattr;
 	using ::fstat;
+	using ::fstatat;
 	using ::fsync;
 	using ::ftruncate;
 	using ::getegid;
@@ -104,6 +105,7 @@ export namespace posix {
 	using ::munmap;
 	using ::nl_langinfo;
 	using ::open;
+	using ::openat;
 	using ::openpty;
 	using ::pipe;
 	using ::pipe2;
@@ -121,6 +123,7 @@ export namespace posix {
 	using ::pread;
 	using ::pwrite;
 	using ::read;
+	using ::renameat;
 	using ::rmdir;
 	using ::setpgid;
 	using ::setsid;
@@ -140,6 +143,7 @@ export namespace posix {
 	using ::tcsetpgrp;
 	using ::umount2;
 	using ::unlink;
+	using ::unlinkat;
 	using ::waitpid;
 	using ::wcwidth;
 	using ::write;
@@ -147,6 +151,7 @@ export namespace posix {
 	// Native constants retain the platform-defined values and types.
 	inline constexpr auto kAT_EMPTY_PATH = AT_EMPTY_PATH;
 	inline constexpr auto kAT_STATX_DONT_SYNC = AT_STATX_DONT_SYNC;
+	inline constexpr auto kAT_SYMLINK_NOFOLLOW = AT_SYMLINK_NOFOLLOW;
 	inline constexpr auto kBLKFLSBUF = BLKFLSBUF;
 	inline constexpr auto kBLKGETSIZE64 = BLKGETSIZE64;
 	inline constexpr auto kBLKPBSZGET = BLKPBSZGET;
@@ -210,6 +215,7 @@ export namespace posix {
 	inline constexpr auto kO_NOATIME = O_NOATIME;
 	inline constexpr auto kO_NOFOLLOW = O_NOFOLLOW;
 	inline constexpr auto kO_NONBLOCK = O_NONBLOCK;
+	inline constexpr auto kO_PATH = O_PATH;
 	inline constexpr auto kO_RDONLY = O_RDONLY;
 	inline constexpr auto kO_RDWR = O_RDWR;
 	inline constexpr auto kO_SYNC = O_SYNC;

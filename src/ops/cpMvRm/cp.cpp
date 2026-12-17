@@ -59,25 +59,25 @@ namespace {
 	}
 
 	/** @brief Recover one partial after locking and revalidating its directory entry. */
-	void recoverCopyTemp(const fs::path& path) {
+	void recoverCopyTemp(int dirFd, const fs::path& path) {
 		posix::Stat entry{}, opened{};
-		if (posix::lstat(path.c_str(), &entry) != 0 || !ownedCopyTemp(entry)) return;
-		CopyFd file{posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_NOFOLLOW |
+		if (posix::fstatat(dirFd, path.c_str(), &entry, posix::kAT_SYMLINK_NOFOLLOW) != 0 || !ownedCopyTemp(entry)) return;
+		CopyFd file{posix::openat(dirFd, path.c_str(), posix::kO_RDONLY | posix::kO_NOFOLLOW |
 			posix::kO_NONBLOCK | posix::kO_CLOEXEC)};
 		if (file.fd < 0 || posix::fstat(file.fd, &opened) != 0) return;
 		if (!markedCopyTemp(file.fd, path, opened)) return;
 		if (posix::flock(file.fd, posix::kLOCK_EX | posix::kLOCK_NB) != 0) return;
 		// The writer may have cleared its marker and closed between the two checks.
 		if (!markedCopyTemp(file.fd, path, opened)) return;
-		if (posix::lstat(path.c_str(), &entry) == 0 && entry.st_dev == opened.st_dev &&
-			entry.st_ino == opened.st_ino && ownedCopyTemp(entry)) posix::unlink(path.c_str());
+		if (posix::fstatat(dirFd, path.c_str(), &entry, posix::kAT_SYMLINK_NOFOLLOW) == 0 && entry.st_dev == opened.st_dev &&
+			entry.st_ino == opened.st_ino && ownedCopyTemp(entry)) posix::unlinkat(dirFd, path.c_str(), 0);
 	}
 
 	/** @brief Recover unlocked, owned regular partials, never symlinks or hardlinks. */
-	void recoverCopyTemps(const fs::path& directory, CopyRecovery* recovery) {
+	void recoverCopyTemps(int dirFd, const fs::path& directory, CopyRecovery* recovery) {
 		if (recovery) {
 			posix::Stat info{};
-			if (posix::stat(directory.c_str(), &info) != 0) return;
+			if (posix::fstat(dirFd, &info) != 0) return;
 			std::lock_guard lock(recovery->mutex);
 			if (!recovery->directories.emplace(info.st_dev, info.st_ino).second) return;
 		}
@@ -86,7 +86,7 @@ namespace {
 		for (fs::directory_iterator it(directory, ec), end; !ec && it != end; it.increment(ec)) {
 			if (copyCancelled()) return;
 			const auto& path = it->path();
-			if (copyTempName(path.filename().native())) recoverCopyTemp(path);
+			if (copyTempName(path.filename().native())) recoverCopyTemp(dirFd, path.filename());
 		}
 	}
 
@@ -100,11 +100,11 @@ namespace {
 	}
 
 	/** @brief Create a unique sibling without taking a directory lock. */
-	fs::path openCopyTemp(CopyFd& output, const fs::path& directory) {
+	fs::path openCopyTemp(CopyFd& output, int dirFd) {
 		auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
 		for (int attempt = 0; attempt < 16; ++attempt) {
-			auto path = directory / (std::string(tempPrefix) + std::to_string(suffix++) + ".part");
-			output.fd = posix::open(path.c_str(), posix::kO_WRONLY | posix::kO_CREAT |
+			const fs::path path = std::string(tempPrefix) + std::to_string(suffix++) + ".part";
+			output.fd = posix::openat(dirFd, path.c_str(), posix::kO_WRONLY | posix::kO_CREAT |
 				posix::kO_EXCL | posix::kO_CLOEXEC, 0666);
 			if (output.fd >= 0) return path;
 			if (posix::error() != static_cast<int>(std::errc::file_exists)) break;
@@ -146,6 +146,21 @@ namespace {
 		if (!sizeError && copied != expected) return ioError;
 		return {};
 	}
+
+	/** @brief Publish or discard the partial using only names relative to the destination directory. */
+	std::error_code finishCopy(int dirFd, const fs::path& tmp, const fs::path& name,
+		CopyFd& output, bool marked, std::error_code failure) {
+		if (!failure && marked && posix::fremovexattr(output.fd, copyMarker) != 0)
+			failure = {posix::error(), std::generic_category()};
+		if (posix::close(std::exchange(output.fd, -1)) != 0 && !failure)
+			failure = std::make_error_code(std::errc::io_error);
+		if (!failure && copyCancelled()) failure = std::make_error_code(std::errc::operation_canceled);
+		if (!failure && posix::renameat(dirFd, tmp.c_str(), dirFd, name.c_str()) != 0)
+			failure = {posix::error(), std::generic_category()};
+		if (failure) posix::unlinkat(dirFd, tmp.c_str(), 0);
+		return failure;
+	}
+
 } // namespace
 
 /**
@@ -168,31 +183,28 @@ bool bufferedCopyWithProgress(const fs::path& src, const fs::path& dst,
 	}
 
 	const auto directory = dst.has_parent_path() ? dst.parent_path() : fs::path(".");
-	recoverCopyTemps(directory, recovery);
+	// O_PATH also works in writable, searchable directories without read permission.
+	CopyFd parent{posix::open(directory.c_str(), posix::kO_PATH | posix::kO_DIRECTORY | posix::kO_CLOEXEC)};
+	if (parent.fd < 0) {
+		ec = {posix::error(), std::generic_category()};
+		return false;
+	}
+	recoverCopyTemps(parent.fd, directory, recovery);
 	if (copyCancelled()) {
 		ec = std::make_error_code(std::errc::operation_canceled);
 		return false;
 	}
 
 	CopyFd output;
-	const auto tmp = openCopyTemp(output, directory);
+	const auto tmp = openCopyTemp(output, parent.fd);
 	if (tmp.empty()) {
 		ec = {posix::error(), std::generic_category()};
 		return false;
 	}
 	const bool marked = markCopyTemp(output.fd, tmp);
 	auto failure = copyContents(input, output.fd, inputBuffer.get(), src, completedBytes);
-	if (!failure && marked && posix::fremovexattr(output.fd, copyMarker) != 0)
-		failure = {posix::error(), std::generic_category()};
-	if (posix::close(std::exchange(output.fd, -1)) != 0 && !failure)
-		failure = std::make_error_code(std::errc::io_error);
-	if (!failure && copyCancelled()) failure = std::make_error_code(std::errc::operation_canceled);
-	if (!failure) fs::rename(tmp, dst, failure);
-	if (!failure) return true;
-	ec = failure;
-	std::error_code ignored;
-	fs::remove(tmp, ignored);
-	return false;
+	ec = finishCopy(parent.fd, tmp, dst.filename(), output, marked, failure);
+	return !ec;
 }
 
 /**

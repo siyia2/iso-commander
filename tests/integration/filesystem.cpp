@@ -80,6 +80,36 @@ namespace isocmd_tests {
 	}
 
 	/**
+	 * @brief A valid destination may leave too little room for a full temporary pathname.
+	 */
+	static void checkLongCopyPath() {
+		TempDir tmp;
+		const auto src = tmp.path / "a.iso";
+		writeFile(src, "long path payload");
+		auto dir = tmp.path;
+		constexpr std::size_t target = 4078;
+		while (target - dir.native().size() > 201)
+			dir /= std::string(199, 'd');
+		dir /= std::string(target - dir.native().size() - 1, 'e');
+		fs::create_directories(dir);
+
+		const auto dst = dir / src.filename();
+		CHECK(dst.native().size() == 4084);
+		std::error_code ec;
+		CHECK(bufferedCopyWithProgress(src, dst, nullptr, ec));
+		CHECK(readFile(dst) == "long path payload" && copyPartials(dir).empty());
+		writeFile(src, "replacement");
+		CHECK(bufferedCopyWithProgress(src, dst, nullptr, ec));
+		CHECK(readFile(dst) == "replacement" && copyPartials(dir).empty());
+
+		const auto blocked = dir / "blocked.iso";
+		fs::create_directory(blocked);
+		CHECK(!bufferedCopyWithProgress(src, blocked, nullptr, ec));
+		CHECK(ec && fs::is_directory(blocked) && copyPartials(dir).empty());
+		CHECK(readFile(src) == "replacement");
+	}
+
+	/**
 	 * @brief Exercise copy, move, delete and failure cleanup.
 	 */
 	void filesystemOperations() {
@@ -103,6 +133,7 @@ namespace isocmd_tests {
 		          std::string(getConversionThemeStrings().missingLabel) + "MissingFile") && !errors.begin()->contains('\n'));
 		checkCopyFailures(tmp.path, src, dst, payload, bytes);
 		checkCompactTransferErrors();
+		checkLongCopyPath();
 
 	}
 

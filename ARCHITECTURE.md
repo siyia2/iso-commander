@@ -357,7 +357,10 @@ and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`
 within `src/ops/cpMvRm/`. Their common module interface is
 `isocmd.ops.cpMvRm.cpMvRm`.
 Copies and move fallbacks create a unique sibling named
-`.isocmd-copy-v3-<digits>.part` with `O_EXCL`. Each batch tracks destination
+`.isocmd-copy-v3-<digits>.part` with `O_EXCL`. Creation, recovery checks, publication
+and cleanup use names relative to an `O_PATH` directory descriptor so the
+temporary name does not need to fit in the full destination path.
+Each batch tracks destination
 directories by device and inode in `FileOperationProgress::recovery`. Only the
 first buffered transfer per directory scans for abandoned partials. The mutex
 protects the directory set only. No directory lock is taken, and the scan
