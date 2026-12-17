@@ -7,7 +7,7 @@
 
 // Preserves filter results and source indices across database refreshes.
 
-module isocmd.filter.backend.filterState;
+module isocmd.filter.backend.filterEngine;
 
 import std;
 

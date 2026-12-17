@@ -8,7 +8,7 @@
 export module isocmd.filter.ui.filterPrompt;
 
 import std;
-import isocmd.filter.backend.filterState;
+import isocmd.filter.backend.filterEngine;
 import isocmd.filter.ui.filterPreview;
 
 /**

@@ -5,7 +5,7 @@
  * @brief Filtering of list entries and management of matching indices.
  */
 
-module isocmd.filter.backend.filterState;
+module isocmd.filter.backend.filterEngine;
 
 import std;
 

@@ -13,7 +13,7 @@ import isocmd.core.isoList;
 import isocmd.core.paths;
 import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;
-import isocmd.filter.backend.filterState;
+import isocmd.filter.backend.filterEngine;
 import isocmd.ui.display.display;
 import isocmd.ui.display.stringListView;
 import isocmd.ui.cli.syncOutput;

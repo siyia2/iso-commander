@@ -15,8 +15,9 @@ import isocmd.core.imageCacheStore;
 import isocmd.database.databaseOps;
 import isocmd.input.history;
 import isocmd.input.terminalControl;
+import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.select.selectEntry;
+import isocmd.selection.selectEntry;
 import isocmd.search.backend.imageSearchBackend;
 import isocmd.search.backend.searchObservers;
 import isocmd.ui.display.lineEditorResize;
@@ -31,6 +32,30 @@ import isocmd.search.backend.isoTraversal;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.workerGroup;
 import isocmd.ui.interface.pausePrompts;
+
+/**
+ * @brief Saves the current line-editor completion hook for later restoration.
+ */
+SearchLineEditorGuard::SearchLineEditorGuard()
+	: oldCompletion_(editorCompletionHook) {}
+
+/**
+ * @brief Restores line-editor state when leaving the directory-search prompt.
+ *
+ * Restores the saved completion hook, disables Tab completion, and restores
+ * the form-feed key binding. Clears editor history, resets pagination, and
+ * removes search-specific keybindings.
+ */
+SearchLineEditorGuard::~SearchLineEditorGuard() {
+
+	editorCompletionHook = oldCompletion_;
+	editorBindKey('\t', ignoreEditorKeybinding);
+	editorBindKey('\f', editorInsertKey);
+	editorClearHistory();
+	resetLineEditorPagination();
+	reset_custom_keybindingsForSearches();
+
+}
 
 /**
  * @brief Restore the search heading and submitted text above a report.

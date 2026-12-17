@@ -9,13 +9,14 @@ module isocmd.ui.bar.progressBar;
 
 import std;
 import isocmd.util.stringManipulation;
-import isocmd.ops.shared.operationResults;
+import isocmd.operations.shared.operationResults;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
 import isocmd.app.execMode;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
+import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.bar.progressBarResizeWatcher;
 import isocmd.ui.cli.syncOutput;

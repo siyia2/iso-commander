@@ -2,9 +2,9 @@
 
 /**
  * @file pausePrompts.cppm
- * @brief User interaction: blocking prompts.
+ * @brief Prompt positioning and resize-aware pauses.
  *
- * Each function here halts the calling thread until the user presses Enter,
+ * Each pause function halts the calling thread until the user presses Enter,
  * Esc or Ctrl+D. Input is read directly from the terminal (no `std::cin`
  * buffering); the exact set of accepted keys is documented per function.
  *
@@ -44,5 +44,12 @@ export {
 	 *                Must be non-blocking and safe to call repeatedly.
 	 */
 	void pressEnterToContinueWithRepaint(const std::function<void()>& repaint);
+
+	// Enter and hotkeys finish one row below the fixed-row prompt.
+	// Rewind once when replacing the prompt without redrawing the list.
+	/**
+	 * @brief Moves the cursor up one row, returns to column one and clears the row.
+	 */
+	void rewindToPromptRow();
 
 }

@@ -8,6 +8,7 @@
 module isocmd.input.lineEditor.inputHandling;
 
 import isocmd.input.lineEditor.lineEditor;
+import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 
 /**

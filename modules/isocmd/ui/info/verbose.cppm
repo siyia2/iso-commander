@@ -9,7 +9,7 @@ export module isocmd.ui.info.verbose;
 
 import std;
 import isocmd.core.globalMutexes;
-import isocmd.ops.mountRecords;
+import isocmd.operations.mountRecords;
 import isocmd.database.refreshReport;
 import isocmd.ui.display.themes;
 

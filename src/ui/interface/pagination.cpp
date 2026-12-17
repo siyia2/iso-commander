@@ -14,7 +14,7 @@ import isocmd.ui.info.help;
 // Third-Party Library Headers
 import isocmd.core.isoList;
 import isocmd.settings.paginationState;
-import isocmd.filter.backend.filterState;
+import isocmd.filter.backend.filterEngine;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.display.display;

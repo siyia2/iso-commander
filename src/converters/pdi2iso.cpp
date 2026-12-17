@@ -9,7 +9,7 @@
 // Original GPL-2.0-or-later code ported under GPL-3.0-or-later.
 // Native ISO-only port; CUE generation omitted. See LICENSE for warranty terms.
 
-module isocmd.ops.convert;
+module isocmd.converters.formats;
 
 import std;
 import isocmd.converters.shared.legacySector;

@@ -6,7 +6,7 @@
  */
 
 import std;
-import isocmd.cmd.cmdAutomation;
+import isocmd.cli.cmdAutomation;
 import isocmd.input.history;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
@@ -22,6 +22,7 @@ import isocmd.app.instanceLockState;
 import isocmd.database.databaseOps;
 import isocmd.search.ui.search;
 import isocmd.input.terminalControl;
+import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.lineEditorResize;

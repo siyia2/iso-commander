@@ -8,7 +8,7 @@
 export module isocmd.ui.bar.progressBar;
 
 import std;
-import isocmd.ops.shared.operationResults;
+import isocmd.operations.shared.operationResults;
 
 export {
 

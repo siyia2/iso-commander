@@ -6,7 +6,7 @@
  */
 // Modified for ISO Commander; modified version dated 2026-11-30.
 
-module isocmd.ops.convert;
+module isocmd.converters.formats;
 
 import std;
 import isocmd.core.cancellation;

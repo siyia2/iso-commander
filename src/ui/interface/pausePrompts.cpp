@@ -2,7 +2,7 @@
 
 /**
  * @file pausePrompts.cpp
- * @brief Resize-aware prompts that wait for user acknowledgement.
+ * @brief Prompt row positioning and resize-aware pauses.
  */
 
 module isocmd.ui.interface.pausePrompts;
@@ -239,5 +239,14 @@ void pressEnterToReturnWithRepaint(const std::function<void()>& repaint) {
 void pressEnterToContinueWithRepaint(const std::function<void()>& repaint) {
 
 	pressEnterToImpl("\u21B5 to continue...", repaint);
+
+}
+
+/**
+ * @brief Moves the cursor up one row, returns to column one and clears the row.
+ */
+void rewindToPromptRow() {
+
+	std::cout << "\033[1A\r\033[K";
 
 }

@@ -14,7 +14,7 @@ import isocmd.platform.posix;
 import isocmd.core.isoList;
 import isocmd.core.paths;
 import isocmd.database.databaseOps;
-import isocmd.select.selectEntry;
+import isocmd.selection.selectEntry;
 import isocmd.core.stringCaches;
 import isocmd.core.imageCacheStore;
 import isocmd.input.history;

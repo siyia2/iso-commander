@@ -8,30 +8,13 @@
 module isocmd.input.lineEditor.promptCompletion;
 
 import std;
+import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.settings.paginationState;
 import isocmd.input.terminalControl;
 import isocmd.ui.display.themes;
 import isocmd.write2usb.util.writeState;
-
-/**
- * @brief Retains pending editor input across prompt redraws and restoration.
- */
-namespace RetainAndRestoreLineEditorBuffer {
-	std::string g_editorPendingText = "";
-}
-
-/**
- * @brief Clears retained editor input on scope exit.
- *
- * Prevents pending text from leaking into subsequent input sessions.
- */
-PendingLineEditorTextClearGuard::~PendingLineEditorTextClearGuard() {
-
-	RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
-
-}
 
 /**
  * @brief Manages the repaint callback for the interactive settings editor.
@@ -650,12 +633,6 @@ void resetLineEditorPagination() {
 }
 
 /**
- * @brief Dummy function to intercept and disable specific keypresses in the line editor.
- * @return Always 0.
- */
-int ignoreEditorKeybinding(int, int) { return 0; }
-
-/**
  * @brief Clears the terminal screen, redraws the prompt, resets pagination state,
  *        and (usually) clears the saved completion repaint snapshot.
  *
@@ -836,18 +813,6 @@ int completePrompt(int /*ignore*/, int /*invoking_key*/) {
 }
 
 /**
- * @brief Insert the saved text at startup and consume it once.
- */
-static void insertPendingText() {
-
-	using namespace RetainAndRestoreLineEditorBuffer;
-	editorInsertText(g_editorPendingText);
-	editorCursor = editorBufferEnd;
-	g_editorPendingText.clear();
-
-}
-
-/**
  * @brief Restores line editor key bindings and re-inserts any pending buffer text.
  *
  * Rebinds line editor keys and, if a pending input line was saved in
@@ -873,45 +838,6 @@ void restoreLineEditorBuffer() {
 	editorBindKey('\f', clearScreenAndBuffer);
 	editorBindKey('\t', completePrompt);
 
-	using namespace RetainAndRestoreLineEditorBuffer;
-	editorStartupHook = nullptr;
-	if (!g_editorPendingText.empty()) {
-		editorStartupHook = [] {
-			if (!g_editorPendingText.empty()) insertPendingText();
-			return 0;
-		};
-	}
-
-}
-
-/**
- * @brief Arms a one-shot line editor startup hook that restores stashed input.
- *
- * If @c RetainAndRestoreLineEditorBuffer::g_editorPendingText is non-empty,
- * installs an @c editorStartupHook that re-inserts it into the buffer before
- * the next prompt is displayed, places the cursor at the end of the text,
- * then clears both the stash and the hook so the text is restored exactly once.
- * If the stash is empty, the function does nothing.
- *
- * Call immediately before @c editLine(). Unlike @c restoreLineEditorBuffer(),
- * it does not rebind any keys, so prompts that disable Tab completion and
- * Ctrl+L keep that behavior.
- *
- * @note The stash is filled by @c pgup_handler and @c pgdn_handler, and is
- *       cleared by @c LineEditorKeybindingGuard on scope exit.
- *
- * @see RetainAndRestoreLineEditorBuffer::g_editorPendingText
- * @see restoreLineEditorBuffer()
- */
-void armPendingInputRestore() {
-
-	if (RetainAndRestoreLineEditorBuffer::g_editorPendingText.empty()) return;
-	editorStartupHook = []() -> int {
-
-		insertPendingText();
-		editorStartupHook = nullptr;   // one-shot
-		return 0;
-
-	};
+	prepareCompletionInputRestore();
 
 }

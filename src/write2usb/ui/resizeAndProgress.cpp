@@ -18,7 +18,6 @@ import isocmd.ui.cli.termSize;
 import isocmd.ui.display.themes;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.textWidth;
-import isocmd.write2usb.ui.isoName;
 import isocmd.write2usb.util.formatting;
 import isocmd.write2usb.device.deviceDiscovery;
 import isocmd.write2usb.util.writeState;

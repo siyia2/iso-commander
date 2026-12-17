@@ -14,6 +14,7 @@ import isocmd.ui.info.help;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.terminalControl;
+import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.input.tokenize;
 import isocmd.ui.interface.pausePrompts;

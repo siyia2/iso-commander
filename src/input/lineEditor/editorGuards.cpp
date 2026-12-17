@@ -8,7 +8,7 @@
 module isocmd.input.lineEditor.editorGuards;
 
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.input.lineEditor.promptCompletion;
+import isocmd.input.lineEditor.editorKeybindings;
 
 /**
  * @brief Restore the inactive form-feed binding when the prompt exits.
