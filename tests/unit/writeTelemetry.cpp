@@ -10,7 +10,7 @@
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.write2usb.util.telemetry;
-import isocmd.write2usb.util.formatting;
+import isocmd.util.speedFormatting;
 import isocmd.write2usb.device.pairValidation;
 import isocmd.write2usb.util.writeState;
 import isocmd.ui.display.themes;
@@ -62,6 +62,12 @@ namespace isocmd_tests {
 		CHECK(formatSpeed(0.05) == "51.2 KB/s");
 		CHECK(formatSpeed(0.1) == "0.1 MB/s");
 		CHECK(formatSpeed(12.34) == "12.3 MB/s");
+		CHECK(formatSpeed(999.0) == "999.0 MB/s");
+		CHECK(formatSpeed(999.1) == "1.0 GB/s");
+		CHECK(formatSpeed(1000.0) == "1.0 GB/s");
+		CHECK(formatSpeed(1024.0) == "1.0 GB/s");
+		CHECK(formatSpeed(1536.0) == "1.5 GB/s");
+		CHECK(formatSpeed(5120.0) == "5.0 GB/s");
 
 	}
 

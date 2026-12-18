@@ -9,6 +9,7 @@ module isocmd.ui.bar.progressBar;
 
 import std;
 import isocmd.util.stringManipulation;
+import isocmd.util.speedFormatting;
 import isocmd.operations.shared.operationResults;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
@@ -311,7 +312,7 @@ namespace {
 		 * @brief Format a byte rate, retaining the zero-duration fallback.
 		 */
 		static std::string rate(std::size_t bytes, double elapsed) {
-			return formatSize(elapsed > 0 ? bytes / elapsed : 0.0) + "/s";
+			return formatSpeed(elapsed > 0 ? bytes / elapsed / (1024.0 * 1024.0) : 0.0);
 		}
 
 		/**
@@ -608,7 +609,7 @@ namespace {
 		std::size_t lastCompletedBytes_ = std::numeric_limits<std::size_t>::max();
 
 		std::string cachedCompletedBytesFormatted_ = "0.00 B";
-		std::string cachedSpeedFormatted_ = "0.00 B/s";
+		std::string cachedSpeedFormatted_ = formatSpeed(0.0);
 
 		ProgressBarResizeWatcher watcher_;
 

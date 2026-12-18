@@ -290,7 +290,7 @@ namespace isocmd_tests {
 			(*rows)[1].progress = 50; (*rows)[1].speed = 20.0; (*rows)[1].verificationSpeed = 12.3;
 			for (auto& row : *rows) row.verifyRequested = true;
 			(*rows)[1].writeCompleted = true; (*rows)[1].verifying = true;
-			(*rows)[2].progress = 99; (*rows)[2].speed = 40;
+			(*rows)[2].progress = 99; (*rows)[2].speed = 2048.0;
 			auto sync = std::make_shared<WriteSync>();
 			setupSignalHandlerCancellations(); GlobalState::g_operationCancelled = false;
 			auto screen = createWriteScreen(rows, sync, getWriteTheme());
@@ -299,7 +299,7 @@ namespace isocmd_tests {
 			waitProgressInput();
 			// Exercise single-digit and 100% progress before the final result.
 			(*rows)[0].progress = 5;
-			(*rows)[1].verificationSpeed = 179.8; (*rows)[1].progress = 100;
+			(*rows)[1].verificationSpeed = 12800.0; (*rows)[1].progress = 100;
 			waitProgressInput();
 			(*rows)[0].progress = 100; (*rows)[0].writeCompleted = true;
 			(*rows)[0].verificationSpeed = 100.0; (*rows)[0].verifying = true; (*rows)[0].completed = true;

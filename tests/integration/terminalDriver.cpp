@@ -1787,6 +1787,7 @@ namespace isocmd_tests {
 			if (!has(row, "/dev/")) continue;
 			auto unit = row.find(" MB/s");
 			if (unit == std::string::npos) unit = row.find(" KB/s");
+			if (unit == std::string::npos) unit = row.find(" GB/s");
 			CHECK(unit != std::string::npos);
 			const auto barEnd = row.rfind(']', unit);
 			CHECK(barEnd != std::string::npos);
@@ -1817,6 +1818,7 @@ namespace isocmd_tests {
 		CHECK(has(frame, "▄░░░░") && has(frame, "[⠶⠶⠆  ]") && has(frame, "▇▇▇▇▄"));
 		CHECK(has(frame, "10%") && has(frame, "] 50%") && !has(frame, "CHK") && has(frame, "99%") && has(frame, "12.3 MB/s"));
 		CHECK(has(frame, "very-long-fixture-image-for-resize-testing.iso"));
+		CHECK(has(frame, "2.0 GB/s"));
 		checkSpeedSpacing(frame);
 
 	}
@@ -1837,9 +1839,9 @@ namespace isocmd_tests {
 		frame = screenFrame(term, start, "very-long-fixture-image-for-resize-testing.iso");
 		CHECK(has(frame, "99%"));
 		checkSpeedSpacing(frame);
-		term.send("\n"); frame = screenFrame(term, start, "100% 179.8 MB/s");
+		term.send("\n"); frame = screenFrame(term, start, "100% 12.5 GB/s");
 		// The longest speed follows a full-width percentage by one space.
-		CHECK(has(frame, "100% 179.8 MB/s") && has(frame, "] 5%"));
+		CHECK(has(frame, "100% 12.5 GB/s") && has(frame, "] 5%"));
 		checkSpeedSpacing(frame);
 
 	}
@@ -1855,6 +1857,7 @@ namespace isocmd_tests {
 		CHECK(has(frame, "[⠶⠶⠶  ] CXL"));
 		CHECK(has(frame, "[⠶⠶⠶⠶⠶] FAIL"));
 		CHECK(has(frame, "51.2 KB/s (avg)") && !has(frame, "100.0 MB/s (avg)"));
+		CHECK(has(frame, "12.5 GB/s"));
 		start = term.output.size(); term.resize(20, 100);
 		frame = screenFrame(term, start, "INTERRUPTED"); CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "[⠶⠶⠶  ] CXL "));
 
@@ -1996,6 +1999,7 @@ namespace isocmd_tests {
 				frame = screenFrame(term, start, "SKIPPED");
 				CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
 				CHECK(has(frame, "Processed: 0.00 B/1000.00 B"));
+				CHECK(has(frame, "Speed: 0.0 KB/s (avg)"));
 				start = waitForNewInput(term, start);
 				term.send("n");
 				start = waitForInputRow(term, start);

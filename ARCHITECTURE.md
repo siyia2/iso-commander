@@ -464,7 +464,7 @@ atomic destination reservation or a cross-process locking guarantee.
 size estimators for progress accounting. NRG, UIF, B5I/BWI, CDI and PDI expose
 estimators from their backends; BIN/IMG/CCD, MDF and DAA/GBI use estimators in
 `sizeEstimation.cpp`. Its separate module accepts one format or an explicit set of
-formats. USB byte/speed formatting lives in `src/write2usb/util/formatting.cpp`,
+formats. USB byte formatting lives in `src/write2usb/util/formatting.cpp`,
 and sysfs device size queries live in `deviceDiscovery.cpp`.
 
 Conversion targets ISO filesystem data, not preservation of every proprietary
@@ -532,7 +532,7 @@ responsibility:
 - `util/writeState.cppm`: USB task identity, settings, progress state and batch
   synchronization and cancellation contracts.
 - `ui/resizeAndProgress.cppm`: progress screen interface and lifecycle.
-- `util/formatting.cppm`: USB filename shortening, size and speed formatting.
+- `util/formatting.cppm`: USB filename shortening and size formatting.
 - `ui/dispatch.cppm`: interactive `writeToUsb()` entry point and USB batch execution.
 - `ui/mainUI.cppm`: device mapping and confirmation through `collectDeviceMappings()`.
 
@@ -660,7 +660,9 @@ guard in `src/search/ui/folderSearch.cpp` restores the previous editor state.
 The generic UI in `src/ui/` handles list output, pagination, themes, terminal
 resizing, synchronized output, operation progress and verbose results. The USB
 writer has specialized rendering and telemetry because each device has an
-independent progress row and verification phase. USB speeds are right-aligned
+independent progress row and verification phase. Both renderers use
+`isocmd.util.speedFormatting` for one-decimal transfer rates: KB/s below
+0.1 MB/s, GB/s above 999 MB/s, and MB/s otherwise, with binary scaling. USB speeds are right-aligned
 using the widest combined status and speed field in each frame, with a minimum
 of one separating space. Shared UTF-8 code-point counting,
 ANSI CSI width measurement, clipping and list-row fitting live in
