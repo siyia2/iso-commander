@@ -78,6 +78,53 @@ namespace isocmd_tests {
 
 	}
 
+	/** @brief Independent bitwise CRC-64/ECMA-182 reference. */
+	static std::uint64_t referenceChecksum(const char* data, std::size_t size) {
+
+		std::uint64_t reference = 0;
+		for (std::size_t i = 0; i < size; ++i) {
+			reference ^= static_cast<std::uint64_t>(static_cast<unsigned char>(data[i])) << 56;
+			for (int bit = 0; bit < 8; ++bit)
+				reference = (reference << 1) ^ ((reference >> 63) ? 0x42F0E1EBA9EA3693ULL : 0);
+		}
+		return reference;
+
+	}
+
+	/** @brief Compare whole and incremental hardware updates with the bitwise oracle. */
+	static void checkChecksumInput(const char* data, std::size_t size) {
+
+		const auto reference = referenceChecksum(data, size);
+		usb_verify::Checksum64 whole, pieces;
+		whole.update(data, size);
+		for (std::size_t pos = 0, step = 1; pos < size; step = step * 3 + 5) {
+			const auto count = std::min(step, size - pos);
+			pieces.update(data + pos, count);
+			pos += count;
+		}
+		pieces.update(data, 0);
+		CHECK(whole.value == reference);
+		CHECK(pieces.value == reference);
+
+	}
+
+	/** @brief Exercise folding boundaries, all alignment offsets and USB-sized buffers. */
+	static void checkChecksumFolding() {
+
+		constexpr std::size_t bufferSize = 4 * 1024 * 1024;
+		std::string payload(bufferSize + 16, '\0');
+		for (std::size_t i = 0; i < payload.size(); ++i)
+			payload[i] = static_cast<char>(i * 131 + (i >> 8) * 7 + 3);
+		for (std::size_t offset = 0; offset < 16; ++offset)
+			for (std::size_t n = 0; n <= 256; ++n)
+				checkChecksumInput(payload.data() + offset, n);
+		for (const std::size_t n : {257u, 4096u, 4099u, 20011u})
+			checkChecksumInput(payload.data(), n);
+		checkChecksumInput(payload.data(), bufferSize);
+		checkChecksumInput(payload.data() + 1, bufferSize + 1);
+
+	}
+
 	/**
 	 * @brief Checks CRC-64 calculation and readback verification outcomes.
 	 */
@@ -91,6 +138,8 @@ namespace isocmd_tests {
 		split.update("1234", 4); split.update("56789", 5);
 		CHECK(split.value == crc.value);
 		CHECK(Checksum64{}.value == 0);
+
+		checkChecksumFolding();
 
 		TempDir tmp;
 		const auto path = tmp.path / "payload";

@@ -18,8 +18,9 @@ export {
 
 		/**
 		 * @brief Incremental CRC-64/ECMA-182 accumulator.
-		 * Processes eight bytes at a time with slicing-by-eight tables, then handles
-		 * any remaining bytes individually. Chunk boundaries do not affect the result.
+		 * Uses four-lane polynomial folding for complete 64-byte blocks and carry-less multiplication for tails.
+		 * Requires an x86-64 CPU with PCLMULQDQ and SSSE3; no software fallback.
+		 * Chunk boundaries do not affect the result.
 		 */
 		struct Checksum64 {
 			/**

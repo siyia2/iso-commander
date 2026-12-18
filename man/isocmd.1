@@ -306,6 +306,9 @@ writeback. Set
 .B buffered_writes
 to off to select direct I/O instead. Raw ISO writes always use direct I/O.
 .PP
+Checksum verification requires an x86-64 CPU with PCLMULQDQ and SSSE3 support.
+There is no software fallback.
+.PP
 Optional CRC-64/ECMA-182 verification reads the written data back and checks
 it against checksums calculated during writing. Raw writes verify the
 written image, including final sector padding; Windows writes verify the

@@ -570,6 +570,11 @@ configurable direct-I/O mode. Partitioning/formatting uses external system tools
 mounting and filesystem flushing are handled by the writer.
 
 Optional CRC-64/ECMA-182 verification is implemented in `util/checksum.cpp`.
+The checksum folds complete 64-byte blocks across four independent 128-bit
+lanes, merges them and reduces the result once per complete-block run.
+Remaining words and bytes use carry-less multiplication and polynomial reduction.
+The implementation is single-threaded per update and requires an x86-64 CPU
+with PCLMULQDQ and SSSE3 support; there is no software fallback.
 Raw verification checks the written sector range, including final padding;
 Windows verification checks copied files after flushing and read-only remounting.
 `writeCompleted` means the write and final flush succeeded; `completed` also

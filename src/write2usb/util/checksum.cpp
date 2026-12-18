@@ -5,6 +5,10 @@
  * @brief Readback telemetry, descriptor checksumming and regular-file CRC validation.
  */
 
+module;
+#include <tmmintrin.h>
+#include <wmmintrin.h>
+
 module isocmd.write2usb.util.checksum;
 
 import std;
@@ -15,63 +19,116 @@ import isocmd.write2usb.util.telemetry;
 namespace usb_verify {
 
 	namespace {
-		/**
-		 * @brief Compile-time byte lookup table for CRC-64/ECMA-182.
-		 * Polynomial 0x42F0E1EBA9EA3693, initial value and final XOR zero,
-		 * non-reflected input and output. Detects accidental corruption, not authenticity.
-		 */
-		inline constexpr auto crcTable = [] {
+		inline constexpr std::uint64_t crcPolynomial = 0x42F0E1EBA9EA3693ULL;
 
-			std::array<std::uint64_t, 256> table{};
-			for (std::size_t i = 0; i < table.size(); ++i) {
-				std::uint64_t value = static_cast<std::uint64_t>(i) << 56;
-				for (int bit = 0; bit < 8; ++bit)
-					value = (value << 1) ^ ((value >> 63) ? 0x42F0E1EBA9EA3693ULL : 0);
-				table[i] = value;
+		/** @brief x^exponent modulo the ECMA polynomial. */
+		constexpr std::uint64_t crcXPow(unsigned exponent) noexcept {
+			std::uint64_t v = 1;
+			while (exponent--)
+				v = (v << 1) ^ ((v >> 63) ? crcPolynomial : 0);
+			return v;
+		}
+
+		/** @brief Low 64 bits of the polynomial quotient x^128 / P. */
+		inline constexpr auto crcQuotient = [] {
+			std::uint64_t remainder = crcPolynomial, quotient = 0;
+			for (int i = 0; i < 64; ++i) {
+				const auto bit = remainder >> 63;
+				quotient = (quotient << 1) | bit;
+				remainder = (remainder << 1) ^ (bit ? crcPolynomial : 0);
 			}
-			return table;
-
+			return quotient;
 		}();
 
+		/** @brief Reduce a 128-bit polynomial modulo the ECMA polynomial. */
+		[[gnu::target("pclmul,ssse3")]]
+		std::uint64_t crcReduce(__m128i sum) noexcept {
+			const auto polynomial = _mm_set_epi64x(0, crcPolynomial);
+			const auto reciprocal = _mm_set_epi64x(0, crcQuotient);
+			// For sum = H*x^64 + L, the quotient is H XOR high(H*reciprocal).
+			// Subtract its product with P (XOR in GF(2)) to obtain the remainder.
+			const auto high = _mm_srli_si128(sum, 8);
+			const auto quotient = _mm_xor_si128(high, _mm_srli_si128(
+				_mm_clmulepi64_si128(high, reciprocal, 0), 8));
+			return static_cast<std::uint64_t>(_mm_cvtsi128_si64(_mm_xor_si128(
+				sum, _mm_clmulepi64_si128(quotient, polynomial, 0))));
+		}
+
+		/** @brief Load 16 bytes as a polynomial: first byte is the highest-degree coefficient. */
+		[[gnu::target("pclmul,ssse3")]]
+		__m128i crcLoad(const unsigned char* bytes) noexcept {
+			const auto reverse = _mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+			return _mm_shuffle_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(bytes)), reverse);
+		}
+
+		/** @brief Multiply a 128-bit lane by x^k modulo P (keys = x^(k+64), x^k), unreduced. */
+		[[gnu::target("pclmul,ssse3")]]
+		__m128i crcShift(__m128i lane, __m128i keys) noexcept {
+			return _mm_xor_si128(_mm_clmulepi64_si128(lane, keys, 0x11),
+				_mm_clmulepi64_si128(lane, keys, 0x00));
+		}
+
 		/**
-		 * @brief Eight slicing tables; each successive slice advances the previous by one zero byte.
+		 * @brief Fold complete 64-byte blocks with four independent 128-bit lanes.
+		 * Each lane advances 64 bytes per block, so the carry-less multiplies of the
+		 * four lanes overlap. The lanes are merged and reduced once at the end.
 		 */
-		inline constexpr auto crcSlices = [] {
-
-			std::array<std::array<std::uint64_t, 256>, 8> tables{};
-			tables[0] = crcTable;
-			for (std::size_t slice = 1; slice < tables.size(); ++slice) {
-				for (std::size_t i = 0; i < tables[slice].size(); ++i) {
-					const auto previous = tables[slice - 1][i];
-					tables[slice][i] = (previous << 8) ^ tables[0][previous >> 56];
-				}
+		[[gnu::target("pclmul,ssse3")]]
+		std::uint64_t crcHardwareBlocks(std::uint64_t value, const unsigned char* bytes,
+			std::size_t blocks) noexcept {
+			auto l0 = _mm_xor_si128(crcLoad(bytes), _mm_set_epi64x(static_cast<long long>(value), 0));
+			auto l1 = crcLoad(bytes + 16);
+			auto l2 = crcLoad(bytes + 32);
+			auto l3 = crcLoad(bytes + 48);
+			bytes += 64;
+			const auto fold = _mm_set_epi64x(static_cast<long long>(crcXPow(576)),
+				static_cast<long long>(crcXPow(512)));
+			while (--blocks) {
+				l0 = _mm_xor_si128(crcShift(l0, fold), crcLoad(bytes));
+				l1 = _mm_xor_si128(crcShift(l1, fold), crcLoad(bytes + 16));
+				l2 = _mm_xor_si128(crcShift(l2, fold), crcLoad(bytes + 32));
+				l3 = _mm_xor_si128(crcShift(l3, fold), crcLoad(bytes + 48));
+				bytes += 64;
 			}
-			return tables;
-
-		}();
+			// CRC = sum(lane_i * x^(128*(3-i) + 64)) mod P: lane 3 sits 64 bits from the end.
+			const auto k0 = _mm_set_epi64x(static_cast<long long>(crcXPow(512)), static_cast<long long>(crcXPow(448)));
+			const auto k1 = _mm_set_epi64x(static_cast<long long>(crcXPow(384)), static_cast<long long>(crcXPow(320)));
+			const auto k2 = _mm_set_epi64x(static_cast<long long>(crcXPow(256)), static_cast<long long>(crcXPow(192)));
+			const auto k3 = _mm_set_epi64x(static_cast<long long>(crcXPow(128)), static_cast<long long>(crcXPow(64)));
+			return crcReduce(_mm_xor_si128(_mm_xor_si128(crcShift(l0, k0), crcShift(l1, k1)),
+				_mm_xor_si128(crcShift(l2, k2), crcShift(l3, k3))));
+		}
 	} // namespace
 
 	/**
 	 * @brief Incorporate the next data block into the running checksum.
 	 */
+	[[gnu::target("pclmul,ssse3")]]
 	void Checksum64::update(const char* data, std::size_t size) noexcept {
 
 		const auto* bytes = reinterpret_cast<const unsigned char*>(data);
+		const auto blocks = size / 64;
+		if (blocks) {
+			value = crcHardwareBlocks(value, bytes, blocks);
+			bytes += blocks * 64;
+			size %= 64;
+		}
 		while (size >= 8) {
-			// Byte loads preserve input order on all endiannesses and need no alignment.
-			value = crcSlices[7][(value >> 56) ^ bytes[0]] ^
-				crcSlices[6][((value >> 48) & 0xFF) ^ bytes[1]] ^
-				crcSlices[5][((value >> 40) & 0xFF) ^ bytes[2]] ^
-				crcSlices[4][((value >> 32) & 0xFF) ^ bytes[3]] ^
-				crcSlices[3][((value >> 24) & 0xFF) ^ bytes[4]] ^
-				crcSlices[2][((value >> 16) & 0xFF) ^ bytes[5]] ^
-				crcSlices[1][((value >> 8) & 0xFF) ^ bytes[6]] ^
-				crcSlices[0][(value & 0xFF) ^ bytes[7]];
+			std::uint64_t word;
+			std::memcpy(&word, bytes, sizeof word);
+			value = crcReduce(_mm_clmulepi64_si128(_mm_set_epi64x(0, value ^ __builtin_bswap64(word)),
+				_mm_set_epi64x(0, crcXPow(64)), 0));
 			bytes += 8;
 			size -= 8;
 		}
-		for (std::size_t i = 0; i < size; ++i)
-			value = (value << 8) ^ crcSlices[0][(value >> 56) ^ bytes[i]];
+		// Multiply by x^(8*n) for the final partial word, without padding the CRC.
+		if (size) {
+			std::uint64_t word = 0;
+			for (std::size_t i = 0; i < size; ++i)
+				word |= static_cast<std::uint64_t>(bytes[i]) << (56 - 8 * i);
+			value = crcReduce(_mm_clmulepi64_si128(_mm_set_epi64x(0, value ^ word),
+				_mm_set_epi64x(0, std::uint64_t{1} << (8 * size)), 0));
+		}
 
 	}
 
