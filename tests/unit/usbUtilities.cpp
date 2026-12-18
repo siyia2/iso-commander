@@ -62,6 +62,20 @@ namespace isocmd_tests {
 			check(encoded, true, true);
 		}
 
+
+		constexpr std::size_t window = 8 * 1024 * 1024;
+		std::string boundary(window + 16, '\0');
+		boundary.replace(32768, 6, "\001CD001", 6);
+		boundary.replace(40000, 7, "bootmgr");
+		boundary.replace(window - 8, 8, "boot.wim");
+		check(boundary, true, true);
+		boundary.replace(window - 8, 8, std::string(8, '\0'));
+		boundary.replace(window - 7, 8, "boot.wim");
+		check(boundary, true, false);
+		boundary.replace(window - 7, 8, std::string(8, '\0'));
+		boundary.replace(window, 8, "boot.wim");
+		check(boundary, true, false);
+
 	}
 
 	/**

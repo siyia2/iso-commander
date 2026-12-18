@@ -546,7 +546,7 @@ the chunk on an unaligned retry. Windows file copies use positional writes.
 
 ### Raw and Windows write paths
 
-Windows detection scans at most the first 32 MiB after checking the volume
+Windows detection scans at most the first 8 MiB after checking the volume
 header. Shift-And masks match both `boot.wim` and `bootmgr` in ASCII or either
 UTF-16 byte order, ignoring ASCII case.
 

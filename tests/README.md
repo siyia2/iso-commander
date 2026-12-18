@@ -354,7 +354,7 @@ tests/
 | Unit: database | Persistence, duplicate rejection, overlapping concurrent writers, stale-entry removal, serialized 1 MiB limit and oldest-entry eviction |
 | Unit: search backends | All eight image cache kinds, case-insensitive extensions, nested and repeated paths (including interleaved siblings, similarly named directories and explicit symlink roots), cache deduplication including preexisting discovery entries, progress cadence, raw filesystem error and cancellation notifications, cancellation during traversal and at final progress with existing cache preservation and successful retry across all eight cache kinds, headless ISO traversal |
 | Unit: thread pool | Exactly-once execution, 1–16 workers, concurrent producers, move-only values, inline/heap callable lifetime and ownership, throwing-move fallback, futures, exceptions, nested tasks and shutdown; shared batch scope-exit waiting and successful/failed/skipped/cancelled snapshot counts |
-| Unit: USB utilities | ISO 9660/UDF and Windows signature detection, CRC-64 reference vector and readback, latched cancellation, progress moves and aligned buffers |
+| Unit: USB utilities | ISO 9660/UDF and Windows signature detection (including the 8 MiB scan boundary), CRC-64 reference vector and readback, latched cancellation, progress moves and aligned buffers |
 | Unit: USB busy | Synthetic in-flight counters, mounted/busy status priority, validation and drain reservations |
 | Unit: scope guards | Atomic flag restoration, nesting and release; selection cleanup and unmount-sensitive list restoration |
 | Unit: device discovery | Synthetic sysfs/dev/proc fixtures, USB ancestry, removable flag, ignored device names, symlink aliases, model and partition mount detection |

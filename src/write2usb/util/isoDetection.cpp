@@ -170,12 +170,12 @@ namespace iso_detect {
 	/**
 	 * @brief Probes an ISO image for Windows installation-media signatures.
 	 *
-	 * Maps up to the first 32 MiB of the file and checks, in order:
+	 * Maps up to the first 8 MiB of the file and checks, in order:
 	 *  1. a valid volume header at sector 16 (PVD "CD001", or UDF "NSR02"/"NSR03");
 	 *  2. a single-pass Shift-And scan for "boot.wim" and "bootmgr[.efi]",
 	 *     case-insensitive, in ASCII, UTF-16LE and UTF-16BE.
 	 *
-	 * The 32 MiB window is a heuristic: images with signatures outside that
+	 * The 8 MiB window is a heuristic: images with signatures outside that
 	 * window may not be recognized. The scan exits as soon as both signature
 	 * groups have matched; the remainder of the mapped window need not be scanned.
 	 *
@@ -190,7 +190,7 @@ namespace iso_detect {
 	bool hasWindowsInstallSignatures(int fd, posix::off_t fileSize) {
 
 		constexpr posix::off_t       kMinFileSize = 0x9000;
-		constexpr std::size_t kMaxWindow   = 32 * 1024 * 1024;
+		constexpr std::size_t kMaxWindow   = 8 * 1024 * 1024;
 		constexpr std::size_t kEagerBytes  = 4 * 1024 * 1024;
 
 		if (fileSize < kMinFileSize) return false;
