@@ -62,8 +62,12 @@ for action in mount umount unmount c2iso; do
     expect_error "Option '--verify' is only supported by w2usb." "$action" --verify dummy
     expect_error "Option '--verify' is only supported by w2usb." "$action" --silent --verify dummy
 done
+# CCD remains a legacy input extension, not a selectable flag.
+expect_error "Unknown option '--ccd'." --ccd c2iso
+expect_error "Unknown option '--ccd'." c2iso --ccd dummy
+expect_error "Unknown option '--ccd'." c2iso dummy --ccd
 # Format options are exclusive to c2iso and must precede operands.
-for flag in --bin --img --ccd --mdf --nrg --daa --gbi --uif --b5i --bwi --cdi --pdi; do
+for flag in --bin --img --mdf --nrg --daa --gbi --uif --b5i --bwi --cdi --pdi; do
     expect_error "Option '$flag' must follow the action keyword." "$flag" c2iso
     expect_error "Option '$flag' must precede all paths." c2iso dummy "$flag"
     for action in mount umount unmount w2usb; do

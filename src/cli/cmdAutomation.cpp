@@ -37,7 +37,7 @@ static bool isOptionLike(std::string_view arg) { return arg.size() > 1 && arg.fr
  */
 static bool isConversionFlag(std::string_view arg) {
 
-	return arg.starts_with("--") && conversionFormat(arg.substr(2)).has_value();
+	return arg.starts_with("--") && arg != "--ccd" && conversionFormat(arg.substr(2)).has_value();
 }
 
 /**

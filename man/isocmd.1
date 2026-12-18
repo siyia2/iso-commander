@@ -97,14 +97,16 @@ Depth 0 scans only the specified directories. The default is unlimited;
 negative values also select unlimited depth. Rejected by
 .BR umount ", " unmount " and " w2usb .
 .TP
-.BR \-\-bin ", " \-\-img ", " \-\-ccd ", " \-\-mdf ", " \-\-nrg ", " \-\-daa ", " \-\-gbi ", " \-\-uif ", " \-\-b5i ", " \-\-bwi ", " \-\-cdi ", " \-\-pdi
+.BR \-\-bin ", " \-\-img ", " \-\-mdf ", " \-\-nrg ", " \-\-daa ", " \-\-gbi ", " \-\-uif ", " \-\-b5i ", " \-\-bwi ", " \-\-cdi ", " \-\-pdi
 Restrict
 .B c2iso
 to the selected filename extensions (case-insensitive matching).
 Repeat or combine flags to select multiple extensions. Supported images outside
 the selection are ignored, including explicit file operands. Without format
-flags all supported extensions are eligible. These options are rejected by
-other actions.
+flags all supported extensions are eligible, including legacy raw CCD inputs.
+There is no CCD selection flag. These options are rejected by
+other actions. Format flags may be combined with silent mode and depth options
+in any order before the first path.
 .SH EXIT STATUS
 Non-interactive commands return 0 on success and 1 on error or
 cancellation, including failure or cancellation of requested verification.
@@ -159,6 +161,12 @@ Convert images up to recursion depth 2.
 .TP
 .B isocmd c2iso \-\-silent /path/to/images
 Convert images with minimal output.
+.TP
+.B isocmd c2iso \-\-mdf /path/to/images
+Convert only MDF images in a directory tree.
+.TP
+.B isocmd c2iso \-\-bin \-\-nrg \-d2 /path/to/images
+Convert only BIN and NRG images up to recursion depth 2.
 .SS USB writing
 .TP
 .B isocmd w2usb file.iso /dev/sdc

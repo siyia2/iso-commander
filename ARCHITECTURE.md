@@ -109,6 +109,11 @@ in [`src/cli/cmdAutomationShared.cpp`](src/cli/cmdAutomationShared.cpp).
 Each handler supplies its own file acceptance predicate. The conversion CLI
 optionally filters the collected canonical paths by selected filename extensions
 before estimating output sizes, announcing the batch or scheduling workers.
+The `c2iso` format flags are combinable and extension-specific, including
+extensions that share a backend. They may appear in any order with `--silent`
+and `-dN` before the first path. Without format flags, all supported extensions
+remain eligible, including legacy CLI-only `.ccd` inputs (which have no
+selection flag); interactive conversion is unaffected.
 Database refresh persistence and report construction are in
 `isocmd.database.refreshReport`; the search controller calls the verbose renderer
 only after finalization. The committed filter is a single optional state.
@@ -548,7 +553,9 @@ UTF-16 byte order, ignoring ASCII case.
 The raw writer alternates between two sector-aligned buffers (nominally
 4 MiB each). Semaphores hand each slot from the reader to the writer and
 back after the direct write and optional checksum update. Shutdown wakes a
-reader waiting for space before joining it. The writer pads the final sector when
+reader waiting for space before joining it, then signals and joins the monitor.
+`IsoStreamer::shutdownThreads()` is idempotent for calls from the owning thread,
+preventing repeated semaphore releases and promise fulfillment. The writer pads the final sector when
 needed with zeros, bounds reads to the captured logical source size even if the
 source grows, and flushes the device before success. Boot compatibility is inherited
 from the source image.

@@ -33,6 +33,11 @@ invocations concurrently in the same build variant.
 `make test-converters` runs the byte-exact converter regression tests and the
 `c2iso` CLI dispatch tests in a private sandbox. These tests are not run by
 `make test-unit`, which retains general CLI parser and permission checks. The
+CLI parser tests reject all 11 format flags before the action, after paths,
+and for actions other than `c2iso`, and reject `--ccd` as unknown. Conversion dispatch tests cover combined
+and duplicate flags, case-insensitive extensions, depth limits, silent mode,
+explicit excluded operands, no matching formats, byte-exact selected outputs
+and database registration. The
 converter suite reuses production objects and the common test harness. CCD,
 MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI fixtures are generated at runtime. No external image
 files or root privileges are required. MDF fixtures check all three original
