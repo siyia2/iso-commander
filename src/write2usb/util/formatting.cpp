@@ -13,25 +13,23 @@ import isocmd.ui.cli.textWidth;
 /**
  * @brief Formats a byte count as a human-readable size string.
  *
- * Uses binary scaling (powers of 1024), displayed as KB, MB or GB with
+ * Uses binary scaling (powers of 1024), displayed as B, KiB, MiB, GiB, TiB, PiB or EiB with
  * two decimal places depending on the magnitude of @p size.
  *
  * @param size Raw size in bytes.
- * @return Formatted string such as @c "4.70 GB" or @c "720.00 MB".
+ * @return Formatted string such as @c "4.70 GiB" or @c "720.00 MiB".
  */
 std::string formatFileSize(std::uint64_t size) {
 
-	std::ostringstream oss;
-	if (size < 1024 * 1024) {
-		oss << std::fixed << std::setprecision(2)
-			<< static_cast<double>(size) / 1024 << " KB";
-	} else if (size < 1024ULL * 1024 * 1024) {
-		oss << std::fixed << std::setprecision(2)
-			<< static_cast<double>(size) / (1024 * 1024) << " MB";
-	} else {
-		oss << std::fixed << std::setprecision(2)
-			<< static_cast<double>(size) / (1024ULL * 1024 * 1024) << " GB";
+	constexpr const char* units[] = {" B", " KiB", " MiB", " GiB", " TiB", " PiB", " EiB"};
+	double value = static_cast<double>(size);
+	std::size_t unit = 0;
+	while (value >= 1024 && unit < 6) {
+		value /= 1024;
+		++unit;
 	}
+	std::ostringstream oss;
+	oss << std::fixed << std::setprecision(2) << value << units[unit];
 	return oss.str();
 
 }

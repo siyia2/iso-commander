@@ -13,7 +13,7 @@ export {
 	// --- Filesystem & Formatting Utilities ---
 
 	/**
-	 * @brief Formats a byte count using powers of 1024, labelled KB, MB or GB.
+	 * @brief Formats a byte count using powers of 1024, labelled B, KiB, MiB, GiB, TiB, PiB or EiB.
 	 */
 	std::string formatFileSize(std::uint64_t size);
 

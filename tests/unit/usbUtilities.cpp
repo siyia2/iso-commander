@@ -228,7 +228,7 @@ namespace isocmd_tests {
 
 		for (int i = 0; i < 4096; ++i) {
 			const auto& p = progress[i];
-			CHECK(p.filename == std::to_string(i) && p.device == "fake-device" && p.sourcePath == "source.iso" && p.totalSize == "4 MB");
+			CHECK(p.filename == std::to_string(i) && p.device == "fake-device" && p.sourcePath == "source.iso" && p.totalSize == "4 MiB");
 			CHECK(p.completed.load() == (i % 2 == 0) && p.failed.load() == (i % 3 == 0));
 			CHECK(p.readbackComplete.load() == (i % 7 == 0));
 			CHECK(p.writeCompleted.load() == (i % 5 == 0));
@@ -262,7 +262,7 @@ namespace isocmd_tests {
 
 		std::vector<ProgressInfo> progress;
 		for (int i = 0; i < 4096; ++i) {
-			progress.emplace_back(std::to_string(i), "fake-device", "4 MB", "source.iso");
+			progress.emplace_back(std::to_string(i), "fake-device", "4 MiB", "source.iso");
 			auto& p = progress.back();
 			p.completed = i % 2 == 0; p.failed = i % 3 == 0;
 			p.readbackComplete = i % 7 == 0;

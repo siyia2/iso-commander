@@ -283,9 +283,9 @@ namespace isocmd_tests {
 		try {
 			updateSkinColor(); UI::Palette::updateDefaultColors();
 			auto rows = std::make_shared<std::vector<ProgressInfo>>();
-			rows->emplace_back("very-long-fixture-image-for-resize-testing.iso", "/dev/null", "1 MB", "fixture1");
-			rows->emplace_back("second-fixture.iso", "/dev/zero", "1 MB", "fixture2");
-			rows->emplace_back("third-fixture.iso", "/dev/full", "1 MB", "fixture3");
+			rows->emplace_back("very-long-fixture-image-for-resize-testing.iso", "/dev/null", "1 MiB", "fixture1");
+			rows->emplace_back("second-fixture.iso", "/dev/zero", "1 MiB", "fixture2");
+			rows->emplace_back("third-fixture.iso", "/dev/full", "1 MiB", "fixture3");
 			(*rows)[0].progress = 10; (*rows)[0].speed = 0.05;
 			(*rows)[1].progress = 50; (*rows)[1].speed = 20.0; (*rows)[1].verificationSpeed = 12.3;
 			for (auto& row : *rows) row.verifyRequested = true;

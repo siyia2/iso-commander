@@ -122,10 +122,10 @@ static void displayStatistics(
 			const auto fileSizeInBytes =
 				std::filesystem::file_size(databaseFilePath);
 
-			const double fileSizeInKB =
+			const double fileSizeInKiB =
 				fileSizeInBytes / 1024.0;
 
-			const double maxDatabaseSizeInKB =
+			const double maxDatabaseSizeInKiB =
 				maxDatabaseSize / 1024.0;
 
 			const double usagePercentage =
@@ -135,8 +135,8 @@ static void displayStatistics(
 
 			printLabel("Capacity:", isoLabelWidth);
 			std::cout << std::fixed << std::setprecision(0)
-			          << fileSizeInKB << "KB/"
-			          << maxDatabaseSizeInKB << "KB ("
+			          << fileSizeInKiB << "KiB/"
+			          << maxDatabaseSizeInKiB << "KiB ("
 			          << std::setprecision(1)
 			          << usagePercentage << "%)"
 			          << reset << "\n";

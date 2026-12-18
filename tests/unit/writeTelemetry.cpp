@@ -58,16 +58,21 @@ namespace isocmd_tests {
 		}
 		for (int i = 0;i <= 128;++i) CHECK(transferPercent(i, 128) == std::min(i*100/128, 99));
 		CHECK(transferPercent(1, 3) == 33 && transferPercent(4, 3) == 99);
+		constexpr double decimalToMiB = 1000000.0 / 1048576.0;
 		CHECK(formatSpeed(0) == "0.0 KB/s");
-		CHECK(formatSpeed(0.05) == "51.2 KB/s");
-		CHECK(formatSpeed(0.1) == "0.1 MB/s");
-		CHECK(formatSpeed(12.34) == "12.3 MB/s");
-		CHECK(formatSpeed(999.0) == "999.0 MB/s");
-		CHECK(formatSpeed(999.1) == "1.0 GB/s");
-		CHECK(formatSpeed(1000.0) == "1.0 GB/s");
-		CHECK(formatSpeed(1024.0) == "1.0 GB/s");
-		CHECK(formatSpeed(1536.0) == "1.5 GB/s");
-		CHECK(formatSpeed(5120.0) == "5.0 GB/s");
+		CHECK(formatSpeed(0.05) == "52.4 KB/s");
+		CHECK(formatSpeed(0.099 * decimalToMiB) == "99.0 KB/s");
+		CHECK(formatSpeed(0.1 * decimalToMiB) == "0.1 MB/s");
+		CHECK(formatSpeed(12.34 * decimalToMiB) == "12.3 MB/s");
+		CHECK(formatSpeed(999.0 * decimalToMiB) == "999.0 MB/s");
+		CHECK(formatSpeed(999.1 * decimalToMiB) == "1.0 GB/s");
+		CHECK(formatSpeed(1000.0 * decimalToMiB) == "1.0 GB/s");
+		CHECK(formatSpeed(1024.0) == "1.1 GB/s");
+		CHECK(formatSpeed(1536.0) == "1.6 GB/s");
+		CHECK(formatSpeed(5120.0) == "5.4 GB/s");
+		CHECK(formatSpeed(9999.0 * decimalToMiB) == "10.0 GB/s");
+		CHECK(formatSpeed(10000.0 * decimalToMiB) == "10.0 GB/s");
+		CHECK(formatSpeed(99999.1 * decimalToMiB) == "100.0 GB/s");
 
 	}
 

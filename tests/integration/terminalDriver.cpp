@@ -1429,6 +1429,7 @@ namespace isocmd_tests {
 				step(term, "\n", inputPrompt);
 				frame = step(term, "*stats\n", returnPrompt);
 				CHECK(has(frame, "=== ISO Database ===") && has(frame, "Entries: 2"));
+				CHECK(has(frame, "KiB/1024KiB ("));
 				step(term, "\n", inputPrompt);
 				expectStep(term, "!clr_paths\n", continuePrompt, "FolderPath database cleared successfully.");
 				CHECK(readFile(paths).empty() && fileLines(db) == expected);
@@ -1667,8 +1668,8 @@ namespace isocmd_tests {
 
 		if (i == 1) CHECK(has(frame, "[⠶⠶⠶⠶⠶] FAIL"));
 		if (i == 2) CHECK(has(frame, "[▇▇░░░] FAIL"));
-		if (i == 0) CHECK(has(frame, "[⠶⠶⠶⠶⠶] PASS") && has(frame, "20.0 MB/s (avg)") && !has(frame, "100.0 MB/s (avg)"));
-		if (i == 3) CHECK(has(frame, "[▇▇▇▇▇] DONE") && !has(frame, "PASS") && has(frame, "20.0 MB/s (avg)"));
+		if (i == 0) CHECK(has(frame, "[⠶⠶⠶⠶⠶] PASS") && has(frame, "21.0 MB/s (avg)") && !has(frame, "104.9 MB/s (avg)"));
+		if (i == 3) CHECK(has(frame, "[▇▇▇▇▇] DONE") && !has(frame, "PASS") && has(frame, "21.0 MB/s (avg)"));
 
 	}
 
@@ -1816,9 +1817,9 @@ namespace isocmd_tests {
 	static void checkInitialProgress(const std::string& frame) {
 
 		CHECK(has(frame, "▄░░░░") && has(frame, "[⠶⠶⠆  ]") && has(frame, "▇▇▇▇▄"));
-		CHECK(has(frame, "10%") && has(frame, "] 50%") && !has(frame, "CHK") && has(frame, "99%") && has(frame, "12.3 MB/s"));
+		CHECK(has(frame, "10%") && has(frame, "] 50%") && !has(frame, "CHK") && has(frame, "99%") && has(frame, "12.9 MB/s"));
 		CHECK(has(frame, "very-long-fixture-image-for-resize-testing.iso"));
-		CHECK(has(frame, "2.0 GB/s"));
+		CHECK(has(frame, "2.1 GB/s"));
 		checkSpeedSpacing(frame);
 
 	}
@@ -1828,7 +1829,7 @@ namespace isocmd_tests {
 	 */
 	static void checkLiveProgressFrames(TerminalSession& term, std::size_t& start) {
 
-		auto frame = screenFrame(term, start, "51.2 KB/s");
+		auto frame = screenFrame(term, start, "52.4 KB/s");
 		checkInitialProgress(frame);
 		start = term.output.size(); term.resize(20, 55);
 		frame = screenFrame(term, start, "Processing");
@@ -1839,9 +1840,9 @@ namespace isocmd_tests {
 		frame = screenFrame(term, start, "very-long-fixture-image-for-resize-testing.iso");
 		CHECK(has(frame, "99%"));
 		checkSpeedSpacing(frame);
-		term.send("\n"); frame = screenFrame(term, start, "100% 12.5 GB/s");
+		term.send("\n"); frame = screenFrame(term, start, "100% 13.4 GB/s");
 		// The longest speed follows a full-width percentage by one space.
-		CHECK(has(frame, "100% 12.5 GB/s") && has(frame, "] 5%"));
+		CHECK(has(frame, "100% 13.4 GB/s") && has(frame, "] 5%"));
 		checkSpeedSpacing(frame);
 
 	}
@@ -1856,8 +1857,8 @@ namespace isocmd_tests {
 		CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "PASS") && has(frame, "FAIL") && has(frame, "] CXL ") && has(frame, "(avg)"));
 		CHECK(has(frame, "[⠶⠶⠶  ] CXL"));
 		CHECK(has(frame, "[⠶⠶⠶⠶⠶] FAIL"));
-		CHECK(has(frame, "51.2 KB/s (avg)") && !has(frame, "100.0 MB/s (avg)"));
-		CHECK(has(frame, "12.5 GB/s"));
+		CHECK(has(frame, "52.4 KB/s (avg)") && !has(frame, "104.9 MB/s (avg)"));
+		CHECK(has(frame, "13.4 GB/s"));
 		start = term.output.size(); term.resize(20, 100);
 		frame = screenFrame(term, start, "INTERRUPTED"); CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "[⠶⠶⠶  ] CXL "));
 

@@ -155,10 +155,19 @@ namespace isocmd_tests {
 	}
 
 	/**
-	 * @brief Exercise USB ISO filename width.
+	 * @brief Exercise USB ISO filename width and binary size formatting.
 	 */
 	void isoNameWidth() {
 
+		CHECK(formatFileSize(0) == "0.00 B");
+		CHECK(formatFileSize(1023) == "1023.00 B");
+		CHECK(formatFileSize(1024) == "1.00 KiB");
+		CHECK(formatFileSize(1536) == "1.50 KiB");
+		CHECK(formatFileSize(1ULL << 20) == "1.00 MiB");
+		CHECK(formatFileSize(1ULL << 30) == "1.00 GiB");
+		CHECK(formatFileSize(1ULL << 40) == "1.00 TiB");
+		CHECK(formatFileSize(1ULL << 50) == "1.00 PiB");
+		CHECK(formatFileSize(1ULL << 60) == "1.00 EiB");
 		CHECK(truncateIsoName("abcdefghijk.ISO", 10) == "abcde….ISO");
 		CHECK(truncateIsoName("αβγδεζηθ.iso", 9) == "αβγδ….iso");
 		CHECK(truncateIsoName("abc.iso", 20) == "abc.iso");

@@ -91,9 +91,9 @@ namespace {
 	 */
 	std::string formatSize(double bytes) {
 
-		constexpr const char* units[] = {" B", " KB", " MB", " GB"};
+		constexpr const char* units[] = {" B", " KiB", " MiB", " GiB", " TiB", " PiB", " EiB"};
 		int unit = 0;
-		while (bytes >= 1024 && unit < 3) {
+		while (bytes >= 1024 && unit < 6) {
 			bytes /= 1024;
 			++unit;
 		}
@@ -322,7 +322,7 @@ namespace {
 		std::size_t barWidth(std::size_t timeLength, bool final) const {
 			auto fixed = 19 + 2 * totalTasksText_.size() + std::max<std::size_t>(timeLength, 5);
 			if (job_.completedBytes) {
-				const auto sizeWidth = std::max<std::size_t>(totalBytesFormatted_.size(), 10);
+				const auto sizeWidth = std::max<std::size_t>(totalBytesFormatted_.size(), 11);
 				fixed = std::max(fixed, 15 + 2 * sizeWidth);
 			}
 			const auto available = usableCols() > fixed ? usableCols() - fixed : 0;
@@ -636,7 +636,7 @@ namespace {
  * running, 30 in the final layout) but is shrunk whenever the terminal
  * is too narrow for the widest line. The fit is computed from worst-case text
  * widths (3-digit percentage, task-count digits, a 5-character time,
- * "1023.99 MB"-style sizes), so the bar width stays stable instead of
+ * "1024.00 MiB"-style sizes), so the bar width stays stable instead of
  * jittering as the numbers grow. The bar never goes below 10 columns; if the
  * terminal is narrower than that allows, lines are clipped (ANSI-escape and
  * UTF-8 aware) instead of wrapping. The last column is always kept free so a
