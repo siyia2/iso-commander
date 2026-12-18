@@ -226,10 +226,12 @@ namespace {
 			/**
 			 * @brief Stops and joins the reader and monitor threads.
 			 *
-			 * Wake a reader waiting for space even on write failure.
+			 * Wake a reader waiting for space even on write failure. Repeated calls
+			 * from the owning thread are harmless.
 			 */
 			void shutdownThreads() {
 
+				if (std::exchange(threadsStopped_, true)) return;
 				stopReader_.store(true);
 				freeSlots_.release();
 				if (readerThread_.joinable()) readerThread_.join();
@@ -396,6 +398,7 @@ namespace {
 
 			std::uint64_t localBytesWritten_ = 0;
 			bool writerCancelled_ = false;
+			bool threadsStopped_ = false;
 		};
 
 	} // namespace stream
