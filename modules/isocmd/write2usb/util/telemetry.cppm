@@ -13,9 +13,9 @@ import isocmd.write2usb.util.writeState;
 export namespace write_telemetry {
 
 	/**
-	 * @brief Clock used for transfer timing and speed sampling.
+	 * @brief Monotonic clock used for transfer timing and speed sampling.
 	 */
-	using Clock = std::chrono::high_resolution_clock;
+	using Clock = std::chrono::steady_clock;
 
 	/**
 	 * @brief Stall display timeout for raw-image writes, in seconds.

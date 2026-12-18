@@ -24,6 +24,7 @@ namespace isocmd_tests {
 
 		using namespace write_telemetry;
 		using namespace std::chrono_literals;
+		static_assert(Clock::is_steady, "Transfer timing requires a monotonic clock");
 		constexpr std::uint64_t MiB = 1024*1024;
 		const Clock::time_point start{};
 		const auto near = [](std::optional<double> value, double expected) {

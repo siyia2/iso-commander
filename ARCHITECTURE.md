@@ -660,7 +660,9 @@ guard in `src/search/ui/folderSearch.cpp` restores the previous editor state.
 The generic UI in `src/ui/` handles list output, pagination, themes, terminal
 resizing, synchronized output, operation progress and verbose results. The USB
 writer has specialized rendering and telemetry because each device has an
-independent progress row and verification phase. Both renderers use
+independent progress row and verification phase. Elapsed-time measurements,
+including transfer rates and stall detection, use `std::chrono::steady_clock`
+to avoid wall-clock jumps. Both renderers use
 `isocmd.util.speedFormatting` for one-decimal transfer rates: KB/s below
 0.1 MB/s, GB/s above 999 MB/s, and MB/s otherwise, with decimal (1000-based)
 scaling. Internal telemetry remains in MiB/s. File sizes, device capacities and

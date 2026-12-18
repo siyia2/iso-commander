@@ -285,7 +285,7 @@ namespace {
 			if (frozenElapsedSeconds_ >= 0.0) return frozenElapsedSeconds_;
 
 			return std::chrono::duration_cast<std::chrono::milliseconds>(
-			           std::chrono::high_resolution_clock::now() - startTime_).count() / 1000.0;
+			           std::chrono::steady_clock::now() - startTime_).count() / 1000.0;
 
 		}
 
@@ -600,8 +600,8 @@ namespace {
 		std::size_t processingBarWidth_;
 		const std::string totalTasksText_ = std::to_string(job_.totalTasks);
 
-		std::chrono::high_resolution_clock::time_point startTime_ =
-			std::chrono::high_resolution_clock::now();
+		std::chrono::steady_clock::time_point startTime_ =
+			std::chrono::steady_clock::now();
 
 
 		std::string totalBytesFormatted_;
