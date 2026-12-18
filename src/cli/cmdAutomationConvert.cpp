@@ -25,15 +25,22 @@ using namespace IsoCli;
 // ─── Image file discovery (for c2iso) ───────────────────────────────────────────
 
 /**
- * @brief Map a file extension to the conversion backend that handles it.
- *        BIN/IMG/CCD share the default backend (convertCcdToIso).
+ * @brief Extract a lowercase file extension without its leading dot.
  */
-static std::optional<ImageFormat> classifyImage(const fs::path& p) {
+static std::string conversionExtension(const fs::path& p) {
 
 	std::string ext = p.extension().string();
 	for (char& ch : ext)
 		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-	return ext.empty() ? std::nullopt : conversionFormat(std::string_view(ext).substr(1));
+	return ext.empty() ? ext : ext.substr(1);
+}
+
+/**
+ * @brief Map a normalized extension to its conversion backend.
+ */
+static std::optional<ImageFormat> classifyImage(const fs::path& p) {
+
+	return conversionFormat(conversionExtension(p));
 }
 
 /**
@@ -103,6 +110,12 @@ int handleConvert(const ParsedArgs& args) {
 
 	if (GlobalState::g_operationCancelled.load())
 		verboseWarn(args.silentMode, "Conversion cancelled by user.");
+
+	// Filter canonical paths before estimating sizes or scheduling any work.
+	if (!args.conversionExtensions.empty())
+		std::erase_if(images, [&args](const auto& file) {
+			return !args.conversionExtensions.contains(conversionExtension(file));
+		});
 
 	if (images.empty()) {
 		if (GlobalState::g_operationCancelled.load()) return 1;

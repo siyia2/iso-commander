@@ -36,6 +36,30 @@ database="$HOME/.local/share/isocmd/database/iso_commander_database.txt"
 cp "$sample" broken.img
 printf '\000' | dd of=broken.img bs=1 seek=2367 conv=notrunc status=none
 
+# Format selection is extension-specific, including aliases sharing a backend.
+mkdir -p selected/nested
+cp "$sample" selected/one.BIN
+cp "$sample" selected/nested/two.img
+cp "$sample" selected/three.ccd
+cp broken.img selected/broken.nrg
+cli_run 'c2iso: selected extensions, depth and duplicate flags' 0 c2iso --silent --bin --bin --img -d0 "$PWD/selected"
+cli_empty stdout; cli_empty stderr
+cmp expected.iso selected/one_BIN.iso || cli_fail 'incorrect selected BIN bytes'
+[ ! -e selected/nested/two_img.iso ] || cli_fail 'depth ignored'
+[ ! -e selected/three_ccd.iso ] || cli_fail 'unselected CCD converted'
+cli_pass
+cli_run 'c2iso: multiple extensions and explicit excluded operand' 0 c2iso --silent --img --ccd "$PWD/selected" "$PWD/selected/broken.nrg"
+cli_empty stdout; cli_empty stderr
+cmp expected.iso selected/nested/two_img.iso || cli_fail 'incorrect selected IMG bytes'
+cmp expected.iso selected/three_ccd.iso || cli_fail 'incorrect selected CCD bytes'
+[ ! -e selected/broken_nrg.iso ] || cli_fail 'unselected NRG converted'
+grep -Fxq "$PWD/selected/three_ccd.iso" "$database" || cli_fail 'selected output not imported'
+cli_pass
+cli_run 'c2iso: no matching format' 0 c2iso --mdf "$PWD/selected"
+cli_has stdout 'No convertible image files found.'; cli_empty stderr; cli_pass
+rm -rf selected
+rm -f "$database"
+
 # No complete payload means no output and no database import.
 mkdir no-payload
 : > no-payload/empty.bin

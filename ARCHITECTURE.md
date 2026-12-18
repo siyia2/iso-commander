@@ -106,7 +106,9 @@ execution are declared in `isocmd.operations.cpMvRm.cpMvRm`. The shared progress
 own `isocmd.ui.bar.progressBar` interface. The mount and conversion CLI handlers
 share `collectInputs()` and its recursive directory scanner, `scanDirectory()`,
 in [`src/cli/cmdAutomationShared.cpp`](src/cli/cmdAutomationShared.cpp).
-Each handler supplies its own file acceptance predicate.
+Each handler supplies its own file acceptance predicate. The conversion CLI
+optionally filters the collected canonical paths by selected filename extensions
+before estimating output sizes, announcing the batch or scheduling workers.
 Database refresh persistence and report construction are in
 `isocmd.database.refreshReport`; the search controller calls the verbose renderer
 only after finalization. The committed filter is a single optional state.

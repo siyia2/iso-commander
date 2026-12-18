@@ -34,6 +34,11 @@ struct ParsedArgs {
 	bool                     verifyUsb  = false;
 
 	/**
+	 * @brief c2iso: selected lowercase extensions; empty means all formats
+	 */
+	std::unordered_set<std::string> conversionExtensions;
+
+	/**
 	 * @brief Maximum directory scan depth; -1 means unlimited
 	 */
 	int                      maxDepth   = -1;

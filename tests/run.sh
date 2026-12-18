@@ -62,6 +62,14 @@ for action in mount umount unmount c2iso; do
     expect_error "Option '--verify' is only supported by w2usb." "$action" --verify dummy
     expect_error "Option '--verify' is only supported by w2usb." "$action" --silent --verify dummy
 done
+# Format options are exclusive to c2iso and must precede operands.
+for flag in --bin --img --ccd --mdf --nrg --daa --gbi --uif --b5i --bwi --cdi --pdi; do
+    expect_error "Option '$flag' must follow the action keyword." "$flag" c2iso
+    expect_error "Option '$flag' must precede all paths." c2iso dummy "$flag"
+    for action in mount umount unmount w2usb; do
+        expect_error "Option '$flag' is only supported by c2iso." "$action" --silent "$flag" dummy
+    done
+done
 # Depth options must be rejected before dispatch, even in silent mode.
 for action in w2usb umount unmount; do
     for depth in -d1 -d0 -d-1 -dinvalid -d; do

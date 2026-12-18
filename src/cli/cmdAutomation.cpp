@@ -8,6 +8,7 @@
 module isocmd.cli.cmdAutomation;
 
 import std;
+import isocmd.converters.shared.imageFormat;
 import isocmd.core.cancellation;
 import isocmd.app.execMode;
 import isocmd.input.terminalControl;
@@ -32,11 +33,19 @@ static bool rejectOption(const std::string& message) {
 static bool isOptionLike(std::string_view arg) { return arg.size() > 1 && arg.front() == '-'; }
 
 /**
- * @brief Recognize the silent, verification and depth option prefixes.
+ * @brief Recognize a supported conversion extension flag.
+ */
+static bool isConversionFlag(std::string_view arg) {
+
+	return arg.starts_with("--") && conversionFormat(arg.substr(2)).has_value();
+}
+
+/**
+ * @brief Recognize silent, verification, depth and conversion format options.
  */
 static bool isFlag(std::string_view arg) {
 
-	return arg == "--silent" || arg == "--verify" || arg.starts_with("-d");
+	return arg == "--silent" || arg == "--verify" || arg.starts_with("-d") || isConversionFlag(arg);
 
 }
 
@@ -89,6 +98,12 @@ static bool parseOption(const std::string& arg, ParsedArgs& out) {
 	if (!isFlag(arg)) return rejectOption("Unknown option '" + arg + "'.");
 	if (!out.paths.empty()) return rejectOption("Option '" + arg + "' must precede all paths.");
 	if (arg == "--silent") return true;
+	if (isConversionFlag(arg)) {
+		if (out.action != CliAction::Convert)
+			return rejectOption("Option '" + arg + "' is only supported by c2iso.");
+		out.conversionExtensions.insert(arg.substr(2));
+		return true;
+	}
 	if (arg != "--verify") return parseDepthOption(arg, out);
 	if (out.action != CliAction::WriteUsb)
 		return rejectOption("Option '--verify' is only supported by w2usb.");

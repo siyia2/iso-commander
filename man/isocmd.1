@@ -96,6 +96,15 @@ and
 Depth 0 scans only the specified directories. The default is unlimited;
 negative values also select unlimited depth. Rejected by
 .BR umount ", " unmount " and " w2usb .
+.TP
+.BR \-\-bin ", " \-\-img ", " \-\-ccd ", " \-\-mdf ", " \-\-nrg ", " \-\-daa ", " \-\-gbi ", " \-\-uif ", " \-\-b5i ", " \-\-bwi ", " \-\-cdi ", " \-\-pdi
+Restrict
+.B c2iso
+to the selected filename extensions (case-insensitive matching).
+Repeat or combine flags to select multiple extensions. Supported images outside
+the selection are ignored, including explicit file operands. Without format
+flags all supported extensions are eligible. These options are rejected by
+other actions.
 .SH EXIT STATUS
 Non-interactive commands return 0 on success and 1 on error or
 cancellation, including failure or cancellation of requested verification.
