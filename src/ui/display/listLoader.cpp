@@ -10,7 +10,6 @@ module isocmd.ui.display.listLoader;
 import std;
 import isocmd.platform.posix;
 import isocmd.core.stringCaches;
-import isocmd.core.globalMutexes;
 import isocmd.core.imageCacheStore;
 import isocmd.core.isoList;
 import isocmd.core.sharedRefreshState;
@@ -128,7 +127,7 @@ bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state) {
 	if (reload) loadFromDatabase(fresh);
 
 	{
-		std::lock_guard lock(GlobalMutexes::isoListMutex);
+		std::lock_guard lock(GlobalState::isoListMutex);
 		if (reload) applyReloadedIsoList(fresh, state->list);
 		if (state->list.resetFilterAfterOperation) clearSubset(state->list);
 		renderIsoView(state, GlobalState::globalIsoFileList, false, reload);

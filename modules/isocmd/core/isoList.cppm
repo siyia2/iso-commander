@@ -13,6 +13,9 @@ export {
 
 	namespace GlobalState {
 
+		// Protects the shared ISO list.
+		inline std::mutex isoListMutex;
+
 		// Global vector state
 		inline std::vector<std::string> globalIsoFileList;
 

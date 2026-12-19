@@ -12,7 +12,6 @@ module isocmd.database.databaseOps;
 import std;
 import isocmd.platform.posix;
 import isocmd.core.stringCaches;
-import isocmd.core.globalMutexes;
 import isocmd.core.isoList;
 import isocmd.core.paths;
 import isocmd.core.threadCaps;
@@ -195,7 +194,7 @@ namespace {
 		Snapshot file{posix::open(GlobalState::databaseFilePath.c_str(), posix::kO_RDONLY)};
 		if (file.fd < 0) {
 			if (posix::error() == posix::kENOENT) {
-				std::lock_guard lock(GlobalMutexes::isoListMutex);
+				std::lock_guard lock(GlobalState::isoListMutex);
 				displayed.clear();
 			}
 			return {};
@@ -243,7 +242,7 @@ void removeNonExistentPathsFromDatabase(DatabaseRows& displayed) {
 		if (!atomicWriteCache(GlobalState::databaseFilePath, retained, DatabaseWrite::Prune)) return;
 		GlobalState::isoListDirty.store(true);
 	}
-	std::lock_guard lock(GlobalMutexes::isoListMutex);
+	std::lock_guard lock(GlobalState::isoListMutex);
 	displayed = std::move(retained);
 }
 

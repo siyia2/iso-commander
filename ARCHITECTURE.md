@@ -272,8 +272,8 @@ entry when accessing the live cache. Worker result sets transfer nodes
 into the discovered-path set after all workers join, without copying unique path
 strings. The live cache is merged only if cancellation has not been requested
 at the commit boundary; cancelled discoveries are discarded while existing cache
-entries and processed-file counts are preserved. `core.isoList` owns the ISO list interface;
-`core.globalMutexes` exposes the remaining shared mutexes.
+entries and processed-file counts are preserved. `core.isoList` owns the ISO list and its mutex;
+`ui.info.verbose` owns the shared operation result mutex.
 These are distinct from the persistent ISO database. New conversion outputs and
 existing regular ISO destinations are passed back to the batch controller for
 database import. Interactive and CLI conversion and interactive copy/move pass
@@ -635,7 +635,8 @@ Important shared-state contracts:
 - Ordinary operation cancellation uses `GlobalState::g_operationCancelled`.
   `observeCancellation()` records whether an individual operation actually saw
   the stop request. Distinguish cancellation from failure, skip and success.
-- `GlobalMutexes` protects shared result sets and the ISO list.
+- `resultSetsMutex` in `ui.info.verbose` protects shared result sets;
+  `GlobalState::isoListMutex` in `core.isoList` protects the ISO list.
   Image cache mutexes belong to their corresponding `ImageCacheStore` entries.
   `RefreshState` coordinates background refreshes through atomic state,
   the import condition variable and shared ownership. Each traversal group joins

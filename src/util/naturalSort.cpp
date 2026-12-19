@@ -8,7 +8,6 @@
 module isocmd.util.sort;
 
 import std;
-import isocmd.core.globalMutexes;
 import isocmd.core.imageCacheStore;
 import isocmd.core.isoList;
 import isocmd.core.threadCaps;
@@ -296,7 +295,7 @@ void sortAfterFilenamesOnlyFlag() {
 	};
 
 	// Launch only nonempty cache sorts
-	launchSort(GlobalState::globalIsoFileList, GlobalMutexes::isoListMutex);
+	launchSort(GlobalState::globalIsoFileList, GlobalState::isoListMutex);
 	using Kind = ImageCacheStore::Kind;
 	for (const auto kind : {Kind::binImg, Kind::mdfMds, Kind::nrg, Kind::daaGbi,
 	         Kind::uif, Kind::b5i, Kind::cdi, Kind::pdi}) {

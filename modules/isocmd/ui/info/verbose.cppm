@@ -8,7 +8,6 @@
 export module isocmd.ui.info.verbose;
 
 import std;
-import isocmd.core.globalMutexes;
 import isocmd.operations.mountRecords;
 import isocmd.database.refreshReport;
 import isocmd.ui.display.themes;
@@ -47,7 +46,7 @@ export {
 	 *   - uniqueErrorTokenMessages  Deduplicated user-input validation error tokens.
 	 *
 	 * The single instance is defined in verbose.cpp.
-	 * All concurrent writes must be protected by GlobalMutexes::resultSetsMutex.
+	 * All concurrent writes must be protected by resultSetsMutex.
 	 */
 	struct VerboseSets {
 		std::unordered_set<std::string> operationCompleted;
@@ -68,6 +67,9 @@ export {
 
 	extern VerboseSets verboseSets;
 
+	/** @brief Protects operation result and search diagnostic sets. */
+	inline std::mutex resultSetsMutex;
+
 	/**
 	 * @brief Buffer worker messages and publish all categories under a single lock.
 	 * Call flush() before the worker returns. Tests can supply isolated result sets.
@@ -76,7 +78,7 @@ export {
 		using Messages = std::unordered_set<std::string>;
 		Messages& successes = verboseSets.operationCompleted;
 		Messages& errors = verboseSets.operationFailed;
-		std::mutex& mutex = GlobalMutexes::resultSetsMutex;
+		std::mutex& mutex = resultSetsMutex;
 		std::size_t limit = 50;
 		Messages& skips = verboseSets.operationSkipped;
 

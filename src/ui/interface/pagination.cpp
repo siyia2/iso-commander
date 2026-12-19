@@ -13,7 +13,6 @@ import isocmd.ui.info.help;
 
 // Third-Party Library Headers
 import isocmd.core.isoList;
-import isocmd.core.globalMutexes;
 import isocmd.core.imageCacheStore;
 import isocmd.settings.paginationState;
 import isocmd.filter.backend.filterEngine;
@@ -83,7 +82,7 @@ namespace {
 			std::lock_guard lock(entry.mutex);
 			refreshFilteredSourceIndices(entry.files, activeFilter, files);
 		} else {
-			std::lock_guard lock(GlobalMutexes::isoListMutex);
+			std::lock_guard lock(GlobalState::isoListMutex);
 			refreshFilteredSourceIndices(GlobalState::globalIsoFileList, activeFilter, files);
 		}
 

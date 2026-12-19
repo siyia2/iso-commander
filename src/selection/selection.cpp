@@ -12,7 +12,6 @@ import isocmd.util.stringManipulation;
 import isocmd.write2usb.ui.dispatch;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.core.cancellation;
-import isocmd.core.globalMutexes;
 import isocmd.core.isoList;
 import isocmd.core.sharedRefreshState;
 import isocmd.settings.paginationState;
@@ -296,7 +295,7 @@ namespace {
 		std::size_t count() {
 
 			if constexpr (iso) {
-				std::lock_guard lock(GlobalMutexes::isoListMutex);
+				std::lock_guard lock(GlobalState::isoListMutex);
 				return v.isFiltered ? v.filteredFiles.size() : v.isoPending.source->size();
 			} else
 				return list.files.size();
@@ -328,7 +327,7 @@ namespace {
 			if (!input.starts_with('/')) return false;
 			// A conversion command beginning with '/' is consumed even if it
 			// isn't the exact prompt command. ISO selection passes it on.
-			std::unique_lock lock(GlobalMutexes::isoListMutex, std::defer_lock);
+			std::unique_lock lock(GlobalState::isoListMutex, std::defer_lock);
 			FilterPrompt ctx{{visible(), v.isFiltered, redraw, v.currentPage},
 				{"IMAGE_FILES", "convert2iso", &v.pendingIndices, &v.hasPendingSelection, state},
 				[this] { draw(true); }};
@@ -367,7 +366,7 @@ namespace {
 
 			if (input.find(';') == std::string::npos) return false;
 			if constexpr (iso) {
-				std::lock_guard lock(GlobalMutexes::isoListMutex);
+				std::lock_guard lock(GlobalState::isoListMutex);
 				const auto& source = *v.isoPending.source;
 				return pending::stagePending(input, v.isoPending.paths, v.hasPendingSelection, redraw,
 					v.isFiltered ? v.filteredFiles : source, source);
@@ -399,7 +398,7 @@ namespace {
 			AtomicFlagGuard processing(state->refresh.isAtISOList, false), filtering(state->refresh.filteringIndicator, true);
 			std::string batch;
 			if (input == "P") {
-				std::lock_guard lock(GlobalMutexes::isoListMutex);
+				std::lock_guard lock(GlobalState::isoListMutex);
 				batch = resolve(*v.isoPending.source);
 				if (batch.empty()) return clearPending();
 			}

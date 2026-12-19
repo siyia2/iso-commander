@@ -15,7 +15,6 @@ import std;
 import isocmd.operations.mountRecords;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
-import isocmd.core.globalMutexes;
 import isocmd.ui.display.display;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
@@ -185,7 +184,7 @@ void unmountISO(
 	auto flushTemporaryBuffers = [&]() {
 
 		if (silentMode || tempRecords.empty()) return;
-		std::lock_guard<std::mutex> lock(GlobalMutexes::resultSetsMutex);
+		std::lock_guard<std::mutex> lock(resultSetsMutex);
 		verboseSets.umountRecords.insert(verboseSets.umountRecords.end(),
 			std::make_move_iterator(tempRecords.begin()),
 			std::make_move_iterator(tempRecords.end()));
