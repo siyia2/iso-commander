@@ -702,7 +702,9 @@ operation. Review both CLI and interactive reporting when changing shared result
 
 The [Makefile](Makefile) requires GCC 15+ and libstdc++'s C++23 standard library
 module. It manages module compilation dependencies, a persistent `std` module
-cache (`.std-cache/`), variant-specific build directories and unity compilation.
+cache (`.std-cache/`), variant-specific build directories and unity compilation. Module mapper names and
+compiled module dependencies follow the declared module names, independently of
+physical directory paths.
 Normal builds are optimized with LTO. The dynamic executable is `isocmd`; a
 static build produces `isocmd_static` and requires the appropriate static libraries.
 

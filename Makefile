@@ -2,7 +2,7 @@
 #  iso-commander Makefile
 #
 #  Layout:
-#    modules/isocmd/<dir>/*.cppm   C++23 module interfaces (module isocmd.<dir>.<name>)
+#    modules/isocmd/<dir>/*.cppm   C++23 module interfaces (declared module name)
 #    libstdc++ bits/std.cc        compiler-provided standard library module (import std;)
 #    src/<module>/*.cpp            implementation, `import`s the modules above
 #    tests/                        native C++ regression tests and shell runners
@@ -238,6 +238,9 @@ ifneq ($(UNITY),0)
           lines = 0; owner = ""; fragment = 0; \
           while ((status = (getline line < file)) > 0) { \
             ++lines; \
+	        if (line ~ /^[[:space:]]*export[[:space:]]+module[[:space:]]+isocmd[A-Za-z0-9_.]*;/) { \
+	          declared = line; sub(/^[[:space:]]*export[[:space:]]+module[[:space:]]+/, "", declared); sub(/;.*/, "", declared); \
+	        } \
             if (line ~ /^module;/) fragment = 1; \
             if (line ~ /^module isocmd[.]/) owner = line; \
           } \
@@ -274,11 +277,11 @@ DEPFILES := $(OBJS:.o=.d)
 TEST_SCAN_SRCS := $(sort $(shell find tests -name '*.cpp' 2>/dev/null))
 
 # ---------- C++23 modules ----------
-# modules/isocmd/a/b.cppm  ->  module isocmd.a.b  ->  $(GCM_DIR)/isocmd.a.b.gcm
+# Module names come from declarations, independently of physical paths.
 # GCC finds each compiled module interface through a generated module mapper.
 GCM_DIR := $(OBJ_DIR)/gcm
 MAPPER  := $(OBJ_DIR)/modules.map
-MOD_NAMES := $(foreach m,$(MODSRCS),$(subst /,.,$(patsubst $(MOD_DIR)/%.cppm,%,$(m))))
+MOD_NAMES := $(shell LC_ALL=C awk '/^[[:space:]]*export[[:space:]]+module[[:space:]]+isocmd[A-Za-z0-9_.]*;/ { name = $$0; sub(/^[[:space:]]*export[[:space:]]+module[[:space:]]+/, "", name); sub(/;.*/, "", name); print name }' $(MODSRCS))
 
 # Native standard library named module. Its installed source is found by GCC
 # using the active compiler's own include path (no hard-coded GCC version).
@@ -361,7 +364,7 @@ $(MODDEPS_MK): $(MODSRCS) $(SRCS) $(TEST_SCAN_SRCS) Makefile $(CONFIG_STAMP) $(U
 	    if (file == "") return; \
 	    if (index(file, mod) == 1) { \
 	      n = substr(file, length(mod) + 1); sub(/\.cppm$$/, "", n); \
-	      o = obj "/mod/" n ".o"; gsub(/\//, ".", n); g = gcm "/" n ".gcm"; \
+	      o = obj "/mod/" n ".o"; g = gcm "/" declared ".gcm"; \
 	      printf "%s: %s\n\t@:\n", g, o; \
 	      printf "ifeq ($$(wildcard %s),)\n%s: FORCE\nendif\n", g, o; \
 	    } else if (index(file, "tests/") == 1) { \
@@ -405,9 +408,12 @@ $(MODDEPS_MK): $(MODSRCS) $(SRCS) $(TEST_SCAN_SRCS) Makefile $(CONFIG_STAMP) $(U
 	    n = split(units, pairs, /[[:space:]]+/); \
 	    for (i = 1; i <= n; ++i) if (split(pairs[i], kv, "=") == 2) unit[kv[1]] = kv[2]; \
 	    for (i = 1; i < ARGC; ++i) { \
-	      file = ARGV[i]; deps = ""; lines = 0; \
+	      file = ARGV[i]; deps = ""; lines = 0; declared = ""; \
 	      while ((status = (getline line < file)) > 0) { \
 	        ++lines; \
+	        if (line ~ /^[[:space:]]*export[[:space:]]+module[[:space:]]+isocmd[A-Za-z0-9_.]*;/) { \
+	          declared = line; sub(/^[[:space:]]*export[[:space:]]+module[[:space:]]+/, "", declared); sub(/;.*/, "", declared); \
+	        } \
 	        if (line !~ /^[[:space:]]*((export[[:space:]]+)?import|module)[[:space:]]+(std|isocmd[A-Za-z0-9_.]*);/) continue; \
 	        name = line; sub(/^[[:space:]]*((export[[:space:]]+)?import|module)[[:space:]]+/, "", name); \
 	        sub(/;.*/, "", name); \
@@ -441,7 +447,7 @@ $(MODDEPS_MK): $(MODSRCS) $(SRCS) $(TEST_SCAN_SRCS) Makefile $(CONFIG_STAMP) $(U
 	  mv -f "$$tmp" "$@"; \
 	fi
 
-$(MAPPER): Makefile $(CONFIG_STAMP) $(STD_MODULE_MAPPER)
+$(MAPPER): Makefile $(MODSRCS) $(CONFIG_STAMP) $(STD_MODULE_MAPPER)
 	@mkdir -p $(@D) $(GCM_DIR)
 	@set -e; tmp="$$(mktemp)"; trap 'rm -f "$$tmp"' EXIT; \
 	{ $(foreach n,$(MOD_NAMES),echo "$(n) $(GCM_DIR)/$(n).gcm";) \
