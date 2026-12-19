@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file mainUI.cppm
+ * @file entry.cppm
  * @brief Interactive USB device selection and write confirmation.
  */
 
-export module isocmd.write2usb.ui.mainUI;
+export module isocmd.write2usb.ui.entry;
 
 import std;
 import isocmd.write2usb.state.writeState;

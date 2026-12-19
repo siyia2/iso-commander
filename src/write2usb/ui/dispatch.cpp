@@ -19,7 +19,7 @@ import isocmd.ui.display.themes;
 import isocmd.util.sort;
 import isocmd.write2usb.state.drainingState;
 import isocmd.write2usb.ui.resizeAndProgress;
-import isocmd.write2usb.ui.mainUI;
+import isocmd.write2usb.ui.entry;
 import isocmd.write2usb.writer.writer;
 import isocmd.util.sizeFormatting;
 import isocmd.write2usb.state.writeState;

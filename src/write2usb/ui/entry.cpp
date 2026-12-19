@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file mainUI.cpp
+ * @file entry.cpp
  * @brief Interactive image-to-device mapping and USB write confirmation.
  */
 
-module isocmd.write2usb.ui.mainUI;
+module isocmd.write2usb.ui.entry;
 
 import std;
 import isocmd.ui.info.help;

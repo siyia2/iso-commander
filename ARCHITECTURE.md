@@ -529,7 +529,7 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
 
 - `device/deviceDiscovery.cpp`: Linux sysfs device discovery and mounted-device checks.
 - `device/pairValidation.cpp`: mapping validation and capacity checks.
-- `ui/mainUI.cpp`: interactive mapping, confirmation and error presentation.
+- `ui/entry.cpp`: interactive mapping, confirmation and error presentation.
 - `ui/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
 - `ui/resizeAndProgress.cpp`: per-device progress rows, screen repaint and resize handling.
 - `ui/formatting.cpp`: ISO filename truncation with extension preservation and a minimum stem length.
@@ -561,7 +561,7 @@ responsibility:
 - `ui/resizeAndProgress.cppm`: progress screen interface and lifecycle.
 - `ui/formatting.cppm`: USB filename shortening.
 - `ui/dispatch.cppm`: interactive `writeToUsb()` entry point and USB batch execution.
-- `ui/mainUI.cppm`: device mapping and confirmation through `collectDeviceMappings()`.
+- `ui/entry.cppm`: device mapping and confirmation through `collectDeviceMappings()`.
 
 Module names follow these paths (for example,
 `isocmd.write2usb.device.deviceDiscovery` and `isocmd.write2usb.device.pairValidation`).
