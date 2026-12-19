@@ -532,14 +532,16 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
 - `ui/mainUI.cpp`: interactive mapping, confirmation and error presentation.
 - `ui/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
 - `ui/resizeAndProgress.cpp`: per-device progress rows, screen repaint and resize handling.
-- `util/formatting.cpp`: ISO filename truncation with extension preservation and a minimum stem length.
+- `ui/formatting.cpp`: ISO filename truncation with extension preservation and a minimum stem length.
 - `writer/writer.cpp`: common `writeIsoToDevice()` entry point and raw ISO streaming.
 - `windows/windowsWriter.cpp`: Windows media classification, partitioning, formatting,
   mount lifecycle, copy orchestration and verification.
 - `windows/windowsWriterEngine.cpp`: actual file and directory copy engine, buffered
   and direct I/O, alignment, short-write recovery and exact-length finalization.
-- `util/`: media detection, checksum, telemetry, aligned buffers, terminal guards
-  and asynchronous drain state.
+- `util/`: ISO media detection.
+- `writer/`: checksum verification and aligned I/O buffers.
+- `state/`: USB task state, transfer telemetry and asynchronous drain management.
+- `ui/terminalGuards.cpp`: terminal state guards.
 
 ### Module interfaces
 
@@ -594,7 +596,7 @@ and `sources/boot.wim` go to the ESP; other entries go to NTFS. Windows writes d
 configurable direct-I/O mode. Partitioning/formatting uses external system tools;
 mounting and filesystem flushing are handled by the writer.
 
-Optional CRC-64/ECMA-182 verification is implemented in `util/checksum.cpp`.
+Optional CRC-64/ECMA-182 verification is implemented in `writer/checksum.cpp`.
 The checksum folds complete 64-byte blocks across four independent 128-bit
 lanes, merges them and reduces the result once per complete-block run.
 Remaining words and bytes use carry-less multiplication and polynomial reduction.
@@ -659,7 +661,7 @@ Important shared-state contracts:
   before dispatch; workers update atomic telemetry. Active rows must not move.
 - USB cancellation may return control to the UI before all workers finish.
   Keep their progress and synchronization objects alive through shared ownership
-  and the drain manager (`util/drainingState.cpp`). Never capture short-lived
+  and the drain manager (`state/drainingState.cpp`). Never capture short-lived
   stack references in tasks that can outlive their caller.
 - Preserve scope-bound cleanup for descriptors, mounts, allocated buffers,
   threads, keybindings and terminal settings. A stop request is not proof
