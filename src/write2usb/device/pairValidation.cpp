@@ -15,7 +15,7 @@ import isocmd.util.stringManipulation;
 import isocmd.app.execMode;
 import isocmd.ui.display.themes;
 import isocmd.write2usb.device.deviceDiscovery;
-import isocmd.write2usb.util.formatting;
+import isocmd.util.sizeFormatting;
 import isocmd.write2usb.util.writeState;
 import isocmd.write2usb.util.drainingState;
 

@@ -1429,7 +1429,7 @@ namespace isocmd_tests {
 				step(term, "\n", inputPrompt);
 				frame = step(term, "*stats\n", returnPrompt);
 				CHECK(has(frame, "=== ISO Database ===") && has(frame, "Entries: 2"));
-				CHECK(has(frame, "KiB/1024KiB ("));
+				CHECK(has(frame, std::to_string(std::filesystem::file_size(db)) + "B/1024KiB ("));
 				step(term, "\n", inputPrompt);
 				expectStep(term, "!clr_paths\n", continuePrompt, "FolderPath database cleared successfully.");
 				CHECK(readFile(paths).empty() && fileLines(db) == expected);

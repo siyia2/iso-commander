@@ -10,6 +10,7 @@ module isocmd.ui.bar.progressBar;
 import std;
 import isocmd.util.stringManipulation;
 import isocmd.util.speedFormatting;
+import isocmd.util.sizeFormatting;
 import isocmd.operations.shared.operationResults;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
@@ -87,21 +88,6 @@ namespace {
 	}
 
 	/**
-	 * @brief Format a byte count in the progress display's size units.
-	 */
-	std::string formatSize(double bytes) {
-
-		constexpr const char* units[] = {" B", " KiB", " MiB", " GiB", " TiB", " PiB", " EiB"};
-		int unit = 0;
-		while (bytes >= 1024 && unit < 6) {
-			bytes /= 1024;
-			++unit;
-		}
-		return formatFixed(bytes, 2) + units[unit];
-
-	}
-
-	/**
 	 * @brief Clips every line of a multi-line text.
 	 */
 	std::string clipText(std::string_view text, std::size_t maxCols) {
@@ -141,7 +127,7 @@ namespace {
 		explicit ProgressBarSession(const ProgressBarContext& context)
 			: pc_(resolveProgressTheme()), job_(context),
 			  processingBarWidth_(processingBarWidthFor(context.operation)),
-			  totalBytesFormatted_(job_.completedBytes ? formatSize(context.totalBytes) : ""),
+			  totalBytesFormatted_(job_.completedBytes ? formatFileSize(context.totalBytes) : ""),
 			  lastSize_(watcher_.get()) {}
 
 		/**
@@ -365,7 +351,7 @@ namespace {
 		void appendBytes(std::string& frame, std::size_t indent, double elapsed, bool final) {
 			const auto bytes = visibleCounters_.bytes;
 			if (bytes != lastCompletedBytes_) {
-				cachedCompletedBytesFormatted_ = formatSize(bytes);
+				cachedCompletedBytesFormatted_ = formatFileSize(bytes);
 				cachedSpeedFormatted_ = rate(bytes, elapsed);
 				lastCompletedBytes_ = bytes;
 			}

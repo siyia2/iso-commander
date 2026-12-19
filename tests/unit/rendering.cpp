@@ -15,6 +15,7 @@ import isocmd.settings.settings;
 import isocmd.ui.cli.textWidth;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.write2usb.util.formatting;
+import isocmd.util.sizeFormatting;
 import isocmd.settings.paginationState;
 import isocmd.core.sharedRefreshState;
 import isocmd.filter.backend.filterEngine;
@@ -159,6 +160,11 @@ namespace isocmd_tests {
 	 */
 	void isoNameWidth() {
 
+		CHECK(formatDatabaseSize(0) == "0B");
+		CHECK(formatDatabaseSize(51) == "51B");
+		CHECK(formatDatabaseSize(1023) == "1023B");
+		CHECK(formatDatabaseSize(1024) == "1KiB");
+		CHECK(formatDatabaseSize(1ULL << 20) == "1024KiB");
 		CHECK(formatFileSize(0) == "0.00 B");
 		CHECK(formatFileSize(1023) == "1023.00 B");
 		CHECK(formatFileSize(1024) == "1.00 KiB");

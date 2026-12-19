@@ -123,6 +123,8 @@ as FAILED.
 Transfer speeds use decimal (1000-based) units (KB/s, MB/s and GB/s)
 with one decimal place. File sizes, device capacities and database usage
 use binary (1024-based) units (B, KiB, MiB, GiB and higher as appropriate).
+File sizes and device capacities use two decimal places. Database capacities
+show exact B below 1024 bytes and rounded KiB otherwise, without decimals.
 Capacity checks use exact byte counts.
 .SH EXAMPLES
 .SS Mounting and unmounting

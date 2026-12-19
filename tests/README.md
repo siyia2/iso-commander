@@ -468,4 +468,4 @@ queries using synthetic roots. CLI conversion discovery and depth handling,
 including symlink exclusion, remain covered by `tests/converters/run.sh`. Conversion estimates are checked with explicit
 single- and multi-format selections.
 
-USB size-formatting unit checks cover byte and binary unit boundaries from KiB through EiB.
+Shared size-formatting unit checks cover byte and binary unit boundaries from KiB through EiB, plus exact database byte counts below 1024 and rounded KiB above.

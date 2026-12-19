@@ -8,6 +8,7 @@
 module isocmd.search.ui.search;
 
 import std;
+import isocmd.util.sizeFormatting;
 import isocmd.converters.shared.imageFormat;
 import isocmd.ui.info.help;
 import isocmd.platform.posix;
@@ -122,22 +123,15 @@ static void displayStatistics(
 			const auto fileSizeInBytes =
 				std::filesystem::file_size(databaseFilePath);
 
-			const double fileSizeInKiB =
-				fileSizeInBytes / 1024.0;
-
-			const double maxDatabaseSizeInKiB =
-				maxDatabaseSize / 1024.0;
-
 			const double usagePercentage =
 				(fileSizeInBytes * 100.0) / maxDatabaseSize;
 
 			constexpr int isoLabelWidth = 10;
 
 			printLabel("Capacity:", isoLabelWidth);
-			std::cout << std::fixed << std::setprecision(0)
-			          << fileSizeInKiB << "KiB/"
-			          << maxDatabaseSizeInKiB << "KiB ("
-			          << std::setprecision(1)
+			std::cout << formatDatabaseSize(fileSizeInBytes) << "/"
+			          << formatDatabaseSize(maxDatabaseSize) << " ("
+			          << std::fixed << std::setprecision(1)
 			          << usagePercentage << "%)"
 			          << reset << "\n";
 

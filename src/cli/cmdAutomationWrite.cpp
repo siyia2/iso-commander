@@ -13,7 +13,7 @@ import isocmd.threadpool.threadpool;
 import isocmd.ui.display.themes;
 import isocmd.write2usb.util.drainingState;
 import isocmd.write2usb.device.pairValidation;
-import isocmd.write2usb.util.formatting;
+import isocmd.util.sizeFormatting;
 import isocmd.write2usb.writer.writer;
 import isocmd.write2usb.ui.dispatch;
 import isocmd.write2usb.util.writeState;

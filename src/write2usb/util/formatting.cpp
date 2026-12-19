@@ -2,37 +2,13 @@
 
 /**
  * @file formatting.cpp
- * @brief Formatting of USB filenames and sizes.
+ * @brief Formatting of USB filenames.
  */
 
 module isocmd.write2usb.util.formatting;
 
 import std;
 import isocmd.ui.cli.textWidth;
-
-/**
- * @brief Formats a byte count as a human-readable size string.
- *
- * Uses binary scaling (powers of 1024), displayed as B, KiB, MiB, GiB, TiB, PiB or EiB with
- * two decimal places depending on the magnitude of @p size.
- *
- * @param size Raw size in bytes.
- * @return Formatted string such as @c "4.70 GiB" or @c "720.00 MiB".
- */
-std::string formatFileSize(std::uint64_t size) {
-
-	constexpr const char* units[] = {" B", " KiB", " MiB", " GiB", " TiB", " PiB", " EiB"};
-	double value = static_cast<double>(size);
-	std::size_t unit = 0;
-	while (value >= 1024 && unit < 6) {
-		value /= 1024;
-		++unit;
-	}
-	std::ostringstream oss;
-	oss << std::fixed << std::setprecision(2) << value << units[unit];
-	return oss.str();
-
-}
 
 /**
  * @brief Shortens an ISO filename using an ellipsis and preserves its extension.

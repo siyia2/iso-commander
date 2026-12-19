@@ -666,8 +666,10 @@ to avoid wall-clock jumps. Both renderers use
 `isocmd.util.speedFormatting` for one-decimal transfer rates: KB/s below
 0.1 MB/s, GB/s above 999 MB/s, and MB/s otherwise, with decimal (1000-based)
 scaling. Internal telemetry remains in MiB/s. File sizes, device capacities and
-database usage use binary (1024-based) units labelled B, KiB, MiB, GiB and
-higher as appropriate; capacity checks remain byte-based. USB speeds are right-
+database usage use `isocmd.util.sizeFormatting` for binary (1024-based) units.
+Ordinary sizes and device capacities scale automatically from B through EiB
+with two decimal places; database capacities show exact B below 1024 bytes
+and rounded KiB otherwise, without decimals. Capacity checks remain byte-based. USB speeds are right-
 aligned
 using the widest combined status and speed field in each frame, with a minimum
 of one separating space. Shared UTF-8 code-point counting,

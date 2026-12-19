@@ -21,7 +21,7 @@ import isocmd.write2usb.util.drainingState;
 import isocmd.write2usb.ui.resizeAndProgress;
 import isocmd.write2usb.ui.mainUI;
 import isocmd.write2usb.writer.writer;
-import isocmd.write2usb.util.formatting;
+import isocmd.util.sizeFormatting;
 import isocmd.write2usb.util.writeState;
 
 namespace fs = std::filesystem;

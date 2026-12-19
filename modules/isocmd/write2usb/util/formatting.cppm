@@ -2,7 +2,7 @@
 
 /**
  * @file formatting.cppm
- * @brief Formatting of USB filenames and sizes.
+ * @brief Formatting of USB filenames.
  */
 
 export module isocmd.write2usb.util.formatting;
@@ -10,13 +10,6 @@ export module isocmd.write2usb.util.formatting;
 import std;
 
 export {
-	// --- Filesystem & Formatting Utilities ---
-
-	/**
-	 * @brief Formats a byte count using powers of 1024, labelled B, KiB, MiB, GiB, TiB, PiB or EiB.
-	 */
-	std::string formatFileSize(std::uint64_t size);
-
 	/**
 	 * @brief Shortens an ISO filename to fit a column budget, keeping ".iso".
 	 *
