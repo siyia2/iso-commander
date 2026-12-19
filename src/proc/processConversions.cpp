@@ -7,7 +7,7 @@
 
 // Resolves selected disc images and dispatches conversion jobs with shared progress state.
 
-module isocmd.interactive.processConversions;
+module isocmd.proc.processConversions;
 
 import std;
 import isocmd.converters.shared.imageFormat;
@@ -17,7 +17,7 @@ import isocmd.core.threadCaps;
 import isocmd.database.databaseOps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
-import isocmd.operations.convert;
+import isocmd.ops.convert;
 import isocmd.ui.bar.progressBar;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.interface.pausePrompts;

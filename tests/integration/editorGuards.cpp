@@ -19,7 +19,7 @@ import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.input.lineEditor.editorGuards;
 import isocmd.search.ui.search;
-import isocmd.selection.selectShared;
+import isocmd.selection.selectionGuards;
 import isocmd.settings.settings;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.interface.pausePrompts;

@@ -5,7 +5,7 @@
  * @brief Shared binary size formatting.
  */
 
-module isocmd.util.sizeFormatting;
+module isocmd.util.units.sizeFormatting;
 
 import std;
 

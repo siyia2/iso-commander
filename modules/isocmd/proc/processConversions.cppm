@@ -5,7 +5,7 @@
  * @brief Interactive conversion scheduling and progress reporting.
  */
 
-export module isocmd.interactive.processConversions;
+export module isocmd.proc.processConversions;
 
 import std;
 import isocmd.converters.shared.imageFormat;

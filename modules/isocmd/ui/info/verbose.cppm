@@ -8,7 +8,7 @@
 export module isocmd.ui.info.verbose;
 
 import std;
-import isocmd.operations.mountRecords;
+import isocmd.ops.mountRecords;
 import isocmd.database.refreshReport;
 import isocmd.ui.display.themes;
 

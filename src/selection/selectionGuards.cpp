@@ -5,7 +5,7 @@
  * @brief RAII guards for selection keybindings and ISO list state.
  */
 
-module isocmd.selection.selectShared;
+module isocmd.selection.selectionGuards;
 
 import std;
 import isocmd.input.lineEditor.editorKeybindings;

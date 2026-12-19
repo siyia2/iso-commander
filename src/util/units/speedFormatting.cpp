@@ -5,7 +5,7 @@
  * @brief Shared transfer speed formatting.
  */
 
-module isocmd.util.speedFormatting;
+module isocmd.util.units.speedFormatting;
 
 import std;
 

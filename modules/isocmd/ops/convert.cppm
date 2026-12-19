@@ -5,10 +5,10 @@
  * @brief Image conversion requests, output paths and result reporting.
  */
 
-export module isocmd.operations.convert;
+export module isocmd.ops.convert;
 
 import std;
-import isocmd.operations.shared.operationResults;
+import isocmd.ops.shared.operationResults;
 import isocmd.converters.shared.imageFormat;
 
 export {

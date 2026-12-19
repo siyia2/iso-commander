@@ -5,7 +5,7 @@
  * @brief Interactive copy, move and removal batch processing.
  */
 
-export module isocmd.interactive.processCpMvRm;
+export module isocmd.proc.processCpMvRm;
 
 import std;
 

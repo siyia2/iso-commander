@@ -12,7 +12,7 @@ import isocmd.app.main;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.selection.pendingSelection;
 import isocmd.util.scopeGuards;
-import isocmd.selection.selectShared;
+import isocmd.selection.selectionGuards;
 import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.input.lineEditor.editorGuards;

@@ -5,7 +5,7 @@
  * @brief Structured records for mount and unmount outcomes.
  */
 
-export module isocmd.operations.mountRecords;
+export module isocmd.ops.mountRecords;
 
 import std;
 

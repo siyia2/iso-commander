@@ -5,7 +5,7 @@
  * @brief File transfer state and copy, move and removal entry points.
  */
 
-export module isocmd.operations.cpMvRm.cpMvRm;
+export module isocmd.ops.cpMvRm.cpMvRm;
 
 import std;
 import isocmd.ui.info.verbose;

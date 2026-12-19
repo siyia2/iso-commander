@@ -5,10 +5,10 @@
  * @brief Batch conversion driver for disk-image → ISO workflows.
  */
 
-module isocmd.operations.convert;
+module isocmd.ops.convert;
 
 import std;
-import isocmd.operations.shared.operationResults;
+import isocmd.ops.shared.operationResults;
 import isocmd.threadpool.workerGroup;
 import isocmd.threadpool.threadpool;
 import isocmd.converters.daa2iso;

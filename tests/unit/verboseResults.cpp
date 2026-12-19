@@ -7,9 +7,9 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.operations.mountRecords;
-import isocmd.operations.mount;
-import isocmd.operations.umount;
+import isocmd.ops.mountRecords;
+import isocmd.ops.mount;
+import isocmd.ops.umount;
 import isocmd.ui.display.display;
 import isocmd.ui.info.verbose;
 

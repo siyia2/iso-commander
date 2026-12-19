@@ -5,7 +5,7 @@
  * @brief Interactive destination collection and overwrite selection.
  */
 
-module isocmd.operations.cpMvRm.cpMvDestPrompt;
+module isocmd.ops.cpMvRm.cpMvDestPrompt;
 
 import std;
 import isocmd.util.ownership;
@@ -17,7 +17,7 @@ import isocmd.input.history;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.operations.cpMvRm.cpMvRm;
+import isocmd.ops.cpMvRm.cpMvRm;
 
 import isocmd.ui.interface.pagination;
 import isocmd.ui.display.themes;

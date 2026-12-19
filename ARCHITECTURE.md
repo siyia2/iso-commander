@@ -55,9 +55,7 @@ layers.
 ## 2. Source tree and modules
 
 The public interfaces of project components are primarily in `modules/isocmd/`,
-while their implementations are in `src/`. Module names generally follow their interface paths, but the `ops/`,
-`proc/` and `util/units/` directories retain the existing `isocmd.operations.*`,
-`isocmd.interactive.*` and `isocmd.util.*` namespaces respectively. For example, `isocmd.operations.mount` is declared in
+while their implementations are in `src/`. Module names follow their interface paths. For example, `isocmd.ops.mount` is declared in
 [`modules/isocmd/ops/mount.cppm`](modules/isocmd/ops/mount.cppm) and implemented in
 [`src/ops/mount.cpp`](src/ops/mount.cpp).
 
@@ -105,7 +103,7 @@ while their implementations are in `src/`. Module names generally follow their i
 
 The interactive batch interfaces are split into `processConversions`,
 `processCpMvRm` and `processMountUmount`; file-operation worker inputs and
-execution are declared in `isocmd.operations.cpMvRm.cpMvRm`. The shared progress renderer has its
+execution are declared in `isocmd.ops.cpMvRm.cpMvRm`. The shared progress renderer has its
 own `isocmd.ui.bar.progressBar` interface. The mount and conversion CLI handlers
 share `collectInputs()` and its recursive directory scanner, `scanDirectory()`,
 in [`src/cli/ops/shared/cmdExecution.cpp`](src/cli/ops/shared/cmdExecution.cpp).
@@ -183,7 +181,7 @@ for synchronous worker submission and waiting. Worker partitioning, cancellation
 validation and reporting policies remain with the callers. USB execution retains
 its separate lifetime and drain contracts.
 
-[`isocmd.operations.shared.operationResults`](modules/isocmd/ops/shared/operationResults.cppm) provides
+[`isocmd.ops.shared.operationResults`](modules/isocmd/ops/shared/operationResults.cppm) provides
 `OperationBatchResults`, which owns atomic byte and outcome counters, and
 `OperationResultCounts`, a plain snapshot of successful, failed, skipped and
 cancelled counts. Take the final snapshot after workers finish. Existing progress
@@ -330,7 +328,7 @@ must not silently change targets when displayed indices change.
 
 The `isocmd.selection.pendingSelection` module owns path staging, index resolution,
 range compression and ISO pending-display projection (`pendingSelection.cpp`).
-The `isocmd.selection.selectShared` module (`selectionGuards.cppm` and
+The `isocmd.selection.selectionGuards` module (`selectionGuards.cppm` and
 `selectionGuards.cpp`) contains selection-specific scope guards. Both ordinary
 tokenization and pending selection use
 `isocmd.input.indexParsing` for strict positive indices and inclusive ranges;
@@ -383,11 +381,11 @@ Before worker dispatch, selected source entries and their symlink referents are
 snapshotted using resolved directory paths. Transfers cannot overwrite another
 selected source, even with `-o` or through a directory alias (`SelectedSource`).
 Destination prompting and validation live in `src/ops/cpMvRm/cpMvDestPrompt.cpp`
-(`isocmd.operations.cpMvRm.cpMvDestPrompt`); reusable editor scope guards live in
+(`isocmd.ops.cpMvRm.cpMvDestPrompt`); reusable editor scope guards live in
 `src/input/lineEditor/editorGuards.cpp` (`isocmd.input.lineEditor.editorGuards`). The actual copy, move
 and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`
 within `src/ops/cpMvRm/`. Their common module interface is
-`isocmd.operations.cpMvRm.cpMvRm`.
+`isocmd.ops.cpMvRm.cpMvRm`.
 The transfer backend, destination prompt and conversion dispatcher import
 [`isocmd.util.ownership`](modules/isocmd/util/ownership.cppm) directly. Its
 `invokingOwner()` resolves the numeric user and group. Each caller retains
@@ -425,7 +423,7 @@ conversion and permitted file operations do not inherently require root.
 
 ## 6. Conversion pipeline
 
-[`isocmd.operations.convert`](modules/isocmd/ops/convert.cppm) exports the common
+[`isocmd.ops.convert`](modules/isocmd/ops/convert.cppm) exports the common
 conversion interface, including `convertToISO()`, `ConversionBatchData`,
 and `runConvertWorkers()`. The dispatcher and size estimator import
 [`isocmd.converters.formats`](modules/isocmd/converters/formats.cppm) for six backend
@@ -696,10 +694,10 @@ writer has specialized rendering and telemetry because each device has an
 independent progress row and verification phase. Elapsed-time measurements,
 including transfer rates and stall detection, use `std::chrono::steady_clock`
 to avoid wall-clock jumps. Both renderers use
-`isocmd.util.speedFormatting` (`src/util/units/speedFormatting.cpp`) for one-decimal transfer rates: KB/s below
+`isocmd.util.units.speedFormatting` (`src/util/units/speedFormatting.cpp`) for one-decimal transfer rates: KB/s below
 0.1 MB/s, GB/s above 999 MB/s, and MB/s otherwise, with decimal (1000-based)
 scaling. Internal telemetry remains in MiB/s. File sizes, device capacities and
-database usage use `isocmd.util.sizeFormatting` (`src/util/units/sizeFormatting.cpp`) for binary (1024-based) units.
+database usage use `isocmd.util.units.sizeFormatting` (`src/util/units/sizeFormatting.cpp`) for binary (1024-based) units.
 Ordinary sizes and device capacities scale automatically from B through EiB
 with two decimal places; database capacities show exact B below 1024 bytes
 and rounded KiB otherwise, without decimals. Capacity checks remain byte-based. USB speeds are right-

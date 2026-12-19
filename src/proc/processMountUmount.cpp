@@ -7,18 +7,18 @@
 
 // Resolves selected rows for mounting or unmounting and dispatches the operation.
 
-module isocmd.interactive.processMountUmount;
+module isocmd.proc.processMountUmount;
 
 import std;
-import isocmd.operations.shared.operationResults;
+import isocmd.ops.shared.operationResults;
 import isocmd.threadpool.workerGroup;
 
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
-import isocmd.operations.mount;
-import isocmd.operations.umount;
+import isocmd.ops.mount;
+import isocmd.ops.umount;
 import isocmd.ui.bar.progressBar;
 import isocmd.threadpool.threadpool;
 

@@ -9,7 +9,7 @@
 
 import isocmd.converters.daa2iso;
 import isocmd.converters.mdf2iso;
-import isocmd.operations.convert;
+import isocmd.ops.convert;
 import isocmd.converters.formats;
 import isocmd.ui.info.verbose;
 import isocmd.core.cancellation;

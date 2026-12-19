@@ -5,7 +5,7 @@
  * @brief Interactive mount and unmount batch processing.
  */
 
-export module isocmd.interactive.processMountUmount;
+export module isocmd.proc.processMountUmount;
 
 import std;
 

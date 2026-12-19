@@ -29,7 +29,7 @@ import isocmd.ui.cli.textWidth;
 import isocmd.write2usb.device.deviceDiscovery;
 import isocmd.write2usb.device.pairValidation;
 import isocmd.write2usb.ui.formatting;
-import isocmd.util.sizeFormatting;
+import isocmd.util.units.sizeFormatting;
 import isocmd.write2usb.ui.resizeAndProgress;
 import isocmd.write2usb.state.writeState;
 

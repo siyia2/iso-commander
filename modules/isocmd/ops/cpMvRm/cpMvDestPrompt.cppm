@@ -5,11 +5,11 @@
  * @brief Destination prompts and overwrite options for copy and move operations.
  */
 
-export module isocmd.operations.cpMvRm.cpMvDestPrompt;
+export module isocmd.ops.cpMvRm.cpMvDestPrompt;
 
 import std;
 
-import isocmd.operations.cpMvRm.cpMvRm;
+import isocmd.ops.cpMvRm.cpMvRm;
 
 /**
  * @brief Confirm deletion or populate a validated transfer destination.

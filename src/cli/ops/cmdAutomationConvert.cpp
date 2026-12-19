@@ -11,11 +11,11 @@ import std;
 import isocmd.ui.bar.progressBar;
 import isocmd.converters.shared.imageFormat;
 import isocmd.converters.shared.sizeEstimation;
-import isocmd.operations.shared.operationResults;
+import isocmd.ops.shared.operationResults;
 import isocmd.core.cancellation;
 import isocmd.core.threadCaps;
 import isocmd.database.databaseOps;
-import isocmd.operations.convert;
+import isocmd.ops.convert;
 import isocmd.threadpool.threadpool;
 
 namespace fs = std::filesystem;

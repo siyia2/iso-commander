@@ -5,7 +5,7 @@
  * @brief Unmount requests and cleanup of mount directories.
  */
 
-export module isocmd.operations.umount;
+export module isocmd.ops.umount;
 
 import std;
 

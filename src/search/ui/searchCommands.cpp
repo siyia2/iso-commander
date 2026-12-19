@@ -8,7 +8,7 @@
 module isocmd.search.ui.search;
 
 import std;
-import isocmd.util.sizeFormatting;
+import isocmd.util.units.sizeFormatting;
 import isocmd.converters.shared.imageFormat;
 import isocmd.ui.info.help;
 import isocmd.platform.posix;

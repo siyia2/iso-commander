@@ -5,7 +5,7 @@
  * @brief RAII guards for selection keybindings and ISO list state.
  */
 
-export module isocmd.selection.selectShared;
+export module isocmd.selection.selectionGuards;
 
 import std;
 

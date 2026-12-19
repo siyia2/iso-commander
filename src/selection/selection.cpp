@@ -21,10 +21,10 @@ import isocmd.filter.ui.filterPrompt;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.selection.selectShared;
+import isocmd.selection.selectionGuards;
 import isocmd.selection.pendingSelection;
-import isocmd.interactive.processCpMvRm;
-import isocmd.interactive.processMountUmount;
+import isocmd.proc.processCpMvRm;
+import isocmd.proc.processMountUmount;
 import isocmd.ui.display.listLoader;
 import isocmd.ui.display.printList;
 import isocmd.ui.interface.pagination;
@@ -36,7 +36,7 @@ import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.converters.shared.imageFormat;
 import isocmd.core.imageCacheStore;
-import isocmd.interactive.processConversions;
+import isocmd.proc.processConversions;
 
 namespace {
 	using namespace select_shared;

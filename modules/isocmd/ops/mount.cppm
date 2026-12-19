@@ -5,10 +5,10 @@
  * @brief ISO mounting and mount operation results.
  */
 
-export module isocmd.operations.mount;
+export module isocmd.ops.mount;
 
 import std;
-import isocmd.operations.mountRecords;
+import isocmd.ops.mountRecords;
 
 export {
 

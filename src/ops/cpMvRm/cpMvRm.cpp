@@ -5,7 +5,7 @@
  * @brief Shared validation and dispatch for copy, move and removal operations.
  */
 
-module isocmd.operations.cpMvRm.cpMvRm;
+module isocmd.ops.cpMvRm.cpMvRm;
 
 import std;
 import isocmd.util.ownership;

@@ -9,10 +9,10 @@ module;
 
 #include <libmount/libmount.h>
 
-module isocmd.operations.umount;
+module isocmd.ops.umount;
 
 import std;
-import isocmd.operations.mountRecords;
+import isocmd.ops.mountRecords;
 import isocmd.platform.posix;
 import isocmd.core.cancellation;
 import isocmd.ui.display.display;

@@ -15,7 +15,7 @@ import isocmd.settings.settings;
 import isocmd.ui.cli.textWidth;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.write2usb.ui.formatting;
-import isocmd.util.sizeFormatting;
+import isocmd.util.units.sizeFormatting;
 import isocmd.settings.paginationState;
 import isocmd.core.sharedRefreshState;
 import isocmd.filter.backend.filterEngine;
