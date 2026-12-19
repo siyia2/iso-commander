@@ -66,7 +66,7 @@ Inspect the actual implementation and relevant callers before editing. Documenta
 - Preserve the raw and Windows write paths, partition layouts, file routing, buffered/direct I/O semantics, alignment, short-transfer recovery, exact logical sizes and flush/verification ordering unless the task specifically requires changes.
 - Use native libmount/libblkid APIs consistently. Check relevant return values; signature wiping requires a writable descriptor, and a failed probe or wipe must not be reported as successful cleanup.
 - Preserve CRC-64/ECMA-182 verification semantics: `writeCompleted` means the write and final flush succeeded; `completed` additionally requires successful verification when requested.
-- Keep converter-specific parsing separate from shared sector extraction and decompression (`modules/isocmd/converters/shared/`). DAA/GBI and UIF must not depend on one another.
+- Keep converter-specific parsing separate from shared sector extraction and decompression (`modules/isocmd/converters/decoding/`). DAA/GBI and UIF must not depend on one another.
 - Preserve output naming, size estimates, byte-exact extraction, validation and incomplete-output cleanup. Treat malformed image metadata and truncated input as untrusted; do not weaken validation to accommodate unsupported images.
 - Preserve GPL-3.0-or-later licensing and all original upstream copyright, license and public-domain notices.
 

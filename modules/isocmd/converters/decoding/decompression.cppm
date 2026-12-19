@@ -62,7 +62,7 @@
  *    any source distribution.
  */
 
-export module isocmd.converters.shared.decompression;
+export module isocmd.converters.decoding.decompression;
 
 import std;
 

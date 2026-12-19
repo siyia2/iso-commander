@@ -10,7 +10,7 @@
 // Copyright (C) 2005 Salvatore Santagati (PDI2ISO 0.1).
 // Original GPL-2.0-or-later code ported under GPL-3.0-or-later.
 // Shared ISO-only sector extraction infrastructure. See LICENSE for warranty terms.
-export module isocmd.converters.shared.legacySector;
+export module isocmd.converters.decoding.legacySector;
 
 import std;
 import isocmd.core.cancellation;

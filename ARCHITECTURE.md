@@ -460,14 +460,14 @@ The batch dispatcher imports two additional modules directly.
 - [`isocmd.converters.mdf2iso`](modules/isocmd/converters/mdf2iso.cppm) exports `convertMdfToIso()`.
 - [`isocmd.converters.daa2iso`](modules/isocmd/converters/daa2iso.cppm) exports `convertDaaToIso()` for both DAA and GBI.
 
-Two named modules in `modules/isocmd/converters/shared/` contain reusable implementations:
+Two named modules in `modules/isocmd/converters/decoding/` contain reusable decoding implementations:
 
-- [`legacySector.cppm`](modules/isocmd/converters/shared/legacySector.cppm)
+- [`legacySector.cppm`](modules/isocmd/converters/decoding/legacySector.cppm)
   provides common sector layout and filesystem validation, output-size estimation
   and cancellation-aware extraction for B5I/BWI, CDI and PDI. Format-specific
   detection remains in each backend. The module imports `std` and
   `isocmd.core.cancellation`.
-- [`decompression.cppm`](modules/isocmd/converters/shared/decompression.cppm)
+- [`decompression.cppm`](modules/isocmd/converters/decoding/decompression.cppm)
   provides caller-owned DEFLATE and LZMA decoder state, zlib decoding and x86 BCJ
   decoding. The decoder implementations reside in the module, with private helpers
   unexported. It imports only `std`. DAA/GBI and UIF independently consume this

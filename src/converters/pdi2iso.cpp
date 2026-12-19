@@ -12,7 +12,7 @@
 module isocmd.converters.formats;
 
 import std;
-import isocmd.converters.shared.legacySector;
+import isocmd.converters.decoding.legacySector;
 
 namespace {
 

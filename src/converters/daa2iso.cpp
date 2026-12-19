@@ -49,7 +49,7 @@
 module isocmd.converters.daa2iso;
 
 import std;
-import isocmd.converters.shared.decompression;
+import isocmd.converters.decoding.decompression;
 import isocmd.core.cancellation;
 
 namespace daa_codec = isocmd_decompression;
