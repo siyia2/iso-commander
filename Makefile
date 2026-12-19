@@ -238,9 +238,6 @@ ifneq ($(UNITY),0)
           lines = 0; owner = ""; fragment = 0; \
           while ((status = (getline line < file)) > 0) { \
             ++lines; \
-	        if (line ~ /^[[:space:]]*export[[:space:]]+module[[:space:]]+isocmd[A-Za-z0-9_.]*;/) { \
-	          declared = line; sub(/^[[:space:]]*export[[:space:]]+module[[:space:]]+/, "", declared); sub(/;.*/, "", declared); \
-	        } \
             if (line ~ /^module;/) fragment = 1; \
             if (line ~ /^module isocmd[.]/) owner = line; \
           } \
