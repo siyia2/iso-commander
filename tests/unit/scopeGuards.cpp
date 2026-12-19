@@ -43,20 +43,20 @@ namespace isocmd_tests {
 			using namespace RetainAndRestoreLineEditorBuffer;
 			const std::vector<std::string> paths{"/first.iso"};
 			bool nowUnmounting = false;
-			IsoListStateGuard listGuard(state.isAtISOList, state.filteringIndicator, [&] { return nowUnmounting; });
-			select_shared::pending::IsoPendingScope pending(state.isoPending, &paths);
+			IsoListStateGuard listGuard(state.refresh.isAtISOList, state.refresh.filteringIndicator, [&] { return nowUnmounting; });
+			select_shared::pending::IsoPendingScope pending(state.list.isoPending, &paths);
 			PendingLineEditorTextClearGuard textGuard;
 			EditorCompletionModeGuard completeGuard;
-			CHECK(state.isoPending.source == &paths && state.isoPending.paths.empty());
-			state.isoPending.paths = paths;
-			state.filteringIndicator = true;
-			state.isAtISOList = false;
+			CHECK(state.list.isoPending.source == &paths && state.list.isoPending.paths.empty());
+			state.list.isoPending.paths = paths;
+			state.refresh.filteringIndicator = true;
+			state.refresh.isAtISOList = false;
 			g_editorPendingText = "stashed input";
 			g_editorCompletionMode = 1;
 			nowUnmounting = unmount; // destructor must check the current state
 			if (fail) throw Unwind{};
 			if (early) return;
-			CHECK(state.isoPending.paths == paths);
+			CHECK(state.list.isoPending.paths == paths);
 
 		}
 	}
@@ -110,32 +110,32 @@ namespace isocmd_tests {
 			auto first = std::make_shared<RefreshState>();
 			auto second = std::make_shared<RefreshState>();
 			const std::vector<std::string> paths{"/first.iso", "/second.iso"};
-			select_shared::pending::IsoPendingScope pending(first->isoPending, &paths);
-			first->isoPending.paths = {paths[1]};
-			CHECK(syncIsoPendingDisplay(*first, false));
-			CHECK(first->hasPendingSelection && first->pendingIndices == std::vector<std::string>{"2"});
-			CHECK(!syncIsoPendingDisplay(*second, false));
-			CHECK(second->isoPending.paths.empty() && !second->hasPendingSelection);
+			select_shared::pending::IsoPendingScope pending(first->list.isoPending, &paths);
+			first->list.isoPending.paths = {paths[1]};
+			CHECK(syncIsoPendingDisplay(first->list, false));
+			CHECK(first->list.hasPendingSelection && first->list.pendingIndices == std::vector<std::string>{"2"});
+			CHECK(!syncIsoPendingDisplay(second->list, false));
+			CHECK(second->list.isoPending.paths.empty() && !second->list.hasPendingSelection);
 			const auto original = editorEventHook;
 			{
 				RefreshHookScope outer(first);
-				first->pendingRefreshKind = PendingRefreshKind::MainMenu;
-				first->isAtMain = false;
+				first->refresh.pendingRefreshKind = PendingRefreshKind::MainMenu;
+				first->refresh.isAtMain = false;
 				{
-					AtomicFlagGuard suppressed(first->suppressPendingRefresh);
+					AtomicFlagGuard suppressed(first->refresh.suppressPendingRefresh);
 					CHECK(editorEventHook() == 0);
-					CHECK(first->pendingRefreshKind == PendingRefreshKind::MainMenu);
+					CHECK(first->refresh.pendingRefreshKind == PendingRefreshKind::MainMenu);
 					{
 						RefreshHookScope inner(second);
-						second->pendingRefreshKind = PendingRefreshKind::IsoList;
+						second->refresh.pendingRefreshKind = PendingRefreshKind::IsoList;
 						CHECK(editorEventHook() == 0);
-						CHECK(second->pendingRefreshKind == PendingRefreshKind::None);
+						CHECK(second->refresh.pendingRefreshKind == PendingRefreshKind::None);
 					}
 					CHECK(editorEventHook() == 0);
-					CHECK(first->pendingRefreshKind == PendingRefreshKind::MainMenu);
+					CHECK(first->refresh.pendingRefreshKind == PendingRefreshKind::MainMenu);
 				}
 				CHECK(editorEventHook() == 0);
-				CHECK(first->pendingRefreshKind == PendingRefreshKind::None);
+				CHECK(first->refresh.pendingRefreshKind == PendingRefreshKind::None);
 			}
 			CHECK(editorEventHook == original);
 		}
@@ -143,22 +143,22 @@ namespace isocmd_tests {
 		using namespace RetainAndRestoreLineEditorBuffer;
 		for (bool unmount : {false, true}) {
 			for (int exit = 0; exit < 3; ++exit) {
-				state.isAtISOList = true;
-				state.filteringIndicator = false;
+				state.refresh.isAtISOList = true;
+				state.refresh.filteringIndicator = false;
 				g_editorCompletionMode = 0;
-				state.isoPending.paths = {"stale.iso"};
+				state.list.isoPending.paths = {"stale.iso"};
 				try { leaveSelection(state, unmount, exit == 1, exit == 2); CHECK(exit != 2); }
 				catch (const Unwind&) { CHECK(exit == 2); }
-				CHECK(state.isAtISOList.load() == !unmount);
-				CHECK(!state.filteringIndicator.load());
-				CHECK(state.isoPending.source == nullptr && state.isoPending.paths.empty());
+				CHECK(state.refresh.isAtISOList.load() == !unmount);
+				CHECK(!state.refresh.filteringIndicator.load());
+				CHECK(state.list.isoPending.source == nullptr && state.list.isoPending.paths.empty());
 				CHECK(g_editorPendingText.empty() && g_editorCompletionMode == 0);
 			}
 		}
 		// A list which was already inactive must remain inactive.
-		state.isAtISOList = false;
-		{ IsoListStateGuard guard(state.isAtISOList, state.filteringIndicator, [] { return false; }); state.isAtISOList = true; }
-		CHECK(!state.isAtISOList.load());
+		state.refresh.isAtISOList = false;
+		{ IsoListStateGuard guard(state.refresh.isAtISOList, state.refresh.filteringIndicator, [] { return false; }); state.refresh.isAtISOList = true; }
+		CHECK(!state.refresh.isAtISOList.load());
 
 	}
 }

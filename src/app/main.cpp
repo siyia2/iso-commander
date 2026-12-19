@@ -132,7 +132,7 @@ namespace {
 		std::vector<std::thread>& backgroundThreads) {
 
 		if (search.load() && (!(isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath)))) {
-			importState->isImportRunning.store(true);
+			importState->workers.isImportRunning.store(true);
 			backgroundThreads.emplace_back([importState, &search] {
 
 				backgroundDatabaseImport(importState);
@@ -158,7 +158,7 @@ namespace {
 		std::string& statusLine) {
 
 		if (search.load() && !isHistoryFileEmpty(GlobalState::historyFilePath) &&
-			importState && importState->isImportRunning.load()) {
+			importState && importState->workers.isImportRunning.load()) {
 			statusLine = std::string(UI::Palette::Dim) +
 				"[Auto-Update: running in the background...]\n" +
 				std::string(UI::Palette::Reset);
@@ -244,10 +244,10 @@ namespace {
 
 		getStaticThreadPool().shutdown();
 
-		importState->stopImport = stopMessage = true;
+		importState->workers.stopImport = stopMessage = true;
 		GlobalState::g_operationCancelled.store(true, std::memory_order_release);
 
-		importState->isImportRunning.store(false, std::memory_order_release);
+		importState->workers.isImportRunning.store(false, std::memory_order_release);
 
 		for (auto& t : backgroundThreads) {
 			if (t.joinable()) {
@@ -308,8 +308,8 @@ int main(int argc, char *argv[]) {
 	 */
 	std::atomic<bool> messageActive{false}, stopMessage{false}, monitorThreadSpawned{false};
 	auto importState = std::make_shared<RefreshState>();
-	std::atomic<bool>& isAtMain    = importState->isAtMain;
-	std::atomic<bool>& isAtISOList = importState->isAtISOList;
+	std::atomic<bool>& isAtMain    = importState->refresh.isAtMain;
+	std::atomic<bool>& isAtISOList = importState->refresh.isAtISOList;
 
 	initializeEnvironment();
 
@@ -356,7 +356,7 @@ int main(int argc, char *argv[]) {
 		editorBindKey('\t', ignoreEditorKeybinding);
 
 		GlobalState::g_operationCancelled.store(false);
-		importState->pendingRefreshKind.store(PendingRefreshKind::None);
+		importState->refresh.pendingRefreshKind.store(PendingRefreshKind::None);
 		isAtMain.store(true);
 		isAtISOList.store(false);
 

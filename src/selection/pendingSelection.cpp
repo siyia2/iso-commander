@@ -205,7 +205,7 @@ namespace select_shared {
  *         is managed here); false if none is active, in which case the caller
  *         handles its own pending state.
  */
-bool syncIsoPendingDisplay(RefreshState& state, bool importRunning) {
+bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning) {
 
 	if (!state.isoPending.source) return false;
 	auto& selection = state.isoPending;

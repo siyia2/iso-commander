@@ -252,8 +252,8 @@ namespace isocmd_tests {
 					owner = state;
 					FilterPreviewContext ctx;
 					ctx.listType = "ISO_FILES"; ctx.listSubType = "cp";
-					ctx.pendingIndices = &state->pendingIndices;
-					ctx.hasPendingSelection = &state->hasPendingSelection;
+					ctx.pendingIndices = &state->list.pendingIndices;
+					ctx.hasPendingSelection = &state->list.hasPendingSelection;
 					ctx.state = state;
 					LivePreviewLineEditorGuard guard;
 					configureLivePreview(ctx, files, false, false);

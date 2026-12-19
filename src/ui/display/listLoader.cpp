@@ -47,7 +47,7 @@ namespace {
 	 * @brief Replace and sort the database snapshot under the ISO list lock.
 	 * Retain the previous paths only when matching a live filter against additions.
 	 */
-	void applyReloadedIsoList(Paths& fresh, RefreshState& view) {
+	void applyReloadedIsoList(Paths& fresh, IsoListViewState& view) {
 		auto& files = GlobalState::globalIsoFileList;
 		std::unordered_set<std::string> previous;
 		if (view.isFiltered) {
@@ -67,8 +67,8 @@ namespace {
 	 */
 	void renderIsoView(const std::shared_ptr<RefreshState>& state, const Paths& source,
 		bool mounted, bool changed) {
-		auto& view = *state;
-		const bool importing = !mounted && view.isImportRunning.load(std::memory_order_acquire);
+		auto& view = state->list;
+		const bool importing = !mounted && state->workers.isImportRunning.load(std::memory_order_acquire);
 		if (!syncIsoPendingDisplay(view, importing) && changed) {
 			view.pendingIndices.clear();
 			view.hasPendingSelection = false;
@@ -82,7 +82,7 @@ namespace {
 	/**
 	 * @brief Discard the displayed subset and its original index mapping together.
 	 */
-	void clearSubset(RefreshState& view) {
+	void clearSubset(IsoListViewState& view) {
 		activeFilter.reset();
 		view.filteredFiles.clear();
 		view.isFiltered = false;
@@ -129,8 +129,8 @@ bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state) {
 
 	{
 		std::lock_guard lock(GlobalMutexes::isoListMutex);
-		if (reload) applyReloadedIsoList(fresh, *state);
-		if (state->resetFilterAfterOperation) clearSubset(*state);
+		if (reload) applyReloadedIsoList(fresh, state->list);
+		if (state->list.resetFilterAfterOperation) clearSubset(state->list);
 		renderIsoView(state, GlobalState::globalIsoFileList, false, reload);
 		if (!GlobalState::globalIsoFileList.empty()) return true;
 	}
@@ -270,9 +270,9 @@ bool loadAndDisplayMountedISOs(Paths& isoDirs, const std::shared_ptr<RefreshStat
 		return false;
 	}
 
-	if (state->filteredFiles.size() == isoDirs.size() || state->resetFilterAfterOperation) {
-		state->originalPage = state->currentPage;
-		clearSubset(*state);
+	if (state->list.filteredFiles.size() == isoDirs.size() || state->list.resetFilterAfterOperation) {
+		state->list.originalPage = state->list.currentPage;
+		clearSubset(state->list);
 	}
 	renderIsoView(state, isoDirs, true, dirsChanged);
 	return true;

@@ -129,7 +129,7 @@ namespace {
 	std::string prepareSyncLine(bool isIsoMode, bool noFilterResults, const std::shared_ptr<RefreshState>& state, bool disablePagination) {
 
 		const bool wantSync = isIsoMode && !noFilterResults && !GlobalState::globalIsoFileList.empty();
-		const bool maybeSyncing = wantSync && state->isImportRunning.load(std::memory_order_acquire);
+		const bool maybeSyncing = wantSync && state->workers.isImportRunning.load(std::memory_order_acquire);
 
 		if (!maybeSyncing) return "";
 
@@ -142,7 +142,7 @@ namespace {
 			syncLine.append(disablePagination
 					? "[↻ Syncing: NewISO → Restructure]\n\n"
 					: "\n\n[↻ Syncing: NewISO → Restructure]");
-			if (state->filteringIndicator.load()) {
+			if (state->refresh.filteringIndicator.load()) {
 				syncLine.append(disablePagination
 						? "\033[1A\033[K[ℹ  Filtering locked during sync]\n\n"
 						: "\n[ℹ  Filtering locked during sync]");
@@ -317,9 +317,9 @@ namespace {
 		 * @brief Recheck the import flag while holding the output lock.
 		 */
 		void flush(const std::string& banner, std::size_t position) {
-			std::lock_guard lock(ctx.state->printMutex);
+			std::lock_guard lock(ctx.state->workers.printMutex);
 			SyncOutput sync;
-			if (!banner.empty() && ctx.state->isImportRunning.load(std::memory_order_acquire)) {
+			if (!banner.empty() && ctx.state->workers.isImportRunning.load(std::memory_order_acquire)) {
 				std::cout.write(out.data(), position);
 				std::cout.write(banner.data(), banner.size());
 				std::cout.write(out.data() + position, out.size() - position);

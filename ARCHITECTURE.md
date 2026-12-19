@@ -284,7 +284,22 @@ transfers. Conflict reporting, counters and overwrite protection are unchanged;
 registration does not imply a successful transfer or matching file contents.
 
 `GlobalState::globalIsoFileList` is the in-memory ISO list. `RefreshState` carries
-shared refresh coordination, path-based pending selections and list-view state.
+`RefreshCoordination`, `IsoListViewState` and `WorkerCoordination` by value.
+The three groups separate access responsibilities without changing session lifetime:
+
+| State group | Responsibility |
+| --- | --- |
+| `RefreshCoordination` | Atomic redraw requests, suppression, screen flags and filtering indicator. |
+| `IsoListViewState` | Editor-thread-owned filtering, selection and pagination. |
+| `WorkerCoordination` | Import and watcher lifecycle, cancellation, completion notification and output synchronization. |
+
+ISO and conversion views share the `SelectionViewState` definition but own
+independent instances of it. List reload helpers borrow `IsoListViewState`,
+pending-selection synchronization borrows `SelectionViewState`, and import
+traversal helpers borrow `WorkerCoordination`. Background tasks retain the
+parent session when their lifetime requires shared ownership. The output mutex
+serializes import completion publication with list rendering's import-banner
+check.
 The interactive entry point owns a shared `RefreshState` and passes it through
 menus, selectors and workers. Deferred redraw requests and their suppression,
 active-screen flags and the filtering indicator are session-owned atomics;

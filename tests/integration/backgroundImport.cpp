@@ -31,14 +31,14 @@ namespace isocmd_tests {
 		writeFile(GlobalState::historyFilePath, ";;"+tmp.path.string()+";relative;"+tmp.path.string()+"/;\n"+tmp.path.string()+"\n");
 		auto run = [](bool stop) {
 
-			auto state = std::make_shared<RefreshState>(); state->isImportRunning = true; state->stopImport = stop;
+			auto state = std::make_shared<RefreshState>(); state->workers.isImportRunning = true; state->workers.stopImport = stop;
 			std::jthread worker([state]{ backgroundDatabaseImport(state); });
 			// signalImportDone uses printMutex, not importMutex. Polling the atomic
 			// avoids relying on a notification arriving before the wait begins.
 			const auto deadline = std::chrono::steady_clock::now()+std::chrono::seconds(10);
-			while (state->isImportRunning && std::chrono::steady_clock::now()<deadline)
+			while (state->workers.isImportRunning && std::chrono::steady_clock::now()<deadline)
 				std::this_thread::sleep_for(std::chrono::milliseconds(10));
-			CHECK(!state->isImportRunning); worker.join(); CHECK(state->activeWorkers == 0);
+			CHECK(!state->workers.isImportRunning); worker.join(); CHECK(state->workers.activeWorkers == 0);
 
 		};
 		run(false);

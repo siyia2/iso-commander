@@ -47,7 +47,7 @@ void printAsciiLogo() {
 /**
  * @brief Repaint and dispatch single-digit submenu choices until EOF or Esc.
  */
-static void runSubmenu(char last, auto drawMenu, auto dispatch, RefreshState* isoState = nullptr) {
+static void runSubmenu(char last, auto drawMenu, auto dispatch, RefreshCoordination* isoState = nullptr) {
 	while (true) {
 		editorBindKey('\f', ignoreEditorKeybinding);
 		editorBindKey('\t', ignoreEditorKeybinding);
@@ -132,7 +132,7 @@ void showIsoManagementMenu(std::shared_ptr<RefreshState> refreshState,
 	runSubmenu('6', drawMenu, [&](std::size_t index) {
 		clearScrollBuffer();
 		selectForIsoFiles(actions[index], backgroundThreads, refreshState);
-	}, refreshState.get());
+	}, refreshState ? &refreshState->refresh : nullptr);
 }
 
 /**
@@ -247,12 +247,12 @@ namespace {
 
 		if (!activeRefreshState || !*activeRefreshState) return 0;
 		const auto& state = *activeRefreshState;
-		if (state->suppressPendingRefresh.load()) return 0;
+		if (state->refresh.suppressPendingRefresh.load()) return 0;
 
-		const auto kind = state->pendingRefreshKind.exchange(PendingRefreshKind::None);
+		const auto kind = state->refresh.pendingRefreshKind.exchange(PendingRefreshKind::None);
 		if (kind == PendingRefreshKind::None) return 0;
-		if (kind == PendingRefreshKind::MainMenu && !state->isAtMain.load()) return 0;
-		if (kind == PendingRefreshKind::IsoList && !state->isAtISOList.load()) return 0;
+		if (kind == PendingRefreshKind::MainMenu && !state->refresh.isAtMain.load()) return 0;
+		if (kind == PendingRefreshKind::IsoList && !state->refresh.isAtISOList.load()) return 0;
 
 		if (kind == PendingRefreshKind::MainMenu) {
 			SyncOutput sync;
@@ -302,7 +302,7 @@ RefreshHookScope::~RefreshHookScope() {
  * actually completed, the program is not shutting down, a temporary status
  * message is currently visible, and the user is at the main menu. In that case
  * it publishes @c PendingRefreshKind::MainMenu via
- * @c state->pendingRefreshKind. On shutdown it wakes and returns
+ * @c state->refresh.pendingRefreshKind. On shutdown it wakes and returns
  * without publishing anything.
  *
  * The actual redraw — clearing the "Auto-Update" status line, re-rendering the
@@ -323,16 +323,16 @@ void monitorAndClearMessage(std::shared_ptr<RefreshState> state, std::atomic<boo
 	std::atomic<bool>& stopSignal) {
 
 	if (state) {
-		std::unique_lock<std::mutex> lock(state->importMutex);
-		state->importCV.wait(lock, [&] {
+		std::unique_lock<std::mutex> lock(state->workers.importMutex);
+		state->workers.importCV.wait(lock, [&] {
 
-			return !state->isImportRunning.load() || stopSignal.load();
+			return !state->workers.isImportRunning.load() || stopSignal.load();
 
 		});
 	}
-	if (state && messageActive.load() && !stopSignal.load() && state->isAtMain.load()) {
+	if (state && messageActive.load() && !stopSignal.load() && state->refresh.isAtMain.load()) {
 		messageActive.store(false);
-		state->pendingRefreshKind.store(PendingRefreshKind::MainMenu);
+		state->refresh.pendingRefreshKind.store(PendingRefreshKind::MainMenu);
 	}
 
 }
@@ -346,7 +346,7 @@ void monitorAndClearMessage(std::shared_ptr<RefreshState> state, std::atomic<boo
  * tick (up to ~500 ms) rather than being immediate. If the full timeout
  * elapses without a stop, and no import is running, and a temporary message is
  * visible, and the user is at the main menu, it publishes
- * @c PendingRefreshKind::MainMenu via @c state->pendingRefreshKind so
+ * @c PendingRefreshKind::MainMenu via @c state->refresh.pendingRefreshKind so
  * @c checkPendingRefresh performs the actual redraw on the main thread. If a
  * stop is observed on the final tick, it returns without publishing. Makes no
  * line-editor calls and writes nothing to the terminal itself.
@@ -371,10 +371,10 @@ void clearMessageAfterTimeoutInMain(int timeoutTicks,
 		elapsed++;
 		if (stopMessage.load()) return;
 	}
-	if (state && !state->isImportRunning.load()) {
-		if (messageActive.load() && state->isAtMain.load()) {
+	if (state && !state->workers.isImportRunning.load()) {
+		if (messageActive.load() && state->refresh.isAtMain.load()) {
 			messageActive.store(false);
-			state->pendingRefreshKind.store(PendingRefreshKind::MainMenu);
+			state->refresh.pendingRefreshKind.store(PendingRefreshKind::MainMenu);
 		}
 	}
 

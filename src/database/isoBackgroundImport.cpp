@@ -60,7 +60,7 @@ namespace {
 	/**
 	 * @brief Deduplicate normalized absolute history paths before grouping them.
 	 */
-	Roots importRoots(const RefreshState& state) {
+	Roots importRoots(const WorkerCoordination& state) {
 		std::ifstream history(GlobalState::historyFilePath);
 		std::set<std::string> paths;
 		std::string line;
@@ -82,7 +82,7 @@ namespace {
 	 * @brief Run bounded groups of independent scans. Joining each group is the
 	 * completion barrier, including when a stop arrives during a scan.
 	 */
-	void importFiles(RefreshState& state, const Roots& roots) {
+	void importFiles(WorkerCoordination& state, const Roots& roots) {
 		std::vector<std::string> files;
 		std::atomic<std::size_t> total{0};
 		std::mutex mutex;
@@ -117,12 +117,12 @@ namespace {
  * @brief Publish completion after all traversal groups and database writes finish.
  */
 void backgroundDatabaseImport(std::shared_ptr<RefreshState> state) {
-	const auto roots = importRoots(*state);
-	if (!roots.empty() && !state->stopImport.load()) importFiles(*state, roots);
-	if (!state->stopImport.load()) std::this_thread::sleep_for(std::chrono::milliseconds(500));
+	const auto roots = importRoots(state->workers);
+	if (!roots.empty() && !state->workers.stopImport.load()) importFiles(state->workers, roots);
+	if (!state->workers.stopImport.load()) std::this_thread::sleep_for(std::chrono::milliseconds(500));
 	{
-		std::lock_guard lock(state->printMutex);
-		state->isImportRunning.store(false, std::memory_order_relaxed);
+		std::lock_guard lock(state->workers.printMutex);
+		state->workers.isImportRunning.store(false, std::memory_order_relaxed);
 	}
-	state->importCV.notify_all();
+	state->workers.importCV.notify_all();
 }

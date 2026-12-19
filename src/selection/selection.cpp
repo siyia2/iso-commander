@@ -45,14 +45,8 @@ namespace {
 
 	// The ISO list is owned by RefreshState. A conversion screen owns its view
 	// independently, even when it borrows the same refresh notifications.
-	struct ImageView {
-		Paths pendingIndices;
-		PendingIsoSelection isoPending;
-		bool isFiltered = false, hasPendingSelection = false;
-		std::size_t currentPage = 0, originalPage = 0;
-	};
 
-	struct ImageList : ImageView {
+	struct ImageList : SelectionViewState {
 		const std::string& key;
 		Paths& files;
 		bool& list;
@@ -123,15 +117,15 @@ namespace {
 	void refreshListAfterAutoUpdate(const std::shared_ptr<RefreshState>& state) {
 
 		{
-			std::unique_lock<std::mutex> lock(state->importMutex);
-			state->importCV.wait(lock, [&] {
-				return !state->isImportRunning.load(std::memory_order_acquire);
+			std::unique_lock<std::mutex> lock(state->workers.importMutex);
+			state->workers.importCV.wait(lock, [&] {
+				return !state->workers.isImportRunning.load(std::memory_order_acquire);
 			});
 		}
-		if (state->isAtISOList.load()) {
-			state->pendingRefreshKind.store(PendingRefreshKind::IsoList);
+		if (state->refresh.isAtISOList.load()) {
+			state->refresh.pendingRefreshKind.store(PendingRefreshKind::IsoList);
 		}
-		state->filteringIndicator.store(false);
+		state->refresh.filteringIndicator.store(false);
 
 	}
 
@@ -139,7 +133,7 @@ namespace {
 	// listen for background refresh, and publish their pending paths.
 	template <class List> class Selection {
 		static constexpr bool iso = std::is_same_v<List, IsoList>;
-		using View = std::conditional_t<iso, RefreshState, ImageView>;
+		using View = std::conditional_t<iso, IsoListViewState, SelectionViewState>;
 		List& list;
 		View& v;
 		const std::shared_ptr<RefreshState>& state;
@@ -224,7 +218,7 @@ namespace {
 				history = false;
 				if (!list.unmount) {
 					removeNonExistentPathsFromDatabase(GlobalState::globalIsoFileList);
-					v.isAtISOList.store(true);
+					state->refresh.isAtISOList.store(true);
 				}
 			}
 
@@ -237,12 +231,12 @@ namespace {
 			requires iso
 		{
 
-			if (list.unmount || !v.isImportRunning.load()) return;
+			if (list.unmount || !state->workers.isImportRunning.load()) return;
 			bool expected = false;
-			if (!v.isWatcherRunning.compare_exchange_strong(expected, true)) return;
+			if (!state->workers.isWatcherRunning.compare_exchange_strong(expected, true)) return;
 			std::thread([owner = state] {
 				refreshListAfterAutoUpdate(owner);
-				owner->isWatcherRunning.store(false);
+				owner->workers.isWatcherRunning.store(false);
 			}).detach();
 
 		}
@@ -255,7 +249,7 @@ namespace {
 		{
 
 			if (input != "R" || list.unmount || GlobalState::globalIsoFileList.empty() ||
-				v.isImportRunning.load())
+				state->workers.isImportRunning.load())
 				return false;
 			std::erase_if(list.threads, [](std::thread& t) {
 				if (!t.joinable()) return false;
@@ -263,10 +257,10 @@ namespace {
 				return true;
 			});
 			redraw = true;
-			v.isImportRunning.store(true);
+			state->workers.isImportRunning.store(true);
 			list.threads.emplace_back([owner = state] {
 				backgroundDatabaseImport(owner);
-				owner->isWatcherRunning.store(false);
+				owner->workers.isWatcherRunning.store(false);
 			});
 			return true;
 
@@ -322,7 +316,7 @@ namespace {
 				sort = &list.sort;
 			return processPaginationHelpAndDisplay(
 				input, PaginationPosition{pages, v.currentPage}, v.isFiltered, redraw, list.operation, *sort,
-				iso ? &state->isAtISOList : nullptr, visible(), state ? &state->filteringIndicator : nullptr);
+				iso ? &state->refresh.isAtISOList : nullptr, visible(), state ? &state->refresh.filteringIndicator : nullptr);
 
 		}
 
@@ -339,8 +333,8 @@ namespace {
 				{"IMAGE_FILES", "convert2iso", &v.pendingIndices, &v.hasPendingSelection, state},
 				[this] { draw(true); }};
 			if constexpr (iso) {
-				if (v.isImportRunning.load()) {
-					v.filteringIndicator.store(true);
+				if (state->workers.isImportRunning.load()) {
+					state->refresh.filteringIndicator.store(true);
 					redraw = true;
 					return true;
 				}
@@ -359,7 +353,7 @@ namespace {
 			}
 			if constexpr (iso) {
 				lock.unlock();
-				v.filteringIndicator.store(false);
+				state->refresh.filteringIndicator.store(false);
 			}
 			keys.restore();
 			return true;
@@ -402,7 +396,7 @@ namespace {
 			requires iso
 		{
 
-			AtomicFlagGuard processing(v.isAtISOList, false), filtering(v.filteringIndicator, true);
+			AtomicFlagGuard processing(state->refresh.isAtISOList, false), filtering(state->refresh.filteringIndicator, true);
 			std::string batch;
 			if (input == "P") {
 				std::lock_guard lock(GlobalMutexes::isoListMutex);
@@ -470,7 +464,7 @@ namespace {
 				redraw = false;
 			} else {
 				if constexpr (iso) {
-					if (input.front() == 'R' && v.isImportRunning.load()) {
+					if (input.front() == 'R' && state->workers.isImportRunning.load()) {
 						redraw = false;
 						return true;
 					}
@@ -549,15 +543,15 @@ void selectForIsoFiles(const std::string& operation, std::vector<std::thread>& t
 	if (!state)
 		state = std::make_shared<RefreshState>();
 	IsoList list{operation, dirs, threads};
-	Selection<IsoList> session(list, *state, state);
-	state->filteredFiles.reserve(1000);
-	state->isFiltered = state->hasPendingSelection = state->resetFilterAfterOperation = false;
-	state->currentPage = state->originalPage = 0;
-	state->pendingIndices.clear();
-	state->listSubtype = operation == "mount" || operation == "write2usb" ? operation : "cp_mv_rm";
-	pending::IsoPendingScope pendingScope(state->isoPending,
+	Selection<IsoList> session(list, state->list, state);
+	state->list.filteredFiles.reserve(1000);
+	state->list.isFiltered = state->list.hasPendingSelection = state->list.resetFilterAfterOperation = false;
+	state->list.currentPage = state->list.originalPage = 0;
+	state->list.pendingIndices.clear();
+	state->list.listSubtype = operation == "mount" || operation == "write2usb" ? operation : "cp_mv_rm";
+	pending::IsoPendingScope pendingScope(state->list.isoPending,
 		list.unmount ? &dirs : &GlobalState::globalIsoFileList);
-	IsoListStateGuard guard(state->isAtISOList, state->filteringIndicator, [&] { return list.unmount; });
+	IsoListStateGuard guard(state->refresh.isAtISOList, state->refresh.filteringIndicator, [&] { return list.unmount; });
 	session.run();
 
 }

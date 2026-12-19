@@ -89,7 +89,7 @@ void runFilterPrompt(FilterPrompt ctx) {
 
 	std::optional<AtomicFlagGuard> suppress;
 	if (ctx.preview.state)
-		suppress.emplace(ctx.preview.state->suppressPendingRefresh);
+		suppress.emplace(ctx.preview.state->refresh.suppressPendingRefresh);
 	reset_custom_keybindingsForSelect(); // history navigation and Escape
 	const auto theme = getFilterTheme("", false);
 	const auto prompt = theme.filter + "Filter: " + theme.reset;
