@@ -45,8 +45,7 @@ export {
 	 *   - operationSkipped          Skip messages.
 	 *   - uniqueErrorTokenMessages  Deduplicated user-input validation error tokens.
 	 *
-	 * The single instance is defined in verbose.cpp.
-	 * All concurrent writes must be protected by resultSetsMutex.
+	 * The shared instance is owned by VerboseResultStore.
 	 */
 	struct VerboseSets {
 		std::unordered_set<std::string> operationCompleted;
@@ -65,10 +64,34 @@ export {
 		std::vector<UmountRecord>       umountRecords;
 	};
 
-	extern VerboseSets verboseSets;
+	class VerboseResultStore {
+		VerboseSets sets_;
+		std::mutex mutex_;
+		friend struct BatchReporter;
 
-	/** @brief Protects operation result and search diagnostic sets. */
-	inline std::mutex resultSetsMutex;
+	public:
+		// Read after worker completion, or on the UI thread for input errors.
+		const VerboseSets& view() const { return sets_; }
+		void clear();
+		void clearInputErrors() { sets_.uniqueErrorTokenMessages.clear(); }
+		void addInputError(std::string message) { sets_.uniqueErrorTokenMessages.insert(std::move(message)); }
+		void addFailure(std::string message) {
+			std::lock_guard lock(mutex_);
+			sets_.operationFailed.insert(std::move(message));
+		}
+		template<class Record>
+		void publish(std::vector<Record>& records) {
+			std::lock_guard lock(mutex_);
+			auto& target = [&]() -> auto& {
+				if constexpr (std::is_same_v<Record, MountRecord>) return sets_.mountRecords;
+				else return sets_.umountRecords;
+			}();
+			target.insert(target.end(), std::make_move_iterator(records.begin()),
+				std::make_move_iterator(records.end()));
+		}
+	};
+
+	extern VerboseResultStore verboseResults;
 
 	/**
 	 * @brief Buffer worker messages and publish all categories under a single lock.
@@ -76,11 +99,19 @@ export {
 	 */
 	struct BatchReporter {
 		using Messages = std::unordered_set<std::string>;
-		Messages& successes = verboseSets.operationCompleted;
-		Messages& errors = verboseSets.operationFailed;
-		std::mutex& mutex = resultSetsMutex;
+	private:
+		Messages& successes = verboseResults.sets_.operationCompleted;
+		Messages& errors = verboseResults.sets_.operationFailed;
+		std::mutex& mutex = verboseResults.mutex_;
 		std::size_t limit = 50;
-		Messages& skips = verboseSets.operationSkipped;
+		Messages& skips = verboseResults.sets_.operationSkipped;
+
+	public:
+		BatchReporter() = default;
+		std::size_t batchLimit() const { return limit; }
+		BatchReporter(Messages& successSet, Messages& errorSet, std::mutex& resultMutex,
+			std::size_t batchLimit = 50)
+			: successes(successSet), errors(errorSet), mutex(resultMutex), limit(batchLimit) {}
 
 		std::vector<std::string> completed{}, failed{}, skipped{};
 
@@ -97,7 +128,7 @@ export {
 	/**
 	 * @brief Resets the global verbose tracking state.
 	 *
-	 * Clears all entries from the global verboseSets instance, including
+	 * Clears all entries from the shared result store, including
 	 * completed, failed, and skipped operations, plus unique error messages.
 	 */
 	void clearGlobalVerboseSets();

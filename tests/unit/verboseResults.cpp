@@ -91,7 +91,7 @@ namespace isocmd_tests {
 		 */
 		void checkMountSuccessLines() {
 
-			verboseSets.mountRecords = {
+			std::vector<MountRecord> records = {
 				{"/images/zeta.iso", "udf", MountRecKind::Completed},
 				{"/images/Beta.iso", "hfsplus", MountRecKind::Completed},
 				{"/images/alpha disk.iso", "iso9660", MountRecKind::Completed},
@@ -100,6 +100,7 @@ namespace isocmd_tests {
 				{"/images/zeta.iso", "udf", MountRecKind::Completed},
 				{"/images/existing.iso", nullptr, MountRecKind::Skipped}
 			};
+			verboseResults.publish(records);
 			const auto lines = mountLines(MountRecKind::Completed);
 			CHECK(lines.size() == 5);
 			CHECK(lines[0].starts_with("✓ mount: /images/alpha disk.iso → /mnt/ISOs/alpha disk~") && lines[0].ends_with(" {iso9660}"));
@@ -121,9 +122,11 @@ namespace isocmd_tests {
 		 */
 		void checkMountErrorLines() {
 
+			std::vector<MountRecord> records;
 			for (const char* code : {"badFS", "cxl", "missingISO", "mkdirFailed", "needsRoot", "needsHFS", "needsHFSPlus"}) {
-				verboseSets.mountRecords.push_back({"/images/broken.iso", code, MountRecKind::Failed});
+				records.push_back({"/images/broken.iso", code, MountRecKind::Failed});
 			}
+			verboseResults.publish(records);
 			const auto lines = mountLines(MountRecKind::Failed);
 			CHECK(lines.size() == 7);
 			for (std::string_view code : {"badFS", "cxl", "missingISO", "mkdirFailed", "needsRoot", "needsHFS", "needsHFSPlus"}) {
@@ -138,12 +141,13 @@ namespace isocmd_tests {
 		 */
 		void checkUmountLines() {
 
-			verboseSets.umountRecords = {
+			std::vector<UmountRecord> records = {
 				{"/mnt/ISOs/alpha~abcde", "success", true},
 				{"/mnt/ISOs/beta~abcde", "error", false},
 				{"/mnt/ISOs/cancel~abcde", "cancel", false},
 				{"/mnt/ISOs/root~abcde", "root_error", false}
 			};
+			verboseResults.publish(records);
 			CHECK(umountLines(true) == std::vector<std::string>{"✓ umount: /mnt/ISOs/alpha~abcde"});
 			CHECK(umountLines(false) == (std::vector<std::string>{
 				"✗ umount: /mnt/ISOs/beta~abcde {notAnISO}",

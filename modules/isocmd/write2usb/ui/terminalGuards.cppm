@@ -5,7 +5,7 @@
  * @brief Line editor guards for USB mapping and confirmation prompts.
  */
 
-export module isocmd.write2usb.util.terminalGuards;
+export module isocmd.write2usb.ui.terminalGuards;
 
 export {
 

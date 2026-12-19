@@ -8,7 +8,7 @@
 #include "../common/ioFaults.h"
 
 import isocmd.write2usb.writer.writer;
-import isocmd.write2usb.util.writeState;
+import isocmd.write2usb.state.writeState;
 import isocmd.core.cancellation;
 
 using namespace isocmd_tests;

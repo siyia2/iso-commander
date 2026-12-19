@@ -22,7 +22,7 @@ import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
 
-VerboseSets verboseSets;
+VerboseResultStore verboseResults;
 
 /** @brief Flush all worker messages when one category reaches its threshold. */
 void BatchReporter::addSuccess(std::string message) {
@@ -73,16 +73,18 @@ std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile) {
 /**
  * @brief Clear operation messages and release stored mount and unmount records.
  */
-void clearGlobalVerboseSets() {
+void VerboseResultStore::clear() {
 
-	verboseSets.operationCompleted.clear();
-	verboseSets.operationFailed.clear();
-	verboseSets.operationSkipped.clear();
-	verboseSets.uniqueErrorTokenMessages.clear();
-	std::vector<MountRecord>().swap(verboseSets.mountRecords); // also release capacity
-	std::vector<UmountRecord>().swap(verboseSets.umountRecords);
+	sets_.operationCompleted.clear();
+	sets_.operationFailed.clear();
+	sets_.operationSkipped.clear();
+	sets_.uniqueErrorTokenMessages.clear();
+	std::vector<MountRecord>().swap(sets_.mountRecords); // also release capacity
+	std::vector<UmountRecord>().swap(sets_.umountRecords);
 
 }
+
+void clearGlobalVerboseSets() { verboseResults.clear(); }
 
 /**
  * @brief Return the steady-clock timestamp in nanoseconds for measuring durations.
@@ -180,11 +182,11 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
 			else if (layout == VerboseLayout::Basic)
 				forEachUmountLine(*kind == MountRecKind::Completed, emit);
 		};
-		group(verboseSets.operationCompleted, MountRecKind::Completed);
+		group(verboseResults.view().operationCompleted, MountRecKind::Completed);
 		if (layout != VerboseLayout::Basic)
-			group(verboseSets.operationSkipped, MountRecKind::Skipped);
-		group(verboseSets.operationFailed, MountRecKind::Failed, mount);
-		group(verboseSets.uniqueErrorTokenMessages, std::nullopt, mount);
+			group(verboseResults.view().operationSkipped, MountRecKind::Skipped);
+		group(verboseResults.view().operationFailed, MountRecKind::Failed, mount);
+		group(verboseResults.view().uniqueErrorTokenMessages, std::nullopt, mount);
 	});
 }
 
@@ -195,16 +197,16 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
  */
 void displayErrors() {
 
-	auto& errors = verboseSets.uniqueErrorTokenMessages;
+	auto& errors = verboseResults.view().uniqueErrorTokenMessages;
 	if (errors.empty()) return;
 	std::cout << "\n";
 	for (const auto& error : errors) std::cout << error << "\n";
-	errors.clear();
+	verboseResults.clearInputErrors();
 
 }
 
 /**
- * @brief Checks whether verboseSets contains error tokens with no other
+ * @brief Checks whether the result store contains error tokens with no other
  *        operation outcomes or mount/unmount records.
  *
  * @return true if uniqueErrorTokenMessages is non-empty and
@@ -213,12 +215,12 @@ void displayErrors() {
  */
 static bool hasNoValidInput() {
 
-	return !verboseSets.uniqueErrorTokenMessages.empty() &&
-		verboseSets.operationFailed.empty() &&
-		verboseSets.operationSkipped.empty() &&
-		verboseSets.operationCompleted.empty() &&
-		verboseSets.mountRecords.empty() &&
-		verboseSets.umountRecords.empty();
+	return !verboseResults.view().uniqueErrorTokenMessages.empty() &&
+		verboseResults.view().operationFailed.empty() &&
+		verboseResults.view().operationSkipped.empty() &&
+		verboseResults.view().operationCompleted.empty() &&
+		verboseResults.view().mountRecords.empty() &&
+		verboseResults.view().umountRecords.empty();
 
 }
 
@@ -261,7 +263,7 @@ static bool shouldClearLineEditorHistory(const std::string& operation,
 /**
  * @brief Reports the results of an ISO file-selection operation.
  *
- * Examines verboseSets: prints a "no valid input" notice, or delegates to
+ * Examines the result store: prints a "no valid input" notice, or delegates to
  * verbosePrint when @p verbose is set.
  *
  * - **"No valid input" check:** if uniqueErrorTokenMessages is non-empty and

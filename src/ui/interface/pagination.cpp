@@ -82,8 +82,8 @@ namespace {
 			std::lock_guard lock(entry.mutex);
 			refreshFilteredSourceIndices(entry.files, activeFilter, files);
 		} else {
-			std::lock_guard lock(GlobalState::isoListMutex);
-			refreshFilteredSourceIndices(GlobalState::globalIsoFileList, activeFilter, files);
+			auto lock = isoListStore.lock();
+			refreshFilteredSourceIndices(isoListStore.view(), activeFilter, files);
 		}
 
 	}

@@ -5,11 +5,11 @@
  * @brief Incremental CRC-64 checksums and USB readback verification interfaces.
  */
 
-export module isocmd.write2usb.util.checksum;
+export module isocmd.write2usb.writer.checksum;
 
 import std;
-import isocmd.write2usb.util.writeState;
-import isocmd.write2usb.util.telemetry;
+import isocmd.write2usb.state.writeState;
+import isocmd.write2usb.state.telemetry;
 
 export {
 

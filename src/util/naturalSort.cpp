@@ -295,7 +295,13 @@ void sortAfterFilenamesOnlyFlag() {
 	};
 
 	// Launch only nonempty cache sorts
-	launchSort(GlobalState::globalIsoFileList, GlobalState::isoListMutex);
+	{
+		auto lock = isoListStore.lock();
+		if (!isoListStore.view().empty()) workers.emplace_back([] {
+			auto lock = isoListStore.lock();
+			sortFileList(isoListStore.mutableView(), runToggleJobs);
+		});
+	}
 	using Kind = ImageCacheStore::Kind;
 	for (const auto kind : {Kind::binImg, Kind::mdfMds, Kind::nrg, Kind::daaGbi,
 	         Kind::uif, Kind::b5i, Kind::cdi, Kind::pdi}) {

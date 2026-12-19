@@ -17,11 +17,11 @@ module isocmd.write2usb.windows.windowsWriter;
 import std;
 import isocmd.platform.posix;
 import isocmd.settings.settings;
-import isocmd.write2usb.util.alignedBuffer;
-import isocmd.write2usb.util.telemetry;
-import isocmd.write2usb.util.checksum;
+import isocmd.write2usb.writer.alignedBuffer;
+import isocmd.write2usb.state.telemetry;
+import isocmd.write2usb.writer.checksum;
 import isocmd.write2usb.windows.windowsWriterEngine;
-import isocmd.write2usb.util.writeState;
+import isocmd.write2usb.state.writeState;
 
 namespace fs = std::filesystem;
 

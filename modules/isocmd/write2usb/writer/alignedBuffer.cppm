@@ -5,7 +5,7 @@
  * @brief Aligned USB storage and shared chunk transfer primitives.
  */
 
-export module isocmd.write2usb.util.alignedBuffer;
+export module isocmd.write2usb.writer.alignedBuffer;
 
 import std;
 import isocmd.platform.posix;

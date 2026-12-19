@@ -194,7 +194,7 @@ namespace select_shared {
  * into ranges, for the "Pending Indices" line. Does not prune staged paths.
  *
  * Called by @c loadAndDisplayIso and @c loadAndDisplayMountedISOs right
- * before they print (under @c isoListMutex), i.e. against the final,
+ * before they print (under the ISO list store lock), i.e. against the final,
  * reloaded and sorted list. Every redraw path therefore shows correct
  * numbers: loop redraws, resize repaints and asynchronous import refreshes.
  *

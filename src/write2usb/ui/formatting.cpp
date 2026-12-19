@@ -5,7 +5,7 @@
  * @brief Formatting of USB filenames.
  */
 
-module isocmd.write2usb.util.formatting;
+module isocmd.write2usb.ui.formatting;
 
 import std;
 import isocmd.ui.cli.textWidth;

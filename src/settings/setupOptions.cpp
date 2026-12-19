@@ -145,8 +145,7 @@ bool writeConfig(const std::string& configPath, const std::map<std::string, std:
  * @brief Read and validate the settings in one pass, checking key order and duplicates.
  */
 void syncCache(const std::string& filePath) {
-	using namespace ConfigCaches;
-	if (!g_configCache.empty() && g_cachedPath == filePath) return;
+	if (configCache.matches(filePath)) return;
 	std::map<std::string, std::string> config;
 	std::size_t count = 0;
 	bool rewrite = false;
@@ -169,10 +168,9 @@ void syncCache(const std::string& filePath) {
 		config[entry.key] = entry.defaultValue;
 		rewrite = true;
 	}
-	g_configCache = std::move(config);
+	configCache.replace(filePath, std::move(config));
 	if (rewrite)
-		writeConfig(filePath, g_configCache);
-	g_cachedPath = filePath;
+		writeConfig(filePath, configCache.values());
 }
 
 /**
@@ -212,8 +210,8 @@ void applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& c
 bool readUserConfigUpdates(const std::string& filePath) {
 
 	syncCache(filePath);
-	auto it = ConfigCaches::g_configCache.find("auto_update");
-	return (it != ConfigCaches::g_configCache.end() && it->second == "on");
+	auto it = configCache.values().find("auto_update");
+	return (it != configCache.values().end() && it->second == "on");
 
 }
 
@@ -222,8 +220,8 @@ bool readUserConfigUpdates(const std::string& filePath) {
  */
 bool write2usbChecksumEnabled() {
 
-	const auto it = ConfigCaches::g_configCache.find("verify_checksum");
-	return it != ConfigCaches::g_configCache.end() && it->second == "on";
+	const auto it = configCache.values().find("verify_checksum");
+	return it != configCache.values().end() && it->second == "on";
 
 }
 
@@ -232,8 +230,8 @@ bool write2usbChecksumEnabled() {
  */
 bool write2usbBufferedEnabled() {
 
-	const auto it = ConfigCaches::g_configCache.find("buffered_writes");
-	return it == ConfigCaches::g_configCache.end() || it->second != "off";
+	const auto it = configCache.values().find("buffered_writes");
+	return it == configCache.values().end() || it->second != "off";
 
 }
 
@@ -244,8 +242,8 @@ bool paginationSet(const std::string& filePath) {
 
 	syncCache(filePath);
 	const auto* entry = findConfigEntry("pagination");
-	const auto it = ConfigCaches::g_configCache.find("pagination");
-	if (!entry || it == ConfigCaches::g_configCache.end() || !entry->validate(it->second))
+	const auto it = configCache.values().find("pagination");
+	if (!entry || it == configCache.values().end() || !entry->validate(it->second))
 		return false;
 	GlobalState::ITEMS_PER_PAGE = *decimal<int>(it->second);
 	return true;
@@ -264,9 +262,9 @@ std::map<std::string, std::string> readUserConfigLists(const std::string& filePa
 	syncCache(filePath);
 
 	// Existing configuration mappings
-	applyDisplaySettings(ConfigCaches::g_configCache, {});
-	applyThreadCapsAndHistoryLimits(ConfigCaches::g_configCache);
+	applyDisplaySettings(configCache.values(), {});
+	applyThreadCapsAndHistoryLimits(configCache.values());
 
-	return ConfigCaches::g_configCache;
+	return configCache.values();
 
 }

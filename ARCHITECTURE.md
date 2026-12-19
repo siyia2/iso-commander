@@ -108,7 +108,7 @@ The interactive batch interfaces are split into `processConversions`,
 execution are declared in `isocmd.operations.cpMvRm.cpMvRm`. The shared progress renderer has its
 own `isocmd.ui.bar.progressBar` interface. The mount and conversion CLI handlers
 share `collectInputs()` and its recursive directory scanner, `scanDirectory()`,
-in [`src/cli/ops/shared/cmdAutomationShared.cpp`](src/cli/ops/shared/cmdAutomationShared.cpp).
+in [`src/cli/ops/shared/cmdExecution.cpp`](src/cli/ops/shared/cmdExecution.cpp).
 Each handler supplies its own file acceptance predicate. The conversion CLI
 optionally filters the collected canonical paths by selected filename extensions
 before estimating output sizes, announcing the batch or scheduling workers.
@@ -153,7 +153,7 @@ a module-private `ParsedArgs` with a single `CliAction` value and dispatches to 
 corresponding `cmdAutomation*.cpp` files. CLI execution returns before interactive
 menu initialization and does not acquire the interactive single-instance lock.
 The CLI controls validation, silent mode and exit codes. The shared command
-implementation in `src/cli/ops/shared/cmdAutomationShared.cpp` collects mount and conversion
+implementation in `src/cli/ops/shared/cmdExecution.cpp` collects mount and conversion
 inputs and prints grouped summaries through `printSummary()`. Interactive
 results use `verbosePrint()`. Both call `formatVerboseLine()` for individual
 entries. After each handler validates its paths,
@@ -283,7 +283,7 @@ files reported as `ISOalrExists (use -o)`, including batches with no successful
 transfers. Conflict reporting, counters and overwrite protection are unchanged;
 registration does not imply a successful transfer or matching file contents.
 
-`GlobalState::globalIsoFileList` is the in-memory ISO list. `RefreshState` carries
+`isoListStore` (an `IsoListStore`) is the in-memory ISO list. `RefreshState` carries
 `RefreshCoordination`, `IsoListViewState` and `WorkerCoordination` by value.
 The three groups separate access responsibilities without changing session lifetime:
 
@@ -545,12 +545,17 @@ Under `modules/isocmd/write2usb/`, the public interfaces are organized by
 responsibility:
 
 - `writer/writer.cppm`: common writer entry point.
+- `writer/alignedBuffer.cppm` and `writer/checksum.cppm`: aligned I/O and checksum verification.
+- `state/drainingState.cppm` and `state/telemetry.cppm`: drain lifecycle and transfer telemetry.
+- `ui/terminalGuards.cppm`: terminal state guards.
+- `util/isoDetection.cppm`: ISO format detection.
+- `windows/`: Windows writer and writer engine.
 - `device/deviceDiscovery.cppm`: device discovery and device information.
 - `device/pairValidation.cppm`: mapping and device validation.
-- `util/writeState.cppm`: USB task identity, settings, progress state and batch
+- `state/writeState.cppm`: USB task identity, settings, progress state and batch
   synchronization and cancellation contracts.
 - `ui/resizeAndProgress.cppm`: progress screen interface and lifecycle.
-- `util/formatting.cppm`: USB filename shortening.
+- `ui/formatting.cppm`: USB filename shortening.
 - `ui/dispatch.cppm`: interactive `writeToUsb()` entry point and USB batch execution.
 - `ui/mainUI.cppm`: device mapping and confirmation through `collectDeviceMappings()`.
 
@@ -558,7 +563,7 @@ Module names follow these paths (for example,
 `isocmd.write2usb.device.deviceDiscovery` and `isocmd.write2usb.device.pairValidation`).
 Each implementation unit implicitly imports its own primary interface through
 its module declaration. The raw and Windows writers both use
-`isocmd.write2usb.util.alignedBuffer` for chunk I/O. It tracks the high-water
+`isocmd.write2usb.writer.alignedBuffer` for chunk I/O. It tracks the high-water
 mark across short-write retries. The raw writer seeks back to the start of
 the chunk on an unaligned retry. Windows file copies use positional writes.
 
@@ -635,8 +640,13 @@ Important shared-state contracts:
 - Ordinary operation cancellation uses `GlobalState::g_operationCancelled`.
   `observeCancellation()` records whether an individual operation actually saw
   the stop request. Distinguish cancellation from failure, skip and success.
-- `resultSetsMutex` in `ui.info.verbose` protects shared result sets;
-  `GlobalState::isoListMutex` in `core.isoList` protects the ISO list.
+- `VerboseResultStore` in `ui.info.verbose` owns shared results and their mutex;
+  `IsoListStore` in `core.isoList` owns the ISO list and its mutex.
+  ISO list views retain stable vector identity for pending selections; borrowed
+  mutable access is restricted by the existing lock or quiescent-phase contract.
+  Result publication uses the existing batched locking; result views are read
+  after workers finish. `ConfigCache` owns the cached path and values together,
+  with read-only views and explicit updates on the settings thread.
   Image cache mutexes belong to their corresponding `ImageCacheStore` entries.
   `RefreshState` coordinates background refreshes through atomic state,
   the import condition variable and shared ownership. Each traversal group joins
@@ -697,7 +707,7 @@ ANSI CSI width measurement, clipping and list-row fitting live in
 ordinary progress and USB rendering. Widths remain code-point approximations,
 not grapheme or terminal-cell measurements. `termSize` retains terminal size
 queries and prompt-header extraction. USB filename truncation lives in
-`isocmd.write2usb.util.formatting`. Keep list/preview, report and
+`isocmd.write2usb.ui.formatting`. Keep list/preview, report and
 prompt repaints inside a single nesting-aware `SyncOutput` scope. Construct
 buffered progress and USB frames before opening the scope; overwrite progress
 rows before clearing their tails. Do not retain a synchronized frame while

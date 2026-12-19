@@ -47,7 +47,7 @@ static int countDifferentEntries(const std::vector<std::string>& allIsoFiles, co
 DatabaseRefreshReport finalizeDatabaseRefresh(DatabaseRefreshResult& result) {
 
 	if (result.newISOFound) {
-		loadFromDatabase(GlobalState::globalIsoFileList);
+		loadFromDatabase(isoListStore.mutableView());
 	}
 	const bool saveSuccess = GlobalState::g_operationCancelled
 		? false : saveToDatabase(result.allIsoFiles, &result.newISOFound);
@@ -55,7 +55,7 @@ DatabaseRefreshReport finalizeDatabaseRefresh(DatabaseRefreshResult& result) {
 		std::chrono::steady_clock::now().time_since_epoch()).count();
 	const double totalElapsed = static_cast<double>(now - result.start_time_ns) / 1e9;
 	const int deltaCount = (!result.allIsoFiles.empty() && saveSuccess && result.newISOFound)
-		? countDifferentEntries(result.allIsoFiles, GlobalState::globalIsoFileList) : 0;
+		? countDifferentEntries(result.allIsoFiles, isoListStore.view()) : 0;
 	return {
 		.totalProcessed = result.totalFiles.load(),
 		.deltaCount = deltaCount,

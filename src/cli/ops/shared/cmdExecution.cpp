@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file cmdAutomationShared.cpp
- * @brief Shared command-line traversal, mount scheduling and result summaries.
+ * @file cmdExecution.cpp
+ * @brief Command-line input collection, batch execution and result reporting.
  *
- * Mount and unmount workers claim paths from a sorted list. After cancellation
- * the remaining paths are accounted for once the workers finish.
+ * Mount and unmount workers claim paths from a sorted list. After cancellation,
+ * remaining paths are accounted for once the workers finish.
  */
 
 module isocmd.cli.cmdAutomation;
@@ -213,10 +213,10 @@ void IsoCli::printSummary(std::string_view operation, const OperationResultCount
 		if (unmount)
 			forEachUmountLine(kind == MountRecKind::Completed, emit);
 	};
-	group(verboseSets.operationCompleted, MountRecKind::Completed);
+	group(verboseResults.view().operationCompleted, MountRecKind::Completed);
 	if (!unmount)
-		group(verboseSets.operationSkipped, MountRecKind::Skipped);
-	group(verboseSets.operationFailed, MountRecKind::Failed);
+		group(verboseResults.view().operationSkipped, MountRecKind::Skipped);
+	group(verboseResults.view().operationFailed, MountRecKind::Failed);
 
 	const auto title = unmount ? "Unmount" : operation == "mount" ? "Mount" : "Conversion";
 	std::cout << "\n" << title << " summary:\n Successful: " << counts.successful << "\n";

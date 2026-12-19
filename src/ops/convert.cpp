@@ -184,7 +184,7 @@ namespace {
 			appendText(message, parts);
 			message.append(UI::Palette::BoldReset);
 			counter->fetch_add(1, std::memory_order_acq_rel);
-			if (messages.size() >= results.limit) results.flush();
+			if (messages.size() >= results.batchLimit()) results.flush();
 
 		}
 

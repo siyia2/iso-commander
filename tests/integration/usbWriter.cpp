@@ -9,9 +9,9 @@
 
 import isocmd.core.cancellation;
 import isocmd.write2usb.writer.writer;
-import isocmd.write2usb.util.writeState;
+import isocmd.write2usb.state.writeState;
 import isocmd.write2usb.windows.windowsWriterEngine;
-import isocmd.write2usb.util.checksum;
+import isocmd.write2usb.writer.checksum;
 
 namespace isocmd_tests {
 

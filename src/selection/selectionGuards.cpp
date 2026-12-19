@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file selectShared.cpp
- * @brief Common selection commands and list navigation.
+ * @file selectionGuards.cpp
+ * @brief RAII guards for selection keybindings and ISO list state.
  */
-
-// Selection-specific scope guards and event-loop helpers.
 
 module isocmd.selection.selectShared;
 

@@ -9,10 +9,10 @@
 
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.write2usb.util.telemetry;
+import isocmd.write2usb.state.telemetry;
 import isocmd.util.speedFormatting;
 import isocmd.write2usb.device.pairValidation;
-import isocmd.write2usb.util.writeState;
+import isocmd.write2usb.state.writeState;
 import isocmd.ui.display.themes;
 
 namespace isocmd_tests {

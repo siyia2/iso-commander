@@ -5,10 +5,10 @@
  * @brief Shared USB transfer timing, speed estimation and percentage calculation.
  */
 
-export module isocmd.write2usb.util.telemetry;
+export module isocmd.write2usb.state.telemetry;
 
 import std;
-import isocmd.write2usb.util.writeState;
+import isocmd.write2usb.state.writeState;
 
 export namespace write_telemetry {
 

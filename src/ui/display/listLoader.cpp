@@ -47,7 +47,7 @@ namespace {
 	 * Retain the previous paths only when matching a live filter against additions.
 	 */
 	void applyReloadedIsoList(Paths& fresh, IsoListViewState& view) {
-		auto& files = GlobalState::globalIsoFileList;
+		auto& files = isoListStore.mutableView();
 		std::unordered_set<std::string> previous;
 		if (view.isFiltered) {
 			previous.reserve(files.size());
@@ -127,11 +127,11 @@ bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state) {
 	if (reload) loadFromDatabase(fresh);
 
 	{
-		std::lock_guard lock(GlobalState::isoListMutex);
+		auto lock = isoListStore.lock();
 		if (reload) applyReloadedIsoList(fresh, state->list);
 		if (state->list.resetFilterAfterOperation) clearSubset(state->list);
-		renderIsoView(state, GlobalState::globalIsoFileList, false, reload);
-		if (!GlobalState::globalIsoFileList.empty()) return true;
+		renderIsoView(state, isoListStore.view(), false, reload);
+		if (!isoListStore.view().empty()) return true;
 	}
 	handleEmptyIsoDatabase();
 	return false;

@@ -5,7 +5,7 @@
  * @brief Implementation of USB prompt editor guards.
  */
 
-module isocmd.write2usb.util.terminalGuards;
+module isocmd.write2usb.ui.terminalGuards;
 
 import std;
 import isocmd.platform.posix;

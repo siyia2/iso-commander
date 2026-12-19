@@ -18,8 +18,8 @@ import isocmd.ui.interface.pausePrompts;
 import isocmd.write2usb.ui.mainUI;
 import isocmd.write2usb.ui.dispatch;
 import isocmd.write2usb.ui.resizeAndProgress;
-import isocmd.write2usb.util.writeState;
-import isocmd.write2usb.util.drainingState;
+import isocmd.write2usb.state.writeState;
+import isocmd.write2usb.state.drainingState;
 
 namespace isocmd_tests {
 
@@ -140,14 +140,14 @@ namespace isocmd_tests {
 		void checkAsyncCancellation(const Pairs& mappings) {
 			setupSignalHandlerCancellations();
 			GlobalState::g_operationCancelled = false;
-			ConfigCaches::g_configCache["buffered_writes"] = "on";
+			configCache.set("buffered_writes", "on");
 			bool succeeded = true;
 			const Pairs single{mappings.front()};
 			auto screen = WriteExecution::performWithWriter(single, blockedWriter, &succeeded, false);
 			const bool reserved = g_drainingManager.isDeviceDraining(single.front().second);
 			stopWriteScreen(*screen);
 			GlobalState::g_operationCancelled = false;
-			ConfigCaches::g_configCache["buffered_writes"] = "off";
+			configCache.set("buffered_writes", "off");
 			// Another device can finish before the old writer is released.
 			setupSignalHandlerCancellations();
 			bool nextSucceeded = false;
@@ -217,7 +217,7 @@ namespace isocmd_tests {
 			auto cancelled = WriteMapping::collectWithDevices(isos, twoDevices, fakeValidate, false);
 			CHECK(cancelled.empty());
 			std::cout<<"TEST-MAPPING-CANCELLED\n"<<std::flush;
-			ConfigCaches::g_configCache["verify_checksum"] = "on";
+			configCache.set("verify_checksum", "on");
 			auto mappings = WriteMapping::collectWithDevices(isos, fakeDevices, fakeValidate, false);
 			CHECK(write2usbChecksumEnabled());
 			CHECK(mappings.size() == 3);
@@ -231,7 +231,7 @@ namespace isocmd_tests {
 				setupSignalHandlerCancellations(); GlobalState::g_operationCancelled = false;
 				const bool expectedSuccess = result == 0 || result == 3;
 				bool allSucceeded = !expectedSuccess; // Start with the opposite expected result.
-				if (result == 3) ConfigCaches::g_configCache["verify_checksum"] = "off";
+				if (result == 3) configCache.set("verify_checksum", "off");
 				expectVerification = result != 3;
 				auto screen = WriteExecution::performWithWriter(mappings, fakeWriter, &allSucceeded, write2usbChecksumEnabled());
 				CHECK(allSucceeded == expectedSuccess);

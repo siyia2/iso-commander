@@ -102,7 +102,7 @@ namespace isocmd_tests {
 	static void checkCacheSorting() {
 		ScopedOverride<std::size_t> limit(GlobalThreadCaps::SORT_THREAD_CAP, 1);
 		const std::array caches{
-			&GlobalState::globalIsoFileList, &imageCaches.entry(ImageCacheStore::Kind::binImg).files,
+			&isoListStore.mutableView(), &imageCaches.entry(ImageCacheStore::Kind::binImg).files,
 			&imageCaches.entry(ImageCacheStore::Kind::mdfMds).files, &imageCaches.entry(ImageCacheStore::Kind::nrg).files,
 			&imageCaches.entry(ImageCacheStore::Kind::daaGbi).files, &imageCaches.entry(ImageCacheStore::Kind::uif).files,
 			&imageCaches.entry(ImageCacheStore::Kind::b5i).files, &imageCaches.entry(ImageCacheStore::Kind::cdi).files,

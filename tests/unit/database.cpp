@@ -98,7 +98,7 @@ namespace isocmd_tests {
 		CHECK(report.saveSuccess && report.newISOFound && report.deltaCount == 1);
 		CHECK(report.totalProcessed == 2 && report.totalElapsed >= 0.0 && report.hasValidPaths && report.hasIsoFiles);
 		CHECK(report.invalidPaths == invalid && report.uniqueErrorMessages == errors);
-		CHECK(!report.cancelled && GlobalState::globalIsoFileList == std::vector<std::string>{first});
+		CHECK(!report.cancelled && isoListStore.view() == std::vector<std::string>{first});
 		const auto repeated = finalizeDatabaseRefresh(input);
 		CHECK(!repeated.saveSuccess && !repeated.newISOFound && repeated.deltaCount == 0);
 		files.push_back((tmp.path / "cancelled.iso").string()); found = true;
@@ -109,7 +109,7 @@ namespace isocmd_tests {
 		std::vector<std::string> persisted;
 		loadFromDatabase(persisted);
 		CHECK(persisted == std::vector<std::string>({first, second}));
-		GlobalState::globalIsoFileList.clear();
+		isoListStore.mutableView().clear();
 		fs::remove(GlobalState::databaseFilePath);
 	}
 

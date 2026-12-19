@@ -28,7 +28,7 @@ import isocmd.threadpool.threadpool;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
-import isocmd.write2usb.util.drainingState;
+import isocmd.write2usb.state.drainingState;
 
 namespace fs = std::filesystem;
 
@@ -71,7 +71,7 @@ namespace {
 		GlobalState::isNonInteractive.store(false);
 
 		// Generous reserves for future lists.
-		GlobalState::globalIsoFileList.reserve(1000);
+		isoListStore.reserve(1000);
 		using Kind = ImageCacheStore::Kind;
 		for (const auto kind : {Kind::binImg, Kind::mdfMds, Kind::nrg, Kind::daaGbi,
 		         Kind::uif, Kind::b5i, Kind::cdi, Kind::pdi}) {

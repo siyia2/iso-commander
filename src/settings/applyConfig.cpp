@@ -70,7 +70,7 @@ void printConfigError(const std::string& configPath) {
  */
 bool flushCache(const std::string& configPath) {
 
-	if (writeConfig(configPath, ConfigCaches::g_configCache)) return true;
+	if (writeConfig(configPath, configCache.values())) return true;
 	printConfigError(configPath);
 	return false;
 

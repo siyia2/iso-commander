@@ -5,7 +5,7 @@
  * @brief Drain-thread ownership and device reservations after cancellation.
  */
 
-export module isocmd.write2usb.util.drainingState;
+export module isocmd.write2usb.state.drainingState;
 
 import std;
 

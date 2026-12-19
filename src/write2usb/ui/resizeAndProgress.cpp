@@ -18,10 +18,10 @@ import isocmd.ui.cli.termSize;
 import isocmd.ui.display.themes;
 import isocmd.ui.display.lineEditorResize;
 import isocmd.ui.cli.textWidth;
-import isocmd.write2usb.util.formatting;
+import isocmd.write2usb.ui.formatting;
 import isocmd.util.speedFormatting;
 import isocmd.write2usb.device.deviceDiscovery;
-import isocmd.write2usb.util.writeState;
+import isocmd.write2usb.state.writeState;
 
 namespace fs = std::filesystem;
 

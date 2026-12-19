@@ -294,7 +294,7 @@ static bool chooseDestination(const Entries& entries, const std::string& prompt,
 		}
 		if (input.empty()) continue;
 		auto error = prepareDestinations(std::move(input), options);
-		if (!error.empty()) verboseSets.uniqueErrorTokenMessages.insert(std::move(error));
+		if (!error.empty()) verboseResults.addInputError(std::move(error));
 		else if (!options.destinationInput.empty()) return true;
 	}
 }

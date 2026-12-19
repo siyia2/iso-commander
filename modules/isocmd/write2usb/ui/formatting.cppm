@@ -5,7 +5,7 @@
  * @brief Formatting of USB filenames.
  */
 
-export module isocmd.write2usb.util.formatting;
+export module isocmd.write2usb.ui.formatting;
 
 import std;
 

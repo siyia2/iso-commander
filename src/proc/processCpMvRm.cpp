@@ -199,7 +199,7 @@ void processInputForCpMvRm(const std::string& input,
 	FileOperationOptions options{isoFiles, {}, op};
 	const bool accepted = promptForFileOperation(options, indexChunks, resetFilterAfterOperation, filterHistory);
 	GlobalState::g_operationCancelled.store(false);
-	verboseSets.uniqueErrorTokenMessages.clear();
+	verboseResults.clearInputErrors();
 	if (!accepted) return;
 
 	protectTransferSources(options, processedIndices);

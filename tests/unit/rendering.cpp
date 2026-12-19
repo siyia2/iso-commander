@@ -14,7 +14,7 @@ import isocmd.ui.info.verbose;
 import isocmd.settings.settings;
 import isocmd.ui.cli.textWidth;
 import isocmd.ui.interface.pausePrompts;
-import isocmd.write2usb.util.formatting;
+import isocmd.write2usb.ui.formatting;
 import isocmd.util.sizeFormatting;
 import isocmd.settings.paginationState;
 import isocmd.core.sharedRefreshState;
@@ -386,7 +386,7 @@ namespace isocmd_tests {
 	 */
 	void paginationCommands() {
 
-		checkFilteredToggle(GlobalState::globalIsoFileList, "cp");
+		checkFilteredToggle(isoListStore.mutableView(), "cp");
 		checkFilteredToggle(imageCaches.entry(ImageCacheStore::Kind::binImg).files, "ccd2iso");
 
 		std::size_t total = 3, page = 0;

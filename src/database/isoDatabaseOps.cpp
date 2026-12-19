@@ -194,7 +194,7 @@ namespace {
 		Snapshot file{posix::open(GlobalState::databaseFilePath.c_str(), posix::kO_RDONLY)};
 		if (file.fd < 0) {
 			if (posix::error() == posix::kENOENT) {
-				std::lock_guard lock(GlobalState::isoListMutex);
+				auto lock = isoListStore.lock();
 				displayed.clear();
 			}
 			return {};
@@ -242,7 +242,7 @@ void removeNonExistentPathsFromDatabase(DatabaseRows& displayed) {
 		if (!atomicWriteCache(GlobalState::databaseFilePath, retained, DatabaseWrite::Prune)) return;
 		GlobalState::isoListDirty.store(true);
 	}
-	std::lock_guard lock(GlobalState::isoListMutex);
+	auto lock = isoListStore.lock();
 	displayed = std::move(retained);
 }
 
@@ -402,6 +402,6 @@ bool clearIsoDatabase() {
  */
 void clearIsoDatabaseList() {
 
-	std::vector<std::string>().swap(GlobalState::globalIsoFileList);
+	isoListStore.release();
 
 }

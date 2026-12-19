@@ -184,10 +184,7 @@ void unmountISO(
 	auto flushTemporaryBuffers = [&]() {
 
 		if (silentMode || tempRecords.empty()) return;
-		std::lock_guard<std::mutex> lock(resultSetsMutex);
-		verboseSets.umountRecords.insert(verboseSets.umountRecords.end(),
-			std::make_move_iterator(tempRecords.begin()),
-			std::make_move_iterator(tempRecords.end()));
+		verboseResults.publish(tempRecords);
 		tempRecords.clear();
 
 	};
@@ -242,7 +239,7 @@ void forEachUmountLine(bool completed, const std::function<void(std::string_view
 
 	VerboseMessageFormatter formatter;
 	mount_records::emitSorted(
-		verboseSets.umountRecords, [completed](const UmountRecord& r) { return r.completed == completed; },
+		verboseResults.view().umountRecords, [completed](const UmountRecord& r) { return r.completed == completed; },
 		[](const UmountRecord& r) { return formatDirText(r.mountPoint); },
 		[&](const UmountRecord& r) { return formatDirForDisplay(r.mountPoint, formatter, r.messageKey); },
 		fn);

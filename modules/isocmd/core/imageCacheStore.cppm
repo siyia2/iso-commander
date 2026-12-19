@@ -10,28 +10,35 @@ export module isocmd.core.imageCacheStore;
 import std;
 
 export {
-	struct ImageCacheEntry { std::vector<std::string> files; std::mutex mutex; };
+
+	/// Cached image paths and their associated synchronization mutex.
+	struct ImageCacheEntry {
+		std::vector<std::string> files;
+		std::mutex mutex;
+	};
+
+	/// Owns and manages independent caches for supported image formats.
 	class ImageCacheStore {
 	public:
+		/// Supported image cache categories.
 		enum class Kind { binImg, mdfMds, nrg, daaGbi, uif, b5i, cdi, pdi };
 
 		/**
-		 * @brief Direct access is for the UI thread after workers have joined, or under the entry mutex.
+		 * @brief Returns direct access to the specified cache entry.
+		 * @note Callers must hold the entry mutex or access the cache
+		 * from the UI thread after workers have joined.
 		 */
 		ImageCacheEntry& entry(Kind kind) { return entries_[static_cast<std::size_t>(kind)]; }
 
-		/**
-		 * @brief Copies the cached paths while holding the owning entry mutex.
-		 */
+		/// Returns a snapshot of cached paths under the entry mutex.
 		std::unordered_set<std::string> lookupSnapshot(Kind kind);
 
-		/**
-		 * @brief Removes all occurrences of a path under the owning entry mutex.
-		 */
+		/// Removes all occurrences of a path under the entry mutex.
 		void erasePath(Kind kind, const std::string& path);
 
 		/**
-		 * @brief Resolve an image format key to its cache category.
+		 * @brief Resolves an image format key to its cache category.
+		 * @return The matching category, or std::nullopt for an unknown key.
 		 */
 		static std::optional<Kind> kindFor(std::string_view mode) {
 			if (mode == "bin") return Kind::binImg;
@@ -44,9 +51,12 @@ export {
 			if (mode == "pdi") return Kind::pdi;
 			return std::nullopt;
 		}
+
 	private:
 		std::array<ImageCacheEntry, 8> entries_;
 	};
+
+	/// Shared image cache store.
 	inline ImageCacheStore imageCaches;
 
 }

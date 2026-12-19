@@ -60,14 +60,14 @@ namespace isocmd_tests {
 
 		{ std::ofstream out(file); out << "pagination = 000\nauto_update = on\ntheme = invalid\n"; }
 		syncCache(file);
-		CHECK(ConfigCaches::g_configCache.at("pagination") == "25");
-		CHECK(ConfigCaches::g_configCache.at("auto_update") == "on");
-		CHECK(ConfigCaches::g_configCache.at("theme") == "original");
-		CHECK(ConfigCaches::g_configCache.at("verify_checksum") == "off");
+		CHECK(configCache.values().at("pagination") == "25");
+		CHECK(configCache.values().at("auto_update") == "on");
+		CHECK(configCache.values().at("theme") == "original");
+		CHECK(configCache.values().at("verify_checksum") == "off");
 		CHECK(!write2usbChecksumEnabled());
-		CHECK(ConfigCaches::g_configCache.at("buffered_writes") == "on");
+		CHECK(configCache.values().at("buffered_writes") == "on");
 		CHECK(write2usbBufferedEnabled());
-		for (const auto& e : CONFIG_ORDERED_DEFAULTS) CHECK(e.validate(ConfigCaches::g_configCache.at(e.key)));
+		for (const auto& e : CONFIG_ORDERED_DEFAULTS) CHECK(e.validate(configCache.values().at(e.key)));
 		CHECK(paginationSet(file));
 		CHECK(GlobalState::ITEMS_PER_PAGE == 25);
 
@@ -96,29 +96,28 @@ namespace isocmd_tests {
 	 */
 	static void verifyUsbSettingsPersistence(const std::string& file) {
 
-		ConfigCaches::g_configCache["verify_checksum"] = "on";
-		ConfigCaches::g_configCache["buffered_writes"] = "off";
+		configCache.set("verify_checksum", "on");
+		configCache.set("buffered_writes", "off");
 		CHECK(write2usbChecksumEnabled());
 		CHECK(!write2usbBufferedEnabled());
-		CHECK(writeConfig(file, ConfigCaches::g_configCache));
-		ConfigCaches::g_configCache.clear();
+		CHECK(writeConfig(file, configCache.values()));
+		configCache.clear();
 		syncCache(file);
 		CHECK(write2usbChecksumEnabled());
-		CHECK(ConfigCaches::g_configCache.at("buffered_writes") == "off");
+		CHECK(configCache.values().at("buffered_writes") == "off");
 		CHECK(!write2usbBufferedEnabled());
-		ConfigCaches::g_configCache["verify_checksum"] = "off";
+		configCache.set("verify_checksum", "off");
 		CHECK(!write2usbChecksumEnabled());
-		ConfigCaches::g_configCache["verify_checksum"] = "invalid";
-		ConfigCaches::g_configCache["buffered_writes"] = "invalid";
-		CHECK(writeConfig(file, ConfigCaches::g_configCache));
-		ConfigCaches::g_configCache.clear();
+		configCache.set("verify_checksum", "invalid");
+		configCache.set("buffered_writes", "invalid");
+		CHECK(writeConfig(file, configCache.values()));
+		configCache.clear();
 		syncCache(file);
-		CHECK(ConfigCaches::g_configCache.at("verify_checksum") == "off");
+		CHECK(configCache.values().at("verify_checksum") == "off");
 		CHECK(!write2usbChecksumEnabled());
-		CHECK(ConfigCaches::g_configCache.at("buffered_writes") == "on");
+		CHECK(configCache.values().at("buffered_writes") == "on");
 		CHECK(write2usbBufferedEnabled());
-		ConfigCaches::g_configCache.clear();
-		ConfigCaches::g_cachedPath.clear();
+		configCache.clear();
 		CHECK(!write2usbChecksumEnabled());
 		CHECK(write2usbBufferedEnabled());
 
@@ -134,16 +133,16 @@ namespace isocmd_tests {
 			std::ofstream out(file, std::ios::app);
 			out << "pagination = 37\n";
 		}
-		ConfigCaches::g_configCache.clear();
+		configCache.clear();
 		syncCache(file);
-		CHECK(ConfigCaches::g_configCache.at("pagination") == "37");
+		CHECK(configCache.values().at("pagination") == "37");
 		verifyConfigOrder(file);
 		const auto canonical = readFile(file);
 		{
 			std::ofstream out(file, std::ios::app);
 			out << "# custom note\n";
 		}
-		ConfigCaches::g_configCache.clear();
+		configCache.clear();
 		syncCache(file);
 		CHECK(readFile(file) == canonical + "# custom note\n");
 	}

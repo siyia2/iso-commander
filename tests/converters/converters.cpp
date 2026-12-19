@@ -1315,11 +1315,11 @@ namespace isocmd_tests {
 		CHECK(outputs.front() == outputs.back());
 		for (const auto& path : outputs)
 			CHECK(readFile(path) == std::string(2048, 'x'));
-		CHECK(verboseSets.operationCompleted.size() == 51);
-		CHECK(verboseSets.operationSkipped.size() == 1);
-		CHECK(verboseSets.operationFailed.size() == 1);
-		CHECK(verboseSets.operationFailed.begin()->contains("MissingFile"));
-		CHECK(verboseSets.operationSkipped.begin()->contains("ISOalrExists"));
+		CHECK(verboseResults.view().operationCompleted.size() == 51);
+		CHECK(verboseResults.view().operationSkipped.size() == 1);
+		CHECK(verboseResults.view().operationFailed.size() == 1);
+		CHECK(verboseResults.view().operationFailed.begin()->contains("MissingFile"));
+		CHECK(verboseResults.view().operationSkipped.begin()->contains("ISOalrExists"));
 		clearGlobalVerboseSets();
 
 	}

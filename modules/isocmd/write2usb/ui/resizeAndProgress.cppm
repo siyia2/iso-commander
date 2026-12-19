@@ -9,7 +9,7 @@ export module isocmd.write2usb.ui.resizeAndProgress;
 
 import std;
 import isocmd.ui.display.themes;
-import isocmd.write2usb.util.writeState;
+import isocmd.write2usb.state.writeState;
 
 export {
 

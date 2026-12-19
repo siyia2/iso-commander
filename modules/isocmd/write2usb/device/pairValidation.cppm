@@ -9,7 +9,7 @@ export module isocmd.write2usb.device.pairValidation;
 
 import std;
 import isocmd.ui.display.themes;
-import isocmd.write2usb.util.writeState;
+import isocmd.write2usb.state.writeState;
 import isocmd.write2usb.device.deviceDiscovery;
 
 export {

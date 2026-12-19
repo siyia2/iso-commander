@@ -159,7 +159,7 @@ static void displayStatistics(
 			const auto strings = GlobalCaches::transformationCache.size() + GlobalCaches::cachedParsesForUmount.size();
 			printCache("STR", str, strings, 3);
 			std::cout << "\n";
-			printCache("ISO", label, GlobalState::globalIsoFileList.size(), 3);
+			printCache("ISO", label, isoListStore.view().size(), 3);
 			std::cout << "\n";
 
 			for (const auto& info : imageFormats) {

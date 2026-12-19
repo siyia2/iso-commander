@@ -666,10 +666,7 @@ namespace {
 	 */
 	void publishRecords(std::vector<MountRecord>& records) {
 
-		std::lock_guard lock(resultSetsMutex);
-		auto& results = verboseSets.mountRecords;
-		results.insert(results.end(), std::make_move_iterator(records.begin()),
-			std::make_move_iterator(records.end()));
+		verboseResults.publish(records);
 
 	}
 
@@ -697,9 +694,8 @@ namespace {
 	void reportContextFailure(bool silentMode) {
 
 		if (silentMode) return;
-		std::lock_guard lock(resultSetsMutex);
 		const auto tc = resolveVerboseTheme();
-		verboseSets.operationFailed.insert(std::string(tc.error) + "✗ Failed to create mount context" + std::string(tc.reset));
+		verboseResults.addFailure(std::string(tc.error) + "✗ Failed to create mount context" + std::string(tc.reset));
 
 	}
 
@@ -776,8 +772,8 @@ namespace {
 
 	/**
 	 * @brief State of one mountIsoFiles() batch: the libmount context, the dedup
-	 * caches, and the buffered verbose results (flushed to verboseSets in batches to
-	 * limit contention on resultSetsMutex).
+	 * caches, and the buffered verbose results (flushed to the result store in batches to
+	 * limit contention on the result mutex).
 	 */
 	struct MountBatch {
 		libmnt_context* ctx_;
@@ -976,7 +972,7 @@ namespace {
  * 2. **Inode-based:** Inspects `/sys/block/loopN/loop/backing_file` to detect files that have
  * been renamed or hard-linked but are already active, ensuring idempotency.
  * - **Concurrency Strategy:** Each batch buffers verbose records locally and appends them
- * to `verboseSets.mountRecords` under `resultSetsMutex`.
+ * to the result store under its mutex.
  *
  * ### Mount Path Schema:
  * `/mnt/ISOs/<stem>~<5-char base-36 FNV-1a suffix>`
@@ -1077,7 +1073,7 @@ void forEachMountLine(MountRecKind kind, const std::function<void(std::string_vi
 
 	const auto tc = resolveVerboseTheme();
 	mount_records::emitSorted(
-		verboseSets.mountRecords, [kind](const MountRecord& r) { return r.kind == kind; },
+		verboseResults.view().mountRecords, [kind](const MountRecord& r) { return r.kind == kind; },
 		[](const MountRecord& r) { return displayedPathKey(r.isoPath); },
 		[&](const MountRecord& r) { return formatMountLine(tc, r); }, fn);
 

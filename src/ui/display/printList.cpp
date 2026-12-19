@@ -128,7 +128,7 @@ namespace {
 	 */
 	std::string prepareSyncLine(bool isIsoMode, bool noFilterResults, const std::shared_ptr<RefreshState>& state, bool disablePagination) {
 
-		const bool wantSync = isIsoMode && !noFilterResults && !GlobalState::globalIsoFileList.empty();
+		const bool wantSync = isIsoMode && !noFilterResults && !isoListStore.view().empty();
 		const bool maybeSyncing = wantSync && state->workers.isImportRunning.load(std::memory_order_acquire);
 
 		if (!maybeSyncing) return "";
@@ -170,7 +170,7 @@ namespace {
 		const bool iso = type == "ISO_FILES";
 		const bool image = type == "IMAGE_FILES";
 		const bool mounted = type == "MOUNTED_ISOS";
-		const bool noResults = items.empty() && (!iso || !GlobalState::globalIsoFileList.empty());
+		const bool noResults = items.empty() && (!iso || !isoListStore.view().empty());
 		const PrintListTheme c = getListColors();
 		const std::size_t columns = terminalColumns();
 		const std::size_t usable = columns > 1 ? columns - 1 : 0;

@@ -9,7 +9,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.write2usb.writer.writer;
-import isocmd.write2usb.util.writeState;
+import isocmd.write2usb.state.writeState;
 import isocmd.core.cancellation;
 import isocmd.settings.settings;
 
@@ -310,7 +310,7 @@ namespace isocmd_tests {
 			CHECK(total > 4 * 1024 * 1024);
 			const auto before = readFile("/proc/self/mountinfo");
 			// Each invocation runs in its own process with isolated configuration.
-			ConfigCaches::g_configCache["buffered_writes"] = mode == "buffered" ? "on" : "off";
+			configCache.set("buffered_writes", mode == "buffered" ? "on" : "off");
 			CHECK(write2usbBufferedEnabled() == (mode == "buffered"));
 			checkWindowsWrite(iso, device, total, before);
 			checkWindowsLayout(sys, device, fatPart, full);

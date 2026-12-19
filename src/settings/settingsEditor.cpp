@@ -66,10 +66,10 @@ namespace settings_ops {
 		const std::string& newVal, ThemeT& tc,
 		std::string& current, const std::function<void()>& drawEditCallback) {
 
-		ConfigCaches::g_configCache[key] = newVal;
-		applyConfigEffects(ConfigCaches::g_configCache, key);
+		configCache.set(key, newVal);
+		applyConfigEffects(configCache.values(), key);
 
-		current = ConfigCaches::g_configCache.count(key) ? ConfigCaches::g_configCache[key] : "";
+		current = configCache.values().count(key) ? configCache.values().at(key) : "";
 		bool saved = flushCache(configPath);
 
 		tc = resolveOptionsTheme();
@@ -228,8 +228,8 @@ namespace {
 			 */
 			static std::string currentValue(const auto& entry) {
 
-				return ConfigCaches::g_configCache.count(entry.key)
-					? ConfigCaches::g_configCache[entry.key]
+				return configCache.values().count(entry.key)
+					? configCache.values().at(entry.key)
 					: entry.defaultValue;
 
 			}
@@ -499,9 +499,9 @@ namespace {
 		void applyDefaultsAndReport(view::SettingsScreen& screen) {
 
 			for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
-				ConfigCaches::g_configCache[e.key] = e.defaultValue;
+				configCache.set(e.key, e.defaultValue);
 			}
-			applyConfigEffects(ConfigCaches::g_configCache);
+			applyConfigEffects(configCache.values());
 			screen.tc = resolveOptionsTheme();
 
 			bool saved = false;
@@ -575,8 +575,8 @@ namespace {
 			tokenizeInput(input, slots, choices);
 
 			const std::vector<std::string> inputErrors(
-				verboseSets.uniqueErrorTokenMessages.begin(),
-				verboseSets.uniqueErrorTokenMessages.end());
+				verboseResults.view().uniqueErrorTokenMessages.begin(),
+				verboseResults.view().uniqueErrorTokenMessages.end());
 
 			if (choices.empty()) {
 				if (!inputErrors.empty()) {
@@ -753,7 +753,7 @@ void interactiveConfigEditor(const std::string& configPath) {
 	syncCache(configPath);
 
 	while (true) {
-		verboseSets.uniqueErrorTokenMessages.clear();
+		verboseResults.clearInputErrors();
 		view::SettingsScreen screen{configPath, resolveOptionsTheme()};
 
 		auto drawSettings = [&] { screen.draw(); };

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file selectShared.cppm
+ * @file selectGuards.cppm
  * @brief Shared navigation and selection helpers for numbered lists.
  */
 

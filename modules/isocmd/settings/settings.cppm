@@ -41,12 +41,24 @@ export {
 	/**
 	 * @brief Global storage for configuration state and file system paths.
 	 *
-	 * @namespace ConfigCaches
+	 * The cached path and values share one owner.
 	 */
-	namespace ConfigCaches {
-		inline std::map<std::string, std::string> g_configCache;
-		inline std::string g_cachedPath;
-	}
+	class ConfigCache {
+		std::map<std::string, std::string> values_;
+		std::string path_;
+
+	public:
+		const auto& values() const { return values_; }
+		bool matches(const std::string& path) const { return !values_.empty() && path_ == path; }
+		void replace(const std::string& path, std::map<std::string, std::string> values) {
+			values_ = std::move(values);
+			path_ = path;
+		}
+		void set(const std::string& key, const std::string& value) { values_[key] = value; }
+		void clear() { values_.clear(); path_.clear(); }
+	};
+
+	inline ConfigCache configCache;
 
 	/**
 	 * @brief Single definition of every enumerated setting's allowed values.

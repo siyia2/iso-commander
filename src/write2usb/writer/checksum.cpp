@@ -9,12 +9,12 @@ module;
 #include <tmmintrin.h>
 #include <wmmintrin.h>
 
-module isocmd.write2usb.util.checksum;
+module isocmd.write2usb.writer.checksum;
 
 import std;
 import isocmd.platform.posix;
-import isocmd.write2usb.util.writeState;
-import isocmd.write2usb.util.telemetry;
+import isocmd.write2usb.state.writeState;
+import isocmd.write2usb.state.telemetry;
 
 namespace usb_verify {
 

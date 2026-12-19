@@ -24,14 +24,14 @@ import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
 import isocmd.ui.display.themes;
 import isocmd.util.stringManipulation;
-import isocmd.write2usb.util.terminalGuards;
+import isocmd.write2usb.ui.terminalGuards;
 import isocmd.ui.cli.textWidth;
 import isocmd.write2usb.device.deviceDiscovery;
 import isocmd.write2usb.device.pairValidation;
-import isocmd.write2usb.util.formatting;
+import isocmd.write2usb.ui.formatting;
 import isocmd.util.sizeFormatting;
 import isocmd.write2usb.ui.resizeAndProgress;
-import isocmd.write2usb.util.writeState;
+import isocmd.write2usb.state.writeState;
 
 namespace fs = std::filesystem;
 

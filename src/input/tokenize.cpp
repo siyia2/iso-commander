@@ -30,7 +30,7 @@ namespace {
 			message << *it;
 		}
 		message << "'" << colors.reset;
-		verboseSets.uniqueErrorTokenMessages.insert(message.str());
+		verboseResults.addInputError(message.str());
 	}
 
 } // namespace

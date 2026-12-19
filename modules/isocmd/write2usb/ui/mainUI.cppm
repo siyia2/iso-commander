@@ -8,7 +8,7 @@
 export module isocmd.write2usb.ui.mainUI;
 
 import std;
-import isocmd.write2usb.util.writeState;
+import isocmd.write2usb.state.writeState;
 
 export {
 	/**

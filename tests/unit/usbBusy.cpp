@@ -11,7 +11,7 @@ import isocmd.app.execMode;
 import isocmd.ui.display.themes;
 import isocmd.write2usb.device.deviceDiscovery;
 import isocmd.write2usb.device.pairValidation;
-import isocmd.write2usb.util.drainingState;
+import isocmd.write2usb.state.drainingState;
 
 namespace isocmd_tests {
 

@@ -90,7 +90,7 @@ namespace {
 		bool verbose = false;
 
 		const bool isUnmount = (operation == "umount");
-		const std::vector<std::string>& sourceList = isUnmount ? isoDirs : GlobalState::globalIsoFileList;
+		const std::vector<std::string>& sourceList = isUnmount ? isoDirs : isoListStore.view();
 		const std::vector<std::string>& activeList =
 			(isFiltered && !useSourceList) ? filteredFiles : sourceList;
 
@@ -216,7 +216,7 @@ namespace {
 			if constexpr (iso) {
 				history = false;
 				if (!list.unmount) {
-					removeNonExistentPathsFromDatabase(GlobalState::globalIsoFileList);
+					removeNonExistentPathsFromDatabase(isoListStore.mutableView());
 					state->refresh.isAtISOList.store(true);
 				}
 			}
@@ -247,7 +247,7 @@ namespace {
 			requires iso
 		{
 
-			if (input != "R" || list.unmount || GlobalState::globalIsoFileList.empty() ||
+			if (input != "R" || list.unmount || isoListStore.view().empty() ||
 				state->workers.isImportRunning.load())
 				return false;
 			std::erase_if(list.threads, [](std::thread& t) {
@@ -295,7 +295,7 @@ namespace {
 		std::size_t count() {
 
 			if constexpr (iso) {
-				std::lock_guard lock(GlobalState::isoListMutex);
+				auto lock = isoListStore.lock();
 				return v.isFiltered ? v.filteredFiles.size() : v.isoPending.source->size();
 			} else
 				return list.files.size();
@@ -327,7 +327,7 @@ namespace {
 			if (!input.starts_with('/')) return false;
 			// A conversion command beginning with '/' is consumed even if it
 			// isn't the exact prompt command. ISO selection passes it on.
-			std::unique_lock lock(GlobalState::isoListMutex, std::defer_lock);
+			auto lock = isoListStore.deferredLock();
 			FilterPrompt ctx{{visible(), v.isFiltered, redraw, v.currentPage},
 				{"IMAGE_FILES", "convert2iso", &v.pendingIndices, &v.hasPendingSelection, state},
 				[this] { draw(true); }};
@@ -366,7 +366,7 @@ namespace {
 
 			if (input.find(';') == std::string::npos) return false;
 			if constexpr (iso) {
-				std::lock_guard lock(GlobalState::isoListMutex);
+				auto lock = isoListStore.lock();
 				const auto& source = *v.isoPending.source;
 				return pending::stagePending(input, v.isoPending.paths, v.hasPendingSelection, redraw,
 					v.isFiltered ? v.filteredFiles : source, source);
@@ -398,7 +398,7 @@ namespace {
 			AtomicFlagGuard processing(state->refresh.isAtISOList, false), filtering(state->refresh.filteringIndicator, true);
 			std::string batch;
 			if (input == "P") {
-				std::lock_guard lock(GlobalState::isoListMutex);
+				auto lock = isoListStore.lock();
 				batch = resolve(*v.isoPending.source);
 				if (batch.empty()) return clearPending();
 			}
@@ -549,7 +549,7 @@ void selectForIsoFiles(const std::string& operation, std::vector<std::thread>& t
 	state->list.pendingIndices.clear();
 	state->list.listSubtype = operation == "mount" || operation == "write2usb" ? operation : "cp_mv_rm";
 	pending::IsoPendingScope pendingScope(state->list.isoPending,
-		list.unmount ? &dirs : &GlobalState::globalIsoFileList);
+		list.unmount ? &dirs : &isoListStore.view());
 	IsoListStateGuard guard(state->refresh.isAtISOList, state->refresh.filteringIndicator, [&] { return list.unmount; });
 	session.run();
 
