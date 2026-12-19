@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file selectGuards.cppm
- * @brief Shared navigation and selection helpers for numbered lists.
+ * @file selectionGuards.cppm
+ * @brief RAII guards for selection keybindings and ISO list state.
  */
 
 export module isocmd.selection.selectShared;
@@ -11,9 +11,7 @@ import std;
 
 export {
 
-	// Selection-specific scope guards and event-loop helpers shared by both screens.
-
-	// Scope guards restore terminal state, keybindings and UI flags on every exit path.
+	// Scope guards restore selection keybindings and UI flags on exit.
 
 	/**
 	 * @brief Installs selection keybindings and restores them automatically on exit.
@@ -56,7 +54,7 @@ export {
 	class IsoListStateGuard {
 	public:
 		/**
-		 * @brief Mark an ISO selection session active and save the prior list state.
+		 * @brief Saves the current ISO-list state and binds the session flags.
 		 */
 		IsoListStateGuard(std::atomic<bool>& isAtISOList,
 			std::atomic<bool>& filteringIndicator,

@@ -330,7 +330,9 @@ must not silently change targets when displayed indices change.
 
 The `isocmd.selection.pendingSelection` module owns path staging, index resolution,
 range compression and ISO pending-display projection (`pendingSelection.cpp`).
-The `selectShared` module contains selection-specific scope guards. Both ordinary tokenization and pending selection use
+The `isocmd.selection.selectShared` module (`selectionGuards.cppm` and
+`selectionGuards.cpp`) contains selection-specific scope guards. Both ordinary
+tokenization and pending selection use
 `isocmd.input.indexParsing` for strict positive indices and inclusive ranges;
 ordinary tokenization retains its diagnostic categories, while pending selection
 handles the caret suffix and silently ignores invalid tokens. Generic atomic
