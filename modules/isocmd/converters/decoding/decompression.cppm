@@ -740,9 +740,17 @@ namespace isocmd_decompression {
 		if (tinf_uncompress(tables, output.data(), &size, input.data() + 2,
 				input.size() - 6, types) != TINF_OK || size != output.size()) return false;
 		std::uint32_t a = 1, b = 0;
-		for (std::size_t i = 0; i < output.size(); ++i) {
-			a = (a + output[i]) % 65521;
-			b = (b + a) % 65521;
+		// 5552 bytes keep both sums within 32 bits even for all-0xff input.
+		constexpr std::size_t maxBatch = 5552;
+		while (!output.empty()) {
+			const auto count = std::min(maxBatch, output.size());
+			for (const auto byte : output.first(count)) {
+				a += byte;
+				b += a;
+			}
+			a %= 65521;
+			b %= 65521;
+			output = output.subspan(count);
 		}
 		std::uint32_t expected = 0;
 		for (std::size_t i = input.size() - 4; i < input.size(); ++i)

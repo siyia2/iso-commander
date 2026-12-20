@@ -100,12 +100,12 @@ namespace {
 	/**
 	 * @brief Expand a UIF LZMA block using the encoded decoder properties.
 	 */
-	bool decodeUifLzma(std::span<const std::uint8_t> input, std::span<std::uint8_t> output) {
+	bool decodeUifLzma(uif_codec::CLzmaDec& decoder,
+		std::span<const std::uint8_t> input, std::span<std::uint8_t> output) {
 
 		// UIF stores a filter byte, five LZMA properties and eight size bytes.
 		// Filter 1 is the x86 BCJ filter; other filter identifiers are unsupported.
 		if (input.size() < 19 || input[0] > 1 || output.empty()) return false;
-		uif_codec::CLzmaDec decoder{};
 		if (uif_codec::LzmaDec_Allocate(&decoder, input.data() + 1, uif_codec::LZMA_PROPS_SIZE) != uif_codec::SZ_OK) return false;
 		uif_codec::LzmaDec_Init(&decoder);
 		if (uif_codec::lzma_decode_full(&decoder, input.data() + 14, input.size() - 14,
@@ -122,12 +122,14 @@ namespace {
 	 * optionally with the x86 BCJ filter. The codecs are provided by the shared decompression module.
 	 *
 	 * @param[in] header Parsed UIF header selecting the compression algorithm.
+	 * @param[in,out] decoder Reusable LZMA storage, reset for each stream.
 	 * @param[in] input Encoded bytes.
 	 * @param[out] output Pre-sized destination buffer for the decoded bytes.
 	 * @return true if the shared decoder succeeds.
 	 */
-	bool uifDecode(const UifHeader& header, const UifBytes& input, UifBytes& output) {
-		return header.version < 3 ? uif_codec::decodeZlib(input, output) : decodeUifLzma(input, output);
+	bool uifDecode(const UifHeader& header, uif_codec::CLzmaDec& decoder,
+		const UifBytes& input, UifBytes& output) {
+		return header.version < 3 ? uif_codec::decodeZlib(input, output) : decodeUifLzma(decoder, input, output);
 	}
 
 	/**
@@ -174,8 +176,9 @@ namespace {
 		if (!payload || payload > uifLimit || payload > h.footer - h.index - 16) return {};
 		UifBytes table(static_cast<std::size_t>(size));
 		if (compressed) {
+			uif_codec::CLzmaDec decoder{};
 			UifBytes encoded(static_cast<std::size_t>(payload));
-			if (!uifRead(input, h.index + 16, encoded) || !uifDecode(h, encoded, table)) return {};
+			if (!uifRead(input, h.index + 16, encoded) || !uifDecode(h, decoder, encoded, table)) return {};
 		} else if (!uifRead(input, h.index + 16, table)) return {};
 		return table;
 	}
@@ -236,13 +239,15 @@ namespace {
 	 * @param[in,out] input Source binary stream.
 	 * @param[in,out] output Destination stream positioned at the block offset.
 	 * @param[in] block Validated stored or zero-filled block descriptor.
+	 * @param[in,out] buffer Streaming storage shared across blocks of this image.
 	 * @param[in] size Writable length after final-sector padding is excluded.
 	 * @param[in,out] cancelled Optional per-operation cancellation latch.
 	 * @return true on success, false on I/O failure or cancellation.
 	 */
 	bool writeUifStored(std::ifstream& input, std::ofstream& output, const UifBlock& block,
-		std::uint64_t size, std::atomic<bool>* cancelled) {
-		UifBytes buffer(static_cast<std::size_t>(std::min<std::uint64_t>(size, 1024 * 1024)));
+		UifBytes& buffer, std::uint64_t size, std::atomic<bool>* cancelled) {
+		const auto capacity = static_cast<std::size_t>(std::min<std::uint64_t>(size, 1024 * 1024));
+		if (buffer.size() < capacity) buffer.resize(capacity);
 		const auto stored = block.type == 1 ? block.stored : 0;
 		for (std::uint64_t pos = 0; pos < size;) {
 			if (GlobalState::observeCancellation(cancelled)) return false;
@@ -274,7 +279,8 @@ namespace {
 	bool unpackUif(std::ifstream& input, std::ofstream& output, const UifHeader& h,
 		const std::vector<UifBlock>& blocks, std::atomic<std::size_t>* completed,
 		std::atomic<bool>* cancelled) {
-		UifBytes encoded, decoded;
+		uif_codec::CLzmaDec decoder{};
+		UifBytes encoded, decoded, buffer;
 		std::uint64_t extent = 0;
 		for (const auto& block : blocks) {
 			if (GlobalState::observeCancellation(cancelled)) return false;
@@ -284,10 +290,10 @@ namespace {
 			if (block.type == 5) {
 				encoded.resize(static_cast<std::size_t>(block.stored));
 				decoded.resize(static_cast<std::size_t>(block.count * uifSector));
-				if (!uifRead(input, block.offset, encoded) || !uifDecode(h, encoded, decoded) ||
+				if (!uifRead(input, block.offset, encoded) || !uifDecode(h, decoder, encoded, decoded) ||
 					GlobalState::observeCancellation(cancelled) ||
 					!output.write(reinterpret_cast<const char*>(decoded.data()), static_cast<std::streamsize>(size))) return false;
-			} else if (!writeUifStored(input, output, block, size, cancelled)) return false;
+			} else if (!writeUifStored(input, output, block, buffer, size, cancelled)) return false;
 			// Report logical file growth, including sparse holes, without counting overlaps twice.
 			const auto next = std::max(extent, offset + size);
 			if (completed) completed->fetch_add(static_cast<std::size_t>(next - extent), std::memory_order_relaxed);

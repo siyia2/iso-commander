@@ -155,7 +155,7 @@ namespace {
 		std::size_t sectorCount,
 		std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
 
-		constexpr std::size_t sectorsPerBatch = 128;
+		constexpr std::size_t sectorsPerBatch = 64;
 		std::vector<char> rawBuffer(sectorsPerBatch * layout.sector_size);
 		std::vector<char> payloadBuffer(sectorsPerBatch * layout.sector_data);
 

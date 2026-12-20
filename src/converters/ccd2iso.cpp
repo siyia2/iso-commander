@@ -55,6 +55,31 @@ static bool cancelCcdOutput(std::ofstream& isoFile, const std::string& isoPath,
 	return true;
 }
 
+namespace {
+
+	struct CcdBatch {
+		static constexpr std::size_t capacity = 64;
+		CcdSector sectors[capacity];
+		char payload[capacity * DATA_SIZE];
+
+		std::size_t read(std::ifstream& input) {
+			input.read(reinterpret_cast<char*>(sectors), sizeof sectors);
+			return static_cast<std::size_t>(input.gcount()) / sizeof(CcdSector);
+		}
+
+		// Leave the first marker or invalid mode for the caller to distinguish.
+		std::size_t pack(std::size_t count) {
+			for (std::size_t i = 0; i < count; ++i) {
+				const auto mode = sectors[i].mode();
+				if (mode != 1 && mode != 2) return i;
+				std::copy_n(sectors[i].payload(), DATA_SIZE, payload + i * DATA_SIZE);
+			}
+			return count;
+		}
+	};
+
+} // namespace
+
 /**
  * @brief Converts a CloneCD (.img/.ccd raw sector stream) disc image into a raw ISO image.
  *
@@ -69,8 +94,8 @@ static bool cancelCcdOutput(std::ofstream& isoFile, const std::string& isoPath,
  *
  * - @p ccdPath Path to the source binary sector image file.
  * - @p isoPath Destination path for the generated ISO output file.
- * - @p completedBytes Optional atomic counter incremented by the payload size
- *             (`DATA_SIZE`) after each sector is written using relaxed memory ordering.
+ * - @p completedBytes Optional atomic counter incremented by the bytes written
+ *             after each successful batch using relaxed memory ordering.
  *             May be `nullptr` if progress tracking is not needed.
  *
  * @return True after writing at least one payload and closing the output successfully.
@@ -89,21 +114,27 @@ bool convertCcdToIso(
 	}
 
 	std::ifstream ccdFile(ccdPath, std::ios::binary);
-	CcdSector sector;
-	if (!ccdFile.read(sector.bytes, sizeof sector.bytes) || sector.mode() == 0xe2) return false;
+	auto batch = std::make_unique_for_overwrite<CcdBatch>();
+	auto count = batch->read(ccdFile);
+	if (!count || batch->sectors[0].mode() == 0xe2) return false;
 
 	std::ofstream isoFile(isoPath, std::ios::binary);
 	if (!isoFile) return false;
 
-	do {
+	while (count) {
 		if (cancelCcdOutput(isoFile, isoPath, cancelled)) return false;
-		if (sector.mode() != 1 && sector.mode() != 2) return false;
-
-		isoFile.write(sector.payload(), DATA_SIZE);
+		const auto packed = batch->pack(count);
+		const auto bytes = packed * DATA_SIZE;
+		if (bytes) isoFile.write(batch->payload, bytes);
 		if (cancelCcdOutput(isoFile, isoPath, cancelled) || !isoFile) return false;
-		if (completedBytes) completedBytes->fetch_add(DATA_SIZE, std::memory_order_relaxed);
+		if (completedBytes) completedBytes->fetch_add(bytes, std::memory_order_relaxed);
 		if (cancelCcdOutput(isoFile, isoPath, cancelled)) return false;
-	} while (ccdFile.read(sector.bytes, sizeof sector.bytes) && sector.mode() != 0xe2);
+		if (packed < count) {
+			if (batch->sectors[packed].mode() != 0xe2) return false;
+			break;
+		}
+		count = batch->read(ccdFile);
+	}
 
 	isoFile.close();
 	return !ccdFile.bad() && !isoFile.fail();

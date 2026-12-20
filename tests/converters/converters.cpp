@@ -462,9 +462,8 @@ namespace isocmd_tests {
 	 */
 	static void checkMdfFixtures(const fs::path& input, const fs::path& output) {
 
-		checkMdfBatchLayouts(input, output, 20);
-		checkMdfBatchLayouts(input, output, 128);
-		checkMdfBatchLayouts(input, output, 259);
+		for (const auto count : {20, 63, 64, 65, 128, 259})
+			checkMdfBatchLayouts(input, output, count);
 		fs::remove(output);
 		std::atomic<std::size_t> completed{0};
 		std::atomic<bool> observedCancelMdf{false};
@@ -1324,6 +1323,61 @@ namespace isocmd_tests {
 
 	}
 
+	/** @brief Exercise full batches, partial tails and markers on either side of a boundary. */
+	static void checkCcdBatches(const std::string& input, const std::string& output) {
+		std::string raw, expected;
+		for (unsigned i = 0; i < 130; ++i) {
+			std::string sector(2352, '\0');
+			sector[15] = i % 2 ? 2 : 1;
+			const std::string data(2048, static_cast<char>(i + 1));
+			sector.replace(i % 2 ? 24 : 16, data.size(), data);
+			raw += sector;
+			expected += data;
+		}
+		for (const auto count : {63, 64, 65, 128, 129}) {
+			const auto offset = count * 2352;
+			const auto check = [&](const std::string& image, bool success) {
+				writeFile(input, image);
+				std::atomic<std::size_t> completed{17};
+				CHECK(convertCcdToIso(input, output, &completed) == success);
+				CHECK(readFile(output) == expected.substr(0, count * 2048));
+				CHECK(completed.load() == 17u + count * 2048u);
+			};
+			check(raw.substr(0, offset), true);
+			check(raw.substr(0, offset + 2351), true);
+			auto marked = raw;
+			marked[offset + 15] = static_cast<char>(0xe2);
+			check(marked, true);
+			marked[offset + 15] = 3;
+			check(marked, false);
+		}
+		fs::remove(output);
+	}
+
+	/** @brief Check independent LZMA streams and Adler-32 reduction across several batches. */
+	static void checkUifReuse(const fs::path& input, const fs::path& output) {
+		auto image = makeUifFixture(3, false);
+		const auto table = image.size() - 64 - 72;
+		// Replace the zero block with a second reference to the final LZMA stream.
+		image.replace(table + 24, 24, image.substr(table + 48, 24));
+		fixtureLE(image, table + 36, 1, 4);
+		writeFile(input, image);
+		CHECK(convertUifToIso(input.string(), output.string(), nullptr));
+		CHECK(readFile(output) == std::string(100, 'A') + std::string(1948, '\0') + std::string(2171, 'B'));
+		fs::remove(output);
+
+		// Python zlib.compress(b'\xff' * 16384).
+		auto compressed = fixtureHex("789cedc13101000000c2a0fea9670c1fa000000000000000000000000000000080b701b0d9c3b2");
+		writeFile(input, makeUifSingleBlock(compressed, 2, 8, 5));
+		CHECK(convertUifToIso(input.string(), output.string(), nullptr));
+		CHECK(readFile(output) == std::string(16384, static_cast<char>(0xff)));
+		fs::remove(output);
+		compressed.back() ^= 1;
+		writeFile(input, makeUifSingleBlock(compressed, 2, 8, 5));
+		CHECK(!convertUifToIso(input.string(), output.string(), nullptr));
+		CHECK(!fs::exists(output));
+	}
+
 	/**
 	 * @brief Run the conversion fixtures and compare the extracted ISO contents.
 	 */
@@ -1335,6 +1389,8 @@ namespace isocmd_tests {
 		// Run before other converters raise the process-wide peak RSS.
 		checkCompressedDaaIndexMemory(tmp.path / "large-index.daa", output);
 		checkConversionBatch();
+		checkCcdBatches(input, output);
+		checkUifReuse(tmp.path / "reuse.uif", output);
 		const auto write = [&](const std::string& data) {
 
 			std::ofstream out(input, std::ios::binary | std::ios::trunc);

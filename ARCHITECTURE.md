@@ -452,7 +452,8 @@ The CCD backend also imports `isocmd.converters.ccd2iso` for format-specific typ
 BIN/IMG/CCD conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
 sector. A leading end marker or a short first sector fails before output creation.
 After valid data, an end marker stops conversion and an incomplete trailing sector
-is ignored.
+is ignored. Extraction batches up to 64 sectors per write and advances progress by
+the number of payload bytes successfully written.
 The batch dispatcher imports two additional modules directly.
 
 - [`isocmd.converters.mdf2iso`](modules/isocmd/converters/mdf2iso.cppm) exports `convertMdfToIso()`.
