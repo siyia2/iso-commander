@@ -325,17 +325,18 @@ dd if=legacy-images/sample.CDI of=truncated.CDI bs=2048 count=169 status=none
 cli_run 'c2iso: truncated CDI declared volume' 1 c2iso --silent "$PWD/truncated.CDI"
 cli_quiet; [ ! -e truncated_CDI.iso ] || cli_fail 'truncated ISO retained'; cli_pass
 
-# Identical basenames, including case-distinct extensions, produce separate outputs.
+# Supported case-distinct extensions produce separate outputs; CCD is ignored.
 mkdir -p same.name
 for ext in bin img ccd IMG; do
     cp "$sample" "same.name/game.$ext"
 done
 printf 'keep old ISO' > same.name/game.iso
 cli_run 'c2iso: same basename, distinct extensions' 0 c2iso "$PWD/same.name"
-cli_summary Conversion 4 0; cli_empty stderr
-for ext in bin img ccd IMG; do
+cli_summary Conversion 3 0; cli_empty stderr
+for ext in bin img IMG; do
     cmp expected.iso "same.name/game_$ext.iso" || cli_fail 'incorrect suffixed ISO bytes'
 done
+[ ! -e same.name/game_ccd.iso ] || cli_fail 'CCD descriptor converted'
 [ "$(cat same.name/game.iso)" = 'keep old ISO' ] || cli_fail 'unsuffixed ISO overwritten'; cli_pass
 
 # Database import is independent of verbosity and aggregate exit status.
