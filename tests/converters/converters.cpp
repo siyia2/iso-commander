@@ -319,6 +319,32 @@ namespace isocmd_tests {
 		return image;
 	}
 
+	/** @brief Check batch tails, payload order and progress up to a bad raw sector. */
+	static void checkLegacyBatches(const fs::path& input, const fs::path& output,
+		std::string_view extension, std::size_t stride, unsigned skip) {
+		const bool pdi = extension == "PDI";
+		const bool blindwrite = extension == "B5I" || extension == "BWI";
+		for (unsigned count : {63u, 64u, 65u, 129u}) {
+			auto [image, expected] = makeLegacySectorFixture(stride, skip, blindwrite, extension == "BWI", count);
+			for (unsigned i = 0; i < count; ++i) expected[i * 2048 + 512] = static_cast<char>(i);
+			const auto bytes = legacyDescriptorImage(std::move(image), expected, stride, skip, pdi);
+			checkLegacyDescriptorResult(input, output, bytes, expected, blindwrite, pdi, true);
+			if (stride == 2048 || count != 129) continue;
+
+			const auto convert = pdi ? &convertPdiToIso : blindwrite ? &convertB5iToIso : &convertCdiToIso;
+			for (unsigned index : {63u, 64u, 65u, 128u}) {
+				auto bad = bytes;
+				const auto start = (pdi ? 304 : 0) + (skip + index) * stride;
+				bad[start + (index % 2 ? 15 : 0)] = 2;
+				writeFile(input, bad);
+				std::atomic<std::size_t> completed{17};
+				CHECK(!convert(input.string(), output.string(), &completed, nullptr));
+				CHECK(completed.load() == 17 + index * 2048);
+				CHECK(!fs::exists(output));
+			}
+		}
+	}
+
 	/**
 	 * @brief Probes descriptor recognition limits and CDI's known/unknown track-end distinction.
 	 */
@@ -330,6 +356,7 @@ namespace isocmd_tests {
 		}}) {
 			const bool cdi = extension == "CDI", pdi = extension == "PDI", blindwrite = !cdi && !pdi;
 			const auto input = dir / ("descriptor." + std::string(extension));
+			checkLegacyBatches(input, output, extension, stride, skip);
 			const auto [image, expected] = makeLegacySectorFixture(stride, skip, blindwrite, extension == "BWI", 66);
 			const auto pvd = expected.substr(16 * 2048, 2048);
 			const auto check = [&](std::string_view payload, bool accepted, bool udf = false) {

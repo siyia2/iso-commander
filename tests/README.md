@@ -72,6 +72,11 @@ preserves independent stream state. A 16 KiB block of `0xff` bytes exercises
 multiple Adler-32 reductions. Corrupting the checksum must cause conversion
 to fail and remove the partial output. Synthetic tests do not establish full
 real-image compatibility.
+B5I/BWI, CDI and PDI tests compare exact output and progress for all ten
+layouts at 63, 64, 65 and 129 sectors. Raw layouts also test sync and mode
+failures around batch boundaries, valid-prefix counters and partial-file cleanup.
+The CLI suite compares 129-sector raw images for all four extensions against
+expected ISO payloads to catch differences in the linked executable.
 BlindWrite and DiscJuggler fixtures cover eight cooked/raw layouts, ISO
 volume descriptor validation, upstream pregap rules, CDI footer versions,
 trailer exclusion (including unknown CDI footers), known-track padding,

@@ -468,8 +468,13 @@ Two named modules in `modules/isocmd/converters/decoding/` contain reusable deco
 
 - [`legacySector.cppm`](modules/isocmd/converters/decoding/legacySector.cppm)
   provides common sector layout and filesystem validation, output-size estimation
-  and cancellation-aware extraction for B5I/BWI, CDI and PDI. Format-specific
-  detection remains in each backend. The module imports `std` and
+  and cancellation-aware extraction for B5I/BWI, CDI and PDI. Each conversion
+  reads up to 64 sectors at a time into one reusable allocation (at most 281 KiB).
+  Cooked sectors pass through directly. Raw sectors retain individual sync and
+  Mode 1 checks before copying payloads into a separate region. Progress counts bytes written,
+  including the valid prefix before a malformed sector. Short reads and invalid
+  sectors fail conversion and trigger output cleanup. Format-specific detection
+  remains in each backend. The module imports `std` and
   `isocmd.core.cancellation`.
 - [`decompression.cppm`](modules/isocmd/converters/decoding/decompression.cppm)
   provides caller-owned DEFLATE and LZMA decoder state, zlib decoding and x86 BCJ

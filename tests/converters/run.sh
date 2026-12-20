@@ -278,6 +278,37 @@ for name in sample_CDI sample-bwi_BWI sample-b5i_B5I sample-pdi_PDI; do
 done
 cli_pass
 
+# Exercise two full raw batches and a final sector through the linked executable.
+# The same Mode 1 payloads have different pregaps and headers in each format.
+mkdir -p batch-images
+for i in 1 2 3 4 5 6 7; do
+    cat legacy-images/sample-bwi.BWI >> batch-raw
+    cat legacy-expected.iso >> batch-expected
+done
+head -c $((129 * 2352)) batch-raw > batch-images/raw.bwi
+head -c $((129 * 2048)) batch-expected > batch.iso
+for target in batch-images/raw.bwi batch.iso; do
+    stride=2352 offset=16
+    if [ "$target" = batch.iso ]; then stride=2048 offset=0; fi
+    printf '\201\000\000\000\000\000\000\201' | dd of="$target" bs=1 seek=$((16 * stride + offset + 80)) conv=notrunc status=none
+    for i in 63 64 65 127 128; do
+        printf 'sector-%s' "$i" | dd of="$target" bs=1 seek=$((i * stride + offset)) conv=notrunc status=none
+    done
+done
+dd if=legacy-images/sample-b5i.B5I bs=2352 count=150 status=none > batch-images/raw.b5i
+cat batch-images/raw.bwi >> batch-images/raw.b5i
+cp batch-images/raw.b5i batch-images/raw.cdi
+dd if=batch-images/raw.bwi of=batch-images/raw.cdi bs=16 count=1 conv=notrunc status=none
+head -c 304 legacy-images/sample-pdi.PDI > batch-images/raw.pdi
+cat batch-images/raw.bwi >> batch-images/raw.pdi
+printf '\000' | dd of=batch-images/raw.pdi bs=1 seek=$((304 + 14)) conv=notrunc status=none
+cli_run 'c2iso: raw legacy sector batches' 0 c2iso --silent "$PWD/batch-images"
+cli_quiet
+for ext in b5i bwi cdi pdi; do
+    cmp batch.iso "batch-images/raw_${ext}.iso" || cli_fail "incorrect $ext batch payloads"
+done
+cli_pass
+
 # Unknown CDI trailing data is excluded; a truncated declared volume must fail.
 cp legacy-images/sample.CDI trailing.CDI
 head -c 4096 /dev/zero | tr '\000' T >> trailing.CDI

@@ -4,7 +4,7 @@
  * @file legacySector.cppm
  * @brief Sector layouts and payload extraction shared by legacy image converters.
  */
-// Modified for ISO Commander; modified version dated 2026-12-01.
+// Modified for ISO Commander; modified version dated 2026-12-20.
 // Copyright (C) 2004,2005 Salvatore Santagati (B5I2ISO 0.2).
 // Copyright (C) 2004 Salvatore Santagati (CDI2ISO 0.1).
 // Copyright (C) 2005 Salvatore Santagati (PDI2ISO 0.1).
@@ -41,6 +41,18 @@ export namespace isocmd_legacy_sector {
 		 * @brief Return the ISO payload size for the validated sector layout.
 		 */
 		std::uint64_t outputBytes() const { return count * legacyPayload; }
+
+		/** @brief Validate raw sectors and copy their payloads to separate output storage. */
+		std::size_t pack(std::span<const char> batch, char* payload) const {
+			const auto available = batch.size() / stride;
+			if (!offset) return available;
+			for (std::size_t i = 0; i < available; ++i) {
+				const char* sector = batch.data() + i * stride;
+				if (std::string_view(sector, 12) != legacySync || sector[15] != 1) return i;
+				std::copy_n(sector + offset, legacyPayload, payload + i * legacyPayload);
+			}
+			return available;
+		}
 	};
 
 	/**
@@ -158,19 +170,25 @@ export namespace isocmd_legacy_sector {
 	}
 
 	/**
-	 * @brief Copies only complete Mode 1 payloads, with progress and cooperative cancellation.
+	 * @brief Extract bounded batches, counting the valid prefix even on a malformed sector.
 	 */
 	inline bool legacyCopy(std::ifstream& input, std::ofstream& output, const LegacySectorLayout& layout,
-		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
-		std::array<char, 2448> sector{};
+		std::span<char> buffer, char* payload, std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
 		input.clear();
 		input.seekg(static_cast<std::streamoff>(layout.base + layout.skip * layout.stride));
-		for (std::uint64_t i = 0; i < layout.count; ++i) {
+		const auto capacity = buffer.size() / layout.stride;
+		if (!capacity) return false;
+		for (auto remaining = layout.count; remaining > 0;) {
 			if (GlobalState::observeCancellation(cancelled)) return false;
-			if (!input.read(sector.data(), static_cast<std::streamsize>(layout.stride))) return false;
-			if (layout.offset && (std::string_view(sector.data(), 12) != legacySync || sector[15] != 1)) return false;
-			if (!output.write(sector.data() + layout.offset, legacyPayload)) return false;
-			if (completed) completed->fetch_add(legacyPayload, std::memory_order_relaxed);
+			const auto count = std::min<std::uint64_t>(remaining, capacity);
+			input.read(buffer.data(), static_cast<std::streamsize>(count * layout.stride));
+			const auto packed = layout.pack(buffer.first(static_cast<std::size_t>(input.gcount())), payload);
+			if (!packed || GlobalState::observeCancellation(cancelled)) return false;
+			const auto bytes = packed * legacyPayload;
+			if (!output.write(payload, static_cast<std::streamsize>(bytes))) return false;
+			if (completed) completed->fetch_add(bytes, std::memory_order_relaxed);
+			if (packed != count) return false;
+			remaining -= count;
 		}
 		return !GlobalState::observeCancellation(cancelled);
 	}
@@ -187,9 +205,16 @@ export namespace isocmd_legacy_sector {
 		if (!input) return false;
 		const auto layout = detect(input);
 		if (!layout || GlobalState::observeCancellation(cancelled)) return false;
+		constexpr std::size_t sectorsPerBatch = 64;
+		const auto count = std::min<std::uint64_t>(layout->count, sectorsPerBatch);
+		const auto bytes = count * layout->stride;
+		// Cooked sectors already contain only payload. Raw sectors need a separate region.
+		const auto extra = layout->offset ? count * legacyPayload : 0;
+		auto buffer = std::make_unique_for_overwrite<char[]>(bytes + extra);
+		char* payload = layout->offset ? buffer.get() + bytes : buffer.get();
 		std::ofstream output(destination, std::ios::binary | std::ios::trunc);
 		if (!output) return false;
-		const bool ok = legacyCopy(input, output, *layout, completed, cancelled);
+		const bool ok = legacyCopy(input, output, *layout, {buffer.get(), bytes}, payload, completed, cancelled);
 		output.close();
 		if (ok && output && !GlobalState::observeCancellation(cancelled)) return true;
 		std::filesystem::remove(destination, ec);
