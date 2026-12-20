@@ -14,6 +14,7 @@ import std;
 
 import isocmd.converters.ccd2iso;
 import isocmd.core.cancellation;
+import isocmd.platform.posix;
 
 namespace fs = std::filesystem;
 
@@ -62,9 +63,34 @@ namespace {
 		CcdSector sectors[capacity];
 		char payload[capacity * DATA_SIZE];
 
-		std::size_t read(std::ifstream& input) {
-			input.read(reinterpret_cast<char*>(sectors), sizeof sectors);
-			return static_cast<std::size_t>(input.gcount()) / sizeof(CcdSector);
+		bool readFailed = false;
+		std::size_t readSize = sizeof sectors;
+
+		/** @brief Retry a failed batch one sector at a time, stopping at the first marker. */
+		std::size_t read(int fd) {
+			auto* data = reinterpret_cast<char*>(&sectors);
+			std::size_t used = 0;
+			std::size_t limit = readSize;
+			while (used < limit) {
+				const auto n = posix::read(fd, data + used, limit - used);
+				if (n < 0) {
+					if (posix::error() == posix::kEINTR) continue;
+					if (posix::error() == posix::kEIO && !used && readSize > sizeof(CcdSector)) {
+						readSize = sizeof(CcdSector);
+						limit = readSize;
+						continue;
+					}
+					readFailed = true;
+					break;
+				}
+				if (!n) break;
+				used += static_cast<std::size_t>(n);
+				// Return complete sectors promptly. Finish only a split final sector.
+				const auto tail = used % sizeof(CcdSector);
+				if (!tail) break;
+				limit = used + sizeof(CcdSector) - tail;
+			}
+			return used / sizeof(CcdSector);
 		}
 
 		// Leave the first marker or invalid mode for the caller to distinguish.
@@ -75,6 +101,16 @@ namespace {
 				std::copy_n(sectors[i].payload(), DATA_SIZE, payload + i * DATA_SIZE);
 			}
 			return count;
+		}
+
+		/** @brief Account only payloads written before cancellation or a write failure. */
+		bool write(std::ofstream& output, const std::string& path, std::size_t packed,
+			std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) const {
+			const auto bytes = packed * DATA_SIZE;
+			if (bytes) output.write(payload, bytes);
+			if (cancelCcdOutput(output, path, cancelled) || !output) return false;
+			if (completed) completed->fetch_add(bytes, std::memory_order_relaxed);
+			return !cancelCcdOutput(output, path, cancelled);
 		}
 	};
 
@@ -113,9 +149,12 @@ bool convertCcdToIso(
 		return false;
 	}
 
-	std::ifstream ccdFile(ccdPath, std::ios::binary);
+	const auto closeInput = [](std::FILE* file) { std::fclose(file); };
+	std::unique_ptr<std::FILE, decltype(closeInput)> input(std::fopen(ccdPath.c_str(), "rb"));
+	if (!input) return false;
+	const int fd = posix::fileno(input.get());
 	auto batch = std::make_unique_for_overwrite<CcdBatch>();
-	auto count = batch->read(ccdFile);
+	auto count = batch->read(fd);
 	if (!count || batch->sectors[0].mode() == 0xe2) return false;
 
 	std::ofstream isoFile(isoPath, std::ios::binary);
@@ -124,18 +163,15 @@ bool convertCcdToIso(
 	while (count) {
 		if (cancelCcdOutput(isoFile, isoPath, cancelled)) return false;
 		const auto packed = batch->pack(count);
-		const auto bytes = packed * DATA_SIZE;
-		if (bytes) isoFile.write(batch->payload, bytes);
-		if (cancelCcdOutput(isoFile, isoPath, cancelled) || !isoFile) return false;
-		if (completedBytes) completedBytes->fetch_add(bytes, std::memory_order_relaxed);
-		if (cancelCcdOutput(isoFile, isoPath, cancelled)) return false;
+		if (!batch->write(isoFile, isoPath, packed, completedBytes, cancelled)) return false;
 		if (packed < count) {
-			if (batch->sectors[packed].mode() != 0xe2) return false;
-			break;
+			// A complete marker precedes any error while finishing a split sector.
+			isoFile.close();
+			return batch->sectors[packed].mode() == 0xe2 && !isoFile.fail();
 		}
-		count = batch->read(ccdFile);
+		count = batch->readFailed ? 0 : batch->read(fd);
 	}
 
 	isoFile.close();
-	return !ccdFile.bad() && !isoFile.fail();
+	return !batch->readFailed && !isoFile.fail();
 }

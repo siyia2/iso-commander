@@ -97,6 +97,9 @@ namespace isocmd_tests {
 	 */
 	void windowsDirectRecovery();
 
+	/** @brief Exercise CCD read errors before and after the end marker. */
+	void ccdReadRecovery();
+
 	/**
 	 * @brief Exercise Windows FAT32 and NTFS direct writes.
 	 */
@@ -242,6 +245,7 @@ int main(int argc, char** argv) {
 		{"SIGKILL copy recovery", killedCopyRecovery},
 		{"USB writer validation and Windows copy engine", usbWriter},
 		{"Windows copy I/O retries and short transfers", windowsIoRecovery},
+		{"CCD read recovery at end markers", ccdReadRecovery},
 		{"Windows double-buffered read/write overlap", windowsDoubleBuffering},
 		{"Windows cancellation survives UI reset", windowsLatchedCancellation},
 		{"readback cancellation survives UI reset during I/O", readbackLatchedDuringIo},

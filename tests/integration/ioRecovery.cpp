@@ -2,11 +2,12 @@
 
 /**
  * @file ioRecovery.cpp
- * @brief Exercises Windows copy-engine I/O recovery, write modes and cancellation using injected faults.
+ * @brief Exercises CCD end-marker handling and Windows copy-engine I/O recovery, write modes and cancellation using injected faults.
  */
 
 #include "../common/ioFaults.h"
 
+import isocmd.converters.formats;
 import isocmd.core.cancellation;
 import isocmd.write2usb.windows.windowsWriterEngine;
 import isocmd.write2usb.writer.checksum;
@@ -84,6 +85,40 @@ namespace isocmd_tests {
 
 		}
 	} // namespace
+
+	/** @brief A failed read past a complete CCD marker must not invalidate earlier payloads. */
+	void ccdReadRecovery() {
+		using namespace io_faults;
+		TempDir tmp;
+		const auto input = tmp.path / "disc.bin", output = tmp.path / "disc.iso";
+		constexpr std::size_t sector = 2352;
+		std::string raw(100 * sector, '\0');
+		raw[15] = 1;
+		const std::string payload(2048, 'A');
+		raw.replace(16, payload.size(), payload);
+		raw[sector + 15] = static_cast<char>(0xe2);
+		writeFile(input, raw);
+		ReadFd source(input);
+		const auto check = [&](std::initializer_list<Step> reads, bool success) {
+			Plan plan;
+			plan[Call::Read].set(Identity(source.fd), reads);
+			std::atomic<std::size_t> completed{0};
+			{
+				Scope scope(plan);
+				CHECK(convertCcdToIso(input.string(), output.string(), &completed) == success);
+			}
+			CHECK(plan[Call::Read].calls.load() == reads.size());
+			CHECK(completed.load() == payload.size());
+			CHECK(readFile(output) == payload);
+		};
+
+		const auto failure = error(posix::kEIO);
+		check({failure, {}, {}}, true);
+		check({shortTransfer(16384), failure}, true);
+		// Having read the marker byte alone does not establish a complete marker.
+		check({shortTransfer(sector + 16), failure}, false);
+		check({failure, {}, failure}, false);
+	}
 
 	// Rendezvous inside the second read and first write. A serial copy cannot
 	// satisfy both callbacks without hitting the deadline.

@@ -455,7 +455,9 @@ After valid data, an end marker stops conversion and an incomplete trailing sect
 is ignored.
 
 CCD and MDF process up to 64 sectors per batch. Both advance progress by the
-number of payload bytes written after each successful write.
+number of payload bytes written after each successful write. If a CCD batch
+read fails with EIO, extraction retries one sector at a time for the rest of
+the image. A complete end marker makes errors in later data irrelevant.
 
 The batch dispatcher imports two additional modules directly.
 
