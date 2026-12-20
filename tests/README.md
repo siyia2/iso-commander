@@ -40,7 +40,12 @@ explicit excluded operands, no matching formats, byte-exact selected outputs
 and database registration. The
 converter suite reuses production objects and the common test harness. CCD,
 MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI fixtures are generated at runtime. No external image
-files or root privileges are required. MDF fixtures check all three original
+files or root privileges are required.
+
+CCD and MDF backend tests verify output bytes and progress counters at 63, 64
+and 65 sectors, spanning the first batch boundary. CCD tests also check end
+markers, invalid modes and incomplete trailing sectors at these boundaries.
+MDF fixtures check all three original
 sector signatures, short, exact and multi-batch extraction, incomplete trailing
 sectors, rejection of unknown layouts and the full ISO signature. The real CLI
 also checks all three MDF layouts at 20, 127, 128, 129 and 259 sectors, including
@@ -60,8 +65,11 @@ and raw indexes, partial final sectors, version-dependent decoder selection,
 reserved encryption-field values, encrypted and non-ISO image rejection,
 sparse sectors, overlapping and unordered writes, a zero-filled block larger
 than 64 MiB, size estimates, progress counters, malformed data, pre-cancellation
-and recursive CLI discovery. Synthetic tests do not establish full real-image
-compatibility.
+and recursive CLI discovery. Consecutive LZMA blocks check that decoder reuse
+preserves independent stream state. A 16 KiB block of `0xff` bytes exercises
+multiple Adler-32 reductions. Corrupting the checksum must cause conversion
+to fail and remove the partial output. Synthetic tests do not establish full
+real-image compatibility.
 BlindWrite and DiscJuggler fixtures cover eight cooked/raw layouts, ISO
 volume descriptor validation, upstream pregap rules, CDI footer versions,
 trailer exclusion (including unknown CDI footers), known-track padding,

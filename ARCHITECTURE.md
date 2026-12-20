@@ -452,8 +452,11 @@ The CCD backend also imports `isocmd.converters.ccd2iso` for format-specific typ
 BIN/IMG/CCD conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
 sector. A leading end marker or a short first sector fails before output creation.
 After valid data, an end marker stops conversion and an incomplete trailing sector
-is ignored. Extraction batches up to 64 sectors per write and advances progress by
-the number of payload bytes successfully written.
+is ignored.
+
+CCD and MDF process up to 64 sectors per batch. Both advance progress by the
+number of payload bytes written after each successful write.
+
 The batch dispatcher imports two additional modules directly.
 
 - [`isocmd.converters.mdf2iso`](modules/isocmd/converters/mdf2iso.cppm) exports `convertMdfToIso()`.
@@ -472,6 +475,12 @@ Two named modules in `modules/isocmd/converters/decoding/` contain reusable deco
   unexported. It imports only `std`. DAA/GBI and UIF independently consume this
   module; neither backend imports the other. Container parsing, framing and
   vendor-specific processing remain in the respective backends.
+
+UIF reuses LZMA decoder storage across data blocks and resets the decoder for
+each independent stream. Stored and zero-filled blocks share a per-image
+streaming buffer that grows to at most 1 MiB. For zlib streams, the shared
+decoder computes Adler-32 over the decoded bytes, reducing both sums modulo
+65,521 after each batch of up to 5,552 bytes.
 
 Output names retain the source extension as a suffix (e.g. `disc.nrg` becomes
 `disc_nrg.iso`), allowing differently formatted images with the same basename to
