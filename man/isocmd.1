@@ -56,7 +56,7 @@ scan the immediate subdirectories of the mount directory. Requires root.
 .TP
 .B c2iso
 Convert individual disc images or recursively scan directories for supported
-images. Supported extensions are BIN, IMG, CCD, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI.
+images. Supported extensions are BIN, IMG, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI.
 Output files are saved alongside the source as name_extension.iso,
 preserving the source extension case (for example, game.bin becomes game_bin.iso).
 Newly converted ISO files and existing regular ISO outputs skipped during conversion
@@ -103,8 +103,7 @@ Restrict
 to the selected filename extensions (case-insensitive matching).
 Repeat or combine flags to select multiple extensions. Supported images outside
 the selection are ignored, including explicit file operands. Without format
-flags all supported extensions are eligible, including legacy raw CCD inputs.
-There is no CCD selection flag. These options are rejected by
+flags all supported extensions are eligible. These options are rejected by
 other actions. Format flags may be combined with silent mode and depth options
 in any order before the first path.
 .SH EXIT STATUS

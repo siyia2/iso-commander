@@ -69,7 +69,14 @@ cmp expected.iso selected/surface_img.iso || cli_fail 'incorrect selected IMG by
 cli_pass
 cli_run 'c2iso: no matching format' 0 c2iso --mdf "$PWD/selected"
 cli_has stdout 'No convertible image files found.'; cli_empty stderr; cli_pass
-rm -rf selected
+mkdir -p descriptor-only
+cp "$sample" descriptor-only/raw.CCD
+cli_run 'c2iso: unfiltered directory ignores CCD' 0 c2iso "$PWD/descriptor-only"
+cli_has stdout 'No convertible image files found.'; cli_empty stderr; cli_pass
+cli_run 'c2iso: explicit CCD rejected' 1 c2iso "$PWD/descriptor-only/raw.CCD"
+cli_has stderr 'is not a supported image'; cli_pass
+[ -z "$(find descriptor-only -name '*.iso' -print)" ] || cli_fail 'CCD converted'
+rm -rf descriptor-only selected
 rm -f "$database"
 
 # No complete payload means no output and no database import.
@@ -77,8 +84,8 @@ mkdir no-payload
 : > no-payload/empty.bin
 head -c 1 "$sample" > no-payload/one.img
 head -c 2351 "$sample" > no-payload/short.IMG
-head -c 2352 "$sample" > no-payload/marker.ccd
-printf '\342' | dd of=no-payload/marker.ccd bs=1 seek=15 conv=notrunc status=none
+head -c 2352 "$sample" > no-payload/marker.img
+printf '\342' | dd of=no-payload/marker.img bs=1 seek=15 conv=notrunc status=none
 cli_run 'c2iso: reject empty and short sectors and leading end markers' 1 c2iso "$PWD/no-payload"
 cli_summary Conversion 0 4; cli_empty stderr
 [ -z "$(find no-payload -name '*.iso' -print)" ] || cli_fail 'empty ISO retained'
@@ -132,7 +139,7 @@ rm "$output" other.img other_img.iso
 cli_run 'c2iso: repeated invalid input paths' 1 c2iso "$PWD/missing.img" "$PWD/unsupported.txt" "$PWD/missing.img" "$PWD/not-image" "$PWD/unsupported.txt" "$PWD/not-image"
 expected=$(printf '%s\n' \
     "Warning: '$PWD/missing.img' does not exist, skipping." \
-    "Warning: '$PWD/unsupported.txt' is not a supported image (bin/img/ccd/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping." \
+    "Warning: '$PWD/unsupported.txt' is not a supported image (bin/img/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping." \
     "Warning: '$PWD/not-image' is not a valid file or directory, skipping.")
 [ "$(grep -F 'Warning: ' cli.stderr)" = "$expected" ] || cli_fail 'unexpected conversion path warnings or order'
 cli_has stdout 'No convertible image files found.'; cli_lacks stdout 'Conversion summary:'; cli_pass

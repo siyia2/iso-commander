@@ -51,10 +51,9 @@ export {
 	}
 
 	/**
-	 * @brief Lowercase suffix without a dot. CCD is accepted only in the CLI and size estimator.
+	 * @brief Lowercase suffix without a dot.
 	 */
 	inline std::optional<ImageFormat> conversionFormat(std::string_view suffix) {
-		if (suffix == "ccd") return ImageFormat::Ccd;
 		if (!suffix.empty())
 			for (const auto& info : imageFormats)
 				if (suffix == info.key || suffix == info.alias) return info.format;

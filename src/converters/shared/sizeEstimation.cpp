@@ -98,7 +98,7 @@ static std::size_t estimateDaaBytes(const std::string& file) {
 }
 
 /**
- * @brief Estimates the output ISO size for raw disc image formats (BIN, IMG, CCD).
+ * @brief Estimates the output ISO size for raw disc image formats (BIN, IMG).
  *
  * Computes total file sectors based on @c CcdSector geometry and scales them
  * by standard @c DATA_SIZE bytes.

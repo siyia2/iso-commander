@@ -113,8 +113,7 @@ before estimating output sizes, announcing the batch or scheduling workers.
 The `c2iso` format flags are combinable and extension-specific, including
 extensions that share a backend. They may appear in any order with `--silent`
 and `-dN` before the first path. Without format flags, all supported extensions
-remain eligible, including legacy CLI-only `.ccd` inputs (which have no
-selection flag); interactive conversion is unaffected.
+remain eligible; CLI and interactive conversion accept the same extensions.
 Database refresh persistence and report construction are in
 `isocmd.database.refreshReport`; the search controller calls the verbose renderer
 only after finalization. The committed filter is a single optional state.
@@ -255,7 +254,7 @@ ancestor traversal completes successfully and reaches them as real directories.
 Uncovered roots (including symlink paths) are scanned explicitly; failed
 traversals conservatively retry deferred roots unless cancelled.
 Conversion dispatch uses the shared
-`ImageFormat` type; CLI classification additionally accepts `.ccd`, unlike interactive discovery.
+`ImageFormat` type and the same supported extensions in CLI and interactive discovery.
 
 [`isocmd.core.imageCacheStore`](modules/isocmd/core/imageCacheStore.cppm) owns
 `ImageCacheStore`, with eight typed cache entries, each containing a file vector
@@ -438,7 +437,7 @@ output paths for database import.
 
 | **Input formats** | **Backend implementation** |
 | ----------------- | -------------------------- |
-| BIN / IMG / CCD (raw data, not textual descriptors) | [`ccd2iso.cpp`](src/converters/ccd2iso.cpp) |
+| BIN / IMG (raw data, not textual descriptors) | [`ccd2iso.cpp`](src/converters/ccd2iso.cpp) |
 | MDF | [`mdf2iso.cpp`](src/converters/mdf2iso.cpp) |
 | NRG | [`nrg2iso.cpp`](src/converters/nrg2iso.cpp) |
 | DAA / GBI | [`daa2iso.cpp`](src/converters/daa2iso.cpp) |
@@ -449,7 +448,7 @@ output paths for database import.
 
 The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.converters.formats` in separate files.
 The CCD backend also imports `isocmd.converters.ccd2iso` for format-specific types.
-BIN/IMG/CCD conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
+BIN/IMG conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
 sector. A leading end marker or a short first sector fails before output creation.
 After valid data, an end marker stops conversion and an incomplete trailing sector
 is ignored.
@@ -497,7 +496,7 @@ atomic destination reservation or a cross-process locking guarantee.
 
 [`src/converters/shared/sizeEstimation.cpp`](src/converters/shared/sizeEstimation.cpp) selects format-specific
 size estimators for progress accounting. NRG, UIF, B5I/BWI, CDI and PDI expose
-estimators from their backends; BIN/IMG/CCD, MDF and DAA/GBI use estimators in
+estimators from their backends; BIN/IMG, MDF and DAA/GBI use estimators in
 `sizeEstimation.cpp`. Its separate module accepts one format or an explicit set of
 formats. Shared byte formatting lives in `src/util/units/sizeFormatting.cpp`,
 and sysfs device size queries live in `deviceDiscovery.cpp`.

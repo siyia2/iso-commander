@@ -117,7 +117,7 @@ namespace {
 } // namespace
 
 /**
- * @brief Converts a CloneCD (.img/.ccd raw sector stream) disc image into a raw ISO image.
+ * @brief Converts a CloneCD (.bin/.img raw sector stream) disc image into a raw ISO image.
  *
  * Reads sequential `CcdSector` records from `ccdPath`, extracts payload data of size
  * `DATA_SIZE` for Mode 1 and Mode 2 sectors, and writes them to `isoPath`. Encountering

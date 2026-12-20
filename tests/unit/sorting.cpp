@@ -34,7 +34,7 @@ namespace isocmd_tests {
 			CHECK(conversionFormat(keys[i]) == expected[i]);
 			CHECK(imageInfo(expected[i]).key == keys[i]);
 		}
-		CHECK(conversionFormat("ccd") == ImageFormat::Ccd);
+		CHECK(!conversionFormat("ccd"));
 		CHECK(conversionFormat("img") == ImageFormat::Ccd);
 		CHECK(conversionFormat("bwi") == ImageFormat::B5i);
 		CHECK(conversionFormat("gbi") == ImageFormat::Daa);

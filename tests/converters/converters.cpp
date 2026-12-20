@@ -1555,8 +1555,8 @@ namespace isocmd_tests {
 		const std::vector<std::string> files{bin, img, ccd, nrg, mdf, daa, gbi, unknown, noExtension};
 		CHECK(estimateConversionBatchBytes({bin}, ImageFormat::Ccd) == 4096);
 		CHECK(estimateConversionBatchBytes({img}, ImageFormat::Ccd) == 2048);
-		CHECK(estimateConversionBatchBytes({ccd}, ImageFormat::Ccd) == 6144);
-		CHECK(estimateConversionBatchBytes(files, ImageFormat::Ccd) == 12288);
+		CHECK(estimateConversionBatchBytes({ccd}, ImageFormat::Ccd) == 0);
+		CHECK(estimateConversionBatchBytes(files, ImageFormat::Ccd) == 6144);
 		CHECK(estimateConversionBatchBytes(files, {ImageFormat::Mdf, ImageFormat::Mdf}) == 4704);
 		CHECK(estimateConversionBatchBytes(files, ImageFormat::Mdf) == 4704);
 		CHECK(estimateConversionBatchBytes(files, ImageFormat::Nrg) == 12288);
@@ -1566,7 +1566,7 @@ namespace isocmd_tests {
 		CHECK(estimateConversionBatchBytes({unknown, noExtension}, ImageFormat::Ccd) == 0);
 
 		// Missing files with supported extensions must contribute nothing.
-		for (const auto& extension : {"bin", "img", "ccd", "nrg", "mdf", "daa", "gbi"}) {
+		for (const auto& extension : {"bin", "img", "nrg", "mdf", "daa", "gbi"}) {
 			const auto missing = (tmp.path / (std::string("missing.") + extension)).string();
 			CHECK(estimateConversionBatchBytes({missing}, ImageFormat::Ccd) == 0);
 			CHECK(estimateConversionBatchBytes({missing}, {ImageFormat::Mdf, ImageFormat::Nrg, ImageFormat::Daa}) == 0);

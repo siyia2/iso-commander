@@ -105,7 +105,7 @@ int handleConvert(const ParsedArgs& args) {
 
 	if (collectInputs(
 			args, images, hasErrors, [](const fs::path& p) { return classifyImage(p).has_value(); },
-			"is not a supported image (bin/img/ccd/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping."))
+			"is not a supported image (bin/img/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping."))
 		return 1;
 
 	if (GlobalState::g_operationCancelled.load())
