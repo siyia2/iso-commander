@@ -2,7 +2,7 @@
 #  iso-commander Makefile
 #
 #  Layout:
-#    modules/isocmd/<dir>/*.cppm   C++23 module interfaces (declared module name)
+#    modules/isocmd/<dir>/*.cppm   C++23 module interfaces (path defines module name)
 #    libstdc++ bits/std.cc        compiler-provided standard library module (import std;)
 #    src/<module>/*.cpp            implementation, `import`s the modules above
 #    tests/                        native C++ regression tests and shell runners
@@ -274,11 +274,11 @@ DEPFILES := $(OBJS:.o=.d)
 TEST_SCAN_SRCS := $(sort $(shell find tests -name '*.cpp' 2>/dev/null))
 
 # ---------- C++23 modules ----------
-# Module names come from declarations, independently of physical paths.
+# Derive module names from interface paths and verify declarations in the dependency scan.
 # GCC finds each compiled module interface through a generated module mapper.
 GCM_DIR := $(OBJ_DIR)/gcm
 MAPPER  := $(OBJ_DIR)/modules.map
-MOD_NAMES := $(shell LC_ALL=C awk '/^[[:space:]]*export[[:space:]]+module[[:space:]]+isocmd[A-Za-z0-9_.]*;/ { name = $$0; sub(/^[[:space:]]*export[[:space:]]+module[[:space:]]+/, "", name); sub(/;.*/, "", name); print name }' $(MODSRCS))
+MOD_NAMES := $(subst /,.,$(MODSRCS:$(MOD_DIR)/%.cppm=%))
 
 # Native standard library named module. Its installed source is found by GCC
 # using the active compiler's own include path (no hard-coded GCC version).
@@ -312,7 +312,7 @@ CONFIG_STAMP := $(OBJ_DIR)/compile.config
 FORCE:
 $(CONFIG_STAMP): FORCE Makefile
 	@mkdir -p $(@D)
-	@{ printf '%s\n' '$(CXX)' '$(shell $(CXX) --version 2>/dev/null | head -n 1)' '$(CPPFLAGS)' '$(CXXFLAGS)' '$(LDFLAGS)' '$(LIBS)' '$(STD_CACHE_KEY)' '$(MOD_NAMES)'; } > $@.tmp
+	@{ printf '%s\n' '$(CXX)' '$(shell $(CXX) --version 2>/dev/null | head -n 1)' '$(CPPFLAGS)' '$(CXXFLAGS)' '$(LDFLAGS)' '$(LIBS)' '$(STD_CACHE_KEY)' '$(MODSRCS)'; } > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 
 # Source membership and unity grouping, kept apart from CONFIG_STAMP so
@@ -357,11 +357,17 @@ $(MODDEPS_MK): $(MODSRCS) $(SRCS) $(TEST_SCAN_SRCS) Makefile $(CONFIG_STAMP) $(U
 	LC_ALL=C awk -v obj="$(OBJ_DIR)" -v gcm="$(GCM_DIR)" \
 	    -v stdgcm="$(STD_MODULE_GCM)" -v src="$(SRC_DIR)/" -v mod="$(MOD_DIR)/" \
 	    -v units="$(UNITY_MAP)" '\
-	  function emit(    n,o,g,i,k,dep) { \
+	  function emit(    n,o,g,i,k,dep,expected) { \
 	    if (file == "") return; \
 	    if (index(file, mod) == 1) { \
 	      n = substr(file, length(mod) + 1); sub(/\.cppm$$/, "", n); \
-	      o = obj "/mod/" n ".o"; g = gcm "/" declared ".gcm"; \
+	      if (n ~ /[.]/) { print file ": use directories for module components" > "/dev/stderr"; exit 1; } \
+	      expected = n; gsub("/", ".", expected); \
+	      if (declared != expected) { \
+	        print file ": expected export module " expected "; found " (declared == "" ? "no project module declaration" : declared) > "/dev/stderr"; \
+	        exit 1; \
+	      } \
+	      o = obj "/mod/" n ".o"; g = gcm "/" expected ".gcm"; \
 	      printf "%s: %s\n\t@:\n", g, o; \
 	      printf "ifeq ($$(wildcard %s),)\n%s: FORCE\nendif\n", g, o; \
 	    } else if (index(file, "tests/") == 1) { \
@@ -485,9 +491,9 @@ endif
 # Read the generated priority order before expanding the link prerequisites.
 # Do not regenerate the project dependency graph just to delete it.
 ifeq ($(strip $(MAKECMDGOALS)),)
--include $(MODDEPS_MK)
+include $(MODDEPS_MK)
 else ifneq ($(strip $(filter-out help uninstall,$(MAKECMDGOALS))),)
--include $(MODDEPS_MK)
+include $(MODDEPS_MK)
 endif
 # Preserve all current objects even on the initial parse with no graph yet.
 BUILD_OBJS = $(filter $(OBJS),$(SCHEDULED_OBJS)) $(filter-out $(SCHEDULED_OBJS),$(OBJS))
