@@ -18,7 +18,7 @@ import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.input.tokenize;
 import isocmd.ui.interface.pausePrompts;
-import isocmd.ui.display.lineEditorResize;
+import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;

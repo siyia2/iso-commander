@@ -19,7 +19,7 @@ import isocmd.input.lineEditor.promptCompletion;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.display;
 import isocmd.ui.interface.pausePrompts;
-import isocmd.ui.display.lineEditorResize;
+import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
 import isocmd.ui.display.themes;

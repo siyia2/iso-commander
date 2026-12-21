@@ -30,7 +30,7 @@ import isocmd.ui.display.printList;
 import isocmd.ui.interface.pagination;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.util.scopeGuards;
-import isocmd.ui.display.lineEditorResize;
+import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;

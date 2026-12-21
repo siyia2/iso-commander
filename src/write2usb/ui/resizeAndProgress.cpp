@@ -16,7 +16,7 @@ import isocmd.input.lineEditor.lineEditor;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
 import isocmd.ui.display.themes;
-import isocmd.ui.display.lineEditorResize;
+import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.textWidth;
 import isocmd.write2usb.ui.formatting;
 import isocmd.util.units.speedFormatting;

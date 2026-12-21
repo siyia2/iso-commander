@@ -20,7 +20,7 @@ import isocmd.input.lineEditor.promptCompletion;
 import isocmd.selection.selectEntry;
 import isocmd.search.backend.imageSearchBackend;
 import isocmd.search.backend.searchObservers;
-import isocmd.ui.display.lineEditorResize;
+import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.termSize;
 import isocmd.ui.display.themes;

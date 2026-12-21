@@ -18,7 +18,7 @@ import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.display.display;
 import isocmd.ui.display.printList;
-import isocmd.ui.display.lineEditorResize;
+import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.stringListView;
 import isocmd.ui.display.themes;

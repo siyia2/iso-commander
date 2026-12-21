@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file lineEditorResize.cppm
+ * @file promptResize.cppm
  * @brief Resize handling for interactive editor prompts.
  */
 
-export module isocmd.ui.display.lineEditorResize;
+export module isocmd.ui.display.promptResize;
 
 import std;
 import isocmd.ui.cli.termSize;

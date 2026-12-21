@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file lineEditorResize.cpp
+ * @file promptResize.cpp
  * @brief Editor resize callbacks and repaint coordination.
  */
 
 // Keeps the current list and prompt aligned when the terminal is resized.
 
-module isocmd.ui.display.lineEditorResize;
+module isocmd.ui.display.promptResize;
 
 import std;
 import isocmd.util.scopeGuards;
