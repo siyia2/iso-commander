@@ -115,21 +115,30 @@ namespace {
 
 	using DatabaseRows = std::vector<std::string>;
 
-	/**
-	 * @brief Keep the shared file lock for the lifetime of a read snapshot.
-	 */
-	struct Snapshot {
-		int fd;
+	/// Hold a lock until close. A failed open retains errno for missing-file handling.
+	struct LockedFile {
+		const int fd;
 
-		/**
-		 * @brief Unlock the database before closing the original descriptor.
-		 */
-		~Snapshot() {
-			if (fd < 0) return;
-			posix::flock(fd, posix::kLOCK_UN);
-			posix::close(fd);
+		explicit LockedFile(int descriptor) : fd(descriptor) {}
+		LockedFile(const LockedFile&) = delete;
+		LockedFile& operator=(const LockedFile&) = delete;
+		~LockedFile() { if (fd >= 0) posix::close(fd); }
+
+		bool lock(int mode) const {
+			if (fd < 0) return false;
+			while (posix::flock(fd, mode) != 0) {
+				if (posix::error() != posix::kEINTR) return false;
+			}
+			return true;
 		}
 	};
+
+	// The database inode changes on rename. Lock its stable parent before
+	// reading the snapshot and keep it locked through replacement and sync.
+	LockedFile databaseDirectory() {
+		return LockedFile(posix::open(GlobalState::databaseDirectory.c_str(),
+			posix::kO_RDONLY | posix::kO_DIRECTORY | posix::kO_CLOEXEC));
+	}
 
 	enum class DatabaseWrite { Import, Prune };
 
@@ -151,21 +160,11 @@ namespace {
 	}
 
 	/**
-	 * @brief Flush the renamed file's directory for imports.
-	 */
-	bool syncDirectory(const std::filesystem::path& directory) {
-		const int fd = posix::open(directory.c_str(), posix::kO_RDONLY | posix::kO_DIRECTORY);
-		if (fd < 0) return false;
-		const bool synced = posix::fsync(fd) == 0;
-		posix::close(fd);
-		return synced;
-	}
-
-	/**
 	 * @brief Serialize the retained suffix and replace the database atomically.
 	 * Imports also require a successful close and parent directory sync.
 	 */
-	bool atomicWriteCache(const std::filesystem::path& path, DatabaseRows& rows, DatabaseWrite mode) {
+	bool atomicWriteCache(const LockedFile& directory, DatabaseRows& rows, DatabaseWrite mode) {
+		const auto& path = GlobalState::databaseFilePath;
 		std::string output;
 		output.reserve(trimCacheToByteLimit(rows));
 		for (const auto& row : rows) {
@@ -173,7 +172,7 @@ namespace {
 			output += '\n';
 		}
 
-		const auto parent = path.parent_path();
+		const std::filesystem::path parent(GlobalState::databaseDirectory);
 		auto temp = (parent / "iso_commander_database_saved_XXXXXX").string();
 		const int fd = posix::mkstemp(temp.data());
 		if (fd < 0) return false;
@@ -185,7 +184,7 @@ namespace {
 			posix::unlink(temp.c_str());
 			return false;
 		}
-		return mode == DatabaseWrite::Prune || syncDirectory(parent);
+		return mode == DatabaseWrite::Prune || posix::fsync(directory.fd) == 0;
 	}
 
 	/**
@@ -193,7 +192,7 @@ namespace {
 	 * newline and embedded-NUL handling separate from the bulk loader.
 	 */
 	DatabaseRows readPruningSnapshot(DatabaseRows& displayed) {
-		Snapshot file{posix::open(GlobalState::databaseFilePath.c_str(), posix::kO_RDONLY)};
+		LockedFile file{posix::open(GlobalState::databaseFilePath.c_str(), posix::kO_RDONLY)};
 		if (file.fd < 0) {
 			if (posix::error() == posix::kENOENT) {
 				auto lock = isoListStore.lock();
@@ -201,7 +200,7 @@ namespace {
 			}
 			return {};
 		}
-		if (posix::flock(file.fd, posix::kLOCK_SH) < 0) return {};
+		if (!file.lock(posix::kLOCK_SH)) return {};
 		const int copy = posix::dup(file.fd);
 		if (copy < 0) return {};
 		auto* stream = posix::fdopen(copy, "r");
@@ -219,7 +218,8 @@ namespace {
 			if (!line.empty()) rows.emplace_back(line);
 		}
 		std::free(buffer);
-		std::fclose(stream);
+		const bool complete = std::feof(stream) && !std::ferror(stream);
+		if (std::fclose(stream) != 0 || !complete) return {};
 		return rows;
 	}
 
@@ -232,6 +232,15 @@ void removeNonExistentPathsFromDatabase(DatabaseRows& displayed) {
 	DatabaseRows retained;
 	{
 		std::lock_guard fileLock(dbFileMutex);
+		const auto directory = databaseDirectory();
+		if (directory.fd < 0) {
+			if (posix::error() == posix::kENOENT) {
+				auto lock = isoListStore.lock();
+				displayed.clear();
+			}
+			return;
+		}
+		if (!directory.lock(posix::kLOCK_EX)) return;
 		auto rows = readPruningSnapshot(displayed);
 		if (rows.empty()) return;
 		std::vector<int> exists(rows.size());
@@ -241,7 +250,7 @@ void removeNonExistentPathsFromDatabase(DatabaseRows& displayed) {
 		for (std::size_t i = 0; i < rows.size(); ++i) {
 			if (exists[i]) retained.push_back(std::move(rows[i]));
 		}
-		if (!atomicWriteCache(GlobalState::databaseFilePath, retained, DatabaseWrite::Prune)) return;
+		if (!atomicWriteCache(directory, retained, DatabaseWrite::Prune)) return;
 		isoListStore.markDirty();
 	}
 	auto lock = isoListStore.lock();
@@ -261,30 +270,35 @@ namespace {
 
 		std::error_code ec;
 		if (std::filesystem::exists(dir, ec)) return std::filesystem::is_directory(dir, ec);
-		return !ec && std::filesystem::create_directories(dir, ec);
+		if (ec) return false;
+		// Another importer may have created the directory after our probe.
+		std::filesystem::create_directories(dir, ec);
+		return !ec;
 
 	}
 
-	/**
-	 * @brief Read a locked database snapshot for both list loading and batch imports.
-	 *
-	 * Callers hold dbFileMutex. Open, lock or read failure leaves the destination
-	 * unchanged. An empty file or failed stat clears it as in the list loader.
-	 */
-	void readExistingCache(const std::filesystem::path& path, std::vector<std::string>& paths) {
+	/// Never merge new rows into a partial snapshot.
+	bool readSnapshot(int fd, std::string& buffer) {
+		posix::Stat info{};
+		if (posix::fstat(fd, &info) != 0 || !posix::isRegular(info.st_mode)) return false;
+		buffer.resize(info.st_size);
+		std::size_t offset = 0;
+		while (offset < buffer.size()) {
+			const auto n = posix::read(fd, buffer.data() + offset, buffer.size() - offset);
+			if (n < 0 && posix::error() == posix::kEINTR) continue;
+			if (n <= 0) return false;
+			offset += n;
+		}
+		return true;
+	}
+
+	/// A missing database allows first import and leaves an existing display unchanged.
+	bool readExistingCache(DatabaseRows& paths) {
 		std::string buffer;
 		{
-			Snapshot file{posix::open(path.c_str(), posix::kO_RDONLY)};
-			if (file.fd < 0 || posix::flock(file.fd, posix::kLOCK_SH) != 0) return;
-			posix::Stat info{};
-			if (posix::fstat(file.fd, &info) != 0 || info.st_size <= 0) {
-				paths.clear();
-				return;
-			}
-			buffer.resize(info.st_size);
-			const auto bytes = posix::read(file.fd, buffer.data(), buffer.size());
-			if (bytes <= 0 || bytes > info.st_size) return;
-			buffer.resize(bytes);
+			LockedFile file{posix::open(GlobalState::databaseFilePath.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC)};
+			if (file.fd < 0) return posix::error() == posix::kENOENT;
+			if (!file.lock(posix::kLOCK_SH) || !readSnapshot(file.fd, buffer)) return false;
 		}
 
 		std::vector<std::string> loaded;
@@ -294,6 +308,7 @@ namespace {
 			if (!line.empty()) loaded.emplace_back(line);
 		}
 		paths = std::move(loaded);
+		return true;
 	}
 
 } // namespace
@@ -302,7 +317,7 @@ namespace {
  * @brief Saves new ISO file paths to the database, merging with existing entries.
  *
  * Creates GlobalState::databaseDirectory if absent, then acquires dbFileMutex
- * and reads existing entries from the database under a shared flock.
+ * and locks the directory exclusively for the entire read/merge/replace transaction.
  * Deduplicates incoming paths against the existing cache and against each other
  * via an unordered_set of string_views, then appends new entries directly to
  * the cache and trims it to GlobalState::maxDatabaseSize bytes, including newlines.
@@ -321,15 +336,14 @@ bool saveToDatabase(
 		*newISOFound = false;
 	}
 
-	std::filesystem::path cachePath = GlobalState::databaseDirectory;
-	cachePath /= GlobalState::databaseFilename;
-
 	if (!ensureDatabaseDirectory(GlobalState::databaseDirectory)) return false;
 
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
 
+	const auto directory = databaseDirectory();
+	if (!directory.lock(posix::kLOCK_EX)) return false;
 	std::vector<std::string> combinedCache;
-	readExistingCache(cachePath, combinedCache);
+	if (!readExistingCache(combinedCache)) return false;
 	const std::size_t oldSize = combinedCache.size();
 
 	// Reserve up front: no reallocation, so the string_views below stay valid.
@@ -352,7 +366,7 @@ bool saveToDatabase(
 
 	if (combinedCache.size() == oldSize) return false;
 
-	if (!atomicWriteCache(cachePath, combinedCache, DatabaseWrite::Import)) return false;
+	if (!atomicWriteCache(directory, combinedCache, DatabaseWrite::Import)) return false;
 
 	if (newISOFound) {
 		*newISOFound = true;
@@ -367,8 +381,8 @@ bool saveToDatabase(
  * @brief Loads the ISO database from file into memory.
  *
  * Acquires dbFileMutex, opens the database with O_RDONLY and takes a shared
- * flock. If the open or flock fails, returns without modifying outList. If
- * fstat fails or the file is empty, clears outList and returns. Otherwise
+ * flock. If the open or flock fails, returns without modifying outList. An
+ * empty file clears outList. Read errors leave the previous list intact. Otherwise
  * reads the whole file, splits on newline, strips trailing carriage returns,
  * skips empty lines, and replaces outList with the parsed entries.
  *
@@ -377,7 +391,8 @@ bool saveToDatabase(
 void loadFromDatabase(std::vector<std::string>& outList) {
 
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
-	readExistingCache(GlobalState::databaseFilePath, outList);
+	const auto directory = databaseDirectory();
+	if (directory.lock(posix::kLOCK_SH)) readExistingCache(outList);
 }
 
 /**
@@ -386,6 +401,8 @@ void loadFromDatabase(std::vector<std::string>& outList) {
 bool clearIsoDatabase() {
 
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
+	const auto directory = databaseDirectory();
+	if (!directory.lock(posix::kLOCK_EX)) return false;
 	std::ofstream ofs(GlobalState::databaseFilePath, std::ios::out | std::ios::trunc);
 	if (!ofs) return false;
 

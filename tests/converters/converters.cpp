@@ -1036,6 +1036,15 @@ namespace isocmd_tests {
 			std::atomic<std::size_t> completed{0};
 			CHECK(convertDaaToIso(first.string(), output.string(), &completed));
 			CHECK(readFile(output) == expected && completed.load() == expected.size());
+			// Exercise the same volumes through the separately linked release CLI.
+			if (const auto* sandbox = std::getenv("ISOCMD_TEST_SANDBOX")) {
+				const auto dir = fs::path(sandbox) / "multipart";
+				std::error_code ec;
+				fs::create_directories(dir, ec);
+				CHECK(!ec);
+				for (const auto& file : {first, second, third, output})
+					CHECK(fs::copy_file(file, dir / file.filename(), fs::copy_options::overwrite_existing, ec));
+			}
 			fs::remove(output);
 			fs::remove(third);
 			completed = 0;

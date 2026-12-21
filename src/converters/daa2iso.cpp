@@ -223,23 +223,30 @@ struct DaaContext {
 
 };
 
-static bool writeVolumeSuffix(const DaaContext& ctx) {
-	// Write .d00, 002.daa or 02.daa directly into the reserved suffix.
-	// The field width is a minimum, so later volumes may use more digits.
-	char* suffix = ctx.volumePath.get() + ctx.prefixLength;
-	char* const end = suffix + DaaContext::suffixCapacity;
-	if (ctx.multi == 3) {
-		*suffix++ = '.';
-		*suffix++ = 'd';
+/// Build the complete suffix backwards, then copy it with its terminator.
+/// The width is a minimum, so 99 and 999 can roll over without truncation.
+static void writeVolumeSuffix(const DaaContext& ctx) {
+	char buffer[DaaContext::suffixCapacity];
+	char* const end = buffer + sizeof(buffer);
+	char* p = end;
+	*--p = '\0';
+	if (ctx.multi != 3) {
+		*--p = 'a';
+		*--p = 'a';
+		*--p = 'd';
+		*--p = '.';
 	}
-	if (ctx.multi == 1 && ctx.multinum < 100) *suffix++ = '0';
-	if (ctx.multinum < 10) *suffix++ = '0';
-	const auto [next, error] = std::to_chars(suffix, end - (ctx.multi == 3 ? 1 : sizeof(".daa")), ctx.multinum);
-	if (error != std::errc{}) return false;
-	if (ctx.multi == 3) *next = '\0';
-	else std::memcpy(next, ".daa", sizeof(".daa"));
-
-	return true;
+	const char* const minStart = p - (ctx.multi == 1 ? 3 : 2);
+	unsigned number = static_cast<unsigned>(ctx.multinum);
+	do {
+		*--p = static_cast<char>('0' + number % 10);
+		number /= 10;
+	} while (number || p > minStart);
+	if (ctx.multi == 3) {
+		*--p = 'd';
+		*--p = '.';
+	}
+	std::copy(p, end, ctx.volumePath.get() + ctx.prefixLength);
 }
 
 /**
@@ -249,7 +256,7 @@ static bool ctx_next_volume(DaaContext &ctx) {
 
 	if (!ctx.volumePath || ctx.multinum == std::numeric_limits<int>::max())
 		return false;
-	if (!writeVolumeSuffix(ctx)) return false;
+	writeVolumeSuffix(ctx);
 	// Reuse the input buffer when switching volumes, even after a short read.
 	auto& fd = ctx.fdi;
 	fd.clear();

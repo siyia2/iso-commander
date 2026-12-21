@@ -44,7 +44,10 @@ CLI parser tests reject all 11 format flags before the action, after paths,
 and for actions other than `c2iso`, and reject `--ccd` as unknown. Conversion dispatch tests cover combined
 and duplicate flags, case-insensitive extensions, depth limits, silent mode,
 explicit excluded operands, no matching formats, byte-exact selected outputs
-and database registration. The
+and database registration. The CLI also converts all three multipart DAA
+naming patterns and checks their output against the backend fixture. Eight
+parallel CLI processes convert 160 images and verify that the database retains
+every previous and newly imported path exactly once. The
 converter suite uses the common test harness. CCD,
 MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI fixtures are generated at runtime. No external image
 files or root privileges are required.

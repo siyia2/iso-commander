@@ -58,36 +58,34 @@ void isocmd_tests::terminal_sync::deliverWorkerResizeOnNextPause() noexcept {
 
 }
 
-extern "C" {
-	/**
-	 * @brief Call the unwrapped ppoll implementation from the test shim.
-	 */
-	int __real_ppoll(posix::pollfd*, posix::nfds_t, const posix::timespec*, const posix::sigset_t*);
+// Resolve module types before entering C linkage (GCC 15 lazy loading).
+using PollFunction = int(posix::pollfd*, posix::nfds_t, const posix::timespec*, const posix::sigset_t*);
+extern "C" PollFunction __real_ppoll;
+extern "C" PollFunction __wrap_ppoll;
 
-	// The pause implementation enters this ppoll wait after drawing the prompt
-	// and activating terminal and signal guards.
-	// A resize wakes the wait and repaints before the next call.
-	/**
-	 * @brief Intercept ppoll to apply the fixture’s scripted behavior.
-	 */
-	int __wrap_ppoll(posix::pollfd* fds, posix::nfds_t count, const posix::timespec* timeout,
-		const posix::sigset_t* mask) {
+// The pause implementation enters this ppoll wait after drawing the prompt
+// and activating terminal and signal guards.
+// A resize wakes the wait and repaints before the next call.
+/**
+ * @brief Intercept ppoll to apply the fixture’s scripted behavior.
+ */
+int __wrap_ppoll(posix::pollfd* fds, posix::nfds_t count, const posix::timespec* timeout,
+	const posix::sigset_t* mask) {
 
-		if ((count == 1 || count == 2) && fds && fds[0].fd == posix::kSTDIN_FILENO && mask) {
-			announce(isocmd_tests::terminal_sync::pause);
-			if (std::exchange(workerResizePending, false)) {
-				// Deliver SIGWINCH on another thread immediately before the real wait.
-				// The UI must wake even though no signal interrupts its ppoll().
-				std::thread([] {
-					posix::sigset_t unblocked{};
-					if (posix::sigprocmask(posix::kSIG_SETMASK, nullptr, &unblocked) != 0 ||
-						posix::sigdelset(&unblocked, posix::kSIGWINCH) != 0 ||
-						posix::sigprocmask(posix::kSIG_SETMASK, &unblocked, nullptr) != 0 ||
-						std::raise(posix::kSIGWINCH) != 0) std::terminate();
-				}).join();
-			}
+	if ((count == 1 || count == 2) && fds && fds[0].fd == posix::kSTDIN_FILENO && mask) {
+		announce(isocmd_tests::terminal_sync::pause);
+		if (std::exchange(workerResizePending, false)) {
+			// Deliver SIGWINCH on another thread immediately before the real wait.
+			// The UI must wake even though no signal interrupts its ppoll().
+			std::thread([] {
+				posix::sigset_t unblocked{};
+				if (posix::sigprocmask(posix::kSIG_SETMASK, nullptr, &unblocked) != 0 ||
+					posix::sigdelset(&unblocked, posix::kSIGWINCH) != 0 ||
+					posix::sigprocmask(posix::kSIG_SETMASK, &unblocked, nullptr) != 0 ||
+					std::raise(posix::kSIGWINCH) != 0) std::terminate();
+			}).join();
 		}
-		return __real_ppoll(fds, count, timeout, mask);
-
 	}
+	return __real_ppoll(fds, count, timeout, mask);
+
 }

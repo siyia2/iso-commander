@@ -70,7 +70,7 @@ static std::optional<std::string> prepareStatisticsFiles(const std::string& data
 	}) {
 		if (!std::filesystem::exists(filePath, ec)) {
 			if (ec) return filePath;
-			std::ofstream createFile(filePath);
+			std::ofstream createFile(filePath, std::ios::app);
 		}
 	}
 	return {};
