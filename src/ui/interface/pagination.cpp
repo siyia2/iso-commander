@@ -17,7 +17,7 @@ import isocmd.infra.imageCacheStore;
 import isocmd.filter.backend.filterEngine;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.ui.display.displayModes;
+import isocmd.ui.display.listDisplayState;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.terminalSize;

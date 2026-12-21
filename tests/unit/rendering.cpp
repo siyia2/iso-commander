@@ -23,7 +23,7 @@ import isocmd.ui.display.stringListView;
 import isocmd.ui.interface.pagination;
 import isocmd.infra.isoList;
 import isocmd.infra.imageCacheStore;
-import isocmd.ui.display.displayModes;
+import isocmd.ui.display.listDisplayState;
 import isocmd.util.scopeGuards;
 
 namespace isocmd_tests {

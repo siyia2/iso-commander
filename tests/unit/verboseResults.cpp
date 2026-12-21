@@ -10,7 +10,7 @@
 import isocmd.ops.mountRecords;
 import isocmd.ops.mount;
 import isocmd.ops.umount;
-import isocmd.ui.display.displayModes;
+import isocmd.ui.display.listDisplayState;
 import isocmd.ui.info.verbose;
 
 namespace isocmd_tests {

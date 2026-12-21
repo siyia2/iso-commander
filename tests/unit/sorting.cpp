@@ -13,7 +13,7 @@ import isocmd.infra.isoList;
 import isocmd.infra.threadCaps;
 import isocmd.threadpool.threadpool;
 import isocmd.util.scopeGuards;
-import isocmd.ui.display.displayModes;
+import isocmd.ui.display.listDisplayState;
 import isocmd.ui.display.stringListView;
 import isocmd.util.sort;
 

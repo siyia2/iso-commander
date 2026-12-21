@@ -9,7 +9,7 @@ module isocmd.util.stringManipulation;
 
 import std;
 import isocmd.infra.stringCaches;
-import isocmd.ui.display.displayModes;
+import isocmd.ui.display.listDisplayState;
 
 /**
  * @brief Converts a string to lowercase in-place.

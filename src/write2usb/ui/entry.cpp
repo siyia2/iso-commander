@@ -17,7 +17,7 @@ import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.threadpool.threadpool;
-import isocmd.ui.display.displayModes;
+import isocmd.ui.display.listDisplayState;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.syncOutput;

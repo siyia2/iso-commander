@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file displayModes.cppm
+ * @file listDisplayState.cppm
  * @brief Display preferences for lists and operation results.
  */
 
-export module isocmd.ui.display.displayModes;
+export module isocmd.ui.display.listDisplayState;
 
 import std;
 

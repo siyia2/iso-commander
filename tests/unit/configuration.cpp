@@ -8,7 +8,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.settings.settings;
-import isocmd.ui.display.displayModes;
+import isocmd.ui.display.listDisplayState;
 
 namespace isocmd_tests {
 

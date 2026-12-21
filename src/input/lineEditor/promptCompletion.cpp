@@ -11,7 +11,7 @@ import std;
 import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.ui.display.displayModes;
+import isocmd.ui.display.listDisplayState;
 import isocmd.input.terminalControl;
 import isocmd.ui.display.themes;
 import isocmd.write2usb.state.writeState;

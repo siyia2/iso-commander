@@ -13,7 +13,7 @@ import isocmd.infra.isoList;
 import isocmd.infra.threadCaps;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.workerGroup;
-import isocmd.ui.display.displayModes;
+import isocmd.ui.display.listDisplayState;
 
 namespace {
 

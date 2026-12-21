@@ -315,7 +315,7 @@ miscellaneous UI state module:
 | --- | --- |
 | `IsoListStore::dirty_` | `isocmd.infra.isoList` |
 | `isNonInteractive` | `isocmd.app.execMode` |
-| `ITEMS_PER_PAGE` | `isocmd.ui.display.displayModes` |
+| `ITEMS_PER_PAGE` | `isocmd.ui.display.listDisplayState` |
 | `lockFileDescriptor` | `isocmd.app.instanceLockState` |
 
 These variables retain their process-wide storage duration, initial values and

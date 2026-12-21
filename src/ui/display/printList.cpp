@@ -13,7 +13,7 @@ import isocmd.infra.isoList;
 import isocmd.infra.paths;
 import isocmd.infra.refreshState;
 import isocmd.filter.backend.filterEngine;
-import isocmd.ui.display.displayModes;
+import isocmd.ui.display.listDisplayState;
 import isocmd.ui.display.stringListView;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.terminalSize;
