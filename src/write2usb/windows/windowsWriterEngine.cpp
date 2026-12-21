@@ -616,6 +616,13 @@ namespace windowsWriter_engine::copy {
 			return true;
 		}
 
+		/// Require a path separator so a sibling with the same prefix cannot match.
+		bool isNtfsDestination(const IsoCopyEntry& entry, IsoType isoType, std::string_view mount) {
+			if (isoType != IsoType::WindowsInstall || mount.empty()) return false;
+			const std::string_view path(entry.dst.get());
+			return path.size() > mount.size() && path.starts_with(mount) && path[mount.size()] == '/';
+		}
+
 	} // namespace
 
 	/**
@@ -651,11 +658,7 @@ namespace windowsWriter_engine::copy {
 
 			if (e.isDir) continue;
 
-			const bool toNtfs =
-				(isoType == IsoType::WindowsInstall) && !ntfsMnt.empty() &&
-				std::string_view(e.dst.get()).starts_with(ntfsMnt) &&
-				std::string_view(e.dst.get()).size() > ntfsMnt.size() &&
-				e.dst[ntfsMnt.size()] == '/';
+			const bool toNtfs = isNtfsDestination(e, isoType, ntfsMnt);
 
 			std::uint64_t checksum = 0;
 			if (!copyFileWithProgress(

@@ -985,6 +985,30 @@ namespace isocmd_tests {
 
 	}
 
+	/// Cross both decimal width boundaries for all three DAA naming conventions.
+	static void checkDaaVolumeWidths(const fs::path& directory, const fs::path& output,
+		const std::string& fixture, const std::string& expected, const std::string& header) {
+
+		for (const auto& first : {"series.daa", "series01.daa", "series001.daa"}) {
+			const auto path = directory / first;
+			const bool legacy = path.stem() == "series";
+			const std::size_t width = path.stem() == "series001" ? 3 : 2;
+			const auto split = fixture.size() / 2;
+			CHECK(fixture.size() - split > 100);
+			writeFile(path, fixture.substr(0, split));
+			for (unsigned i = 0; i <= 100; ++i) {
+				auto number = std::to_string(legacy ? i : i + 2);
+				if (number.size() < width) number.insert(0, width - number.size(), '0');
+				const auto name = legacy ? "series.d" + number : "series" + number + ".daa";
+				writeFile(directory / name, header + fixture.substr(split + i, i == 100 ? std::string::npos : 1));
+			}
+			std::atomic<std::size_t> completed{0};
+			CHECK(convertDaaToIso(path.string(), output.string(), &completed));
+			CHECK(readFile(output) == expected && completed.load() == expected.size());
+			fs::remove(output);
+		}
+	}
+
 	/**
 	 * @brief Checks that multiple continuation volumes can be read across chunk boundaries.
 	 */
@@ -994,6 +1018,7 @@ namespace isocmd_tests {
 		std::string volumeHeader(76, '\0');
 		volumeHeader.replace(0, 7, "DAA VOL");
 		fixtureLE(volumeHeader, 16, volumeHeader.size(), 4);
+		checkDaaVolumeWidths(directory, output, fixture, expected, volumeHeader);
 		const auto firstEnd = fixture.size() / 4;
 		const auto secondEnd = fixture.size() * 3 / 4;
 		for (const auto& names : std::array<std::array<std::string_view, 3>, 3>{{

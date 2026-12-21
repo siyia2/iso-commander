@@ -223,6 +223,25 @@ struct DaaContext {
 
 };
 
+static bool writeVolumeSuffix(const DaaContext& ctx) {
+	// Write .d00, 002.daa or 02.daa directly into the reserved suffix.
+	// The field width is a minimum, so later volumes may use more digits.
+	char* suffix = ctx.volumePath.get() + ctx.prefixLength;
+	char* const end = suffix + DaaContext::suffixCapacity;
+	if (ctx.multi == 3) {
+		*suffix++ = '.';
+		*suffix++ = 'd';
+	}
+	if (ctx.multi == 1 && ctx.multinum < 100) *suffix++ = '0';
+	if (ctx.multinum < 10) *suffix++ = '0';
+	const auto [next, error] = std::to_chars(suffix, end - (ctx.multi == 3 ? 1 : sizeof(".daa")), ctx.multinum);
+	if (error != std::errc{}) return false;
+	if (ctx.multi == 3) *next = '\0';
+	else std::memcpy(next, ".daa", sizeof(".daa"));
+
+	return true;
+}
+
 /**
  * @brief Opens and validates the next continuation volume using RAII.
  */
@@ -230,12 +249,7 @@ static bool ctx_next_volume(DaaContext &ctx) {
 
 	if (!ctx.volumePath || ctx.multinum == std::numeric_limits<int>::max())
 		return false;
-	char* suffix = ctx.volumePath.get() + ctx.prefixLength;
-	const auto capacity = DaaContext::suffixCapacity;
-	const int length = ctx.multi == 3
-		? std::snprintf(suffix, capacity, ".d%02d", ctx.multinum)
-		: std::snprintf(suffix, capacity, "%0*d.daa", ctx.multi == 1 ? 3 : 2, ctx.multinum);
-	if (length < 0 || static_cast<std::size_t>(length) >= capacity) return false;
+	if (!writeVolumeSuffix(ctx)) return false;
 	// Reuse the input buffer when switching volumes, even after a short read.
 	auto& fd = ctx.fdi;
 	fd.clear();
