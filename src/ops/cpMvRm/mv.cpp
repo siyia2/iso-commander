@@ -9,7 +9,7 @@ import std;
 import isocmd.util.stringManipulation;
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 

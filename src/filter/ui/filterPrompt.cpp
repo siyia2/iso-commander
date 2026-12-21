@@ -9,7 +9,7 @@ module isocmd.filter.ui.filterPrompt;
 
 import std;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.core.sharedRefreshState;
+import isocmd.infra.sharedRefreshState;
 import isocmd.util.scopeGuards;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.filter.backend.filterEngine;

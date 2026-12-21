@@ -19,7 +19,7 @@ module isocmd.converters.formats;
 
 import std;
 import isocmd.converters.decoding.decompression;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 
 namespace uif_codec = isocmd_decompression;
 

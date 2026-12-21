@@ -5,7 +5,7 @@
  * @brief Locations of persistent application data and configuration files.
  */
 
-export module isocmd.core.paths;
+export module isocmd.infra.paths;
 
 import std;
 

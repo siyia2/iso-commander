@@ -9,7 +9,7 @@ module isocmd.ops.cpMvRm.cpMvRm;
 
 import std;
 
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.platform.posix;
 
 namespace {

@@ -11,9 +11,9 @@ import std;
 import isocmd.util.stringManipulation;
 import isocmd.write2usb.ui.dispatch;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.core.cancellation;
-import isocmd.core.isoList;
-import isocmd.core.sharedRefreshState;
+import isocmd.infra.cancellation;
+import isocmd.infra.isoList;
+import isocmd.infra.sharedRefreshState;
 import isocmd.settings.paginationState;
 import isocmd.database.databaseOps;
 import isocmd.filter.backend.filterEngine;
@@ -35,7 +35,7 @@ import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.converters.shared.imageFormat;
-import isocmd.core.imageCacheStore;
+import isocmd.infra.imageCacheStore;
 import isocmd.proc.processConversions;
 
 namespace {

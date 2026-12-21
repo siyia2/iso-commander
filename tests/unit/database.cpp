@@ -7,9 +7,9 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.core.paths;
-import isocmd.core.isoList;
-import isocmd.core.cancellation;
+import isocmd.infra.paths;
+import isocmd.infra.isoList;
+import isocmd.infra.cancellation;
 import isocmd.database.refreshReport;
 import isocmd.database.databaseOps;
 

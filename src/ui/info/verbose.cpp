@@ -15,7 +15,7 @@ import isocmd.ops.mount;
 import isocmd.ops.mountRecords;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.database.refreshReport;
 import isocmd.input.terminalControl;
 import isocmd.ui.interface.pausePrompts;

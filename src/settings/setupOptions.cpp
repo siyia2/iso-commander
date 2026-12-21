@@ -8,8 +8,8 @@
 module isocmd.settings.settings;
 
 import std;
-import isocmd.core.paths;
-import isocmd.core.threadCaps;
+import isocmd.infra.paths;
+import isocmd.infra.threadCaps;
 import isocmd.settings.paginationState;
 
 namespace fs = std::filesystem;

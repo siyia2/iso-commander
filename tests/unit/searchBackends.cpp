@@ -7,8 +7,8 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.core.cancellation;
-import isocmd.core.imageCacheStore;
+import isocmd.infra.cancellation;
+import isocmd.infra.imageCacheStore;
 import isocmd.search.backend.imageSearchBackend;
 import isocmd.search.backend.isoTraversal;
 import isocmd.search.backend.searchObservers;

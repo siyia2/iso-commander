@@ -12,7 +12,7 @@ import isocmd.ui.info.help;
 import isocmd.ui.info.verbose;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;

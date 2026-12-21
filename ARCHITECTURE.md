@@ -79,8 +79,8 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/settings/`](src/settings/) | Configuration defaults, loading, validation and interactive settings. |
 | [`src/util/`](src/util/) | Natural sorting, string handling and ownership helpers. |
 | [`src/util/units/`](src/util/units/) | Shared decimal speed and binary size formatting. |
-| [`src/core/`](src/core/) | Image cache operations, database and configuration paths, thread-local string caches and thread limits. |
-| [`modules/isocmd/core/`](modules/isocmd/core/) | Shared paths, image cache storage, thread-local string caches, lists, mutexes, cancellation and thread limits. |
+| [`src/infra/`](src/infra/) | Image cache operations, database and configuration paths, thread-local string caches and thread limits. |
+| [`modules/isocmd/infra/`](modules/isocmd/infra/) | Shared paths, image cache storage, thread-local string caches, lists, mutexes, cancellation and thread limits. |
 | [`modules/isocmd/platform/posix.cppm`](modules/isocmd/platform/posix.cppm) | Linux/POSIX types, constants and direct libc declarations. |
 | [`tests/`](tests/) | Native C++ regression tests and shell runners. |
 
@@ -204,7 +204,7 @@ formatting and releases the lock. See `cleanupAndExit()` in `main.cpp`.
 
 The persistent database is a newline-separated list of ISO paths, not a relational
 database. Paths are derived from `HOME` and declared in
-[`modules/isocmd/core/paths.cppm`](modules/isocmd/core/paths.cppm).
+[`modules/isocmd/infra/paths.cppm`](modules/isocmd/infra/paths.cppm).
 
 - Database: `~/.local/share/isocmd/database/iso_commander_database.txt`
 - Configuration: `~/.config/isocmd/config`
@@ -256,10 +256,10 @@ traversals conservatively retry deferred roots unless cancelled.
 Conversion dispatch uses the shared
 `ImageFormat` type and the same supported extensions in CLI and interactive discovery.
 
-[`isocmd.core.imageCacheStore`](modules/isocmd/core/imageCacheStore.cppm) owns
+[`isocmd.infra.imageCacheStore`](modules/isocmd/infra/imageCacheStore.cppm) owns
 `ImageCacheStore`, with eight typed cache entries, each containing a file vector
 and its mutex. `kindFor()` maps search modes to cache kinds. Consumers import
-`core.imageCacheStore` directly and access the corresponding entry through
+`infra.imageCacheStore` directly and access the corresponding entry through
 `imageCaches.entry(kind)` on the UI thread after workers join, or while holding the
 entry mutex. Parallel discovery takes one immutable `lookupSnapshot()` before
 submitting directory tasks and shares it by const reference until all submitted
@@ -269,7 +269,7 @@ entry when accessing the live cache. Worker result sets transfer nodes
 into the discovered-path set after all workers join, without copying unique path
 strings. The live cache is merged only if cancellation has not been requested
 at the commit boundary; cancelled discoveries are discarded while existing cache
-entries and processed-file counts are preserved. `core.isoList` owns the ISO list and its mutex;
+entries and processed-file counts are preserved. `infra.isoList` owns the ISO list and its mutex;
 `ui.info.verbose` owns the shared operation result mutex.
 These are distinct from the persistent ISO database. New conversion outputs and
 existing regular ISO destinations are passed back to the batch controller for
@@ -474,7 +474,7 @@ Two named modules in `modules/isocmd/converters/decoding/` contain reusable deco
   including the valid prefix before a malformed sector. Short reads and invalid
   sectors fail conversion and trigger output cleanup. Format-specific detection
   remains in each backend. The module imports `std` and
-  `isocmd.core.cancellation`.
+  `isocmd.infra.cancellation`.
 - [`decompression.cppm`](modules/isocmd/converters/decoding/decompression.cppm)
   provides caller-owned DEFLATE and LZMA decoder state, zlib decoding and x86 BCJ
   decoding. The decoder implementations reside in the module, with private helpers
@@ -659,7 +659,7 @@ Important shared-state contracts:
   `observeCancellation()` records whether an individual operation actually saw
   the stop request. Distinguish cancellation from failure, skip and success.
 - `VerboseResultStore` in `ui.info.verbose` owns shared results and their mutex;
-  `IsoListStore` in `core.isoList` owns the ISO list and its mutex.
+  `IsoListStore` in `infra.isoList` owns the ISO list and its mutex.
   ISO list views retain stable vector identity for pending selections; borrowed
   mutable access is restricted by the existing lock or quiescent-phase contract.
   Result publication uses the existing batched locking; result views are read
@@ -803,7 +803,7 @@ rules, coverage and known limitations.
 | File operations or database updates | `src/proc/processCpMvRm.cpp`, `src/ops/`, `src/database/` | Unit and integration; privileged for mounts |
 | Image compatibility | `src/ops/convert.cpp`, `src/converters/`, size estimation helpers | Converter suite; real-image comparisons |
 | USB validation or writing | `src/write2usb/device/`, `writer/`, `windows/` within the USB subsystem | Unit, integration and privileged |
-| Cancellation or progress | Operation batch controller, `core/cancellation.cppm`, UI reporting | Unit and integration; relevant privileged tests |
+| Cancellation or progress | Operation batch controller, `infra/cancellation.cppm`, UI reporting | Unit and integration; relevant privileged tests |
 | Native input or terminal behavior | `src/input/lineEditor/`, `src/input/signalsAndTermios.cpp`, `src/ui/` | Native editor PTY and integration |
 | Configuration or build behavior | `src/settings/`, `Makefile` | Unit and affected build variants |
 

@@ -13,7 +13,7 @@
 export module isocmd.converters.decoding.legacySector;
 
 import std;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 
 export namespace isocmd_legacy_sector {
 

@@ -9,7 +9,7 @@ module isocmd.write2usb.ui.dispatch;
 
 import std;
 import isocmd.platform.posix;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.settings.settings;

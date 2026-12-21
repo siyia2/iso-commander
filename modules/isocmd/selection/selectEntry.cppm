@@ -8,7 +8,7 @@
 export module isocmd.selection.selectEntry;
 
 import std;
-import isocmd.core.sharedRefreshState;
+import isocmd.infra.sharedRefreshState;
 
 export {
 

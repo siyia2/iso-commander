@@ -5,7 +5,7 @@
  * @brief Shared state for background refresh and interactive repaint coordination.
  */
 
-export module isocmd.core.sharedRefreshState;
+export module isocmd.infra.sharedRefreshState;
 
 import std;
 

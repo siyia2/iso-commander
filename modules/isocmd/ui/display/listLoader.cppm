@@ -8,7 +8,7 @@
 export module isocmd.ui.display.listLoader;
 
 import std;
-import isocmd.core.sharedRefreshState;
+import isocmd.infra.sharedRefreshState;
 
 import isocmd.ui.display.printList;
 

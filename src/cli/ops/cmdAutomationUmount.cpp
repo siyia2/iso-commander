@@ -10,7 +10,7 @@ module isocmd.cli.cmdAutomation;
 import std;
 import isocmd.input.terminalControl;
 import isocmd.platform.posix;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 
 namespace fs = std::filesystem;
 

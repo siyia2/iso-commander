@@ -13,7 +13,7 @@ module isocmd.converters.formats;
 import std;
 
 import isocmd.converters.ccd2iso;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.platform.posix;
 
 namespace fs = std::filesystem;

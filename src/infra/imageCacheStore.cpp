@@ -5,7 +5,7 @@
  * @brief Storage and retrieval of cached image paths by format.
  */
 
-module isocmd.core.imageCacheStore;
+module isocmd.infra.imageCacheStore;
 
 import std;
 

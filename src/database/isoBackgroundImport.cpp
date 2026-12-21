@@ -11,8 +11,8 @@ module isocmd.database.databaseOps;
 
 import std;
 
-import isocmd.core.paths;
-import isocmd.core.sharedRefreshState;
+import isocmd.infra.paths;
+import isocmd.infra.sharedRefreshState;
 import isocmd.search.backend.isoTraversal;
 import isocmd.threadpool.threadpool;
 

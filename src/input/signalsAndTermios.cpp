@@ -10,7 +10,7 @@ module isocmd.input.terminalControl;
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.app.instanceLockState;
 
 /**

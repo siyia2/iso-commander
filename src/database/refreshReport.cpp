@@ -9,8 +9,8 @@ module isocmd.database.refreshReport;
 
 import std;
 import isocmd.database.databaseOps;
-import isocmd.core.isoList;
-import isocmd.core.cancellation;
+import isocmd.infra.isoList;
+import isocmd.infra.cancellation;
 
 /**
  * @brief Counts entries in @p allIsoFiles that are not in

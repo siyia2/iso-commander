@@ -7,7 +7,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.terminalControl;
 import isocmd.ui.bar.progressBar;

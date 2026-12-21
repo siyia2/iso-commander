@@ -8,7 +8,7 @@
 export module isocmd.filter.ui.filterPreview;
 
 import std;
-import isocmd.core.sharedRefreshState;
+import isocmd.infra.sharedRefreshState;
 
 export {
 

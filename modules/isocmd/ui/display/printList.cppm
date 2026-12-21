@@ -9,7 +9,7 @@ export module isocmd.ui.display.printList;
 
 import std;
 import isocmd.ui.display.stringListView;
-import isocmd.core.sharedRefreshState;
+import isocmd.infra.sharedRefreshState;
 
 export {
 

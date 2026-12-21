@@ -7,7 +7,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.ops.mount;
 import isocmd.ops.umount;
 

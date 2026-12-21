@@ -12,8 +12,8 @@ import isocmd.converters.shared.imageFormat;
 import isocmd.ui.info.help;
 
 // Third-Party Library Headers
-import isocmd.core.isoList;
-import isocmd.core.imageCacheStore;
+import isocmd.infra.isoList;
+import isocmd.infra.imageCacheStore;
 import isocmd.settings.paginationState;
 import isocmd.filter.backend.filterEngine;
 import isocmd.input.terminalControl;

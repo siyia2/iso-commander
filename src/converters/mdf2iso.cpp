@@ -11,7 +11,7 @@
 module isocmd.converters.mdf2iso;
 
 import std;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 
 namespace fs = std::filesystem;
 

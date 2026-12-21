@@ -14,7 +14,7 @@ module;
 module isocmd.filter.backend.filterQuery;
 
 import std;
-import isocmd.core.threadCaps;
+import isocmd.infra.threadCaps;
 import isocmd.threadpool.workerGroup;
 import isocmd.util.stringManipulation;
 

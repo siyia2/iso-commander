@@ -7,7 +7,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.write2usb.writer.writer;
 import isocmd.write2usb.state.writeState;
 import isocmd.write2usb.windows.windowsWriterEngine;

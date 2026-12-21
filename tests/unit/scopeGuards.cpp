@@ -7,7 +7,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.core.sharedRefreshState;
+import isocmd.infra.sharedRefreshState;
 import isocmd.app.main;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.selection.pendingSelection;

@@ -14,7 +14,7 @@ module isocmd.ops.mount;
 import std;
 import isocmd.ops.mountRecords;
 import isocmd.platform.posix;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;

@@ -8,8 +8,8 @@
 module isocmd.search.backend.imageSearchBackend;
 
 import std;
-import isocmd.core.cancellation;
-import isocmd.core.imageCacheStore;
+import isocmd.infra.cancellation;
+import isocmd.infra.imageCacheStore;
 import isocmd.search.backend.searchObservers;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.workerGroup;

@@ -7,8 +7,8 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.core.paths;
-import isocmd.core.sharedRefreshState;
+import isocmd.infra.paths;
+import isocmd.infra.sharedRefreshState;
 import isocmd.database.databaseOps;
 
 namespace isocmd_tests {

@@ -12,7 +12,7 @@ import isocmd.converters.mdf2iso;
 import isocmd.ops.convert;
 import isocmd.converters.formats;
 import isocmd.ui.info.verbose;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.converters.shared.imageFormat;
 import isocmd.converters.shared.sizeEstimation;
 

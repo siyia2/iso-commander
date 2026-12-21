@@ -8,7 +8,7 @@
 module isocmd.util.stringManipulation;
 
 import std;
-import isocmd.core.stringCaches;
+import isocmd.infra.stringCaches;
 import isocmd.ui.display.display;
 
 /**

@@ -8,7 +8,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.ops.cpMvRm.cpMvRm;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.ui.info.verbose;
 import isocmd.ui.display.themes;
 import isocmd.database.databaseOps;

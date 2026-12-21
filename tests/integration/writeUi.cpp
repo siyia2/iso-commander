@@ -8,7 +8,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;

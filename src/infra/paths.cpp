@@ -5,7 +5,7 @@
  * @brief User-specific paths for application data and configuration.
  */
 
-module isocmd.core.paths;
+module isocmd.infra.paths;
 
 import std;
 

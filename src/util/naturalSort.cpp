@@ -8,9 +8,9 @@
 module isocmd.util.sort;
 
 import std;
-import isocmd.core.imageCacheStore;
-import isocmd.core.isoList;
-import isocmd.core.threadCaps;
+import isocmd.infra.imageCacheStore;
+import isocmd.infra.isoList;
+import isocmd.infra.threadCaps;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.workerGroup;
 import isocmd.ui.display.display;

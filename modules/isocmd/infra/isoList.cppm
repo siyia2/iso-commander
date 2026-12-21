@@ -5,7 +5,7 @@
  * @brief In-memory ISO paths shared by list operations.
  */
 
-export module isocmd.core.isoList;
+export module isocmd.infra.isoList;
 
 import std;
 

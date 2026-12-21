@@ -14,7 +14,7 @@ import isocmd.util.units.sizeFormatting;
 import isocmd.ops.shared.operationResults;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.app.execMode;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;

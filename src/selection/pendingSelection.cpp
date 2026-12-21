@@ -8,7 +8,7 @@
 module isocmd.selection.pendingSelection;
 
 import std;
-import isocmd.core.sharedRefreshState;
+import isocmd.infra.sharedRefreshState;
 import isocmd.input.indexParsing;
 
 namespace select_shared {

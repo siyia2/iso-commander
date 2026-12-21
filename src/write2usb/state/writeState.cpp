@@ -8,7 +8,7 @@
 module isocmd.write2usb.state.writeState;
 
 import std;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 
 /**
  * @brief Checks whether immediate or latched USB write cancellation is requested.

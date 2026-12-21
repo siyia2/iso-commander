@@ -9,9 +9,9 @@ module isocmd.ui.display.printList;
 
 import std;
 import isocmd.input.history;
-import isocmd.core.isoList;
-import isocmd.core.paths;
-import isocmd.core.sharedRefreshState;
+import isocmd.infra.isoList;
+import isocmd.infra.paths;
+import isocmd.infra.sharedRefreshState;
 import isocmd.settings.paginationState;
 import isocmd.filter.backend.filterEngine;
 import isocmd.ui.display.display;

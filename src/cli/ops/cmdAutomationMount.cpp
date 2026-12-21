@@ -9,7 +9,7 @@ module isocmd.cli.cmdAutomation;
 
 import std;
 import isocmd.platform.posix;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 namespace fs = std::filesystem;
 
 using namespace IsoCli;

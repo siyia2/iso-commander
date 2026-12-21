@@ -5,7 +5,7 @@
  * @brief Thread-local storage for cached string transformations.
  */
 
-module isocmd.core.stringCaches;
+module isocmd.infra.stringCaches;
 
 import std;
 

@@ -8,7 +8,7 @@
 module isocmd.threadpool.threadpool;
 
 import std;
-import isocmd.core.threadCaps;
+import isocmd.infra.threadCaps;
 import isocmd.threadpool.moveOnlyTask;
 
 // A slot belongs to the queue and is borrowed for one operation. Each slot

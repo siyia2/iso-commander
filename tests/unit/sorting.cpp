@@ -7,10 +7,10 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.core.imageCacheStore;
+import isocmd.infra.imageCacheStore;
 import isocmd.converters.shared.imageFormat;
-import isocmd.core.isoList;
-import isocmd.core.threadCaps;
+import isocmd.infra.isoList;
+import isocmd.infra.threadCaps;
 import isocmd.threadpool.threadpool;
 import isocmd.util.scopeGuards;
 import isocmd.ui.display.display;

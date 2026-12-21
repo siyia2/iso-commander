@@ -10,7 +10,7 @@ module isocmd.input.history;
 import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.core.paths;
+import isocmd.infra.paths;
 import isocmd.input.terminalControl;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.cli.syncOutput;

@@ -5,7 +5,7 @@
  * @brief Thread-local caches for path transformations and display strings.
  */
 
-export module isocmd.core.stringCaches;
+export module isocmd.infra.stringCaches;
 
 import std;
 

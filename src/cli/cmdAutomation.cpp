@@ -9,7 +9,7 @@ module isocmd.cli.cmdAutomation;
 
 import std;
 import isocmd.converters.shared.imageFormat;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.app.execMode;
 import isocmd.input.terminalControl;
 

@@ -11,7 +11,7 @@
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.filter.backend.filterEngine;
 import isocmd.filter.ui.filterPreview;
-import isocmd.core.sharedRefreshState;
+import isocmd.infra.sharedRefreshState;
 import isocmd.settings.paginationState;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;

@@ -11,7 +11,7 @@ import isocmd.write2usb.util.isoDetection;
 import isocmd.write2usb.writer.alignedBuffer;
 import isocmd.write2usb.state.writeState;
 import isocmd.write2usb.writer.checksum;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 
 namespace isocmd_tests {
 

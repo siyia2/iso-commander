@@ -5,7 +5,7 @@
  * @brief Shared cancellation state and operation checkpoints.
  */
 
-export module isocmd.core.cancellation;
+export module isocmd.infra.cancellation;
 
 import std;
 

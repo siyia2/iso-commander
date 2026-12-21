@@ -8,7 +8,7 @@
 module isocmd.search.backend.isoTraversal;
 
 import std;
-import isocmd.core.cancellation;
+import isocmd.infra.cancellation;
 import isocmd.search.backend.searchObservers;
 
 /**

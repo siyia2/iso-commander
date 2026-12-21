@@ -13,8 +13,8 @@ import std;
 import isocmd.ops.shared.operationResults;
 import isocmd.threadpool.workerGroup;
 
-import isocmd.core.cancellation;
-import isocmd.core.threadCaps;
+import isocmd.infra.cancellation;
+import isocmd.infra.threadCaps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.ops.mount;
