@@ -13,7 +13,7 @@ import isocmd.write2usb.ui.dispatch;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.cancellation;
 import isocmd.infra.isoList;
-import isocmd.infra.sharedRefreshState;
+import isocmd.infra.refreshState;
 import isocmd.settings.paginationState;
 import isocmd.database.databaseOps;
 import isocmd.filter.backend.filterEngine;

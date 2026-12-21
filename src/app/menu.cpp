@@ -13,7 +13,7 @@ import std;
 import isocmd.converters.shared.imageFormat;
 import isocmd.search.ui.search;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.infra.sharedRefreshState;
+import isocmd.infra.refreshState;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;

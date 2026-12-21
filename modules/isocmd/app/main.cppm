@@ -8,7 +8,7 @@
 export module isocmd.app.main;
 
 import std;
-import isocmd.infra.sharedRefreshState;
+import isocmd.infra.refreshState;
 
 export {
 

@@ -18,7 +18,7 @@ import isocmd.write2usb.writer.alignedBuffer;
 import isocmd.write2usb.state.telemetry;
 import isocmd.write2usb.writer.checksum;
 import isocmd.write2usb.state.writeState;
-import isocmd.write2usb.util.isoDetection;
+import isocmd.write2usb.detection.isoDetection;
 import isocmd.write2usb.windows.windowsWriter;
 
 namespace {

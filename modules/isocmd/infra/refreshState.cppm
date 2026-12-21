@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file sharedRefreshState.cppm
+ * @file refreshState.cppm
  * @brief Shared state for background refresh and interactive repaint coordination.
  */
 
-export module isocmd.infra.sharedRefreshState;
+export module isocmd.infra.refreshState;
 
 import std;
 

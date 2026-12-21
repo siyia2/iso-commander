@@ -5,7 +5,7 @@
  * @brief Optical-image recognition and heuristic Windows media detection.
  */
 
-export module isocmd.write2usb.util.isoDetection;
+export module isocmd.write2usb.detection.isoDetection;
 
 import isocmd.platform.posix;
 

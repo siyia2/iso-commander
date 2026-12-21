@@ -12,7 +12,7 @@ module isocmd.settings.settings;
 import std;
 
 import isocmd.settings.paginationState;
-import isocmd.ui.display.display;
+import isocmd.ui.display.displayModes;
 import isocmd.ui.display.themes;
 
 // Shared by initial configuration loading and incremental settings changes.

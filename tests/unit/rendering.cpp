@@ -17,14 +17,14 @@ import isocmd.ui.interface.pausePrompts;
 import isocmd.write2usb.ui.formatting;
 import isocmd.util.units.sizeFormatting;
 import isocmd.settings.paginationState;
-import isocmd.infra.sharedRefreshState;
+import isocmd.infra.refreshState;
 import isocmd.filter.backend.filterEngine;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.stringListView;
 import isocmd.ui.interface.pagination;
 import isocmd.infra.isoList;
 import isocmd.infra.imageCacheStore;
-import isocmd.ui.display.display;
+import isocmd.ui.display.displayModes;
 import isocmd.util.scopeGuards;
 
 namespace isocmd_tests {

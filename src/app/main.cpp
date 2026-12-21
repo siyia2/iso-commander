@@ -16,7 +16,7 @@ import isocmd.infra.cancellation;
 import isocmd.infra.imageCacheStore;
 import isocmd.infra.isoList;
 import isocmd.infra.paths;
-import isocmd.infra.sharedRefreshState;
+import isocmd.infra.refreshState;
 import isocmd.app.execMode;
 import isocmd.app.instanceLockState;
 import isocmd.database.databaseOps;

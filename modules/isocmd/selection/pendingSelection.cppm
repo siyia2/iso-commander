@@ -8,7 +8,7 @@
 export module isocmd.selection.pendingSelection;
 
 import std;
-import isocmd.infra.sharedRefreshState;
+import isocmd.infra.refreshState;
 
 export {
 

@@ -8,7 +8,7 @@
 export module isocmd.search.ui.search;
 
 import std;
-import isocmd.infra.sharedRefreshState;
+import isocmd.infra.refreshState;
 import isocmd.infra.imageCacheStore;
 
 export {

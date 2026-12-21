@@ -9,14 +9,14 @@ module isocmd.filter.ui.filterPrompt;
 
 import std;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.infra.sharedRefreshState;
+import isocmd.infra.refreshState;
 import isocmd.util.scopeGuards;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.filter.backend.filterEngine;
 import isocmd.input.history;
 import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.ui.display.display;
+import isocmd.ui.display.displayModes;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.syncOutput;

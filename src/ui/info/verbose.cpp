@@ -8,7 +8,7 @@
 module isocmd.ui.info.verbose;
 
 import std;
-import isocmd.ui.display.display;
+import isocmd.ui.display.displayModes;
 import isocmd.util.stringManipulation;
 import isocmd.ops.umount;
 import isocmd.ops.mount;
