@@ -1,0 +1,4 @@
+build/
+bin/
+/isocmd
+.std-cache/

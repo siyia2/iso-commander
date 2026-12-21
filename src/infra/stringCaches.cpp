@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * @file stringCaches.cpp
+ * @brief Thread-local storage for cached string transformations.
+ */
+
+module isocmd.infra.stringCaches;
+
+import std;
+
+namespace GlobalCaches {
+	/// Thread-local cache of string transformation results.
+	thread_local std::unordered_map<
+		std::string,
+		std::string,
+		StringViewHash,
+		std::equal_to<>
+	> transformationCache;
+
+	/// Thread-local cache of parsed unmount entries.
+	thread_local std::unordered_map<
+		std::string,
+		std::tuple<std::string, std::string, std::string>,
+		StringViewHash,
+		std::equal_to<>
+	> cachedParsesForUmount;
+}

@@ -1,88 +1,94 @@
 # iso-commander
+Mount ISOs, convert images, write bootable USB drives — done right
 
-![iso-commander-preview](https://github.com/user-attachments/assets/47298b0c-0dc0-4c26-a6cb-e6e6b68c2d92)
+![Demo](preview/iso-commander-preview.gif)
 
+## Getting Started
 
-Port of bash shell program mounter_elite to C++ 
-https://github.com/siyia2/mounter_elite
+### Installation
 
-High performance `ISO` manager written in pure C++. `ISOs` are mounted under `/mnt/iso_{name}` format and conversions are stored in their respective source directories. `ROOT` access is required for `mount` `umount` and `write` operations.
+1. **Arch Linux (AUR)** — `yay -S iso-commander` or `yay -S iso-commander-bin`
+2. **Static Binary** — Download from the [latest release](https://github.com/siyia2/iso-commander/releases)
+3. **Source** — `make` (requires GCC 15+)
 
-For best experience execute with: `sudo isocmd`.
+### Dependencies
 
-Configuration file location: `/root/.config/isocmd/config` || `~/.config/isocmd/config`.
+| Platform | Packages |
+|--------|----------|
+| Arch | `util-linux` |
+| Debian | `libmount-dev` `libblkid-dev` |
+| Optional (Windows writer) |`dosfstools` `ntfsprogs`/`ntfs-3g` `parted` |
 
-Database folder location: `/root/.local/share/isocmd/database/` || `~/.local/share/isocmd/database/`.
+<br>
 
-## ✨ Features
+**Supported Operations**
+> Mount · Unmount · Copy · Move · Delete · Write to USB · Convert to ISO
 
-💾 Smart ISO Storage & Retrieval:
+**Convert to ISO — Supported Formats (archival — may break emulator compatibility)**
+> `.bin` · `.img`  · `.daa` · `.gbi` · `.mdf` · `.nrg` · `.uif` · `.b5i` · `.bwi` · `.cdi` · `.pdi`
 
-* Minimizes disk thrashing.
-* Optimizes file access performance.
-* Optional automatic imports to database.
+### Notes
+- Root access is required for `mount`, `umount`, and `write` operations. Run with `sudo isocmd`
+- ISO files are mounted under `/mnt/ISOs/`
+- Converted files are saved to the source image directory
+- Config: `/root/.config/isocmd/config` — Database: `/root/.local/share/isocmd/database/`
 
+> Non-root equivalents use `~/.config/isocmd/` and `~/.local/share/isocmd/` respectively
 
-🖥️ Advanced Terminal Interface:
+## Features
 
-* Robust tab completion and pagination.
-* Comprehensive command history.
-* Advanced progress tracking.
-* Optional non-interactive mode.
-* Full RGB color support.
+⚡ **High-Performance Architecture**
+- Single self-contained executable binary
+- Native C++ — no Python runtime, no shell wrappers
+- Multithreaded, lock-free processing — scales from 1 to 10,000 ISO files
 
+💾 **Smart ISO Management**
+- Persistent database with atomic writes
+- Minimized disk thrashing and optimized file access
+- Optional automatic imports to database
 
-⚡ High-Performance Architecture:
+🖥️ **Terminal Interface**
+- Tab completion, pagination, and command history
+- Real-time progress tracking and non-interactive mode
+- Built-in theme engine with full RGB color support
 
-* Native C++ implementation.
-* Direct libmount and umount2 system calls.
-* Zero external library dependencies for terminal control.
+🖊️ **Best-in-Class USB Write Engine**
+- Automatic ISO detection — custom write method for Windows vs Hybrid
+- No wimlib, no file splitting — `install.wim` routed to NTFS natively
+- Dynamic NTFS driver selection — `NTFSPLUS` is preferred for best performance
 
+## USB Boot Mode Support
 
-🔀 Concurrent Processing:
+| ISO Type         | Write Method      | BIOS | UEFI | CRC-64 |
+|------------------|-------------------|:----:|:----:|:------:|
+| Windows < 10     | Unsupported       | ✗    | ✗    | ✗      |
+| Windows 10/11    | GPT + FAT32 + NTFS | ✗    | ✓    | ◇      |
+| Windows 10/11 PE | GPT + FAT32       | ✗    | ✓    | ◇      |
+| Hybrid           | Raw Sector Copy   | ✓ *  | ✓ *  | ◇      |
 
-* Multithreaded asynchronous task handling.
-* Lock-free operations.
-* Scalable from 1 to 10,000 ISO files.
+> \* Boot compatibility depends on the source ISO\
+> ◇ Optional readback verification
 
+## Development
 
-📂 Supports multiple ISO filesystem types:
+ISO Commander is independently developed and maintained by **Siyia2**, with AI-assisted implementation, refactoring, code review, testing and documentation.
+Architectural decisions, feature scope, validation and release management remain under the maintainer's direction.
 
-- iso9660
-- UDF
-- HFSPlus
-- Rock Ridge
-- Joliet
-- ISOFs
-
-
-⚙️ Supported Operations:
-
-* Mount/Unmount ISO
-* Copy/Move ISO
-* Delete ISO
-* Write ISO to Removable USB Drives
-* Convert (.bin/.img/.mdf/.nrg) to ISO
-
-## Make dependencies
-- Archlinux: `readline util-linux`.
-- Debian: `libreadline-dev libmount-dev`.
-
-## Ways to Install
-* Download the binary from latest release.
-* Download and compile from source with `make`.
-* On ArchLinux `iso-commander` is available from the `AUR`.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the source layout and execution flows, [AGENTS.md](AGENTS.md) for AI-assisted development and maintenance guidelines, and [tests/README.md](tests/README.md) for regression testing.
 
 ## 🏆 Credits
-Special thanks to the original authors of the conversion tools:
 
-* Salvatore Santagati (mdf2iso).
-* Grégory Kokanosky (nrg2iso).
-* Danny Kurniawan and Kerry Harris (ccd2iso).
+All ISO Commander converter ports and their shared modules are distributed under **GPL-3.0-or-later**, consistent with the project [LICENSE](LICENSE). Original upstream copyright and license notices are retained. The licenses listed below identify the upstream versions — special thanks to their original authors:
 
-Original Licenses:
-- ccd2iso -> GPL2 or later
-- mdf2iso -> GPL2 or later
-- nrg2iso -> GPL3 or later (as of 2021)
+- **mdf2iso**, **b5i2iso**, **cdi2iso** & **pdi2iso** — Salvatore Santagati *(GPL-2.0-or-later)*
+- **daa2iso** & **uif2iso** — Luigi Auriemma *(GPL-2.0-or-later)*
+- **ccd2iso** — Danny Kurniawan & Kerry Harris *(GPL-2.0-or-later)*
+- **nrg2iso** — Grégory Kokanosky *(GPL-3.0-or-later, as of 2021)*
 
- Note: Their original code has been modernized and ported to C++.
+DAA/GBI and UIF use a common dependency-free decompression module.
+The shared decompression code incorporates the following GPL-compatible
+components, distributed as part of ISO-Commander under GPL-3.0-or-later,
+with their original licensing, attribution and public-domain notices preserved:
+
+- **tinflate** — Joergen Ibsen (Jibz) *(Zlib; modified by Luigi Auriemma)*
+- **LZMA decoder & x86 BCJ filter** — Igor Pavlov *(public domain)*

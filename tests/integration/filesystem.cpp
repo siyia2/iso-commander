@@ -1,0 +1,611 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * @file filesystem.cpp
+ * @brief Checks real file operations, failure cleanup and directory traversal on temporary fixtures.
+ */
+
+#include "../common/testHarness.h"
+
+import isocmd.ops.cpMvRm.cpMvRmEngine;
+import isocmd.infra.cancellation;
+import isocmd.ops.opResults;
+import isocmd.ui.info.verbose;
+import isocmd.ui.display.themes;
+import isocmd.database.databaseOps;
+import isocmd.search.backend.isoTraversal;
+import isocmd.search.backend.searchObservers;
+
+namespace isocmd_tests {
+
+	/**
+	 * @brief Exercise copy error reporting and cleanup for failed destinations.
+	 */
+	static void checkCopyFailures(const fs::path& directory, const fs::path& src, const fs::path& dst, const std::string& payload, std::atomic<std::size_t>& bytes) {
+
+		std::error_code ec;
+		CHECK(!bufferedCopyWithProgress(directory/"missing", dst, &bytes, ec) && ec);
+		CHECK(!fs::exists(dst) && copyPartials(dst.parent_path()).empty());
+		// Rename failure after copying must preserve both source and existing directory.
+		fs::create_directory(dst); writeFile(dst/"keep", "sentinel"); ec.clear();
+		CHECK(!bufferedCopyWithProgress(src, dst, nullptr, ec) && ec);
+		CHECK(readFile(src) == payload && readFile(dst/"keep") == "sentinel" && copyPartials(dst.parent_path()).empty());
+
+	}
+
+	/**
+	 * @brief Check source removal and the resulting destination files.
+	 */
+	static void checkMoveAndDelete(OperationContext& ctx, const fs::path& dst, const fs::path& moved, const std::string& payload, const std::atomic<std::size_t>& done, const std::atomic<std::size_t>& failed, const std::atomic<std::size_t>& bytes, const std::atomic<bool>& ok) {
+
+		CHECK(performMoveOperation(ctx, {dst, moved, "test", "copy.iso", "test/", "moved.iso"}, payload.size()));
+		CHECK(!fs::exists(dst) && readFile(moved) == payload && done == 2 && bytes == 2*payload.size());
+		performDeleteOperation(ctx, moved, "test", "moved.iso", payload.size());
+		CHECK(!fs::exists(moved) && done == 3 && bytes == 3*payload.size());
+		performDeleteOperation(ctx, moved, "test", "moved.iso", payload.size());
+		CHECK(failed == 1 && !ok && bytes == 3*payload.size());
+
+	}
+
+	/**
+	 * @brief Check abbreviated source and destination labels in transfer errors.
+	 */
+	static void checkCompactTransferErrors() {
+
+		std::unordered_set<std::string> successes, errors; std::mutex mutex;
+		BatchReporter reporter(successes, errors, mutex);
+		std::atomic<std::size_t> done{0}, failed{0}; std::atomic<bool> ok{true};
+		OperationContext ctx{reporter, &done, &failed, ok, {}, nullptr};
+		const std::pair<std::errc, std::string_view> cases[] = {
+			{std::errc::permission_denied, "NoAccess"},
+			{std::errc::no_such_file_or_directory, "MissingFile"},
+			{std::errc::no_space_on_device, "NoSpace"},
+			{std::errc::io_error, "Failed"}
+		};
+		const auto colors = getCpMvRmColors();
+		const auto themes = getConversionThemeStrings();
+		for (const auto& [code, status] : cases) {
+			logOperationResult(ctx, {{}, {}, "test", "source.iso", "test/", "dest.iso"},
+			                   false, std::make_error_code(code));
+			reporter.flush();
+			const auto suffix = std::string(colors.success_label) + ": " +
+				std::string(status == "MissingFile" ? themes.missingLabel : colors.error_label) +
+				std::string(status) + std::string(UI::Palette::BoldReset);
+			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& msg) {
+				return msg.ends_with(suffix) && !msg.contains('\n');
+			}));
+		}
+		CHECK(successes.empty() && errors.size() == std::size(cases) &&
+			done == 0 && failed == std::size(cases) && !ok);
+
+	}
+
+	/**
+	 * @brief A valid destination may leave too little room for a full temporary pathname.
+	 */
+	static void checkLongCopyPath() {
+		TempDir tmp;
+		const auto src = tmp.path / "a.iso";
+		writeFile(src, "long path payload");
+		auto dir = tmp.path;
+		constexpr std::size_t target = 4078;
+		while (target - dir.native().size() > 201)
+			dir /= std::string(199, 'd');
+		dir /= std::string(target - dir.native().size() - 1, 'e');
+		fs::create_directories(dir);
+
+		const auto dst = dir / src.filename();
+		CHECK(dst.native().size() == 4084);
+		std::error_code ec;
+		CHECK(bufferedCopyWithProgress(src, dst, nullptr, ec));
+		CHECK(readFile(dst) == "long path payload" && copyPartials(dir).empty());
+		writeFile(src, "replacement");
+		CHECK(bufferedCopyWithProgress(src, dst, nullptr, ec));
+		CHECK(readFile(dst) == "replacement" && copyPartials(dir).empty());
+
+		const auto blocked = dir / "blocked.iso";
+		fs::create_directory(blocked);
+		CHECK(!bufferedCopyWithProgress(src, blocked, nullptr, ec));
+		CHECK(ec && fs::is_directory(blocked) && copyPartials(dir).empty());
+		CHECK(readFile(src) == "replacement");
+	}
+
+	/**
+	 * @brief Exercise copy, move, delete and failure cleanup.
+	 */
+	void filesystemOperations() {
+
+		TempDir tmp;
+		const auto src = tmp.path / "source.iso", dst = tmp.path / "copy.iso", moved = tmp.path / "moved.iso";
+		std::string payload(4*1024*1024+37, '\0');
+		for (std::size_t i = 0; i<payload.size(); ++i) payload[i] = static_cast<char>(i % 251);
+		writeFile(src, payload); writeFile(dst, "old");
+		std::unordered_set<std::string> successes, errors; std::mutex mutex;
+		BatchReporter reporter(successes, errors, mutex, 2);
+		std::atomic<std::size_t> done{0}, failed{0}, bytes{0}; std::atomic<bool> ok{true};
+		int ownershipCalls = 0;
+		OperationContext ctx{reporter, &done, &failed, ok, [&](const fs::path&) {++ownershipCalls;}, &bytes};
+		CHECK(performBufferedCopyOperation(ctx, {src, dst, "test", "source.iso", "test/", "copy.iso"}));
+		CHECK(readFile(src) == payload && readFile(dst) == payload && copyPartials(dst.parent_path()).empty());
+		CHECK(done == 1 && failed == 0 && bytes == payload.size() && ownershipCalls == 1 && ok);
+		checkMoveAndDelete(ctx, dst, moved, payload, done, failed, bytes, ok);
+		reporter.flush(); CHECK(successes.size() == 3 && errors.size() == 1 && ownershipCalls == 2);
+		CHECK(errors.begin()->contains(std::string(resolveVerboseTheme().label) + ": " +
+		          std::string(getConversionThemeStrings().missingLabel) + "MissingFile") && !errors.begin()->contains('\n'));
+		checkCopyFailures(tmp.path, src, dst, payload, bytes);
+		checkCompactTransferErrors();
+		checkLongCopyPath();
+
+	}
+
+	struct TransferResult {
+		std::size_t done, failed, cancelled, bytes;
+		std::vector<std::string> paths;
+	};
+
+	/**
+	 * @brief Run a copy or move fixture and collect its resulting state.
+	 */
+	static TransferResult runTransfer(const fs::path& src, const std::vector<fs::path>& dirs,
+		bool overwrite = false, bool cancel = false, bool isMove = true) {
+		std::vector<std::string> sources{src.string()};
+		std::string destinations;
+		for (const auto& dir : dirs) {
+			if (!destinations.empty()) destinations += ';';
+			destinations += dir.string();
+		}
+		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, cancelled{0};
+		std::vector<std::string> paths; std::mutex mutex;
+		FileOperationOptions options{sources, destinations, isMove ? FileOperation::Move : FileOperation::Copy, overwrite};
+		FileOperationProgress progress{bytes, done, failed, paths, mutex, &cancelled};
+		clearGlobalVerboseSets();
+		GlobalState::g_operationCancelled.store(cancel);
+		executeFileOperationChunk(options, {1}, progress);
+		GlobalState::g_operationCancelled.store(false);
+		clearGlobalVerboseSets();
+		return {done.load(), failed.load(), cancelled.load(), bytes.load(), std::move(paths)};
+	}
+
+	/**
+	 * @brief Check database import when the destination already contains an ISO.
+	 */
+	static void checkExistingDestinationImport(bool isMove) {
+		TempDir tmp;
+		const auto src = tmp.path/"source;image.iso", dir = tmp.path/"dest";
+		fs::create_directory(dir);
+		const auto dst = dir/src.filename();
+		writeFile(src, "new"); writeFile(dst, "existing");
+		const auto conflict = runTransfer(src, {dir}, false, false, isMove);
+		CHECK(conflict.done == 0 && conflict.failed == 1 && conflict.cancelled == 0 && conflict.bytes == 0);
+		CHECK(conflict.paths == std::vector<std::string>{dst.string()});
+		CHECK(readFile(src) == "new" && readFile(dst) == "existing");
+		const auto cancelled = runTransfer(src, {dir}, false, true, isMove);
+		CHECK(cancelled.done == 0 && cancelled.paths.empty());
+		CHECK(readFile(src) == "new" && readFile(dst) == "existing");
+		const auto overwrite = runTransfer(src, {dir}, true, false, isMove);
+		CHECK(overwrite.done == 1 && overwrite.failed == 0 && overwrite.paths == std::vector<std::string>{dst.string()});
+		CHECK(readFile(dst) == "new" && fs::exists(src) == !isMove);
+	}
+
+	/**
+	 * @brief Verify that unsuccessful transfers do not add invalid paths to the database.
+	 */
+	static void checkExcludedDestinationImports(bool isMove) {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest";
+		fs::create_directory(dir);
+		const auto dst = dir/src.filename();
+		writeFile(src, "new");
+		fs::create_directory(dst);
+		CHECK(runTransfer(src, {dir}, false, false, isMove).paths.empty());
+		CHECK(runTransfer(src, {dir}, true, false, isMove).paths.empty());
+		CHECK(fs::is_directory(dst) && readFile(src) == "new");
+		fs::remove(dst);
+		const auto target = tmp.path/"other.iso";
+		writeFile(target, "existing");
+		fs::create_symlink(target, dst);
+		CHECK(runTransfer(src, {dir}, false, false, isMove).paths.empty());
+		CHECK(fs::is_symlink(dst) && readFile(target) == "existing");
+		CHECK(runTransfer(src, {tmp.path}, false, false, isMove).paths.empty());
+		fs::remove(dst);
+		writeFile(dst, "existing"); fs::remove(src);
+		CHECK(runTransfer(src, {dir}, false, false, isMove).paths.empty());
+		CHECK(readFile(dst) == "existing");
+	}
+
+	/**
+	 * @brief Compare database entries with the successful and skipped destinations in a mixed batch.
+	 */
+	static void checkMixedDestinationImports() {
+		TempDir tmp;
+		const auto src = tmp.path/"source;image.iso", a = tmp.path/"a", b = tmp.path/"b", c = tmp.path/"c";
+		for (const auto& dir : {a, b, c}) fs::create_directory(dir);
+		writeFile(src, "new"); writeFile(b/src.filename(), "existing");
+		fs::create_directory(c/src.filename());
+		const auto result = runTransfer(src, {a, b, c}, false, false, false);
+		CHECK(result.done == 1 && result.failed == 2 && result.bytes == 3);
+		CHECK(result.paths == (std::vector<std::string>{(a/src.filename()).string(), (b/src.filename()).string()}));
+		CHECK(readFile(src) == "new" && readFile(a/src.filename()) == "new" && readFile(b/src.filename()) == "existing");
+	}
+
+	/**
+	 * @brief Preserve an unrelated partial file on success, failed publication
+	 * and overwrite, including a symlink pointing at the input.
+	 */
+	static void checkPartialFilePreservation() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest";
+		const auto dst = dir/src.filename(), partial = dir/"source.iso.part";
+		fs::create_directory(dir);
+		writeFile(src, "new");
+		writeFile(partial, "unfinished");
+		const auto copy = runTransfer(src, {dir}, false, false, false);
+		CHECK(copy.done == 1 && readFile(dst) == "new");
+		CHECK(fs::exists(partial) && readFile(partial) == "unfinished");
+
+		fs::remove(dst);
+		fs::create_directory(dst);
+		const auto failed = runTransfer(src, {dir}, true, false, false);
+		CHECK(failed.failed == 1 && failed.paths.empty() && fs::is_directory(dst));
+		CHECK(readFile(partial) == "unfinished");
+		CHECK(std::ranges::distance(fs::directory_iterator(dir)) == 2);
+
+		fs::remove(dst);
+		fs::remove(partial);
+		fs::create_symlink(src, partial);
+		writeFile(dst, "old");
+		const auto overwrite = runTransfer(src, {dir}, true, false, false);
+		CHECK(overwrite.done == 1 && readFile(dst) == "new");
+		CHECK(fs::is_symlink(partial) && readFile(src) == "new");
+		CHECK(std::ranges::distance(fs::directory_iterator(dir)) == 2);
+	}
+
+	/** @brief Directory locks held by other tools must not delay a copy. */
+	static void checkLockedDirectory(const fs::path& src, const fs::path& dir) {
+		ReadFd guard(dir);
+		const int locked = posix::flock(guard.fd, posix::kLOCK_SH);
+		if (locked != 0 && posix::error() == posix::kEOPNOTSUPP) return;
+		CHECK(locked == 0);
+		auto copy = std::async(std::launch::async, [&] {
+			std::error_code ec;
+			return bufferedCopyWithProgress(src, dir / "locked.iso", nullptr, ec);
+		});
+		const auto status = copy.wait_for(std::chrono::seconds(5));
+		const int unlocked = posix::flock(guard.fd, posix::kLOCK_UN);
+		CHECK(unlocked == 0 && status == std::future_status::ready);
+		CHECK(copy.get() && readFile(dir / "locked.iso") == "new");
+	}
+
+	/** @brief Preserve unmarked files, symlinks and hardlinks in both naming schemes. */
+	static void checkCopyTempRecovery() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest";
+		fs::create_directory(dir);
+		writeFile(src, "new");
+		const auto legacy = dir/".isocmd-copy-v2-1.part", unrelated = dir/".isocmd-copy-v3-2.part";
+		const auto link = dir/".isocmd-copy-v3-3.part", hard = dir/".isocmd-copy-v3-4.part";
+		writeFile(legacy, "legacy");
+		writeFile(unrelated, "unrelated");
+		fs::create_symlink(src, link);
+		fs::create_hard_link(src, hard);
+		CHECK(runTransfer(src, {dir}, true, false, false).done == 1);
+		checkLockedDirectory(src, dir);
+		CHECK(readFile(legacy) == "legacy" && readFile(unrelated) == "unrelated");
+		CHECK(fs::is_symlink(link) && fs::equivalent(src, hard));
+		CHECK(readFile(src) == "new" && readFile(dir/src.filename()) == "new");
+	}
+
+	/**
+	 * @brief Exercise copy/move database destination eligibility.
+	 */
+	void transferDestinationImports() {
+		checkPartialFilePreservation();
+		checkCopyTempRecovery();
+		for (bool isMove : {false, true}) {
+			checkExistingDestinationImport(isMove);
+			checkExcludedDestinationImports(isMove);
+		}
+		checkMixedDestinationImports();
+	}
+
+	/**
+	 * @brief Read the filesystem identity used to verify a move.
+	 */
+	static posix::Stat moveStat(const fs::path& path) {
+		posix::Stat st{};
+		CHECK(posix::lstat(path.c_str(), &st) == 0);
+		return st;
+	}
+
+	/**
+	 * @brief Verify the final rename and preceding copies on a common filesystem.
+	 */
+	static void checkSameDeviceMultiMove(std::size_t count) {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso";
+		const std::string payload = "multi-destination payload";
+		writeFile(src, payload);
+		const auto original = moveStat(src);
+		std::vector<fs::path> dirs;
+		for (std::size_t i = 0; i < count; ++i) {
+			dirs.push_back(tmp.path/std::to_string(i));
+			fs::create_directory(dirs.back());
+		}
+		writeFile(dirs.front()/"source.iso.part", "unfinished");
+		const auto result = runTransfer(src, dirs);
+		CHECK(readFile(dirs.front()/"source.iso.part") == "unfinished");
+		fs::remove(dirs.front()/"source.iso.part");
+		CHECK(!fs::exists(src) && result.done == count && result.failed == 0 && result.cancelled == 0);
+		CHECK(result.bytes == count * payload.size() && result.paths.size() == count);
+		for (std::size_t i = 0; i < count; ++i) {
+			const auto dst = dirs[i]/src.filename();
+			CHECK(readFile(dst) == payload && copyPartials(dst.parent_path()).empty());
+			const auto actual = moveStat(dst);
+			CHECK(actual.st_dev == original.st_dev && (actual.st_ino == original.st_ino) == (i + 1 == count));
+			CHECK(result.paths[i] == dst.string());
+		}
+	}
+
+	/**
+	 * @brief Check the result of retrying a partially completed move.
+	 */
+	static void checkMultiMoveRetry(const fs::path& src, const fs::path& a,
+		const fs::path& b, const fs::path& c) {
+		writeFile(src, "next");
+		const auto failed = runTransfer(src, {a, b, c});
+		CHECK(failed.done == 0 && failed.failed == 3 && failed.bytes == 0 && readFile(src) == "next");
+		CHECK(failed.paths == (std::vector<std::string>{(a/src.filename()).string(), (b/src.filename()).string(), (c/src.filename()).string()}));
+		const auto cancelled = runTransfer(src, {a, b, c}, true, true);
+		CHECK(cancelled.done == 0 && cancelled.failed == 3 && cancelled.cancelled == 3 && cancelled.bytes == 0);
+		CHECK(cancelled.paths.empty());
+		CHECK(readFile(src) == "next" && readFile(c/src.filename()) == "old");
+		const auto overwritten = runTransfer(src, {a, b, c}, true);
+		CHECK(overwritten.done == 3 && overwritten.failed == 0 && overwritten.bytes == 12 && !fs::exists(src));
+		for (const auto& dir : {a, b, c}) CHECK(readFile(dir/src.filename()) == "next");
+	}
+
+	/**
+	 * @brief Verify the reported failures when some move destinations are invalid.
+	 */
+	static void checkMultiMoveErrors() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", a = tmp.path/"a", b = tmp.path/"b", c = tmp.path/"c";
+		for (const auto& dir : {a, b, c}) fs::create_directory(dir);
+		writeFile(src, "new"); writeFile(c/src.filename(), "old");
+		const auto original = moveStat(src);
+		const auto partial = runTransfer(src, {a, b, c});
+		CHECK(!fs::exists(src) && partial.done == 2 && partial.failed == 1 && partial.bytes == 6);
+		CHECK(partial.paths == (std::vector<std::string>{(a/src.filename()).string(), (c/src.filename()).string(), (b/src.filename()).string()}));
+		CHECK(readFile(a/src.filename()) == "new" && readFile(b/src.filename()) == "new" && readFile(c/src.filename()) == "old");
+		CHECK(moveStat(b/src.filename()).st_ino == original.st_ino);
+		checkMultiMoveRetry(src, a, b, c);
+	}
+
+	/**
+	 * @brief Verify source handling when the final rename fails.
+	 */
+	static void checkMultiMoveRenameFailure() {
+		// The native test runner is unprivileged. A non-writable source
+		// directory makes rename fail while still allowing buffered copies.
+		if (posix::geteuid() == 0) return;
+		TempDir tmp;
+		const auto sourceDir = tmp.path/"source", a = tmp.path/"a", b = tmp.path/"b";
+		for (const auto& dir : {sourceDir, a, b}) fs::create_directory(dir);
+		const auto src = sourceDir/"source.iso";
+		writeFile(src, "fallback");
+		struct RestorePermissions {
+			fs::path path;
+
+			/**
+			 * @brief Restore directory access after the failure case.
+			 */
+			~RestorePermissions() {
+				std::error_code ec;
+				fs::permissions(path, fs::perms::owner_all, fs::perm_options::add, ec);
+			}
+		} restore{sourceDir};
+		fs::permissions(sourceDir, fs::perms::owner_read | fs::perms::owner_exec);
+		const auto result = runTransfer(src, {a, b});
+		// Both copies succeeded, but removing the source still fails just as
+		// in the original multi-destination copy/remove implementation.
+		CHECK(result.done == 2 && result.failed == 1 && result.bytes == 16 && result.paths.size() == 2);
+		CHECK(readFile(src) == "fallback" && readFile(a/src.filename()) == "fallback" && readFile(b/src.filename()) == "fallback");
+		CHECK(!fs::equivalent(src, a/src.filename()) && !fs::equivalent(src, b/src.filename()));
+	}
+
+	/**
+	 * @brief Verify the outcome when a move names the same destination more than once.
+	 */
+	static void checkDuplicateMultiMoveDestinations() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", a = tmp.path/"a";
+		fs::create_directory(a);
+		writeFile(src, "duplicate");
+		const auto result = runTransfer(src, {a, a, tmp.path});
+		CHECK(result.done == 1 && result.failed == 2 && result.bytes == 9);
+		CHECK(result.paths == (std::vector<std::string>{(a/src.filename()).string(), (a/src.filename()).string()}));
+		CHECK(!fs::exists(src) && readFile(a/src.filename()) == "duplicate");
+	}
+
+	/**
+	 * @brief Exercise multi-destination moves where source paths refer to linked files.
+	 */
+	static void checkLinkedMultiMoveSources() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", target = tmp.path/"target.iso";
+		const auto a = tmp.path/"a", b = tmp.path/"b";
+		fs::create_directory(a); fs::create_directory(b);
+		writeFile(target, "target");
+		for (bool symlink : {true, false}) {
+			if (symlink) fs::create_symlink(target.filename(), src);
+			else fs::create_hard_link(target, src);
+			const auto result = runTransfer(src, {a, b}, true);
+			CHECK(result.done == 2 && result.failed == 0 && !fs::exists(src) && readFile(target) == "target");
+			for (const auto& dir : {a, b}) {
+				const auto dst = dir/src.filename();
+				CHECK(!fs::is_symlink(dst) && !fs::equivalent(dst, target) && readFile(dst) == "target");
+			}
+		}
+	}
+
+	/**
+	 * @brief Exercise move destinations that span different filesystems.
+	 */
+	static void checkMixedDeviceMultiMove() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", local = tmp.path/"local";
+		fs::create_directory(local); writeFile(src, "mixed");
+		const auto original = moveStat(src);
+		posix::Stat shared{};
+		if (posix::stat("/dev/shm", &shared) != 0 || shared.st_dev == original.st_dev) return;
+		std::string pattern = "/dev/shm/isocmd-move-XXXXXX";
+		if (!posix::mkdtemp(pattern.data())) return;
+		struct Cleanup {
+			fs::path path;
+
+			/**
+			 * @brief Remove the temporary filesystem artifacts created by the test.
+			 */
+			~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
+		} remote{pattern};
+		const auto result = runTransfer(src, {local, remote.path});
+		CHECK(result.done == 2 && result.failed == 0 && result.bytes == 10 && !fs::exists(src));
+		CHECK(result.paths.size() == 2 && result.paths.back() == (local/src.filename()).string());
+		CHECK(moveStat(local/src.filename()).st_ino == original.st_ino);
+		CHECK(readFile(remote.path/src.filename()) == "mixed" && readFile(local/src.filename()) == "mixed");
+		// With no same-filesystem destination, both copies must still succeed.
+		writeFile(src, "cross");
+		const auto secondRemote = remote.path/"second";
+		fs::create_directory(secondRemote);
+		const auto cross = runTransfer(src, {remote.path, secondRemote}, true);
+		CHECK(cross.done == 2 && cross.failed == 0 && cross.bytes == 10 && !fs::exists(src));
+		CHECK(readFile(remote.path/src.filename()) == "cross" && readFile(secondRemote/src.filename()) == "cross");
+	}
+
+	/**
+	 * @brief An alias must never count as a copy that permits removing the source.
+	 */
+	static void checkAliasedMoveDestinations() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", alias = tmp.path/"alias";
+		const auto blocked = tmp.path/"blocked", valid = tmp.path/"valid";
+		fs::create_directory_symlink(tmp.path, alias);
+		fs::create_directories(blocked/src.filename());
+		fs::create_directory(valid);
+		writeFile(src, "keep");
+		const auto original = moveStat(src);
+
+		for (const auto& other : {tmp.path/".", blocked}) {
+			const auto result = runTransfer(src, {alias, other}, true);
+			CHECK(fs::exists(src) && readFile(src) == "keep");
+			CHECK(moveStat(src).st_ino == original.st_ino);
+			CHECK(result.done == 0 && result.failed == 2);
+			CHECK(result.paths.empty());
+			// A blocked rename fails after writing the temporary file.
+			CHECK(result.bytes == (other == blocked ? 4u : 0u));
+			CHECK(copyPartials(blocked).empty());
+		}
+
+		const auto mixed = runTransfer(src, {alias, valid}, true);
+		CHECK(mixed.done == 1 && mixed.failed == 1 && mixed.bytes == 4);
+		CHECK(mixed.paths == std::vector<std::string>{(valid/src.filename()).string()});
+		CHECK(!fs::exists(src) && readFile(valid/src.filename()) == "keep");
+	}
+
+	/** @brief Replace distinct links without permitting a destructive source alias. */
+	static void checkEquivalentOverwriteTargets() {
+		for (bool move : {false, true}) {
+			TempDir tmp;
+			const auto src = tmp.path/"source.iso", dir = tmp.path/"dest";
+			fs::create_directory(dir);
+			writeFile(src, "keep");
+			const auto dst = dir/src.filename();
+			fs::create_symlink(src, dst);
+			const auto result = runTransfer(src, {dir}, true, false, move);
+			CHECK(result.done == 1 && result.failed == 0 && result.paths.size() == 1);
+			CHECK(!fs::is_symlink(dst) && readFile(dst) == "keep" && fs::exists(src) == !move);
+			if (!move) CHECK(!fs::equivalent(src, dst));
+		}
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest", alias = tmp.path/"alias";
+		fs::create_directory(dir);
+		writeFile(src, "keep");
+		const auto dst = dir/src.filename();
+		fs::create_hard_link(src, dst);
+		CHECK(runTransfer(src, {dir}, true).failed == 1);
+		CHECK(runTransfer(src, {dir}, true, false, false).done == 1);
+		CHECK(!fs::equivalent(src, dst) && readFile(src) == "keep" && readFile(dst) == "keep");
+		fs::create_directory_symlink(tmp.path, alias);
+		CHECK(runTransfer(src, {alias}, true, false, false).failed == 1);
+		fs::remove(src);
+		fs::create_symlink(dst, src);
+		for (bool move : {false, true}) {
+			CHECK(runTransfer(src, {alias}, true, false, move).failed == 1);
+			CHECK(runTransfer(src, {dir}, true, false, move).failed == 1);
+			CHECK(fs::is_symlink(src) && readFile(src) == "keep");
+		}
+	}
+
+	/** @brief Never overwrite another selected source, even through a directory alias. */
+	static void checkSelectedSourceCollision(bool move) {
+		TempDir tmp;
+		const auto a = tmp.path/"a", b = tmp.path/"b", alias = tmp.path/"alias";
+		fs::create_directory(a); fs::create_directory(b);
+		fs::create_directory_symlink(b, alias);
+		const auto first = a/"test.iso", second = b/"test.iso";
+		writeFile(first, "first"); writeFile(second, "second");
+		const std::vector<std::string> sources{first.string(), second.string()};
+		FileOperationOptions options{sources, a.string() + ';' + alias.string(),
+			move ? FileOperation::Move : FileOperation::Copy, true};
+		protectTransferSources(options, {1, 2});
+		std::atomic<std::size_t> bytes{0}, done{0}, failed{0};
+		std::vector<std::string> paths; std::mutex mutex;
+		FileOperationProgress progress{bytes, done, failed, paths, mutex};
+		clearGlobalVerboseSets();
+		GlobalState::g_operationCancelled.store(false);
+		executeFileOperationChunk(options, {1, 2}, progress);
+		CHECK(done == 0 && failed == 4 && bytes == 0 && paths.empty());
+		CHECK(readFile(first) == "first" && readFile(second) == "second");
+		clearGlobalVerboseSets();
+	}
+
+	/**
+	 * @brief Exercise multi-destination move rename optimization.
+	 */
+	void multiDestinationMoves() {
+		checkSelectedSourceCollision(false);
+		checkSelectedSourceCollision(true);
+		for (std::size_t count : {2, 3, 4}) checkSameDeviceMultiMove(count);
+		checkAliasedMoveDestinations();
+		checkEquivalentOverwriteTargets();
+		checkMultiMoveErrors();
+		checkMultiMoveRenameFailure();
+		checkDuplicateMultiMoveDestinations();
+		checkLinkedMultiMoveSources();
+		checkMixedDeviceMultiMove();
+	}
+
+	/**
+	 * @brief Exercise directory traversal and depth.
+	 */
+	void directoryTraversal() {
+
+		TempDir tmp; fs::create_directories(tmp.path/"nested/deeper");
+		writeFile(tmp.path/"a.ISO", "a"); writeFile(tmp.path/"ignore.txt", "x");
+		writeFile(tmp.path/"nested/b.iso", "b"); writeFile(tmp.path/"nested/deeper/c.iso", "c");
+		fs::create_directory_symlink(tmp.path/"nested", tmp.path/"alias");
+		CHECK(isValidDirectory(tmp.path.string()) && !isValidDirectory((tmp.path/"a.ISO").string()));
+		for (int depth : {0, 1, -1}) {
+			std::vector<std::string> files; std::unordered_set<std::string> errors;
+			std::atomic<std::size_t> total{0}; std::mutex fm;
+			const SearchObservers observers{.error = [&](std::string_view path, std::string_view) { errors.emplace(path); }};
+			discoverIsoFiles(tmp.path, files, total, fm, depth, false, observers);
+			std::vector<std::string> expected{(tmp.path/"a.ISO").string()};
+			if (depth != 0) expected.push_back((tmp.path/"nested/b.iso").string());
+			if (depth == -1) expected.push_back((tmp.path/"nested/deeper/c.iso").string());
+			std::sort(files.begin(), files.end()); std::sort(expected.begin(), expected.end());
+			CHECK(files == expected && errors.empty() && total == 0);
+		}
+
+	}
+}

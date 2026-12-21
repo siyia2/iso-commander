@@ -1,25 +1,28 @@
 # Maintainer: Siyia <eutychios23@gmail.com>
 pkgname=iso-commander
-pkgver=6.3.8
+pkgver=8.0.102
 pkgrel=1
 pkgdesc='The Fastest ISO Manager on the Planet, written in C++'
 arch=('x86_64')
 url="https://github.com/siyia2/iso-commander"
-license=('GPL3')
-depends=('coreutils' 'glibc' 'readline' 'util-linux')
-makedepends=('gcc' 'make')
-md5sums=('28d56118c91abf755a78ca6e444ee9a2')
-
-source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
-
+license=('GPL-3.0-or-later')
+depends=('util-linux')
+makedepends=('gcc>=15' 'make>=4.3')
+conflicts=('iso-commander-bin')
+optdepends=(
+    'ntfsprogs: NTFS formatting for Windows live USB creation'
+    'dosfstools: FAT32 formatting for Windows live USB creation'
+    'parted: GPT partition layout for Windows live USB creation'
+)
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/v${pkgver}.tar.gz")
+md5sums=('b44cec5762d52e74440d100f4b182fff')
 build() {
-    cd "${srcdir}/$pkgname-${pkgver}"
-    make
+    cd "${srcdir}/${pkgname}-${pkgver}"
+    make CXX=g++
 }
-
 package() {
-    cd "${srcdir}/$pkgname-${pkgver}"
-    install -Dm755 isocmd "$pkgdir/usr/bin/isocmd"
-    # Install the man page
-    install -Dm644 "${srcdir}/$pkgname-$pkgver/man/isocmd.1" "$pkgdir/usr/share/man/man1/isocmd.1"
+    cd "${srcdir}/${pkgname}-${pkgver}"
+    install -Dm755 isocmd "${pkgdir}/usr/bin/isocmd"
+    install -Dm644 "man/isocmd.1" "${pkgdir}/usr/share/man/man1/isocmd.1"
+    install -Dm644 "man/isocmd.conf.5" "${pkgdir}/usr/share/man/man5/isocmd.conf.5"
 }

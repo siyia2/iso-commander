@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * @file cmdAutomationConvert.cpp
+ * @brief Command-line conversion requests and import of completed ISO images.
+ */
+
+module isocmd.cli.cmdAutomation;
+
+import std;
+import isocmd.ui.bar.progressBar;
+import isocmd.converters.shared.imageFormat;
+import isocmd.converters.shared.sizeEstimation;
+import isocmd.ops.opResults;
+import isocmd.infra.cancellation;
+import isocmd.infra.threadCaps;
+import isocmd.database.databaseOps;
+import isocmd.ops.convert;
+import isocmd.threadpool.threadpool;
+import isocmd.util.stringManipulation;
+
+namespace fs = std::filesystem;
+
+using namespace IsoCli;
+
+// ─── Image file discovery (for c2iso) ───────────────────────────────────────────
+
+/**
+ * @brief Extract a lowercase file extension without its leading dot.
+ */
+static std::string conversionExtension(const fs::path& p) {
+
+	const std::string_view path = p.native();
+	const auto name = path.substr(path.rfind('/') + 1);
+	const auto dot = name.rfind('.');
+	if (dot == std::string_view::npos || dot == 0) return {};
+	std::string suffix(name.substr(dot + 1));
+	toLowerInPlace(suffix);
+	return suffix;
+}
+
+/**
+ * @brief Map a normalized extension to its conversion backend.
+ */
+static std::optional<ImageFormat> classifyImage(const fs::path& p) {
+
+	return conversionFormat(conversionExtension(p));
+}
+
+/**
+ * @brief ImageFormat declaration order matches the historical CLI dispatch order.
+ */
+static std::vector<ConversionTask> planConversions(const InputSet& images, std::size_t& bytes) {
+	std::map<ImageFormat, std::vector<std::string>> groups;
+	for (const auto& file : images)
+		if (const auto kind = classifyImage(file))
+			groups[*kind].push_back(file);
+
+	std::vector<ConversionTask> tasks;
+
+	tasks.reserve(images.size());
+	bytes = 0;
+	for (auto& [kind, files] : groups) {
+		std::sort(files.begin(), files.end());
+		bytes += estimateConversionBatchBytes(files, kind);
+		for (auto& file : files)
+			tasks.push_back({std::move(file), kind});
+	}
+	if (!bytes)
+		bytes = 1;
+	return tasks;
+}
+
+/**
+ * @brief Converts supported disk images into ISO files.
+ *
+ * Returns immediately with a notice if no paths were supplied.
+ * Otherwise validates the supplied input paths, recursively discovers
+ * supported disk images according to the configured scan depth, and
+ * prepares conversion tasks grouped by their respective backends.
+ *
+ * Calculates the estimated total output size and initializes the
+ * progress display when silent mode is disabled. Conversion tasks
+ * are executed concurrently through the shared worker infrastructure,
+ * which manages task distribution, conversion progress, and failures.
+ *
+ * Waits for all conversion workers and the progress-monitoring thread
+ * to finish, saves new and existing regular ISO output paths to the database,
+ * and optionally displays detailed operation results.
+ *
+ * @param args Parsed command-line arguments containing input paths,
+ *             maximum scan depth, and silent-mode settings.
+ *
+ * @return 0 if all conversions completed successfully, or if no paths
+ *         were given, or if no convertible images were found and no
+ *         path errors occurred.
+ *         Returns 1 if any input path was invalid, any conversion
+ *         failed, or the operation was cancelled.
+ */
+int handleConvert(const ParsedArgs& args) {
+
+	std::unordered_set<std::string> images;
+	bool hasErrors = false;
+
+	if (args.paths.empty()) {
+		verboseWarn(args.silentMode, "No files to c2iso.");
+		return 0;
+	}
+
+	if (collectInputs(
+			args, images, hasErrors, [](const fs::path& p) { return classifyImage(p).has_value(); },
+			"is not a supported image (bin/img/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping."))
+		return 1;
+
+	if (GlobalState::g_operationCancelled.load())
+		verboseWarn(args.silentMode, "Conversion cancelled by user.");
+
+	// Filter canonical paths before estimating sizes or scheduling any work.
+	if (!args.conversionExtensions.empty())
+		std::erase_if(images, [&args](const auto& file) {
+			return !args.conversionExtensions.contains(conversionExtension(file));
+		});
+
+	if (images.empty()) {
+		if (GlobalState::g_operationCancelled.load()) return 1;
+
+		verboseWarn(args.silentMode,
+			"No convertible image files found.");
+
+		return hasErrors ? 1 : 0;
+	}
+
+	// Group and sort images by conversion backend.
+	announceBatch(args.silentMode, images.size(), "image file", "convert");
+	std::size_t bytes;
+	const auto tasks = planConversions(images, bytes);
+	std::vector<std::string> outputs;
+	bool verbose = false;
+	BatchProgress progress(ProgressMode::Cli, "c2iso", images.size(), bytes, verbose, args.silentMode);
+	auto& r = progress.results;
+	const auto workers =
+		std::min({tasks.size(), GlobalThreadCaps::CONV_THREAD_CAP, getStaticThreadPool().threadCount()});
+	runConvertWorkers(tasks, workers, r, outputs);
+	progress.finish();
+	if (!outputs.empty())
+		saveToDatabase(outputs, nullptr);
+	const auto counts = r.snapshot();
+	if (!args.silentMode && verbose) printSummary("c2iso", counts);
+	return counts.failed || hasErrors || counts.cancelled ? 1 : 0;
+}

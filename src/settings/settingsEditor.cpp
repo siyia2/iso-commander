@@ -1,0 +1,779 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * @file settingsEditor.cpp
+ * @brief Interactive editing, persistence and reset of application settings.
+ */
+
+module isocmd.settings.settings;
+
+import std;
+import isocmd.input.lineEditor.editorGuards;
+import isocmd.util.stringManipulation;
+import isocmd.ui.info.help;
+import isocmd.platform.posix;
+import isocmd.input.lineEditor.lineEditor;
+import isocmd.input.terminalControl;
+import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.promptCompletion;
+import isocmd.input.tokenize;
+import isocmd.ui.interface.pausePrompts;
+import isocmd.ui.display.promptResize;
+import isocmd.ui.cli.syncOutput;
+import isocmd.ui.display.themes;
+import isocmd.ops.opResults;
+import isocmd.ui.info.verbose;
+import isocmd.util.sort;
+
+import isocmd.ui.interface.pagination;
+
+/**
+ * @brief Return false to abort the batch. Navigation updates the zero-based
+ * cursor directly. A completed or skipped entry is erased by the caller.
+ */
+static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
+	std::vector<std::string>& errors, std::size_t& cursor, std::size_t total);
+
+// Helpers local to the settings editor.
+namespace settings_ops {
+
+	/**
+	 * @brief Check the proposed value and let the user retry an invalid entry.
+	 */
+	template <typename ThemeType>
+	bool validate(const ConfigEntry* entry, const std::string& newVal,
+		const ThemeType& tc, const std::function<void()>& drawEdit) {
+
+		if (entry->validate(newVal)) return true;
+
+		auto render = [&] {
+
+			SyncOutput sync;
+			drawEdit();
+			std::cout << "\n" << tc.error << "Invalid value: "
+			          << tc.warning << "'" << newVal << "'" << tc.reset << "\n";
+
+		};
+		pressEnterToTryWithRepaint(render);
+		return false;
+
+	}
+
+	/**
+	 * @brief Apply a validated value and report whether writing the configuration succeeded.
+	 */
+	template <typename ThemeT>
+	bool commitSetting(const std::string& configPath, const std::string& key,
+		const std::string& newVal, ThemeT& tc,
+		std::string& current, const std::function<void()>& drawEditCallback) {
+
+		configCache.set(key, newVal);
+		applyConfigEffects(configCache.values(), key);
+
+		current = configCache.values().count(key) ? configCache.values().at(key) : "";
+		bool saved = flushCache(configPath);
+
+		tc = resolveOptionsTheme();
+
+		auto render = [&] {
+
+			SyncOutput sync;
+			drawEditCallback();
+			if (saved) {
+				std::string message("\n");
+				appendText(message, {tc.path, "✓ Updated and saved to: ", tc.reset, configPath, "\n"});
+				std::cout << message;
+			} else {
+				std::cout << tc.warning << "\nWarning: " << tc.error
+				          << "Setting update is memory-only (Disk write failed)."
+				          << tc.reset << "\n";
+			}
+
+		};
+		pressEnterToContinueWithRepaint(render);
+
+		if (key == "filenames_only") {
+			sortAfterFilenamesOnlyFlag();
+		}
+
+		return saved;
+
+	}
+
+} // namespace settings_ops
+
+// ============================================================================
+// Internal Editor Subsystems
+// ============================================================================
+
+namespace {
+
+	/**
+	 * @brief Native line editor configuration, resize-aware prompting, and RAII state guards.
+	 */
+	namespace term {
+
+		/**
+		 * @brief Line-editor key handler that performs no action and returns success.
+		 * @return Always `0`.
+		 */
+		int noopTabHandler(int, int) { return 0; }
+
+		/**
+		 * @brief Reads a line while registering a repaint callback for terminal resize events.
+		 *
+		 * @param prompt Formatted line editor prompt string.
+		 * @param repaint Callback invoked on resize or editor redraw requests.
+		 * @return Submitted line, or std::nullopt if no line is returned.
+		 */
+		EditorLine editLineWithRepaint(const std::string& prompt,
+			const std::function<void()>& repaint) {
+
+			SettingsEditorRepaint::set(repaint);
+			EditorLine line = editLineWithResize(prompt, repaint);
+			SettingsEditorRepaint::set(nullptr);
+			return line;
+
+		}
+
+		/**
+		 * @brief Borrow the configuration's immutable value list for Tab completion.
+		 */
+		void setupSettingLineEditor(std::size_t total, const ConfigEntry& entry) {
+			reset_custom_keybindingsForSettingsEditor();
+			const bool isNumeric = !entry.values;
+			g_activeSettingValues = entry.values;
+			editorCompletionHook = isNumeric ? nullptr : completeSettingValue;
+			editorCompletionDisplayHook = displayCompletionMatches;
+			editorBindKey('\t', isNumeric ? noopTabHandler : completePrompt);
+			editorBindKey('\f', dismissCompletionListAndClearScreen);
+
+			editorBindKeySequence("\033", exit_handler);
+			if (total > 1) {
+				editorBindKeySequence("\033[5~", pgup_handler);
+				editorBindKeySequence("\033[6~", pgdn_handler);
+			}
+
+		}
+
+		/**
+		 * @brief Scope guard that restores history navigation and escape bindings on scope exit.
+		 */
+		struct NavBindGuard {
+			/**
+			 * @brief Whether Page Up/Page Down were rebound for batch navigation.
+			 */
+			bool on;
+
+			/**
+			 * @brief Restore normal paging and Escape bindings after a settings batch.
+			 */
+			~NavBindGuard() {
+
+				if (on) {
+					editorBindKeySequence("\033[5~", editorPreviousHistory);
+					editorBindKeySequence("\033[6~", editorNextHistory);
+				}
+				editorBindKeySequence("\033", exit_handler);
+
+			}
+		};
+
+		/**
+		 * @brief Scope guard that clears active completion state and resets key bindings on exit.
+		 */
+		struct CompletionGuard {
+			/**
+			 * @brief Release the settings completion list and restore the editor callbacks.
+			 */
+			~CompletionGuard() {
+
+				g_activeSettingValues = nullptr;
+				editorCompletionHook = nullptr;
+				editorCompletionDisplayHook = displayCompletionMatches;
+				editorBindKey('\t', noopTabHandler);
+				editorBindKey('\f', ignoreEditorKeybinding);
+
+			}
+		};
+
+	} // namespace term
+
+	/**
+	 * @brief Terminal rendering routines for the settings list, edit view, prompts, and status
+	 * messages.
+	 */
+	namespace view {
+
+		using ThemeColors = decltype(resolveOptionsTheme());
+
+		/**
+		 * @brief Renders the main settings overview screen.
+		 */
+		struct SettingsScreen {
+			/**
+			 * @brief Path to the active configuration file.
+			 */
+			const std::string& configPath;
+
+			/**
+			 * @brief Resolved theme color palette.
+			 */
+			ThemeColors tc;
+
+			/**
+			 * @brief Returns the active value for a configuration entry from cache or default.
+			 *
+			 * @param entry Configuration metadata entry.
+			 * @return Current value string.
+			 */
+			static std::string currentValue(const auto& entry) {
+
+				return configCache.values().count(entry.key)
+					? configCache.values().at(entry.key)
+					: entry.defaultValue;
+
+			}
+
+			/**
+			 * @brief Selects the ANSI color sequence for a 1-based row index.
+			 *
+			 * @param index 1-based row number in the settings table.
+			 * @return Color escape sequence string view.
+			 */
+			std::string_view rowColor(int index) const {
+
+				if (index == 1) return UI::Palette::BoldReset;
+				if (index == 2) return color;
+				return tc.data;
+
+			}
+
+			/**
+			 * @brief Prints a single numbered setting row and optional section header.
+			 *
+			 * @param index 1-based row number.
+			 * @param entry Configuration metadata entry.
+			 */
+			void paintRow(int index, const auto& entry) const {
+
+				if (!entry.section.empty()) {
+					std::cout << tc.accent << "\n--- " << entry.section << " ---\n" << tc.reset;
+				}
+				const std::string val = currentValue(entry);
+				std::cout << tc.warning << std::right << std::setw(2) << index << ". " << tc.reset
+				          << tc.label << std::left << std::setw(32) << entry.key << tc.reset
+				          << "= " << tc.reset
+				          << rowColor(index) << val << tc.reset << "\n";
+
+			}
+
+			/**
+			 * @brief Prints the header, config path, all setting rows, and action hints.
+			 */
+			void paintBody() const {
+
+				std::cout << "\n" << tc.accent << "=== Settings Editor ===\n\n" << tc.reset;
+				std::cout << tc.warning << "Config File: " << tc.reset << configPath << "\n";
+
+				int index = 1;
+				for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
+					paintRow(index++, entry);
+				}
+				std::cout << "\n" << tc.accent << "Actions: " << tc.warning << "1-" << (index - 1)
+				          << tc.reset << " ↵ Edit | " << tc.warning << "r" << tc.reset << " Reset\n";
+
+			}
+
+			/**
+			 * @brief Synchronously clears the scroll buffer and draws the full settings screen.
+			 */
+			void draw() const {
+
+				SyncOutput sync;
+				clearScrollBuffer();
+				paintBody();
+
+			}
+		};
+
+		/**
+		 * @brief Builds the main editor selection prompt with line editor non-printing markers.
+		 *
+		 * @param tc Active theme color palette.
+		 * @return Formatted prompt string.
+		 */
+		std::string buildMainPrompt(const ThemeColors& tc) {
+
+			std::string prompt("\n");
+			appendText(prompt, {UI::Palette::PromptIndexGreen, "IDX\001", tc.path, "\002 ↵ for ",
+								UI::Palette::PromptYellow, "editor\001", tc.path, "\002, ? for help: \001",
+								tc.reset, "\002"});
+			return prompt;
+
+		}
+
+		/**
+		 * @brief Builds the value-entry prompt for editing an individual setting.
+		 * @tparam ThemeT Resolved theme color struct type.
+		 * @param tc Active theme color palette.
+		 * @return Formatted value prompt string.
+		 */
+		template <typename ThemeT>
+		std::string buildValuePrompt(const ThemeT& tc) {
+
+			std::string prompt("\001");
+			appendText(prompt,
+				{UI::Palette::idxGreen, "\002Value \001", tc.path, "\002↵ | ↵ \001",
+					UI::Palette::Yellow, "\002Skip\001", tc.path, "\002: \001", tc.reset, "\002"});
+			return prompt;
+
+		}
+
+		/**
+		 * @brief Draws the settings screen along with reset confirmation and persistence status.
+		 *
+		 * @param screen Settings screen state and theme.
+		 * @param saved `true` if flushing default values to disk succeeded.
+		 */
+		void paintResetStatus(const SettingsScreen& screen, bool saved) {
+
+			const auto& tc = screen.tc;
+			SyncOutput sync;
+			clearScrollBuffer();
+			screen.paintBody();
+			std::cout << color << "\nReset all settings to default? (y/n): \n" << UI::Palette::BoldReset;
+
+			std::cout << "\n" << tc.label << "[+] Defaults applied\n" << tc.reset;
+			if (saved) {
+				std::cout << tc.highlight << "[✔] Saved to disk\n" << tc.reset;
+			} else {
+				std::cout << tc.error << "[✗] Save failed\n" << tc.reset;
+			}
+
+		}
+
+		/**
+		 * @brief Displays a "no valid input" message and waits for Enter with resize repainting.
+		 *
+		 * @param tc Active theme color palette.
+		 */
+		void reportNoValidInput(const ThemeColors& tc) {
+
+			auto render = [&] {
+
+				SyncOutput sync;
+				clearScrollBuffer();
+				std::cout << "\n" << tc.error << "No valid input provided"
+				          << tc.reset << "\n";
+
+			};
+			pressEnterToContinueWithRepaint(render);
+
+		}
+
+		/**
+		 * @brief Prints and clears queued token/input error messages above the editor view.
+		 *
+		 * @param pendingErrors Mutable queue of error strings to flush.
+		 */
+		void flushPendingErrors(std::vector<std::string>& pendingErrors) {
+
+			if (pendingErrors.empty()) return;
+
+			std::cout << "\n";
+			for (const auto& err : pendingErrors) {
+				std::cout << err << "\n";
+			}
+			pendingErrors.clear();
+
+		}
+
+		/**
+		 * @brief Aligns multi-line comment continuation lines with the `Description: ` label.
+		 *
+		 * @param comment Raw setting description comment.
+		 * @return Indented description string suitable for terminal display.
+		 */
+		std::string formatDescriptionComment(const std::string& comment) {
+
+			std::string displayComment = comment;
+			const std::size_t cpos = displayComment.find("\n# ");
+			if (cpos != std::string::npos) {
+				displayComment.replace(cpos, 3, "\n             ");
+			}
+			return displayComment;
+
+		}
+
+		/**
+		 * @brief Show the configured range or choices, wrapping after the seventh theme.
+		 */
+		void drawValidValuesSection(const ConfigEntry& entry, const ThemeColors& tc) {
+			std::cout << tc.str << "Valid values: " << tc.reset;
+			if (!entry.values) {
+				std::cout << "numeric value (min - max: " << entry.minValue << " - " << entry.maxValue << ")\n";
+				return;
+			}
+			const auto& choices = *entry.values;
+			for (std::size_t i = 0; i < choices.size(); ++i) {
+				if (i) std::cout << (i == 7 && entry.key == "theme" ? ",\n               " : ", ");
+				std::cout << choices[i];
+			}
+			std::cout << "\n";
+		}
+
+		/**
+		 * @brief Prints batch navigation controls when editing multiple settings.
+		 * @tparam ThemeT Resolved theme color struct type.
+		 * @param tc Active theme color palette.
+		 * @param pos Current 1-based position in the batch.
+		 * @param total Total items in the batch.
+		 */
+		template <typename ThemeT>
+		void drawBatchNavigationFooter(const ThemeT& tc, std::size_t pos, std::size_t total) {
+
+			if (total <= 1) return;
+
+			std::cout << "\n" << tc.str;
+			if (pos > 1) {
+				std::cout << "[PgUp] Prev | ";
+			}
+			if (pos < total) {
+				std::cout << "[PgDn] Next | ";
+			}
+			std::cout << "[g#] ↵ GoTo" << tc.reset << "\n";
+
+		}
+
+		/**
+		 * @brief Render a single setting and consume any initial selection errors.
+		 */
+		void drawEditScreen(const ConfigEntry& entry, const std::string& current, const ThemeColors& tc,
+			std::size_t pos, std::size_t total, std::vector<std::string>& pendingErrors) {
+			const auto& key = entry.key;
+
+			clearScrollBuffer();
+			flushPendingErrors(pendingErrors);
+
+			const auto currentColor = (key == "base") ? tc.reset
+				: (key == "skin") ? color
+			                                          : tc.highlight;
+
+			std::cout << "\n" << tc.str << "=== Edit Setting ===";
+			if (total > 1) {
+				const auto batchBadgeColor = (globalTheme == "original") ? UI::Palette::DarkCyan : tc.highlight;
+				std::cout << "  (" << batchBadgeColor
+				          << pos << tc.str << "/" << tc.warning << total << tc.str << ")";
+			}
+			std::cout << "\n\n" << tc.reset;
+
+			std::cout << tc.str << "Setting: " << tc.reset << tc.warning << key << tc.reset << "\n";
+			std::cout << tc.str << "Current: " << tc.reset << currentColor << current << tc.reset << "\n";
+			std::cout << "\nDescription: " << formatDescriptionComment(entry.comment) << tc.reset << "\n\n";
+			drawValidValuesSection(entry, tc);
+			drawBatchNavigationFooter(tc, pos, total);
+
+		}
+
+	} // namespace view
+
+	/**
+	 * @brief High-level editor workflows for resetting defaults, batch editing, and input dispatch.
+	 */
+	namespace flow {
+
+		/**
+		 * @brief Checks whether a confirmation response represents an affirmative answer.
+		 *
+		 * @param answer Trimmed confirmation input.
+		 * @return `true` for `"y"` or `"Y"`; `false` otherwise.
+		 */
+		bool isConfirmed(const std::string& answer) { return answer == "y" || answer == "Y"; }
+
+		/**
+		 * @brief Restores all settings to defaults, reapplies effects, flushes disk, and reports
+		 * status.
+		 *
+		 * @param screen Settings screen state updated with refreshed theme colors.
+		 */
+		void applyDefaultsAndReport(view::SettingsScreen& screen) {
+
+			for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
+				configCache.set(e.key, e.defaultValue);
+			}
+			applyConfigEffects(configCache.values());
+			screen.tc = resolveOptionsTheme();
+
+			bool saved = false;
+			{
+				SyncOutput sync;
+				saved = flushCache(screen.configPath);
+			}
+
+			auto render = [&] { view::paintResetStatus(screen, saved); };
+			pressEnterToContinueWithRepaint(render);
+
+		}
+
+		/**
+		 * @brief Prompts to reset all settings to default values and executes reset if confirmed.
+		 *
+		 * @param screen Active settings screen state.
+		 */
+		void handleReset(view::SettingsScreen& screen) {
+
+			reset_custom_keybindingsForSettingsEditor();
+			std::string confirmPrompt("\n\001");
+			appendText(confirmPrompt, {color, "\002Reset all settings to default? (y/n): \001",
+			                           UI::Palette::BoldReset, "\002"});
+
+			auto drawSettings = [&] { screen.draw(); };
+			SyncOutput promptFrame;
+			drawSettings();
+
+			armPendingInputRestore();
+			EditorLine confirmInput = term::editLineWithRepaint(confirmPrompt, drawSettings);
+			editorStartupHook = nullptr;
+
+			if (!confirmInput) return;
+			if (!isConfirmed(trim(*confirmInput))) return;
+			applyDefaultsAndReport(screen);
+
+		}
+
+		/**
+		 * @brief Iteratively edits a sorted list of 1-based setting indices until complete or aborted.
+		 *
+		 * @param configPath Path to the configuration file.
+		 * @param ordered Sorted 1-based setting indices to edit.
+		 * @param inputErrors Tokenization errors from the initial selection line (shown on first pass).
+		 */
+		void runMultiEdit(const std::string& configPath, std::vector<int> ordered,
+			std::vector<std::string> inputErrors) {
+			std::size_t cursor = 0;
+			while (!ordered.empty()) {
+				const auto previous = cursor;
+				const auto& entry = CONFIG_ORDERED_DEFAULTS[ordered[cursor] - 1];
+				if (!editSetting(configPath, entry, inputErrors, cursor, ordered.size())) break;
+				if (cursor != previous) continue;
+				ordered.erase(ordered.begin() + cursor);
+				if (cursor == ordered.size()) cursor = 0;
+			}
+		}
+
+		/**
+		 * @brief Parses setting indices/ranges from @p input and launches batch editing.
+		 *
+		 * @param screen Active settings screen state.
+		 * @param input Trimmed user selection string.
+		 */
+		void handleSelection(const view::SettingsScreen& screen, const std::string& input) {
+
+			std::vector<std::string> slots(CONFIG_ORDERED_DEFAULTS.size());
+			std::unordered_set<int> choices;
+
+			tokenizeInput(input, slots, choices);
+
+			const std::vector<std::string> inputErrors(
+				verboseResults.view().uniqueErrorTokenMessages.begin(),
+				verboseResults.view().uniqueErrorTokenMessages.end());
+
+			if (choices.empty()) {
+				if (!inputErrors.empty()) {
+					view::reportNoValidInput(screen.tc);
+				}
+				return;
+			}
+
+			std::vector<int> ordered(choices.begin(), choices.end());
+			std::sort(ordered.begin(), ordered.end());
+			runMultiEdit(screen.configPath, std::move(ordered), inputErrors);
+
+		}
+
+		/**
+		 * @brief Dispatches main-menu commands (`?`, `r`/`R`, or numeric selection tokens).
+		 *
+		 * @param screen Active settings screen state.
+		 * @param input Trimmed input line from the main settings prompt.
+		 */
+		void handleMainInput(view::SettingsScreen& screen, const std::string& input) {
+
+			if (input == "?") {
+				helpSettingsEditor();
+				return;
+			}
+			if (input == "r" || input == "R") {
+				handleReset(screen);
+				return;
+			}
+			handleSelection(screen, input);
+
+		}
+
+	} // namespace flow
+
+} // namespace
+
+// ============================================================================
+// Public Entry Points
+// ============================================================================
+
+/**
+ * @brief Edit one selected setting, keeping invalid and same-page jumps in the current prompt.
+ */
+static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
+	std::vector<std::string>& pendingErrors, std::size_t& cursor, std::size_t total) {
+	auto tc = resolveOptionsTheme();
+	const auto& key = entry.key;
+	const auto pos = cursor + 1;
+
+	term::NavBindGuard navGuard{total > 1};
+	term::CompletionGuard completionGuard;
+	EditorCompletionModeGuard completeModeGuard;
+	RetainAndRestoreLineEditorBuffer::g_editorCompletionMode = 0;
+
+	auto current = view::SettingsScreen::currentValue(entry);
+
+	auto drawEdit = [&] {
+
+		view::drawEditScreen(entry, current, tc, pos, total, pendingErrors);
+
+	};
+
+	auto repaintEditOnResize = [&] {
+
+		SyncOutput sync;
+		drawEdit();
+		std::cout << "\n";
+		repaintCompletionListing();
+		std::cout << "\033[A";
+
+	};
+
+	while (true) {
+		resetLineEditorPagination();
+		term::setupSettingLineEditor(total, entry);
+
+		SyncOutput promptFrame;
+		drawEdit();
+		std::cout << "\n";
+
+		const std::string prompt = view::buildValuePrompt(tc);
+		EditorLine rawInput = term::editLineWithRepaint(prompt, repaintEditOnResize);
+
+		armPendingInputRestore();
+		editorStartupHook = nullptr;
+
+		if (!rawInput || (*rawInput)[0] == 27) return false;
+
+		const auto newVal = trim(*rawInput);
+		const auto& command = newVal.starts_with('g') ? newVal : *rawInput;
+		if (navigatePage(command, total, cursor) != PageAction::Input) {
+			RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
+			if (cursor != pos - 1) return true;
+			continue;
+		}
+		if (newVal.empty()) return true;
+		if (!settings_ops::validate(&entry, newVal, tc, drawEdit)) continue;
+		settings_ops::commitSetting(configPath, key, newVal, tc, current, drawEdit);
+		return true;
+	}
+
+}
+
+/**
+ * @brief Runs the interactive configuration editor.
+ *
+ * Displays settings grouped by section and lets the user edit entries by
+ * index or restore all defaults.
+ *
+ * - **Input:** the native line editor accepts individual selections and tokenized
+ *   multi-selections; per-setting validation is handled by @c editSetting.
+ * - **Multi-selection navigation:** when several settings are selected, they
+ *   are edited one screen at a time. A blank Enter skips the current setting
+ *   and a valid value (even one equal to the current value) is saved; either
+ *   way the setting is removed from the loop. The loop ends on Esc / Ctrl+D
+ *   or once every selected setting has been updated or skipped. PgDn / PgUp
+ *   move to the next / previous selected setting without wrapping: at either
+ *   end the key is ignored and the matching footer hint is hidden.
+ * - **Handled settings leave the loop:** once a setting has been updated
+ *   or skipped it is removed from
+ *   the selection, so the "(n/total)" indicator, PgUp / PgDn navigation and
+ *   "g#" numbering only cover the settings that have not been handled yet.
+ *   After either result the loop continues with the setting that followed
+ *   the removed one (wrapping to the first remaining one) and ends only when
+ *   no setting is left. Settings reached only by navigation (PgUp / PgDn /
+ *   g#) stay in the loop.
+ * - **Input errors:** token errors from a multi-selection are passed to the
+ *   first @c editSetting call and printed above its "Edit Setting" header.
+ *   If the input produced only errors and no valid selection, the errors are
+ *   listed followed by "No valid input provided", and the editor returns to
+ *   the main prompt.
+ * - **Persistence:** edits update the in-memory cache and runtime state, then
+ *   attempt to write the configuration file. Resetting all settings follows
+ *   the same sequence after confirmation.
+ * - **Terminal cleanup:** a local scope guard restores the settings-editor
+ *   keybindings on every exit path.
+ * - **Signals:** SIGINT is set to @c SIG_IGN for the duration of the editor.
+ *   The previous disposition is @b not restored on exit; this matches the
+ *   program-wide policy of ignoring Ctrl+C once the interactive UI is up.
+ * - **Resize handling:** every screen shares @c view::SettingsScreen::paintBody,
+ *   so a resize repaints the full settings view rather than just the last
+ *   message. @c view::SettingsScreen::draw is the repaint callback for both the
+ *   main prompt and the reset confirmation, and @c view::paintResetStatus serves
+ *   the post-reset status screen while @c view::reportNoValidInput serves the
+ *   "No valid input provided" screen. Once a reset is requested, the screen
+ *   is repainted without the main prompt line, and neither that line nor the
+ *   confirmation line is re-echoed afterwards.
+ * - **Clear handling:** <kbd>Ctrl+L</kbd> is bound only on the per-setting
+ *   value prompt in @c editSetting, where it dismisses any completion list and
+ *   repaints the edit screen via @c term::editLineWithRepaint. The binding is
+ *   released when @c editSetting returns, so it is not active on the main
+ *   settings prompt or the reset confirmation.
+ *
+ * @param configPath Configuration file used to load and save settings.
+ */
+void interactiveConfigEditor(const std::string& configPath) {
+
+	PendingLineEditorTextClearGuard pendingTextGuard;
+
+	struct SettingsGuard {
+		/**
+		 * @brief Reset the keyboard shortcuts installed for the settings menu.
+		 */
+		~SettingsGuard() {
+
+			reset_custom_keybindingsForSettingsEditor();
+
+		}
+	} guard;
+
+	std::signal(posix::kSIGINT, posix::ignoreSignal());
+	syncCache(configPath);
+
+	while (true) {
+		verboseResults.clearInputErrors();
+		view::SettingsScreen screen{configPath, resolveOptionsTheme()};
+
+		auto drawSettings = [&] { screen.draw(); };
+		SyncOutput promptFrame;
+		drawSettings();
+
+		setup_custom_keybindingsForSettingsEditor();
+
+		const std::string prompt = view::buildMainPrompt(screen.tc);
+		armPendingInputRestore();
+		EditorLine rawInput = term::editLineWithRepaint(prompt, drawSettings);
+		editorStartupHook = nullptr;
+
+		if (!rawInput) break;
+
+		const std::string input = trim(*rawInput);
+		if (input == "\x1b") break;
+
+		flow::handleMainInput(screen, input);
+	}
+
+}

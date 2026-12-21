@@ -1,0 +1,401 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * @file searchBackends.cpp
+ * @brief Regression tests for ISO traversal, legacy image discovery and cache updates.
+ */
+
+#include "../common/testHarness.h"
+
+import isocmd.converters.shared.imageFormat;
+import isocmd.infra.cancellation;
+import isocmd.infra.imageCacheStore;
+import isocmd.search.backend.imageSearchBackend;
+import isocmd.search.backend.isoTraversal;
+import isocmd.search.backend.searchObservers;
+
+namespace isocmd_tests {
+
+	namespace {
+
+		using Kind = ImageFormat;
+
+		struct SearchCacheRestore {
+			bool cancelled = GlobalState::g_operationCancelled.exchange(false);
+			std::array<std::vector<std::string>, 8> saved;
+
+			/**
+			 * @brief Save the image cache state before discovery tests.
+			 */
+			SearchCacheRestore() {
+				for (std::size_t i = 0; i < saved.size(); ++i)
+					saved[i].swap(imageCaches.entry(static_cast<Kind>(i)).files);
+			}
+
+			/**
+			 * @brief Restore cached paths after the search fixture finishes.
+			 */
+			~SearchCacheRestore() {
+				for (std::size_t i = 0; i < saved.size(); ++i)
+					saved[i].swap(imageCaches.entry(static_cast<Kind>(i)).files);
+				GlobalState::g_operationCancelled.store(cancelled);
+			}
+		};
+
+		struct SearchBackendFixture {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const fs::path nested = tmp.path / "nested";
+			const std::string missing = (tmp.path / "missing").string();
+			const std::array<std::pair<Kind, std::vector<std::string>>, 8> formats{{
+				{Kind::Ccd, {"a.BIN", "b.IMG"}},
+				{Kind::Mdf, {"a.MDF"}},
+				{Kind::Nrg, {"a.NRG"}},
+				{Kind::Daa, {"a.DAA", "b.GBI"}},
+				{Kind::Uif, {"a.UIF"}},
+				{Kind::B5i, {"a.B5I", "b.BWI"}},
+				{Kind::Cdi, {"a.CDI"}},
+				{Kind::Pdi, {"a.PDI"}},
+			}};
+			std::size_t count = 0;
+			std::vector<std::size_t> progress;
+			std::vector<std::pair<std::string, std::string>> errors;
+			std::size_t cancellations = 0;
+			std::mutex eventsMutex;
+			const SearchObservers observers{
+				.progress = [this](std::size_t value) {
+					std::lock_guard lock(eventsMutex); progress.push_back(value);
+				},
+				.error = [this](std::string_view path, std::string_view detail) {
+					std::lock_guard lock(eventsMutex); errors.emplace_back(path, detail);
+				},
+				.cancelled = [this] { std::lock_guard lock(eventsMutex); ++cancellations; },
+			};
+			std::atomic<std::size_t> total{0};
+			std::unordered_set<std::string> discovered;
+			int oldSize = -1;
+
+			/**
+			 * @brief Create a directory tree with supported and unrelated image files.
+			 */
+			SearchBackendFixture() {
+				fs::create_directory(nested);
+				for (const auto& [kind, names] : formats) {
+					for (const auto& name : names) { writeFile(nested / name, "image"); ++count; }
+				}
+				writeFile(tmp.path / "a.ISO", "iso"); ++count;
+				writeFile(tmp.path / "ignore.mds", "descriptor"); ++count;
+				writeFile(tmp.path / "ignore.ccd", "descriptor"); ++count;
+				for (int i = 0; i < 100; ++i) { writeFile(tmp.path / (std::to_string(i) + ".txt"), "x"); ++count; }
+			}
+
+			/**
+			 * @brief Clear the scan counters and captured observer events.
+			 */
+			void resetScan() {
+				progress.clear(); total = 0; discovered.clear();
+			}
+		};
+
+		/**
+		 * @brief Compare discovered image paths with the fixtures for each supported format.
+		 */
+		void testImageFormatDiscovery(SearchBackendFixture& f) {
+
+			const std::vector<std::string> paths{f.tmp.path.string(), f.nested.string(), f.tmp.path.string() + "/."};
+			for (const auto& [kind, names] : f.formats) {
+				std::unordered_set<std::string> expected;
+				for (const auto& name : names) expected.insert((f.nested / name).string());
+				f.resetScan();
+				const auto cache = discoverAndCacheImageFiles(paths, f.discovered, f.oldSize, kind, f.observers, f.total);
+				CHECK(f.oldSize == 0 && f.discovered == expected && f.total == f.count);
+				CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
+				CHECK(f.progress == std::vector<std::size_t>({100, f.count}));
+				f.resetScan();
+				CHECK(discoverAndCacheImageFiles(paths, f.discovered, f.oldSize, kind, f.observers, f.total) == cache);
+				CHECK(f.oldSize == static_cast<int>(names.size()) && f.discovered.empty() && f.total == f.count);
+			}
+			CHECK(f.errors.empty() && f.cancellations == 0);
+			f.resetScan();
+			CHECK(discoverAndCacheImageFiles({}, f.discovered, f.oldSize, Kind::Uif, f.observers, f.total).size() == 1);
+			CHECK(f.progress.empty() && f.total == 0 && f.oldSize == 1);
+
+		}
+
+		/**
+		 * @brief Eliminates covered nested roots even when siblings interleave.
+		 */
+		void testInterleavedNestedPaths() {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const auto parent = tmp.path / "images";
+			const auto nested = parent / "nested";
+			const auto deep = nested / "deep";
+			const auto sibling = tmp.path / "images-backup";
+			const auto prefix = tmp.path / "images2";
+			std::unordered_set<std::string> expected;
+			for (const auto& dir : {parent, nested, deep, sibling, prefix}) {
+				fs::create_directories(dir);
+				const auto image = dir / "disc.mdf";
+				writeFile(image, "image");
+				expected.insert(image.string());
+			}
+			const std::vector<std::string> paths{
+				deep.string(), sibling.string(), parent.string() + "/.",
+				prefix.string(), nested.string(), parent.string(), nested.string() + "/"
+			};
+			std::unordered_set<std::string> discovered;
+			std::atomic<std::size_t> total{0};
+			int oldSize = -1;
+			const auto cache = discoverAndCacheImageFiles(paths, discovered, oldSize, Kind::Mdf, {}, total);
+			CHECK(oldSize == 0 && total == expected.size());
+			CHECK(discovered == expected);
+			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
+		}
+
+		/**
+		 * @brief Explicit symlink roots and descendants remain searchable.
+		 */
+		void testExplicitSymlinkPaths() {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const auto parent = tmp.path / "images";
+			const auto sibling = tmp.path / "images-backup";
+			const auto target = tmp.path / "target";
+			fs::create_directories(parent);
+			fs::create_directories(sibling);
+			fs::create_directories(target / "deep");
+			fs::create_directory_symlink(target, parent / "linked");
+			writeFile(parent / "normal.mdf", "image");
+			writeFile(target / "another.mdf", "image");
+			writeFile(target / "deep" / "third.mdf", "image");
+			std::unordered_set<std::string> discovered;
+			std::atomic<std::size_t> total{0};
+			int oldSize = -1;
+			const auto cache = discoverAndCacheImageFiles(
+				{parent.string(), sibling.string(), (parent / "linked").string(),
+					(parent / "linked" / "deep").string()}, discovered, oldSize, Kind::Mdf, {}, total);
+			const std::unordered_set<std::string> expected{
+				(parent / "normal.mdf").string(), (parent / "linked" / "another.mdf").string(),
+				(parent / "linked" / "deep" / "third.mdf").string()};
+			CHECK(discovered == expected && cache.size() == expected.size() && total == expected.size());
+		}
+
+		/**
+		 * @brief Worker node merges retain existing entries and reject duplicate paths.
+		 */
+		void testWorkerMergeDeduplication() {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const auto first = tmp.path / "first", second = tmp.path / "second";
+			fs::create_directories(first);
+			fs::create_directories(second);
+			const auto a = first / "a.mdf", b = second / "b.mdf";
+			writeFile(a, "image");
+			writeFile(b, "image");
+			std::unordered_set<std::string> discovered{a.string()};
+			const std::unordered_set<std::string> expected{a.string(), b.string()};
+			std::atomic<std::size_t> total{0};
+			int oldSize = -1;
+			const auto cache = discoverAndCacheImageFiles(
+				{first.string(), second.string()}, discovered, oldSize, Kind::Mdf, {}, total);
+			CHECK(oldSize == 0 && total == 2);
+			CHECK(discovered == expected && cache.size() == expected.size());
+			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
+		}
+
+		/**
+		 * @brief All directory tasks use the same pre-scan cache despite live cache changes.
+		 */
+		void testSharedCacheSnapshot() {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const auto first = tmp.path / "first", second = tmp.path / "second";
+			std::unordered_set<std::string> expected;
+			auto& entry = imageCaches.entry(Kind::Mdf);
+			for (const auto& dir : {first, second}) {
+				fs::create_directories(dir);
+				const auto cached = dir / "cached.mdf", fresh = dir / "fresh.mdf";
+				writeFile(cached, "image");
+				writeFile(fresh, "image");
+				entry.files.push_back(cached.string());
+				expected.insert(fresh.string());
+				for (int i = 0; i < 98; ++i) writeFile(dir / (std::to_string(i) + ".txt"), "x");
+			}
+			std::once_flag changed;
+			const SearchObservers observers{.progress = [&](std::size_t) {
+				std::call_once(changed, [&] {
+					std::lock_guard lock(entry.mutex);
+					// Simulate removal of old cache entries and insertion of a new one.
+					entry.files = {(first / "fresh.mdf").string()};
+				});
+			}};
+			std::unordered_set<std::string> discovered;
+			std::atomic<std::size_t> total{0};
+			int oldSize = -1;
+			const auto cache = discoverAndCacheImageFiles(
+				{first.string(), second.string()}, discovered, oldSize, Kind::Mdf, observers, total);
+			CHECK(oldSize == 2 && total == 200);
+			CHECK(discovered == expected && cache.size() == expected.size());
+			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
+		}
+
+		/**
+		 * @brief Discards partial discoveries on cancellation and permits a clean retry.
+		 */
+		void testCancelledImageSearch(Kind kind, std::string_view extension) {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const auto root = tmp.path / "images";
+			fs::create_directory(root);
+			const auto cached = (tmp.path / ("cached" + std::string(extension))).string();
+			writeFile(cached, "image");
+			auto& entry = imageCaches.entry(kind);
+			entry.files = {cached};
+			std::unordered_set<std::string> expected;
+			for (int i = 0; i < 150; ++i) {
+				const auto path = root / (std::to_string(i) + std::string(extension));
+				writeFile(path, "image");
+				expected.insert(path.string());
+			}
+			const std::vector<std::string> paths{root.string()};
+			std::unordered_set<std::string> discovered;
+			std::atomic<std::size_t> total{0};
+			int oldSize = -1;
+			// Interrupt during traversal and again at final progress, before cache commit.
+			for (const std::size_t cancelAt : {100u, 150u}) {
+				const SearchObservers observers{.progress = [cancelAt](std::size_t count) {
+					if (count >= cancelAt) GlobalState::g_operationCancelled.store(true);
+				}};
+				const auto cache = discoverAndCacheImageFiles(paths, discovered, oldSize, kind, observers, total);
+				CHECK(GlobalState::g_operationCancelled.load());
+				CHECK(total == cancelAt && oldSize == 1);
+				CHECK(discovered.empty());
+				CHECK(cache == std::vector<std::string>{cached});
+				CHECK(entry.files == cache);
+				GlobalState::g_operationCancelled.store(false);
+				total = 0;
+			}
+			const auto cache = discoverAndCacheImageFiles(paths, discovered, oldSize, kind, {}, total);
+			CHECK(total == expected.size() && oldSize == 1 && discovered == expected);
+			expected.insert(cached);
+			CHECK(cache.size() == expected.size());
+			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
+			CHECK(entry.files == cache);
+		}
+
+		/**
+		 * @brief Check traversal error, progress and cancellation callbacks.
+		 */
+		void testImageSearchNotifications(SearchBackendFixture& f) {
+
+			discoverAndCacheImageFiles({f.missing}, f.discovered, f.oldSize, Kind::Uif, f.observers, f.total);
+			CHECK(f.errors.size() == 1 && f.errors.front().first == f.missing && !f.errors.front().second.empty());
+			CHECK(f.progress == std::vector<std::size_t>({0}));
+			f.errors.clear(); f.progress.clear();
+			GlobalState::g_operationCancelled.store(true);
+			discoverAndCacheImageFiles({f.tmp.path.string()}, f.discovered, f.oldSize, Kind::Uif, f.observers, f.total);
+			CHECK(f.cancellations == 1 && f.discovered.empty() && f.total == 0 && f.errors.empty());
+			CHECK(GlobalState::g_operationCancelled.load());
+			GlobalState::g_operationCancelled.store(false);
+
+		}
+
+		/**
+		 * @brief Counts worker tails across different directories and moves full ISO batches.
+		 */
+		void testBatchedTraversalCounts() {
+			TempDir tmp;
+			const auto first = tmp.path / "first", second = tmp.path / "second";
+			fs::create_directories(first);
+			fs::create_directories(second);
+			std::unordered_set<std::string> expected;
+			for (const auto& dir : {first, second}) {
+				for (int i = 0; i < 157; ++i) {
+					const auto path = dir / (std::to_string(i) + ".iso");
+					writeFile(path, "iso");
+					expected.insert(path.string());
+				}
+			}
+			std::atomic<std::size_t> total{0};
+			std::vector<std::string> files;
+			std::vector<std::size_t> progress;
+			std::mutex filesMutex, eventsMutex;
+			const SearchObservers observers{.progress = [&](std::size_t count) {
+				std::lock_guard lock(eventsMutex);
+				progress.push_back(count);
+			}};
+			{
+				std::jthread a([&] { discoverIsoFiles(first, files, total, filesMutex, -1, true, observers); });
+				std::jthread b([&] { discoverIsoFiles(second, files, total, filesMutex, -1, true, observers); });
+			}
+			CHECK(total == expected.size() && files.size() == expected.size());
+			CHECK(std::unordered_set<std::string>(files.begin(), files.end()) == expected);
+			std::sort(progress.begin(), progress.end());
+			CHECK(progress == std::vector<std::size_t>({100, 200, 300}));
+		}
+
+		/**
+		 * @brief Check which ISO paths are discovered at each permitted depth.
+		 */
+		void testIsoTraversal(SearchBackendFixture& f) {
+
+			std::vector<std::string> isoFiles;
+			std::mutex filesMutex;
+			f.progress.clear(); f.total = 0;
+			discoverIsoFiles(f.tmp.path, isoFiles, f.total, filesMutex, -1, true, f.observers);
+			CHECK(isoFiles == std::vector<std::string>{(f.tmp.path / "a.ISO").string()});
+			CHECK(f.total == f.count && f.progress == std::vector<std::size_t>({100}));
+			isoFiles.clear(); f.progress.clear(); f.total = 0;
+			discoverIsoFiles(f.tmp.path, isoFiles, f.total, filesMutex, -1, false);
+			CHECK(isoFiles.size() == 1 && f.total == 0 && f.progress.empty());
+			discoverIsoFiles(f.missing, isoFiles, f.total, filesMutex, -1, false, f.observers);
+			CHECK(f.errors.empty());
+			discoverIsoFiles(f.missing, isoFiles, f.total, filesMutex, -1, true, f.observers);
+			CHECK(f.errors.size() == 1 && f.errors.front().first == f.missing && !f.errors.front().second.empty());
+			isoFiles.clear();
+			GlobalState::g_operationCancelled.store(true);
+			discoverIsoFiles(f.tmp.path, isoFiles, f.total, filesMutex, -1, false, f.observers);
+			CHECK(isoFiles.empty() && f.cancellations == 2 && f.total == 0);
+
+		}
+
+		/**
+		 * @brief Check that each format owns its expected set of cached image paths.
+		 */
+		void testCacheOwnership(SearchBackendFixture& f) {
+			auto& cache = imageCaches.entry(Kind::Ccd);
+			const auto paths = imageCaches.lookupSnapshot(Kind::Ccd);
+			CHECK(paths.size() == 2);
+			const auto removed = (f.nested / "a.BIN").string();
+			imageCaches.erasePath(Kind::Ccd, removed);
+			imageCaches.erasePath(Kind::Ccd, removed);
+			CHECK(!imageCaches.lookupSnapshot(Kind::Ccd).contains(removed));
+			CHECK(cache.files.size() == 1 && paths.contains(removed));
+			CHECK(imageCaches.lookupSnapshot(Kind::Uif).size() == 1);
+		}
+
+	} // namespace
+
+	/**
+	 * @brief Exercise headless search backends and notifications.
+	 */
+	void searchBackends() {
+
+		testInterleavedNestedPaths();
+		testExplicitSymlinkPaths();
+		testWorkerMergeDeduplication();
+		testSharedCacheSnapshot();
+		SearchBackendFixture fixture;
+		for (const auto& [kind, names] : fixture.formats) {
+			testCancelledImageSearch(kind, fs::path(names.front()).extension().string());
+		}
+		testBatchedTraversalCounts();
+		testImageFormatDiscovery(fixture);
+		testImageSearchNotifications(fixture);
+		testIsoTraversal(fixture);
+		testCacheOwnership(fixture);
+
+	}
+
+} // namespace isocmd_tests

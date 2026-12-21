@@ -1,0 +1,580 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * @file editorGuards.cpp
+ * @brief Checks native line editor guards, keybindings, hooks and terminal restoration.
+ */
+
+#include "../common/testHarness.h"
+#include "../common/terminalSync.h"
+
+import isocmd.input.lineEditor.lineEditor;
+import isocmd.filter.backend.filterEngine;
+import isocmd.filter.ui.filterPreview;
+import isocmd.infra.refreshState;
+import isocmd.ui.display.listDisplayState;
+import isocmd.input.lineEditor.inputHandling;
+import isocmd.input.terminalControl;
+import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.promptCompletion;
+import isocmd.input.lineEditor.editorGuards;
+import isocmd.search.ui.search;
+import isocmd.selection.selectionGuards;
+import isocmd.settings.settings;
+import isocmd.ui.display.promptResize;
+import isocmd.ui.interface.pausePrompts;
+import isocmd.write2usb.ui.terminalGuards;
+
+namespace isocmd_tests {
+
+	namespace {
+		using namespace RetainAndRestoreLineEditorBuffer;
+		using Binding = EditorCommand*;
+		constexpr const char* up = "\033[A";
+		constexpr const char* down = "\033[B";
+		constexpr const char* pgUp = "\033[5~";
+		constexpr const char* pgDown = "\033[6~";
+		constexpr const char* esc = "\033";
+
+		/**
+		 * @brief Provide a recognizable key handler for restoration checks.
+		 */
+		int sentinelKey(int, int) { return 0; }
+
+		/**
+		 * @brief Provide a recognizable event callback for restoration checks.
+		 */
+		int sentinelHook() { return 0; }
+
+		/**
+		 * @brief Supply a test completion hook whose identity can be checked after scope exit.
+		 */
+		std::vector<std::string> sentinelCompletion(std::string_view, int, int) { return {}; }
+
+		/**
+		 * @brief Provide a stand-in completion display for editor state checks.
+		 */
+		void sentinelDisplay(const std::vector<std::string>&, int, int) {}
+
+		/**
+		 * @brief Provide a signal disposition that the test can identify after cleanup.
+		 */
+		void sentinelSignal(int) {}
+
+		/**
+		 * @brief Inspect the handler associated with an editor key sequence.
+		 */
+		Binding binding(const char* key) {
+
+			return editorKeySequenceHandler(key);
+
+		}
+
+		/**
+		 * @brief Inspect the binding for a single editor key.
+		 */
+		void key(const char* sequence, Binding expected) {
+
+			CHECK(binding(sequence) == expected);
+
+		}
+
+		/**
+		 * @brief Verify the navigation bindings used to recall history.
+		 */
+		void historyKeys() {
+
+			key(pgUp, editorPreviousHistory);
+			key(pgDown, editorNextHistory);
+
+		}
+
+		/**
+		 * @brief Exercise normal and early exits from the supplied guard scope.
+		 */
+		void allExitPaths(auto body, auto after) {
+
+			for (int path = 0; path < 2; ++path) {
+				body(path);
+				after();
+			}
+
+		}
+
+
+		/**
+		 * @brief Check selection shortcuts and their original bindings after cleanup.
+		 */
+		void checkSelectionBindings(const std::array<Binding, 7>& commands) {
+
+			key(pgUp, pgup_handler); key(pgDown, pgdn_handler);
+			key(esc, exit_handler);
+			const char* keys[] = {"*", "/", "P", "C", "R", "~", "?"};
+			for (std::size_t i = 0; i < commands.size(); ++i) key(keys[i], commands[i]);
+
+		}
+
+		/**
+		 * @brief Verify that selection shortcuts are installed and restored.
+		 */
+		void selectionBindings() {
+
+			const char* keys[] = {"*", "/", "P", "C", "R", "~", "?"};
+			const std::array<Binding, 7> commands{toggleFlno_handler, filter_handler,
+				proc_handler, clr_handler, refresh_handler, toggleList_handler, help_handler};
+			setup_custom_keybindingsForSelect();
+			checkSelectionBindings(commands);
+			reset_custom_keybindingsForSelect();
+			allExitPaths([&](int exit) {
+				for (auto k : keys) key(k, editorInsertKey);
+				historyKeys(); key(esc, exit_handler);
+				LineEditorKeybindingGuard guard;
+				checkSelectionBindings(commands);
+				reset_custom_keybindingsForCpMvWrite2Usb();
+				for (auto k : {"*", "/", "P", "C", "R", "~"}) key(k, editorInsertKey);
+				key("?", help_handler);
+				guard.restore(); checkSelectionBindings(commands);
+				reset_custom_keybindingsForRm();
+				for (auto k : keys) key(k, editorInsertKey);
+				guard.restore(); checkSelectionBindings(commands);
+				g_editorPendingText = "selection input";
+				if (exit == 1) return;
+				CHECK(exit == 0);
+			}, [&] {
+				for (auto k : keys) key(k, editorInsertKey);
+				historyKeys(); key(esc, exit_handler);
+				CHECK(g_editorPendingText.empty());
+			});
+			setup_custom_keybindingsForSettingsEditor();
+			key("r", reset_handler);
+			key("?", help_handler); key(esc, exit_handler);
+			reset_custom_keybindingsForSettingsEditor();
+			key("r", editorInsertKey); key("?", editorInsertKey); key(esc, exit_handler);
+
+		}
+
+		/**
+		 * @brief Verify editor state around a folder search.
+		 */
+		void searchBindings() {
+
+			for (int path = 0; path < 2; ++path) {
+				editorCompletionHook = sentinelCompletion;
+				key("?", editorInsertKey);
+				auto run = [&] {
+					SearchLineEditorGuard guard;
+					setup_custom_keybindingsForSearches();
+					editorCompletionHook = completeSpecialCommands;
+					restoreLineEditorBuffer();
+					historyKeys(); key("?", help_handler); key(esc, exit_handler);
+					key("\t", completePrompt); key("\f", clearScreenAndBuffer);
+					CHECK(editorCompletionHook == completeSpecialCommands);
+					editorAddHistory("temporary search");
+					if (path == 1) return;
+					CHECK(path == 0);
+				};
+				run();
+				CHECK(editorCompletionHook == sentinelCompletion);
+				key("\t", ignoreEditorKeybinding); key("\f", editorInsertKey);
+				key("?", editorInsertKey); key(esc, exit_handler); historyKeys();
+				CHECK(editorHistoryList().size() == 0);
+			}
+
+		}
+
+		/**
+		 * @brief Check key bindings used by file operation prompts.
+		 */
+		void operationBindings() {
+
+			for (int path = 0; path < 2; ++path) {
+				g_editorCompletionMode = 0;
+				auto run = [&] {
+					EditorKeyBindGuard keys;
+					EditorCompletionModeGuard mode;
+					EditorStartupHookGuard startup;
+					restoreLineEditorBuffer();
+					editorBindKeySequence("\033", sentinelKey);
+					editorStartupHook = sentinelHook;
+					g_editorCompletionMode = 1;
+					key("\f", clearScreenAndBuffer); key("\t", completePrompt);
+					key(esc, sentinelKey); CHECK(editorStartupHook == sentinelHook);
+					if (path == 1) return;
+					CHECK(path == 0);
+				};
+				run();
+				key("\t", ignoreEditorKeybinding); key("\f", ignoreEditorKeybinding);
+				key(esc, exit_handler);
+				CHECK(!editorStartupHook && g_editorCompletionMode == 0);
+			}
+			// Test form-feed independently: the other guard must not mask a failure.
+			editorBindKey('\t', sentinelKey);
+			allExitPaths([](int exit) {
+				EditorFormFeedGuard guard;
+				editorBindKey('\f', sentinelKey);
+				key("\f", sentinelKey);
+				if (exit == 1) return;
+				CHECK(exit == 0);
+			}, [] { key("\f", ignoreEditorKeybinding); key("\t", sentinelKey); });
+			g_editorCompletionMode = 1;
+			{ EditorCompletionModeGuard outer; g_editorCompletionMode = 0;
+				{ EditorCompletionModeGuard inner; g_editorCompletionMode = 1; }
+				CHECK(g_editorCompletionMode == 0); }
+			CHECK(g_editorCompletionMode == 1); g_editorCompletionMode = 0;
+
+		}
+
+		/**
+		 * @brief Check the temporary navigation keys used by live filter preview.
+		 */
+		void previewBindings() {
+
+			Binding previewUp = nullptr, previewDown = nullptr;
+			EditorRedisplay* previewDisplay = nullptr;
+			for (int path = 0; path < 2; ++path) {
+				std::weak_ptr<RefreshState> owner;
+				const auto pageSize = GlobalState::ITEMS_PER_PAGE;
+				auto run = [&] {
+					std::vector<std::string> files{"/sample/alpha.iso"};
+					auto state = std::make_shared<RefreshState>();
+					owner = state;
+					FilterPreviewContext ctx;
+					ctx.listType = "ISO_FILES"; ctx.listSubType = "cp";
+					ctx.pendingIndices = &state->list.pendingIndices;
+					ctx.hasPendingSelection = &state->list.hasPendingSelection;
+					ctx.state = state;
+					LivePreviewLineEditorGuard guard;
+					configureLivePreview(ctx, files, false, false);
+					if (!previewUp) {
+						previewUp = binding(pgUp); previewDown = binding(pgDown);
+						previewDisplay = editorRedisplayHook;
+					}
+					CHECK(previewUp != pgup_handler && previewUp != editorPreviousHistory);
+					CHECK(previewDown != pgdn_handler && previewDown != editorNextHistory);
+					CHECK(previewDisplay != editorRedisplay);
+					key(pgUp, previewUp); key(pgDown, previewDown);
+					CHECK(editorRedisplayHook == previewDisplay);
+					resetLivePreviewIteration();
+					CHECK(repaintLivePreviewOnResizeIfConfigured() && livePreviewWasRepainted());
+					CHECK(GlobalState::ITEMS_PER_PAGE == pageSize && !activeFilter.has_value());
+					if (path == 1) return;
+					CHECK(path == 0);
+				};
+				run();
+				historyKeys(); CHECK(editorRedisplayHook == editorRedisplay);
+				CHECK(owner.expired() && !livePreviewWasRepainted());
+				CHECK(!repaintLivePreviewOnResizeIfConfigured());
+			}
+
+		}
+
+		struct TerminalSnapshot {
+			posix::termios tty{};
+			posix::SignalAction interrupt{}, resize{};
+			posix::sigset_t mask{};
+
+			/**
+			 * @brief Capture the terminal attributes and signal state for later comparison.
+			 */
+			TerminalSnapshot() {
+				CHECK(posix::tcgetattr(posix::kSTDIN_FILENO, &tty) == 0);
+				CHECK(posix::sigaction(posix::kSIGINT, nullptr, &interrupt) == 0);
+				CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &resize) == 0);
+				CHECK(posix::sigprocmask(posix::kSIG_SETMASK, nullptr, &mask) == 0);
+			}
+		};
+
+		/**
+		 * @brief Compare two signal masks by their membership.
+		 */
+		void sameMask(const posix::sigset_t& a, const posix::sigset_t& b) {
+
+			for (int sig = 1; sig < posix::kNSIG; ++sig) CHECK(posix::sigismember(&a, sig) == posix::sigismember(&b, sig));
+
+		}
+
+		/**
+		 * @brief Compare installed signal handlers, flags and masks.
+		 */
+		void sameAction(const posix::SignalAction& a, const posix::SignalAction& b) {
+
+			CHECK(a.sa_flags == b.sa_flags);
+			if (a.sa_flags & posix::kSA_SIGINFO) { CHECK(posix::signalAction(a) == posix::signalAction(b)); }
+			else { CHECK(posix::signalHandler(a) == posix::signalHandler(b)); }
+			sameMask(a.sa_mask, b.sa_mask);
+
+		}
+
+		/**
+		 * @brief Compare the terminal attributes relevant to editor restoration.
+		 */
+		void sameTerminal(const TerminalSnapshot& before, const TerminalSnapshot& after) {
+
+			const auto& a = before.tty; const auto& b = after.tty;
+			CHECK(a.c_iflag == b.c_iflag && a.c_oflag == b.c_oflag);
+			CHECK(a.c_cflag == b.c_cflag && a.c_lflag == b.c_lflag);
+			CHECK(std::equal(std::begin(a.c_cc), std::end(a.c_cc), std::begin(b.c_cc)));
+			CHECK(posix::cfgetispeed(&a) == posix::cfgetispeed(&b) && posix::cfgetospeed(&a) == posix::cfgetospeed(&b));
+			sameAction(before.interrupt, after.interrupt); sameAction(before.resize, after.resize);
+			sameMask(before.mask, after.mask);
+
+		}
+
+		/**
+		 * @brief Verify USB mapping keys while the prompt owns the editor.
+		 */
+		void mappingKeys() {
+
+			key("\t", completeMappingPrompt); key("\f", clearScreenAndBuffer);
+			key(up, editorPreviousHistory); key(down, editorNextHistory); historyKeys();
+			CHECK(editorCompletionHook == completeUsbMapping);
+
+		}
+
+		/**
+		 * @brief Exercise installation and restoration of USB mapping bindings.
+		 */
+		void mappingBindings() {
+
+			for (int path = 0; path < 2; ++path) {
+				const TerminalSnapshot before;
+				auto run = [&] {
+					TerminalStateGuard mapping;
+					mappingKeys();
+					const auto display = editorCompletionDisplayHook;
+					CHECK(display && display != displayCompletionMatches);
+					allExitPaths([&](int exit) {
+						ConfirmationModeGuard confirm;
+						for (auto k : {"\t", "\f", up, down, pgUp, pgDown}) key(k, ignoreEditorKeybinding);
+						CHECK(editorCompletionHook == completeUsbMapping);
+						CHECK(editorCompletionDisplayHook == display);
+						if (exit == 1) return;
+						CHECK(exit == 0);
+					}, [&] { mappingKeys(); CHECK(editorCompletionDisplayHook == display); });
+					if (path == 1) return;
+					CHECK(path == 0);
+				};
+				run();
+				CHECK(!editorCompletionHook);
+				CHECK(editorCompletionDisplayHook == displayCompletionMatches);
+				key("\t", ignoreEditorKeybinding); key("\f", ignoreEditorKeybinding);
+				key(up, editorPreviousHistory); key(down, editorNextHistory); historyKeys();
+				// The USB guard deliberately leaves SIGINT ignored and VEOF disabled.
+				// Assert this documented policy, then restore the PTY test baseline.
+				const TerminalSnapshot after;
+				CHECK(posix::signalHandler(after.interrupt) == posix::ignoreSignal() && after.tty.c_cc[posix::kVEOF] == posix::k_POSIX_VDISABLE);
+				CHECK(posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &before.tty) == 0);
+				CHECK(posix::sigaction(posix::kSIGINT, &before.interrupt, nullptr) == 0);
+				sameTerminal(before, TerminalSnapshot{});
+			}
+
+		}
+
+		/**
+		 * @brief Verify cleanup when a resize watcher leaves scope unexpectedly.
+		 */
+		void watcherRestoration() {
+
+			editorEventHook = sentinelHook;
+			const auto oldResizeHook = editorResizeHook;
+			const int oldWakeFd = editorResizeWakeFd;
+			const auto sentinelResize = +[] {};
+			editorResizeHook = sentinelResize;
+			const TerminalSnapshot before;
+			for (int path = 0; path < 2; ++path) {
+				auto run = [&] {
+					ListResizeWatcher watcher([] {});
+					CHECK(editorEventHook == sentinelHook);
+					CHECK(editorResizeHook != sentinelResize && editorResizeHook != nullptr);
+					CHECK(editorResizeWakeFd >= 0);
+					CHECK(TerminalSnapshot{}.resize.sa_flags & posix::kSA_SIGINFO);
+					if (path == 1) return;
+					CHECK(path == 0);
+				};
+				run();
+				CHECK(editorEventHook == sentinelHook && editorResizeHook == sentinelResize);
+				CHECK(editorResizeWakeFd == oldWakeFd);
+				sameTerminal(before, TerminalSnapshot{});
+			}
+			editorResizeHook = oldResizeHook;
+
+		}
+
+		bool cancellationStateObserved = false;
+
+		/**
+		 * @brief Observe the cancellation state during a terminal test.
+		 */
+		int observeCancellation() {
+
+			cancellationStateObserved = editorCompletionHook == nullptr &&
+				editorCatchSigwinch == 0 && editorEventHook == sentinelHook && editorResizeHook != nullptr &&
+				editorRedisplayHook != editorRedisplay &&
+				editorKeySequenceHandler("\t") != sentinelKey;
+			return 0;
+
+		}
+
+		/**
+		 * @brief Exercise cancellation during a prompt and check terminal recovery.
+		 */
+		void cancellationPrompt(bool eof) {
+
+			editorBindKey('\t', sentinelKey);
+			editorCompletionHook = sentinelCompletion;
+			editorCompletionDisplayHook = sentinelDisplay;
+			editorEventHook = sentinelHook;
+			editorStartupHook = observeCancellation;
+			cancellationStateObserved = false;
+			editorRedisplayHook = editorRedisplay;
+			const auto catchWinch = editorCatchSigwinch;
+			const auto oldResizeHook = editorResizeHook;
+			const int oldWakeFd = editorResizeWakeFd;
+			const TerminalSnapshot before;
+			auto line = editLineWithResize(eof ? "RAII-EOF> " : "RAII-ESC> ", [] {}, true);
+			if (eof) { CHECK(!line); }
+			else { CHECK(line && std::string_view(*line) == "\033"); }
+			key("\t", sentinelKey);
+			CHECK(editorCompletionHook == sentinelCompletion);
+			CHECK(cancellationStateObserved);
+			CHECK(editorCompletionDisplayHook == sentinelDisplay && editorStartupHook == observeCancellation);
+			CHECK(editorEventHook == sentinelHook && editorRedisplayHook == editorRedisplay);
+			CHECK(editorCatchSigwinch == catchWinch && editorResizeHook == oldResizeHook);
+			CHECK(editorResizeWakeFd == oldWakeFd);
+			sameTerminal(before, TerminalSnapshot{});
+			editorStartupHook = nullptr;
+
+		}
+
+		/**
+		 * @brief Exercise repainting after a resize delivered to a worker.
+		 */
+		void workerResizePrompt() {
+
+			const TerminalSnapshot before;
+			bool initial = true;
+			terminal_sync::deliverWorkerResizeOnNextPause();
+			pressEnterToReturnWithRepaint([&] {
+				std::cout << (std::exchange(initial, false) ? "RAII-WORKER-INITIAL" : "RAII-WORKER-REPAINT") << std::flush;
+			});
+			sameTerminal(before, TerminalSnapshot{});
+
+		}
+
+		int settingsStage = 0;
+		Binding numericTab = nullptr;
+
+		unsigned long lastSettingsSession = 0;
+
+		/**
+		 * @brief Check value completion and navigation in the settings prompt.
+		 */
+		void checkSettingsValue() {
+
+			key("\f", dismissCompletionListAndClearScreen);
+			key(pgUp, pgup_handler); key(pgDown, pgdn_handler);
+			CHECK(g_editorCompletionMode == 0);
+			if (settingsStage == 1) {
+				CHECK(editorCompletionHook == completeSettingValue);
+				key("\t", completePrompt);
+			} else {
+				CHECK(!editorCompletionHook);
+				numericTab = binding("\t");
+				CHECK(numericTab && numericTab != completePrompt && numericTab != editorComplete);
+			}
+
+		}
+
+		/**
+		 * @brief Inspect the editor hooks while the settings list is active.
+		 */
+		void checkSettingsMenu() {
+
+			CHECK(!g_activeSettingValues && !editorCompletionHook);
+			CHECK(g_editorCompletionMode == 1);
+			historyKeys(); key("\f", ignoreEditorKeybinding);
+			key("?", settingsStage == 4 ? editorInsertKey : help_handler);
+			key("r", settingsStage == 4 ? editorInsertKey : reset_handler);
+			if (numericTab) key("\t", numericTab);
+
+		}
+
+		/**
+		 * @brief Inspect editor state while the settings prompt is active.
+		 */
+		int observeSettings() {
+
+			const auto session = terminal_sync::lineEditorSession();
+			if (session == lastSettingsSession) return 0;
+			lastSettingsSession = session;
+			CHECK(settingsStage < 6);
+			CHECK(editorCompletionDisplayHook == displayCompletionMatches);
+			CHECK(!editorStartupHook && SettingsEditorRepaint::get());
+			key(esc, exit_handler);
+			if (settingsStage == 1 || settingsStage == 2) {
+				CHECK((g_activeSettingValues != nullptr) == (settingsStage == 1));
+				checkSettingsValue();
+			}
+			else checkSettingsMenu();
+			std::cout << "RAII-SETTINGS-" << settingsStage++ << "-READY\n" << std::flush;
+			return 0;
+
+		}
+
+		/**
+		 * @brief Check the temporary editor bindings used by settings screens.
+		 */
+		void settingsBindings() {
+
+			TempDir temp;
+			const auto config = temp.path / "config";
+			writeFile(config, "pagination = 2\nfilenames_only = off\n");
+			restoreLineEditor();
+			g_editorCompletionMode = 1;
+			lastSettingsSession = terminal_sync::lineEditorSession();
+			editorEventHook = observeSettings;
+			interactiveConfigEditor(config.string());
+			CHECK(settingsStage == 6);
+			CHECK(!g_activeSettingValues && !editorCompletionHook);
+			CHECK(editorCompletionDisplayHook == displayCompletionMatches);
+			CHECK(!editorStartupHook && g_editorPendingText.empty() && g_editorCompletionMode == 1);
+			CHECK(!SettingsEditorRepaint::get());
+			key("r", editorInsertKey); key("?", editorInsertKey); key(esc, exit_handler);
+			historyKeys(); key("\t", numericTab); key("\f", ignoreEditorKeybinding);
+			CHECK(editorEventHook == observeSettings);
+			g_editorCompletionMode = 0;
+			editorEventHook = nullptr;
+
+		}
+
+	}
+
+	/**
+	 * @brief Exercises editor guards and terminal restoration in an isolated PTY child.
+	 */
+	int lineEditorGuardsChild() {
+
+		editorClearHistory();
+		enable_ctrl_d();
+		posix::SignalAction action{};
+		posix::signalHandler(action) = sentinelSignal;
+		action.sa_flags = posix::kSA_RESTART;
+		posix::sigemptyset(&action.sa_mask); posix::sigaddset(&action.sa_mask, posix::kSIGUSR1);
+		CHECK(posix::sigaction(posix::kSIGWINCH, &action, nullptr) == 0);
+		CHECK(posix::sigaction(posix::kSIGINT, &action, nullptr) == 0);
+		posix::sigset_t blocked{};
+		posix::sigemptyset(&blocked); posix::sigaddset(&blocked, posix::kSIGUSR2);
+		CHECK(posix::sigprocmask(posix::kSIG_BLOCK, &blocked, nullptr) == 0);
+		selectionBindings(); searchBindings(); operationBindings(); previewBindings();
+		mappingBindings(); watcherRestoration();
+		cancellationPrompt(false); cancellationPrompt(true);
+		const TerminalSnapshot before;
+		pressEnterToReturnWithRepaint([] { std::cout << "RAII-PAUSE" << std::flush; });
+		sameTerminal(before, TerminalSnapshot{});
+		workerResizePrompt();
+		settingsBindings();
+		std::cout << "RAII-GUARDS-PASS\n" << std::flush;
+		return 0;
+
+	}
+}

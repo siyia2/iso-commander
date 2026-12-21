@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * @file isoBackgroundImport.cpp
+ * @brief Background ISO discovery and database import.
+ */
+
+// Scans saved folders in the background and publishes database refresh requests to the UI.
+
+module isocmd.database.databaseOps;
+
+import std;
+import isocmd.platform.joiningThread;
+
+import isocmd.infra.paths;
+import isocmd.infra.refreshState;
+import isocmd.search.backend.isoTraversal;
+import isocmd.threadpool.threadpool;
+
+namespace {
+
+	using Roots = std::vector<std::string>;
+
+	/**
+	 * @brief Return the first three directory components, including the last slash.
+	 */
+	std::string_view thirdSlashPrefix(std::string_view path) {
+		std::size_t end = 0;
+		for (int level = 0; level < 3; ++level) {
+			end = path.find('/', end + 1);
+			if (end == path.npos) return path;
+		}
+		return path.substr(0, end + 1);
+	}
+
+	/**
+	 * @brief Group deep siblings by prefix and discard shallow ancestors.
+	 * In lexical order the first descendant is adjacent to its parent.
+	 */
+	Roots reduceRoots(const std::set<std::string>& paths) {
+		std::map<std::string_view, std::string_view> groups;
+		for (const auto& path : paths) {
+			if (path == "/" && paths.size() > 1) continue;
+			const auto prefix = thirdSlashPrefix(path);
+			auto [it, inserted] = groups.try_emplace(prefix, path);
+			if (!inserted) it->second = prefix;
+		}
+
+		Roots result;
+		result.reserve(groups.size());
+		for (auto it = groups.begin(); it != groups.end(); ++it) {
+			const auto next = std::next(it);
+			const auto path = it->second;
+			if (next != groups.end() && next->second.starts_with(path) &&
+			    std::ranges::count(path.substr(1), '/') <= 2) continue;
+			result.emplace_back(path);
+		}
+		return result;
+	}
+
+	/**
+	 * @brief Deduplicate normalized absolute history paths before grouping them.
+	 */
+	Roots importRoots(const WorkerCoordination& state) {
+		std::ifstream history(GlobalState::historyFilePath);
+		std::set<std::string> paths;
+		std::string line;
+		while (std::getline(history, line)) {
+			if (state.stopImport.load()) return {};
+			for (auto token : std::views::split(line, ';')) {
+				std::string_view path(token.begin(), token.end());
+				if (!path.starts_with('/')) continue;
+				auto normalized = normalizeIsoSearchPath(path);
+				if (!normalized) continue;
+				if (!normalized->ends_with('/')) normalized->push_back('/');
+				paths.insert(std::move(*normalized));
+			}
+		}
+		return reduceRoots(paths);
+	}
+
+	/**
+	 * @brief Run bounded groups of independent scans. Joining each group is the
+	 * completion barrier, including when a stop arrives during a scan.
+	 */
+	void importFiles(WorkerCoordination& state, const Roots& roots) {
+		std::vector<std::string> files;
+		std::atomic<std::size_t> total{0};
+		std::mutex mutex;
+		const auto limit = std::max<std::size_t>(1, getStaticThreadPool().threadCount());
+		std::vector<posix::JoiningThread> workers(std::min(limit, roots.size()));
+
+		for (auto group : roots | std::views::chunk(static_cast<std::ptrdiff_t>(limit))) {
+			std::size_t active = 0;
+			for (const auto& path : group) {
+				if (state.stopImport.load()) break;
+				if (!isValidDirectory(path)) continue;
+				state.activeWorkers.fetch_add(1, std::memory_order_relaxed);
+				const int error = workers[active].start([&, path] {
+					discoverIsoFiles(path, files, total, mutex, -1, false);
+					state.activeWorkers.fetch_sub(1, std::memory_order_acq_rel);
+				});
+				if (error) state.activeWorkers.fetch_sub(1, std::memory_order_relaxed);
+				else ++active;
+			}
+			for (auto& worker : std::span(workers).first(active)) worker.join();
+			if (state.stopImport.load()) return;
+		}
+		if (!state.stopImport.load()) saveToDatabase(files, nullptr);
+	}
+
+} // namespace
+
+/**
+ * @brief Publish completion after all traversal groups and database writes finish.
+ */
+void backgroundDatabaseImport(std::shared_ptr<RefreshState> state) {
+	const auto roots = importRoots(state->workers);
+	if (!roots.empty() && !state->workers.stopImport.load()) importFiles(state->workers, roots);
+	if (!state->workers.stopImport.load()) std::this_thread::sleep_for(std::chrono::milliseconds(500));
+	{
+		std::lock_guard lock(state->workers.printMutex);
+		state->workers.isImportRunning.store(false, std::memory_order_relaxed);
+	}
+	state->workers.importCV.notify_all();
+}
