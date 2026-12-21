@@ -379,13 +379,13 @@ Moves onto hardlinks remain rejected to avoid a successful no-op rename.
 Before worker dispatch, selected source entries and their symlink referents are
 snapshotted using resolved directory paths. Transfers cannot overwrite another
 selected source, even with `-o` or through a directory alias (`SelectedSource`).
-Destination prompting and validation live in `src/ops/cpMvRm/cpMvDestPrompt.cpp`
-(`isocmd.ops.cpMvRm.cpMvDestPrompt`); reusable editor scope guards live in
+Transfer destination prompting, validation and deletion confirmation live in `src/ops/cpMvRm/fileOperationPrompt.cpp`
+(`isocmd.ops.cpMvRm.fileOperationPrompt`); reusable editor scope guards live in
 `src/input/lineEditor/editorGuards.cpp` (`isocmd.input.lineEditor.editorGuards`). The actual copy, move
 and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`
 within `src/ops/cpMvRm/`. Their common module interface is
 `isocmd.ops.cpMvRm.cpMvRm`.
-The transfer backend, destination prompt and conversion dispatcher import
+The transfer backend, file operation prompt and conversion dispatcher import
 [`isocmd.util.fileOwnership`](modules/isocmd/util/fileOwnership.cppm) directly. Its
 `invokingOwner()` resolves the numeric user and group. Each caller retains
 responsibility for applying them.

@@ -12,7 +12,7 @@ module isocmd.proc.processCpMvRm;
 import std;
 import isocmd.ops.operationResults;
 import isocmd.threadpool.workerGroup;
-import isocmd.ops.cpMvRm.cpMvDestPrompt;
+import isocmd.ops.cpMvRm.fileOperationPrompt;
 import isocmd.platform.posix;
 import isocmd.infra.cancellation;
 import isocmd.infra.threadCaps;

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file cpMvDestPrompt.cppm
- * @brief Destination prompts and overwrite options for copy and move operations.
+ * @file fileOperationPrompt.cppm
+ * @brief Transfer destination prompts, overwrite options and deletion confirmation.
  */
 
-export module isocmd.ops.cpMvRm.cpMvDestPrompt;
+export module isocmd.ops.cpMvRm.fileOperationPrompt;
 
 import std;
 
