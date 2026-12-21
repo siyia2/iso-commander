@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file cpMvRm.cppm
+ * @file cpMvRmEngine.cppm
  * @brief File transfer state and copy, move and removal entry points.
  */
 
-export module isocmd.ops.cpMvRm.cpMvRm;
+export module isocmd.ops.cpMvRm.cpMvRmEngine;
 
 import std;
 import isocmd.ui.info.verbose;

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file cpMvRm.cpp
+ * @file cpMvRmEngine.cpp
  * @brief Shared validation and dispatch for copy, move and removal operations.
  */
 
-module isocmd.ops.cpMvRm.cpMvRm;
+module isocmd.ops.cpMvRm.cpMvRmEngine;
 
 import std;
 import isocmd.util.fileOwnership;

@@ -3,7 +3,7 @@
  * @file mv.cpp
  * @brief File moves, same-device renames and source cleanup.
  */
-module isocmd.ops.cpMvRm.cpMvRm;
+module isocmd.ops.cpMvRm.cpMvRmEngine;
 
 import std;
 import isocmd.util.stringManipulation;

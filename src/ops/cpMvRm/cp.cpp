@@ -5,7 +5,7 @@
  * @brief File copying and destination handling.
  */
 
-module isocmd.ops.cpMvRm.cpMvRm;
+module isocmd.ops.cpMvRm.cpMvRmEngine;
 
 import std;
 

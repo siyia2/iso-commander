@@ -7,7 +7,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.ops.cpMvRm.cpMvRm;
+import isocmd.ops.cpMvRm.cpMvRmEngine;
 import isocmd.infra.cancellation;
 import isocmd.ui.info.verbose;
 import isocmd.ui.display.themes;

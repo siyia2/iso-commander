@@ -9,7 +9,7 @@
 
 import isocmd.input.terminalControl;
 import isocmd.infra.cancellation;
-import isocmd.ops.cpMvRm.cpMvRm;
+import isocmd.ops.cpMvRm.cpMvRmEngine;
 import isocmd.ui.info.verbose;
 import isocmd.ui.display.themes;
 import isocmd.search.backend.isoTraversal;

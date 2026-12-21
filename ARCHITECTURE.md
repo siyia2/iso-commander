@@ -103,7 +103,7 @@ while their implementations are in `src/`. Module names follow their interface p
 
 The interactive batch interfaces are split into `processConversions`,
 `processCpMvRm` and `processMountUmount`; file-operation worker inputs and
-execution are declared in `isocmd.ops.cpMvRm.cpMvRm`. The shared progress renderer has its
+execution are declared in `isocmd.ops.cpMvRm.cpMvRmEngine`. The shared progress renderer has its
 own `isocmd.ui.bar.progressBar` interface. The mount and conversion CLI handlers
 share `collectInputs()` and its recursive directory scanner, `scanDirectory()`,
 in [`src/cli/ops/shared/cmdExecution.cpp`](src/cli/ops/shared/cmdExecution.cpp).
@@ -368,7 +368,7 @@ using libmount. Mount targets are created under `/mnt/ISOs/`, with a determinist
 path-derived suffix to distinguish identical filenames. `ops/umount.cpp` handles
 unmounting and mount-directory cleanup.
 
-[`src/ops/cpMvRm/cpMvRm.cpp`](src/ops/cpMvRm/cpMvRm.cpp) contains common dispatch and verbose result reporting.
+[`src/ops/cpMvRm/cpMvRmEngine.cpp`](src/ops/cpMvRm/cpMvRmEngine.cpp) contains common dispatch and verbose result reporting.
 A `Transfer` tracks one source across destinations, including whether a
 multi-destination move still needs to remove the source after copying.
 Before dispatch, destination identity is checked without following its final symlink.
@@ -379,12 +379,12 @@ Moves onto hardlinks remain rejected to avoid a successful no-op rename.
 Before worker dispatch, selected source entries and their symlink referents are
 snapshotted using resolved directory paths. Transfers cannot overwrite another
 selected source, even with `-o` or through a directory alias (`SelectedSource`).
-Transfer destination prompting, validation and deletion confirmation live in `src/ops/cpMvRm/fileOperationPrompt.cpp`
-(`isocmd.ops.cpMvRm.fileOperationPrompt`); reusable editor scope guards live in
+Transfer destination prompting, validation and deletion confirmation live in `src/ops/cpMvRm/cpMvRmPrompt.cpp`
+(`isocmd.ops.cpMvRm.cpMvRmPrompt`); reusable editor scope guards live in
 `src/input/lineEditor/editorGuards.cpp` (`isocmd.input.lineEditor.editorGuards`). The actual copy, move
 and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`
 within `src/ops/cpMvRm/`. Their common module interface is
-`isocmd.ops.cpMvRm.cpMvRm`.
+`isocmd.ops.cpMvRm.cpMvRmEngine`.
 The transfer backend, file operation prompt and conversion dispatcher import
 [`isocmd.util.fileOwnership`](modules/isocmd/util/fileOwnership.cppm) directly. Its
 `invokingOwner()` resolves the numeric user and group. Each caller retains

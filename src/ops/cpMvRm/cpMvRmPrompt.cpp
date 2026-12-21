@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file fileOperationPrompt.cpp
+ * @file cpMvRmPrompt.cpp
  * @brief Interactive transfer destination collection, overwrite selection and deletion confirmation.
  */
 
-module isocmd.ops.cpMvRm.fileOperationPrompt;
+module isocmd.ops.cpMvRm.cpMvRmPrompt;
 
 import std;
 import isocmd.util.fileOwnership;
@@ -17,7 +17,7 @@ import isocmd.input.history;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.ops.cpMvRm.cpMvRm;
+import isocmd.ops.cpMvRm.cpMvRmEngine;
 
 import isocmd.ui.interface.pagination;
 import isocmd.ui.display.themes;
