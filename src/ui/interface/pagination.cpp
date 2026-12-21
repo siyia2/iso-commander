@@ -14,14 +14,13 @@ import isocmd.ui.info.help;
 // Third-Party Library Headers
 import isocmd.infra.isoList;
 import isocmd.infra.imageCacheStore;
-import isocmd.settings.paginationState;
 import isocmd.filter.backend.filterEngine;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.display.displayModes;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.syncOutput;
-import isocmd.ui.cli.termSize;
+import isocmd.ui.cli.terminalSize;
 import isocmd.ui.cli.textWidth;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;

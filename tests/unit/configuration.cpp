@@ -8,7 +8,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.settings.settings;
-import isocmd.settings.paginationState;
+import isocmd.ui.display.displayModes;
 
 namespace isocmd_tests {
 

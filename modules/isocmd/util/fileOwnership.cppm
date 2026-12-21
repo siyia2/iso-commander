@@ -5,7 +5,7 @@
  * @brief Numeric ownership for newly created files and directories.
  */
 
-export module isocmd.util.ownership;
+export module isocmd.util.fileOwnership;
 
 import std;
 import isocmd.platform.posix;

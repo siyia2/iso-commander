@@ -10,7 +10,7 @@ module isocmd.settings.settings;
 import std;
 import isocmd.infra.paths;
 import isocmd.infra.threadCaps;
-import isocmd.settings.paginationState;
+import isocmd.ui.display.displayModes;
 
 namespace fs = std::filesystem;
 

@@ -15,7 +15,7 @@ import isocmd.ui.cli.resizeChannel;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.ui.cli.syncOutput;
-import isocmd.ui.cli.termSize;
+import isocmd.ui.cli.terminalSize;
 
 namespace {
 

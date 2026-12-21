@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file termSize.cpp
+ * @file terminalSize.cpp
  * @brief Terminal dimensions and prompt repaint helpers.
  */
 
-module isocmd.ui.cli.termSize;
+module isocmd.ui.cli.terminalSize;
 
 import std;
 import isocmd.platform.posix;

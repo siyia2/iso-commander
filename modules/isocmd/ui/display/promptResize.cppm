@@ -8,7 +8,7 @@
 export module isocmd.ui.display.promptResize;
 
 import std;
-import isocmd.ui.cli.termSize;
+import isocmd.ui.cli.terminalSize;
 import isocmd.input.lineEditor.lineEditor;
 
 export {

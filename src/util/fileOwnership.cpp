@@ -5,7 +5,7 @@
  * @brief Lookup of the invoking user and group for ownership changes.
  */
 
-module isocmd.util.ownership;
+module isocmd.util.fileOwnership;
 
 import std;
 import isocmd.platform.posix;

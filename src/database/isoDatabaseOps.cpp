@@ -15,7 +15,6 @@ import isocmd.infra.stringCaches;
 import isocmd.infra.isoList;
 import isocmd.infra.paths;
 import isocmd.infra.threadCaps;
-import isocmd.database.isoListState;
 import isocmd.threadpool.workerGroup;
 
 /**
@@ -240,7 +239,7 @@ void removeNonExistentPathsFromDatabase(DatabaseRows& displayed) {
 			if (exists[i]) retained.push_back(std::move(rows[i]));
 		}
 		if (!atomicWriteCache(GlobalState::databaseFilePath, retained, DatabaseWrite::Prune)) return;
-		GlobalState::isoListDirty.store(true);
+		isoListStore.markDirty();
 	}
 	auto lock = isoListStore.lock();
 	displayed = std::move(retained);
@@ -359,7 +358,7 @@ bool saveToDatabase(
 		*newISOFound = true;
 	}
 
-	GlobalState::isoListDirty.store(true);
+	isoListStore.markDirty();
 	return true;
 
 }

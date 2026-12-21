@@ -8,7 +8,7 @@
 module isocmd.ops.cpMvRm.cpMvDestPrompt;
 
 import std;
-import isocmd.util.ownership;
+import isocmd.util.fileOwnership;
 import isocmd.ui.info.help;
 import isocmd.input.lineEditor.editorGuards;
 import isocmd.platform.posix;

@@ -8,12 +8,12 @@
 module isocmd.ops.convert;
 
 import std;
-import isocmd.ops.shared.operationResults;
+import isocmd.ops.operationResults;
 import isocmd.threadpool.workerGroup;
 import isocmd.threadpool.threadpool;
 import isocmd.converters.daa2iso;
 import isocmd.converters.mdf2iso;
-import isocmd.util.ownership;
+import isocmd.util.fileOwnership;
 import isocmd.converters.formats;
 import isocmd.converters.shared.imageFormat;
 import isocmd.platform.posix;

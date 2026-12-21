@@ -180,7 +180,7 @@ for synchronous worker submission and waiting. Worker partitioning, cancellation
 validation and reporting policies remain with the callers. USB execution retains
 its separate lifetime and drain contracts.
 
-[`isocmd.ops.shared.operationResults`](modules/isocmd/ops/shared/operationResults.cppm) provides
+[`isocmd.ops.operationResults`](modules/isocmd/ops/operationResults.cppm) provides
 `OperationBatchResults`, which owns atomic byte and outcome counters, and
 `OperationResultCounts`, a plain snapshot of successful, failed, skipped and
 cancelled counts. Take the final snapshot after workers finish. Existing progress
@@ -313,9 +313,9 @@ miscellaneous UI state module:
 
 | State | Owning module |
 | --- | --- |
-| `isoListDirty` | `isocmd.database.isoListState` |
+| `IsoListStore::dirty_` | `isocmd.infra.isoList` |
 | `isNonInteractive` | `isocmd.app.execMode` |
-| `ITEMS_PER_PAGE` | `isocmd.settings.paginationState` |
+| `ITEMS_PER_PAGE` | `isocmd.ui.display.displayModes` |
 | `lockFileDescriptor` | `isocmd.app.instanceLockState` |
 
 These variables retain their process-wide storage duration, initial values and
@@ -386,7 +386,7 @@ and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`
 within `src/ops/cpMvRm/`. Their common module interface is
 `isocmd.ops.cpMvRm.cpMvRm`.
 The transfer backend, destination prompt and conversion dispatcher import
-[`isocmd.util.ownership`](modules/isocmd/util/ownership.cppm) directly. Its
+[`isocmd.util.fileOwnership`](modules/isocmd/util/fileOwnership.cppm) directly. Its
 `invokingOwner()` resolves the numeric user and group. Each caller retains
 responsibility for applying them.
 
@@ -723,7 +723,7 @@ of one separating space. Shared UTF-8 code-point counting,
 ANSI CSI width measurement, clipping and list-row fitting live in
 `isocmd.ui.cli.textWidth` (`src/ui/cli/textWidth.cpp`), used directly by list,
 ordinary progress and USB rendering. Widths remain code-point approximations,
-not grapheme or terminal-cell measurements. `termSize` retains terminal size
+not grapheme or terminal-cell measurements. `terminalSize` retains terminal size
 queries and prompt-header extraction. USB filename truncation lives in
 `isocmd.write2usb.ui.formatting`. Keep list/preview, report and
 prompt repaints inside a single nesting-aware `SyncOutput` scope. Construct

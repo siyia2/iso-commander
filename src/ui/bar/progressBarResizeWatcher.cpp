@@ -13,7 +13,7 @@ module isocmd.ui.bar.progressBarResizeWatcher;
 import std;
 import isocmd.ui.cli.resizeChannel;
 import isocmd.platform.posix;
-import isocmd.ui.cli.termSize;
+import isocmd.ui.cli.terminalSize;
 
 using ProgressWake = ResizeChannel<ResizeOwner::Progress>;
 

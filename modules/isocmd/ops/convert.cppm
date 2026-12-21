@@ -8,7 +8,7 @@
 export module isocmd.ops.convert;
 
 import std;
-import isocmd.ops.shared.operationResults;
+import isocmd.ops.operationResults;
 import isocmd.converters.shared.imageFormat;
 
 export {

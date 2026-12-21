@@ -21,7 +21,7 @@ import isocmd.ui.display.displayModes;
 import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.syncOutput;
-import isocmd.ui.cli.termSize;
+import isocmd.ui.cli.terminalSize;
 import isocmd.ui.display.themes;
 import isocmd.util.stringManipulation;
 import isocmd.write2usb.ui.terminalGuards;

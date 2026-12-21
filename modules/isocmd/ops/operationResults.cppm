@@ -5,7 +5,7 @@
  * @brief Batch counters and per-item operation results.
  */
 
-export module isocmd.ops.shared.operationResults;
+export module isocmd.ops.operationResults;
 
 import std;
 

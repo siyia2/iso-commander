@@ -8,7 +8,7 @@
 module isocmd.ops.cpMvRm.cpMvRm;
 
 import std;
-import isocmd.util.ownership;
+import isocmd.util.fileOwnership;
 import isocmd.platform.posix;
 import isocmd.infra.cancellation;
 import isocmd.ui.display.themes;

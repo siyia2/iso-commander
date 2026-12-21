@@ -12,7 +12,7 @@ import isocmd.input.lineEditor.lineEditor;
 import isocmd.filter.backend.filterEngine;
 import isocmd.filter.ui.filterPreview;
 import isocmd.infra.refreshState;
-import isocmd.settings.paginationState;
+import isocmd.ui.display.displayModes;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.editorKeybindings;

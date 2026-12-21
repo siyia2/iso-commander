@@ -13,7 +13,7 @@ import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.refreshState;
-import isocmd.settings.paginationState;
+import isocmd.ui.display.displayModes;
 import isocmd.filter.backend.filterQuery;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.printList;

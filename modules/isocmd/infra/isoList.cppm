@@ -14,9 +14,16 @@ export {
 	/// Owns the shared ISO file list and its synchronization mutex.
 	class IsoListStore {
 		std::mutex mutex_;
+		std::atomic<bool> dirty_{true};
 		std::vector<std::string> files_;
 
 	public:
+		/// Requests a reload of the in-memory ISO list.
+		void markDirty() { dirty_.store(true); }
+
+		/// Consumes the pending reload request.
+		bool consumeDirty() { return dirty_.exchange(false); }
+
 		/// Container type for ISO file paths.
 		using Paths = std::vector<std::string>;
 

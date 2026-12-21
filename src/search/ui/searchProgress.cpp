@@ -13,7 +13,7 @@ import isocmd.platform.posix;
 import isocmd.input.terminalControl;
 import isocmd.ui.bar.progressBarResizeWatcher;
 import isocmd.ui.cli.syncOutput;
-import isocmd.ui.cli.termSize;
+import isocmd.ui.cli.terminalSize;
 import isocmd.ui.cli.textWidth;
 import isocmd.ui.display.themes;
 

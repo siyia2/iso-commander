@@ -8,7 +8,7 @@
 export module isocmd.ui.bar.progressBarResizeWatcher;
 
 import std;
-import isocmd.ui.cli.termSize;
+import isocmd.ui.cli.terminalSize;
 
 export {
 

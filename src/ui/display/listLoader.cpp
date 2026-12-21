@@ -13,7 +13,6 @@ import isocmd.infra.stringCaches;
 import isocmd.infra.imageCacheStore;
 import isocmd.infra.isoList;
 import isocmd.infra.refreshState;
-import isocmd.database.isoListState;
 import isocmd.database.databaseOps;
 import isocmd.filter.backend.filterEngine;
 import isocmd.input.terminalControl;
@@ -122,7 +121,7 @@ namespace {
 bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state) {
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
-	const bool reload = GlobalState::isoListDirty.exchange(false);
+	const bool reload = isoListStore.consumeDirty();
 	Paths fresh;
 	if (reload) loadFromDatabase(fresh);
 

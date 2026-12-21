@@ -7,7 +7,14 @@
 
 export module isocmd.ui.display.displayModes;
 
+import std;
+
 export {
+
+	namespace GlobalState {
+		/// Configurable number of entries displayed per page.
+		inline std::size_t ITEMS_PER_PAGE = 25;
+	}
 
 	/**
 	 * @brief Canonical list of all supported configuration settings with validation.
