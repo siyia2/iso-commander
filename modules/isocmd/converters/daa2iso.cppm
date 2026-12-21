@@ -104,17 +104,17 @@ export {
 	static_assert(sizeof(daa_t) == 76);
 
 	/**
-	 * @brief Converts a DAA/GBI image into a plain ISO.
+	 * @brief Decompresses a supported DAA/GBI image into a plain ISO.
 	 *
-	 * @param cancelled Optional flag recording cancellation observed during conversion.
-	 * @param inputFile       Path to the source @c .daa or @c .gbi file.
-	 * @param outputFile      Destination ISO path. The backend overwrites an existing file;
-	 *                        @ref convertToISO skips such jobs beforehand.
-	 * @param completedBytes  Optional atomic counter incremented by the number of
-	 *                        bytes processed; may be @c nullptr.
+	 * @param inputFile Path to the source DAA/GBI image.
+	 * @param outputFile Destination ISO path. Existing output may be overwritten;
+	 *        @ref convertToISO skips existing destinations before dispatch.
+	 * @param completedBytes Optional atomic counter incremented by logical output
+	 *        bytes processed; may be @c nullptr.
+	 * @param cancelled Optional atomic flag recording observed cancellation;
+	 *        may be @c nullptr.
 	 *
-	 * @return @c true on success; @c false on read error, decode failure, or
-	 *         cancellation.
+	 * @return @c true on success; @c false on conversion failure or cancellation.
 	 */
 	bool convertDaaToIso(const std::string &inputFile, const std::string &outputFile, std::atomic<std::size_t> *completedBytes, std::atomic<bool>* cancelled = nullptr);
 

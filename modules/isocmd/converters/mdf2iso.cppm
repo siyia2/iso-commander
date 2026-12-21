@@ -85,18 +85,17 @@ export {
 	};
 
 	/**
-	 * @brief Converts an MDF/MDS image pair into a plain ISO.
+	 * @brief Extracts payloads from a supported MDF sector image.
 	 *
-	 * @param cancelled Optional flag recording cancellation observed during conversion.
-	 * @param mdfPath         Path to the source @c .mdf media file; the sibling
-	 *                        @c .mds descriptor is located automatically.
-	 * @param isoPath         Destination ISO path. The backend overwrites an existing file;
-	 *                        @ref convertToISO skips such jobs beforehand.
-	 * @param completedBytes  Optional atomic counter incremented by the number of
-	 *                        bytes processed; may be @c nullptr.
+	 * @param mdfPath Path to the source MDF media file.
+	 * @param isoPath Destination ISO path. Existing output may be overwritten;
+	 *        @ref convertToISO skips existing destinations before dispatch.
+	 * @param completedBytes Optional atomic counter incremented by logical output
+	 *        bytes processed; may be @c nullptr.
+	 * @param cancelled Optional atomic flag recording observed cancellation;
+	 *        may be @c nullptr.
 	 *
-	 * @return @c true on success; @c false on read error, descriptor mismatch, or
-	 *         cancellation.
+	 * @return @c true on success; @c false on conversion failure or cancellation.
 	 */
 	bool convertMdfToIso(const std::string& mdfPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
 

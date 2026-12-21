@@ -184,7 +184,9 @@ its separate lifetime and drain contracts.
 `OperationBatchResults`, which owns atomic byte and outcome counters, and
 `OperationResultCounts`, a plain snapshot of successful, failed, skipped and
 cancelled counts. Take the final snapshot after workers finish. Existing progress
-interfaces and per-item verbose formatting remain unchanged.
+interfaces remain unchanged. The module also owns `VerboseResultStore`,
+`VerboseSets`, `BatchReporter`, synchronized result publication and monotonic
+timing. `isocmd.ui.info.verbose` consumes these results for presentation.
 
 Shared progress rendering receives a `ProgressBarContext` with owned display text
 and borrowed counters/flags; the caller joins the renderer before those objects
@@ -247,8 +249,8 @@ counter on dimension changes or resize notifications, including when the count
 is unchanged. The counter is width-limited with autowrap disabled during its
 write; the final frame is rebuilt after the coordinator joins. Exact totals remain
 in the final reports.
-Legacy-image discovery uses `ImageCacheStore::Kind`
-directly for format matching and cache selection. Its lexical path normalization
+Legacy-image discovery and cache selection use the canonical `ImageFormat`
+enumeration and shared format-key lookup. Its lexical path normalization
 preserves legacy path spelling. Explicit nested roots are deferred until an
 ancestor traversal completes successfully and reaches them as real directories.
 Uncovered roots (including symlink paths) are scanned explicitly; failed
@@ -290,8 +292,10 @@ The three groups separate access responsibilities without changing session lifet
 | `IsoListViewState` | Editor-thread-owned filtering, selection and pagination. |
 | `WorkerCoordination` | Import and watcher lifecycle, cancellation, completion notification and output synchronization. |
 
-ISO and conversion views share the `SelectionViewState` definition but own
-independent instances of it. List reload helpers borrow `IsoListViewState`,
+[`isocmd.selection.selectionViewState`](modules/isocmd/selection/selectionViewState.cppm)
+defines the editor-owned `PendingIsoSelection`, `SelectionViewState` and
+`IsoListViewState` types. ISO and conversion views share the `SelectionViewState`
+definition but own independent instances of it. List reload helpers borrow `IsoListViewState`,
 pending-selection synchronization borrows `SelectionViewState`, and import
 traversal helpers borrow `WorkerCoordination`. Background tasks retain the
 parent session when their lifetime requires shared ownership. The output mutex
@@ -446,7 +450,7 @@ output paths for database import.
 | CDI | [`cdi2iso.cpp`](src/converters/cdi2iso.cpp) |
 | PDI | [`pdi2iso.cpp`](src/converters/pdi2iso.cpp) |
 
-The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.converters.converterApi` in separate files.
+The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.converters.converterApi` in separate files. The public API re-exports the dedicated DAA and MDF modules, preserving their type ownership.
 The CCD backend also imports `isocmd.converters.ccd2iso` for format-specific types.
 BIN/IMG conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
 sector. A leading end marker or a short first sector fails before output creation.
@@ -732,7 +736,7 @@ rows before clearing their tails. Do not retain a synchronized frame while
 waiting for input.
 
 Transfer and conversion workers buffer their verbose messages in
-`BatchReporter` from `isocmd.ui.info.verbose`. Each worker publishes all pending
+`BatchReporter` from `isocmd.ops.opResults`. Each worker publishes all pending
 categories under one lock when a category reaches 50 entries or its batch
 ends. Mount, conversion and file operations use `buildDisplaySrc()` to honor
 the filename-only setting in result labels.
@@ -811,7 +815,3 @@ Prefer small changes within the responsible subsystem. Trace the interactive
 and CLI callers of a shared backend, preserve cancellation and cleanup behavior,
 and add a regression test for the changed contract. For conversion and USB
 changes, validate the actual output bytes as well as the reported status.
-
-### Ownership boundaries
-
-`selection.selectionViewState` defines editor-owned selection and pagination data; `infra.refreshState` retains session lifetime and worker coordination. `ImageCacheStore` uses the canonical `ImageFormat` enumeration and key lookup. `ops.opResults` owns result publication, counters and timing; `ui.info.verbose` renders results. `converters.converterApi` exposes all converter entry points, re-exporting the dedicated DAA and MDF modules to preserve their type ownership.

@@ -31,7 +31,7 @@ export {
 	};
 	/**
 	 * @brief Monotonic timestamp in nanoseconds, for the @c start_time_ns fields below.
-	 * Keeps the chrono header out of this header, which many translation units include.
+	 * Uses a steady clock for elapsed-time measurements, not wall-clock time.
 	 */
 	std::int64_t monotonicNowNs();
 
