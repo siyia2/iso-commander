@@ -7,7 +7,7 @@
 
 #include "../common/ioFaults.h"
 
-import isocmd.converters.formats;
+import isocmd.converters.converterApi;
 import isocmd.infra.cancellation;
 import isocmd.write2usb.windows.windowsWriterEngine;
 import isocmd.write2usb.writer.checksum;

@@ -11,7 +11,7 @@ import std;
 import isocmd.util.stringManipulation;
 import isocmd.util.units.speedFormatting;
 import isocmd.util.units.sizeFormatting;
-import isocmd.ops.operationResults;
+import isocmd.ops.opResults;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.cancellation;

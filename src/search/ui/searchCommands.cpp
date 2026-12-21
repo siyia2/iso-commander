@@ -304,7 +304,7 @@ bool dispatchIsoSearchCommand(const std::string& input,
 static void ramCacheList(std::vector<std::string>& files,
 	bool list,
 	const std::string& fileExtension,
-	ImageCacheStore::Kind kind,
+	ImageFormat kind,
 	const std::function<void()>& repaintHeader) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
@@ -348,7 +348,7 @@ static void ramCacheList(std::vector<std::string>& files,
  * @param cacheType Display label for the cache.
  * @param repaintHeader Optional callback that redraws the caller's prompt.
  */
-static void clearRamCache(ImageCacheStore::Kind kind, std::string_view cacheType,
+static void clearRamCache(ImageFormat kind, std::string_view cacheType,
 	const std::function<void()>& repaintHeader) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
@@ -406,7 +406,7 @@ static void clearRamCache(ImageCacheStore::Kind kind, std::string_view cacheType
  * @return true if @p input was handled, false otherwise.
  */
 bool dispatchImageSearchCommand(const std::string& input,
-	ImageCacheStore::Kind kind,
+	ImageFormat kind,
 	std::string_view formatLabel,
 	const std::string& fileExtension,
 	std::vector<std::string>& files,

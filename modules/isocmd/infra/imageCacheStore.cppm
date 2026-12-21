@@ -8,6 +8,7 @@
 export module isocmd.infra.imageCacheStore;
 
 import std;
+export import isocmd.converters.shared.imageFormat;
 
 export {
 
@@ -20,35 +21,26 @@ export {
 	/// Owns and manages independent caches for supported image formats.
 	class ImageCacheStore {
 	public:
-		/// Supported image cache categories.
-		enum class Kind { binImg, mdfMds, nrg, daaGbi, uif, b5i, cdi, pdi };
 
 		/**
 		 * @brief Returns direct access to the specified cache entry.
 		 * @note Callers must hold the entry mutex or access the cache
 		 * from the UI thread after workers have joined.
 		 */
-		ImageCacheEntry& entry(Kind kind) { return entries_[static_cast<std::size_t>(kind)]; }
+		ImageCacheEntry& entry(ImageFormat kind) { return entries_[static_cast<std::size_t>(kind)]; }
 
 		/// Returns a snapshot of cached paths under the entry mutex.
-		std::unordered_set<std::string> lookupSnapshot(Kind kind);
+		std::unordered_set<std::string> lookupSnapshot(ImageFormat kind);
 
 		/// Removes all occurrences of a path under the entry mutex.
-		void erasePath(Kind kind, const std::string& path);
+		void erasePath(ImageFormat kind, const std::string& path);
 
 		/**
 		 * @brief Resolves an image format key to its cache category.
 		 * @return The matching category, or std::nullopt for an unknown key.
 		 */
-		static std::optional<Kind> kindFor(std::string_view mode) {
-			if (mode == "bin") return Kind::binImg;
-			if (mode == "mdf") return Kind::mdfMds;
-			if (mode == "nrg") return Kind::nrg;
-			if (mode == "daa") return Kind::daaGbi;
-			if (mode == "uif") return Kind::uif;
-			if (mode == "b5i") return Kind::b5i;
-			if (mode == "cdi") return Kind::cdi;
-			if (mode == "pdi") return Kind::pdi;
+		static std::optional<ImageFormat> kindFor(std::string_view mode) {
+			if (const auto* info = imageInfoForKey(mode)) return info->format;
 			return std::nullopt;
 		}
 

@@ -11,6 +11,7 @@ import isocmd.ops.mountRecords;
 import isocmd.ops.mount;
 import isocmd.ops.umount;
 import isocmd.ui.display.listDisplayState;
+import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 
 namespace isocmd_tests {

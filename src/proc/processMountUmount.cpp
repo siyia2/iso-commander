@@ -10,7 +10,7 @@
 module isocmd.proc.processMountUmount;
 
 import std;
-import isocmd.ops.operationResults;
+import isocmd.ops.opResults;
 import isocmd.threadpool.workerGroup;
 
 import isocmd.infra.cancellation;

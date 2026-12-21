@@ -10,6 +10,7 @@
 import isocmd.input.tokenize;
 import isocmd.input.indexParsing;
 import isocmd.selection.pendingSelection;
+import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 
 namespace isocmd_tests {

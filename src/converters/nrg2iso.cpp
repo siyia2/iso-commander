@@ -6,7 +6,7 @@
  */
 // Modified for ISO Commander; modified version dated 2026-11-30.
 
-module isocmd.converters.formats;
+module isocmd.converters.converterApi;
 
 import std;
 import isocmd.infra.cancellation;

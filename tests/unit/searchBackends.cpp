@@ -17,7 +17,7 @@ namespace isocmd_tests {
 
 	namespace {
 
-		using Kind = ImageCacheStore::Kind;
+		using Kind = ImageFormat;
 
 		struct SearchCacheRestore {
 			bool cancelled = GlobalState::g_operationCancelled.exchange(false);
@@ -47,14 +47,14 @@ namespace isocmd_tests {
 			const fs::path nested = tmp.path / "nested";
 			const std::string missing = (tmp.path / "missing").string();
 			const std::array<std::pair<Kind, std::vector<std::string>>, 8> formats{{
-				{Kind::binImg, {"a.BIN", "b.IMG"}},
-				{Kind::mdfMds, {"a.MDF"}},
-				{Kind::nrg, {"a.NRG"}},
-				{Kind::daaGbi, {"a.DAA", "b.GBI"}},
-				{Kind::uif, {"a.UIF"}},
-				{Kind::b5i, {"a.B5I", "b.BWI"}},
-				{Kind::cdi, {"a.CDI"}},
-				{Kind::pdi, {"a.PDI"}},
+				{Kind::Ccd, {"a.BIN", "b.IMG"}},
+				{Kind::Mdf, {"a.MDF"}},
+				{Kind::Nrg, {"a.NRG"}},
+				{Kind::Daa, {"a.DAA", "b.GBI"}},
+				{Kind::Uif, {"a.UIF"}},
+				{Kind::B5i, {"a.B5I", "b.BWI"}},
+				{Kind::Cdi, {"a.CDI"}},
+				{Kind::Pdi, {"a.PDI"}},
 			}};
 			std::size_t count = 0;
 			std::vector<std::size_t> progress;
@@ -116,7 +116,7 @@ namespace isocmd_tests {
 			}
 			CHECK(f.errors.empty() && f.cancellations == 0);
 			f.resetScan();
-			CHECK(discoverAndCacheImageFiles({}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total).size() == 1);
+			CHECK(discoverAndCacheImageFiles({}, f.discovered, f.oldSize, Kind::Uif, f.observers, f.total).size() == 1);
 			CHECK(f.progress.empty() && f.total == 0 && f.oldSize == 1);
 
 		}
@@ -146,7 +146,7 @@ namespace isocmd_tests {
 			std::unordered_set<std::string> discovered;
 			std::atomic<std::size_t> total{0};
 			int oldSize = -1;
-			const auto cache = discoverAndCacheImageFiles(paths, discovered, oldSize, Kind::mdfMds, {}, total);
+			const auto cache = discoverAndCacheImageFiles(paths, discovered, oldSize, Kind::Mdf, {}, total);
 			CHECK(oldSize == 0 && total == expected.size());
 			CHECK(discovered == expected);
 			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
@@ -173,7 +173,7 @@ namespace isocmd_tests {
 			int oldSize = -1;
 			const auto cache = discoverAndCacheImageFiles(
 				{parent.string(), sibling.string(), (parent / "linked").string(),
-					(parent / "linked" / "deep").string()}, discovered, oldSize, Kind::mdfMds, {}, total);
+					(parent / "linked" / "deep").string()}, discovered, oldSize, Kind::Mdf, {}, total);
 			const std::unordered_set<std::string> expected{
 				(parent / "normal.mdf").string(), (parent / "linked" / "another.mdf").string(),
 				(parent / "linked" / "deep" / "third.mdf").string()};
@@ -197,7 +197,7 @@ namespace isocmd_tests {
 			std::atomic<std::size_t> total{0};
 			int oldSize = -1;
 			const auto cache = discoverAndCacheImageFiles(
-				{first.string(), second.string()}, discovered, oldSize, Kind::mdfMds, {}, total);
+				{first.string(), second.string()}, discovered, oldSize, Kind::Mdf, {}, total);
 			CHECK(oldSize == 0 && total == 2);
 			CHECK(discovered == expected && cache.size() == expected.size());
 			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
@@ -211,7 +211,7 @@ namespace isocmd_tests {
 			TempDir tmp;
 			const auto first = tmp.path / "first", second = tmp.path / "second";
 			std::unordered_set<std::string> expected;
-			auto& entry = imageCaches.entry(Kind::mdfMds);
+			auto& entry = imageCaches.entry(Kind::Mdf);
 			for (const auto& dir : {first, second}) {
 				fs::create_directories(dir);
 				const auto cached = dir / "cached.mdf", fresh = dir / "fresh.mdf";
@@ -233,7 +233,7 @@ namespace isocmd_tests {
 			std::atomic<std::size_t> total{0};
 			int oldSize = -1;
 			const auto cache = discoverAndCacheImageFiles(
-				{first.string(), second.string()}, discovered, oldSize, Kind::mdfMds, observers, total);
+				{first.string(), second.string()}, discovered, oldSize, Kind::Mdf, observers, total);
 			CHECK(oldSize == 2 && total == 200);
 			CHECK(discovered == expected && cache.size() == expected.size());
 			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
@@ -288,12 +288,12 @@ namespace isocmd_tests {
 		 */
 		void testImageSearchNotifications(SearchBackendFixture& f) {
 
-			discoverAndCacheImageFiles({f.missing}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total);
+			discoverAndCacheImageFiles({f.missing}, f.discovered, f.oldSize, Kind::Uif, f.observers, f.total);
 			CHECK(f.errors.size() == 1 && f.errors.front().first == f.missing && !f.errors.front().second.empty());
 			CHECK(f.progress == std::vector<std::size_t>({0}));
 			f.errors.clear(); f.progress.clear();
 			GlobalState::g_operationCancelled.store(true);
-			discoverAndCacheImageFiles({f.tmp.path.string()}, f.discovered, f.oldSize, Kind::uif, f.observers, f.total);
+			discoverAndCacheImageFiles({f.tmp.path.string()}, f.discovered, f.oldSize, Kind::Uif, f.observers, f.total);
 			CHECK(f.cancellations == 1 && f.discovered.empty() && f.total == 0 && f.errors.empty());
 			CHECK(GlobalState::g_operationCancelled.load());
 			GlobalState::g_operationCancelled.store(false);
@@ -363,15 +363,15 @@ namespace isocmd_tests {
 		 * @brief Check that each format owns its expected set of cached image paths.
 		 */
 		void testCacheOwnership(SearchBackendFixture& f) {
-			auto& cache = imageCaches.entry(Kind::binImg);
-			const auto paths = imageCaches.lookupSnapshot(Kind::binImg);
+			auto& cache = imageCaches.entry(Kind::Ccd);
+			const auto paths = imageCaches.lookupSnapshot(Kind::Ccd);
 			CHECK(paths.size() == 2);
 			const auto removed = (f.nested / "a.BIN").string();
-			imageCaches.erasePath(Kind::binImg, removed);
-			imageCaches.erasePath(Kind::binImg, removed);
-			CHECK(!imageCaches.lookupSnapshot(Kind::binImg).contains(removed));
+			imageCaches.erasePath(Kind::Ccd, removed);
+			imageCaches.erasePath(Kind::Ccd, removed);
+			CHECK(!imageCaches.lookupSnapshot(Kind::Ccd).contains(removed));
 			CHECK(cache.files.size() == 1 && paths.contains(removed));
-			CHECK(imageCaches.lookupSnapshot(Kind::uif).size() == 1);
+			CHECK(imageCaches.lookupSnapshot(Kind::Uif).size() == 1);
 		}
 
 	} // namespace

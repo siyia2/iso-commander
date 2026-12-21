@@ -8,7 +8,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.threadpool.workerGroup;
-import isocmd.ops.operationResults;
+import isocmd.ops.opResults;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.moveOnlyTask;
 

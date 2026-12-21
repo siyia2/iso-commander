@@ -9,6 +9,7 @@
 
 import isocmd.ops.cpMvRm.cpMvRmEngine;
 import isocmd.infra.cancellation;
+import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 import isocmd.ui.display.themes;
 import isocmd.database.databaseOps;

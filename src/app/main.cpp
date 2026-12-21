@@ -72,9 +72,9 @@ namespace {
 
 		// Generous reserves for future lists.
 		isoListStore.reserve(1000);
-		using Kind = ImageCacheStore::Kind;
-		for (const auto kind : {Kind::binImg, Kind::mdfMds, Kind::nrg, Kind::daaGbi,
-		         Kind::uif, Kind::b5i, Kind::cdi, Kind::pdi}) {
+		using Kind = ImageFormat;
+		for (const auto kind : {Kind::Ccd, Kind::Mdf, Kind::Nrg, Kind::Daa,
+		         Kind::Uif, Kind::B5i, Kind::Cdi, Kind::Pdi}) {
 			imageCaches.entry(kind).files.reserve(1000);
 		}
 

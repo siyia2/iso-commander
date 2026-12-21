@@ -15,7 +15,7 @@
 // Non-ISO containers and multipart images are not supported.
 // Distributed without warranty; see LICENSE.
 
-module isocmd.converters.formats;
+module isocmd.converters.converterApi;
 
 import std;
 import isocmd.converters.decoding.decompression;

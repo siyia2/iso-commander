@@ -8,7 +8,7 @@
 export module isocmd.cli.cmdAutomation;
 
 import std;
-import isocmd.ops.operationResults;
+import isocmd.ops.opResults;
 
 enum class CliAction { Mount, Umount, Convert, WriteUsb };
 

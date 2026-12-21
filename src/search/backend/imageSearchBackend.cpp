@@ -20,21 +20,21 @@ namespace fs = std::filesystem;
 /**
  * @brief Matches the selected format's extensions case-insensitively.
  */
-static bool matchesImageFormat(const fs::path& entry, ImageCacheStore::Kind kind) {
+static bool matchesImageFormat(const fs::path& entry, ImageFormat kind) {
 
 	std::string extLower = entry.extension().string();
 	toLowerInPlace(extLower);
 
-	using Kind = ImageCacheStore::Kind;
+	using Kind = ImageFormat;
 	switch (kind) {
-		case Kind::daaGbi: return extLower == ".daa" || extLower == ".gbi";
-		case Kind::mdfMds: return extLower == ".mdf";
-		case Kind::nrg: return extLower == ".nrg";
-		case Kind::uif: return extLower == ".uif";
-		case Kind::b5i: return extLower == ".b5i" || extLower == ".bwi";
-		case Kind::cdi: return extLower == ".cdi";
-		case Kind::pdi: return extLower == ".pdi";
-		case Kind::binImg: return extLower == ".bin" || extLower == ".img";
+		case Kind::Daa: return extLower == ".daa" || extLower == ".gbi";
+		case Kind::Mdf: return extLower == ".mdf";
+		case Kind::Nrg: return extLower == ".nrg";
+		case Kind::Uif: return extLower == ".uif";
+		case Kind::B5i: return extLower == ".b5i" || extLower == ".bwi";
+		case Kind::Cdi: return extLower == ".cdi";
+		case Kind::Pdi: return extLower == ".pdi";
+		case Kind::Ccd: return extLower == ".bin" || extLower == ".img";
 	}
 	return false;
 
@@ -43,7 +43,7 @@ static bool matchesImageFormat(const fs::path& entry, ImageCacheStore::Kind kind
 /**
  * @brief Scans one directory, reporting progress and raw diagnostic events.
  */
-static std::unordered_set<std::string> scanImageDirectory(const std::string& path, ImageCacheStore::Kind kind,
+static std::unordered_set<std::string> scanImageDirectory(const std::string& path, ImageFormat kind,
 	const std::unordered_set<std::string>& cacheSet,
 	const SearchObservers& observers,
 	std::atomic<std::size_t>& totalFiles,
@@ -141,7 +141,7 @@ static std::vector<ImageSearchGroup> groupSearchPaths(const std::vector<std::str
  * @brief Scans a root, then explicitly scans descendants not proven covered.
  */
 static std::unordered_set<std::string> scanImageGroup(ImageSearchGroup group,
-	ImageCacheStore::Kind kind, const std::unordered_set<std::string>& cacheSet,
+	ImageFormat kind, const std::unordered_set<std::string>& cacheSet,
 	const SearchObservers& observers, std::atomic<std::size_t>& totalFiles) {
 	auto result = scanImageDirectory(group.root, kind, cacheSet, observers, totalFiles, group.descendants);
 	std::vector<std::string> remaining(group.descendants.begin(), group.descendants.end());
@@ -159,7 +159,7 @@ static std::unordered_set<std::string> scanImageGroup(ImageSearchGroup group,
  * @brief Shares one immutable cache snapshot and joins all directory tasks before merging results.
  */
 static void scanPathsParallel(std::vector<ImageSearchGroup> groups,
-	ImageCacheStore::Kind kind,
+	ImageFormat kind,
 	const SearchObservers& observers,
 	std::atomic<std::size_t>& totalFiles,
 	std::unordered_set<std::string>& discoveredImagePaths) {
@@ -200,7 +200,7 @@ static void updateImageSearchCache(std::vector<std::string>& currentCache,
  */
 std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::string>& inputPaths,
 	std::unordered_set<std::string>& discoveredImagePaths,
-	int& previousCacheSize, ImageCacheStore::Kind kind,
+	int& previousCacheSize, ImageFormat kind,
 	const SearchObservers& observers,
 	std::atomic<std::size_t>& totalFiles) {
 

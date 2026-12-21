@@ -8,6 +8,7 @@
 export module isocmd.ops.cpMvRm.cpMvRmEngine;
 
 import std;
+import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 import isocmd.platform.posix;
 

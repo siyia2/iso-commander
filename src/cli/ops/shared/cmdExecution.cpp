@@ -16,7 +16,7 @@ import isocmd.ui.bar.progressBar;
 import isocmd.ops.mountRecords;
 import isocmd.ui.info.verbose;
 import isocmd.ui.cli.syncOutput;
-import isocmd.ops.operationResults;
+import isocmd.ops.opResults;
 import isocmd.threadpool.workerGroup;
 import isocmd.infra.cancellation;
 import isocmd.infra.threadCaps;

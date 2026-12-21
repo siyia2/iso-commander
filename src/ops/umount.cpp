@@ -17,6 +17,7 @@ import isocmd.platform.posix;
 import isocmd.infra.cancellation;
 import isocmd.ui.display.listDisplayState;
 import isocmd.ui.display.themes;
+import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;
 

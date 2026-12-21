@@ -93,7 +93,7 @@ export {
 	 * @return True when the input was handled; false for ordinary path input.
 	 */
 	bool dispatchImageSearchCommand(const std::string& input,
-		ImageCacheStore::Kind kind,
+		ImageFormat kind,
 		std::string_view formatLabel,
 		const std::string& fileExtension,
 		std::vector<std::string>& files,

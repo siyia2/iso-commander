@@ -26,7 +26,7 @@ export {
 	 */
 	std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::string>& inputPaths,
 		std::unordered_set<std::string>& discoveredImagePaths,
-		int& previousCacheSize, ImageCacheStore::Kind kind,
+		int& previousCacheSize, ImageFormat kind,
 		const SearchObservers& observers,
 		std::atomic<std::size_t>& totalFiles);
 

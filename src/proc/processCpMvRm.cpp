@@ -10,7 +10,7 @@
 module isocmd.proc.processCpMvRm;
 
 import std;
-import isocmd.ops.operationResults;
+import isocmd.ops.opResults;
 import isocmd.threadpool.workerGroup;
 import isocmd.ops.cpMvRm.cpMvRmPrompt;
 import isocmd.platform.posix;

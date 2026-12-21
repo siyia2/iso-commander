@@ -8,6 +8,7 @@
 module isocmd.selection.pendingSelection;
 
 import std;
+import isocmd.selection.selectionViewState;
 import isocmd.infra.refreshState;
 import isocmd.input.indexParsing;
 

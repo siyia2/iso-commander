@@ -48,11 +48,11 @@ namespace isocmd_tests {
 	 * @brief Supported modes resolve to distinct entries; unknown modes do not resolve.
 	 */
 	static void checkImageCacheMapping() {
-		using Kind = ImageCacheStore::Kind;
+		using Kind = ImageFormat;
 		const std::array<std::pair<std::string_view, Kind>, 8> mappings{{
-			{"bin", Kind::binImg}, {"mdf", Kind::mdfMds}, {"nrg", Kind::nrg},
-			{"daa", Kind::daaGbi}, {"uif", Kind::uif}, {"b5i", Kind::b5i},
-			{"cdi", Kind::cdi}, {"pdi", Kind::pdi}
+			{"bin", Kind::Ccd}, {"mdf", Kind::Mdf}, {"nrg", Kind::Nrg},
+			{"daa", Kind::Daa}, {"uif", Kind::Uif}, {"b5i", Kind::B5i},
+			{"cdi", Kind::Cdi}, {"pdi", Kind::Pdi}
 		}};
 		for (std::size_t i = 0; i < mappings.size(); ++i) {
 			const auto [mode, kind] = mappings[i];
@@ -102,11 +102,11 @@ namespace isocmd_tests {
 	static void checkCacheSorting() {
 		ScopedOverride<std::size_t> limit(GlobalThreadCaps::SORT_THREAD_CAP, 1);
 		const std::array caches{
-			&isoListStore.mutableView(), &imageCaches.entry(ImageCacheStore::Kind::binImg).files,
-			&imageCaches.entry(ImageCacheStore::Kind::mdfMds).files, &imageCaches.entry(ImageCacheStore::Kind::nrg).files,
-			&imageCaches.entry(ImageCacheStore::Kind::daaGbi).files, &imageCaches.entry(ImageCacheStore::Kind::uif).files,
-			&imageCaches.entry(ImageCacheStore::Kind::b5i).files, &imageCaches.entry(ImageCacheStore::Kind::cdi).files,
-			&imageCaches.entry(ImageCacheStore::Kind::pdi).files
+			&isoListStore.mutableView(), &imageCaches.entry(ImageFormat::Ccd).files,
+			&imageCaches.entry(ImageFormat::Mdf).files, &imageCaches.entry(ImageFormat::Nrg).files,
+			&imageCaches.entry(ImageFormat::Daa).files, &imageCaches.entry(ImageFormat::Uif).files,
+			&imageCaches.entry(ImageFormat::B5i).files, &imageCaches.entry(ImageFormat::Cdi).files,
+			&imageCaches.entry(ImageFormat::Pdi).files
 		};
 		struct RestoreCaches {
 			decltype(caches)& targets;

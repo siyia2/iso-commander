@@ -180,7 +180,7 @@ for synchronous worker submission and waiting. Worker partitioning, cancellation
 validation and reporting policies remain with the callers. USB execution retains
 its separate lifetime and drain contracts.
 
-[`isocmd.ops.operationResults`](modules/isocmd/ops/operationResults.cppm) provides
+[`isocmd.ops.opResults`](modules/isocmd/ops/opResults.cppm) provides
 `OperationBatchResults`, which owns atomic byte and outcome counters, and
 `OperationResultCounts`, a plain snapshot of successful, failed, skipped and
 cancelled counts. Take the final snapshot after workers finish. Existing progress
@@ -425,7 +425,7 @@ conversion and permitted file operations do not inherently require root.
 [`isocmd.ops.convert`](modules/isocmd/ops/convert.cppm) exports the common
 conversion interface, including `convertToISO()`, `ConversionBatchData`,
 and `runConvertWorkers()`. The dispatcher and size estimator import
-[`isocmd.converters.formats`](modules/isocmd/converters/formats.cppm) for six backend
+[`isocmd.converters.converterApi`](modules/isocmd/converters/converterApi.cppm) for all eight backend
 entry points and five format-specific size estimators. The `ImageFormat` enumeration
 is exported by [`isocmd.converters.shared.imageFormat`](modules/isocmd/converters/shared/imageFormat.cppm)
 and imported by the conversion interface.
@@ -446,7 +446,7 @@ output paths for database import.
 | CDI | [`cdi2iso.cpp`](src/converters/cdi2iso.cpp) |
 | PDI | [`pdi2iso.cpp`](src/converters/pdi2iso.cpp) |
 
-The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.converters.formats` in separate files.
+The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.converters.converterApi` in separate files.
 The CCD backend also imports `isocmd.converters.ccd2iso` for format-specific types.
 BIN/IMG conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
 sector. A leading end marker or a short first sector fails before output creation.
@@ -658,7 +658,7 @@ Important shared-state contracts:
 - Ordinary operation cancellation uses `GlobalState::g_operationCancelled`.
   `observeCancellation()` records whether an individual operation actually saw
   the stop request. Distinguish cancellation from failure, skip and success.
-- `VerboseResultStore` in `ui.info.verbose` owns shared results and their mutex;
+- `VerboseResultStore` in `ops.opResults` owns shared results and their mutex;
   `IsoListStore` in `infra.isoList` owns the ISO list and its mutex.
   ISO list views retain stable vector identity for pending selections; borrowed
   mutable access is restricted by the existing lock or quiescent-phase contract.
@@ -811,3 +811,7 @@ Prefer small changes within the responsible subsystem. Trace the interactive
 and CLI callers of a shared backend, preserve cancellation and cleanup behavior,
 and add a regression test for the changed contract. For conversion and USB
 changes, validate the actual output bytes as well as the reported status.
+
+### Ownership boundaries
+
+`selection.selectionViewState` defines editor-owned selection and pagination data; `infra.refreshState` retains session lifetime and worker coordination. `ImageCacheStore` uses the canonical `ImageFormat` enumeration and key lookup. `ops.opResults` owns result publication, counters and timing; `ui.info.verbose` renders results. `converters.converterApi` exposes all converter entry points, re-exporting the dedicated DAA and MDF modules to preserve their type ownership.

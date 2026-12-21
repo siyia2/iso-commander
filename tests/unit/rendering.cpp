@@ -386,7 +386,7 @@ namespace isocmd_tests {
 	void paginationCommands() {
 
 		checkFilteredToggle(isoListStore.mutableView(), "cp");
-		checkFilteredToggle(imageCaches.entry(ImageCacheStore::Kind::binImg).files, "ccd2iso");
+		checkFilteredToggle(imageCaches.entry(ImageFormat::Ccd).files, "ccd2iso");
 
 		std::size_t total = 3, page = 0;
 		bool filtered = false, redraw = false, sort = false;

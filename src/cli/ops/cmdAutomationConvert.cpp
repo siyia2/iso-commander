@@ -11,7 +11,7 @@ import std;
 import isocmd.ui.bar.progressBar;
 import isocmd.converters.shared.imageFormat;
 import isocmd.converters.shared.sizeEstimation;
-import isocmd.ops.operationResults;
+import isocmd.ops.opResults;
 import isocmd.infra.cancellation;
 import isocmd.infra.threadCaps;
 import isocmd.database.databaseOps;

@@ -8,13 +8,11 @@
 module isocmd.ops.convert;
 
 import std;
-import isocmd.ops.operationResults;
+import isocmd.ops.opResults;
 import isocmd.threadpool.workerGroup;
 import isocmd.threadpool.threadpool;
-import isocmd.converters.daa2iso;
-import isocmd.converters.mdf2iso;
 import isocmd.util.fileOwnership;
-import isocmd.converters.formats;
+import isocmd.converters.converterApi;
 import isocmd.converters.shared.imageFormat;
 import isocmd.platform.posix;
 import isocmd.infra.cancellation;
@@ -30,7 +28,7 @@ namespace {
 	 */
 	struct Backend {
 		decltype(&convertCcdToIso) convert;
-		ImageCacheStore::Kind cache;
+		ImageFormat cache;
 	};
 
 	/**
@@ -38,16 +36,16 @@ namespace {
 	 */
 	Backend backendFor(ImageFormat format) {
 
-		using Kind = ImageCacheStore::Kind;
+		using Kind = ImageFormat;
 		switch (format) {
-			case ImageFormat::Mdf: return {convertMdfToIso, Kind::mdfMds};
-			case ImageFormat::Nrg: return {convertNrgToIso, Kind::nrg};
-			case ImageFormat::Daa: return {convertDaaToIso, Kind::daaGbi};
-			case ImageFormat::Uif: return {convertUifToIso, Kind::uif};
-			case ImageFormat::B5i: return {convertB5iToIso, Kind::b5i};
-			case ImageFormat::Cdi: return {convertCdiToIso, Kind::cdi};
-			case ImageFormat::Pdi: return {convertPdiToIso, Kind::pdi};
-			default: return {convertCcdToIso, Kind::binImg};
+			case ImageFormat::Mdf: return {convertMdfToIso, Kind::Mdf};
+			case ImageFormat::Nrg: return {convertNrgToIso, Kind::Nrg};
+			case ImageFormat::Daa: return {convertDaaToIso, Kind::Daa};
+			case ImageFormat::Uif: return {convertUifToIso, Kind::Uif};
+			case ImageFormat::B5i: return {convertB5iToIso, Kind::B5i};
+			case ImageFormat::Cdi: return {convertCdiToIso, Kind::Cdi};
+			case ImageFormat::Pdi: return {convertPdiToIso, Kind::Pdi};
+			default: return {convertCcdToIso, Kind::Ccd};
 		}
 
 	}

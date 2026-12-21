@@ -12,6 +12,7 @@ import isocmd.platform.posix;
 import isocmd.infra.stringCaches;
 import isocmd.infra.imageCacheStore;
 import isocmd.infra.isoList;
+import isocmd.selection.selectionViewState;
 import isocmd.infra.refreshState;
 import isocmd.database.databaseOps;
 import isocmd.filter.backend.filterEngine;

@@ -8,6 +8,7 @@
 export module isocmd.infra.refreshState;
 
 import std;
+export import isocmd.selection.selectionViewState;
 
 export {
 
@@ -16,14 +17,6 @@ export {
 	 */
 	enum class PendingRefreshKind { None, MainMenu, IsoList };
 
-	/**
-	 * @brief Path-based staging; only accessed by the editor thread.
-	 */
-	struct PendingIsoSelection {
-		std::vector<std::string> paths;
-		const std::vector<std::string>* source = nullptr;
-	};
-
 	/** @brief Atomic refresh publication and interactive screen coordination. */
 	struct RefreshCoordination {
 		std::atomic<PendingRefreshKind> pendingRefreshKind{PendingRefreshKind::None};
@@ -31,23 +24,6 @@ export {
 		std::atomic<bool> filteringIndicator{false};
 		std::atomic<bool> isAtMain{true};
 		std::atomic<bool> isAtISOList{false};
-	};
-
-	/** @brief Common editor-thread-owned selection and pagination state. */
-	struct SelectionViewState {
-		std::vector<std::string> pendingIndices;
-		PendingIsoSelection isoPending;
-		bool isFiltered = false;
-		bool hasPendingSelection = false;
-		std::size_t currentPage = 0;
-		std::size_t originalPage = 0;
-	};
-
-	/** @brief ISO-specific editor-thread-owned view state. */
-	struct IsoListViewState : SelectionViewState {
-		std::vector<std::string> filteredFiles;
-		bool resetFilterAfterOperation = false;
-		std::string listSubtype;
 	};
 
 	/** @brief Background worker lifecycle and synchronization with the editor. */

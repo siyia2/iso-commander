@@ -11,6 +11,7 @@ import std;
 
 import isocmd.input.indexParsing;
 import isocmd.ui.display.themes;
+import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 
 namespace {

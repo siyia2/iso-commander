@@ -21,6 +21,7 @@ import isocmd.ops.cpMvRm.cpMvRmEngine;
 
 import isocmd.ui.interface.pagination;
 import isocmd.ui.display.themes;
+import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 import isocmd.util.sort;
 import isocmd.util.stringManipulation;

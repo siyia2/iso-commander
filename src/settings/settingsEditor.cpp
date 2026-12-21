@@ -21,6 +21,7 @@ import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
+import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 import isocmd.util.sort;
 

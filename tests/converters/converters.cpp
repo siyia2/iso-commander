@@ -7,10 +7,9 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.converters.daa2iso;
-import isocmd.converters.mdf2iso;
 import isocmd.ops.convert;
-import isocmd.converters.formats;
+import isocmd.converters.converterApi;
+import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 import isocmd.infra.cancellation;
 import isocmd.converters.shared.imageFormat;

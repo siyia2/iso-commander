@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file formats.cppm
+ * @file converterApi.cppm
  * @brief Direct conversion entry points for CCD, NRG, UIF, B5I, CDI and PDI.
  */
 
-export module isocmd.converters.formats;
+export module isocmd.converters.converterApi;
 
 import std;
+export import isocmd.converters.daa2iso;
+export import isocmd.converters.mdf2iso;
 
 export {
 
