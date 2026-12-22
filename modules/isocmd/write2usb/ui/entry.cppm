@@ -12,7 +12,9 @@ import isocmd.write2usb.state.writeState;
 
 export {
 	/**
-	 * @brief Runs the interactive ISO-to-device mapping and confirmation flow.
+	 * @brief Runs interactive ISO-to-device mapping, confirmation and final target revalidation.
+	 *
+	 * A failed final check rejects the entire batch and returns to selection.
 	 */
 	std::vector<std::pair<IsoInfo, std::string>> collectDeviceMappings(
 		const std::vector<IsoInfo>& selectedIsos);
@@ -24,7 +26,10 @@ export {
 			bool, std::vector<std::string>&);
 
 		/**
-		 * @brief Collect and validate mappings using the supplied device discovery callbacks.
+		 * @brief Collect, confirm and revalidate mappings using the supplied discovery and validation callbacks.
+		 *
+		 * After confirmation, compare selected identities and metadata and repeat validation
+		 * before returning any mappings.
 		 */
 		std::vector<std::pair<IsoInfo, std::string>> collectWithDevices(
 			const std::vector<IsoInfo>&, Discover, Validate, bool noPermissions);

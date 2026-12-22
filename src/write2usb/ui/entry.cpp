@@ -412,6 +412,103 @@ namespace {
 
 	}
 
+
+	/** @brief Read a mapping while refreshing the displayed device snapshot on the UI thread. */
+	std::optional<std::string> readDeviceMapping(
+		MappingPrompt::DevicePrompt& devicePrompt, std::vector<std::string>& usbDevices,
+		std::vector<DeviceIdentity>& deviceIdentities, WriteMapping::Discover discover,
+		std::optional<SyncOutput>& promptFrame)
+	{
+		auto frame = devicePrompt.render(terminalSize().cols);
+		const auto repaintDevices = [&] {
+			SyncOutput sync;
+			frame = devicePrompt.render(terminalSize().cols);
+			clearScrollBuffer();
+			std::cout << promptHeaderForRepaint(frame);
+		};
+
+		// Reuse the editor's idle hook; all discovery and repainting stays on
+		// the UI thread. Only the mapping prompt installs this callback.
+		auto nextProbe = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+		std::function<void()> refresh = [&] {
+			const auto now = std::chrono::steady_clock::now();
+			if (now < nextProbe) return;
+			nextProbe = now + std::chrono::milliseconds(300);
+			auto devices = discover();
+			auto identities = captureDeviceIdentities(devices);
+			if (!std::is_permutation(identities.begin(), identities.end(),
+				deviceIdentities.begin(), deviceIdentities.end())) {
+				devicePrompt.deviceInfos = MappingPrompt::collectAndSortDeviceInfos(devices);
+				usbDevices = std::move(devices);
+				deviceIdentities = std::move(identities);
+			}
+			auto updated = devicePrompt.render(terminalSize().cols);
+			if (updated == frame) return;
+			frame = std::move(updated);
+			SyncOutput sync;
+			clearScrollBuffer();
+			std::cout << promptHeaderForRepaint(frame) << '\n' << std::flush;
+			redisplayPrompt();
+		};
+
+		promptFrame.emplace();
+		editorStartupHook = nullptr;
+		armPendingInputRestore();
+		auto deviceInput = [&] {
+			static std::function<void()>* activeRefresh = nullptr;
+			ScopedOverride callback(activeRefresh, &refresh);
+			ScopedOverride hook(editorEventHook, +[]() -> int { (*activeRefresh)(); return 0; });
+			return editLineWithResize(frame, repaintDevices);
+		}();
+		editorStartupHook = nullptr;
+		return deviceInput;
+	}
+
+	/** @brief Compare confirmed targets against their displayed identity and metadata snapshot. */
+	void validateConfirmedIdentities(
+		const std::vector<std::pair<IsoInfo, std::string>>& validPairs,
+		const std::vector<DeviceIdentity>& deviceIdentities,
+		const MappingPrompt::DevicePrompt& devicePrompt, WriteMapping::Discover discover,
+		std::vector<std::string>& validationErrors)
+	{
+		// Compare only confirmed targets against the selection snapshot; unrelated
+		// hotplug events must not invalidate an otherwise unchanged mapping.
+		const auto currentDevices = discover();
+		const auto currentIdentities = captureDeviceIdentities(currentDevices);
+		std::size_t changedDevices = 0;
+		for (const auto& [iso, device] : validPairs) {
+			const auto previous = std::ranges::find(deviceIdentities, device, &DeviceIdentity::first);
+			const auto current = std::ranges::find(currentIdentities, device, &DeviceIdentity::first);
+			const auto info = std::ranges::find(devicePrompt.deviceInfos, device, &MappingPrompt::DeviceInfo::path);
+			if (previous == deviceIdentities.end() || current == currentIdentities.end() ||
+				*previous != *current || info == devicePrompt.deviceInfos.end() || info->error ||
+				info->size != getBlockDeviceSize(device) || info->driveName != getDriveName(device)) {
+				++changedDevices;
+			}
+		}
+		if (changedDevices != 0) {
+			validationErrors.emplace_back(validPairs.size() == 1
+				? "Device changed since selection; select the device again"
+				: "Device selection changed; select the devices again");
+		}
+	}
+
+	/** @brief Repeat mapping validation and reject a changed mapping count. */
+	std::vector<std::pair<IsoInfo, std::string>> revalidateConfirmedMappings(
+		const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
+		const std::vector<IsoInfo>& sortedIsos, WriteMapping::Validate validate,
+		bool noPermissions, std::size_t expectedCount, std::vector<std::string>& validationErrors)
+	{
+		if (!validationErrors.empty()) return {};
+		auto checkedPairs = validate(deviceMap, sortedIsos, noPermissions, validationErrors);
+		if (!validationErrors.empty()) return {};
+		if (checkedPairs.size() != expectedCount) {
+			validationErrors.emplace_back("Device mappings changed; select the devices again");
+			return {};
+		}
+		return checkedPairs;
+	}
+
 } // namespace
 
 /**
@@ -420,7 +517,11 @@ namespace {
  *
  * Manages the interactive terminal session using the native line editor, displaying available ISOs and USB devices,
  * parsing user mapping inputs, validating device permissions and constraints, displaying warnings, and prompting
- * for final user confirmation before returning confirmed association pairs.
+ * for final user confirmation. After confirmation, compares selected targets against their
+ * recorded generation (when available), capacity and model, then repeats mapping validation.
+ * Any failure rejects the entire batch and returns to selection; unrelated device changes
+ * do not invalidate confirmed targets. Identity-change messages reflect the selection count.
+ * The check does not bind the device generation to a subsequently opened descriptor.
  *
  * @param discover Callback that supplies the available USB devices.
  * @param noPermissions Whether the caller lacks authorization to write the devices.
@@ -462,48 +563,8 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 		g_completerData = {&sortedIsos, &usbDevices};
 		reset_custom_keybindingsForCpMvWrite2Usb();
 
-		auto frame = devicePrompt.render(terminalSize().cols);
-		const auto repaintDevices = [&] {
-			SyncOutput sync;
-			frame = devicePrompt.render(terminalSize().cols);
-			clearScrollBuffer();
-			std::cout << promptHeaderForRepaint(frame);
-		};
-
-		// Reuse the editor's idle hook; all discovery and repainting stays on
-		// the UI thread. Only the mapping prompt installs this callback.
-		auto nextProbe = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-		std::function<void()> refresh = [&] {
-			const auto now = std::chrono::steady_clock::now();
-			if (now < nextProbe) return;
-			nextProbe = now + std::chrono::milliseconds(300);
-			auto devices = discover();
-			auto identities = captureDeviceIdentities(devices);
-			if (!std::is_permutation(identities.begin(), identities.end(),
-				deviceIdentities.begin(), deviceIdentities.end())) {
-				devicePrompt.deviceInfos = MappingPrompt::collectAndSortDeviceInfos(devices);
-				usbDevices = std::move(devices);
-				deviceIdentities = std::move(identities);
-			}
-			auto updated = devicePrompt.render(terminalSize().cols);
-			if (updated == frame) return;
-			frame = std::move(updated);
-			SyncOutput sync;
-			clearScrollBuffer();
-			std::cout << promptHeaderForRepaint(frame) << '\n' << std::flush;
-			redisplayPrompt();
-		};
-
-		SyncOutput promptFrame;
-		editorStartupHook = nullptr;
-		armPendingInputRestore();
-		auto deviceInput = [&] {
-			static std::function<void()>* activeRefresh = nullptr;
-			ScopedOverride callback(activeRefresh, &refresh);
-			ScopedOverride hook(editorEventHook, +[]() -> int { (*activeRefresh)(); return 0; });
-			return editLineWithResize(frame, repaintDevices);
-		}();
-		editorStartupHook = nullptr;
+		std::optional<SyncOutput> promptFrame;
+		auto deviceInput = readDeviceMapping(devicePrompt, usbDevices, deviceIdentities, discover, promptFrame);
 		if (!deviceInput) return {};
 
 		auto& mainInputString = *deviceInput;
@@ -537,9 +598,17 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 
 		auto warnRows = MappingPrompt::buildWarnRows(validPairs);
 		if (MappingPrompt::confirmDeviceMappings(devicePrompt, mainInputString, warnRows, wt)) {
-			setupSignalHandlerCancellations();
-			GlobalState::g_operationCancelled.store(false);
-			return validPairs;
+			validateConfirmedIdentities(validPairs, deviceIdentities, devicePrompt, discover, validationErrors);
+			auto checkedPairs = revalidateConfirmedMappings(deviceMap, sortedIsos, validate,
+				noPermissions, validPairs.size(), validationErrors);
+			if (validationErrors.empty()) {
+				setupSignalHandlerCancellations();
+				GlobalState::g_operationCancelled.store(false);
+				return checkedPairs;
+			}
+			handlePromptErrors(devicePrompt, mainInputString, validationErrors, wt, false, true);
+			pendingInput.clear();
+			continue;
 		}
 
 		editorBindKeySequence("?", help_handler);
@@ -549,7 +618,9 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 }
 
 /**
- * @brief Prompt for source-to-device assignments and return the confirmed pairs.
+ * @brief Prompt for source-to-device assignments and return confirmed, revalidated pairs.
+ *
+ * Failed post-confirmation validation returns to selection without dispatching any target.
  */
 std::vector<std::pair<IsoInfo, std::string>> collectDeviceMappings(
 	const std::vector<IsoInfo>& selectedIsos) {

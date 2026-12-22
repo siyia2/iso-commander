@@ -12,7 +12,13 @@ import isocmd.write2usb.state.writeState;
 
 export {
 	/**
-	 * @brief Performs the actual write2usb.
+	 * @brief Writes an ISO to a target device, dispatching Windows media to the Windows writer.
+	 *
+	 * The raw path uses direct I/O and an exclusive block-device claim through
+	 * writing and optional verification. A conflicting claim causes failure.
+	 * Exclusive claiming does not validate device identity.
+	 *
+	 * @return True on successful writing and requested verification; false on failure or cancellation.
 	 */
 	bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std::size_t progressIndex, std::vector<ProgressInfo>& progressData);
 

@@ -416,7 +416,11 @@ namespace {
  * Opens the ISO once, validates it with iso_detect::hasIso9660OrUdfDescriptor, then checks
  * for Windows media with iso_detect::hasWindowsInstallSignatures. Windows images
  * are handed to writeWindowsIsoToDevice (multi-partition layout, FAT32+NTFS,
- * cluster tuning). Everything else is written as a raw image using O_DIRECT.
+ * cluster tuning). Everything else is written as a raw image using O_DIRECT and O_EXCL.
+ * The raw destination is exclusively claimed for writing and optional verification;
+ * conflicting claims cause open to fail. The descriptor guard releases the claim on exit.
+ * This does not verify the selected disk generation or prevent physical removal.
+ * The Windows writer does not use this raw destination open.
  *
  * @par Raw write path
  * Uses two 4 MiB sector-aligned buffers, rounded down to the device's
@@ -470,7 +474,7 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 
 	if (observeUsbWriteCancellation(token, &row.cancelObserved)) return false;
 	io::FdGuard dev(posix::open(device.c_str(),
-		(row.verifyRequested ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT));
+		(row.verifyRequested ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT | posix::kO_EXCL));
 	if (dev.fd == -1) return row.fail();
 
 	int sectorSize = 0;

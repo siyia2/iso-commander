@@ -567,11 +567,11 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
 
 - `device/deviceDiscovery.cpp`: Linux sysfs device discovery and mounted-device checks.
 - `device/pairValidation.cpp`: mapping validation and capacity checks.
-- `ui/entry.cpp`: interactive mapping, confirmation and error presentation. The mapping prompt uses the existing editor idle hook to discover devices and check mounted/busy labels every 300 ms. Metadata is rebuilt when the device path set or available sysfs `diskseq` generation changes (path-only fallback when unavailable); the screen is repainted only when its rendered content changes, preserving the input buffer. Confirmation and error prompts retain their existing repaint behavior. The generation comparison refreshes display metadata only; it does not bind a confirmed target to a disk generation during writing.
+- `ui/entry.cpp`: interactive mapping, confirmation and error presentation. The mapping prompt uses the existing editor idle hook to discover devices and check mounted/busy labels every 300 ms. Metadata is rebuilt when the device path set or available sysfs `diskseq` generation changes (path-only fallback when unavailable); the screen is repainted only when its rendered content changes, preserving the input buffer. Confirmation and error prompts retain their existing repaint behavior. After confirmation, selected targets are compared with the selection snapshot (generation, capacity and model), and existing mapping validation is repeated before dispatch. A changed or invalid target rejects the entire batch and returns to selection without dispatch. Identity-change diagnostics use singular or plural wording based on the number of selected destinations; unrelated hotplug events do not invalidate the selection. This check does not bind a confirmed target to a disk generation at open time.
 - `ui/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
 - `ui/resizeAndProgress.cpp`: per-device progress rows, screen repaint and resize handling.
 - `ui/formatting.cpp`: ISO filename truncation with extension preservation and a minimum stem length.
-- `writer/writer.cpp`: common `writeIsoToDevice()` entry point and raw ISO streaming.
+- `writer/writer.cpp`: common `writeIsoToDevice()` entry point and raw ISO streaming. The raw destination is opened with `O_DIRECT | O_EXCL`; a conflicting block-device claim causes opening to fail. The descriptor and exclusive claim are retained through writing and optional verification and released by the descriptor guard. Windows media are dispatched before this open and retain their separate multi-stage access lifecycle. Exclusive claiming does not verify device generation or prevent physical removal.
 - `windows/windowsWriter.cpp`: Windows media classification, partitioning, formatting,
   mount lifecycle, copy orchestration and verification.
 - `windows/windowsWriterEngine.cpp`: actual file and directory copy engine, buffered
@@ -599,7 +599,7 @@ responsibility:
 - `ui/resizeAndProgress.cppm`: progress screen interface and lifecycle.
 - `ui/formatting.cppm`: USB filename shortening.
 - `ui/dispatch.cppm`: interactive `writeToUsb()` entry point and USB batch execution.
-- `ui/entry.cppm`: device mapping and confirmation through `collectDeviceMappings()`.
+- `ui/entry.cppm`: device mapping, confirmation and final target revalidation through `collectDeviceMappings()`.
 
 Module names follow these paths (for example,
 `isocmd.write2usb.device.deviceDiscovery` and `isocmd.write2usb.device.pairValidation`).
