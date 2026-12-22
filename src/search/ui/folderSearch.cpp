@@ -8,6 +8,7 @@
 module isocmd.search.ui.search;
 
 import std;
+import isocmd.util.sort;
 import isocmd.converters.shared.imageFormat;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.cancellation;
@@ -96,6 +97,7 @@ namespace {
 	using Paths = std::vector<std::string>;
 	using Names = std::unordered_set<std::string>;
 
+	/** @brief Retain prompt text and colors across search repaints. */
 	struct SearchPrompt {
 		const VerboseAndDatabaseTheme& theme;
 		std::string header, typed;
@@ -150,6 +152,7 @@ namespace {
 
 	}
 
+	/** @brief Suspend terminal input for the duration of a traversal. */
 	struct InputBlock {
 		/**
 		 * @brief Disable terminal input during traversal.
@@ -171,7 +174,7 @@ namespace {
 		}
 	};
 
-	// Per-scan state outlives every traversal worker, including on submission failure.
+	/** @brief Keep roots, counters and synchronized diagnostics alive until all traversal jobs finish. */
 	struct Scan {
 		Paths roots;
 		Names invalid, errors;
@@ -185,8 +188,9 @@ namespace {
 		void parse(const std::string& input, bool iso) {
 
 			Names seen;
-			std::istringstream tokens(input);
-			for (std::string path; std::getline(tokens, path, ';');) {
+			std::string_view remaining(input), token;
+			while (nextSemicolonPath(remaining, token)) {
+				std::string path(token);
 				if (iso)
 					path = trimWhitespace(path);
 				if (path.empty() || (!iso && !seen.insert(path).second)) continue;
@@ -219,7 +223,7 @@ namespace {
 			parse(input, true);
 			if (!history.empty())
 				editorAddHistory(history);
-			std::sort(roots.begin(), roots.end());
+			sortStringsLexically(roots);
 			Paths filtered;
 			for (auto& root : roots)
 				if (filtered.empty() || !root.starts_with(filtered.back() + "/"))
@@ -233,18 +237,25 @@ namespace {
 		 */
 		SearchObservers observers(const VerboseAndDatabaseTheme& dt, const std::string& label = {}) {
 
+			std::string prefix, message;
+			if (label.empty()) {
+				appendText(prefix, {"\n", dt.red, "Error: "});
+				appendText(message, {"\n", dt.yellow, "ISO search interrupted by user", dt.reset});
+			} else {
+				appendText(prefix, {dt.red, "Error traversing path: "});
+				appendText(message, {dt.yellow, label, " search interrupted by user\n\n", dt.reset});
+			}
 			return {
 				.error =
-					[this,
-						prefix = label.empty() ? "\n" + dt.red + "Error: " : dt.red + "Error traversing path: ",
+					[this, prefix = std::move(prefix),
 						reset = dt.reset](std::string_view path, std::string_view detail) {
 						std::lock_guard lock(errorMutex);
-						errors.insert(prefix + std::string(path) + " - " + std::string(detail) + reset);
+						std::string message;
+						appendText(message, {prefix, path, " - ", detail, reset});
+						errors.insert(std::move(message));
 					},
 				.cancelled =
-					[this, message = label.empty()
-					                     ? "\n" + dt.yellow + "ISO search interrupted by user" + dt.reset
-					                     : dt.yellow + label + " search interrupted by user\n\n" + dt.reset] {
+					[this, message = std::move(message)] {
 						std::lock_guard lock(errorMutex);
 						errors.clear();
 						errors.insert(message);

@@ -69,6 +69,7 @@ export {
 		template <class Record, class Select, class Key, class Format>
 		void emitSorted(const std::vector<Record>& records, Select select, Key key, Format format,
 			const std::function<void(std::string_view)>& emit) {
+			/** @brief Sort by a derived key while borrowing the original record. */
 			struct Ref {
 				std::string key;
 				const Record* record;

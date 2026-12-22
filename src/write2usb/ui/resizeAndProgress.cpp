@@ -20,6 +20,7 @@ import isocmd.ui.display.promptResize;
 import isocmd.ui.cli.textWidth;
 import isocmd.write2usb.ui.formatting;
 import isocmd.util.units.speedFormatting;
+import isocmd.util.stringManipulation;
 import isocmd.write2usb.device.deviceDiscovery;
 import isocmd.write2usb.state.writeState;
 
@@ -101,6 +102,7 @@ std::optional<std::string> readWriteConfirmation(const std::string& prompt,
 	ConfirmationPainter paint, std::size_t drawnCols, std::vector<std::size_t> drawnWidths) {
 
 	if (!ConfirmWake::start()) return editLineWithResize(prompt);
+	/** @brief Detach the confirmation wake handler when the prompt closes. */
 	struct WakeGuard {
 		/** @brief Detach the signal handler after the editor callbacks are restored. */
 		~WakeGuard() { ConfirmWake::stop(); }
@@ -288,10 +290,9 @@ public:
 			isUsbWriteCancelled(syncPtr_->cancellation.get_token());
 
 		const auto word = resultLabel(completed, failed);
-		std::ostringstream st;
-		st << color << "Status: " << UI::Palette::Yellow << "write2usb"
-		   << wt_.editorResetCol << color << " → " << word << wt_.editorResetCol;
-		statusLine_ = st.str();
+		statusLine_.clear();
+		appendText(statusLine_, {color, "Status: ", UI::Palette::Yellow, "write2usb",
+			wt_.editorResetCol, color, " → ", word, wt_.editorResetCol});
 
 		const double secs = std::chrono::duration<double>(elapsed).count();
 
@@ -380,6 +381,7 @@ private:
 
 	}
 
+	/** @brief Distinguish live progress from the final screen retained for repainting. */
 	enum class Phase { Running, Finished };
 
 	static constexpr int  BAR_WIDTH = 5;
@@ -519,17 +521,15 @@ private:
 	 */
 	std::string headerText(bool finished) const {
 
-		std::ostringstream h;
+		std::string h;
 		if (!finished) {
-			h << "\n" << color << "Processing "
-			  << (progressData_.size() > 1 ? "tasks" : "task") << " for "
-			  << UI::Palette::Yellow << "write2usb" << color
-			  << "... (" << UI::Palette::Red << "Ctrl+c"
-			  << color << ":cancel)\n\n";
+			appendText(h, {"\n", color, "Processing ", progressData_.size() > 1 ? "tasks" : "task",
+				" for ", UI::Palette::Yellow, "write2usb", color, "... (", UI::Palette::Red,
+				"Ctrl+c", color, ":cancel)\n\n"});
 		} else {
-			h << "\n" << statusLine_ << "\n\n";
+			appendText(h, {"\n", statusLine_, "\n\n"});
 		}
-		return h.str();
+		return h;
 
 	}
 
@@ -682,6 +682,7 @@ private:
 
 	}
 
+	/** @brief Cache the formatted rate and status used to align a device row. */
 	struct RowSpeed {
 		std::string text;
 		std::string status;
@@ -719,13 +720,12 @@ private:
 	 *
 	 * Preserves completion, failure and cancellation precedence and the existing status colors.
 	 */
-	void appendRowStatus(std::ostringstream& row, const RowSpeed& speed) {
-
-		if (speed.completed)      row << wt_.colorSuccess;
-		else if (speed.failed)    row << wt_.colorFailure;
-		else if (speed.cancelled) row << wt_.colorWarning;
-		else                     row << color;
-		row << speed.status;
+	void appendRowStatus(std::string& row, const RowSpeed& speed) {
+		if (speed.completed)      row.append(wt_.colorSuccess);
+		else if (speed.failed)    row.append(wt_.colorFailure);
+		else if (speed.cancelled) row.append(wt_.colorWarning);
+		else                     row.append(color);
+		row.append(speed.status);
 
 	}
 
@@ -776,24 +776,19 @@ private:
 
 		const auto [bar, empty] = buildProgressBar(speed.pct, speed.showReadback);
 
-		std::ostringstream row;
-		row << wt_.fileCol << paddedFilename
-			<< color << " → " << wt_.deviceCol << paddedDevice
-			<< color << " " << wt_.infoLabel << "<" << name << ">" << namePad
-			<< color << " ["
-			<< bar << wt_.speedCol << empty
-			<< color << "] ";
-
+		std::string row;
+		appendText(row, {wt_.fileCol, paddedFilename, color, " → ", wt_.deviceCol, paddedDevice,
+			color, " ", wt_.infoLabel, "<", name, ">", namePad, color, " [", bar,
+			wt_.speedCol, empty, color, "] "});
 		appendRowStatus(row, speed);
-
-		const std::string speedPad(maxStatusSpeedWidth - speed.status.size() - utf8Cols(speed.text), ' ');
-		row << color << speedPad << speed.text;
-		if (speed.completed)
-			row << " (avg)";
+		row.append(color);
+		row.append(maxStatusSpeedWidth - speed.status.size() - utf8Cols(speed.text), ' ');
+		row.append(speed.text);
+		if (speed.completed) row.append(" (avg)");
 
 		// Last line of defense: if the terminal is too narrow even for the
 		// truncated row, cut the row instead of letting it wrap.
-		return clipToWidth(row.str(), usableCols);
+		return clipToWidth(row, usableCols);
 
 	}
 

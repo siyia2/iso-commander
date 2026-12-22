@@ -49,36 +49,46 @@ export {
 			void updateDefaultColors();
 		}
 
+		/** @brief Base palette shared by screens using the active theme. */
 		struct MainTheme { std::string_view primary, secondary, accent, muted, highlight, background, warning, indexDouble;
 		};
 
+		/** @brief Colors for list headings, row indices and path components. */
 		struct PrintListTheme { std::string_view accent, head, num, iso, img, mnt, square, indexA, indexB, dir, bracketBg, procText;
 		};
 
+		/** @brief USB mapping, device status and writer prompt colors. */
 		struct WriteTheme { std::string errLabel, errPath, warnLabel, infoLabel, bold, headerCol, indexCol, pathCol, fileCol, sizeCol, warnCol,
 				colorSuccess, colorFailure, colorWarning, colorStatus, speedCol, deviceCol, editorLabelCol, editorPrimaryCol, editorHighlightCol, editorErrorCol, editorResetCol;
 		};
 
+		/** @brief Colors for copy, move and removal prompts and results. */
 		struct CpMvRmColors { std::string_view arrow, dir, iso, error_label, error_path, success_label, success_path, dest_path, abort, prompt_green, prompt_blue;
 		};
 
+		/** @brief Display styles for conversion diagnostics. */
 		struct ConversionThemeStrings { std::string_view errLabel, errPath, missingLabel, okLabel, okPath, skipLabel, skipPath;
 		};
 
+		/** @brief Styles shared by operation reports and database messages. */
 		struct VerboseAndDatabaseTheme { std::string red, yellow, green, purple, magenta, blue, orange, bold, reset;
 		};
 
+		/** @brief Styles for ordinary and filter prompts. */
 		struct LineEditorAndPromptTheme { std::string primary, filter, highlight, reset, iso, accent;
 		};
 
+		/** @brief Map message roles to colors for settings and result screens. */
 		struct SemanticUIColors { std::string_view label, accent, warning, error, reset, path, highlight, data, str;
 		};
 
+		/** @brief Colors for completion headings and candidate types. */
 		struct LineEditorColors {
 			const char* label, *hint, *dir, *file, *reset;
 			const char* warning, *accent;
 		};
 
+		/** @brief Colors for progress bars and task outcomes. */
 		struct ProgressBarColors { const char* success, *failure, *warning, *status, *reset;
 		};
 	}
@@ -175,7 +185,7 @@ export {
 	/**
 	 * @brief Resolve the filter prompt colors for the selected operation.
 	 */
-	LineEditorAndPromptTheme getFilterTheme(const std::string& operationColor, bool includeIso);
+	LineEditorAndPromptTheme getFilterTheme(std::string_view operationColor, bool includeIso);
 
 	/**
 	 * @brief Resolves the current theme structure based on the globalTheme string.

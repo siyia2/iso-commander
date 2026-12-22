@@ -11,7 +11,7 @@ import std;
 
 export {
 
-	// Transparent hasher to allow find(string_view) without allocations
+	/** @brief Allow cache lookups by string view without allocating a temporary string. */
 	struct StringViewHash {
 		using is_transparent = void;
 
@@ -27,7 +27,7 @@ export {
 	};
 
 	namespace GlobalCaches {
-		/// Thread-local cache of string transformation results.
+		/** @brief Thread-local cache of string transformation results. */
 		extern thread_local std::unordered_map<
 			std::string,
 			std::string,
@@ -35,7 +35,7 @@ export {
 			std::equal_to<>
 		> transformationCache;
 
-		/// Thread-local cache of parsed unmount entries.
+		/** @brief Thread-local cache of parsed unmount entries. */
 		extern thread_local std::unordered_map<
 			std::string,
 			std::tuple<std::string, std::string, std::string>,

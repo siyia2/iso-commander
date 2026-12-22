@@ -1736,13 +1736,21 @@ namespace isocmd_tests {
 				CHECK(inputRow(term, end).ends_with("1>/dev/zero;2>/dev/null"));
 				term.send("\x1b");
 				end = term.waitFor("TEST-MAPPING-CANCELLED", end);
+				const auto busyStart = end;
 				end = waitForNewInput(term, end);
+				CHECK(has(listFrame(term, busyStart, end), "[BUSY]"));
 				term.send("1>/dev/null;1>/dev/null\n");
 				end = term.waitFor("used multiple times", end); end = term.waitFor(terminal_sync::pause, end);
 				term.send("\n"); end = waitForNewInput(term, end);
 				const std::string mapping = "1>/dev/zero;2>/dev/null;1>/dev/full";
+				const auto confirmStart = end;
 				term.send(mapping+"\n"); end = waitForNewInput(term, end);
+				const auto confirmation = listFrame(term, confirmStart, end);
+				CHECK(has(confirmation, "Removable USB Flash Devices:"));
+				CHECK(!has(confirmation, "[BUSY]"));
+				const auto resizeStart = end;
 				end = checkSelectedIsoResize(term, 100);
+				CHECK(!has(listFrame(term, resizeStart, end), "[BUSY]"));
 				term.send("n\n"); end = waitForNewInput(term, end);
 				// Declining retains the input for editing; resubmit it unchanged.
 				CHECK(inputRow(term, end).ends_with(mapping)); term.send("\n"); end = waitForNewInput(term, end);

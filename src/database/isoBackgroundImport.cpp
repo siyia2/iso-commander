@@ -15,6 +15,7 @@ import isocmd.infra.paths;
 import isocmd.infra.refreshState;
 import isocmd.search.backend.isoTraversal;
 import isocmd.threadpool.threadpool;
+import isocmd.util.stringManipulation;
 
 namespace {
 
@@ -36,23 +37,21 @@ namespace {
 	 * @brief Group deep siblings by prefix and discard shallow ancestors.
 	 * In lexical order the first descendant is adjacent to its parent.
 	 */
-	Roots reduceRoots(const std::set<std::string>& paths) {
-		std::map<std::string_view, std::string_view> groups;
-		for (const auto& path : paths) {
-			if (path == "/" && paths.size() > 1) continue;
-			const auto prefix = thirdSlashPrefix(path);
-			auto [it, inserted] = groups.try_emplace(prefix, path);
-			if (!inserted) it->second = prefix;
-		}
-
+	Roots reduceRoots(std::set<std::string> paths) {
 		Roots result;
-		result.reserve(groups.size());
-		for (auto it = groups.begin(); it != groups.end(); ++it) {
-			const auto next = std::next(it);
-			const auto path = it->second;
-			if (next != groups.end() && next->second.starts_with(path) &&
-			    std::ranges::count(path.substr(1), '/') <= 2) continue;
-			result.emplace_back(path);
+		if (paths.size() > 1) paths.erase("/");
+		while (!paths.empty()) {
+			// Transfer the directory string instead of copying all roots into a second container.
+			auto node = paths.extract(paths.begin());
+			auto& path = node.value();
+			const auto prefix = thirdSlashPrefix(path);
+			const auto remaining = paths.size();
+			while (!paths.empty() && thirdSlashPrefix(*paths.begin()) == prefix)
+				paths.erase(paths.begin());
+			if (paths.size() != remaining) path.resize(prefix.size());
+			if (!paths.empty() && paths.begin()->starts_with(path) &&
+			    std::ranges::count(std::string_view(path).substr(1), '/') <= 2) continue;
+			result.push_back(std::move(path));
 		}
 		return result;
 	}
@@ -66,8 +65,8 @@ namespace {
 		std::string line;
 		while (std::getline(history, line)) {
 			if (state.stopImport.load()) return {};
-			for (auto token : std::views::split(line, ';')) {
-				std::string_view path(token.begin(), token.end());
+			std::string_view remaining(line), path;
+			while (nextSemicolonPath(remaining, path)) {
 				if (!path.starts_with('/')) continue;
 				auto normalized = normalizeIsoSearchPath(path);
 				if (!normalized) continue;
@@ -75,7 +74,7 @@ namespace {
 				paths.insert(std::move(*normalized));
 			}
 		}
-		return reduceRoots(paths);
+		return reduceRoots(std::move(paths));
 	}
 
 	/**

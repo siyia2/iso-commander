@@ -8,6 +8,7 @@
 module isocmd.cli.cmdAutomation;
 
 import std;
+import isocmd.util.stringManipulation;
 import isocmd.converters.shared.imageFormat;
 import isocmd.infra.cancellation;
 import isocmd.app.execMode;
@@ -20,11 +21,18 @@ using namespace IsoCli;
 /**
  * @brief Print an argument diagnostic and return false to stop parsing.
  */
-static bool rejectOption(const std::string& message) {
+static bool rejectOption(std::string_view message) {
 
 	errMsg(message);
 	return false;
 
+}
+
+/** @brief Assemble an argument diagnostic without chained temporary strings. */
+static bool rejectOption(std::string_view prefix, std::string_view arg, std::string_view suffix) {
+	std::string message;
+	appendText(message, {prefix, arg, suffix});
+	return rejectOption(message);
 }
 
 /**
@@ -54,14 +62,14 @@ static bool isFlag(std::string_view arg) {
  */
 static bool parseAction(const std::string& arg, ParsedArgs& out) {
 
-	if (isFlag(arg)) return rejectOption("Option '" + arg + "' must follow the action keyword.");
-	if (isOptionLike(arg)) return rejectOption("Unknown option '" + arg + "'.");
+	if (isFlag(arg)) return rejectOption("Option '", arg, "' must follow the action keyword.");
+	if (isOptionLike(arg)) return rejectOption("Unknown option '", arg, "'.");
 	if (arg == "c2iso") out.action = CliAction::Convert;
 	else if (arg == "w2usb") out.action = CliAction::WriteUsb;
 	else if (arg == "mount") out.action = CliAction::Mount;
 	else if (arg == "umount" || arg == "unmount") out.action = CliAction::Umount;
 	else
-		return rejectOption("Unknown action: '" + arg + "'.");
+		return rejectOption("Unknown action: '", arg, "'.");
 	return true;
 
 }
@@ -72,7 +80,7 @@ static bool parseAction(const std::string& arg, ParsedArgs& out) {
 static bool parseDepthOption(const std::string& arg, ParsedArgs& out) {
 
 	if (out.action == CliAction::WriteUsb || out.action == CliAction::Umount)
-		return rejectOption("Option '" + arg + "' is only supported by mount and c2iso.");
+		return rejectOption("Option '", arg, "' is only supported by mount and c2iso.");
 	const auto value = arg.substr(2);
 	try {
 		std::size_t parsed = 0;
@@ -84,7 +92,7 @@ static bool parseDepthOption(const std::string& arg, ParsedArgs& out) {
 				"Negative depth; using unlimited depth.", "");
 		out.maxDepth = depth < 0 ? -1 : depth;
 	} catch (const std::exception&) {
-		return rejectOption("Invalid depth option: '" + arg + "'.");
+		return rejectOption("Invalid depth option: '", arg, "'.");
 	}
 	return true;
 
@@ -95,12 +103,12 @@ static bool parseDepthOption(const std::string& arg, ParsedArgs& out) {
  */
 static bool parseOption(const std::string& arg, ParsedArgs& out) {
 
-	if (!isFlag(arg)) return rejectOption("Unknown option '" + arg + "'.");
-	if (!out.paths.empty()) return rejectOption("Option '" + arg + "' must precede all paths.");
+	if (!isFlag(arg)) return rejectOption("Unknown option '", arg, "'.");
+	if (!out.paths.empty()) return rejectOption("Option '", arg, "' must precede all paths.");
 	if (arg == "--silent") return true;
 	if (isConversionFlag(arg)) {
 		if (out.action != CliAction::Convert)
-			return rejectOption("Option '" + arg + "' is only supported by c2iso.");
+			return rejectOption("Option '", arg, "' is only supported by c2iso.");
 		out.conversionExtensions.insert(arg.substr(2));
 		return true;
 	}

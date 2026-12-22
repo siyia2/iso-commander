@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file ownership.cpp
+ * @file fileOwnership.cpp
  * @brief Lookup of the invoking user and group for ownership changes.
  */
 

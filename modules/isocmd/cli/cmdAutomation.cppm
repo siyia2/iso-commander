@@ -10,6 +10,7 @@ export module isocmd.cli.cmdAutomation;
 import std;
 import isocmd.ops.opResults;
 
+/** @brief Select the handler and the options accepted before the first path. */
 enum class CliAction { Mount, Umount, Convert, WriteUsb };
 
 /**
@@ -52,7 +53,9 @@ namespace IsoCli {
 	 * @param silentMode Whether informational output should be suppressed.
 	 * @param msg        Message to print.
 	 */
-	void verboseInfo(bool silentMode, const std::string& msg);
+	void verboseInfo(bool silentMode, std::string_view msg);
+	/** @brief Assemble informational text fragments using the shared display buffer helper. */
+	void verboseInfo(bool silentMode, std::initializer_list<std::string_view> parts);
 
 	/**
 	 * @brief Prints a warning message unless silent mode is enabled.
@@ -60,7 +63,7 @@ namespace IsoCli {
 	 * @param silentMode Whether warning output should be suppressed.
 	 * @param msg        Warning message to print.
 	 */
-	void verboseWarn(bool silentMode, const std::string& msg);
+	void verboseWarn(bool silentMode, std::string_view msg);
 
 	/**
 	 * @brief Prints a warning message with an optional associated path.
@@ -70,6 +73,8 @@ namespace IsoCli {
 	 * @param path       Optional path associated with the warning.
 	 */
 	void warnMsg(bool silentMode, std::string_view reason, std::string_view path = "");
+	/** @brief Report a filesystem exception with its operand unless silent mode is active. */
+	void warnFilesystemError(bool silentMode, std::string_view prefix, const std::filesystem::filesystem_error& error, std::string_view path);
 
 	/**
 	 * @brief Prints an error message.
@@ -112,7 +117,9 @@ int handleWriteUsb(const ParsedArgs& args);
 export int handleMountUmountConvertWriteCommands(int argc, char* argv[]);
 
 namespace IsoCli {
+	/** @brief Print grouped diagnostics and final counts after the batch drains. */
 	void printSummary(std::string_view operation, const OperationResultCounts& counts);
+	/** @brief Deduplicate accepted command operands before scheduling. */
 	using InputSet = std::unordered_set<std::string>;
 
 	/**

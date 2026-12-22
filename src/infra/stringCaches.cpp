@@ -10,7 +10,7 @@ module isocmd.infra.stringCaches;
 import std;
 
 namespace GlobalCaches {
-	/// Thread-local cache of string transformation results.
+	/** @brief Thread-local cache of string transformation results. */
 	thread_local std::unordered_map<
 		std::string,
 		std::string,
@@ -18,7 +18,7 @@ namespace GlobalCaches {
 		std::equal_to<>
 	> transformationCache;
 
-	/// Thread-local cache of parsed unmount entries.
+	/** @brief Thread-local cache of parsed unmount entries. */
 	thread_local std::unordered_map<
 		std::string,
 		std::tuple<std::string, std::string, std::string>,

@@ -79,8 +79,14 @@ public:
 	 * @brief Retrieve results in submission order and propagate the first worker exception.
 	 */
 	template <class Sink> void collect(Sink consume) {
-		for (auto& job : jobs)
-			consume(job.get());
+		for (auto& job : jobs) {
+			if constexpr (std::is_void_v<Result>) {
+				job.get();
+				consume();
+			} else {
+				consume(job.get());
+			}
+		}
 	}
 };
 

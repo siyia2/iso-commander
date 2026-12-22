@@ -12,12 +12,12 @@ import std;
 export {
 
 	namespace GlobalState {
-		/// Configurable number of entries displayed per page.
+		/** @brief Configurable number of entries displayed per page. */
 		inline std::size_t ITEMS_PER_PAGE = 25;
 	}
 
 	/**
-	 * @brief Canonical list of all supported configuration settings with validation.
+	 * @brief Select full or compact lists and control filename-only display.
 	 * @details Namespace containing global toggles that control the verbosity and
 	 * detail level of various list-based operations within the UI.
 	 */
@@ -28,12 +28,12 @@ export {
 		inline bool toggleFullListMount = false;
 
 		/**
-		 * @brief Toggle to show the compact list during unmount operations.
+		 * @brief Toggle to show the full list during unmount operations.
 		 */
 		inline bool toggleFullListUmount = true;
 
 		/**
-		 * @brief Toggle to show the compact list during file operations (Cp/Mv/Rm).
+		 * @brief Toggle to show the full list during file operations (Cp/Mv/Rm).
 		 */
 		inline bool toggleFullListCpMvRm = true;
 
@@ -43,7 +43,7 @@ export {
 		inline bool toggleFullListWrite2usb = false;
 
 		/**
-		 * @brief Toggle to show the full list during image convert2isos.
+		 * @brief Toggle to show the full list during image conversion.
 		 */
 		inline bool toggleFullListConvert2iso = false;
 

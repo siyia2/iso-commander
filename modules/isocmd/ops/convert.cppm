@@ -13,6 +13,7 @@ import isocmd.converters.shared.imageFormat;
 
 export {
 
+	/** @brief Pair an input path with its selected conversion backend. */
 	struct ConversionTask {
 		std::string path;
 		ImageFormat kind;
@@ -54,10 +55,10 @@ export {
 	 * For each source path the ISO is written next to the source with the
 	 * source extension retained as a filename suffix (e.g. `disc_daa.iso` for
 	 * `disc.daa`). Missing or unreadable sources are recorded as failures, and
-	 * jobs whose destination ISO already exists are counted
-	 * separately as skipped. Concurrent jobs in this process targeting the same
-	 * canonical destination are serialized through conversion and cleanup; unrelated
-	 * destinations remain parallel. Remaining jobs are recorded as cancelled after a stop request.
+	 * existing destination entries are skipped. Only regular files are
+	 * collected for import on a skip. The output mutex protects the path
+	 * collection only. Callers must avoid concurrent writes to the same target.
+	 * Remaining jobs are counted as cancelled after a stop request.
 	 *
 	 * @param imageFiles Source image paths to convert.
 	 * @param mode       Selects the conversion backend.

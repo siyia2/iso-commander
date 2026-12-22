@@ -16,6 +16,7 @@ export {
 	 */
 	enum class ImageFormat { Ccd, Mdf, Nrg, Daa, Uif, B5i, Cdi, Pdi };
 
+	/** @brief Associate one backend with its extension keys and display labels. */
 	struct ImageFormatInfo {
 		ImageFormat format;
 		std::string_view key, alias, operation, label, extensions, menu;

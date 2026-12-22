@@ -9,6 +9,12 @@ module isocmd.write2usb.state.writeState;
 
 import std;
 import isocmd.infra.cancellation;
+import isocmd.util.units.sizeFormatting;
+
+/** @brief Combine the source path and byte count with their display forms. */
+IsoInfo makeIsoInfo(const std::string& path, const std::filesystem::path& fsPath, std::uint64_t size) {
+	return {path, fsPath.filename().string(), size, formatFileSize(size)};
+}
 
 /**
  * @brief Checks whether immediate or latched USB write cancellation is requested.

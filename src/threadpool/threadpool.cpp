@@ -14,12 +14,14 @@ import isocmd.threadpool.moveOnlyTask;
 // A slot belongs to the queue and is borrowed for one operation. Each slot
 // keeps its own retired list, so no thread-local destructors, global registry
 // or orphan handoff are needed. Slots are never unlinked until pool teardown.
+/** @brief Keep the FIFO link separate from the reclamation list used after removal. */
 struct ThreadPool::TaskQueue::Node {
 	MoveOnlyTask data;
 	std::atomic<Node*> next{nullptr};
 	Node* retiredNext = nullptr;
 };
 
+/** @brief Protect two adjacent queue nodes and retain removed nodes until safe to free. */
 struct ThreadPool::TaskQueue::Slot {
 	Slot* next = nullptr;
 	std::atomic<bool> busy{true};
@@ -60,6 +62,7 @@ struct ThreadPool::TaskQueue::Slot {
 	}
 };
 
+/** @brief Borrow a hazard slot for one operation and release it on scope exit. */
 struct ThreadPool::TaskQueue::Guard {
 	Slot* slot;
 

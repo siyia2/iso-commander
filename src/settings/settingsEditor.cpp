@@ -489,7 +489,7 @@ namespace {
 		 * @param answer Trimmed confirmation input.
 		 * @return `true` for `"y"` or `"Y"`; `false` otherwise.
 		 */
-		bool isConfirmed(const std::string& answer) { return answer == "y" || answer == "Y"; }
+		bool isConfirmed(std::string_view answer) { return answer == "y" || answer == "Y"; }
 
 		/**
 		 * @brief Restores all settings to defaults, reapplies effects, flushes disk, and reports
@@ -586,8 +586,12 @@ namespace {
 				return;
 			}
 
-			std::vector<int> ordered(choices.begin(), choices.end());
-			std::sort(ordered.begin(), ordered.end());
+			std::vector<int> ordered;
+			ordered.reserve(choices.size());
+			for (std::size_t i = 0; i < slots.size(); ++i) {
+				const auto index = static_cast<int>(i + 1);
+				if (choices.contains(index)) ordered.push_back(index);
+			}
 			runMultiEdit(screen.configPath, std::move(ordered), inputErrors);
 
 		}
@@ -739,6 +743,7 @@ void interactiveConfigEditor(const std::string& configPath) {
 
 	PendingLineEditorTextClearGuard pendingTextGuard;
 
+	/** @brief Restore editor shortcuts when leaving the settings menu. */
 	struct SettingsGuard {
 		/**
 		 * @brief Reset the keyboard shortcuts installed for the settings menu.

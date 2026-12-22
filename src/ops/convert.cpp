@@ -245,8 +245,7 @@ static void convertToISO(std::span<const std::string> paths, ImageFormat mode,
 }
 
 /**
- * @brief Batch-converts disk image files (BIN, IMG, MDF, NRG, CCD, DAA, GBI, UIF, B5I, BWI, CDI,
- * PDI) to ISO format.
+ * @brief Convert a batch of source images using one selected backend.
  *
  * Iterates over @p imageFiles, performing per-file validation (existence and
  * basic readability), skipping jobs whose destination ISO already exists,
@@ -268,6 +267,7 @@ static void convertToISO(std::span<const std::string> paths, ImageFormat mode,
  *                                  be non-null.
  *                                - @c failedTasks: incremented per failure; must
  *                                  be non-null.
+ *                                - @c cancelledTasks: optional count of cancelled failures.
  *                                - @c importableOutputPaths: optional sink for
  *                                  new or existing regular ISO paths; when non-null,
  *                                  @c outPathsMutex must also be non-null.

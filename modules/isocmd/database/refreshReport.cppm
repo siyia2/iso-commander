@@ -11,6 +11,7 @@ import std;
 
 export {
 
+	/** @brief Return scan totals, persistence status and diagnostics to the report renderer. */
 	struct DatabaseRefreshReport {
 		std::size_t totalProcessed = 0;
 		int deltaCount = 0;

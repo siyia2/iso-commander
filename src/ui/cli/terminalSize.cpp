@@ -47,11 +47,11 @@ TermSize terminalSize() {
  * - @p prompt Full line editor prompt.
  * @return Header without its final newline, or empty if no newline exists.
  */
-std::string promptHeaderForRepaint(const std::string& prompt) {
+std::string promptHeaderForRepaint(std::string_view prompt) {
 
 	const std::size_t nl = prompt.rfind('\n');
 
-	if (nl == std::string::npos) return {};
+	if (nl == std::string_view::npos) return {};
 
 	std::string out;
 	out.reserve(nl);

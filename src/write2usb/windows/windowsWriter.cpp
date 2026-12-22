@@ -31,6 +31,7 @@ namespace {
 	thread_local std::stop_token windowsCancelToken;
 	thread_local std::atomic<bool>* windowsCancelObserved = nullptr;
 
+	/** @brief Restore the previous cancellation token and observation flag on scope exit. */
 	struct WindowsCancelScope {
 		std::stop_token previous;
 		std::atomic<bool>* previousObserved;
@@ -510,6 +511,7 @@ namespace {
 			if (fd < 0) return false;
 
 			blkid_probe pr = blkid_new_probe();
+			/** @brief Release the signature probe and its device descriptor together. */
 			struct WipeResources {
 				int fd;
 				blkid_probe probe;
@@ -725,6 +727,7 @@ namespace {
 
 		// Non-owning references to the prepared target filesystems. The writer
 		// retains ownership of both mount scopes throughout copying and readback.
+		/** @brief Borrow partition names and mount scopes through copying and verification. */
 		struct MountedTargets {
 			IsoType isoType;
 			const std::string& fatPart;

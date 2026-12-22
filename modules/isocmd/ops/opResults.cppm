@@ -11,26 +11,26 @@ import std;
 import isocmd.ops.mountRecords;
 
 export {
-	// Shared counters retain the existing progress-bar and backend pointer contracts.
+	/** @brief Final task counts. Cancelled conversions also count as failures. */
 	struct OperationResultCounts {
 		std::size_t successful, failed, skipped, cancelled;
 	};
+	/** @brief Atomic progress counters shared by workers and the renderer. */
 	struct OperationBatchResults {
 		std::atomic<std::size_t> completedBytes{0};
 		std::atomic<std::size_t> completedTasks{0};
 		std::atomic<std::size_t> failedTasks{0};
 		std::atomic<std::size_t> skippedTasks{0};
 		std::atomic<std::size_t> cancelledTasks{0};
-		// Read after workers finish for a coherent final summary.
 		/**
-		 * @brief Read the batch counters into a value object for reporting.
+		 * @brief Read the counters after workers finish for a coherent final summary.
 		 */
 		OperationResultCounts snapshot() const noexcept {
 			return {completedTasks.load(), failedTasks.load(), skippedTasks.load(), cancelledTasks.load()};
 		}
 	};
 	/**
-	 * @brief Monotonic timestamp in nanoseconds, for the @c start_time_ns fields below.
+	 * @brief Return a monotonic timestamp in nanoseconds for measuring elapsed time.
 	 * Uses a steady clock for elapsed-time measurements, not wall-clock time.
 	 */
 	std::int64_t monotonicNowNs();
@@ -66,21 +66,27 @@ export {
 		std::vector<UmountRecord>       umountRecords;
 	};
 
+	/** @brief Own the result sets and serialize publication from concurrent workers. */
 	class VerboseResultStore {
 		VerboseSets sets_;
 		std::mutex mutex_;
 		friend struct BatchReporter;
 
 	public:
-		// Read after worker completion, or on the UI thread for input errors.
+		/** @brief Borrow results after workers finish, or read input errors on the UI thread. */
 		const VerboseSets& view() const { return sets_; }
+		/** @brief Discard all results when no worker is publishing. */
 		void clear();
+		/** @brief Reset only the current prompt's validation errors on the UI thread. */
 		void clearInputErrors() { sets_.uniqueErrorTokenMessages.clear(); }
+		/** @brief Deduplicate a validation message on the UI thread. */
 		void addInputError(std::string message) { sets_.uniqueErrorTokenMessages.insert(std::move(message)); }
+		/** @brief Publish a single failure under the result lock. */
 		void addFailure(std::string message) {
 			std::lock_guard lock(mutex_);
 			sets_.operationFailed.insert(std::move(message));
 		}
+		/** @brief Move mount or unmount records into the shared store under one lock. */
 		template<class Record>
 		void publish(std::vector<Record>& records) {
 			std::lock_guard lock(mutex_);
@@ -93,11 +99,12 @@ export {
 		}
 	};
 
+	/** @brief Shared destination for ordinary operation diagnostics. */
 	extern VerboseResultStore verboseResults;
 
 	/**
 	 * @brief Buffer worker messages and publish all categories under a single lock.
-	 * Call flush() before the worker returns. Tests can supply isolated result sets.
+	 * Call flush() before the worker returns. The alternate constructor redirects successes and errors only.
 	 */
 	struct BatchReporter {
 		using Messages = std::unordered_set<std::string>;
@@ -109,8 +116,11 @@ export {
 		Messages& skips = verboseResults.sets_.operationSkipped;
 
 	public:
+		/** @brief Publish all categories to the shared result store. */
 		BatchReporter() = default;
+		/** @brief Return the per-category threshold for flushing all pending messages. */
 		std::size_t batchLimit() const { return limit; }
+		/** @brief Borrow custom success and failure sets and their mutex. Skips still use the shared store. */
 		BatchReporter(Messages& successSet, Messages& errorSet, std::mutex& resultMutex,
 			std::size_t batchLimit = 50)
 			: successes(successSet), errors(errorSet), mutex(resultMutex), limit(batchLimit) {}

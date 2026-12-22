@@ -38,6 +38,7 @@ namespace fs = std::filesystem;
 // libcdio nrg.h also documents the 32-byte ETN2 variant and cooked mode 2.
 namespace {
 
+	/** @brief Locate the payload by byte offset and length within the NRG image. */
 	struct NrgRange { std::uint64_t offset, size; };
 	constexpr std::uint64_t legacyOffset = 307200;
 

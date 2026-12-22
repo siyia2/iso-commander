@@ -47,7 +47,7 @@ export {
 	std::thread launchProgressBar(ProgressBarContext context);
 
 	/**
-	 * @brief A synchronous operation owns its counters until the renderer has joined.
+	 * @brief Select the progress header and terminal behavior for the calling interface.
 	 */
 	enum class ProgressMode {
 		Cli,
@@ -56,6 +56,7 @@ export {
 		FileOperation
 	};
 
+	/** @brief Own the batch counters until the renderer has joined, including on scope exit. */
 	class BatchProgress {
 		std::atomic<bool> complete{false};
 		std::thread renderer;

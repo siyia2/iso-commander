@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/**
+ * @file opResults.cpp
+ * @brief Publication and cleanup of batch diagnostics and monotonic timing.
+ */
+
 module isocmd.ops.opResults;
 
 import std;
@@ -52,6 +57,7 @@ void VerboseResultStore::clear() {
 
 }
 
+/** @brief Reset the shared result store between batches. */
 void clearGlobalVerboseSets() { verboseResults.clear(); }
 
 /**

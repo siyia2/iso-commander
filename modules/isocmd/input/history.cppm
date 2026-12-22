@@ -11,6 +11,7 @@ import std;
 
 export {
 
+	/** @brief Choose the shared folder history or the separate filter history. */
 	enum class HistoryKind { FolderPath, FilterTerm };
 
 	/**

@@ -192,7 +192,7 @@ static void renderNoValidInputNotice() {
  * @return true if operation is "mv", "rm", or "umount" and both isFiltered
  *         and resetFilterAfterOperation are true; false otherwise.
  */
-static bool shouldClearLineEditorHistory(const std::string& operation,
+static bool shouldClearLineEditorHistory(std::string_view operation,
 	bool isFiltered,
 	bool resetFilterAfterOperation) {
 
@@ -226,7 +226,7 @@ static bool shouldClearLineEditorHistory(const std::string& operation,
  * @param resetFilterAfterOperation True after a destructive operation; triggers the
  *                        history clear on the next results pass.
  */
-void handleSelectIsoFilesResults(const std::string& operation, bool& verbose,
+void handleSelectIsoFilesResults(std::string_view operation, bool& verbose,
 	bool& isFiltered, bool& resetFilterAfterOperation) {
 
 	if (hasNoValidInput()) {

@@ -12,13 +12,13 @@ export import isocmd.converters.shared.imageFormat;
 
 export {
 
-	/// Cached image paths and their associated synchronization mutex.
+	/** @brief Cached image paths and their associated synchronization mutex. */
 	struct ImageCacheEntry {
 		std::vector<std::string> files;
 		std::mutex mutex;
 	};
 
-	/// Owns and manages independent caches for supported image formats.
+	/** @brief Owns and manages independent caches for supported image formats. */
 	class ImageCacheStore {
 	public:
 
@@ -29,10 +29,10 @@ export {
 		 */
 		ImageCacheEntry& entry(ImageFormat kind) { return entries_[static_cast<std::size_t>(kind)]; }
 
-		/// Returns a snapshot of cached paths under the entry mutex.
+		/** @brief Returns a snapshot of cached paths under the entry mutex. */
 		std::unordered_set<std::string> lookupSnapshot(ImageFormat kind);
 
-		/// Removes all occurrences of a path under the entry mutex.
+		/** @brief Removes all occurrences of a path under the entry mutex. */
 		void erasePath(ImageFormat kind, const std::string& path);
 
 		/**
@@ -48,7 +48,7 @@ export {
 		std::array<ImageCacheEntry, 8> entries_;
 	};
 
-	/// Shared image cache store.
+	/** @brief Shared image cache store. */
 	inline ImageCacheStore imageCaches;
 
 }

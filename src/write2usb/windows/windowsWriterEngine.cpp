@@ -27,6 +27,7 @@ namespace windowsWriter_engine::copy {
 
 	namespace {
 
+		/** @brief Pair a batch stop token with the optional flag recording observed cancellation. */
 		struct CopyCancellation {
 			const std::stop_token& token;
 			std::atomic<bool>* observed;
@@ -57,7 +58,7 @@ namespace windowsWriter_engine::copy {
 
 			constexpr unsigned kStatxDioAlign = 0x00002000U;
 
-			// Linux statx UAPI: fixed 256-byte layout, including reserved fields.
+			/** @brief Preserve the Linux statx layout for direct I/O alignment queries. */
 			struct alignas(8) StatxDio {
 				std::uint32_t mask;
 				std::uint8_t reserved1[148];
@@ -227,6 +228,7 @@ namespace windowsWriter_engine::copy {
 			std::uint64_t off_ = 0, len_ = 0;
 		};
 
+		/** @brief Collect source and destination descriptors and policy for one file transfer. */
 		struct CopyContext {
 			int fd_in;
 			int fd_out;
@@ -240,11 +242,13 @@ namespace windowsWriter_engine::copy {
 			const CopyCancellation& cancelToken;
 		};
 
+		/** @brief Borrow the primary buffer and optional spare for pipelined reads. */
 		struct CopyBuffers {
 			char* primary;
 			char* spare = nullptr;
 		};
 
+		/** @brief Track the file offset and distinguish payload bytes from the aligned write length. */
 		struct CopyChunk {
 			char* buf;
 			std::uint64_t offset = 0;

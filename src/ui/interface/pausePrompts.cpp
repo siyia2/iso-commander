@@ -100,7 +100,7 @@ namespace {
 	 * @param clearScreen When true, emits ANSI cursor-home and scrollback/screen clear sequences
 	 *                    before redrawing.
 	 */
-	void renderPromptFrame(const std::string& prompt,
+	void renderPromptFrame(std::string_view prompt,
 		const std::function<void()>& repaint,
 		bool clearScreen) {
 
@@ -179,7 +179,7 @@ namespace {
 	 * @param prompt  Text to display after a leading newline.
 	 * @param repaint Optional callback function to redraw content preceding the prompt. May be empty.
 	 */
-	void pressEnterToImpl(const std::string& prompt,
+	void pressEnterToImpl(std::string_view prompt,
 		const std::function<void()>& repaint) {
 
 		enable_ctrl_d();

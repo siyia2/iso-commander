@@ -16,6 +16,7 @@ export {
 
 	namespace fs = std::filesystem;
 
+	/** @brief Select copy, move or removal for the entire batch. */
 	enum class FileOperation { Copy, Move, Remove };
 
 	/**

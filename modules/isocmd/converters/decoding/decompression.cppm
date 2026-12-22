@@ -76,6 +76,7 @@ export {
 
 		// Caller-owned state, retained across chunks without shared mutable globals.
 		// LZMA probability model adapted from Igor Pavlov's public-domain LZMA SDK.
+		/** @brief Retain the LZMA probability model and stream properties between decoder calls. */
 		struct CLzmaDec {
 			std::unique_ptr<std::uint16_t[]> probs;
 			std::uint32_t numProbs;
@@ -85,11 +86,13 @@ export {
 			std::uint32_t range, code;
 		};
 
+		/** @brief Map Huffman code lengths and symbol positions to decoded values. */
 		struct TINF_TREE {
 			unsigned short table[16];
 			unsigned short trans[288];
 		};
 
+		/** @brief Store fixed DEFLATE trees and length and distance lookup tables. */
 		struct TinfTables {
 			TINF_TREE sltree, sdtree;
 			std::uint8_t        length_bits[30];
@@ -204,6 +207,7 @@ namespace isocmd_decompression {
 		constexpr unsigned LZMA_LIT_SIZE = 768;
 		static_assert(Literal == LZMA_BASE_SIZE);
 
+		/** @brief Signal that the LZMA decoder exhausted its input. */
 		struct LzmaInputError {};
 
 	} // namespace
@@ -463,6 +467,7 @@ namespace isocmd_decompression {
 	// ═══════════════════════════════════════════════════════════════════════════
 
 	constexpr int TINF_DATA_ERROR = -3;
+	/** @brief Track the compressed bit stream and output bounds for one DEFLATE operation. */
 	struct TINF_DATA {
 		const u8      *source;
 		unsigned int   tag;

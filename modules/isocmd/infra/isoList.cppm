@@ -11,20 +11,20 @@ import std;
 
 export {
 
-	/// Owns the shared ISO file list and its synchronization mutex.
+	/** @brief Owns the shared ISO file list and its synchronization mutex. */
 	class IsoListStore {
 		std::mutex mutex_;
 		std::atomic<bool> dirty_{true};
 		std::vector<std::string> files_;
 
 	public:
-		/// Requests a reload of the in-memory ISO list.
+		/** @brief Requests a reload of the in-memory ISO list. */
 		void markDirty() { dirty_.store(true); }
 
-		/// Consumes the pending reload request.
+		/** @brief Consumes the pending reload request. */
 		bool consumeDirty() { return dirty_.exchange(false); }
 
-		/// Container type for ISO file paths.
+		/** @brief Container type for ISO file paths. */
 		using Paths = std::vector<std::string>;
 
 		/**
@@ -40,22 +40,26 @@ export {
 		 */
 		Paths& mutableView() { return files_; }
 
-		/// Acquires and returns an exclusive lock on the ISO file list.
+		/** @brief Acquires and returns an exclusive lock on the ISO file list. */
 		std::unique_lock<std::mutex> lock() { return std::unique_lock(mutex_); }
 
-		/// Returns a deferred lock without acquiring the mutex.
+		/** @brief Returns a deferred lock without acquiring the mutex. */
 		std::unique_lock<std::mutex> deferredLock() { return std::unique_lock(mutex_, std::defer_lock); }
 
-		/// Reserves list capacity without changing its size.
-		/// @note Requires external synchronization.
+		/**
+		 * @brief Reserves list capacity without changing its size.
+		 * @note Requires external synchronization.
+		 */
 		void reserve(std::size_t count) { files_.reserve(count); }
 
-		/// Clears the list and releases its allocated storage.
-		/// @note Requires external synchronization.
+		/**
+		 * @brief Clears the list and releases its allocated storage.
+		 * @note Requires external synchronization.
+		 */
 		void release() { Paths().swap(files_); }
 	};
 
-	/// Shared ISO file list store.
+	/** @brief Shared ISO file list store. */
 	inline IsoListStore isoListStore;
 
 }

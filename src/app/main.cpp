@@ -6,6 +6,7 @@
  */
 
 import std;
+import isocmd.util.stringManipulation;
 import isocmd.cli.cmdAutomation;
 import isocmd.input.history;
 import isocmd.platform.posix;
@@ -159,9 +160,9 @@ namespace {
 
 		if (search.load() && !isHistoryFileEmpty(GlobalState::historyFilePath) &&
 			importState && importState->workers.isImportRunning.load()) {
-			statusLine = std::string(UI::Palette::Dim) +
-				"[Auto-Update: running in the background...]\n" +
-				std::string(UI::Palette::Reset);
+			statusLine.clear();
+			appendText(statusLine, {UI::Palette::Dim,
+				"[Auto-Update: running in the background...]\n", UI::Palette::Reset});
 			messageActive = true;
 			if (!monitorThreadSpawned.exchange(true))
 				backgroundThreads.emplace_back(monitorAndClearMessage,
@@ -169,9 +170,9 @@ namespace {
 					std::ref(stopMessage));
 		} else if ((search.load() && !messagePrinted) &&
 			(isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath))) {
-			statusLine = std::string(UI::Palette::Dim) +
-				"[Auto-Update: no stored FolderPaths to scan...]\n" +
-				std::string(UI::Palette::Reset);
+			statusLine.clear();
+			appendText(statusLine, {UI::Palette::Dim,
+				"[Auto-Update: no stored FolderPaths to scan...]\n", UI::Palette::Reset});
 			messagePrinted = true;
 			messageActive = true;
 			backgroundThreads.emplace_back(clearMessageAfterTimeoutInMain, 4,
@@ -398,9 +399,8 @@ int main(int argc, char *argv[]) {
 		editorClearHistory();
 
 		const LineEditorAndPromptTheme pt = getPromptTheme();
-		const std::string prompt = std::string(pt.primary) +
-			"Enter choice [1-5]: " +
-			std::string(pt.reset);
+		std::string prompt;
+		appendText(prompt, {pt.primary, "Enter choice [1-5]: ", pt.reset});
 		EditorLine input = editLineWithResize(prompt, drawMain);
 
 		/**

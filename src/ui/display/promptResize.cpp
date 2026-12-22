@@ -10,6 +10,7 @@
 module isocmd.ui.display.promptResize;
 
 import std;
+import isocmd.util.stringManipulation;
 import isocmd.util.scopeGuards;
 import isocmd.ui.cli.resizeChannel;
 import isocmd.platform.posix;
@@ -334,13 +335,14 @@ namespace {
 	std::string renderInputLine(const std::string& label, std::size_t labelWidth,
 		const InputLayout& layout, const InputWindow& window) {
 
-		std::string out = "\r" + label;
+		std::string out;
+		appendText(out, {"\r", label});
 		if (window.left) out += "«";
 		appendWindow(out, layout, window);
 		out += "\033[K\r";
 		const auto cursor = labelWidth + static_cast<std::size_t>(window.left) +
 			columnAt(layout, layout.cursor) - columnAt(layout, window.first);
-		if (cursor) out += "\033[" + std::to_string(cursor) + "C";
+		if (cursor) appendText(out, {"\033[", std::to_string(cursor), "C"});
 		return out;
 
 	}

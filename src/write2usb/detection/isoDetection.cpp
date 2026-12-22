@@ -86,6 +86,7 @@ namespace {
 				bit <<= 1;
 			};
 
+			/** @brief Enumerate ASCII and both UTF-16 byte orders for each boot filename. */
 			enum Encoding { Ascii, LittleEndian, BigEndian };
 			for (auto encoding : {Ascii, LittleEndian, BigEndian}) {
 				starts |= bit;

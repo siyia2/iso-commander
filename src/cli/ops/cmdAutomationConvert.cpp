@@ -8,6 +8,7 @@
 module isocmd.cli.cmdAutomation;
 
 import std;
+import isocmd.util.sort;
 import isocmd.ui.bar.progressBar;
 import isocmd.converters.shared.imageFormat;
 import isocmd.converters.shared.sizeEstimation;
@@ -47,17 +48,21 @@ static std::optional<ImageFormat> classifyImage(const fs::path& p) {
  * @brief ImageFormat declaration order matches the historical CLI dispatch order.
  */
 static std::vector<ConversionTask> planConversions(const InputSet& images, std::size_t& bytes) {
-	std::map<ImageFormat, std::vector<std::string>> groups;
+	std::array<std::vector<std::string>, std::size(imageFormats)> groups;
+	static_assert(static_cast<std::size_t>(ImageFormat::Pdi) + 1 == std::size(imageFormats));
 	for (const auto& file : images)
 		if (const auto kind = classifyImage(file))
-			groups[*kind].push_back(file);
+			groups[static_cast<std::size_t>(*kind)].push_back(file);
 
 	std::vector<ConversionTask> tasks;
 
 	tasks.reserve(images.size());
 	bytes = 0;
-	for (auto& [kind, files] : groups) {
-		std::sort(files.begin(), files.end());
+	for (std::size_t i = 0; i < groups.size(); ++i) {
+		auto& files = groups[i];
+		if (files.empty()) continue;
+		const auto kind = static_cast<ImageFormat>(i);
+		sortStringsLexically(files);
 		bytes += estimateConversionBatchBytes(files, kind);
 		for (auto& file : files)
 			tasks.push_back({std::move(file), kind});

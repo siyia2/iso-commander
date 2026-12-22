@@ -26,6 +26,7 @@ void OperationContext::fail(std::string message, bool cancelled) {
 	operationSuccessful.store(false, std::memory_order_release);
 }
 
+/** @brief Classify source, destination and cleanup errors for transfer diagnostics. */
 enum class TransferError { SameFile, SourceCollision, MissingFile, Exists, RemoveSource };
 
 /**
@@ -110,8 +111,8 @@ namespace {
 	 */
 	Destinations parseDestinationDirs(const std::string& input) {
 		Destinations dirs;
-		std::istringstream stream(input);
-		for (std::string value; std::getline(stream, value, ';');)
+		std::string_view remaining(input), value;
+		while (nextSemicolonPath(remaining, value))
 			dirs.emplace_back(value);
 		return dirs;
 	}
@@ -308,6 +309,7 @@ namespace {
 
 } // namespace
 
+/** @brief Record selected paths and symlink targets before any worker can replace a destination. */
 void protectTransferSources(FileOperationOptions& options, const std::unordered_set<int>& indices) {
 	if (options.operation == FileOperation::Remove) return;
 	for (int index : indices) {

@@ -58,6 +58,7 @@ static bool cancelCcdOutput(std::ofstream& isoFile, const std::string& isoPath,
 
 namespace {
 
+	/** @brief Reuse sector and payload buffers and retain the read size after an I/O retry. */
 	struct CcdBatch {
 		static constexpr std::size_t capacity = 64;
 		CcdSector sectors[capacity];
@@ -66,7 +67,7 @@ namespace {
 		bool readFailed = false;
 		std::size_t readSize = sizeof sectors;
 
-		/** @brief Retry a failed batch one sector at a time, stopping at the first marker. */
+		/** @brief Read complete sectors, falling back to single-sector reads on an initial EIO. */
 		std::size_t read(int fd) {
 			auto* data = reinterpret_cast<char*>(&sectors);
 			std::size_t used = 0;
@@ -93,7 +94,7 @@ namespace {
 			return used / sizeof(CcdSector);
 		}
 
-		// Leave the first marker or invalid mode for the caller to distinguish.
+		/** @brief Pack the valid prefix and return the index of the first marker or invalid mode. */
 		std::size_t pack(std::size_t count) {
 			for (std::size_t i = 0; i < count; ++i) {
 				const auto mode = sectors[i].mode();

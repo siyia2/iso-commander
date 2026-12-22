@@ -172,7 +172,7 @@ export {
 	 * @brief Displays the results of a selection session.
 	 */
 	void handleSelectIsoFilesResults(
-		const std::string &operation,
+		std::string_view operation,
 		bool &verbose,
 		bool &isFiltered,
 		bool &resetFilterAfterOperation

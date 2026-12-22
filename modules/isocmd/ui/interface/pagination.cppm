@@ -34,6 +34,7 @@ export {
 		bool disableTabCompletion = false
 	);
 
+	/** @brief Borrow page count and current position so navigation updates the caller's view. */
 	struct PaginationPosition {
 		std::size_t& totalPages;
 		std::size_t& currentPage;

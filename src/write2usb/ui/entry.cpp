@@ -66,11 +66,6 @@ namespace MappingPrompt {
 		std::string sizeStr;
 
 		/**
-		 * @brief Static status label, if mounted or busy.
-		 */
-		std::string_view status;
-
-		/**
 		 * @brief True if an error occurred while probing the device.
 		 */
 		bool error;
@@ -162,18 +157,15 @@ namespace MappingPrompt {
 				std::string driveName = getDriveName(device);
 				std::uint64_t deviceSize = getBlockDeviceSize(device);
 				std::string sizeStr = formatFileSize(deviceSize);
-				const auto status = WriteValidation::deviceStatusLabel(device);
-				deviceInfos.push_back({device, deviceSize, driveName, sizeStr, status, false});
+				deviceInfos.push_back({device, deviceSize, std::move(driveName), std::move(sizeStr), false});
 			} catch (...) {
-				deviceInfos.push_back({device, 0, "", "", {}, true});
+				deviceInfos.push_back({device, 0, "", "", true});
 			}
 		}
 
 		std::sort(deviceInfos.begin(), deviceInfos.end(), [](const DeviceInfo& a, const DeviceInfo& b) {
-
 			if (a.error != b.error) return !a.error;
 			return a.size > b.size;
-
 		});
 		return deviceInfos;
 
@@ -185,7 +177,8 @@ namespace MappingPrompt {
 	std::string selectedIsoRow(const IsoInfo& iso, std::size_t index, std::size_t usableCols, const WriteTheme& wt) {
 
 		const auto [dir, name] = extractDirectoryAndFilename(iso.path, "write2usb");
-		std::string row = wt.indexCol + " " + std::to_string(index) + "> ";
+		std::string row;
+		appendText(row, {wt.indexCol, " ", std::to_string(index), "> "});
 		const auto fixed = visibleWidth(row) + utf8Cols(iso.sizeStr) + 3; // " (size)"
 		if (!displayConfig::toggleNamesOnly) {
 			if (auto shown = fitListDirectory(dir, fixed + utf8Cols(name), usableCols)) {
@@ -206,6 +199,7 @@ namespace MappingPrompt {
 	/**
 	 * @brief Rebuild the prompt at the current width without rediscovering devices
 	 * or changing the indices used by completion and validation.
+	 * Mounted and busy labels are queried afresh on each render.
 	 */
 	struct DevicePrompt {
 		const std::vector<IsoInfo>& sortedIsos;
@@ -218,38 +212,36 @@ namespace MappingPrompt {
 		std::string render(std::size_t cols) const;
 	};
 
+	/** @brief Fit the selected images and removable devices to the current terminal width. */
 	std::string DevicePrompt::render(std::size_t cols) const {
 
 		const auto usableCols = cols > 1 ? cols - 1 : 0;
-		std::ostringstream stream;
-		stream << "\n" << color << "Selected " << wt.fileCol << "ISO" << color << ":\n\n";
+		std::string text;
+		appendText(text, {"\n", color, "Selected ", wt.fileCol, "ISO", color, ":\n\n"});
 
 		for (std::size_t i = 0; i < sortedIsos.size(); ++i) {
-			stream << selectedIsoRow(sortedIsos[i], i + 1, usableCols, wt) << "\n";
+			appendText(text, {selectedIsoRow(sortedIsos[i], i + 1, usableCols, wt), "\n"});
 		}
 
-		stream << "\n" << color << "Removable USB Flash Devices:" << wt.editorResetCol << "\n\n";
-
+		appendText(text, {"\n", color, "Removable USB Flash Devices:", wt.editorResetCol, "\n\n"});
 		if (deviceInfos.empty()) {
-			stream << " " << wt.colorFailure << "No USB flash drives detected!" << wt.editorResetCol << "\n";
+			appendText(text, {" ", wt.colorFailure, "No USB flash drives detected!", wt.editorResetCol, "\n"});
 		} else {
 			for (const auto& dev : deviceInfos) {
 				if (dev.error) {
-					stream << " " << wt.colorFailure << dev.path << " (error)" << wt.editorResetCol << "\n";
+					appendText(text, {" ", wt.colorFailure, dev.path, " (error)", wt.editorResetCol, "\n"});
 				} else {
-					stream << wt.deviceCol << " " << dev.path
-					       << wt.infoLabel << " <" << dev.driveName
-					       << "> " << UI::Palette::DimGray << "(" << wt.sizeCol << dev.sizeStr
-					       << UI::Palette::DimGray << ")";
-					if (!dev.status.empty())
-						stream << wt.colorFailure << " " << dev.status << wt.editorResetCol;
-					stream << "\n";
+					appendText(text, {wt.deviceCol, " ", dev.path, wt.infoLabel, " <", dev.driveName,
+						"> ", UI::Palette::DimGray, "(", wt.sizeCol, dev.sizeStr, UI::Palette::DimGray, ")"});
+					const auto status = WriteValidation::deviceStatusLabel(dev.path);
+					if (!status.empty())
+						appendText(text, {wt.colorFailure, " ", status, wt.editorResetCol});
+					text += '\n';
 				}
 			}
 		}
-
-		stream << buildIdxPrompt(wt);
-		return stream.str();
+		text += buildIdxPrompt(wt);
+		return text;
 
 	}
 
@@ -316,15 +308,14 @@ namespace MappingPrompt {
 			const std::size_t availForName = usableCols > fixedWidth ? usableCols - fixedWidth : 0;
 			const std::string shownName = truncateIsoName(r.iso.filename, availForName);
 
-			std::ostringstream row;
-			row << UI::Palette::DimGray << " {" << wt.deviceCol << r.device
-				<< " " << wt.infoLabel << "<" << r.driveName << ">" << UI::Palette::DimGray << " ("
-				<< wt.sizeCol << r.deviceSizeStr
-				<< UI::Palette::DimGray << ")} " << color << "←" << UI::Palette::DimGray << " {" << wt.fileCol
-				<< shownName << UI::Palette::DimGray << " (" << wt.sizeCol
-				<< r.iso.sizeStr << UI::Palette::DimGray << ")}";
+			std::string row;
+			appendText(row, {UI::Palette::DimGray, " {", wt.deviceCol, r.device,
+				" ", wt.infoLabel, "<", r.driveName, ">", UI::Palette::DimGray, " (",
+				wt.sizeCol, r.deviceSizeStr, UI::Palette::DimGray, ")} ", color, "←",
+				UI::Palette::DimGray, " {", wt.fileCol, shownName, UI::Palette::DimGray, " (",
+				wt.sizeCol, r.iso.sizeStr, UI::Palette::DimGray, ")}"});
 
-			const std::string clipped = clipToWidth(row.str(), usableCols);
+			const std::string clipped = clipToWidth(row, usableCols);
 			std::cout << clipped << "\n";
 			widths.push_back(std::min(visibleWidth(clipped), usableCols));
 		}
@@ -352,7 +343,7 @@ namespace MappingPrompt {
 
 		const std::size_t drawnCols = terminalSize().cols;
 		SyncOutput promptFrame;
-		auto drawnWidths = renderConfirmRows(drawnCols, false, devicePrompt, mainInputString, warnRows, wt);
+		auto drawnWidths = renderConfirmRows(drawnCols, true, devicePrompt, mainInputString, warnRows, wt);
 		std::string confirmPrompt("\001");
 		appendText(confirmPrompt, {color, "\002", "Proceed? (y/n): ", wt.editorResetCol});
 
@@ -446,6 +437,8 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 	auto& pendingInput = RetainAndRestoreLineEditorBuffer::g_editorPendingText;
 	pendingInput.clear();
 
+	// Only the devices can change while the user refreshes or corrects a mapping.
+	std::vector<IsoInfo> sortedIsos;
 	while (true) {
 		TerminalStateGuard termGuard;
 		ThreadPool& pool = getStaticThreadPool();
@@ -453,10 +446,12 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 
 		displayErrors();
 
-		auto sortedIsos = selectedIsos;
-		std::sort(sortedIsos.begin(), sortedIsos.end(), [](const IsoInfo& a, const IsoInfo& b) {
-			return a.size > b.size;
-		});
+		if (sortedIsos.empty()) {
+			sortedIsos = selectedIsos;
+			std::sort(sortedIsos.begin(), sortedIsos.end(), [](const IsoInfo& a, const IsoInfo& b) {
+				return a.size > b.size;
+			});
+		}
 
 		auto usbDevices = discover();
 		const MappingPrompt::DevicePrompt devicePrompt{

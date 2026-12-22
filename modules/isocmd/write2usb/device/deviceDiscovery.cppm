@@ -20,7 +20,7 @@ export {
 	 */
 	std::string getDriveName(const std::string&);
 
-	// Explicit filesystem roots allow read-only discovery against synthetic fixtures.
+	/** @brief Select filesystem roots for live discovery or read-only test fixtures. */
 	struct DeviceDiscoveryPaths {
 		std::filesystem::path sysBlock = "/sys/block";
 		std::filesystem::path dev = "/dev";

@@ -10,6 +10,7 @@
 module isocmd.app.main;
 
 import std;
+import isocmd.util.stringManipulation;
 import isocmd.converters.shared.imageFormat;
 import isocmd.search.ui.search;
 import isocmd.input.lineEditor.lineEditor;
@@ -57,7 +58,8 @@ static void runSubmenu(char last, auto drawMenu, auto dispatch, RefreshCoordinat
 		drawMenu();
 		std::cout << "\n";
 		const auto theme = getPromptTheme();
-		const auto prompt = std::string(theme.primary) + "Enter choice [1-" + last + "]: " + theme.reset;
+		std::string prompt;
+		appendText(prompt, {theme.primary, "Enter choice [1-", std::string_view(&last, 1), "]: ", theme.reset});
 		const auto input = editLineWithResize(prompt, drawMenu);
 		if (!input || (*input)[0] == 27) return;
 		if (input->size() == 1 && input->front() >= '1' && input->front() <= last) {

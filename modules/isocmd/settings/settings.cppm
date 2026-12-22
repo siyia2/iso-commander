@@ -33,7 +33,7 @@ export {
 		int maxValue = 0;
 
 		/**
-		 * @brief Check the proposed value and let the user retry an invalid entry.
+		 * @brief Test membership in the allowed values or check the inclusive numeric range.
 		 */
 		bool validate(const std::string& value) const;
 	};
@@ -48,13 +48,18 @@ export {
 		std::string path_;
 
 	public:
+		/** @brief Borrow the current settings without copying the map. */
 		const auto& values() const { return values_; }
+		/** @brief Check whether a nonempty cache belongs to the requested file. */
 		bool matches(const std::string& path) const { return !values_.empty() && path_ == path; }
+		/** @brief Install the loaded settings and remember their source path. */
 		void replace(const std::string& path, std::map<std::string, std::string> values) {
 			values_ = std::move(values);
 			path_ = path;
 		}
+		/** @brief Update one cached value without writing the configuration file. */
 		void set(const std::string& key, const std::string& value) { values_[key] = value; }
+		/** @brief Invalidate both the settings and their source path. */
 		void clear() { values_.clear(); path_.clear(); }
 	};
 
@@ -117,7 +122,7 @@ export {
 	/**
 	 * @brief Finds the default metadata entry matching a configuration key.
 	 */
-	const ConfigEntry* findConfigEntry(const std::string& key);
+	const ConfigEntry* findConfigEntry(std::string_view key);
 
 	// Reads the live settings cache; defaults to disabled when absent.
 	/**

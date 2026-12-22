@@ -13,6 +13,7 @@ export module isocmd.ui.cli.resizeChannel;
 import std;
 import isocmd.platform.posix;
 
+/** @brief Identify the screen whose self-pipe receives a resize notification. */
 export enum class ResizeOwner {
 	List,
 	Progress,

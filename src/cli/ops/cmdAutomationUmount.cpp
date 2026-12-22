@@ -64,9 +64,7 @@ static void collectFromMnt(const fs::path& mntPath,
 
 	disableInput();
 	verboseInfo(args.silentMode,
-		std::string("Scanning ")
-			.append(mntPath.string())
-			.append(" for ISO mount points (surface scan)..."));
+		{"Scanning ", mntPath.native(), " for ISO mount points (surface scan)..."});
 
 	try {
 		for (const auto& entry : fs::directory_iterator(mntPath)) {
@@ -77,9 +75,7 @@ static void collectFromMnt(const fs::path& mntPath,
 		}
 	} catch (const fs::filesystem_error& e) {
 		if (e.code() != std::errc::no_such_file_or_directory) {
-			warnMsg(args.silentMode,
-				std::string("Error scanning directory: ") + e.what(),
-				mntPath.string());
+			warnFilesystemError(args.silentMode, "Error scanning directory: ", e, mntPath.native());
 			res.hasErrors = true;
 		}
 	}
@@ -140,8 +136,7 @@ static void processUserPath(const std::string& rawPath,
 			}
 		}
 	} catch (const fs::filesystem_error& e) {
-		warnMsg(args.silentMode,
-			std::string("Error processing path: ") + e.what(), rawPath);
+		warnFilesystemError(args.silentMode, "Error processing path: ", e, rawPath);
 		res.hasErrors = true;
 	}
 

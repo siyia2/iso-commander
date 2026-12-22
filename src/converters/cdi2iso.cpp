@@ -30,6 +30,7 @@ namespace {
 		return value;
 	}
 
+	/** @brief Track the end of image data and whether a CDI footer was found. */
 	struct CdiDataRange {
 		std::uint64_t end;
 		bool hasFooter;

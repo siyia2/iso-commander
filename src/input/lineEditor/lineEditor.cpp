@@ -1308,7 +1308,7 @@ int editorForcedUpdateDisplay() {
 std::vector<string> editorCompletionMatches(std::vector<string> values) {
 
 	if (values.empty()) return {};
-	std::ranges::sort(values);
+	std::sort(values.begin(), values.end());
 	values.erase(std::ranges::unique(values).begin(), values.end());
 	if (values.size() > 1) values.insert(values.begin(), commonPrefix(values));
 	return values;

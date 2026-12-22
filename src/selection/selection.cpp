@@ -47,6 +47,7 @@ namespace {
 	// The ISO list is owned by RefreshState. A conversion screen owns its view
 	// independently, even when it borrows the same refresh notifications.
 
+	/** @brief Own conversion view state while borrowing the working list and format key. */
 	struct ImageList : SelectionViewState {
 		const std::string& key;
 		Paths& files;
@@ -73,6 +74,7 @@ namespace {
 		const Paths& source() const { return isFiltered && cache ? *cache : files; }
 	};
 
+	/** @brief Borrow the ISO operation, directory list and session threads for selection. */
 	struct IsoList {
 		const std::string& operation;
 		Paths& dirs;

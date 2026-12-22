@@ -261,6 +261,24 @@ namespace isocmd_tests {
 		// Void-returning futures.
 		pool.enqueue([&] { value = 9; }).get();
 		CHECK(value == 9);
+		pool.enqueue([p = std::make_unique<int>(11), &value] { value = *p; }).get();
+		CHECK(value == 11);
+
+		// Index-vector futures support move-only captures.
+		auto indices = pool.enqueue([p = std::make_unique<std::size_t>(17)] {
+			return std::vector<std::size_t>{*p, 42};
+		});
+		CHECK((indices.get() == std::vector<std::size_t>{17, 42}));
+		auto failedIndices = pool.enqueue([]() -> std::vector<std::size_t> {
+			throw std::runtime_error("index failure");
+		}).share();
+		bool indexFailure = false;
+		try {
+			failedIndices.get();
+		} catch (const std::runtime_error& e) {
+			indexFailure = std::string_view(e.what()) == "index failure";
+		}
+		CHECK(indexFailure);
 
 		// Nested task submission.
 		auto nested = pool.enqueue([&] {

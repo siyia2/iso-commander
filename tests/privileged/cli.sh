@@ -75,7 +75,7 @@ cli_run 'mount: silent repeated invalid paths' 1 mount --silent "$PWD/missing.is
 cli_quiet; cli_pass
 cli_run 'mount: invalid image failure' 1 mount "$PWD/bad.iso"
 cli_record stdout '✗ mount: ' 'bad.iso' '{badFS}'
-cli_summary Mount 0 1; [ -z "$(ls -A /mnt/ISOs)" ] || cli_fail 'unexpected mount'; cli_pass
+cli_summary Mount 0 1; [ ! -e /mnt/ISOs ] || cli_fail 'empty mount parent retained'; cli_pass
 cli_run 'mount: mixed success and invalid image' 1 mount "$PWD/mount.iso" "$PWD/bad.iso"
 cli_has stdout 'Located 2 ISO files; Attempting to mount...'; cli_record stdout '✓ mount: ' 'mount.iso' ' → '
 cli_record stdout '✓ mount: ' 'mount.iso' '{iso9660}'
@@ -94,7 +94,7 @@ cli_summary Mount 0 1 1; cli_has stdout '] 100% (0/2)'; cli_pass
 cli_run 'umount: verbose success' 0 umount "$mount_point"
 cli_has stdout 'Located 1 mount point; Attempting to unmount...'
 cli_has stdout "✓ umount: $mount_point"; cli_summary Unmount 1 0
-[ ! -e "$mount_point" ] || cli_fail 'mount directory retained'; cli_pass
+[ ! -e "$mount_point" ] || cli_fail 'mount directory retained'; [ ! -e /mnt/ISOs ] || cli_fail 'empty mount parent retained'; cli_pass
 
 # The supported-path hint appears exactly once, before either type of invalid path.
 for action in umount unmount; do
@@ -122,14 +122,18 @@ cli_record stdout '✗ umount: ' 'not-mounted' '{notAnISO}'; cli_summary Unmount
 [ "$(cat /mnt/ISOs/not-mounted/marker)" = keep ] || cli_fail 'ordinary directory modified'; cli_pass
 rm /mnt/ISOs/not-mounted/marker; rmdir /mnt/ISOs/not-mounted
 
+printf 'keep' > /mnt/ISOs/cleanup-marker
+cli_run 'mount: failed image with unrelated parent contents' 1 mount --silent "$PWD/bad.iso"
+cli_quiet; [ "$(cat /mnt/ISOs/cleanup-marker)" = keep ] || cli_fail 'unrelated file modified'; cli_pass
+rm /mnt/ISOs/cleanup-marker
 cli_run 'mount: silent invalid image' 1 mount --silent "$PWD/bad.iso"
-cli_quiet; cli_pass
+cli_quiet; [ ! -e /mnt/ISOs ] || cli_fail 'empty mount parent retained'; cli_pass
 cli_run 'mount: silent success' 0 mount --silent "$PWD/mount.iso"
 cli_quiet; [ "$(cat "$mount_point/marker.txt")" = 'isocmd mount test' ] || cli_fail 'incorrect mounted contents'; cli_pass
 cli_run 'mount: silent already-mounted skip' 0 mount --silent "$PWD/mount.iso"
 cli_quiet; cli_pass
 cli_run 'unmount: silent alias and all scan' 0 unmount --silent all
-cli_quiet; [ ! -e "$mount_point" ] || cli_fail 'mount directory retained'; cli_pass
+cli_quiet; [ ! -e "$mount_point" ] || cli_fail 'mount directory retained'; [ ! -e /mnt/ISOs ] || cli_fail 'empty mount parent retained'; cli_pass
 cli_run 'umount: silent invalid path' 1 umount --silent "$PWD/missing-mount"
 cli_quiet; cli_pass
 

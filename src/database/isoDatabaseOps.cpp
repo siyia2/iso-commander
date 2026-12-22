@@ -28,6 +28,13 @@ bool isValidDirectory(const std::string& path) { return std::filesystem::is_dire
 std::optional<std::string> normalizeIsoSearchPath(std::string_view path) {
 
 	namespace fs = std::filesystem;
+	// A plain absolute path needs only trailing-slash removal. Keep dot
+	// components and repeated separators on the filesystem-aware path below.
+	if (path.starts_with('/') && !path.contains("/.") && !path.contains("//")) {
+		std::string result(path);
+		if (result.size() > 1 && result.back() == '/') result.pop_back();
+		return result;
+	}
 	const fs::path original(path);
 	auto normalized = original.lexically_normal();
 
@@ -128,6 +135,7 @@ namespace {
 		}
 	};
 
+	/** @brief Select the write policy for importing paths or pruning stale entries. */
 	enum class DatabaseWrite { Import, Prune };
 
 	/**

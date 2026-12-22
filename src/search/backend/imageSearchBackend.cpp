@@ -8,6 +8,7 @@
 module isocmd.search.backend.imageSearchBackend;
 
 import std;
+import isocmd.util.sort;
 import isocmd.infra.cancellation;
 import isocmd.infra.imageCacheStore;
 import isocmd.search.backend.searchObservers;
@@ -110,7 +111,7 @@ static std::vector<ImageSearchGroup> groupSearchPaths(const std::vector<std::str
 		if (path.size() > 1 && path.back() == '/') path.pop_back();
 		paths.push_back(std::move(path));
 	}
-	std::sort(paths.begin(), paths.end());
+	sortStringsLexically(paths);
 	paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
 
 	std::vector<ImageSearchGroup> groups;
@@ -145,7 +146,7 @@ static std::unordered_set<std::string> scanImageGroup(ImageSearchGroup group,
 	const SearchObservers& observers, std::atomic<std::size_t>& totalFiles) {
 	auto result = scanImageDirectory(group.root, kind, cacheSet, observers, totalFiles, group.descendants);
 	std::vector<std::string> remaining(group.descendants.begin(), group.descendants.end());
-	std::sort(remaining.begin(), remaining.end());
+	sortStringsLexically(remaining);
 	for (const auto& path : remaining) {
 		if (GlobalState::g_operationCancelled.load()) break;
 		if (!group.descendants.erase(path)) continue;

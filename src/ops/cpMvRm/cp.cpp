@@ -26,6 +26,7 @@ namespace {
 	/** @brief Own a descriptor until its scope ends. */
 	struct CopyFd {
 		int fd = -1;
+		/** @brief Close the owned descriptor if it is still open. */
 		~CopyFd() { if (fd >= 0) posix::close(fd); }
 	};
 

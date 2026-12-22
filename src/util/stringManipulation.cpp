@@ -180,3 +180,12 @@ std::string trimWhitespace(const std::string& str) {
 	return result;
 
 }
+
+/** @brief Preserve interior empty fields but omit a final empty field. */
+bool nextSemicolonPath(std::string_view& input, std::string_view& path) {
+	if (input.empty()) return false;
+	const auto end = input.find(';');
+	path = input.substr(0, end);
+	input.remove_prefix(end == std::string_view::npos ? input.size() : end + 1);
+	return true;
+}

@@ -84,12 +84,12 @@ bool flushCache(const std::string& configPath) {
 void applyConfigEffects(const std::map<std::string, std::string>& cache,
 	const std::string& onlyKey) {
 
-	static const std::unordered_set<std::string> nonThreadKeys = {
+	static constexpr std::string_view nonThreadKeys[] = {
 		"mount_list", "umount_list", "cp_mv_rm_list", "write2usb_list",
 		"convert2iso_lists", "filenames_only", "skin", "theme", "base",
 		"pagination", "verify_checksum", "buffered_writes"
 	};
-	if (onlyKey.empty() || !nonThreadKeys.count(onlyKey)) {
+	if (onlyKey.empty() || std::ranges::find(nonThreadKeys, onlyKey) == std::end(nonThreadKeys)) {
 		applyThreadCapsAndHistoryLimits(cache);
 	}
 
@@ -110,7 +110,7 @@ void applyConfigEffects(const std::map<std::string, std::string>& cache,
  * @param key Configuration key name to look up.
  * @return Pointer to the matching `ConfigEntry` in `CONFIG_ORDERED_DEFAULTS`, or `nullptr` if not found.
  */
-const ConfigEntry* findConfigEntry(const std::string& key) {
+const ConfigEntry* findConfigEntry(std::string_view key) {
 
 	for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
 		if (e.key == key) return &e;

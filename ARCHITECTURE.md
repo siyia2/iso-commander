@@ -79,7 +79,7 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/settings/`](src/settings/) | Configuration defaults, loading, validation and interactive settings. |
 | [`src/util/`](src/util/) | Natural sorting, string handling and ownership helpers. |
 | [`src/util/units/`](src/util/units/) | Shared decimal speed and binary size formatting. |
-| [`src/infra/`](src/infra/) | Image cache operations, database and configuration paths, thread-local string caches and thread limits. |
+| [`src/infra/`](src/infra/) | Image cache operations, database and configuration paths, and thread-local string caches. |
 | [`modules/isocmd/infra/`](modules/isocmd/infra/) | Shared paths, image cache storage, thread-local string caches, lists, mutexes, cancellation and thread limits. |
 | [`modules/isocmd/platform/posix.cppm`](modules/isocmd/platform/posix.cppm) | Linux/POSIX types, constants and direct libc declarations. |
 | [`tests/`](tests/) | Native C++ regression tests and shell runners. |
@@ -88,8 +88,8 @@ while their implementations are in `src/`. Module names follow their interface p
 
 - Use `import std;` for the C++ standard library and import the project modules
   that supply the required declarations.
-- Use `export module isocmd.…;` in each primary interface and `export { … }`
-  for public declarations. Definitions belong to implementation units that
+- Use `export module isocmd.…;` in each primary interface. Export public
+  declarations individually or in an `export { … }` block. Definitions belong to implementation units that
   declare `module isocmd.…;` and implicitly import that interface. Import the
   defining interface for types shared across module boundaries.
 - Keep `main()` in an ordinary translation unit.
@@ -114,9 +114,9 @@ The `c2iso` format flags are combinable and extension-specific, including
 extensions that share a backend. They may appear in any order with `--silent`
 and `-dN` before the first path. Without format flags, all supported extensions
 remain eligible; CLI and interactive conversion accept the same extensions.
-Database refresh persistence and report construction are in
-`isocmd.database.refreshReport`; the search controller calls the verbose renderer
-only after finalization. The committed filter is a single optional state.
+The search controller calls `finalizeDatabaseRefresh()` in
+`isocmd.database.refreshReport` before rendering the report. Finalization
+delegates persistence to `saveToDatabase()` in `isocmd.database.databaseOps`.
 
 ## 3. Application lifecycle and execution paths
 
@@ -138,7 +138,7 @@ exports only the two selection entry points. List loading is owned by
 `isocmd.ui.display.listLoader` (`src/ui/display/listLoader.cpp`); pagination,
 operation input processing, USB dispatch and result reporting are imported
 from their respective interfaces (`ui.interface.pagination`,
-`interactive.processConversions`, `interactive.processCpMvRm`, `interactive.processMountUmount`,
+`proc.processConversions`, `proc.processCpMvRm`, `proc.processMountUmount`,
 `write2usb.ui.dispatch` and `ui.info.verbose`).
 
 ### Non-interactive mode
@@ -155,7 +155,8 @@ inputs and prints grouped summaries through `printSummary()`. Interactive
 results use `verbosePrint()`. Both call `formatVerboseLine()` for individual
 entries. After each handler validates its paths,
 `executeMountBatch()` owns progress, scheduling and exit status for both mount
-and unmount. Only unmount attempts to remove the empty parent directory here.
+and unmount. Both CLI and interactive execution attempt to remove `/mnt/ISOs`
+if it is empty after either operation.
 `BatchProgress` owns the ordinary operation counters and joins the renderer
 before their destruction. Both interfaces dispatch conversions through
 `runConvertWorkers()` and use the format metadata in `imageFormat.cppm`.
@@ -183,8 +184,9 @@ its separate lifetime and drain contracts.
 [`isocmd.ops.opResults`](modules/isocmd/ops/opResults.cppm) provides
 `OperationBatchResults`, which owns atomic byte and outcome counters, and
 `OperationResultCounts`, a plain snapshot of successful, failed, skipped and
-cancelled counts. Take the final snapshot after workers finish. Existing progress
-interfaces remain unchanged. The module also owns `VerboseResultStore`,
+cancelled counts. Cancellation can be a subset of failures, as in conversion,
+so the four counts need not sum to the batch size. Take the final snapshot
+after workers finish. The module also owns `VerboseResultStore`,
 `VerboseSets`, `BatchReporter`, synchronized result publication and monotonic
 timing. `isocmd.ui.info.verbose` consumes these results for presentation.
 
@@ -242,8 +244,8 @@ background ISO import uses traversal without presentation callbacks. Callbacks
 may run on worker threads, so callers serialize shared diagnostic sets and retain
 captures until all tasks finish. Traversal workers publish regular-file counts in
 100-file batches and flush remainders on exit. The shared `searchProgress.cpp`
-renderer runs on the calling UI thread while a coordinator waits for traversal
-workers. It samples the atomic count at 16 ms intervals, skips unchanged frames,
+renderer runs on the calling UI thread. A coordinator launched with
+`std::async(std::launch::async, operation)` waits for traversal workers. It samples the atomic count at 16 ms intervals, skips unchanged frames,
 and uses the existing progress resize watcher to rebuild the caller prompt and
 counter on dimension changes or resize notifications, including when the count
 is unchanged. The counter is width-limited with autowrap disabled during its
@@ -271,9 +273,10 @@ entry when accessing the live cache. Worker result sets transfer nodes
 into the discovered-path set after all workers join, without copying unique path
 strings. The live cache is merged only if cancellation has not been requested
 at the commit boundary; cancelled discoveries are discarded while existing cache
-entries and processed-file counts are preserved. `infra.isoList` owns the ISO list and its mutex;
-`ui.info.verbose` owns the shared operation result mutex.
-These are distinct from the persistent ISO database. New conversion outputs and
+entries and processed-file counts are preserved. `IsoListStore` in
+`isocmd.infra.isoList` owns the in-memory ISO list and its mutex.
+`VerboseResultStore` in `isocmd.ops.opResults` owns the result mutex.
+`isocmd.ui.info.verbose` reads the published results for display. New conversion outputs and
 existing regular ISO destinations are passed back to the batch controller for
 database import. Interactive and CLI conversion and interactive copy/move pass
 collected paths directly to `saveToDatabase()` in one batch, without serializing
@@ -436,8 +439,12 @@ and imported by the conversion interface.
 [`src/ops/convert.cpp`](src/ops/convert.cpp) implements batch dispatch, input
 validation, output naming, existing-destination checks, outcome reporting and
 incomplete-output cleanup after failed or cancelled conversions where applicable.
-The interactive and CLI controllers schedule conversion work and collect new and existing regular ISO
-output paths for database import.
+Both controllers build a list of `ConversionTask` values, each pairing a path
+with its backend. The interactive controller uses the selected format. The CLI
+groups inputs by backend. Both pass their worker count to `runConvertWorkers()`.
+Workers claim indices from a shared atomic counter and continue claiming after
+a stop request so the dispatcher can account for cancelled items. Once workers
+finish, the controller imports new and existing regular ISO paths in one batch.
 
 | **Input formats** | **Backend implementation** |
 | ----------------- | -------------------------- |
@@ -462,7 +469,8 @@ number of payload bytes written after each successful write. If a CCD batch
 read fails with EIO, extraction retries one sector at a time for the rest of
 the image. A complete end marker makes errors in later data irrelevant.
 
-The batch dispatcher imports two additional modules directly.
+The dispatcher reaches the following backends through the re-exports in
+`converterApi`. The size estimator also imports their interfaces directly.
 
 - [`isocmd.converters.mdf2iso`](modules/isocmd/converters/mdf2iso.cppm) exports `convertMdfToIso()`.
 - [`isocmd.converters.daa2iso`](modules/isocmd/converters/daa2iso.cppm) exports `convertDaaToIso()` for both DAA and GBI.
@@ -495,8 +503,10 @@ decoder computes Adler-32 over the decoded bytes, reducing both sums modulo
 Output names retain the source extension as a suffix (e.g. `disc.nrg` becomes
 `disc_nrg.iso`), allowing differently formatted images with the same basename to
 coexist. Successful paths are collected from the dispatcher, not rediscovered
-by scanning entire source directories. The existing-output check is not an
-atomic destination reservation or a cross-process locking guarantee.
+by scanning entire source directories. The output mutex protects the collection of importable
+paths. The destination check and file creation are separate operations.
+Callers must avoid concurrent conversions to the same target, even within
+one process.
 
 [`src/converters/shared/sizeEstimation.cpp`](src/converters/shared/sizeEstimation.cpp) selects format-specific
 size estimators for progress accounting. NRG, UIF, B5I/BWI, CDI and PDI expose
@@ -522,9 +532,11 @@ and CLI modes. Device validation and mapping precede destructive writes.
 ```mermaid
 flowchart TD
     TUI[Interactive device mapping] --> Execute[Write execution]
-    CLI[w2usb CLI] --> Execute
-    CLI -->|Silent execution| Entry
-    Execute --> Entry[writeIsoToDevice]
+    CLI[w2usb CLI] -->|Visible| Execute
+    CLI -->|Silent| Silent[performSilent]
+    Execute --> Submit[submitWriteTasks]
+    Silent --> Submit
+    Submit --> Entry[writeIsoToDevice]
     Entry --> Detect{Windows media?}
     Detect -->|No| Raw[Raw sector writer]
     Detect -->|Yes| Win[Windows writer]
@@ -547,7 +559,7 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
 
 - `device/deviceDiscovery.cpp`: Linux sysfs device discovery and mounted-device checks.
 - `device/pairValidation.cpp`: mapping validation and capacity checks.
-- `ui/entry.cpp`: interactive mapping, confirmation and error presentation.
+- `ui/entry.cpp`: interactive mapping, confirmation and error presentation. Device metadata and ordering remain stable within a mapping prompt; mounted/busy labels are probed on each render, including entry into confirmation and resize/error repaints. No periodic device polling is performed.
 - `ui/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
 - `ui/resizeAndProgress.cpp`: per-device progress rows, screen repaint and resize handling.
 - `ui/formatting.cpp`: ISO filename truncation with extension preservation and a minimum stem length.
@@ -556,7 +568,7 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
   mount lifecycle, copy orchestration and verification.
 - `windows/windowsWriterEngine.cpp`: actual file and directory copy engine, buffered
   and direct I/O, alignment, short-write recovery and exact-length finalization.
-- `util/`: ISO media detection.
+- `detection/isoDetection.cpp`: Windows media detection.
 - `writer/`: checksum verification and aligned I/O buffers.
 - `state/`: USB task state, transfer telemetry and asynchronous drain management.
 - `ui/terminalGuards.cpp`: terminal state guards.
@@ -570,7 +582,7 @@ responsibility:
 - `writer/alignedBuffer.cppm` and `writer/checksum.cppm`: aligned I/O and checksum verification.
 - `state/drainingState.cppm` and `state/telemetry.cppm`: drain lifecycle and transfer telemetry.
 - `ui/terminalGuards.cppm`: terminal state guards.
-- `util/isoDetection.cppm`: ISO format detection.
+- `detection/isoDetection.cppm`: ISO format detection.
 - `windows/`: Windows writer and writer engine.
 - `device/deviceDiscovery.cppm`: device discovery and device information.
 - `device/pairValidation.cppm`: mapping and device validation.
@@ -630,7 +642,8 @@ requires successful verification when requested. Write speed excludes readback.
 [`modules/isocmd/threadpool/threadpool.cppm`](modules/isocmd/threadpool/threadpool.cppm)
 and [`src/threadpool/threadpool.cpp`](src/threadpool/threadpool.cpp) define the
 reusable `ThreadPool` and shared static pool. `enqueue()` returns the future of a
-`std::packaged_task`. Queue nodes hold jobs through `std::move_only_function`.
+`std::packaged_task`. Queue nodes store a `MoveOnlyTask` wrapping
+`std::move_only_function<void()>`.
 Each lock-free queue owns reusable hazard pointer slots. A queue operation
 borrows one slot to protect the current node and its successor. Each slot
 keeps its own retired nodes until a scan finds them unprotected or the
@@ -638,12 +651,13 @@ queue is destroyed after all workers join.
 The combined thread cap limits the size of the shared pool. Operation-specific
 settings in `src/settings/setupOptions.cpp` guide scheduling. Interactive
 controllers can submit more jobs than the configured operation cap. For example,
-conversion schedules at least two workers, mount batches use chunks of at most
-100 entries, and copy or move batches keep each duplicate filename group together.
+interactive conversion submits at least two jobs, mount batches use chunks
+of at most 100 entries, and copy or move batches keep each duplicate filename
+group together. CLI conversion uses the minimum of the task count, conversion
+cap and pool size, without the interactive two-job minimum.
 USB streaming, progress rendering and background imports also use dedicated threads.
 
-`WorkerGroup<Result>` generalizes the previous `BatchExecution` lifetime rule.
-Declare the group after the state borrowed by workers. Destruction and
+Declare each `WorkerGroup<Result>` after the state its workers borrow. Destruction and
 `wait()` wait for outstanding jobs without propagating worker exceptions.
 `collect()` retrieves results in submission order and propagates errors.
 Ordinary list sorts share one worker limit in either display mode. Before each sort or merge
@@ -655,7 +669,9 @@ limit concurrent jobs during the toggle.
 Database cleanup and both filter projections share the contiguous partitioner in `processChunks()`.
 The USB writer shares task submission and progress initialization across
 silent and visible runs. Silent runs retain argument order and wait for every
-job. Visible runs sort the rows and keep the separate cancellation drain.
+job. Visible runs sort indices by natural filename order, then by device
+path and original position. They construct rows in that order before submitting
+tasks. Row addresses stay fixed while workers or drain threads use them.
 
 Important shared-state contracts:
 
@@ -674,8 +690,10 @@ Important shared-state contracts:
   the import condition variable and shared ownership. Each traversal group joins
   before the next group starts or the import publishes its result.
   Editor callback bindings are confined to the editor thread.
-- USB execution uses a latched batch `std::stop_source` in `WriteSync` and
-  `std::stop_token` in each `ProgressInfo` row. Identity/settings are initialized
+- Visible USB batches use a latched `std::stop_source` in `WriteSync` and
+  a `std::stop_token` in each `ProgressInfo` row. Silent batches pass no
+  `WriteSync`, leaving the row tokens empty. The global cancellation flag
+  remains available in both modes. Identity and settings are initialized
   before dispatch; workers update atomic telemetry. Active rows must not move.
 - USB cancellation may return control to the UI before all workers finish.
   Keep their progress and synchronization objects alive through shared ownership
@@ -720,9 +738,8 @@ scaling. Internal telemetry remains in MiB/s. File sizes, device capacities and
 database usage use `isocmd.util.units.sizeFormatting` (`src/util/units/sizeFormatting.cpp`) for binary (1024-based) units.
 Ordinary sizes and device capacities scale automatically from B through EiB
 with two decimal places; database capacities show exact B below 1024 bytes
-and rounded KiB otherwise, without decimals. Capacity checks remain byte-based. USB speeds are right-
-aligned
-using the widest combined status and speed field in each frame, with a minimum
+and rounded KiB otherwise, without decimals. Capacity checks remain byte-based.
+USB speeds are right-aligned using the widest combined status and speed field in each frame, with a minimum
 of one separating space. Shared UTF-8 code-point counting,
 ANSI CSI width measurement, clipping and list-row fitting live in
 `isocmd.ui.cli.textWidth` (`src/ui/cli/textWidth.cpp`), used directly by list,

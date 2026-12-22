@@ -54,6 +54,13 @@ namespace isocmd_tests {
 
 		}
 
+		// Release a simulated drain at validation, after the mapping list was drawn.
+		Pairs validateAfterDrain(const std::vector<std::pair<std::size_t, std::string>>& map,
+			const std::vector<IsoInfo>& isos, bool denied, std::vector<std::string>& errors) {
+			g_drainingManager.releaseDevice("/dev/zero");
+			return fakeValidate(map, isos, denied, errors);
+		}
+
 		std::mutex recordMutex;
 		std::vector<std::tuple<std::size_t, std::string, std::string>> calls;
 		std::atomic<int> mode{0};
@@ -218,7 +225,9 @@ namespace isocmd_tests {
 			CHECK(cancelled.empty());
 			std::cout<<"TEST-MAPPING-CANCELLED\n"<<std::flush;
 			configCache.set("verify_checksum", "on");
-			auto mappings = WriteMapping::collectWithDevices(isos, fakeDevices, fakeValidate, false);
+			g_drainingManager.reserveDevice("/dev/zero");
+			auto mappings = WriteMapping::collectWithDevices(isos, fakeDevices, validateAfterDrain, false);
+			CHECK(!g_drainingManager.isDeviceDraining("/dev/zero"));
 			CHECK(write2usbChecksumEnabled());
 			CHECK(mappings.size() == 3);
 			CHECK(mappings[0].first.filename == "iso2.iso" && mappings[0].second == "/dev/zero");

@@ -162,6 +162,7 @@ static bool find_ext(std::string_view filename, std::string_view ext) {
 
 // Decoder buffers are overwritten before use. Avoid touching all pages of a
 // header-sized allocation just to discover that the archive is truncated.
+/** @brief Reuse allocated storage across chunks of one image. */
 struct DaaBuffer {
 	std::unique_ptr<u8[]> storage;
 	std::size_t capacity = 0;
@@ -186,6 +187,7 @@ struct DaaBuffer {
 	u8* data() const { return storage.get(); }
 };
 
+/** @brief Keep input, output and decoder state local to one DAA or GBI conversion. */
 struct DaaContext {
 	std::ifstream fdi;
 	std::ofstream fdo;
@@ -213,6 +215,7 @@ struct DaaContext {
 
 };
 
+/** @brief Carry a decoding diagnostic to the conversion error handler. */
 struct DaaError {
 	const char *msg;
 
@@ -308,6 +311,7 @@ static void validateDaaHeader(const daa_t &daa, DaaContext &ctx) {
 
 }
 
+/** @brief Describe version-specific chunk counts and index field widths. */
 struct VersionLayout {
 	u32 daas = 0;          // Total number of data chunks
 	u32 daas_mem = 0;      // Memory size of the index table

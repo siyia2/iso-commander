@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file ownership.cppm
+ * @file fileOwnership.cppm
  * @brief Numeric ownership for newly created files and directories.
  */
 

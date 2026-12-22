@@ -17,6 +17,11 @@ export {
 	int naturalCompare(std::string_view a, std::string_view b);
 
 	/**
+	 * @brief Sort strings in ordinary case-sensitive lexicographical order.
+	 */
+	void sortStringsLexically(std::vector<std::string>& files);
+
+	/**
 	 * @brief Run independent sort or merge jobs under the shared list sorting limit.
 	 */
 	void runSortJobs(std::size_t count, const std::function<void(std::size_t)>& job);

@@ -11,6 +11,7 @@
 module isocmd.cli.cmdAutomation;
 
 import std;
+import isocmd.util.sort;
 import isocmd.util.stringManipulation;
 import isocmd.ui.bar.progressBar;
 import isocmd.ops.mountRecords;
@@ -36,20 +37,28 @@ using namespace IsoCli;
  * @brief Print a bold/reset-coloured informational line to stdout.
  *        Unless silentMode is set, print BoldReset and a newline before the message.
  */
-void IsoCli::verboseInfo(bool silentMode, const std::string& msg) {
+void IsoCli::verboseInfo(bool silentMode, std::string_view msg) {
 
 	if (silentMode) return;
 	std::cout << UI::Palette::BoldReset << "\n" << msg;
+}
+
+/** @brief Assemble the message fragments only when output is enabled. */
+void IsoCli::verboseInfo(bool silentMode, std::initializer_list<std::string_view> parts) {
+	if (silentMode) return;
+	std::string message;
+	appendText(message, parts);
+	verboseInfo(silentMode, message);
 }
 
 /**
  * @brief Print a themed warning notice to stdout and append a blank line.
  *        Gated by silentMode.
  */
-void IsoCli::verboseWarn(bool silentMode, const std::string& msg) {
+void IsoCli::verboseWarn(bool silentMode, std::string_view msg) {
 
-	const PrintListTheme c = getListColors();
 	if (silentMode) return;
+	const PrintListTheme c = getListColors();
 	std::cout << c.num << "\n\n" << msg << UI::Palette::Reset << "\n\n";
 }
 
@@ -62,8 +71,8 @@ void IsoCli::verboseWarn(bool silentMode, const std::string& msg) {
  */
 void IsoCli::warnMsg(bool silentMode, std::string_view reason, std::string_view path) {
 
-	const PrintListTheme c = getListColors();
 	if (silentMode) return;
+	const PrintListTheme c = getListColors();
 	std::cerr << c.num << "\n" << "Warning: ";
 	if (!path.empty())
 		std::cerr << "'" << c.indexA << path << c.num << "' ";
@@ -71,6 +80,15 @@ void IsoCli::warnMsg(bool silentMode, std::string_view reason, std::string_view 
 	if (!reason.empty() && reason.back() != '.')
 		std::cerr << '.';
 	std::cerr << UI::Palette::Reset;
+}
+
+/** @brief Report a filesystem exception using the shared CLI warning format. */
+void IsoCli::warnFilesystemError(bool silentMode, std::string_view prefix,
+	const fs::filesystem_error& error, std::string_view path) {
+	if (silentMode) return;
+	std::string reason;
+	appendText(reason, {prefix, error.what()});
+	warnMsg(silentMode, reason, path);
 }
 
 /**
@@ -100,7 +118,7 @@ static void scanDirectory(const fs::path& dir, const ParsedArgs& args, int depth
 			}
 		}
 	} catch (const fs::filesystem_error& e) {
-		warnMsg(args.silentMode, std::string("Error scanning directory: ") + e.what(), dir.string());
+		warnFilesystemError(args.silentMode, "Error scanning directory: ", e, dir.native());
 		hasErrors = true;
 	}
 }
@@ -130,11 +148,11 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 				warnMsg(args.silentMode, invalid, raw);
 			} else if (fs::is_directory(path)) {
 				disableInput();
-				const std::string depth =
-					args.maxDepth == 0
-					? "surface scan"
-					: "max depth: " + (args.maxDepth < 0 ? "unlimited" : std::to_string(args.maxDepth));
-				verboseInfo(args.silentMode, "Scanning directory " + path.string() + " (" + depth + ")...");
+				if (!args.silentMode) {
+					const std::string depth = args.maxDepth == 0 ? "surface scan"
+						: "max depth: " + (args.maxDepth < 0 ? "unlimited" : std::to_string(args.maxDepth));
+					verboseInfo(false, {"Scanning directory ", path.native(), " (", depth, ")..."});
+				}
 				scanDirectory(path, args, 0, files, hasErrors, accept);
 				if (noScanDir)
 					*noScanDir = false;
@@ -143,7 +161,7 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 				warnMsg(args.silentMode, "is not a valid file or directory, skipping.", raw);
 			}
 		} catch (const fs::filesystem_error& e) {
-			warnMsg(args.silentMode, std::string("Error processing path: ") + e.what(), raw);
+			warnFilesystemError(args.silentMode, "Error processing path: ", e, raw);
 		}
 		hasErrors = true;
 	}
@@ -157,7 +175,7 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 static void runMountBatch(const InputSet& inputs, bool mounting, bool silent, OperationBatchResults& r) {
 
 	std::vector<std::string> paths(inputs.begin(), inputs.end());
-	std::sort(paths.begin(), paths.end());
+	sortStringsLexically(paths);
 	auto process = [&](const std::vector<std::string>& batch) {
 		if (mounting)
 			mountIsoFiles(batch, &r.completedTasks, &r.failedTasks, &r.skippedTasks, silent,
@@ -225,14 +243,18 @@ void IsoCli::printSummary(std::string_view operation, const OperationResultCount
 	std::cout << " Failed:     " << counts.failed << UI::Palette::Reset << "\n\n";
 }
 
+/** @brief Report the validated input count and requested operation unless silent. */
 void IsoCli::announceBatch(bool silent, std::size_t count, std::string_view item, std::string_view verb) {
 	if (silent) return;
-	std::string message;
-	appendText(message, {"Located ", std::to_string(count), " ", item, count == 1 ? "" : "s",
+	verboseInfo(silent, {"Located ", std::to_string(count), " ", item, count == 1 ? "" : "s",
 	                     "; Attempting to ", verb, "...\n"});
-	verboseInfo(silent, message);
 }
 
+/**
+ * @brief Run mount or unmount workers and combine input and worker failures into the exit status.
+ *
+ * After either operation, attempt to remove /mnt/ISOs if it is empty.
+ */
 int IsoCli::executeMountBatch(const ParsedArgs& args, const InputSet& paths, bool hasErrors,
 	const char* emptyMessage) {
 	if (paths.empty()) {
@@ -250,10 +272,8 @@ int IsoCli::executeMountBatch(const ParsedArgs& args, const InputSet& paths, boo
 	runMountBatch(paths, mounting, args.silentMode, progress.results);
 	progress.finish();
 
-	if (!mounting) {
-		std::error_code ec;
-		fs::remove("/mnt/ISOs", ec);
-	}
+	std::error_code ec;
+	fs::remove("/mnt/ISOs", ec);
 	const auto counts = progress.results.snapshot();
 	if (!args.silentMode && verbose) printSummary(operation, counts);
 	return counts.failed || hasErrors ? 1 : 0;

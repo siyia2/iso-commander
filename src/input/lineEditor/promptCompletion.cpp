@@ -121,12 +121,14 @@ static bool list_shown_during_completion = false;
 
 namespace {
 
+	/** @brief Select how to display commands, setting values or file candidates. */
 	enum class CompletionKind {
 		Special,
 		SettingValue,
 		File
 	};
 
+	/** @brief Retain candidates and cursor position for completion list repaints. */
 	struct CompletionSnapshot {
 		std::vector<std::string> matches;
 
@@ -167,6 +169,7 @@ namespace {
 
 	// Borrow the current snapshot for one paint. Classify directories once per
 	// paint and defer truncation and color output until a cell is visible.
+	/** @brief Borrow a completion name and its style until the visible page is drawn. */
 	struct Cell {
 		std::string_view name;
 		const char* color;
@@ -227,6 +230,7 @@ namespace {
 
 	}
 
+	/** @brief Describe the visible range of candidates excluding the common prefix. */
 	struct Page {
 		int number, pages, first, count;
 
@@ -247,6 +251,7 @@ namespace {
 		}
 	};
 
+	/** @brief Store the column layout calculated for the current terminal width. */
 	struct Grid {
 		int width, columns, rows, space;
 	};
@@ -308,6 +313,7 @@ namespace {
 		}
 		const auto [width, columns, rows, space] = layout(view, page, desired, cursor, height);
 
+		/** @brief Restore terminal wrapping on every exit from completion rendering. */
 		struct WrapGuard {
 			/**
 			 * @brief Re-enable terminal line wrapping and flush the control sequence.

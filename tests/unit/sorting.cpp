@@ -68,6 +68,27 @@ namespace isocmd_tests {
 			CHECK(!ImageCacheStore::kindFor(mode));
 	}
 
+	/** @brief Directory shortcuts must preserve full natural ordering across chunk boundaries. */
+	static void checkSharedDirectories() {
+		std::vector<std::string> paths;
+		for (int i = 2100; i > 0; --i)
+			paths.push_back("/media/set9/disc1" + std::to_string(i) + "/part02.iso");
+		paths.push_back("/media/set9/disc1");
+		paths.push_back("/media/set9/disc100/part2.iso");
+		paths.push_back("/media/set9/disc100/Part2.iso");
+		auto expected = paths;
+		std::sort(expected.begin(), expected.end(), [](const auto& a, const auto& b) {
+			return naturalCompare(a, b) < 0;
+		});
+		sortFilesCaseInsensitive(paths);
+		CHECK(paths == expected);
+		paths.push_back("");
+		paths.push_back("relative.iso");
+		sortFilesCaseInsensitive(paths);
+		CHECK(paths.front().empty());
+		CHECK(paths.back() == "relative.iso");
+	}
+
 	/**
 	 * @brief A display toggle can refresh caches while the ordinary sorting slot is busy.
 	 */
@@ -180,6 +201,9 @@ namespace isocmd_tests {
 	 */
 	void sortingAndViews() {
 
+		std::vector<std::string> lexical{"disk2", "disk10", "Disk2", "disk2"};
+		sortStringsLexically(lexical);
+		CHECK(lexical == std::vector<std::string>({"Disk2", "disk10", "disk2", "disk2"}));
 		CHECK(naturalCompare("disk2.iso", "disk10.iso") < 0);
 		CHECK(naturalCompare("DISK2.ISO", "disk2.iso") < 0); // original-case tie-break
 		CHECK(naturalCompare("disk2.iso", "disk2.iso") == 0);
@@ -229,6 +253,7 @@ namespace isocmd_tests {
 		for (std::size_t i = 0; i < fullView.size(); ++i) CHECK(&fullView[i] == &files[i]);
 		const std::vector<std::string> emptyFiles;
 		CHECK(StringListView(emptyFiles).empty());
+		checkSharedDirectories();
 		checkConversionFormats();
 		checkImageCacheMapping();
 		checkSortLimit(1);

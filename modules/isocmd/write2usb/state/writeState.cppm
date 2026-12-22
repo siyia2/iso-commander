@@ -64,6 +64,9 @@ export {
 		std::string sizeStr;
 	};
 
+	/** @brief Build display metadata for an already sized ISO path. */
+	IsoInfo makeIsoInfo(const std::string& path, const std::filesystem::path& fsPath, std::uint64_t size);
+
 	/**
 	 * @brief Holds one USB task's identity, settings and live progress telemetry.
 	 *
