@@ -37,7 +37,10 @@ CLI parser tests reject all 11 format flags before the action, after paths,
 and for actions other than `c2iso`, and reject `--ccd` as unknown. Conversion dispatch tests cover combined
 and duplicate flags, case-insensitive extensions, depth limits, silent mode,
 explicit excluded operands, no matching formats, byte-exact selected outputs
-and database registration. The
+and database registration. Eight independent silent CLI conversions sharing
+one sandbox HOME check exact output bytes, preservation of existing database
+entries, deduplication of a shared skipped output and persistent writer-lock
+creation. The
 converter suite reuses production objects and the common test harness. CCD,
 MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI fixtures are generated at runtime. No external image
 files or root privileges are required.
@@ -431,6 +434,10 @@ production entry points still use the real discovery, validation and writer.
 The fake writer never opens or writes any device. `/dev/null`, `/dev/zero` and
 `/dev/full` are used only as existing canonical path fixtures for mapping and
 read-only metadata checks. Telemetry tests inject timestamps, not wall-clock waits.
+The database unit test also checks that failed sidecar lock acquisition leaves
+imports, pruning and clearing unable to modify the database, and that writes
+resume after the obstruction is removed.
+
 The database test additionally refuses to modify a database outside the runner's
 sandbox or an already-existing database file. A failing group exits nonzero and
 reports the failed assertion and source line.

@@ -120,7 +120,7 @@ namespace {
 	using DatabaseRows = std::vector<std::string>;
 
 	/**
-	 * @brief Keep the shared file lock for the lifetime of a read snapshot.
+	 * @brief Own a locked descriptor for the lifetime of a database operation.
 	 */
 	struct Snapshot {
 		int fd;
@@ -134,6 +134,20 @@ namespace {
 			posix::close(fd);
 		}
 	};
+
+	/** @brief Acquire the stable cross-process writer lock before reading or modifying the database. */
+	int lockDatabaseWriter() {
+		const auto path = GlobalState::databaseFilePath + ".lock";
+		const int fd = posix::open(path.c_str(), posix::kO_RDWR | posix::kO_CREAT |
+			posix::kO_CLOEXEC | posix::kO_NOFOLLOW, 0600);
+		if (fd < 0) return -1;
+		while (posix::flock(fd, posix::kLOCK_EX) != 0) {
+			if (posix::error() == posix::kEINTR) continue;
+			posix::close(fd);
+			return -1;
+		}
+		return fd;
+	}
 
 	/** @brief Select the write policy for importing paths or pruning stale entries. */
 	enum class DatabaseWrite { Import, Prune };
@@ -237,6 +251,8 @@ void removeNonExistentPathsFromDatabase(DatabaseRows& displayed) {
 	DatabaseRows retained;
 	{
 		std::lock_guard fileLock(dbFileMutex);
+		Snapshot writer{lockDatabaseWriter()};
+		if (writer.fd < 0) return;
 		auto rows = readPruningSnapshot(displayed);
 		if (rows.empty()) return;
 		std::vector<int> exists(rows.size());
@@ -310,7 +326,7 @@ namespace {
  * @brief Saves new ISO file paths to the database, merging with existing entries.
  *
  * Creates GlobalState::databaseDirectory if absent, then acquires dbFileMutex
- * and reads existing entries from the database under a shared flock.
+ * and the persistent writer lock before reading existing entries.
  * Deduplicates incoming paths against the existing cache and against each other
  * via an unordered_set of string_views, then appends new entries directly to
  * the cache and trims it to GlobalState::maxDatabaseSize bytes, including newlines.
@@ -335,6 +351,9 @@ bool saveToDatabase(
 	if (!ensureDatabaseDirectory(GlobalState::databaseDirectory)) return false;
 
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
+
+	Snapshot writer{lockDatabaseWriter()};
+	if (writer.fd < 0) return false;
 
 	std::vector<std::string> combinedCache;
 	readExistingCache(cachePath, combinedCache);
@@ -394,11 +413,18 @@ void loadFromDatabase(std::vector<std::string>& outList) {
 bool clearIsoDatabase() {
 
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
-	std::ofstream ofs(GlobalState::databaseFilePath, std::ios::out | std::ios::trunc);
-	if (!ofs) return false;
-
-	ofs.close();
-	if (!ofs) return false;
+	Snapshot writer{lockDatabaseWriter()};
+	if (writer.fd < 0) return false;
+	Snapshot file{posix::open(GlobalState::databaseFilePath.c_str(),
+		posix::kO_WRONLY | posix::kO_CREAT | posix::kO_CLOEXEC, 0666)};
+	if (file.fd < 0) return false;
+	while (posix::flock(file.fd, posix::kLOCK_EX) != 0) {
+		if (posix::error() != posix::kEINTR) return false;
+	}
+	if (posix::ftruncate(file.fd, 0) != 0) return false;
+	const bool closed = posix::close(file.fd) == 0;
+	file.fd = -1;
+	if (!closed) return false;
 	GlobalCaches::transformationCache.clear();
 	return true;
 

@@ -223,7 +223,13 @@ history, progress callbacks and scan errors for ISO imports and conversion searc
 Only ISO imports normalize roots and suppress nested directories at the prompt.
 Conversion searches group paths in the image search backend. [`src/database/isoDatabaseOps.cpp`](src/database/isoDatabaseOps.cpp)
 loads, saves and removes stale database entries using locking and temporary-file
-replacement. `src/search/ui/searchCommands.cpp` owns ISO and disc-image search command dispatch, shared help and history
+replacement. All database mutations hold an exclusive flock on a persistent
+`iso_commander_database.txt.lock` sidecar across the full transaction, in addition
+to the process-local mutex. The sidecar is never removed during normal operation;
+readers retain their shared database-file locks. Writers acquire the process-local
+mutex before the sidecar lock and any database-file lock. Conversion work runs
+outside this transaction; only database mutations are serialized. All concurrent
+writers must use this protocol. `src/search/ui/searchCommands.cpp` owns ISO and disc-image search command dispatch, shared help and history
 commands, statistics rendering, and image cache clearing/listing; ISO database
 clearing is delegated to the persistence backend. `isoBackgroundImport.cpp` handles optional automatic import from
 stored FolderPaths, including those from conversion searches.

@@ -43,7 +43,9 @@ export {
 	 * @brief Adds discovered ISO paths to the persistent database.
 	 *
 	 * Duplicate paths are ignored. Oldest entries are evicted as needed to keep
-	 * the serialized database within its 1 MiB byte limit.
+	 * the serialized database within its 1 MiB byte limit. The process-local
+	 * mutex and persistent sidecar writer lock cover the entire read/merge/write
+	 * transaction. All cooperating writers must retain the same sidecar inode.
 	 *
 	 * @param globalIsoFileList Discovered ISO paths to merge into the database.
 	 * @param newISOFound Optional output flag set to true if new paths were saved.
@@ -58,7 +60,8 @@ export {
 	 * @brief Removes database entries whose paths no longer exist on disk.
 	 *
 	 * Updates the supplied in-memory ISO list when the database is successfully
-	 * rewritten after removing missing paths.
+	 * rewritten after removing missing paths. Uses the same exclusive transaction
+	 * lock as imports and clearing.
 	 *
 	 * @param globalIsoFileList In-memory ISO path list to synchronize.
 	 */
@@ -67,7 +70,8 @@ export {
 	);
 
 	/**
-	 * @brief Truncates the ISO database and clears transformed entries on success.
+	 * @brief Truncates the ISO database under the exclusive writer lock and clears
+	 * transformed entries on success.
 	 */
 	bool clearIsoDatabase();
 

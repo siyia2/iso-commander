@@ -379,3 +379,37 @@ cli_quiet
 sort "$database" > database-actual
 cmp database-expected-next database-actual || cli_fail 'successful ISO not imported after validation error'
 cli_pass
+
+# Independent CLI processes share HOME but convert distinct inputs. Each also
+# registers the same existing output, exercising cross-process deduplication.
+cli_case='c2iso: concurrent database registration'
+mkdir parallel
+cp "$sample" parallel/shared.img
+cp expected.iso parallel/shared_img.iso
+cp database-expected-next parallel-expected
+printf '%s\n' "$PWD/parallel/shared_img.iso" >> parallel-expected
+pids=''
+for i in 1 2 3 4 5 6 7 8; do
+    cp "$sample" "parallel/$i.img"
+    printf '%s\n' "$PWD/parallel/${i}_img.iso" >> parallel-expected
+    timeout -k 2s 30s "$app" c2iso --silent "$PWD/parallel/$i.img" \
+        "$PWD/parallel/shared.img" </dev/null >"parallel/$i.stdout" 2>"parallel/$i.stderr" &
+    pids="$pids $!"
+done
+failed=0
+for pid in $pids; do
+    wait "$pid" || failed=1
+done
+[ "$failed" -eq 0 ] || cli_fail 'concurrent conversion failed'
+for i in 1 2 3 4 5 6 7 8; do
+    cmp expected.iso "parallel/${i}_img.iso" || cli_fail 'incorrect parallel ISO bytes'
+    [ ! -s "parallel/$i.stdout" ] && [ ! -s "parallel/$i.stderr" ] || {
+        cat "parallel/$i.stdout" "parallel/$i.stderr" >&2
+        cli_fail 'unexpected parallel CLI output'
+    }
+done
+sort parallel-expected > database-expected
+sort "$database" > database-actual
+cmp database-expected database-actual || cli_fail 'lost or duplicated concurrent database entries'
+[ -f "$database.lock" ] || cli_fail 'persistent writer lock missing'
+cli_pass

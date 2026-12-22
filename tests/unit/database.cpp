@@ -114,6 +114,29 @@ namespace isocmd_tests {
 	}
 
 	/**
+	 * @brief A failed writer-lock acquisition must leave persistent data unchanged.
+	 */
+	static void testDatabaseLockFailure() {
+		const auto lockPath = GlobalState::databaseFilePath + ".lock";
+		CHECK(saveToDatabase({"/original.iso"}, nullptr));
+		CHECK(fs::remove(lockPath)); // No other database users in this sandbox.
+		CHECK(fs::create_directory(lockPath));
+		bool found = true;
+		CHECK(!saveToDatabase({"/new.iso"}, &found) && !found);
+		CHECK(!clearIsoDatabase());
+		std::vector<std::string> displayed{"/original.iso"};
+		removeNonExistentPathsFromDatabase(displayed);
+		CHECK(displayed == std::vector<std::string>{"/original.iso"});
+		CHECK(readFile(GlobalState::databaseFilePath) == "/original.iso\n");
+		CHECK(fs::remove(lockPath));
+		CHECK(saveToDatabase({"/new.iso"}, nullptr));
+		CHECK(clearIsoDatabase());
+		CHECK(fs::file_size(GlobalState::databaseFilePath) == 0);
+		CHECK(fs::is_regular_file(lockPath));
+		fs::remove(GlobalState::databaseFilePath);
+	}
+
+	/**
 	 * @brief Exercise database persistence and concurrent updates.
 	 */
 	void database() {
@@ -175,6 +198,7 @@ namespace isocmd_tests {
 		testDatabaseByteLimit();
 		testOversizedDatabaseCleanup();
 		testRefreshReport();
+		testDatabaseLockFailure();
 
 	}
 
