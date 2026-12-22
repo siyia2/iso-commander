@@ -565,7 +565,7 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
 
 - `device/deviceDiscovery.cpp`: Linux sysfs device discovery and mounted-device checks.
 - `device/pairValidation.cpp`: mapping validation and capacity checks.
-- `ui/entry.cpp`: interactive mapping, confirmation and error presentation. Device metadata and ordering remain stable within a mapping prompt; mounted/busy labels are probed on each render, including entry into confirmation and resize/error repaints. No periodic device polling is performed.
+- `ui/entry.cpp`: interactive mapping, confirmation and error presentation. The mapping prompt uses the existing editor idle hook to discover devices and check mounted/busy labels every 300 ms. Metadata is rebuilt when the device set changes; the screen is repainted only when its rendered content changes, preserving the input buffer. Confirmation and error prompts retain their existing repaint behavior.
 - `ui/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
 - `ui/resizeAndProgress.cpp`: per-device progress rows, screen repaint and resize handling.
 - `ui/formatting.cpp`: ISO filename truncation with extension preservation and a minimum stem length.

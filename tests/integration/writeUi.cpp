@@ -208,6 +208,26 @@ namespace isocmd_tests {
 			throw std::runtime_error("timed out waiting for progress fixture input");
 
 		}
+
+		/**
+		 * @brief Exercise hotplug and busy-state changes during device selection.
+		 */
+		void checkLiveDevices(const std::vector<IsoInfo>& isos) {
+			// Simulate hotplug and drain transitions on successive idle probes.
+			auto changingDevices = [] {
+				static unsigned probes = 0;
+				++probes;
+				if (probes == 4) g_drainingManager.reserveDevice("/dev/zero");
+				if (probes == 7) g_drainingManager.releaseDevice("/dev/zero");
+				if (probes >= 10) return std::vector<std::string>{"/dev/null"};
+				if (probes >= 4) return std::vector<std::string>{"/dev/null", "/dev/zero"};
+				return std::vector<std::string>{"/dev/null"};
+			};
+			CHECK(WriteMapping::collectWithDevices(isos, changingDevices, fakeValidate, false).empty());
+			CHECK(!g_drainingManager.isDeviceDraining("/dev/zero"));
+			std::cout << "TEST-LIVE-DEVICES-DONE\n" << std::flush;
+		}
+
 	}
 
 	/**
@@ -224,6 +244,7 @@ namespace isocmd_tests {
 			auto cancelled = WriteMapping::collectWithDevices(isos, twoDevices, fakeValidate, false);
 			CHECK(cancelled.empty());
 			std::cout<<"TEST-MAPPING-CANCELLED\n"<<std::flush;
+			checkLiveDevices(isos);
 			configCache.set("verify_checksum", "on");
 			g_drainingManager.reserveDevice("/dev/zero");
 			auto mappings = WriteMapping::collectWithDevices(isos, fakeDevices, validateAfterDrain, false);

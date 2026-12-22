@@ -1736,6 +1736,26 @@ namespace isocmd_tests {
 				CHECK(inputRow(term, end).ends_with("1>/dev/zero;2>/dev/null"));
 				term.send("\x1b");
 				end = term.waitFor("TEST-MAPPING-CANCELLED", end);
+				const auto liveStart = end;
+				end = waitForNewInput(term, end);
+				CHECK(!has(listFrame(term, liveStart, end), "/dev/zero"));
+				term.send("1>");
+				end = waitForInputRow(term, term.waitFor("1>", end));
+				const auto inserted = end;
+				end = waitForRepaintedInput(term, inserted);
+				CHECK(has(listFrame(term, inserted, end), "/dev/zero"));
+				CHECK(has(listFrame(term, inserted, end), "[BUSY]"));
+				CHECK(inputRow(term, end).ends_with("1>"));
+				const auto released = end;
+				end = waitForRepaintedInput(term, released);
+				CHECK(has(listFrame(term, released, end), "/dev/zero"));
+				CHECK(!has(listFrame(term, released, end), "[BUSY]"));
+				const auto removed = end;
+				end = waitForRepaintedInput(term, removed);
+				CHECK(!has(listFrame(term, removed, end), "/dev/zero"));
+				CHECK(inputRow(term, end).ends_with("1>"));
+				term.send("\x1b");
+				end = term.waitFor("TEST-LIVE-DEVICES-DONE", end);
 				const auto busyStart = end;
 				end = waitForNewInput(term, end);
 				CHECK(has(listFrame(term, busyStart, end), "[BUSY]"));
@@ -1768,12 +1788,13 @@ namespace isocmd_tests {
 				term.send("1>/dev/zero;2>/dev/null\n"); end = waitForNewInput(term, end);
 				term.send("y\n");
 				term.waitFor("TEST-WRITE-UI-PASS", end); term.waitForExit();
-				// Exactly eight line-editor sessions: two mapping attempts, retry,
-				// confirmation, decline/retry, confirmation, and the final pair.
+				// Exactly nine line-editor sessions: initial cancellation, live refresh,
+				// mapping attempt, retry, confirmation, decline/retry, confirmation,
+				// and the final mapping/confirmation pair.
 				std::size_t sessions = 0;
 				for (std::size_t pos = 0; (pos = term.output.find(terminal_sync::input, pos)) != std::string::npos;
 					pos += std::string_view(terminal_sync::input).size()) ++sessions;
-				CHECK(sessions == 8);
+				CHECK(sessions == 9);
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout<<"PASS: device mapping retry, resize, confirmation, multi-device task association and results\n";
 			return 0;

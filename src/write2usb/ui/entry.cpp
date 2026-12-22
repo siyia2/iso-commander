@@ -24,6 +24,7 @@ import isocmd.ui.cli.syncOutput;
 import isocmd.ui.cli.terminalSize;
 import isocmd.ui.display.themes;
 import isocmd.util.stringManipulation;
+import isocmd.util.scopeGuards;
 import isocmd.write2usb.ui.terminalGuards;
 import isocmd.ui.cli.textWidth;
 import isocmd.write2usb.device.deviceDiscovery;
@@ -197,8 +198,8 @@ namespace MappingPrompt {
 	}
 
 	/**
-	 * @brief Rebuild the prompt at the current width without rediscovering devices
-	 * or changing the indices used by completion and validation.
+	 * @brief Render the current device snapshot at the requested width.
+	 * The mapping idle hook updates the snapshot and completion paths together.
 	 * Mounted and busy labels are queried afresh on each render.
 	 */
 	struct DevicePrompt {
@@ -454,24 +455,50 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 		}
 
 		auto usbDevices = discover();
-		const MappingPrompt::DevicePrompt devicePrompt{
+		MappingPrompt::DevicePrompt devicePrompt{
 			sortedIsos, MappingPrompt::collectAndSortDeviceInfos(usbDevices), wt};
 
 		g_completerData = {&sortedIsos, &usbDevices};
 		reset_custom_keybindingsForCpMvWrite2Usb();
 
+		auto frame = devicePrompt.render(terminalSize().cols);
 		const auto repaintDevices = [&] {
+			SyncOutput sync;
+			frame = devicePrompt.render(terminalSize().cols);
+			clearScrollBuffer();
+			std::cout << promptHeaderForRepaint(frame);
+		};
 
+		// Reuse the editor's idle hook; all discovery and repainting stays on
+		// the UI thread. Only the mapping prompt installs this callback.
+		auto nextProbe = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+		std::function<void()> refresh = [&] {
+			const auto now = std::chrono::steady_clock::now();
+			if (now < nextProbe) return;
+			nextProbe = now + std::chrono::milliseconds(300);
+			auto devices = discover();
+			if (!std::is_permutation(devices.begin(), devices.end(), usbDevices.begin(), usbDevices.end())) {
+				devicePrompt.deviceInfos = MappingPrompt::collectAndSortDeviceInfos(devices);
+				usbDevices = std::move(devices);
+			}
+			auto updated = devicePrompt.render(terminalSize().cols);
+			if (updated == frame) return;
+			frame = std::move(updated);
 			SyncOutput sync;
 			clearScrollBuffer();
-			std::cout << promptHeaderForRepaint(devicePrompt.render(terminalSize().cols));
-
+			std::cout << promptHeaderForRepaint(frame) << '\n' << std::flush;
+			redisplayPrompt();
 		};
 
 		SyncOutput promptFrame;
 		editorStartupHook = nullptr;
 		armPendingInputRestore();
-		auto deviceInput = editLineWithResize(devicePrompt.render(terminalSize().cols), repaintDevices);
+		auto deviceInput = [&] {
+			static std::function<void()>* activeRefresh = nullptr;
+			ScopedOverride callback(activeRefresh, &refresh);
+			ScopedOverride hook(editorEventHook, +[]() -> int { (*activeRefresh)(); return 0; });
+			return editLineWithResize(frame, repaintDevices);
+		}();
 		editorStartupHook = nullptr;
 		if (!deviceInput) return {};
 
