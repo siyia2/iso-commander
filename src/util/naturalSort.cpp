@@ -165,6 +165,25 @@ void runSortJobs(std::size_t count, const std::function<void(std::size_t)>& job)
 
 }
 
+using SortRound = void (*)(std::size_t, const std::function<void(std::size_t)>&);
+
+/**
+ * @brief Skip shared directories once per list, without splitting a numeric run.
+ * Keep only a length because sorting can move any of the original strings.
+ */
+static std::size_t commonDirectoryLength(const std::vector<std::string>& files) {
+	std::string_view prefix = files.front();
+	prefix = prefix.substr(0, prefix.rfind('/') + 1);
+	for (const auto& file : files) {
+		if (prefix.empty()) break;
+		if (file.starts_with(prefix)) continue;
+		const auto end = std::mismatch(prefix.begin(), prefix.end(), file.begin(), file.end()).first;
+		prefix = prefix.substr(0, end - prefix.begin());
+		prefix = prefix.substr(0, prefix.rfind('/') + 1);
+	}
+	return prefix.size();
+}
+
 /**
  * @brief Sorts file paths using case-insensitive natural ordering.
  *
@@ -207,8 +226,6 @@ void runSortJobs(std::size_t count, const std::function<void(std::size_t)>& job)
  *          This requirement is satisfied internally because the views are used
  *          only during individual comparator invocations.
  */
-using SortRound = void (*)(std::size_t, const std::function<void(std::size_t)>&);
-
 static void sortFileList(std::vector<std::string>& files, SortRound runRound) {
 
 	if (files.empty()) return;
@@ -228,10 +245,14 @@ static void sortFileList(std::vector<std::string>& files, SortRound runRound) {
 	const std::size_t chunkSize =
 		(n + numChunks - 1) / numChunks;
 
-	auto comparator = [namesOnly](std::string_view a, std::string_view b) {
+	const auto shared = namesOnly ? 0 : commonDirectoryLength(files);
+	auto comparator = [namesOnly, shared](std::string_view a, std::string_view b) {
 		if (namesOnly) {
 			a.remove_prefix(a.rfind('/') + 1);
 			b.remove_prefix(b.rfind('/') + 1);
+		} else {
+			a.remove_prefix(shared);
+			b.remove_prefix(shared);
 		}
 
 		return naturalCompare(a, b) < 0;

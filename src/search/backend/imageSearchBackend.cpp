@@ -168,17 +168,14 @@ static void scanPathsParallel(std::vector<ImageSearchGroup> groups,
 	// The snapshot outlives every task, including on partial submission failure.
 	const auto cacheSet = imageCaches.lookupSnapshot(kind);
 	auto& pool = getStaticThreadPool();
-	std::vector<std::unordered_set<std::string>> results(groups.size());
-	WorkerGroup<void> scans(pool, groups.size());
-	for (std::size_t i = 0; i < groups.size(); ++i) {
-		scans.submit([group = std::move(groups[i]), kind, &cacheSet, &observers, &totalFiles,
-			&result = results[i]]() mutable {
-			result = scanImageGroup(std::move(group), kind, cacheSet, observers, totalFiles);
+	WorkerGroup<std::unordered_set<std::string>> scans(pool, groups.size());
+	for (auto& group : groups) {
+		scans.submit([group = std::move(group), kind, &cacheSet, &observers, &totalFiles]() mutable {
+			return scanImageGroup(std::move(group), kind, cacheSet, observers, totalFiles);
 		});
 	}
 	scans.wait();
-	auto result = results.begin();
-	scans.collect([&] { discoveredImagePaths.merge(*result++); });
+	scans.collect([&](auto result) { discoveredImagePaths.merge(result); });
 }
 
 /**

@@ -630,9 +630,7 @@ requires successful verification when requested. Write speed excludes readback.
 [`modules/isocmd/threadpool/threadpool.cppm`](modules/isocmd/threadpool/threadpool.cppm)
 and [`src/threadpool/threadpool.cpp`](src/threadpool/threadpool.cpp) define the
 reusable `ThreadPool` and shared static pool. `enqueue()` returns the future of a
-`std::packaged_task`. Void-returning submissions share a type-erased packaging path; other result types
-retain callable-specific packaging. Parallel filters store results in caller-owned chunk slots. Queue nodes hold jobs through
-`std::move_only_function`.
+`std::packaged_task`. Queue nodes hold jobs through `std::move_only_function`.
 Each lock-free queue owns reusable hazard pointer slots. A queue operation
 borrows one slot to protect the current node and its successor. Each slot
 keeps its own retired nodes until a scan finds them unprotected or the

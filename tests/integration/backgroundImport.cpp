@@ -50,11 +50,24 @@ namespace isocmd_tests {
 		const auto repeatedSlash = tmp.path.parent_path().string() + "//" + tmp.path.filename().string();
 		writeFile(GlobalState::historyFilePath, root + "/./;" + root + "/nested/..;" + repeatedSlash + "/;" + root + "\n");
 		run(false); verify({a.string(), b.string()});
+		CHECK(normalizeIsoSearchPath(root) == root);
+		CHECK(normalizeIsoSearchPath(root + "/") == root);
+		CHECK(normalizeIsoSearchPath("/") == "/");
 		CHECK(normalizeIsoSearchPath(root + "/./") == root);
 		CHECK(normalizeIsoSearchPath(root + "/nested/..") == root);
 		CHECK(normalizeIsoSearchPath(repeatedSlash) == root);
 		CHECK(normalizeIsoSearchPath("///") == "/");
 		CHECK(!normalizeIsoSearchPath(root + "/missing/.."));
+
+		// Repeated multi-root histories must not widen a single deep root to its parent.
+		std::string repeated;
+		for (int i = 0; i < 128; ++i)
+			repeated += root + "/nested;" + root + "/nested/;" + root + "/nested/.\n";
+		fs::remove(GlobalState::databaseFilePath);
+		writeFile(GlobalState::historyFilePath, repeated);
+		run(false); verify({b.string()});
+		writeFile(GlobalState::historyFilePath, root + "\n");
+		run(false); verify({a.string(), b.string()});
 
 		writeFile(c, "c"); run(true); verify({a.string(), b.string()});
 		run(false); verify({a.string(), b.string(), c.string()});

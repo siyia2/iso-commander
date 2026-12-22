@@ -28,6 +28,13 @@ bool isValidDirectory(const std::string& path) { return std::filesystem::is_dire
 std::optional<std::string> normalizeIsoSearchPath(std::string_view path) {
 
 	namespace fs = std::filesystem;
+	// A plain absolute path needs only trailing-slash removal. Keep dot
+	// components and repeated separators on the filesystem-aware path below.
+	if (path.starts_with('/') && !path.contains("/.") && !path.contains("//")) {
+		std::string result(path);
+		if (result.size() > 1 && result.back() == '/') result.pop_back();
+		return result;
+	}
 	const fs::path original(path);
 	auto normalized = original.lexically_normal();
 
@@ -71,16 +78,20 @@ static std::size_t checkPathsParallel(
 	std::vector<int>& pathExists
 ) {
 
+	std::size_t existingCount = 0;
 	processChunks(
 		cache.size(), GlobalThreadCaps::CLEAN_THREAD_CAP,
 		[&](std::size_t begin, std::size_t end) {
+			std::size_t local = 0;
 			for (auto i = begin; i < end; ++i) {
-				if (posix::access(cache[i].c_str(), posix::kF_OK) == 0)
-					pathExists[i] = 1;
+				if (posix::access(cache[i].c_str(), posix::kF_OK) != 0) continue;
+				pathExists[i] = 1;
+				++local;
 			}
+			return local;
 		},
-		[] {});
-	return static_cast<std::size_t>(std::count(pathExists.begin(), pathExists.end(), 1));
+		[&](std::size_t n) { existingCount += n; });
+	return existingCount;
 
 }
 

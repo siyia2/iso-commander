@@ -127,11 +127,6 @@ export {
 		void submitTask(MoveOnlyTask task);
 
 		/**
-		 * @brief Share packaged-task machinery across void-returning callables.
-		 */
-		std::future<void> enqueueVoid(std::move_only_function<void() &&> task);
-
-		/**
 		 * @brief Execute the claimed task and notify idle waiters after the last completion.
 		 */
 		void runTask(MoveOnlyTask& task);
@@ -159,15 +154,12 @@ export {
 		template <class F>
 		auto enqueue(F&& f) -> std::future<std::invoke_result_t<F>> {
 
-			if constexpr (std::is_void_v<std::invoke_result_t<F>>) {
-				return enqueueVoid(std::forward<F>(f));
-			} else {
-				std::packaged_task<std::invoke_result_t<F>()> job(
-					[func = std::forward<F>(f)]() mutable -> decltype(auto) { return std::move(func)(); });
-				auto result = job.get_future();
-				submitTask(std::move(job));
-				return result;
-			}
+			// The packaged task owns the result and propagates exceptions through the future.
+			std::packaged_task<std::invoke_result_t<F>()> job(
+				[func = std::forward<F>(f)]() mutable -> decltype(auto) { return std::move(func)(); });
+			auto result = job.get_future();
+			submitTask(std::move(job));
+			return result;
 
 		}
 

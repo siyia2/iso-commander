@@ -15,7 +15,6 @@ import isocmd.infra.paths;
 import isocmd.infra.refreshState;
 import isocmd.search.backend.isoTraversal;
 import isocmd.threadpool.threadpool;
-import isocmd.util.sort;
 import isocmd.util.stringManipulation;
 
 namespace {
@@ -38,25 +37,21 @@ namespace {
 	 * @brief Group deep siblings by prefix and discard shallow ancestors.
 	 * In lexical order the first descendant is adjacent to its parent.
 	 */
-	Roots reduceRoots(const Roots& paths) {
-		std::vector<std::pair<std::string_view, std::string_view>> groups;
-		groups.reserve(paths.size());
-		for (const auto& path : paths) {
-			if (path == "/" && paths.size() > 1) continue;
-			const auto prefix = thirdSlashPrefix(path);
-			if (!groups.empty() && groups.back().first == prefix)
-				groups.back().second = prefix;
-			else groups.emplace_back(prefix, path);
-		}
-
+	Roots reduceRoots(std::set<std::string> paths) {
 		Roots result;
-		result.reserve(groups.size());
-		for (auto it = groups.begin(); it != groups.end(); ++it) {
-			const auto next = std::next(it);
-			const auto path = it->second;
-			if (next != groups.end() && next->second.starts_with(path) &&
-			    std::ranges::count(path.substr(1), '/') <= 2) continue;
-			result.emplace_back(path);
+		if (paths.size() > 1) paths.erase("/");
+		while (!paths.empty()) {
+			// Transfer the directory string instead of copying all roots into a second container.
+			auto node = paths.extract(paths.begin());
+			auto& path = node.value();
+			const auto prefix = thirdSlashPrefix(path);
+			const auto remaining = paths.size();
+			while (!paths.empty() && thirdSlashPrefix(*paths.begin()) == prefix)
+				paths.erase(paths.begin());
+			if (paths.size() != remaining) path.resize(prefix.size());
+			if (!paths.empty() && paths.begin()->starts_with(path) &&
+			    std::ranges::count(std::string_view(path).substr(1), '/') <= 2) continue;
+			result.push_back(std::move(path));
 		}
 		return result;
 	}
@@ -66,7 +61,7 @@ namespace {
 	 */
 	Roots importRoots(const WorkerCoordination& state) {
 		std::ifstream history(GlobalState::historyFilePath);
-		Roots paths;
+		std::set<std::string> paths;
 		std::string line;
 		while (std::getline(history, line)) {
 			if (state.stopImport.load()) return {};
@@ -76,12 +71,10 @@ namespace {
 				auto normalized = normalizeIsoSearchPath(path);
 				if (!normalized) continue;
 				if (!normalized->ends_with('/')) normalized->push_back('/');
-				paths.push_back(std::move(*normalized));
+				paths.insert(std::move(*normalized));
 			}
 		}
-		sortStringsLexically(paths);
-		paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
-		return reduceRoots(paths);
+		return reduceRoots(std::move(paths));
 	}
 
 	/**

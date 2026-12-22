@@ -130,28 +130,13 @@ namespace {
 
 	}
 
-	/** @brief Clear staged paths and their display markers for either list type. */
-	void clearStagedSelection(SelectionViewState& view) {
-		view.isoPending.paths.clear();
-		view.pendingIndices.clear();
-		view.hasPendingSelection = false;
-	}
-
-	/** @brief Resolve staged paths against the current source, pruning missing paths. */
-	std::string resolveStagedSelection(SelectionViewState& view, const Paths& source) {
-		return pending::joinTokens(
-			pending::compressRuns(pending::resolveIndices(view.isoPending.paths, source, true)));
-	}
-
 	// Session dispatch is shared. Only ISO sessions borrow the database lock,
 	// listen for background refresh, and publish their pending paths.
-	class Selection {
-		IsoList* isoList = nullptr;
-		ImageList* imageList = nullptr;
-		IsoListViewState* isoView = nullptr;
-		const bool iso;
-		const std::string& operation;
-		SelectionViewState& v;
+	template <class List> class Selection {
+		static constexpr bool iso = std::is_same_v<List, IsoList>;
+		using View = std::conditional_t<iso, IsoListViewState, SelectionViewState>;
+		List& list;
+		View& v;
 		const std::shared_ptr<RefreshState>& state;
 		LineEditorKeybindingGuard keys;
 		bool redraw = true, history = false;
@@ -161,10 +146,10 @@ namespace {
 		 */
 		Paths& visible() {
 
-			if (iso)
-				return isoView->filteredFiles;
+			if constexpr (iso)
+				return v.filteredFiles;
 			else
-				return imageList->files;
+				return list.files;
 
 		}
 
@@ -173,7 +158,9 @@ namespace {
 		 */
 		void clearPending() {
 
-			clearStagedSelection(v);
+			v.isoPending.paths.clear();
+			v.pendingIndices.clear();
+			v.hasPendingSelection = false;
 
 		}
 
@@ -182,10 +169,10 @@ namespace {
 		 */
 		void resetFilter(bool escape) {
 
-			if (!iso) {
-				if (escape && imageList->cache)
-					imageList->files = *imageList->cache;
-				imageList->sort = false;
+			if constexpr (!iso) {
+				if (escape && list.cache)
+					list.files = *list.cache;
+				list.sort = false;
 			}
 			v.isFiltered = false;
 			activeFilter.reset();
@@ -199,18 +186,18 @@ namespace {
 		 */
 		bool draw(bool repaint) {
 
-			if (iso) {
-				const bool ok = isoList->unmount ? loadAndDisplayMountedISOs(isoList->dirs, state) : loadAndDisplayIso(state);
-				if (ok && !repaint) isoView->resetFilterAfterOperation = false;
+			if constexpr (iso) {
+				const bool ok = list.unmount ? loadAndDisplayMountedISOs(list.dirs, state) : loadAndDisplayIso(state);
+				if (ok && !repaint) v.resetFilterAfterOperation = false;
 				return ok;
 			} else {
 				bool noSort = false;
 				v.pendingIndices =
-					pending::compressRuns(pending::resolveIndices(v.isoPending.paths, imageList->source(), false));
+					pending::compressRuns(pending::resolveIndices(v.isoPending.paths, list.source(), false));
 				v.hasPendingSelection = !v.pendingIndices.empty();
 				const PrintListContext context{v.pendingIndices, v.hasPendingSelection, v.currentPage, state};
-				loadAndDisplayImageFiles(imageList->files, imageList->key, repaint ? noSort : imageList->sort, v.isFiltered,
-					imageList->list, context);
+				loadAndDisplayImageFiles(list.files, list.key, repaint ? noSort : list.sort, v.isFiltered,
+					list.list, context);
 				return true;
 			}
 
@@ -228,9 +215,9 @@ namespace {
 			editorClearHistory();
 			if (!v.isFiltered)
 				v.originalPage = v.currentPage;
-			if (iso) {
+			if constexpr (iso) {
 				history = false;
-				if (!isoList->unmount) {
+				if (!list.unmount) {
 					removeNonExistentPathsFromDatabase(isoListStore.mutableView());
 					state->refresh.isAtISOList.store(true);
 				}
@@ -242,9 +229,10 @@ namespace {
 		 * @brief Attach the ISO refresh handling needed while the prompt is active.
 		 */
 		void watch()
+			requires iso
 		{
 
-			if (isoList->unmount || !state->workers.isImportRunning.load()) return;
+			if (list.unmount || !state->workers.isImportRunning.load()) return;
 			bool expected = false;
 			if (!state->workers.isWatcherRunning.compare_exchange_strong(expected, true)) return;
 			std::thread([owner = state] {
@@ -258,19 +246,20 @@ namespace {
 		 * @brief Handle a refresh request and report whether it consumed the input.
 		 */
 		bool refresh(const std::string& input)
+			requires iso
 		{
 
-			if (input != "R" || isoList->unmount || isoListStore.view().empty() ||
+			if (input != "R" || list.unmount || isoListStore.view().empty() ||
 				state->workers.isImportRunning.load())
 				return false;
-			std::erase_if(isoList->threads, [](std::thread& t) {
+			std::erase_if(list.threads, [](std::thread& t) {
 				if (!t.joinable()) return false;
 				t.join();
 				return true;
 			});
 			redraw = true;
 			state->workers.isImportRunning.store(true);
-			isoList->threads.emplace_back([owner = state] {
+			list.threads.emplace_back([owner = state] {
 				backgroundDatabaseImport(owner);
 				owner->workers.isWatcherRunning.store(false);
 			});
@@ -285,16 +274,16 @@ namespace {
 
 			const auto pt = getPromptTheme();
 			setup_custom_keybindingsForSelect();
-			if (iso) {
-				if (isoList->unmount) {
+			if constexpr (iso) {
+				if (list.unmount) {
 					editorBindKeySequence("R", editorInsertKey);
 					editorBindKeySequence("*", editorInsertKey);
 				}
 			} else
 				editorBindKeySequence("R", editorInsertKey);
 			std::string text(UI::Palette::PromptIndexGreen);
-			appendText(text, {"IDX", pt.primary, " ↵ for \001", getOperationColor(operation), "\002",
-			                  operation, pt.primary, ", ? for help: ", pt.reset});
+			appendText(text, {"IDX", pt.primary, " ↵ for \001", getOperationColor(list.operation), "\002",
+			                  list.operation, pt.primary, ", ? for help: ", pt.reset});
 			armPendingInputRestore();
 			auto input = editLineWithResize(text, [this] { draw(true); });
 			editorStartupHook = nullptr;
@@ -307,11 +296,11 @@ namespace {
 		 */
 		std::size_t count() {
 
-			if (iso) {
+			if constexpr (iso) {
 				auto lock = isoListStore.lock();
-				return v.isFiltered ? isoView->filteredFiles.size() : v.isoPending.source->size();
+				return v.isFiltered ? v.filteredFiles.size() : v.isoPending.source->size();
 			} else
-				return imageList->files.size();
+				return list.files.size();
 
 		}
 
@@ -324,10 +313,10 @@ namespace {
 			auto pages = perPage ? (size + perPage - 1) / perPage : 0;
 			bool unused = false;
 			bool* sort = &unused;
-			if (!iso)
-				sort = &imageList->sort;
+			if constexpr (!iso)
+				sort = &list.sort;
 			return processPaginationHelpAndDisplay(
-				input, PaginationPosition{pages, v.currentPage}, v.isFiltered, redraw, operation, *sort,
+				input, PaginationPosition{pages, v.currentPage}, v.isFiltered, redraw, list.operation, *sort,
 				iso ? &state->refresh.isAtISOList : nullptr, visible(), state ? &state->refresh.filteringIndicator : nullptr);
 
 		}
@@ -344,7 +333,7 @@ namespace {
 			FilterPrompt ctx{{visible(), v.isFiltered, redraw, v.currentPage},
 				{"IMAGE_FILES", "convert2iso", &v.pendingIndices, &v.hasPendingSelection, state},
 				[this] { draw(true); }};
-			if (iso) {
+			if constexpr (iso) {
 				if (state->workers.isImportRunning.load()) {
 					state->refresh.filteringIndicator.store(true);
 					redraw = true;
@@ -353,17 +342,17 @@ namespace {
 				if (input != "/") return false;
 				lock.lock();
 				ctx.commit.sourceOverride = v.isoPending.source;
-				ctx.preview.listType = isoList->unmount ? "MOUNTED_ISOS" : "ISO_FILES";
-				ctx.preview.listSubType = isoList->unmount ? "" : isoView->listSubtype;
+				ctx.preview.listType = list.unmount ? "MOUNTED_ISOS" : "ISO_FILES";
+				ctx.preview.listSubType = list.unmount ? "" : v.listSubtype;
 			} else {
-				ctx.commit.sourceOverride = imageList->cache ? imageList->cache : &imageList->files;
-				ctx.sortAfterCommit = &imageList->sort;
+				ctx.commit.sourceOverride = list.cache ? list.cache : &list.files;
+				ctx.sortAfterCommit = &list.sort;
 			}
 			if (input == "/") {
 				history = true;
 				runFilterPrompt(std::move(ctx));
 			}
-			if (iso) {
+			if constexpr (iso) {
 				lock.unlock();
 				state->refresh.filteringIndicator.store(false);
 			}
@@ -378,14 +367,14 @@ namespace {
 		bool stage(const std::string& input) {
 
 			if (input.find(';') == std::string::npos) return false;
-			if (iso) {
+			if constexpr (iso) {
 				auto lock = isoListStore.lock();
 				const auto& source = *v.isoPending.source;
 				return pending::stagePending(input, v.isoPending.paths, v.hasPendingSelection, redraw,
-					v.isFiltered ? isoView->filteredFiles : source, source);
+					v.isFiltered ? v.filteredFiles : source, source);
 			} else {
-				pending::stagePending(input, v.isoPending.paths, v.hasPendingSelection, redraw, imageList->files,
-					imageList->source());
+				pending::stagePending(input, v.isoPending.paths, v.hasPendingSelection, redraw, list.files,
+					list.source());
 				return true;
 			}
 
@@ -396,7 +385,8 @@ namespace {
 		 */
 		std::string resolve(const Paths& source) {
 
-			return resolveStagedSelection(v, source);
+			return pending::joinTokens(
+				pending::compressRuns(pending::resolveIndices(v.isoPending.paths, source, true)));
 
 		}
 
@@ -404,6 +394,7 @@ namespace {
 		 * @brief Execute a direct or staged ISO operation.
 		 */
 		void runIso(const std::string& input)
+			requires iso
 		{
 
 			AtomicFlagGuard processing(state->refresh.isAtISOList, false), filtering(state->refresh.filteringIndicator, true);
@@ -413,8 +404,8 @@ namespace {
 				batch = resolve(*v.isoPending.source);
 				if (batch.empty()) return clearPending();
 			}
-			processOperation(input == "P" ? batch : input, v.isFiltered, isoView->filteredFiles, isoList->dirs,
-				operation, isoView->resetFilterAfterOperation, history, input == "P");
+			processOperation(input == "P" ? batch : input, v.isFiltered, v.filteredFiles, list.dirs,
+				list.operation, v.resetFilterAfterOperation, history, input == "P");
 			clearPending();
 
 		}
@@ -423,21 +414,22 @@ namespace {
 		 * @brief Convert the selected images and display any requested verbose results.
 		 */
 		void runImage(const std::string& input)
+			requires(!iso)
 		{
 
 			const bool staged = input == "P";
-			const bool useCache = staged && v.isFiltered && imageList->cache;
+			const bool useCache = staged && v.isFiltered && list.cache;
 			Paths snapshot;
 			if (useCache)
-				snapshot = *imageList->cache;
-			auto& files = useCache ? snapshot : imageList->files;
+				snapshot = *list.cache;
+			auto& files = useCache ? snapshot : list.files;
 			std::string batch;
 			if (staged) {
 				batch = resolve(files);
 				if (batch.empty()) return clearPending();
 			}
 			bool verbose = false;
-			processInputForConversions(staged ? batch : input, files, imageFormatForKey(imageList->key), verbose);
+			processInputForConversions(staged ? batch : input, files, imageFormatForKey(list.key), verbose);
 			auto restore = [&] {
 				keys.restore();
 				clearPending();
@@ -445,7 +437,7 @@ namespace {
 			if (staged)
 				restore();
 			if (verbose)
-				verbosePrint(operation, VerboseLayout::Conversion);
+				verbosePrint(list.operation, VerboseLayout::Conversion);
 			if (!staged)
 				restore();
 
@@ -457,7 +449,7 @@ namespace {
 		bool dispatch(const std::string& input) {
 
 			if (input == "\x1b") {
-				if (!iso)
+				if constexpr (!iso)
 					clearScrollBuffer();
 				if (!v.isFiltered) {
 					v.currentPage = 0;
@@ -472,7 +464,7 @@ namespace {
 			} else if (input.empty() || input.front() == ';' || input.contains(";;")) {
 				redraw = false;
 			} else {
-				if (iso) {
+				if constexpr (iso) {
 					if (input.front() == 'R' && state->workers.isImportRunning.load()) {
 						redraw = false;
 						return true;
@@ -492,7 +484,7 @@ namespace {
 
 			if (paginate(input) || filter(input) || stage(input)) return;
 			redraw = true;
-			if (iso) {
+			if constexpr (iso) {
 				runIso(input);
 				keys.restore();
 			} else
@@ -504,25 +496,14 @@ namespace {
 		/**
 		 * @brief Bind the list and its session state and install selection-specific key bindings.
 		 */
-		Selection(IsoList& list, IsoListViewState& view, const std::shared_ptr<RefreshState>& state)
-			: isoList(&list), isoView(&view), iso(true), operation(list.operation), v(view), state(state) {
-			bindKeys();
-		}
-
-		Selection(ImageList& list, const std::shared_ptr<RefreshState>& state)
-			: imageList(&list), iso(false), operation(list.operation), v(list), state(state) {
-			bindKeys();
-		}
-
-	private:
-		void bindKeys() {
+		Selection(List& list, View& view, const std::shared_ptr<RefreshState>& state)
+			: list(list), v(view), state(state) {
 
 			editorBindKey('\f', ignoreEditorKeybinding);
 			editorBindKey('\t', ignoreEditorKeybinding);
 
 		}
 
-	public:
 		/**
 		 * @brief Drive the selection prompt until the user exits or no entries remain.
 		 */
@@ -537,7 +518,7 @@ namespace {
 					if (!draw(false)) break;
 					std::cout << "\n";
 				}
-				if (iso)
+				if constexpr (iso)
 					watch();
 				auto input = prompt();
 				if (!input) {
@@ -563,7 +544,7 @@ void selectForIsoFiles(const std::string& operation, std::vector<std::thread>& t
 	if (!state)
 		state = std::make_shared<RefreshState>();
 	IsoList list{operation, dirs, threads};
-	Selection session(list, state->list, state);
+	Selection<IsoList> session(list, state->list, state);
 	state->list.filteredFiles.reserve(1000);
 	state->list.isFiltered = state->list.hasPendingSelection = state->list.resetFilterAfterOperation = false;
 	state->list.currentPage = state->list.originalPage = 0;
@@ -583,6 +564,6 @@ void selectForImageFiles(const std::string& fileType, Paths& files, bool& showLi
 	std::shared_ptr<RefreshState> state) {
 
 	ImageList list(fileType, files, showList);
-	Selection(list, state).run();
+	Selection<ImageList>(list, list, state).run();
 
 }

@@ -193,19 +193,6 @@ void ThreadPool::submitTask(MoveOnlyTask task) {
 }
 
 /**
- * @brief Package void jobs through one shared callable type, preserving future exceptions.
- */
-std::future<void> ThreadPool::enqueueVoid(std::move_only_function<void() &&> task) {
-
-	std::packaged_task<void()> job(
-		[task = std::move(task)]() mutable { std::move(task)(); });
-	auto result = job.get_future();
-	submitTask(std::move(job));
-	return result;
-
-}
-
-/**
  * @brief Executes one dequeued task and releases its "active" slot.
  *
  * Runs @p task, swallowing any exception (tasks submitted through
