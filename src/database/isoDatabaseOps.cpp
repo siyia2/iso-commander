@@ -275,17 +275,18 @@ namespace {
 	 * @brief Ensures the database directory exists and is a valid directory.
 	 *
 	 * @param dir Const reference to the filesystem path of the database directory.
+	 * Concurrent creation by another process is accepted as success.
+	 *
 	 * @return true if the directory exists and is valid, or was successfully created.
 	 * @return false if creation failed or the path exists but is not a directory.
 	 */
 	bool ensureDatabaseDirectory(const std::filesystem::path& dir) {
 
-		if (!std::filesystem::exists(dir) &&
-			!std::filesystem::create_directories(dir)) {
-			return false;
-		}
+		std::error_code ec;
+		std::filesystem::create_directories(dir, ec);
+		if (ec) return false;
 
-		return std::filesystem::is_directory(dir);
+		return std::filesystem::is_directory(dir, ec);
 
 	}
 

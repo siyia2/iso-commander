@@ -55,7 +55,9 @@ sector signatures, short, exact and multi-batch extraction, incomplete trailing
 sectors, rejection of unknown layouts and the full ISO signature. The real CLI
 also checks all three MDF layouts at 20, 127, 128, 129 and 259 sectors, including
 binary payloads and an incomplete trailing sector, with byte-for-byte output
-and database registration assertions. Run `make test-converters STATIC=1` on
+and database registration assertions. Concurrent CLI registration checks cover
+both an existing database directory and fresh directory initialization, including
+byte-exact outputs and absence of lost or duplicate entries. Run `make test-converters STATIC=1` on
 the release toolchain to catch static/LTO-specific code-generation regressions
 that may not occur in the separate converter test executable.
 NRG fixtures cover NERO and NER5 footers, DAOI/DAOX and ETNF/ETN2 track

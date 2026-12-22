@@ -413,3 +413,41 @@ sort "$database" > database-actual
 cmp database-expected database-actual || cli_fail 'lost or duplicated concurrent database entries'
 [ -f "$database.lock" ] || cli_fail 'persistent writer lock missing'
 cli_pass
+
+# First-use initialization: independent processes share a fresh HOME per round.
+cli_case='c2iso: concurrent database directory initialization'
+for round in 1 2 3; do
+    fresh="$PWD/fresh-$round"
+    mkdir -p "$fresh/home" "$fresh/config" "$fresh/data" "$fresh/cache"
+    fresh_database="$fresh/home/.local/share/isocmd/database/iso_commander_database.txt"
+    : > "$fresh/expected"
+    for i in $(seq 1 16); do
+        cp "$sample" "$fresh/$i.img"
+        printf '%s\n' "$fresh/${i}_img.iso" >> "$fresh/expected"
+    done
+    pids=''
+    for i in $(seq 1 16); do
+        HOME="$fresh/home" XDG_CONFIG_HOME="$fresh/config" \
+            XDG_DATA_HOME="$fresh/data" XDG_CACHE_HOME="$fresh/cache" \
+            timeout -k 2s 30s "$app" c2iso --silent "$fresh/$i.img" \
+            </dev/null >"$fresh/$i.stdout" 2>"$fresh/$i.stderr" &
+        pids="$pids $!"
+    done
+    failed=0
+    for pid in $pids; do
+        wait "$pid" || failed=1
+    done
+    [ "$failed" -eq 0 ] || cli_fail 'concurrent first-use conversion failed'
+    for i in $(seq 1 16); do
+        cmp expected.iso "$fresh/${i}_img.iso" || cli_fail 'incorrect first-use ISO bytes'
+        [ ! -s "$fresh/$i.stdout" ] && [ ! -s "$fresh/$i.stderr" ] || {
+            cat "$fresh/$i.stdout" "$fresh/$i.stderr" >&2
+            cli_fail 'unexpected first-use CLI output'
+        }
+    done
+    [ -f "$fresh_database.lock" ] || cli_fail 'first-use writer lock missing'
+    sort "$fresh/expected" > "$fresh/expected-sorted"
+    sort "$fresh_database" > "$fresh/actual" || cli_fail 'first-use database missing'
+    cmp "$fresh/expected-sorted" "$fresh/actual" || cli_fail 'lost or duplicated first-use database entries'
+done
+cli_pass

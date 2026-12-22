@@ -229,7 +229,9 @@ to the process-local mutex. The sidecar is never removed during normal operation
 readers retain their shared database-file locks. Writers acquire the process-local
 mutex before the sidecar lock and any database-file lock. Conversion work runs
 outside this transaction; only database mutations are serialized. All concurrent
-writers must use this protocol. `src/search/ui/searchCommands.cpp` owns ISO and disc-image search command dispatch, shared help and history
+writers must use this protocol. Database directory initialization accepts creation
+by another process before acquiring the writer lock; filesystem errors abort
+the registration. `src/search/ui/searchCommands.cpp` owns ISO and disc-image search command dispatch, shared help and history
 commands, statistics rendering, and image cache clearing/listing; ISO database
 clearing is delegated to the persistence backend. `isoBackgroundImport.cpp` handles optional automatic import from
 stored FolderPaths, including those from conversion searches.
