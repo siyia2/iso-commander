@@ -32,6 +32,16 @@ export {
 	 */
 	std::string getDriveName(const std::string&, const DeviceDiscoveryPaths&);
 
+	/** @brief Device node and optional kernel disk generation, for refresh comparisons. */
+	using DeviceIdentity = std::pair<std::string, std::optional<std::uint64_t>>;
+
+	/**
+	 * @brief Capture identities for already-discovered device nodes without opening disks.
+	 * @return Path and disk sequence pairs; unavailable or invalid sequences are nullopt.
+	 */
+	std::vector<DeviceIdentity> captureDeviceIdentities(
+		const std::vector<std::string>& devices, const DeviceDiscoveryPaths& paths = {});
+
 	/**
 	 * @brief Check whether the candidate is an eligible removable USB device.
 	 */

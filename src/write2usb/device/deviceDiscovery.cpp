@@ -124,6 +124,35 @@ namespace {
 } // namespace
 
 /**
+ * @brief Read disk generation numbers for discovered device nodes from sysfs.
+ *
+ * Missing or malformed attributes fall back to path-only identity, including on
+ * older kernels. A changed generation invalidates cached display metadata.
+ * @param devices Discovered device node paths (not aliases).
+ * @param paths Filesystem roots for live discovery or fixtures.
+ * @return Identities in the same order as the supplied paths.
+ */
+std::vector<DeviceIdentity> captureDeviceIdentities(
+	const std::vector<std::string>& devices, const DeviceDiscoveryPaths& paths) {
+
+	std::vector<DeviceIdentity> identities;
+	identities.reserve(devices.size());
+	for (const auto& device : devices) {
+		std::optional<std::uint64_t> sequence;
+		const auto name = fs::path(device).filename();
+		if (const auto value = readTrimmedSysfsAttribute(paths.sysBlock / name / "diskseq")) {
+			std::uint64_t number = 0;
+			const auto end = value->data() + value->size();
+			const auto result = std::from_chars(value->data(), end, number);
+			if (result.ec == std::errc{} && result.ptr == end) sequence = number;
+		}
+		identities.emplace_back(device, sequence);
+	}
+	return identities;
+
+}
+
+/**
  * @brief Returns true if @p devicePath is a removable USB block device.
  *
  * Resolves symlinks (e.g. /dev/disk/by-id/...), requires the sysfs

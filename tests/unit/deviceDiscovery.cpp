@@ -50,6 +50,25 @@ namespace isocmd_tests {
 		CHECK(getBlockDeviceSize((paths.dev / "missing").string(), paths) == 0);
 		CHECK(getDriveName((paths.dev/"missing").string(), paths) == "Unknown Drive");
 		CHECK(getRemovableUsbDevices(paths) == std::vector<std::string>{a});
+		const std::vector<std::string> discovered{a};
+		const auto diskseq = paths.sysBlock / "sda" / "diskseq";
+		const auto unavailable = captureDeviceIdentities(discovered, paths);
+		CHECK(unavailable.size() == 1 && unavailable.front().first == a);
+		CHECK(!unavailable.front().second);
+		writeFile(diskseq, "42\n");
+		const auto original = captureDeviceIdentities(discovered, paths);
+		CHECK(original.front().second == 42);
+		CHECK(captureDeviceIdentities(discovered, paths) == original);
+		writeFile(diskseq, "43\n");
+		CHECK(captureDeviceIdentities(discovered, paths) != original);
+		CHECK(getRemovableUsbDevices(paths) == discovered);
+		for (const auto* invalid : {"-1\n", "42junk\n", "18446744073709551616\n", "\n"}) {
+			writeFile(diskseq, invalid);
+			CHECK(captureDeviceIdentities(discovered, paths) == unavailable);
+		}
+		fs::remove(diskseq);
+		CHECK(captureDeviceIdentities(discovered, paths) == unavailable);
+
 		writeFile(paths.mounts, a+"1 /mnt/test ext4 rw 0 0\n"+(paths.dev/"sdbx").string()+" /other ext4 rw 0 0\n");
 		CHECK(isDeviceMounted(a, paths));
 		CHECK(!isDeviceMounted((paths.dev/"sdb").string(), paths));

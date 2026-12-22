@@ -455,6 +455,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 		}
 
 		auto usbDevices = discover();
+		auto deviceIdentities = captureDeviceIdentities(usbDevices);
 		MappingPrompt::DevicePrompt devicePrompt{
 			sortedIsos, MappingPrompt::collectAndSortDeviceInfos(usbDevices), wt};
 
@@ -477,9 +478,12 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 			if (now < nextProbe) return;
 			nextProbe = now + std::chrono::milliseconds(300);
 			auto devices = discover();
-			if (!std::is_permutation(devices.begin(), devices.end(), usbDevices.begin(), usbDevices.end())) {
+			auto identities = captureDeviceIdentities(devices);
+			if (!std::is_permutation(identities.begin(), identities.end(),
+				deviceIdentities.begin(), deviceIdentities.end())) {
 				devicePrompt.deviceInfos = MappingPrompt::collectAndSortDeviceInfos(devices);
 				usbDevices = std::move(devices);
+				deviceIdentities = std::move(identities);
 			}
 			auto updated = devicePrompt.render(terminalSize().cols);
 			if (updated == frame) return;
