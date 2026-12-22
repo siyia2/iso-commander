@@ -465,7 +465,7 @@ namespace {
 	}
 
 	/** @brief Compare confirmed targets against their displayed identity and metadata snapshot. */
-	void validateConfirmedIdentities(
+	std::vector<std::pair<std::string, std::uint64_t>> validateConfirmedIdentities(
 		const std::vector<std::pair<IsoInfo, std::string>>& validPairs,
 		const std::vector<DeviceIdentity>& deviceIdentities,
 		const MappingPrompt::DevicePrompt& devicePrompt, WriteMapping::Discover discover,
@@ -475,32 +475,37 @@ namespace {
 		// hotplug events must not invalidate an otherwise unchanged mapping.
 		const auto currentDevices = discover();
 		const auto currentIdentities = captureDeviceIdentities(currentDevices);
-		std::size_t changedDevices = 0;
+		std::vector<std::pair<std::string, std::uint64_t>> sizes;
+		sizes.reserve(validPairs.size());
 		for (const auto& [iso, device] : validPairs) {
 			const auto previous = std::ranges::find(deviceIdentities, device, &DeviceIdentity::first);
 			const auto current = std::ranges::find(currentIdentities, device, &DeviceIdentity::first);
 			const auto info = std::ranges::find(devicePrompt.deviceInfos, device, &MappingPrompt::DeviceInfo::path);
+			const auto size = getBlockDeviceSize(device);
+			sizes.emplace_back(device, size);
 			if (previous == deviceIdentities.end() || current == currentIdentities.end() ||
 				*previous != *current || info == devicePrompt.deviceInfos.end() || info->error ||
-				info->size != getBlockDeviceSize(device) || info->driveName != getDriveName(device)) {
-				++changedDevices;
+				info->size != size || info->driveName != getDriveName(device)) {
+				validationErrors.emplace_back(validPairs.size() == 1
+					? "Device changed since selection; select the device again"
+					: "Device selection changed; select the devices again");
+				return {};
 			}
 		}
-		if (changedDevices != 0) {
-			validationErrors.emplace_back(validPairs.size() == 1
-				? "Device changed since selection; select the device again"
-				: "Device selection changed; select the devices again");
-		}
+		return sizes;
 	}
 
 	/** @brief Repeat mapping validation and reject a changed mapping count. */
 	std::vector<std::pair<IsoInfo, std::string>> revalidateConfirmedMappings(
 		const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
 		const std::vector<IsoInfo>& sortedIsos, WriteMapping::Validate validate,
-		bool noPermissions, std::size_t expectedCount, std::vector<std::string>& validationErrors)
+		bool noPermissions, std::size_t expectedCount, std::vector<std::string>& validationErrors,
+		WriteMapping::ValidateConfirmed validateConfirmed, const std::vector<std::pair<std::string, std::uint64_t>>& sizes)
 	{
 		if (!validationErrors.empty()) return {};
-		auto checkedPairs = validate(deviceMap, sortedIsos, noPermissions, validationErrors);
+		auto checkedPairs = validateConfirmed
+			? validateConfirmed(deviceMap, sortedIsos, noPermissions, validationErrors, sizes)
+			: validate(deviceMap, sortedIsos, noPermissions, validationErrors);
 		if (!validationErrors.empty()) return {};
 		if (checkedPairs.size() != expectedCount) {
 			validationErrors.emplace_back("Device mappings changed; select the devices again");
@@ -531,7 +536,8 @@ namespace {
  *         or an empty vector if cancelled or stopped by thread pool limits.
  */
 std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
-	const std::vector<IsoInfo>& selectedIsos, Discover discover, Validate validate, bool noPermissions)
+	const std::vector<IsoInfo>& selectedIsos, Discover discover, Validate validate, bool noPermissions,
+	ValidateConfirmed validateConfirmed)
 {
 
 	PendingLineEditorTextClearGuard pendingTextGuard;
@@ -598,9 +604,9 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 
 		auto warnRows = MappingPrompt::buildWarnRows(validPairs);
 		if (MappingPrompt::confirmDeviceMappings(devicePrompt, mainInputString, warnRows, wt)) {
-			validateConfirmedIdentities(validPairs, deviceIdentities, devicePrompt, discover, validationErrors);
+			const auto sizes = validateConfirmedIdentities(validPairs, deviceIdentities, devicePrompt, discover, validationErrors);
 			auto checkedPairs = revalidateConfirmedMappings(deviceMap, sortedIsos, validate,
-				noPermissions, validPairs.size(), validationErrors);
+				noPermissions, validPairs.size(), validationErrors, validateConfirmed, sizes);
 			if (validationErrors.empty()) {
 				setupSignalHandlerCancellations();
 				GlobalState::g_operationCancelled.store(false);
@@ -625,6 +631,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 std::vector<std::pair<IsoInfo, std::string>> collectDeviceMappings(
 	const std::vector<IsoInfo>& selectedIsos) {
 
-	return WriteMapping::collectWithDevices(selectedIsos, getRemovableUsbDevices, validateDevices, posix::geteuid() != 0);
+	return WriteMapping::collectWithDevices(selectedIsos, getRemovableUsbDevices, validateDevices,
+		posix::geteuid() != 0, validateConfirmedDevices);
 
 }

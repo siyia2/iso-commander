@@ -25,6 +25,10 @@ export {
 			const std::vector<std::pair<std::size_t, std::string>>&, const std::vector<IsoInfo>&,
 			bool, std::vector<std::string>&);
 
+		using ValidateConfirmed = std::vector<std::pair<IsoInfo, std::string>> (*)(
+			const std::vector<std::pair<std::size_t, std::string>>&, const std::vector<IsoInfo>&,
+			bool, std::vector<std::string>&, const std::vector<std::pair<std::string, std::uint64_t>>&);
+
 		/**
 		 * @brief Collect, confirm and revalidate mappings using the supplied discovery and validation callbacks.
 		 *
@@ -32,7 +36,8 @@ export {
 		 * before returning any mappings.
 		 */
 		std::vector<std::pair<IsoInfo, std::string>> collectWithDevices(
-			const std::vector<IsoInfo>&, Discover, Validate, bool noPermissions);
+			const std::vector<IsoInfo>&, Discover, Validate, bool noPermissions,
+			ValidateConfirmed validateConfirmed = nullptr);
 	}
 
 

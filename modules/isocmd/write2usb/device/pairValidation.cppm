@@ -22,6 +22,13 @@ export {
 		bool noPermissions,
 		std::vector<std::string>& validationErrors);
 
+	/** @brief Repeat validation using capacities freshly checked after confirmation. */
+	std::vector<std::pair<IsoInfo, std::string>> validateConfirmedDevices(
+		const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
+		const std::vector<IsoInfo>& selectedIsos, bool noPermissions,
+		std::vector<std::string>& validationErrors,
+		const std::vector<std::pair<std::string, std::uint64_t>>& confirmedSizes);
+
 	/**
 	 * @brief Parses semicolon-delimited INDEX>DEVICE mappings (pairValidation.cpp).
 	 */

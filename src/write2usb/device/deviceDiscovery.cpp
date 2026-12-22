@@ -278,6 +278,33 @@ bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& path
 
 }
 
+/** @brief Read the source column of the mount table for a single batch. */
+std::vector<std::string> readMountSources(const DeviceDiscoveryPaths& paths) {
+	std::ifstream mountsFile(paths.mounts);
+	std::vector<std::string> sources;
+	std::string line;
+	while (std::getline(mountsFile, line)) {
+		std::istringstream iss(line);
+		std::string source;
+		if (iss >> source) sources.push_back(std::move(source));
+	}
+	return sources;
+}
+
+/** @brief Match whole disks and partition names against a mount snapshot. */
+bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& paths,
+	const std::vector<std::string>& mountSources) {
+	const auto prefix = paths.dev.string() + "/";
+	std::string_view deviceName = device;
+	if (deviceName.starts_with(prefix)) deviceName.remove_prefix(prefix.size());
+	for (std::string_view source : mountSources) {
+		if (source.starts_with(prefix)) source.remove_prefix(prefix.size());
+		if (source == deviceName || (source.starts_with(deviceName) &&
+			std::isdigit(static_cast<unsigned char>(source[deviceName.size()])))) return true;
+	}
+	return false;
+}
+
 // Production entry points retain their original system paths.
 /**
  * @brief Read the display name for a block device.

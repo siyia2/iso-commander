@@ -57,6 +57,13 @@ export {
 	 */
 	bool isDeviceMounted(const std::string&, const DeviceDiscoveryPaths&);
 
+	/** @brief Read mount sources once for a single validation batch. */
+	std::vector<std::string> readMountSources(const DeviceDiscoveryPaths& paths = {});
+
+	/** @brief Check a device against a previously read mount table. */
+	bool isDeviceMounted(const std::string&, const DeviceDiscoveryPaths&,
+		const std::vector<std::string>& mountSources);
+
 	// --- Device discovery, validation and mapping APIs ---
 
 	/**

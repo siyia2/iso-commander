@@ -150,9 +150,10 @@ namespace WriteValidation {
 	 * @return An error message for the first failed check, or std::nullopt if the
 	 *         device is ready for writing.
 	 */
-	std::optional<std::string> checkDevice(const WriteTheme& wt, const std::string& device,
+	static std::optional<std::string> checkDeviceWithSnapshot(const WriteTheme& wt, const std::string& device,
 		const std::string& shown, std::uint64_t& size,
-		const DeviceDiscoveryPaths& paths) {
+		const DeviceDiscoveryPaths& paths, const std::vector<std::string>* mounts,
+		std::optional<std::uint64_t> confirmedSize) {
 
 		if (!isRemovableUsbDevice(device, paths))
 			return pathErr(wt, shown, " is not a removable USB flash device");
@@ -160,13 +161,13 @@ namespace WriteValidation {
 		if (g_drainingManager.isDeviceDraining(device))
 			return pathErr(wt, shown, " is still draining a cancelled write");
 
-		if (isDeviceMounted(device, paths))
+		if (mounts ? isDeviceMounted(device, paths, *mounts) : isDeviceMounted(device, paths))
 			return pathErr(wt, shown, " or its partitions are mounted");
 
 		if (isDeviceBusy(device, paths))
 			return pathErr(wt, shown, " has pending kernel-level tasks");
 
-		size = getBlockDeviceSize(device, paths);
+		size = confirmedSize ? *confirmedSize : getBlockDeviceSize(device, paths);
 		if (size == 0) {
 			std::string e;
 			appendText(
@@ -175,6 +176,12 @@ namespace WriteValidation {
 		}
 		return std::nullopt;
 
+	}
+
+	/** @brief Validate a device using live metadata and mount information. */
+	std::optional<std::string> checkDevice(const WriteTheme& wt, const std::string& device,
+		const std::string& shown, std::uint64_t& size, const DeviceDiscoveryPaths& paths) {
+		return checkDeviceWithSnapshot(wt, device, shown, size, paths, nullptr, std::nullopt);
 	}
 
 	/**
@@ -223,9 +230,9 @@ namespace WriteValidation {
  * checked with WriteValidation::checkDevice and then
  * WriteValidation::checkCapacity.
  *
- * Errors are collected into @p validationErrors and an empty vector is
- * returned if any occur, even if some pairs were valid. Valid pairs are
- * returned only when every pair passes all checks. Reporting the errors
+ * Live validation collects errors into @p validationErrors and returns passing
+ * pairs; confirmed validation stops at the first error and returns an empty
+ * vector. Callers must reject batches with errors. Reporting the errors
  * (printing, prompting, signal handling) is the caller's job.
  *
  * @param deviceMap        Pairs of (1-based ISO index, device path) to validate.
@@ -236,11 +243,12 @@ namespace WriteValidation {
  * @return The valid (IsoInfo, device) pairs, or an empty vector if any
  *         validation failed.
  */
-std::vector<std::pair<IsoInfo, std::string>> validateDevices(
+static std::vector<std::pair<IsoInfo, std::string>> validateDeviceBatch(
 	const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
 	const std::vector<IsoInfo>& selectedIsos,
 	bool noPermissions,
-	std::vector<std::string>& validationErrors) {
+	std::vector<std::string>& validationErrors,
+	const std::vector<std::pair<std::string, std::uint64_t>>* confirmedSizes) {
 
 	using namespace WriteValidation;
 	const WriteTheme wt = getWriteTheme();
@@ -252,16 +260,34 @@ std::vector<std::pair<IsoInfo, std::string>> validateDevices(
 		return {};
 	}
 
+	if (confirmedSizes && confirmedSizes->size() != deviceMap.size()) {
+		validationErrors.emplace_back("Device mappings changed; select the devices again");
+		return {};
+	}
+	const auto mounts = confirmedSizes ? readMountSources() : std::vector<std::string>{};
 	for (const auto& [index, device] : deviceMap) {
 		const auto& iso = selectedIsos[index - 1];
 
 		std::uint64_t deviceSize = 0;
-		if (auto err = checkDevice(wt, device, device, deviceSize)) {
+		std::optional<std::uint64_t> size;
+		if (confirmedSizes) {
+			const auto found = std::ranges::find(*confirmedSizes, device,
+				&std::pair<std::string, std::uint64_t>::first);
+			if (found == confirmedSizes->end()) {
+				validationErrors.emplace_back("Device mappings changed; select the devices again");
+				return {};
+			}
+			size = found->second;
+		}
+		if (auto err = checkDeviceWithSnapshot(wt, device, device, deviceSize, {},
+			confirmedSizes ? &mounts : nullptr, size)) {
 			validationErrors.push_back(std::move(*err));
+			if (confirmedSizes) return {};
 			continue;
 		}
 		if (auto err = checkCapacity(wt, iso, device, deviceSize)) {
 			validationErrors.push_back(std::move(*err));
+			if (confirmedSizes) return {};
 			continue;
 		}
 		validPairs.emplace_back(iso, device);
@@ -269,6 +295,22 @@ std::vector<std::pair<IsoInfo, std::string>> validateDevices(
 
 	return validPairs;
 
+}
+
+/** @brief Validate mappings using live per-device checks. */
+std::vector<std::pair<IsoInfo, std::string>> validateDevices(
+	const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
+	const std::vector<IsoInfo>& selectedIsos, bool noPermissions,
+	std::vector<std::string>& validationErrors) {
+	return validateDeviceBatch(deviceMap, selectedIsos, noPermissions, validationErrors, nullptr);
+}
+
+/** @brief Reuse fresh confirmed capacities and one mount snapshot; stop at the first failure. */
+std::vector<std::pair<IsoInfo, std::string>> validateConfirmedDevices(
+	const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
+	const std::vector<IsoInfo>& selectedIsos, bool noPermissions,
+	std::vector<std::string>& validationErrors, const std::vector<std::pair<std::string, std::uint64_t>>& confirmedSizes) {
+	return validateDeviceBatch(deviceMap, selectedIsos, noPermissions, validationErrors, &confirmedSizes);
 }
 
 /**

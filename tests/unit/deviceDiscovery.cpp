@@ -72,9 +72,14 @@ namespace isocmd_tests {
 		writeFile(paths.mounts, a+"1 /mnt/test ext4 rw 0 0\n"+(paths.dev/"sdbx").string()+" /other ext4 rw 0 0\n");
 		CHECK(isDeviceMounted(a, paths));
 		CHECK(!isDeviceMounted((paths.dev/"sdb").string(), paths));
+		const auto mountSources = readMountSources(paths);
+		CHECK(isDeviceMounted(a, paths, mountSources));
+		CHECK(!isDeviceMounted((paths.dev/"sdb").string(), paths, mountSources));
 		writeFile(paths.mounts, a+" /mnt/test ext4 rw 0 0\n");
 		CHECK(isDeviceMounted(a, paths));
 		fs::remove(paths.mounts); CHECK(!isDeviceMounted(a, paths));
+		CHECK(isDeviceMounted(a, paths, mountSources));
+		CHECK(readMountSources(paths).empty());
 
 	}
 }
