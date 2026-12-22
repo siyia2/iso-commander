@@ -24,14 +24,14 @@ namespace {
 	void reportInvalid(const SemanticUIColors& colors, const InvalidTokens& tokens,
 		std::string_view singular, std::string_view plural) {
 		if (tokens.empty()) return;
-		std::ostringstream message;
-		message << colors.error << (tokens.size() == 1 ? singular : plural) << ": '";
+		std::string message(colors.error);
+		message.append(tokens.size() == 1 ? singular : plural).append(": '");
 		for (auto it = tokens.begin(); it != tokens.end(); ++it) {
-			if (it != tokens.begin()) message << ' ';
-			message << *it;
+			if (it != tokens.begin()) message += ' ';
+			message += *it;
 		}
-		message << "'" << colors.reset;
-		verboseResults.addInputError(message.str());
+		message.append("'").append(colors.reset);
+		verboseResults.addInputError(std::move(message));
 	}
 
 } // namespace

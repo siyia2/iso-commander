@@ -7,7 +7,6 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.converters.shared.imageFormat;
 import isocmd.infra.cancellation;
 import isocmd.infra.imageCacheStore;
 import isocmd.search.backend.imageSearchBackend;

@@ -16,15 +16,10 @@ import isocmd.ui.interface.pausePrompts;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
 
-static bool hasHistoryData(const std::string& path) {
-	posix::Stat info;
-	return posix::stat(path.c_str(), &info) == 0 && posix::isRegular(info.st_mode) && info.st_size > 0;
-}
-
 /**
  * @brief Validates whether a folder-path history file is effectively empty.
  *
- * A file is considered empty if missing, nonregular, zero-sized,
+ * A file is considered empty if it is missing (stat fails), has zero size,
  * contains only whitespace, or contains no line whose first character is a
  * forward slash. A line is considered a valid path entry only if its very
  * first byte is '/'; lines with leading whitespace before '/' do not count.
@@ -36,7 +31,9 @@ static bool hasHistoryData(const std::string& path) {
  */
 bool isHistoryFileEmpty(const std::string& filePath) {
 
-	if (!hasHistoryData(filePath)) return true;
+	posix::Stat fileInfo;
+	if (posix::stat(filePath.c_str(), &fileInfo) != 0 || !fileInfo.st_size) return true;
+
 	std::ifstream file(filePath);
 	std::string line;
 	while (std::getline(file, line))
@@ -84,15 +81,6 @@ namespace {
 
 }
 
-static void readHistoryLines(std::FILE* file) {
-	char buffer[4096];
-	while (std::fgets(buffer, sizeof buffer, file)) {
-		std::string_view line(buffer);
-		if (line.ends_with('\n')) line.remove_suffix(1);
-		if (!line.empty()) editorAddHistory(line);
-	}
-}
-
 /**
  * @brief Loads history from a file into the native line editor buffer.
  *
@@ -109,18 +97,19 @@ static void readHistoryLines(std::FILE* file) {
  *
  * @param kind Selects folder-path or filter-term history.
  */
-std::optional<std::filesystem::filesystem_error> loadHistory(HistoryKind kind) {
+void loadHistory(HistoryKind kind) {
 
 	editorClearHistory();
 	const auto [path, limit] = historySettings(kind);
-	if (!limit) return {};
-	std::error_code ec;
-	if (!std::filesystem::exists(path, ec)) {
-		if (ec) return std::filesystem::filesystem_error("status", path, ec);
-		return {};
-	}
-	withHistoryFile(path, false, readHistoryLines);
-	return {};
+	if (!limit || !std::filesystem::exists(path)) return;
+	withHistoryFile(path, false, [](std::FILE* file) {
+		char buffer[4096];
+		while (std::fgets(buffer, sizeof buffer, file)) {
+			std::string_view line(buffer);
+			if (line.ends_with('\n')) line.remove_suffix(1);
+			if (!line.empty()) editorAddHistory(line);
+		}
+	});
 
 }
 
@@ -165,17 +154,6 @@ static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std:
 
 }
 
-static std::optional<std::filesystem::filesystem_error> prepareHistoryDirectory(const std::string& path) {
-	const auto parent = std::filesystem::path(path).parent_path();
-	std::error_code ec;
-	if (!parent.empty() && !std::filesystem::exists(parent, ec)) {
-		if (ec) return std::filesystem::filesystem_error("status", parent, ec);
-		std::filesystem::create_directories(parent, ec);
-		if (ec) return std::filesystem::filesystem_error("cannot create directories", parent, ec);
-	}
-	return {};
-}
-
 /**
  * @brief Saves the current line-editor history to a persistent file.
  *
@@ -196,20 +174,17 @@ static std::optional<std::filesystem::filesystem_error> prepareHistoryDirectory(
  *
  * @param kind Selects folder-path or filter-term history.
  */
-std::optional<std::filesystem::filesystem_error> saveHistory(HistoryKind kind) {
+void saveHistory(HistoryKind kind) {
 
 	const auto [path, limit] = historySettings(kind);
-	if (!limit) {
-		editorClearHistory();
-		return {};
-	}
+	if (!limit) return editorClearHistory();
 
-	if (auto error = prepareHistoryDirectory(path)) return error;
+	const auto parent = std::filesystem::path(path).parent_path();
+	if (!parent.empty() && !std::filesystem::exists(parent)) std::filesystem::create_directories(parent);
 	withHistoryFile(path, true, [&](std::FILE* file) {
 		for (const auto& line : collectUniqueHistoryLines(kind, limit))
 			std::fprintf(file, "%s\n", line.c_str());
 	});
-	return {};
 
 }
 

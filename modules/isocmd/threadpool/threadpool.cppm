@@ -21,8 +21,8 @@ export {
 	/**
 	 * @brief Runs submitted jobs on a fixed number of worker threads.
 	 *
-	 * enqueue() returns a future for the result. Jobs report errors through
-	 * their return values. The destructor shuts down the pool.
+	 * enqueue() returns a future: the caller can wait for the result or receive
+	 * an exception thrown by the job. The destructor shuts down the pool.
 	 *
 	 * A single atomic 64-bit state tracks pending jobs (bits 63–32), the shutdown
 	 * flag (bit 31) and running jobs (bits 30–0). Updating the shutdown flag in
@@ -127,6 +127,11 @@ export {
 		void submitTask(MoveOnlyTask task);
 
 		/**
+		 * @brief Share packaged-task machinery across void-returning callables.
+		 */
+		std::future<void> enqueueVoid(std::move_only_function<void() &&> task);
+
+		/**
 		 * @brief Execute the claimed task and notify idle waiters after the last completion.
 		 */
 		void runTask(MoveOnlyTask& task);
@@ -149,17 +154,20 @@ export {
 
 		// Submit a bound, zero-argument callable; capture any required arguments.
 		/**
-		 * @brief Submit a callable and return a future for its result.
+		 * @brief Submit a callable and return a future for its result or exception.
 		 */
 		template <class F>
 		auto enqueue(F&& f) -> std::future<std::invoke_result_t<F>> {
 
-			// The packaged task publishes the result through the future.
-			std::packaged_task<std::invoke_result_t<F>()> job(
-				[func = std::forward<F>(f)]() mutable -> decltype(auto) { return std::move(func)(); });
-			auto result = job.get_future();
-			submitTask(std::move(job));
-			return result;
+			if constexpr (std::is_void_v<std::invoke_result_t<F>>) {
+				return enqueueVoid(std::forward<F>(f));
+			} else {
+				std::packaged_task<std::invoke_result_t<F>()> job(
+					[func = std::forward<F>(f)]() mutable -> decltype(auto) { return std::move(func)(); });
+				auto result = job.get_future();
+				submitTask(std::move(job));
+				return result;
+			}
 
 		}
 

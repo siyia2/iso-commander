@@ -90,8 +90,9 @@ bool waitForDevice(const std::string& path, int timeout_seconds = 30) {
 		std::chrono::seconds(timeout_seconds)) {
 		if (windowsCancelled()) return false;
 
-		std::error_code ec;
-		if (fs::is_block_file(path, ec) && isDeviceReady(path)) return true;
+		if (fs::exists(path) && fs::is_block_file(path)) {
+			if (isDeviceReady(path)) return true;
+		}
 
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
 	}
@@ -384,26 +385,86 @@ namespace {
 	} // namespace mnt
 
 	// ===========================================================================
-	// iso:: ISO classification
+	// iso:: ISO classification and tree enumeration
 	// ===========================================================================
 
 	namespace iso {
 
 		// Shared definitions live in the write2usb utility modules.
 		using IsoType = write2usb_detail::IsoType;
-		using write2usb_detail::IsoEntryList;
+		using IsoCopyEntry = write2usb_detail::IsoCopyEntry;
 
 		/**
-		 * @brief Mount and classify the ISO before modifying the target device.
+		 * @brief Classify a mounted ISO as a full Windows install or FAT-only disk.
 		 */
-		std::optional<IsoType> mountAndClassify(mnt::ScopedMount& image, const std::string& path) {
-			if (!image.mount(path, "ro,loop")) return {};
-			for (const auto* suffix : {"/sources/install.wim", "/sources/install.esd"}) {
-				std::error_code ec;
-				if (fs::exists(image.path + suffix, ec)) return IsoType::WindowsInstall;
-				if (ec) return {};
+		IsoType detectIsoType(const std::string& isoMnt) {
+
+			return (fs::exists(isoMnt + "/sources/install.wim") ||
+			           fs::exists(isoMnt + "/sources/install.esd"))
+				? IsoType::WindowsInstall
+				: IsoType::FatOnly;
+
+		}
+
+		/**
+		 * @brief Decide whether an ISO entry belongs on the ESP partition.
+		 */
+		bool isEspEntry(const fs::path& rel, IsoType isoType) {
+
+			if (isoType == IsoType::FatOnly) return true;
+
+			std::string top = rel.begin()->string();
+			std::transform(top.begin(), top.end(), top.begin(),
+				[](unsigned char c) { return std::tolower(c); });
+
+			static constexpr std::string_view bootFolders[]{"efi", "boot"};
+			if (std::ranges::contains(bootFolders, top)) return true;
+
+			std::string relStr = rel.generic_string();
+			std::transform(relStr.begin(), relStr.end(), relStr.begin(),
+				[](unsigned char c) { return std::tolower(c); });
+
+			return relStr == "sources/boot.wim";
+
+		}
+
+		/**
+		 * @brief Classify ISO entries into NTFS and ESP lists and reject empty images.
+		 */
+		bool enumerateIsoEntries(const std::string& isoMnt,
+			IsoType isoType,
+			const std::string& fatMnt,
+			const std::string& ntfsMnt,
+			std::vector<IsoCopyEntry>& ntfsEntries,
+			std::vector<IsoCopyEntry>& espEntries,
+			std::uint64_t& totalBytes) {
+
+			try {
+				for (const auto& entry :
+					fs::recursive_directory_iterator(isoMnt)) {
+					if (windowsCancelled()) return false;
+					// Reject symlinks outright — a malicious ISO (Rock Ridge/UDF)
+					// could embed a symlink pointing at an arbitrary host path.
+					if (fs::is_symlink(entry.symlink_status())) continue;
+
+					const fs::path rel = fs::relative(entry.path(), isoMnt);
+					const bool toESP = isEspEntry(rel, isoType);
+					const fs::path dest =
+						fs::path(toESP ? fatMnt : ntfsMnt) / rel;
+					const std::uint64_t sz =
+						entry.is_regular_file() ? entry.file_size() : 0;
+
+					totalBytes += sz;
+
+					auto& entries = toESP ? espEntries : ntfsEntries;
+					entries.push_back({entry.path(), dest, sz, entry.is_directory()});
+				}
+			} catch (...) {
+				return false;
 			}
-			return IsoType::FatOnly;
+
+			return totalBytes != 0;
+
 		}
 
 	} // namespace iso
@@ -425,15 +486,14 @@ namespace {
 		 *        NTFS kernel driver currently active on the host platform.
 		 */
 		std::string getBestNtfsDriver() {
-			std::error_code ec;
 
-			if (fs::exists("/sys/module/ntfs", ec)) return "ntfs";
+			if (std::filesystem::exists("/sys/module/ntfs")) return "ntfs";
 
 			proc::runCommand({"modprobe", "ntfs"});
-			if (fs::exists("/sys/module/ntfs", ec)) return "ntfs";
+			if (std::filesystem::exists("/sys/module/ntfs")) return "ntfs";
 
 			proc::runCommand({"modprobe", "ntfs3"});
-			if (fs::exists("/sys/module/ntfs3", ec)) return "ntfs3";
+			if (std::filesystem::exists("/sys/module/ntfs3")) return "ntfs3";
 
 			return {};
 
@@ -613,7 +673,7 @@ namespace {
 
 	namespace win_iso_steps {
 
-		using Entries = std::span<const write2usb_detail::IsoCopyEntry>;
+		using EntryVec = std::vector<iso::IsoCopyEntry>;
 
 		/**
 		 * @brief Partition and format the target before mounting either volume.
@@ -678,8 +738,8 @@ namespace {
 		 * @brief Copy the payload before the bootloader, then flush both volumes.
 		 */
 		bool runCopyPasses(auto runPass, const MountedTargets& targets,
-			Entries payload, Entries esp, copy::CopyChecksums& payloadChecksums,
-			copy::CopyChecksums& espChecksums) {
+			EntryVec& payload, EntryVec& esp, std::vector<std::uint64_t>& payloadChecksums,
+			std::vector<std::uint64_t>& espChecksums) {
 
 			if (!runPass(payload, payloadChecksums, copy::kBufferSize)) return false;
 			if (!runPass(esp, espChecksums, copy::kFatBufferSize)) return false;
@@ -724,17 +784,17 @@ namespace {
 		/**
 		 * @brief Verify the selected destination files against their expected contents.
 		 */
-		bool verifyEntries(Entries entries, const copy::CopyChecksums& checksums,
+		bool verifyEntries(const EntryVec& entries, const std::vector<std::uint64_t>& checksums,
 			char* buffer, std::size_t bufferSize, usb_verify::ReadbackProgress& progress) {
 
 			std::size_t index = 0;
 			for (const auto& entry : entries) {
 				if (windowsCancelled()) return false;
 				if (entry.isDir) {
-					posix::Stat info{};
-					if (posix::lstat(entry.dst.get(), &info) != 0 || !posix::isDirectory(info.st_mode)) return false;
+					std::error_code ec;
+					if (!fs::is_directory(fs::symlink_status(entry.dst, ec)) || ec) return false;
 				} else {
-					if (index >= checksums.size() || !usb_verify::verifyFile(entry.dst.get(), entry.size,
+					if (index >= checksums.size() || !usb_verify::verifyFile(entry.dst, entry.size,
 					      checksums[index++], buffer, bufferSize, progress)) return false;
 				}
 			}
@@ -746,9 +806,9 @@ namespace {
 		 * @brief Check the copied Windows image after the final flush.
 		 */
 		bool verifyCopiedEntries(const MountedTargets& targets,
-			Entries ntfsEntries, Entries espEntries,
-			const copy::CopyChecksums& ntfsChecksums,
-			const copy::CopyChecksums& espChecksums,
+			const EntryVec& ntfsEntries, const EntryVec& espEntries,
+			const std::vector<std::uint64_t>& ntfsChecksums,
+			const std::vector<std::uint64_t>& espChecksums,
 			const AlignedBuffer& ioBuf,
 			usb_verify::ReadbackProgress& readback) {
 
@@ -763,6 +823,19 @@ namespace {
 
 		}
 
+		/** @brief Sample the Windows copy using its longer stall threshold. */
+		void monitorCopy(std::stop_token stop, ProgressInfo& slot,
+			const std::atomic<std::uint64_t>& written, std::uint64_t totalBytes) {
+
+			write_telemetry::SpeedEstimator estimator(write_telemetry::Clock::now(),
+				write_telemetry::windowsStallTimeoutSeconds);
+			while (!stop.stop_requested()) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(500));
+				write_telemetry::update(slot, estimator, written, totalBytes);
+			}
+
+		}
+
 	} // namespace win_iso_steps
 
 } // namespace
@@ -770,23 +843,6 @@ namespace {
 // ---------------------------------------------------------------------------
 // Global scope: public entry points
 // ---------------------------------------------------------------------------
-
-/** @brief Sample Windows copy progress until the owner stops or leaves scope. */
-bool write2usb_detail::WindowsCopyMonitor::start(ProgressInfo& slot,
-	const std::atomic<std::uint64_t>& written, std::uint64_t totalBytes) {
-
-	const int error = worker.start([this, &slot, &written, totalBytes] {
-		write_telemetry::SpeedEstimator estimator(write_telemetry::Clock::now(),
-			write_telemetry::windowsStallTimeoutSeconds);
-		while (!stopping.load()) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(500));
-			write_telemetry::update(slot, estimator, written, totalBytes);
-		}
-	});
-	if (error) return slot.failUnlessCancelled();
-	return true;
-
-}
 
 /**
  * @brief Copy Windows ISO contents to prepared filesystems and optionally
@@ -802,30 +858,28 @@ static bool copyAndVerifyWindowsIso(
 
 	namespace steps = win_iso_steps;
 
-	iso::IsoEntryList ntfsList, espList;
+	std::vector<iso::IsoCopyEntry> ntfsEntries, espEntries;
 	std::uint64_t totalBytes = 0;
 
-	if (!write2usb_detail::enumerateIsoEntries(
+	if (!iso::enumerateIsoEntries(
 			isoMnt, targets.isoType, targets.fatScope.path, targets.ntfsScope.path,
-			ntfsList, espList, totalBytes, windowsCancelled))
+			ntfsEntries, espEntries, totalBytes))
 		return slot.failUnlessCancelled();
-	const auto ntfsEntries = ntfsList.view();
-	const auto espEntries = espList.view();
 
 	std::atomic<std::uint64_t> totalBytesWrittenAccumulator{0};
 	const auto startTime = write_telemetry::Clock::now();
-	write2usb_detail::WindowsCopyMonitor monitor;
-	if (!monitor.start(slot, totalBytesWrittenAccumulator, totalBytes)) return false;
+	std::jthread monitor(steps::monitorCopy, std::ref(slot),
+		std::cref(totalBytesWrittenAccumulator), totalBytes);
 
 	constexpr std::size_t bufferSize = std::max(copy::kBufferSize, copy::kFatBufferSize);
 
 	AlignedBuffer ioBuf(bufferSize, copy::kBufferAlign);
 	if (!ioBuf) return slot.failUnlessCancelled();
 
-	copy::CopyChecksums ntfsChecksums, espChecksums;
+	std::vector<std::uint64_t> ntfsChecksums, espChecksums;
 	const bool buffered = slot.bufferedWrites ? *slot.bufferedWrites : write2usbBufferedEnabled();
 
-	auto runPass = [&](steps::Entries entries, copy::CopyChecksums& checksums, std::size_t size) {
+	auto runPass = [&](steps::EntryVec& entries, std::vector<std::uint64_t>& checksums, std::size_t size) {
 		const copy::CopyOptions options{
 			.checksums = slot.verifyRequested ? &checksums : nullptr,
 			.buffered = buffered,
@@ -841,7 +895,8 @@ static bool copyAndVerifyWindowsIso(
 
 	// Copying and the final filesystem flush have succeeded.
 	slot.writeCompleted.store(true);
-	monitor.stop();
+	monitor.request_stop();
+	monitor.join();
 	slot.bytesWritten.store(totalBytesWrittenAccumulator.load());
 
 	if (slot.verifyRequested && windowsCancelled()) return false;
@@ -893,11 +948,10 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
 
 	mnt::ScopedMount isoScope(isoMntBuf);
 
-	const auto type = iso::mountAndClassify(isoScope, isoPath);
-	if (!type) return slot.failUnlessCancelled();
+	if (!isoScope.mount(isoPath, "ro,loop")) return slot.failUnlessCancelled();
 
 	const auto& isoMnt = isoScope.path;
-	const IsoType isoType = *type;
+	const IsoType isoType = iso::detectIsoType(isoMnt);
 
 	std::string fatPart, ntfsPart;
 	if (!steps::prepareDevice(device, isoType, fatPart, ntfsPart))

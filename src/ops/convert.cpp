@@ -24,16 +24,30 @@ import isocmd.util.stringManipulation;
 namespace {
 
 	/**
+	 * @brief Keep the converter and cache for each format together.
+	 */
+	struct Backend {
+		decltype(&convertCcdToIso) convert;
+		ImageFormat cache;
+	};
+
+	/**
 	 * @brief Resolve once per batch, retaining the CCD fallback for unknown formats.
 	 */
-	auto backendFor(ImageFormat format) {
-		// Indexed in ImageFormat declaration order, independent of the menu.
-		static constexpr decltype(&convertCcdToIso) backends[]{
-			convertCcdToIso, convertMdfToIso, convertNrgToIso, convertDaaToIso,
-			convertUifToIso, convertB5iToIso, convertCdiToIso, convertPdiToIso
-		};
-		static_assert(std::size(backends) == std::size(imageFormats));
-		return backends[static_cast<std::size_t>(format)];
+	Backend backendFor(ImageFormat format) {
+
+		using Kind = ImageFormat;
+		switch (format) {
+			case ImageFormat::Mdf: return {convertMdfToIso, Kind::Mdf};
+			case ImageFormat::Nrg: return {convertNrgToIso, Kind::Nrg};
+			case ImageFormat::Daa: return {convertDaaToIso, Kind::Daa};
+			case ImageFormat::Uif: return {convertUifToIso, Kind::Uif};
+			case ImageFormat::B5i: return {convertB5iToIso, Kind::B5i};
+			case ImageFormat::Cdi: return {convertCdiToIso, Kind::Cdi};
+			case ImageFormat::Pdi: return {convertPdiToIso, Kind::Pdi};
+			default: return {convertCcdToIso, Kind::Ccd};
+		}
+
 	}
 
 	/**
@@ -76,9 +90,12 @@ namespace {
 	std::string deriveOutputPath(const std::string& inputPath) {
 
 		std::string outputPath = inputPath;
-		const auto separator = outputPath.find_last_of("./");
-		if (separator != std::string::npos && outputPath[separator] == '.')
-			outputPath[separator] = '_';
+		const auto dotPos = outputPath.find_last_of('.');
+		const auto slashPos = outputPath.find_last_of('/');
+		if (dotPos != std::string::npos &&
+			(slashPos == std::string::npos || dotPos > slashPos)) {
+			outputPath[dotPos] = '_';
+		}
 		outputPath.append(".iso");
 		return outputPath;
 
@@ -93,7 +110,7 @@ namespace {
 		 * @brief Resolve ownership and presentation before processing the first file.
 		 */
 		ConversionBatch(const ConversionBatchData& data, ImageFormat mode)
-			: batch(data), format(imageInfo(mode).format), convert(backendFor(format)) {}
+			: batch(data), backend(backendFor(mode)) {}
 
 		/**
 		 * @brief Validate one source and only clean up outputs after backend dispatch.
@@ -105,13 +122,14 @@ namespace {
 			if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed))
 				return cancel(display);
 
-			std::error_code ec;
-			if (!std::filesystem::exists(input, ec)) {
-				return unavailable(input, display, ec);
+			if (!std::filesystem::exists(input)) {
+				imageCaches.erasePath(backend.cache, input);
+				return fail(display, "MissingFile", themes.missingLabel);
 			}
 			if (!std::ifstream(input)) return fail(display, "NoAccess", themes.errLabel);
 
 			const auto output = deriveOutputPath(input);
+			std::error_code ec;
 			const auto status = std::filesystem::symlink_status(output, ec);
 			if (std::filesystem::exists(status)) {
 				if (std::filesystem::is_regular_file(status)) collect(output);
@@ -123,10 +141,10 @@ namespace {
 				return cancel(display);
 
 			std::atomic<bool> cancelled{false};
-			if (convert(input, output, batch.completedBytes, &cancelled))
+			if (backend.convert(input, output, batch.completedBytes, &cancelled))
 				return success(output, getFileType(name));
 
-			if (std::filesystem::exists(output, ec)) std::filesystem::remove(output, ec);
+			if (std::filesystem::exists(output)) std::filesystem::remove(output);
 			if (cancelled.load(std::memory_order_relaxed)) return cancel(display);
 			fail(display, "Failed", themes.errLabel);
 
@@ -135,15 +153,8 @@ namespace {
 		BatchReporter results;
 
 	private:
-		void unavailable(const std::string& input, const std::string& display, std::error_code ec) {
-			if (ec) return fail(display, "NoAccess", themes.errLabel);
-			imageCaches.erasePath(format, input);
-			fail(display, "MissingFile", themes.missingLabel);
-		}
-
 		const ConversionBatchData& batch;
-		const ImageFormat format;
-		decltype(&convertCcdToIso) const convert;
+		const Backend backend;
 		const ConversionThemeStrings themes = getConversionThemeStrings();
 		const std::pair<posix::uid_t, posix::gid_t> owner = invokingOwner();
 
@@ -234,7 +245,7 @@ static void convertToISO(std::span<const std::string> paths, ImageFormat mode,
 }
 
 /**
- * @brief Batch-converts disk image files (BIN, IMG, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI,
+ * @brief Batch-converts disk image files (BIN, IMG, MDF, NRG, CCD, DAA, GBI, UIF, B5I, BWI, CDI,
  * PDI) to ISO format.
  *
  * Iterates over @p imageFiles, performing per-file validation (existence and

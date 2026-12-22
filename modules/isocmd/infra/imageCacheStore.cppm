@@ -21,6 +21,7 @@ export {
 	/// Owns and manages independent caches for supported image formats.
 	class ImageCacheStore {
 	public:
+
 		/**
 		 * @brief Returns direct access to the specified cache entry.
 		 * @note Callers must hold the entry mutex or access the cache
@@ -34,17 +35,17 @@ export {
 		/// Removes all occurrences of a path under the entry mutex.
 		void erasePath(ImageFormat kind, const std::string& path);
 
-		/// Look up a primary menu key, excluding extension aliases.
-		ImageCacheEntry* find(std::string_view key) {
-			const auto* info = imageInfoForKey(key);
-			return info ? &entry(info->format) : nullptr;
+		/**
+		 * @brief Resolves an image format key to its cache category.
+		 * @return The matching category, or std::nullopt for an unknown key.
+		 */
+		static std::optional<ImageFormat> kindFor(std::string_view mode) {
+			if (const auto* info = imageInfoForKey(mode)) return info->format;
+			return std::nullopt;
 		}
 
-		/// Iterate in format order for startup reservation and coordinated sorting.
-		std::span<ImageCacheEntry> entries() { return entries_; }
-
 	private:
-		std::array<ImageCacheEntry, std::size(imageFormats)> entries_;
+		std::array<ImageCacheEntry, 8> entries_;
 	};
 
 	/// Shared image cache store.

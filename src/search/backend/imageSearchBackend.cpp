@@ -8,8 +8,7 @@
 module isocmd.search.backend.imageSearchBackend;
 
 import std;
-import isocmd.util.directoryScan;
-import isocmd.converters.shared.imageFormat;
+import isocmd.util.sort;
 import isocmd.infra.cancellation;
 import isocmd.infra.imageCacheStore;
 import isocmd.search.backend.searchObservers;
@@ -22,14 +21,23 @@ namespace fs = std::filesystem;
 /**
  * @brief Matches the selected format's extensions case-insensitively.
  */
-static bool matchesImageFormat(const fs::path& entry, const ImageFormatInfo& format) {
+static bool matchesImageFormat(const fs::path& entry, ImageFormat kind) {
 
 	std::string extLower = entry.extension().string();
-	if (extLower.size() < 2) return false;
 	toLowerInPlace(extLower);
 
-	const auto suffix = std::string_view(extLower).substr(1);
-	return format.accepts(suffix);
+	using Kind = ImageFormat;
+	switch (kind) {
+		case Kind::Daa: return extLower == ".daa" || extLower == ".gbi";
+		case Kind::Mdf: return extLower == ".mdf";
+		case Kind::Nrg: return extLower == ".nrg";
+		case Kind::Uif: return extLower == ".uif";
+		case Kind::B5i: return extLower == ".b5i" || extLower == ".bwi";
+		case Kind::Cdi: return extLower == ".cdi";
+		case Kind::Pdi: return extLower == ".pdi";
+		case Kind::Ccd: return extLower == ".bin" || extLower == ".img";
+	}
+	return false;
 
 }
 
@@ -44,40 +52,39 @@ static std::unordered_set<std::string> scanImageDirectory(const std::string& pat
 
 	std::unordered_set<std::string> coveredPaths;
 	std::unordered_set<std::string> localFileNames;
-	const auto& format = imageInfo(kind);
 	SearchFileCounter fileCounter(totalFiles, observers);
 
-	directory_scan::Tree scan(path);
-	for (; scan; scan.advance()) {
-		const auto& entry = scan.entry();
-		if (GlobalState::g_operationCancelled.load()) {
-			fileCounter.flush();
-			if (observers.cancelled) observers.cancelled();
-			break;
+	try {
+		for (const auto& entry : fs::recursive_directory_iterator(path)) {
+			if (GlobalState::g_operationCancelled.load()) {
+				fileCounter.flush();
+				if (observers.cancelled) observers.cancelled();
+				break;
+			}
+
+			// Only a real directory reached by this iterator can cover an explicit root.
+			if (!pendingPaths.empty() &&
+				pendingPaths.contains(entry.path().native()) &&
+				fs::is_directory(entry.symlink_status())) {
+				coveredPaths.insert(entry.path().native());
+			}
+
+			if (!entry.is_regular_file()) continue;
+
+			fileCounter.recordFile();
+
+			if (matchesImageFormat(entry.path(), kind)) {
+				auto fileName = entry.path().string();
+				if (!cacheSet.contains(fileName)) localFileNames.insert(std::move(fileName));
+			}
 		}
-
-		// Only a real directory reached by this iterator can cover an explicit root.
-		if (!pendingPaths.empty() &&
-			pendingPaths.contains(entry.path().native()) &&
-			fs::is_directory(scan.linkStatus())) {
-			coveredPaths.insert(entry.path().native());
+		// A failed traversal cannot establish coverage of any deferred root.
+		if (!GlobalState::g_operationCancelled.load()) {
+			for (const auto& covered : coveredPaths) pendingPaths.erase(covered);
 		}
-
-		if (!scan.regularFile()) continue;
-
-		fileCounter.recordFile();
-
-		if (matchesImageFormat(entry.path(), format)) {
-			auto fileName = entry.path().string();
-			if (!cacheSet.contains(fileName)) localFileNames.insert(std::move(fileName));
-		}
-	}
-	// Failed or cancelled traversals cannot establish coverage of deferred roots.
-	if (scan.error) {
+	} catch (const fs::filesystem_error& e) {
 		fileCounter.flush();
-		if (observers.error) observers.error(path, scan.error->what());
-	} else if (!GlobalState::g_operationCancelled.load()) {
-		for (const auto& covered : coveredPaths) pendingPaths.erase(covered);
+		if (observers.error) observers.error(path, e.what());
 	}
 	fileCounter.flush();
 
@@ -104,7 +111,7 @@ static std::vector<ImageSearchGroup> groupSearchPaths(const std::vector<std::str
 		if (path.size() > 1 && path.back() == '/') path.pop_back();
 		paths.push_back(std::move(path));
 	}
-	std::sort(paths.begin(), paths.end());
+	sortStringsLexically(paths);
 	paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
 
 	std::vector<ImageSearchGroup> groups;
@@ -139,7 +146,7 @@ static std::unordered_set<std::string> scanImageGroup(ImageSearchGroup group,
 	const SearchObservers& observers, std::atomic<std::size_t>& totalFiles) {
 	auto result = scanImageDirectory(group.root, kind, cacheSet, observers, totalFiles, group.descendants);
 	std::vector<std::string> remaining(group.descendants.begin(), group.descendants.end());
-	std::sort(remaining.begin(), remaining.end());
+	sortStringsLexically(remaining);
 	for (const auto& path : remaining) {
 		if (GlobalState::g_operationCancelled.load()) break;
 		if (!group.descendants.erase(path)) continue;
@@ -161,14 +168,17 @@ static void scanPathsParallel(std::vector<ImageSearchGroup> groups,
 	// The snapshot outlives every task, including on partial submission failure.
 	const auto cacheSet = imageCaches.lookupSnapshot(kind);
 	auto& pool = getStaticThreadPool();
-	WorkerGroup<std::unordered_set<std::string>> scans(pool, groups.size());
-	for (auto& group : groups) {
-		scans.submit([group = std::move(group), kind, &cacheSet, &observers, &totalFiles]() mutable {
-			return scanImageGroup(std::move(group), kind, cacheSet, observers, totalFiles);
+	std::vector<std::unordered_set<std::string>> results(groups.size());
+	WorkerGroup<void> scans(pool, groups.size());
+	for (std::size_t i = 0; i < groups.size(); ++i) {
+		scans.submit([group = std::move(groups[i]), kind, &cacheSet, &observers, &totalFiles,
+			&result = results[i]]() mutable {
+			result = scanImageGroup(std::move(group), kind, cacheSet, observers, totalFiles);
 		});
 	}
 	scans.wait();
-	scans.collect([&](auto result) { discoveredImagePaths.merge(result); });
+	auto result = results.begin();
+	scans.collect([&] { discoveredImagePaths.merge(*result++); });
 }
 
 /**
@@ -177,14 +187,15 @@ static void scanPathsParallel(std::vector<ImageSearchGroup> groups,
 static void updateImageSearchCache(std::vector<std::string>& currentCache,
 	const std::unordered_set<std::string>& discoveredImagePaths) {
 
-	const std::unordered_set<std::string> currentCacheSet(currentCache.begin(), currentCache.end());
+	std::unordered_set<std::string> currentCacheSet(currentCache.begin(), currentCache.end());
 	std::vector<std::string> newFiles;
 
 	for (const auto& fileName : discoveredImagePaths) {
-		if (!currentCacheSet.contains(fileName)) newFiles.push_back(fileName);
+		if (currentCacheSet.insert(fileName).second) newFiles.push_back(fileName);
 	}
 
-	currentCache.append_range(std::views::as_rvalue(newFiles));
+	if (!newFiles.empty()) currentCache.insert(currentCache.end(),
+		std::make_move_iterator(newFiles.begin()), std::make_move_iterator(newFiles.end()));
 
 }
 

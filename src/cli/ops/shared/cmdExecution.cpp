@@ -11,7 +11,7 @@
 module isocmd.cli.cmdAutomation;
 
 import std;
-import isocmd.util.directoryScan;
+import isocmd.util.sort;
 import isocmd.util.stringManipulation;
 import isocmd.ui.bar.progressBar;
 import isocmd.ops.mountRecords;
@@ -37,17 +37,23 @@ using namespace IsoCli;
  * @brief Print a bold/reset-coloured informational line to stdout.
  *        Unless silentMode is set, print BoldReset and a newline before the message.
  */
-void IsoCli::verboseInfo(bool silentMode, const std::string& msg) {
+void IsoCli::verboseInfo(bool silentMode, std::string_view msg) {
 
 	if (silentMode) return;
 	std::cout << UI::Palette::BoldReset << "\n" << msg;
+}
+
+void IsoCli::verboseInfo(bool silentMode, std::initializer_list<std::string_view> parts) {
+	std::string message;
+	appendText(message, parts);
+	verboseInfo(silentMode, message);
 }
 
 /**
  * @brief Print a themed warning notice to stdout and append a blank line.
  *        Gated by silentMode.
  */
-void IsoCli::verboseWarn(bool silentMode, const std::string& msg) {
+void IsoCli::verboseWarn(bool silentMode, std::string_view msg) {
 
 	const PrintListTheme c = getListColors();
 	if (silentMode) return;
@@ -74,6 +80,14 @@ void IsoCli::warnMsg(bool silentMode, std::string_view reason, std::string_view 
 	std::cerr << UI::Palette::Reset;
 }
 
+/** @brief Report a filesystem exception using the shared CLI warning format. */
+void IsoCli::warnFilesystemError(bool silentMode, std::string_view prefix,
+	const fs::filesystem_error& error, std::string_view path) {
+	std::string reason;
+	appendText(reason, {prefix, error.what()});
+	warnMsg(silentMode, reason, path);
+}
+
 /**
  * @brief Emit a coloured error to stderr.
  *        Always shown regardless of silentMode.
@@ -84,40 +98,26 @@ void IsoCli::errMsg(std::string_view msg) {
 	std::cerr << c.indexA << "\n" << "Error: " << msg << UI::Palette::Reset << "\n\n";
 }
 
-void IsoCli::warnPathError(const ParsedArgs& args, const std::string& raw, const fs::path& path,
-	const char* operation, std::error_code ec) {
-	const fs::filesystem_error error(operation, path, ec);
-	warnMsg(args.silentMode, std::string("Error processing path: ") + error.what(), raw);
-}
-
 /**
  * @brief Recursion skips symlinks. Explicit input paths still follow them.
  */
 static void scanDirectory(const fs::path& dir, const ParsedArgs& args, int depth, InputSet& files,
 	bool& hasErrors, bool (*accept)(const fs::path&)) {
-	directory_scan::Directory scan(dir);
-	for (; scan; scan.advance()) {
-		if (GlobalState::g_operationCancelled.load()) return;
-		const auto& path = scan.entry().path();
-		if (scan.symlink()) continue;
-		if (scan.regularFile()) {
-			if (accept(path)) scan.insertCanonical(files);
-		} else if (scan.directory() && (args.maxDepth == -1 || depth < args.maxDepth)) {
-			scanDirectory(path, args, depth + 1, files, hasErrors, accept);
+	try {
+		for (const auto& entry : fs::directory_iterator(dir)) {
+			if (GlobalState::g_operationCancelled.load()) return;
+			if (entry.is_symlink()) continue;
+			if (entry.is_regular_file()) {
+				if (accept(entry.path()))
+					files.insert(fs::canonical(entry.path()).string());
+			} else if (entry.is_directory() && (args.maxDepth == -1 || depth < args.maxDepth)) {
+				scanDirectory(entry.path(), args, depth + 1, files, hasErrors, accept);
+			}
 		}
-	}
-	if (scan.error) {
-		warnMsg(args.silentMode, std::string("Error scanning directory: ") + scan.error->what(), dir.string());
+	} catch (const fs::filesystem_error& e) {
+		warnFilesystemError(args.silentMode, "Error scanning directory: ", e, dir.string());
 		hasErrors = true;
 	}
-}
-
-static void announceScan(const fs::path& path, const ParsedArgs& args) {
-	const std::string depth =
-		args.maxDepth == 0
-		? "surface scan"
-		: "max depth: " + (args.maxDepth < 0 ? "unlimited" : std::to_string(args.maxDepth));
-	verboseInfo(args.silentMode, "Scanning directory " + path.string() + " (" + depth + ")...");
 }
 
 /**
@@ -134,30 +134,31 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 		}
 		if (!seen.insert(raw).second) continue;
 		fs::path path(raw);
-		std::error_code ec;
-		const auto status = fs::status(path, ec);
-		if (!fs::status_known(status)) {
-			warnPathError(args, raw, path, "status", ec);
-		} else if (!fs::exists(status)) {
-			warnMsg(args.silentMode, "does not exist, skipping.", raw);
-		} else if (fs::is_regular_file(status)) {
-			if (accept(path)) {
-				const auto canonical = fs::canonical(path, ec);
-				if (!ec) {
-					files.insert(canonical.string());
+		try {
+			if (!fs::exists(path)) {
+				warnMsg(args.silentMode, "does not exist, skipping.", raw);
+			} else if (fs::is_regular_file(path)) {
+				if (accept(path)) {
+					files.insert(fs::canonical(path).string());
 					continue;
 				}
-				warnPathError(args, raw, path, "cannot make canonical path", ec);
-			} else warnMsg(args.silentMode, invalid, raw);
-		} else if (fs::is_directory(status)) {
-			disableInput();
-			announceScan(path, args);
-			scanDirectory(path, args, 0, files, hasErrors, accept);
-			if (noScanDir)
-				*noScanDir = false;
-			continue;
-		} else {
-			warnMsg(args.silentMode, "is not a valid file or directory, skipping.", raw);
+				warnMsg(args.silentMode, invalid, raw);
+			} else if (fs::is_directory(path)) {
+				disableInput();
+				const std::string depth =
+					args.maxDepth == 0
+					? "surface scan"
+					: "max depth: " + (args.maxDepth < 0 ? "unlimited" : std::to_string(args.maxDepth));
+				verboseInfo(args.silentMode, {"Scanning directory ", path.string(), " (", depth, ")..."});
+				scanDirectory(path, args, 0, files, hasErrors, accept);
+				if (noScanDir)
+					*noScanDir = false;
+				continue;
+			} else {
+				warnMsg(args.silentMode, "is not a valid file or directory, skipping.", raw);
+			}
+		} catch (const fs::filesystem_error& e) {
+			warnFilesystemError(args.silentMode, "Error processing path: ", e, raw);
 		}
 		hasErrors = true;
 	}
@@ -171,7 +172,7 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 static void runMountBatch(const InputSet& inputs, bool mounting, bool silent, OperationBatchResults& r) {
 
 	std::vector<std::string> paths(inputs.begin(), inputs.end());
-	std::sort(paths.begin(), paths.end());
+	sortStringsLexically(paths);
 	auto process = [&](const std::vector<std::string>& batch) {
 		if (mounting)
 			mountIsoFiles(batch, &r.completedTasks, &r.failedTasks, &r.skippedTasks, silent,
@@ -241,10 +242,8 @@ void IsoCli::printSummary(std::string_view operation, const OperationResultCount
 
 void IsoCli::announceBatch(bool silent, std::size_t count, std::string_view item, std::string_view verb) {
 	if (silent) return;
-	std::string message;
-	appendText(message, {"Located ", std::to_string(count), " ", item, count == 1 ? "" : "s",
+	verboseInfo(silent, {"Located ", std::to_string(count), " ", item, count == 1 ? "" : "s",
 	                     "; Attempting to ", verb, "...\n"});
-	verboseInfo(silent, message);
 }
 
 int IsoCli::executeMountBatch(const ParsedArgs& args, const InputSet& paths, bool hasErrors,

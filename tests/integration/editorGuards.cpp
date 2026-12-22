@@ -47,7 +47,7 @@ namespace isocmd_tests {
 		int sentinelHook() { return 0; }
 
 		/**
-		 * @brief Supply a test completion hook whose identity can be checked after scope exit.
+		 * @brief Supply a test completion hook whose identity can be checked after unwinding.
 		 */
 		std::vector<std::string> sentinelCompletion(std::string_view, int, int) { return {}; }
 
@@ -60,6 +60,7 @@ namespace isocmd_tests {
 		 * @brief Provide a signal disposition that the test can identify after cleanup.
 		 */
 		void sentinelSignal(int) {}
+		struct Unwind {};
 
 		/**
 		 * @brief Inspect the handler associated with an editor key sequence.
@@ -90,17 +91,28 @@ namespace isocmd_tests {
 		}
 
 		/**
-		 * @brief Exercise normal and early exits from the supplied guard scope.
+		 * @brief Exercise normal and exceptional exits from the supplied guard scope.
 		 */
 		void allExitPaths(auto body, auto after) {
 
-			for (int path = 0; path < 2; ++path) {
-				body(path);
+			for (int path = 0; path < 3; ++path) {
+				try { body(path); CHECK(path != 2); }
+				catch (const Unwind&) { CHECK(path == 2); }
 				after();
 			}
 
 		}
 
+		// The actual guards are exercised on normal fallthrough, early return,
+		// and C++ exception unwinding (never throw through line editor C callbacks).
+		/**
+		 * @brief Leave the fixture through the selected exit path.
+		 */
+		void leave(int path) {
+
+			if (path == 2) throw Unwind{};
+
+		}
 
 		/**
 		 * @brief Check selection shortcuts and their original bindings after cleanup.
@@ -139,7 +151,7 @@ namespace isocmd_tests {
 				guard.restore(); checkSelectionBindings(commands);
 				g_editorPendingText = "selection input";
 				if (exit == 1) return;
-				CHECK(exit == 0);
+				leave(exit);
 			}, [&] {
 				for (auto k : keys) key(k, editorInsertKey);
 				historyKeys(); key(esc, exit_handler);
@@ -158,7 +170,7 @@ namespace isocmd_tests {
 		 */
 		void searchBindings() {
 
-			for (int path = 0; path < 2; ++path) {
+			for (int path = 0; path < 3; ++path) {
 				editorCompletionHook = sentinelCompletion;
 				key("?", editorInsertKey);
 				auto run = [&] {
@@ -171,9 +183,9 @@ namespace isocmd_tests {
 					CHECK(editorCompletionHook == completeSpecialCommands);
 					editorAddHistory("temporary search");
 					if (path == 1) return;
-					CHECK(path == 0);
+					leave(path);
 				};
-				run();
+				try { run(); CHECK(path != 2); } catch (const Unwind&) { CHECK(path == 2); }
 				CHECK(editorCompletionHook == sentinelCompletion);
 				key("\t", ignoreEditorKeybinding); key("\f", editorInsertKey);
 				key("?", editorInsertKey); key(esc, exit_handler); historyKeys();
@@ -187,7 +199,7 @@ namespace isocmd_tests {
 		 */
 		void operationBindings() {
 
-			for (int path = 0; path < 2; ++path) {
+			for (int path = 0; path < 3; ++path) {
 				g_editorCompletionMode = 0;
 				auto run = [&] {
 					EditorKeyBindGuard keys;
@@ -200,9 +212,9 @@ namespace isocmd_tests {
 					key("\f", clearScreenAndBuffer); key("\t", completePrompt);
 					key(esc, sentinelKey); CHECK(editorStartupHook == sentinelHook);
 					if (path == 1) return;
-					CHECK(path == 0);
+					leave(path);
 				};
-				run();
+				try { run(); CHECK(path != 2); } catch (const Unwind&) { CHECK(path == 2); }
 				key("\t", ignoreEditorKeybinding); key("\f", ignoreEditorKeybinding);
 				key(esc, exit_handler);
 				CHECK(!editorStartupHook && g_editorCompletionMode == 0);
@@ -214,7 +226,7 @@ namespace isocmd_tests {
 				editorBindKey('\f', sentinelKey);
 				key("\f", sentinelKey);
 				if (exit == 1) return;
-				CHECK(exit == 0);
+				leave(exit);
 			}, [] { key("\f", ignoreEditorKeybinding); key("\t", sentinelKey); });
 			g_editorCompletionMode = 1;
 			{ EditorCompletionModeGuard outer; g_editorCompletionMode = 0;
@@ -231,7 +243,7 @@ namespace isocmd_tests {
 
 			Binding previewUp = nullptr, previewDown = nullptr;
 			EditorRedisplay* previewDisplay = nullptr;
-			for (int path = 0; path < 2; ++path) {
+			for (int path = 0; path < 3; ++path) {
 				std::weak_ptr<RefreshState> owner;
 				const auto pageSize = GlobalState::ITEMS_PER_PAGE;
 				auto run = [&] {
@@ -258,9 +270,9 @@ namespace isocmd_tests {
 					CHECK(repaintLivePreviewOnResizeIfConfigured() && livePreviewWasRepainted());
 					CHECK(GlobalState::ITEMS_PER_PAGE == pageSize && !activeFilter.has_value());
 					if (path == 1) return;
-					CHECK(path == 0);
+					leave(path);
 				};
-				run();
+				try { run(); CHECK(path != 2); } catch (const Unwind&) { CHECK(path == 2); }
 				historyKeys(); CHECK(editorRedisplayHook == editorRedisplay);
 				CHECK(owner.expired() && !livePreviewWasRepainted());
 				CHECK(!repaintLivePreviewOnResizeIfConfigured());
@@ -336,7 +348,7 @@ namespace isocmd_tests {
 		 */
 		void mappingBindings() {
 
-			for (int path = 0; path < 2; ++path) {
+			for (int path = 0; path < 3; ++path) {
 				const TerminalSnapshot before;
 				auto run = [&] {
 					TerminalStateGuard mapping;
@@ -349,12 +361,12 @@ namespace isocmd_tests {
 						CHECK(editorCompletionHook == completeUsbMapping);
 						CHECK(editorCompletionDisplayHook == display);
 						if (exit == 1) return;
-						CHECK(exit == 0);
+						leave(exit);
 					}, [&] { mappingKeys(); CHECK(editorCompletionDisplayHook == display); });
 					if (path == 1) return;
-					CHECK(path == 0);
+					leave(path);
 				};
-				run();
+				try { run(); CHECK(path != 2); } catch (const Unwind&) { CHECK(path == 2); }
 				CHECK(!editorCompletionHook);
 				CHECK(editorCompletionDisplayHook == displayCompletionMatches);
 				key("\t", ignoreEditorKeybinding); key("\f", ignoreEditorKeybinding);
@@ -373,7 +385,7 @@ namespace isocmd_tests {
 		/**
 		 * @brief Verify cleanup when a resize watcher leaves scope unexpectedly.
 		 */
-		void watcherRestoration() {
+		void watcherUnwinding() {
 
 			editorEventHook = sentinelHook;
 			const auto oldResizeHook = editorResizeHook;
@@ -381,7 +393,7 @@ namespace isocmd_tests {
 			const auto sentinelResize = +[] {};
 			editorResizeHook = sentinelResize;
 			const TerminalSnapshot before;
-			for (int path = 0; path < 2; ++path) {
+			for (int path = 0; path < 3; ++path) {
 				auto run = [&] {
 					ListResizeWatcher watcher([] {});
 					CHECK(editorEventHook == sentinelHook);
@@ -389,9 +401,9 @@ namespace isocmd_tests {
 					CHECK(editorResizeWakeFd >= 0);
 					CHECK(TerminalSnapshot{}.resize.sa_flags & posix::kSA_SIGINFO);
 					if (path == 1) return;
-					CHECK(path == 0);
+					leave(path);
 				};
-				run();
+				try { run(); CHECK(path != 2); } catch (const Unwind&) { CHECK(path == 2); }
 				CHECK(editorEventHook == sentinelHook && editorResizeHook == sentinelResize);
 				CHECK(editorResizeWakeFd == oldWakeFd);
 				sameTerminal(before, TerminalSnapshot{});
@@ -463,6 +475,7 @@ namespace isocmd_tests {
 
 		int settingsStage = 0;
 		Binding numericTab = nullptr;
+		std::string settingsFailure;
 
 		unsigned long lastSettingsSession = 0;
 
@@ -507,15 +520,17 @@ namespace isocmd_tests {
 			const auto session = terminal_sync::lineEditorSession();
 			if (session == lastSettingsSession) return 0;
 			lastSettingsSession = session;
-			CHECK(settingsStage < 6);
-			CHECK(editorCompletionDisplayHook == displayCompletionMatches);
-			CHECK(!editorStartupHook && SettingsEditorRepaint::get());
-			key(esc, exit_handler);
-			if (settingsStage == 1 || settingsStage == 2) {
-				CHECK((g_activeSettingValues != nullptr) == (settingsStage == 1));
-				checkSettingsValue();
-			}
-			else checkSettingsMenu();
+			try {
+				CHECK(settingsStage < 6);
+				CHECK(editorCompletionDisplayHook == displayCompletionMatches);
+				CHECK(!editorStartupHook && SettingsEditorRepaint::get());
+				key(esc, exit_handler);
+				if (settingsStage == 1 || settingsStage == 2) {
+					CHECK((g_activeSettingValues != nullptr) == (settingsStage == 1));
+					checkSettingsValue();
+				}
+				else checkSettingsMenu();
+			} catch (const std::exception& e) { if (settingsFailure.empty()) settingsFailure = e.what(); }
 			std::cout << "RAII-SETTINGS-" << settingsStage++ << "-READY\n" << std::flush;
 			return 0;
 
@@ -534,6 +549,7 @@ namespace isocmd_tests {
 			lastSettingsSession = terminal_sync::lineEditorSession();
 			editorEventHook = observeSettings;
 			interactiveConfigEditor(config.string());
+			if (!settingsFailure.empty()) throw std::runtime_error(settingsFailure);
 			CHECK(settingsStage == 6);
 			CHECK(!g_activeSettingValues && !editorCompletionHook);
 			CHECK(editorCompletionDisplayHook == displayCompletionMatches);
@@ -554,27 +570,33 @@ namespace isocmd_tests {
 	 */
 	int lineEditorGuardsChild() {
 
-		editorClearHistory();
-		enable_ctrl_d();
-		posix::SignalAction action{};
-		posix::signalHandler(action) = sentinelSignal;
-		action.sa_flags = posix::kSA_RESTART;
-		posix::sigemptyset(&action.sa_mask); posix::sigaddset(&action.sa_mask, posix::kSIGUSR1);
-		CHECK(posix::sigaction(posix::kSIGWINCH, &action, nullptr) == 0);
-		CHECK(posix::sigaction(posix::kSIGINT, &action, nullptr) == 0);
-		posix::sigset_t blocked{};
-		posix::sigemptyset(&blocked); posix::sigaddset(&blocked, posix::kSIGUSR2);
-		CHECK(posix::sigprocmask(posix::kSIG_BLOCK, &blocked, nullptr) == 0);
-		selectionBindings(); searchBindings(); operationBindings(); previewBindings();
-		mappingBindings(); watcherRestoration();
-		cancellationPrompt(false); cancellationPrompt(true);
-		const TerminalSnapshot before;
-		pressEnterToReturnWithRepaint([] { std::cout << "RAII-PAUSE" << std::flush; });
-		sameTerminal(before, TerminalSnapshot{});
-		workerResizePrompt();
-		settingsBindings();
-		std::cout << "RAII-GUARDS-PASS\n" << std::flush;
-		return 0;
+		try {
+			editorClearHistory();
+			enable_ctrl_d();
+			posix::SignalAction action{};
+			posix::signalHandler(action) = sentinelSignal;
+			action.sa_flags = posix::kSA_RESTART;
+			posix::sigemptyset(&action.sa_mask); posix::sigaddset(&action.sa_mask, posix::kSIGUSR1);
+			CHECK(posix::sigaction(posix::kSIGWINCH, &action, nullptr) == 0);
+			CHECK(posix::sigaction(posix::kSIGINT, &action, nullptr) == 0);
+			posix::sigset_t blocked{};
+			posix::sigemptyset(&blocked); posix::sigaddset(&blocked, posix::kSIGUSR2);
+			CHECK(posix::sigprocmask(posix::kSIG_BLOCK, &blocked, nullptr) == 0);
+			selectionBindings(); searchBindings(); operationBindings(); previewBindings();
+			mappingBindings(); watcherUnwinding();
+			cancellationPrompt(false); cancellationPrompt(true);
+			const TerminalSnapshot before;
+			try {
+				pressEnterToReturnWithRepaint([] { throw Unwind{}; });
+				CHECK(false);
+			} catch (const Unwind&) { sameTerminal(before, TerminalSnapshot{}); }
+			pressEnterToReturnWithRepaint([] { std::cout << "RAII-PAUSE" << std::flush; });
+			sameTerminal(before, TerminalSnapshot{});
+			workerResizePrompt();
+			settingsBindings();
+			std::cout << "RAII-GUARDS-PASS\n" << std::flush;
+			return 0;
+		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 
 	}
 }

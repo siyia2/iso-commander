@@ -45,10 +45,6 @@ struct ParsedArgs {
 };
 
 namespace IsoCli {
-	/// Preserve the filesystem operation, path and system diagnostic in CLI warnings.
-	void warnPathError(const ParsedArgs& args, const std::string& raw, const std::filesystem::path& path,
-		const char* operation, std::error_code ec);
-
 
 	/**
 	 * @brief Prints an informational message unless silent mode is enabled.
@@ -56,7 +52,9 @@ namespace IsoCli {
 	 * @param silentMode Whether informational output should be suppressed.
 	 * @param msg        Message to print.
 	 */
-	void verboseInfo(bool silentMode, const std::string& msg);
+	void verboseInfo(bool silentMode, std::string_view msg);
+	/** @brief Assemble informational text fragments using the shared display buffer helper. */
+	void verboseInfo(bool silentMode, std::initializer_list<std::string_view> parts);
 
 	/**
 	 * @brief Prints a warning message unless silent mode is enabled.
@@ -64,7 +62,7 @@ namespace IsoCli {
 	 * @param silentMode Whether warning output should be suppressed.
 	 * @param msg        Warning message to print.
 	 */
-	void verboseWarn(bool silentMode, const std::string& msg);
+	void verboseWarn(bool silentMode, std::string_view msg);
 
 	/**
 	 * @brief Prints a warning message with an optional associated path.
@@ -74,6 +72,7 @@ namespace IsoCli {
 	 * @param path       Optional path associated with the warning.
 	 */
 	void warnMsg(bool silentMode, std::string_view reason, std::string_view path = "");
+	void warnFilesystemError(bool silentMode, std::string_view prefix, const std::filesystem::filesystem_error& error, std::string_view path);
 
 	/**
 	 * @brief Prints an error message.

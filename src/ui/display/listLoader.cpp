@@ -24,7 +24,6 @@ import isocmd.ui.display.stringListView;
 import isocmd.ui.cli.syncOutput;
 import isocmd.ui.display.themes;
 import isocmd.util.sort;
-import isocmd.util.directoryScan;
 
 // =============================================================================
 // Constants
@@ -155,9 +154,14 @@ namespace {
 	std::vector<std::string> scanAndSortMountedIsoDirs() {
 
 		std::vector<std::string> dirs;
-		directory_scan::Directory scan(MOUNTED_ISO_PATH);
-		for (; scan; scan.advance())
-			if (scan.directory()) dirs.push_back(scan.entry().path().string());
+		std::error_code ec;
+
+		for (const auto& entry : std::filesystem::directory_iterator(MOUNTED_ISO_PATH, ec)) {
+			if (ec) break;
+			if (entry.is_directory()) {
+				dirs.push_back(entry.path().string());
+			}
+		}
 
 		sortFilesCaseInsensitive(dirs);
 		return dirs;
@@ -284,7 +288,8 @@ bool loadAndDisplayMountedISOs(Paths& isoDirs, const std::shared_ptr<RefreshStat
 void loadAndDisplayImageFiles(Paths& files, const std::string& fileType, bool& needsSorting,
 	bool isFiltered, bool list, const PrintListContext& context) {
 
-	auto* entry = imageCaches.find(fileType);
+	const auto kind = ImageCacheStore::kindFor(fileType);
+	auto* entry = kind ? &imageCaches.entry(*kind) : nullptr;
 	// Discovery has joined before the UI reads the cache.
 	if (!isFiltered && entry && !entry->files.empty() && files != entry->files) {
 		files = entry->files;

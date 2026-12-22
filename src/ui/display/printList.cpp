@@ -21,6 +21,7 @@ import isocmd.ui.cli.textWidth;
 import isocmd.ui.display.themes;
 import isocmd.util.stringManipulation;
 
+namespace fs = std::filesystem;
 
 /**
  * @brief Clear screen + scrollback, home cursor, reset attributes. Emitted inside the
@@ -131,7 +132,8 @@ namespace {
 
 		if (!maybeSyncing) return "";
 
-		const bool historyOk = !isHistoryFileEmpty(GlobalState::historyFilePath);
+		const bool historyOk = !isHistoryFileEmpty(GlobalState::historyFilePath)
+		                       && fs::is_regular_file(GlobalState::historyFilePath);
 		std::string syncLine;
 		syncLine.reserve(192);
 		syncLine.append(UI::Palette::Dim);

@@ -112,8 +112,7 @@ namespace {
 	bool abortConversion(std::ofstream& isoFile, const std::string& isoPath) {
 
 		isoFile.close();
-		std::error_code ec;
-		fs::remove(isoPath, ec);
+		fs::remove(isoPath);
 		GlobalState::g_operationCancelled.store(true);
 		return false;
 

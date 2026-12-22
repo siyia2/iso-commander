@@ -9,7 +9,6 @@
 module isocmd.converters.converterApi;
 
 import std;
-import isocmd.converters.shared.outputGuard;
 import isocmd.infra.cancellation;
 
 namespace fs = std::filesystem;
@@ -189,14 +188,12 @@ namespace {
 		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
 
 		if (!in.seekg(static_cast<std::streamoff>(track.offset))) return false;
-		constexpr std::size_t bufferSize = 1024 * 1024;
-		auto buffer = std::unique_ptr<char[]>(new (std::nothrow) char[bufferSize]);
-		if (!buffer) return false;
+		std::vector<char> buffer(1024 * 1024);
 		while (track.size) {
 			if (GlobalState::observeCancellation(cancelled)) return false;
-			const auto n = static_cast<std::streamsize>(std::min<std::uint64_t>(track.size, bufferSize));
-			if (!in.read(buffer.get(), n) || GlobalState::observeCancellation(cancelled) ||
-				!out.write(buffer.get(), n)) return false;
+			const auto n = static_cast<std::streamsize>(std::min<std::uint64_t>(track.size, buffer.size()));
+			if (!in.read(buffer.data(), n) || GlobalState::observeCancellation(cancelled) ||
+				!out.write(buffer.data(), n)) return false;
 			track.size -= static_cast<std::uint64_t>(n);
 			if (completed) completed->fetch_add(static_cast<std::size_t>(n), std::memory_order_relaxed);
 		}
@@ -211,10 +208,7 @@ namespace {
  */
 std::size_t estimateNrgIsoBytes(const std::string& path) {
 
-	ConversionStreamBuffers buffers;
-	std::ifstream in;
-	if (!buffers.prepare(in)) return 0;
-	in.open(path, std::ios::binary);
+	std::ifstream in(path, std::ios::binary);
 	if (!in) return 0;
 	const auto track = nrgRange(in);
 	return track && track->size <= std::numeric_limits<std::size_t>::max()
@@ -231,21 +225,23 @@ bool convertNrgToIso(const std::string& inputFile, const std::string& outputFile
 	if (GlobalState::observeCancellation(cancelled)) return false;
 	std::error_code ec;
 	if (fs::equivalent(inputFile, outputFile, ec)) return false;
-	ConversionStreamBuffers buffers;
-	std::ifstream in;
-	std::ofstream out;
-	if (!buffers.prepare(in, &out)) return false;
-	in.open(inputFile, std::ios::binary);
-	if (!in) return false;
-	const auto track = nrgRange(in);
-	if (!track || track->size > std::numeric_limits<std::size_t>::max() ||
-		GlobalState::observeCancellation(cancelled)) return false;
-	out.open(outputFile, std::ios::binary | std::ios::trunc);
-	if (!out) return false;
-	ConversionOutputGuard guard(out, outputFile);
-	const bool ok = copyNrg(in, out, *track, completedBytes, cancelled);
-	out.close();
-	if (!ok || !out || GlobalState::observeCancellation(cancelled)) return false;
-	guard.commit();
-	return true;
+	bool created = false;
+	try {
+		std::ifstream in(inputFile, std::ios::binary);
+		if (!in) return false;
+		const auto track = nrgRange(in);
+		if (!track || track->size > std::numeric_limits<std::size_t>::max() ||
+			GlobalState::observeCancellation(cancelled)) return false;
+		std::ofstream out(outputFile, std::ios::binary | std::ios::trunc);
+		if (!out) return false;
+		created = true;
+		const bool ok = copyNrg(in, out, *track, completedBytes, cancelled);
+		out.close();
+		if (ok && out && !GlobalState::observeCancellation(cancelled)) return true;
+	} catch (const std::exception&) {
+		// Use the existing conversion status reporting path.
+	}
+	if (created) fs::remove(outputFile, ec);
+	return false;
+
 }

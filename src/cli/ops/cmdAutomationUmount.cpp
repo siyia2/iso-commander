@@ -8,7 +8,6 @@
 module isocmd.cli.cmdAutomation;
 
 import std;
-import isocmd.util.directoryScan;
 import isocmd.input.terminalControl;
 import isocmd.platform.posix;
 import isocmd.infra.cancellation;
@@ -65,18 +64,20 @@ static void collectFromMnt(const fs::path& mntPath,
 
 	disableInput();
 	verboseInfo(args.silentMode,
-		std::string("Scanning ")
-			.append(mntPath.string())
-			.append(" for ISO mount points (surface scan)..."));
+		{"Scanning ", mntPath.string(), " for ISO mount points (surface scan)..."});
 
-	directory_scan::Directory scan(mntPath);
-	for (; scan; scan.advance()) {
-		if (GlobalState::g_operationCancelled.load()) return;
-		if (scan.directory()) scan.insertCanonical(res.mountPoints);
-	}
-	if (scan.error && scan.error->code() != std::errc::no_such_file_or_directory) {
-		warnMsg(args.silentMode, std::string("Error scanning directory: ") + scan.error->what(), mntPath.string());
-		res.hasErrors = true;
+	try {
+		for (const auto& entry : fs::directory_iterator(mntPath)) {
+			if (GlobalState::g_operationCancelled.load()) return;
+
+			if (entry.is_directory())
+				res.mountPoints.insert(fs::canonical(entry.path()).string());
+		}
+	} catch (const fs::filesystem_error& e) {
+		if (e.code() != std::errc::no_such_file_or_directory) {
+			warnFilesystemError(args.silentMode, "Error scanning directory: ", e, mntPath.string());
+			res.hasErrors = true;
+		}
 	}
 
 }
@@ -98,16 +99,6 @@ static void warnInvalidMountPath(const ParsedArgs& args,
 
 }
 
-static std::pair<fs::file_status, bool> resolveMountPath(fs::path& path, std::error_code& ec) {
-	auto status = fs::status(path, ec);
-	const bool direct = fs::is_directory(status);
-	if (fs::status_known(status) && !direct && path.is_relative()) {
-		path = fs::path("/mnt/ISOs") / path.filename();
-		status = fs::status(path, ec);
-	}
-	return {status, direct};
-}
-
 /**
  * @brief Validates and processes a single user-specified input path.
  *
@@ -120,27 +111,33 @@ static void processUserPath(const std::string& rawPath,
 	CollectionResult& res) {
 
 	fs::path path(rawPath);
-	std::error_code ec;
-	const auto [status, direct] = resolveMountPath(path, ec);
-	if (!fs::status_known(status)) {
-		warnPathError(args, rawPath, path, "status", ec);
+	try {
+		if (fs::exists(path) && fs::is_directory(path)) {
+			const std::string canonical = fs::canonical(path).string();
+
+			if (canonical == "/mnt/ISOs") {
+				collectFromMnt(path, args, res);
+			} else if (canonical.rfind("/mnt/ISOs/", 0) == 0) {
+				res.mountPoints.insert(canonical);
+			} else {
+				warnInvalidMountPath(args, res, "is not allowed.", rawPath);
+			}
+		} else {
+			fs::path candidate = path.is_relative()
+				? fs::path("/mnt/ISOs") / path.filename()
+				: path;
+
+			if (fs::exists(candidate) && fs::is_directory(candidate)) {
+				res.mountPoints.insert(fs::canonical(candidate).string());
+			} else {
+				warnInvalidMountPath(args, res,
+					"does not exist or is not a valid mount point, skipping.",
+					rawPath);
+			}
+		}
+	} catch (const fs::filesystem_error& e) {
+		warnFilesystemError(args.silentMode, "Error processing path: ", e, rawPath);
 		res.hasErrors = true;
-		return;
-	}
-	if (!fs::is_directory(status)) {
-		warnInvalidMountPath(args, res, "does not exist or is not a valid mount point, skipping.", rawPath);
-		return;
-	}
-	const auto canonical = fs::canonical(path, ec).string();
-	if (ec) {
-		warnPathError(args, rawPath, path, "cannot make canonical path", ec);
-		res.hasErrors = true;
-	} else if (direct && canonical == "/mnt/ISOs") {
-		collectFromMnt(path, args, res);
-	} else if (!direct || canonical.starts_with("/mnt/ISOs/")) {
-		res.mountPoints.insert(canonical);
-	} else {
-		warnInvalidMountPath(args, res, "is not allowed.", rawPath);
 	}
 
 }
@@ -159,6 +156,7 @@ static void processUserPath(const std::string& rawPath,
  * @param[in] args Parsed command-line arguments containing target input paths and silent-mode configurations.
  * @return CollectionResult A structure containing the validated set of mount points, error flags, and cancellation metadata.
  *
+ * @throws fs::filesystem_error If underlying filesystem canonicalization or iteration fails unrecoverably.
  */
 static CollectionResult collectMountPoints(const ParsedArgs& args) {
 

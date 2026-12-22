@@ -184,38 +184,40 @@ namespace isocmd_tests {
 	 */
 	int sharedProgressChild() {
 
-		updateSkinColor(); UI::Palette::updateDefaultColors();
-		editorClearHistory();
-		editorAddHistory("older history entry");
-		editorAddHistory("recent history entry");
-		editorEventHook = backgroundHook;
-		editorStartupHook = checkVerboseResizeSetup;
-		const int savedCatch = editorCatchSigwinch;
-		const bool savedSafetyCheck = editorResizeSafetyCheck;
-		interruptedProgress(false);
-		interruptedProgress(true);
-		immediateProgress(true);
-		immediateProgress(false);
-		lateSignalProgress(10, 0, 0);
-		lateSignalProgress(4, 3, 3);
-		lateSignalProgress(0, 10, 0);
-		lateSignalProgress(0, 0, 10);
-		skippedProgressWithoutResizeSignals();
-		CHECK(verbosePromptChecks == 9);
-		CHECK(editorEventHook == backgroundHook && editorCatchSigwinch == savedCatch);
-		CHECK(!editorResizeHook && editorResizeWakeFd == -1);
-		CHECK(editorResizeSafetyCheck == savedSafetyCheck);
-		editorStartupHook = nullptr;
-		editorEventHook = nullptr;
-		CHECK(editorHistoryList() == std::vector<std::string>{"older history entry", "recent history entry"});
-		CHECK(editorKeySequenceHandler("\033[A") == editorPreviousHistory);
-		CHECK(editorKeySequenceHandler("\033[B") == editorNextHistory);
-		CHECK(editorKeySequenceHandler("\033[5~") == editorPreviousHistory);
-		CHECK(editorKeySequenceHandler("\033[6~") == editorNextHistory);
-		editorClearHistory();
-		GlobalState::g_operationCancelled = false;
-		std::cout << "TEST-SHARED-PROGRESS-PASS\n" << std::flush;
-		return 0;
+		try {
+			updateSkinColor(); UI::Palette::updateDefaultColors();
+			editorClearHistory();
+			editorAddHistory("older history entry");
+			editorAddHistory("recent history entry");
+			editorEventHook = backgroundHook;
+			editorStartupHook = checkVerboseResizeSetup;
+			const int savedCatch = editorCatchSigwinch;
+			const bool savedSafetyCheck = editorResizeSafetyCheck;
+			interruptedProgress(false);
+			interruptedProgress(true);
+			immediateProgress(true);
+			immediateProgress(false);
+			lateSignalProgress(10, 0, 0);
+			lateSignalProgress(4, 3, 3);
+			lateSignalProgress(0, 10, 0);
+			lateSignalProgress(0, 0, 10);
+			skippedProgressWithoutResizeSignals();
+			CHECK(verbosePromptChecks == 9);
+			CHECK(editorEventHook == backgroundHook && editorCatchSigwinch == savedCatch);
+			CHECK(!editorResizeHook && editorResizeWakeFd == -1);
+			CHECK(editorResizeSafetyCheck == savedSafetyCheck);
+			editorStartupHook = nullptr;
+			editorEventHook = nullptr;
+			CHECK(editorHistoryList() == std::vector<std::string>{"older history entry", "recent history entry"});
+			CHECK(editorKeySequenceHandler("\033[A") == editorPreviousHistory);
+			CHECK(editorKeySequenceHandler("\033[B") == editorNextHistory);
+			CHECK(editorKeySequenceHandler("\033[5~") == editorPreviousHistory);
+			CHECK(editorKeySequenceHandler("\033[6~") == editorNextHistory);
+			editorClearHistory();
+			GlobalState::g_operationCancelled = false;
+			std::cout << "TEST-SHARED-PROGRESS-PASS\n" << std::flush;
+			return 0;
+		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 
 	}
 

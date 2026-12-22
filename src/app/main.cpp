@@ -6,6 +6,7 @@
  */
 
 import std;
+import isocmd.util.stringManipulation;
 import isocmd.cli.cmdAutomation;
 import isocmd.input.history;
 import isocmd.platform.posix;
@@ -54,7 +55,7 @@ namespace {
 		const std::string arg1 = (argc >= 2) ? argv[1] : "";
 
 		if (argc == 2 && (arg1 == "--version" || arg1 == "-v")) {
-			printVersionNumber("8.0.102");
+			printVersionNumber("8.0.103");
 			return 0;
 		}
 		if (argc >= 2) return handleMountUmountConvertWriteCommands(argc, argv);
@@ -72,8 +73,10 @@ namespace {
 
 		// Generous reserves for future lists.
 		isoListStore.reserve(1000);
-		for (auto& entry : imageCaches.entries()) {
-			entry.files.reserve(1000);
+		using Kind = ImageFormat;
+		for (const auto kind : {Kind::Ccd, Kind::Mdf, Kind::Nrg, Kind::Daa,
+		         Kind::Uif, Kind::B5i, Kind::Cdi, Kind::Pdi}) {
+			imageCaches.entry(kind).files.reserve(1000);
 		}
 
 		setupLineEditorToIgnoreCtrlC();
@@ -129,7 +132,7 @@ namespace {
 		std::shared_ptr<RefreshState>& importState,
 		std::vector<std::thread>& backgroundThreads) {
 
-		if (search.load() && !isHistoryFileEmpty(GlobalState::historyFilePath)) {
+		if (search.load() && (!(isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath)))) {
 			importState->workers.isImportRunning.store(true);
 			backgroundThreads.emplace_back([importState, &search] {
 
@@ -157,19 +160,19 @@ namespace {
 
 		if (search.load() && !isHistoryFileEmpty(GlobalState::historyFilePath) &&
 			importState && importState->workers.isImportRunning.load()) {
-			statusLine = std::string(UI::Palette::Dim) +
-				"[Auto-Update: running in the background...]\n" +
-				std::string(UI::Palette::Reset);
+			statusLine.clear();
+			appendText(statusLine, {UI::Palette::Dim,
+				"[Auto-Update: running in the background...]\n", UI::Palette::Reset});
 			messageActive = true;
 			if (!monitorThreadSpawned.exchange(true))
 				backgroundThreads.emplace_back(monitorAndClearMessage,
 					importState, std::ref(messageActive),
 					std::ref(stopMessage));
 		} else if ((search.load() && !messagePrinted) &&
-			isHistoryFileEmpty(GlobalState::historyFilePath)) {
-			statusLine = std::string(UI::Palette::Dim) +
-				"[Auto-Update: no stored FolderPaths to scan...]\n" +
-				std::string(UI::Palette::Reset);
+			(isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath))) {
+			statusLine.clear();
+			appendText(statusLine, {UI::Palette::Dim,
+				"[Auto-Update: no stored FolderPaths to scan...]\n", UI::Palette::Reset});
 			messagePrinted = true;
 			messageActive = true;
 			backgroundThreads.emplace_back(clearMessageAfterTimeoutInMain, 4,
@@ -293,7 +296,7 @@ int main(int argc, char *argv[]) {
 	editorInitializeLocale();
 
 	// User-defined folder paths and settings.
-	readUserConfigLists(GlobalState::configPath);
+	std::map<std::string, std::string> config = readUserConfigLists(GlobalState::configPath);
 
 	// --- Version & Utility Command Dispatch ---
 	if (auto cliExitCode = tryExecuteCliMode(argc, argv)) return *cliExitCode;
@@ -396,9 +399,8 @@ int main(int argc, char *argv[]) {
 		editorClearHistory();
 
 		const LineEditorAndPromptTheme pt = getPromptTheme();
-		const std::string prompt = std::string(pt.primary) +
-			"Enter choice [1-5]: " +
-			std::string(pt.reset);
+		std::string prompt;
+		appendText(prompt, {pt.primary, "Enter choice [1-5]: ", pt.reset});
 		EditorLine input = editLineWithResize(prompt, drawMain);
 
 		/**

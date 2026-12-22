@@ -16,12 +16,12 @@ export {
 	/**
 	 * @brief Loads history from a file into the native line editor buffer.
 	 */
-	std::optional<std::filesystem::filesystem_error> loadHistory(HistoryKind kind);
+	void loadHistory(HistoryKind kind);
 
 	/**
 	 * @brief Persist the selected history with its configured entry limit.
 	 */
-	std::optional<std::filesystem::filesystem_error> saveHistory(HistoryKind kind);
+	void saveHistory(HistoryKind kind);
 
 	/**
 	 * @brief Clear the specified history and report the result.

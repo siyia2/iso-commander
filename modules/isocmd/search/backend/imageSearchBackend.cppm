@@ -8,7 +8,7 @@
 export module isocmd.search.backend.imageSearchBackend;
 
 import std;
-import isocmd.converters.shared.imageFormat;
+import isocmd.infra.imageCacheStore;
 import isocmd.search.backend.searchObservers;
 
 export {

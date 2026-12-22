@@ -16,11 +16,8 @@ namespace isocmd_tests {
 		using Clock = std::chrono::steady_clock;
 		using namespace std::chrono_literals;
 
-		void printOutput(std::string_view output);
-
 		// Own the PTY and child on every exit path, including failed assertions.
 		class TerminalSession {
-			static inline thread_local TerminalSession* active = nullptr;
 			int fd_ = -1;
 			posix::pid_t pid_ = -1;
 			const Clock::time_point deadline_ = Clock::now() + 90s;
@@ -30,7 +27,7 @@ namespace isocmd_tests {
 			 */
 			[[noreturn]] static void fail(const char* operation) {
 
-				testFailure(std::system_error(posix::error(), std::generic_category(), operation).what());
+				throw std::system_error(posix::error(), std::generic_category(), operation);
 
 			}
 
@@ -47,7 +44,7 @@ namespace isocmd_tests {
 				}
 				if (ready == 0) return false;
 				if (pfd.revents & posix::kPOLLNVAL)
-					testFailure("invalid PTY during child exit");
+					throw std::runtime_error("invalid PTY during child exit");
 				if (!(pfd.revents & (posix::kPOLLIN | posix::kPOLLHUP | posix::kPOLLERR))) return false;
 				char buffer[8192];
 				const auto count = posix::read(fd_, buffer, sizeof(buffer));
@@ -83,11 +80,6 @@ namespace isocmd_tests {
 					posix::execv(binary, args);
 					posix::_exit(127);
 				}
-				active = this;
-				onFailure = [] {
-					printOutput(active->output);
-					active->closeSession();
-				};
 
 			}
 
@@ -105,12 +97,6 @@ namespace isocmd_tests {
 			 * @brief Reap the child process and release the pseudo-terminal.
 			 */
 			~TerminalSession() {
-				onFailure = nullptr;
-				active = nullptr;
-				closeSession();
-			}
-
-			void closeSession() {
 
 				if (pid_ > 0) {
 					posix::kill(pid_, posix::kSIGKILL);
@@ -131,7 +117,7 @@ namespace isocmd_tests {
 						return pos + marker.size();
 					const auto remaining = limit - Clock::now();
 					if (remaining <= Clock::duration::zero())
-						testFailure("timed out waiting for " + std::string(marker));
+						throw std::runtime_error("timed out waiting for " + std::string(marker));
 					const auto ms = std::chrono::ceil<std::chrono::milliseconds>(remaining).count();
 					posix::pollfd pfd{fd_, posix::kPOLLIN, 0};
 					const int ready = posix::poll(&pfd, 1, static_cast<int>(ms));
@@ -144,7 +130,7 @@ namespace isocmd_tests {
 					const auto count = posix::read(fd_, buffer, sizeof(buffer));
 					if (count < 0 && posix::error() == posix::kEINTR) continue;
 					if (count == 0 || (count < 0 && posix::error() == posix::kEIO))
-						testFailure("PTY closed before " + std::string(marker));
+						throw std::runtime_error("PTY closed before " + std::string(marker));
 					if (count < 0) fail("read PTY");
 					output.append(buffer, static_cast<std::size_t>(count));
 				}
@@ -160,7 +146,7 @@ namespace isocmd_tests {
 					const auto count = posix::write(fd_, input.data(), input.size());
 					if (count < 0 && posix::error() == posix::kEINTR) continue;
 					if (count < 0) fail("write PTY");
-					if (count == 0) testFailure("zero-length PTY write");
+					if (count == 0) throw std::runtime_error("zero-length PTY write");
 					input.remove_prefix(static_cast<std::size_t>(count));
 				}
 
@@ -203,7 +189,7 @@ namespace isocmd_tests {
 					}
 					if (reaped && eof) break;
 					if (Clock::now() >= limit)
-						testFailure(reaped ? "PTY did not close after child exit" : "child did not exit");
+						throw std::runtime_error(reaped ? "PTY did not close after child exit" : "child did not exit");
 					if (eof) {
 						std::this_thread::sleep_for(10ms);
 						continue;
@@ -211,7 +197,7 @@ namespace isocmd_tests {
 					eof = drainExitOutput();
 				}
 				if (!posix::exited(status) || posix::exitStatus(status) != 0)
-					testFailure("child exit status: " + std::to_string(status));
+					throw std::runtime_error("child exit status: " + std::to_string(status));
 
 			}
 		};
@@ -434,12 +420,17 @@ namespace isocmd_tests {
 		 */
 		std::string screenFrame(TerminalSession& term, std::size_t& start, std::string_view expected) {
 
-			for (;;) {
-				const auto begin = term.waitFor("\033[?2026h", start);
-				const auto end = term.waitFor("\033[?2026l", begin);
-				auto frame = plain(std::string_view(term.output).substr(begin, end-begin));
-				start = end;
-				if (has(frame, expected)) return frame;
+			try {
+				for (;;) {
+					const auto begin = term.waitFor("\033[?2026h", start);
+					const auto end = term.waitFor("\033[?2026l", begin);
+					auto frame = plain(std::string_view(term.output).substr(begin, end-begin));
+					start = end;
+					if (has(frame, expected)) return frame;
+				}
+			} catch (const std::exception& e) {
+				throw std::runtime_error("waiting for screen frame containing '" +
+					std::string(expected) + "': " + e.what());
 			}
 
 		}
@@ -553,39 +544,49 @@ namespace isocmd_tests {
 	 */
 	int terminalTest(const char* binary) {
 
-		TerminalSession terminal(binary);
-		const auto initial = waitForNewInput(terminal);
-		terminal.send("abc");
-		waitForInputRow(terminal, terminal.waitFor("abc", initial));
-		for (const auto& [rows, cols] : {std::pair{18, 45}, std::pair{32, 100}, std::pair{12, 30}, std::pair{24, 80}}) {
-			const auto start = terminal.output.size();
-			terminal.resize(rows, cols);
-			const auto repainted = terminal.waitFor("TEST-REPAINT", start);
-			waitForInputRow(terminal, terminal.waitFor("abc", repainted));
+		try {
+			TerminalSession terminal(binary);
+			try {
+				const auto initial = waitForNewInput(terminal);
+				terminal.send("abc");
+				waitForInputRow(terminal, terminal.waitFor("abc", initial));
+				for (const auto& [rows, cols] : {std::pair{18, 45}, std::pair{32, 100}, std::pair{12, 30}, std::pair{24, 80}}) {
+					const auto start = terminal.output.size();
+					terminal.resize(rows, cols);
+					const auto repainted = terminal.waitFor("TEST-REPAINT", start);
+					waitForInputRow(terminal, terminal.waitFor("abc", repainted));
+				}
+				// A burst may coalesce intermediate sizes, but the final dimensions
+				// must be repainted without waiting for another keystroke.
+				const auto burstStart = terminal.output.size();
+				for (unsigned short cols = 55; cols <= 95; cols += 5) {
+					terminal.resize(27, cols);
+				}
+				const auto finalResize = terminal.waitFor("TEST-REPAINT 27 95", burstStart);
+				waitForInputRow(terminal, terminal.waitFor("abc", finalResize));
+				// Move the editing cursor before another character is inserted.
+				terminal.send("\033[DX\033[C" "def\n");
+				const auto passed = terminal.waitFor("TEST-TERMINAL-PASS");
+				checkLongInput(terminal, passed);
+				checkOverflowSpace(terminal, terminal.waitFor("TEST-LONG-INPUT-PASS", passed));
+				checkClippedPromptColor(terminal, terminal.waitFor("TEST-OVERFLOW-SPACE-PASS", passed));
+				const auto unicode = terminal.waitFor("UNICODE ↵ Ω> ", terminal.waitFor("TEST-CLIPPED-PROMPT-PASS", passed));
+				terminal.send("é界");
+				const auto typed = waitForInputRow(terminal, terminal.waitFor("é界", unicode));
+				CHECK(inputRow(terminal, typed) == "UNICODE ↵ Ω> é界");
+				terminal.send("\n");
+				terminal.waitFor("TEST-UNICODE-PASS", typed);
+				terminal.waitForExit();
+			} catch (...) {
+				printOutput(terminal.output);
+				throw;
+			}
+			std::cout << "PASS: PTY resize, long single-row input, input preservation and Line editor restoration\n";
+			return 0;
+		} catch (const std::exception& e) {
+			std::cerr << "FAIL: PTY resize: " << e.what() << '\n';
+			return 1;
 		}
-		// A burst may coalesce intermediate sizes, but the final dimensions
-		// must be repainted without waiting for another keystroke.
-		const auto burstStart = terminal.output.size();
-		for (unsigned short cols = 55; cols <= 95; cols += 5) {
-			terminal.resize(27, cols);
-		}
-		const auto finalResize = terminal.waitFor("TEST-REPAINT 27 95", burstStart);
-		waitForInputRow(terminal, terminal.waitFor("abc", finalResize));
-		// Move the editing cursor before another character is inserted.
-		terminal.send("\033[DX\033[C" "def\n");
-		const auto passed = terminal.waitFor("TEST-TERMINAL-PASS");
-		checkLongInput(terminal, passed);
-		checkOverflowSpace(terminal, terminal.waitFor("TEST-LONG-INPUT-PASS", passed));
-		checkClippedPromptColor(terminal, terminal.waitFor("TEST-OVERFLOW-SPACE-PASS", passed));
-		const auto unicode = terminal.waitFor("UNICODE ↵ Ω> ", terminal.waitFor("TEST-CLIPPED-PROMPT-PASS", passed));
-		terminal.send("é界");
-		const auto typed = waitForInputRow(terminal, terminal.waitFor("é界", unicode));
-		CHECK(inputRow(terminal, typed) == "UNICODE ↵ Ω> é界");
-		terminal.send("\n");
-		terminal.waitFor("TEST-UNICODE-PASS", typed);
-		terminal.waitForExit();
-		std::cout << "PASS: PTY resize, long single-row input, input preservation and Line editor restoration\n";
-		return 0;
 
 	}
 
@@ -594,27 +595,33 @@ namespace isocmd_tests {
 	 */
 	int lineEditorGuardsTest(const char* binary) {
 
-		TerminalSession terminal(binary, "--editor-guards-child");
-		waitForNewInput(terminal);
-		terminal.send("\x1b");
-		const auto eof = waitForNewInput(terminal, terminal.output.size());
-		terminal.send("\x04");
-		const auto pause = terminal.waitFor(terminal_sync::pause, terminal.waitFor("RAII-PAUSE", eof));
-		terminal.resize(21, 70);
-		terminal.waitFor(terminal_sync::pause, terminal.waitFor("RAII-PAUSE", pause));
-		terminal.send("\x1b");
-		const auto workerRepaint = terminal.waitFor("RAII-WORKER-REPAINT", pause);
-		terminal.waitFor(terminal_sync::pause, workerRepaint);
-		terminal.send("\x1b");
-		const char* inputs[] = {"5 6\n", "\x1b[6~", "\x1b", "r", "n\n", "\x1b"};
-		for (std::size_t stage = 0; stage < std::size(inputs); ++stage) {
-			terminal.waitFor("RAII-SETTINGS-" + std::to_string(stage) + "-READY");
-			terminal.send(inputs[stage]);
+		try {
+			TerminalSession terminal(binary, "--editor-guards-child");
+			try {
+				waitForNewInput(terminal);
+				terminal.send("\x1b");
+				const auto eof = waitForNewInput(terminal, terminal.output.size());
+				terminal.send("\x04");
+				const auto pause = terminal.waitFor(terminal_sync::pause, terminal.waitFor("RAII-PAUSE", eof));
+				terminal.resize(21, 70);
+				terminal.waitFor(terminal_sync::pause, terminal.waitFor("RAII-PAUSE", pause));
+				terminal.send("\x1b");
+				const auto workerRepaint = terminal.waitFor("RAII-WORKER-REPAINT", pause);
+				terminal.waitFor(terminal_sync::pause, workerRepaint);
+				terminal.send("\x1b");
+				const char* inputs[] = {"5 6\n", "\x1b[6~", "\x1b", "r", "n\n", "\x1b"};
+				for (std::size_t stage = 0; stage < std::size(inputs); ++stage) {
+					terminal.waitFor("RAII-SETTINGS-" + std::to_string(stage) + "-READY");
+					terminal.send(inputs[stage]);
+				}
+				terminal.waitFor("RAII-GUARDS-PASS");
+				terminal.waitForExit();
+			} catch (...) { printOutput(terminal.output); throw; }
+			std::cout << "PASS: RAII keybindings, hooks, completion and terminal restoration\n";
+			return 0;
+		} catch (const std::exception& e) {
+			std::cerr << "FAIL: RAII restoration: " << e.what() << '\n'; return 1;
 		}
-		terminal.waitFor("RAII-GUARDS-PASS");
-		terminal.waitForExit();
-		std::cout << "PASS: RAII keybindings, hooks, completion and terminal restoration\n";
-		return 0;
 
 	}
 
@@ -624,70 +631,76 @@ namespace isocmd_tests {
 	 */
 	int menuTest(const char* binary) {
 
-		TerminalSession terminal(binary, nullptr);
-		auto menu = [&](std::string_view title, std::size_t start) {
+		try {
+			TerminalSession terminal(binary, nullptr);
+			try {
+				auto menu = [&](std::string_view title, std::size_t start) {
 
-			const auto end = waitForAtomicPrompt(terminal, start);
-			CHECK(has(listFrame(terminal, start, end), title));
-			return end;
+					const auto end = waitForAtomicPrompt(terminal, start);
+					CHECK(has(listFrame(terminal, start, end), title));
+					return end;
 
-		};
-		auto start = menu("Main Menu", 0);
-		// Queue blank submissions together: every new menu must include its prompt.
-		terminal.send("\n\n\n\n");
-		for (int i = 0; i < 4; ++i) start = menu("Main Menu", start);
-		terminal.send("invalid");
-		waitForInputRow(terminal, terminal.waitFor("invalid", start));
-		start = terminal.output.size(); terminal.resize(18, 55);
-		auto end = waitForRepaintedInput(terminal, start);
-		CHECK(has(listFrame(terminal, start, end), "Main Menu"));
-		CHECK(inputRow(terminal, end).ends_with("invalid"));
-		start = terminal.output.size(); terminal.send("\n");
-		menu("Main Menu", start);
-		start = terminal.output.size(); terminal.send("1\n");
-		menu("ManageISO", start);
-		start = terminal.output.size(); terminal.send("\x1b");
-		menu("Main Menu", start);
-		start = terminal.output.size(); terminal.send("2\n");
-		menu("Convert2ISO", start);
-		start = terminal.output.size(); terminal.send("1\n");
-		end = waitForNewInput(terminal, start);
-		// The search prompt has a multiline header; its copy is not a contract.
-		const auto header = terminal.output.rfind(terminal_sync::input, end);
-		CHECK(header != std::string::npos && header >= start);
-		CHECK(has(plain(std::string_view(terminal.output).substr(header, end-header)), "\n"));
-		start = terminal.output.size(); terminal.send("\x1b");
-		menu("Convert2ISO", start);
-		start = terminal.output.size(); terminal.send("5\n");
-		end = waitForNewInput(terminal, start);
-		const auto uifHeader = terminal.output.rfind(terminal_sync::input, end);
-		CHECK(uifHeader != std::string::npos && uifHeader >= start);
-		CHECK(has(plain(std::string_view(terminal.output).substr(uifHeader, end-uifHeader)), ".uif"));
-		start = terminal.output.size(); terminal.send("\x1b");
-		menu("Convert2ISO", start);
-		for (const auto& [choice, extension] : std::array<std::pair<std::string_view, std::string_view>, 3>{{{"6\n", ".b5i"}, {"7\n", ".cdi"}, {"8\n", ".pdi"}}}) {
-			start = terminal.output.size(); terminal.send(std::string(choice));
-			end = waitForNewInput(terminal, start);
-			const auto legacyHeader = terminal.output.rfind(terminal_sync::input, end);
-			CHECK(legacyHeader != std::string::npos && legacyHeader >= start);
-			CHECK(has(plain(std::string_view(terminal.output).substr(legacyHeader, end-legacyHeader)), std::string(extension)));
-			start = terminal.output.size(); terminal.send("\x1b");
-			menu("Convert2ISO", start);
+				};
+				auto start = menu("Main Menu", 0);
+				// Queue blank submissions together: every new menu must include its prompt.
+				terminal.send("\n\n\n\n");
+				for (int i = 0; i < 4; ++i) start = menu("Main Menu", start);
+				terminal.send("invalid");
+				waitForInputRow(terminal, terminal.waitFor("invalid", start));
+				start = terminal.output.size(); terminal.resize(18, 55);
+				auto end = waitForRepaintedInput(terminal, start);
+				CHECK(has(listFrame(terminal, start, end), "Main Menu"));
+				CHECK(inputRow(terminal, end).ends_with("invalid"));
+				start = terminal.output.size(); terminal.send("\n");
+				menu("Main Menu", start);
+				start = terminal.output.size(); terminal.send("1\n");
+				menu("ManageISO", start);
+				start = terminal.output.size(); terminal.send("\x1b");
+				menu("Main Menu", start);
+				start = terminal.output.size(); terminal.send("2\n");
+				menu("Convert2ISO", start);
+				start = terminal.output.size(); terminal.send("1\n");
+				end = waitForNewInput(terminal, start);
+				// The search prompt has a multiline header; its copy is not a contract.
+				const auto header = terminal.output.rfind(terminal_sync::input, end);
+				CHECK(header != std::string::npos && header >= start);
+				CHECK(has(plain(std::string_view(terminal.output).substr(header, end-header)), "\n"));
+				start = terminal.output.size(); terminal.send("\x1b");
+				menu("Convert2ISO", start);
+				start = terminal.output.size(); terminal.send("5\n");
+				end = waitForNewInput(terminal, start);
+				const auto uifHeader = terminal.output.rfind(terminal_sync::input, end);
+				CHECK(uifHeader != std::string::npos && uifHeader >= start);
+				CHECK(has(plain(std::string_view(terminal.output).substr(uifHeader, end-uifHeader)), ".uif"));
+				start = terminal.output.size(); terminal.send("\x1b");
+				menu("Convert2ISO", start);
+				for (const auto& [choice, extension] : std::array<std::pair<std::string_view, std::string_view>, 3>{{{"6\n", ".b5i"}, {"7\n", ".cdi"}, {"8\n", ".pdi"}}}) {
+					start = terminal.output.size(); terminal.send(std::string(choice));
+					end = waitForNewInput(terminal, start);
+					const auto legacyHeader = terminal.output.rfind(terminal_sync::input, end);
+					CHECK(legacyHeader != std::string::npos && legacyHeader >= start);
+					CHECK(has(plain(std::string_view(terminal.output).substr(legacyHeader, end-legacyHeader)), std::string(extension)));
+					start = terminal.output.size(); terminal.send("\x1b");
+					menu("Convert2ISO", start);
+				}
+				start = terminal.output.size(); terminal.send("\x04");
+				menu("Main Menu", start);
+				start = terminal.output.size(); terminal.send("3\n");
+				waitForNewInput(terminal, start);
+				start = terminal.output.size(); terminal.send("\x1b");
+				menu("Main Menu", start);
+				start = terminal.output.size(); terminal.send("4\n");
+				end = waitForNewInput(terminal, start);
+				CHECK(has(listFrame(terminal, start, end), "Settings Editor"));
+				start = terminal.output.size(); terminal.send("\x1b");
+				menu("Main Menu", start);
+				terminal.send("5\n"); terminal.waitForExit();
+			} catch (...) { printOutput(terminal.output); throw; }
+			std::cout << "PASS: interactive main menu, submenus, settings, import and resize\n";
+			return 0;
+		} catch (const std::exception& e) {
+			std::cerr << "FAIL: interactive navigation: " << e.what() << '\n'; return 1;
 		}
-		start = terminal.output.size(); terminal.send("\x04");
-		menu("Main Menu", start);
-		start = terminal.output.size(); terminal.send("3\n");
-		waitForNewInput(terminal, start);
-		start = terminal.output.size(); terminal.send("\x1b");
-		menu("Main Menu", start);
-		start = terminal.output.size(); terminal.send("4\n");
-		end = waitForNewInput(terminal, start);
-		CHECK(has(listFrame(terminal, start, end), "Settings Editor"));
-		start = terminal.output.size(); terminal.send("\x1b");
-		menu("Main Menu", start);
-		terminal.send("5\n"); terminal.waitForExit();
-		std::cout << "PASS: interactive main menu, submenus, settings, import and resize\n";
-		return 0;
 
 	}
 
@@ -981,41 +994,45 @@ namespace isocmd_tests {
 	 */
 	int workflowTest(const char* binary) {
 
-		const char* sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
-		const char* home = std::getenv("HOME");
-		CHECK(sandbox && home && fs::path(home) == fs::path(sandbox)/"home");
-		TempDir fixture;
-		const auto source = fixture.path/"aa-source", dest = fixture.path/"zz-destination";
-		fs::create_directories(source); fs::create_directories(dest);
-		std::string database;
-		for (const std::string name : {"groupalpha1.iso", "groupalpha2.iso", "groupalpha3.iso", "groupalpha4.iso",
-		         "groupalpha5.iso", "groupalpha6.iso", "groupbeta1.iso", "groupbeta2.iso"}) {
-			writeFile(source/name, "fixture payload: "+name);
-			database += (source/name).string()+"\n";
-		}
-		const auto db = fs::path(home)/".local/share/isocmd/database/iso_commander_database.txt";
-		const auto paths = db.parent_path()/"iso_commander_path_database.txt";
-		const std::string importHistory = source.string()+"\n";
-		const auto config = fs::path(home)/".config/isocmd/config";
-		fs::create_directories(db.parent_path()); fs::create_directories(config.parent_path());
-		writeFile(db, database); writeFile(paths, importHistory); writeFile(config, "pagination = 2\nauto_update = off\nfilenames_only = off\n");
-		TerminalSession term(binary, nullptr, 120);
-		checkWorkflowPagination(term);
-		checkWorkflowFilterPreview(term);
-		checkWorkflowCommittedFilters(term);
-		const auto filters = db.parent_path()/"iso_commander_filter_database.txt";
-		CHECK(has(readFile(filters), "groupalpha\n") && !has(readFile(filters), "groupbeta\n"));
-		checkWorkflowCopy(term, source, dest/"copy"/"nested");
-		checkWorkflowDestinationConflict(term, source/"groupalpha1.iso", dest/"copy-conflict", db);
-		CHECK(readFile(paths) == importHistory);
-		checkWorkflowDelete(term, source);
-		checkWorkflowMove(term, source, dest/"move"/"nested");
-		checkWorkflowDestinationConflict(term, source/"groupalpha3.iso", dest/"move-conflict", db);
-		CHECK(readFile(paths) == importHistory);
-		finishWorkflow(term);
-		CHECK(readFile(paths) == importHistory);
-		std::cout<<"PASS: real menu pagination, filter preview, staged copy, move and delete workflows\n";
-		return 0;
+		try {
+			const char* sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
+			const char* home = std::getenv("HOME");
+			CHECK(sandbox && home && fs::path(home) == fs::path(sandbox)/"home");
+			TempDir fixture;
+			const auto source = fixture.path/"aa-source", dest = fixture.path/"zz-destination";
+			fs::create_directories(source); fs::create_directories(dest);
+			std::string database;
+			for (const std::string name : {"groupalpha1.iso", "groupalpha2.iso", "groupalpha3.iso", "groupalpha4.iso",
+			         "groupalpha5.iso", "groupalpha6.iso", "groupbeta1.iso", "groupbeta2.iso"}) {
+				writeFile(source/name, "fixture payload: "+name);
+				database += (source/name).string()+"\n";
+			}
+			const auto db = fs::path(home)/".local/share/isocmd/database/iso_commander_database.txt";
+			const auto paths = db.parent_path()/"iso_commander_path_database.txt";
+			const std::string importHistory = source.string()+"\n";
+			const auto config = fs::path(home)/".config/isocmd/config";
+			fs::create_directories(db.parent_path()); fs::create_directories(config.parent_path());
+			writeFile(db, database); writeFile(paths, importHistory); writeFile(config, "pagination = 2\nauto_update = off\nfilenames_only = off\n");
+			TerminalSession term(binary, nullptr, 120);
+			try {
+				checkWorkflowPagination(term);
+				checkWorkflowFilterPreview(term);
+				checkWorkflowCommittedFilters(term);
+				const auto filters = db.parent_path()/"iso_commander_filter_database.txt";
+				CHECK(has(readFile(filters), "groupalpha\n") && !has(readFile(filters), "groupbeta\n"));
+				checkWorkflowCopy(term, source, dest/"copy"/"nested");
+				checkWorkflowDestinationConflict(term, source/"groupalpha1.iso", dest/"copy-conflict", db);
+				CHECK(readFile(paths) == importHistory);
+				checkWorkflowDelete(term, source);
+				checkWorkflowMove(term, source, dest/"move"/"nested");
+				checkWorkflowDestinationConflict(term, source/"groupalpha3.iso", dest/"move-conflict", db);
+				CHECK(readFile(paths) == importHistory);
+				finishWorkflow(term);
+				CHECK(readFile(paths) == importHistory);
+			} catch (...) { printOutput(term.output); throw; }
+			std::cout<<"PASS: real menu pagination, filter preview, staged copy, move and delete workflows\n";
+			return 0;
+		} catch (const std::exception& e) { std::cerr<<"FAIL: interactive workflows: "<<e.what()<<'\n'; return 1; }
 
 	}
 
@@ -1062,7 +1079,7 @@ namespace isocmd_tests {
 
 			const auto frame = step(term, input, marker);
 			if (!has(frame, expected))
-				testFailure("expected '" + std::string(expected) +
+				throw std::runtime_error("expected '" + std::string(expected) +
 					"' before the next input wait");
 
 		}
@@ -1074,10 +1091,12 @@ namespace isocmd_tests {
 		void runMenuWorkflow(const char* binary, Workflow workflow) {
 
 			TerminalSession term(binary, nullptr, 120);
-			CHECK(has(listFrame(term, 0, waitForNewInput(term)), "Main Menu"));
-			workflow(term);
-			term.send("5\n");
-			term.waitForExit();
+			try {
+				CHECK(has(listFrame(term, 0, waitForNewInput(term)), "Main Menu"));
+				workflow(term);
+				term.send("5\n");
+				term.waitForExit();
+			} catch (...) { printOutput(term.output); throw; }
 
 		}
 
@@ -1101,91 +1120,95 @@ namespace isocmd_tests {
 	 */
 	int settingsWorkflowTest(const char* binary) {
 
-		const auto home = workflowHome();
-		const auto config = home/".config/isocmd/config";
-		fs::create_directories(config.parent_path());
-		writeFile(config, "pagination = 2\nauto_update = off\nfilenames_only = off\n");
-		runMenuWorkflow(binary, [&](TerminalSession& term) {
+		try {
+			const auto home = workflowHome();
+			const auto config = home/".config/isocmd/config";
+			fs::create_directories(config.parent_path());
+			writeFile(config, "pagination = 2\nauto_update = off\nfilenames_only = off\n");
+			runMenuWorkflow(binary, [&](TerminalSession& term) {
 
-			const auto frame = step(term, "4\n", selectionPrompt);
-			CHECK(has(frame, "Settings Editor"));
-			CHECK(has(frame, "--- Write2USB Settings ---"));
-			const auto original = readFile(config);
-			expectStep(term, "?", returnPrompt, "Selecting Edits");
-			step(term, "\n", selectionPrompt);
-			// Select two settings; navigate without applying anything.
-			expectStep(term, "5 6\n", valuePrompt, "Setting: filenames_only");
-			expectStep(term, "\x1b[6~", valuePrompt, "Setting: pagination");
-			expectStep(term, "\x1b[5~", valuePrompt, "Setting: filenames_only");
-			expectStep(term, "g2\n", valuePrompt, "Setting: pagination");
-			expectStep(term, "1001\n", pausePrompt, "Invalid value:");
-			CHECK(readFile(config) == original);
-			expectStep(term, "\n", valuePrompt, "Current: 2");
-			// Resize with a typed value, then submit the preserved buffer.
-			const auto typed = term.output.size();
-			term.send("3"); waitForInputRow(term, term.waitFor("3", typed));
-			const auto resizeStart = term.output.size();
-			term.resize(20, 100);
-			const auto end = waitForRepaintedInput(term, resizeStart);
-			CHECK(inputRow(term, end).ends_with("3"));
-			expectStep(term, "\n", continuePrompt, "Updated and saved to:");
-			CHECK(has(readFile(config), "pagination = 3\n"));
-			expectStep(term, "\n", valuePrompt, "Setting: filenames_only");
-			// Skip the remaining batch item; no change to its value.
-			step(term, "\n", selectionPrompt);
-			CHECK(has(readFile(config), "filenames_only = off\n"));
-			step(term, "5\n", valuePrompt);
-			step(term, "\x1b", selectionPrompt);
-			CHECK(has(readFile(config), "filenames_only = off\n"));
-			step(term, "r", inputPrompt);
-			step(term, "n\n", selectionPrompt);
-			CHECK(has(readFile(config), "pagination = 3\n"));
-			CHECK(has(readFile(config), "verify_checksum = off\n"));
-			expectStep(term, "7\n", valuePrompt, "Setting: verify_checksum");
-			expectStep(term, "yes\n", pausePrompt, "Invalid value:");
-			CHECK(has(readFile(config), "verify_checksum = off\n"));
-			step(term, "\n", valuePrompt);
-			expectStep(term, "on\n", continuePrompt, "Updated and saved to:");
-			CHECK(has(readFile(config), "verify_checksum = on\n"));
-			step(term, "\n", selectionPrompt);
-			CHECK(has(readFile(config), "buffered_writes = on\n"));
-			expectStep(term, "8\n", valuePrompt, "Setting: buffered_writes");
-			expectStep(term, "off\n", continuePrompt, "Updated and saved to:");
-			CHECK(has(readFile(config), "buffered_writes = off\n"));
-			step(term, "\n", selectionPrompt);
-			expectStep(term, "14\n", valuePrompt, "Setting: write2usb_list");
-			expectStep(term, "full\n", continuePrompt, "Updated and saved to:");
-			CHECK(has(readFile(config), "write2usb_list = full\n"));
-			step(term, "\n", selectionPrompt);
-			step(term, "\x1b", mainPrompt);
+				const auto frame = step(term, "4\n", selectionPrompt);
+				CHECK(has(frame, "Settings Editor"));
+				CHECK(has(frame, "--- Write2USB Settings ---"));
+				const auto original = readFile(config);
+				expectStep(term, "?", returnPrompt, "Selecting Edits");
+				step(term, "\n", selectionPrompt);
+				// Select two settings; navigate without applying anything.
+				expectStep(term, "5 6\n", valuePrompt, "Setting: filenames_only");
+				expectStep(term, "\x1b[6~", valuePrompt, "Setting: pagination");
+				expectStep(term, "\x1b[5~", valuePrompt, "Setting: filenames_only");
+				expectStep(term, "g2\n", valuePrompt, "Setting: pagination");
+				expectStep(term, "1001\n", pausePrompt, "Invalid value:");
+				CHECK(readFile(config) == original);
+				expectStep(term, "\n", valuePrompt, "Current: 2");
+				// Resize with a typed value, then submit the preserved buffer.
+				const auto typed = term.output.size();
+				term.send("3"); waitForInputRow(term, term.waitFor("3", typed));
+				const auto resizeStart = term.output.size();
+				term.resize(20, 100);
+				const auto end = waitForRepaintedInput(term, resizeStart);
+				CHECK(inputRow(term, end).ends_with("3"));
+				expectStep(term, "\n", continuePrompt, "Updated and saved to:");
+				CHECK(has(readFile(config), "pagination = 3\n"));
+				expectStep(term, "\n", valuePrompt, "Setting: filenames_only");
+				// Skip the remaining batch item; no change to its value.
+				step(term, "\n", selectionPrompt);
+				CHECK(has(readFile(config), "filenames_only = off\n"));
+				step(term, "5\n", valuePrompt);
+				step(term, "\x1b", selectionPrompt);
+				CHECK(has(readFile(config), "filenames_only = off\n"));
+				step(term, "r", inputPrompt);
+				step(term, "n\n", selectionPrompt);
+				CHECK(has(readFile(config), "pagination = 3\n"));
+				CHECK(has(readFile(config), "verify_checksum = off\n"));
+				expectStep(term, "7\n", valuePrompt, "Setting: verify_checksum");
+				expectStep(term, "yes\n", pausePrompt, "Invalid value:");
+				CHECK(has(readFile(config), "verify_checksum = off\n"));
+				step(term, "\n", valuePrompt);
+				expectStep(term, "on\n", continuePrompt, "Updated and saved to:");
+				CHECK(has(readFile(config), "verify_checksum = on\n"));
+				step(term, "\n", selectionPrompt);
+				CHECK(has(readFile(config), "buffered_writes = on\n"));
+				expectStep(term, "8\n", valuePrompt, "Setting: buffered_writes");
+				expectStep(term, "off\n", continuePrompt, "Updated and saved to:");
+				CHECK(has(readFile(config), "buffered_writes = off\n"));
+				step(term, "\n", selectionPrompt);
+				expectStep(term, "14\n", valuePrompt, "Setting: write2usb_list");
+				expectStep(term, "full\n", continuePrompt, "Updated and saved to:");
+				CHECK(has(readFile(config), "write2usb_list = full\n"));
+				step(term, "\n", selectionPrompt);
+				step(term, "\x1b", mainPrompt);
 
-		});
-		// New process must load the persisted value, not just the old cache.
-		runMenuWorkflow(binary, [&](TerminalSession& term) {
+			});
+			// New process must load the persisted value, not just the old cache.
+			runMenuWorkflow(binary, [&](TerminalSession& term) {
 
-			step(term, "4\n", selectionPrompt);
-			expectStep(term, "6\n", valuePrompt, "Current: 3");
-			step(term, "\x1b", selectionPrompt);
-			expectStep(term, "7\n", valuePrompt, "Current: on");
-			step(term, "\x1b", selectionPrompt);
-			expectStep(term, "8\n", valuePrompt, "Current: off");
-			step(term, "\x1b", selectionPrompt);
-			expectStep(term, "14\n", valuePrompt, "Current: full");
-			step(term, "\x1b", selectionPrompt);
-			step(term, "r", inputPrompt);
-			expectStep(term, "y\n", continuePrompt, "Defaults applied");
-			CHECK(has(readFile(config), "pagination = 25\n"));
-			CHECK(has(readFile(config), "buffered_writes = on\n"));
-			CHECK(has(readFile(config), "verify_checksum = off\n"));
-			CHECK(has(readFile(config), "write2usb_list = compact\n"));
-			step(term, "\n", selectionPrompt);
-			expectStep(term, "6\n", valuePrompt, "Current: 25");
-			step(term, "\x1b", selectionPrompt);
-			step(term, "\x1b", mainPrompt);
+				step(term, "4\n", selectionPrompt);
+				expectStep(term, "6\n", valuePrompt, "Current: 3");
+				step(term, "\x1b", selectionPrompt);
+				expectStep(term, "7\n", valuePrompt, "Current: on");
+				step(term, "\x1b", selectionPrompt);
+				expectStep(term, "8\n", valuePrompt, "Current: off");
+				step(term, "\x1b", selectionPrompt);
+				expectStep(term, "14\n", valuePrompt, "Current: full");
+				step(term, "\x1b", selectionPrompt);
+				step(term, "r", inputPrompt);
+				expectStep(term, "y\n", continuePrompt, "Defaults applied");
+				CHECK(has(readFile(config), "pagination = 25\n"));
+				CHECK(has(readFile(config), "buffered_writes = on\n"));
+				CHECK(has(readFile(config), "verify_checksum = off\n"));
+				CHECK(has(readFile(config), "write2usb_list = compact\n"));
+				step(term, "\n", selectionPrompt);
+				expectStep(term, "6\n", valuePrompt, "Current: 25");
+				step(term, "\x1b", selectionPrompt);
+				step(term, "\x1b", mainPrompt);
 
-		});
-		std::cout << "PASS: interactive settings batch navigation, validation, resize, persistence and reset\n";
-		return 0;
+			});
+			std::cout << "PASS: interactive settings batch navigation, validation, resize, persistence and reset\n";
+			return 0;
+		} catch (const std::exception& e) {
+			std::cerr << "FAIL: interactive settings: " << e.what() << '\n'; return 1;
+		}
 
 	}
 
@@ -1298,49 +1321,53 @@ namespace isocmd_tests {
 	 */
 	int themeWorkflowTest(const char* binary) {
 
-		const auto home = workflowHome();
-		const auto config = home/".config/isocmd/config";
-		const auto db = home/".local/share/isocmd/database/iso_commander_database.txt";
-		TempDir fixture;
-		const auto directory = fixture.path/std::string(100, 'a');
-		fs::create_directories(directory);
-		const auto iso = directory/"theme-fixture.iso";
-		writeFile(iso, "appearance fixture");
-		fs::create_directories(config.parent_path()); fs::create_directories(db.parent_path());
-		writeFile(config, "base = white\nskin = white\ntheme = original\nauto_update = off\nfilenames_only = off\ncp_mv_rm_list = full\n");
-		writeFile(db, iso.string()+"\n");
-		runMenuWorkflow(binary, [&](TerminalSession& term) {
+		try {
+			const auto home = workflowHome();
+			const auto config = home/".config/isocmd/config";
+			const auto db = home/".local/share/isocmd/database/iso_commander_database.txt";
+			TempDir fixture;
+			const auto directory = fixture.path/std::string(100, 'a');
+			fs::create_directories(directory);
+			const auto iso = directory/"theme-fixture.iso";
+			writeFile(iso, "appearance fixture");
+			fs::create_directories(config.parent_path()); fs::create_directories(db.parent_path());
+			writeFile(config, "base = white\nskin = white\ntheme = original\nauto_update = off\nfilenames_only = off\ncp_mv_rm_list = full\n");
+			writeFile(db, iso.string()+"\n");
+			runMenuWorkflow(binary, [&](TerminalSession& term) {
 
-			checkAppearance(term, originalAppearance);
-			enterAppearanceSettings(term, originalAppearance);
-			setAppearanceValue(term, config, "1", "base", "steel");
-			setAppearanceValue(term, config, "2", "skin", "cyan");
-			setAppearanceValue(term, config, "3", "theme", "dracula");
-			step(term, "\x1b", mainPrompt);
-			checkAppearance(term, draculaAppearance);
-			enterAppearanceSettings(term, draculaAppearance);
-			setAppearanceValue(term, config, "3", "theme", "ocean");
-			step(term, "\x1b", mainPrompt);
-			checkAppearance(term, oceanAppearance);
+				checkAppearance(term, originalAppearance);
+				enterAppearanceSettings(term, originalAppearance);
+				setAppearanceValue(term, config, "1", "base", "steel");
+				setAppearanceValue(term, config, "2", "skin", "cyan");
+				setAppearanceValue(term, config, "3", "theme", "dracula");
+				step(term, "\x1b", mainPrompt);
+				checkAppearance(term, draculaAppearance);
+				enterAppearanceSettings(term, draculaAppearance);
+				setAppearanceValue(term, config, "3", "theme", "ocean");
+				step(term, "\x1b", mainPrompt);
+				checkAppearance(term, oceanAppearance);
 
-		});
-		// A fresh process must reproduce the selected palette before any edit.
-		runMenuWorkflow(binary, [&](TerminalSession& term) {
+			});
+			// A fresh process must reproduce the selected palette before any edit.
+			runMenuWorkflow(binary, [&](TerminalSession& term) {
 
-			checkAppearance(term, oceanAppearance);
-			enterAppearanceSettings(term, oceanAppearance);
-			step(term, "r", inputPrompt);
-			expectStep(term, "y\n", continuePrompt, "Defaults applied");
-			const auto saved = readFile(config);
-			CHECK(has(saved, "base = white\n") && has(saved, "skin = white\n") && has(saved, "theme = original\n"));
-			step(term, "\n", selectionPrompt);
-			step(term, "\x1b", mainPrompt);
-			checkAppearance(term, originalAppearance);
+				checkAppearance(term, oceanAppearance);
+				enterAppearanceSettings(term, oceanAppearance);
+				step(term, "r", inputPrompt);
+				expectStep(term, "y\n", continuePrompt, "Defaults applied");
+				const auto saved = readFile(config);
+				CHECK(has(saved, "base = white\n") && has(saved, "skin = white\n") && has(saved, "theme = original\n"));
+				step(term, "\n", selectionPrompt);
+				step(term, "\x1b", mainPrompt);
+				checkAppearance(term, originalAppearance);
 
-		});
-		CHECK(readFile(iso) == "appearance fixture");
-		std::cout << "PASS: interactive theme, skin and base switching, ANSI palette, resize, persistence and reset\n";
-		return 0;
+			});
+			CHECK(readFile(iso) == "appearance fixture");
+			std::cout << "PASS: interactive theme, skin and base switching, ANSI palette, resize, persistence and reset\n";
+			return 0;
+		} catch (const std::exception& e) {
+			std::cerr << "FAIL: interactive appearance: " << e.what() << '\n'; return 1;
+		}
 
 	}
 
@@ -1349,77 +1376,81 @@ namespace isocmd_tests {
 	 */
 	int importWorkflowTest(const char* binary) {
 
-		const auto home = workflowHome();
-		const auto dbDir = home/".local/share/isocmd/database";
-		const auto db = dbDir/"iso_commander_database.txt";
-		const auto paths = dbDir/"iso_commander_path_database.txt";
-		const auto filters = dbDir/"iso_commander_filter_database.txt";
-		fs::create_directories(dbDir);
-		writeFile(db, ""); writeFile(paths, ""); writeFile(filters, "fixture-filter\n");
-		TempDir fixture;
-		const auto source = fixture.path/"import-source";
-		const auto nested = source/"nested";
-		const auto missing = fixture.path/"missing-directory";
-		fs::create_directories(nested);
-		writeFile(source/"alpha.iso", "alpha");
-		writeFile(nested/"beta.ISO", "beta");
-		writeFile(source/"ignored.txt", "ignore");
-		const std::vector<std::string> expected = {(source/"alpha.iso").string(), (nested/"beta.ISO").string()};
-		runMenuWorkflow(binary, [&](TerminalSession& term) {
+		try {
+			const auto home = workflowHome();
+			const auto dbDir = home/".local/share/isocmd/database";
+			const auto db = dbDir/"iso_commander_database.txt";
+			const auto paths = dbDir/"iso_commander_path_database.txt";
+			const auto filters = dbDir/"iso_commander_filter_database.txt";
+			fs::create_directories(dbDir);
+			writeFile(db, ""); writeFile(paths, ""); writeFile(filters, "fixture-filter\n");
+			TempDir fixture;
+			const auto source = fixture.path/"import-source";
+			const auto nested = source/"nested";
+			const auto missing = fixture.path/"missing-directory";
+			fs::create_directories(nested);
+			writeFile(source/"alpha.iso", "alpha");
+			writeFile(nested/"beta.ISO", "beta");
+			writeFile(source/"ignored.txt", "ignore");
+			const std::vector<std::string> expected = {(source/"alpha.iso").string(), (nested/"beta.ISO").string()};
+			runMenuWorkflow(binary, [&](TerminalSession& term) {
 
-			step(term, "3\n", inputPrompt);
-			expectStep(term, "?\n", returnPrompt, "Cleanup/Display Commands");
-			step(term, "\n", inputPrompt);
-			expectStep(term, missing.string()+"\n", continuePrompt, "Lack of valid paths");
-			CHECK(readFile(db).empty() && readFile(paths).empty());
-			step(term, "\n", inputPrompt);
-			const auto input = source.string()+";"+nested.string()+";"+missing.string()+"\n";
-			auto frame = step(term, input, continuePrompt);
-			CHECK(has(frame, "2 ISO imported") && has(frame, "Invalid paths omitted from search:"));
-			CHECK(has(frame, missing.string()));
-			CHECK(fileLines(db) == expected);
-			CHECK(readFile(paths) == source.string()+";"+nested.string()+"\n");
-			CHECK(!has(readFile(paths), missing.string()));
-			// Repaint the report; must not re-import or duplicate history.
-			const auto start = term.output.size(); term.resize(20, 100);
-			const auto end = term.waitFor(terminal_sync::pause, start);
-			CHECK(has(plain(std::string_view(term.output).substr(start, end-start)), "2 ISO imported"));
-			CHECK(fileLines(db) == expected);
-			CHECK(readFile(paths) == source.string()+";"+nested.string()+"\n");
-			step(term, "\n", inputPrompt);
-			// Clearing a recalled path and moving back to the draft removes it
-			// when the next valid path search saves history.
-			expectStep(term, "\x1b[A\x15\x1b[B"+source.string()+"\n", continuePrompt, "No new ISO found");
-			CHECK(fileLines(db) == expected);
-			CHECK(readFile(paths) == source.string()+"\n");
-			step(term, "\n", inputPrompt);
-			// A nonempty edit is retained in place, independently of the new search.
-			expectStep(term, "\x1b[A\x15"+nested.string()+"\x1b[B"+source.string()+"\n", continuePrompt, "No new ISO found");
-			// History is chronological; fileLines() sorts database entries.
-			CHECK(readFile(paths) == nested.string()+"\n"+source.string()+"\n");
-			CHECK(fileLines(db) == expected);
-			step(term, "\n", inputPrompt);
-			frame = step(term, "*stats\n", returnPrompt);
-			CHECK(has(frame, "=== ISO Database ===") && has(frame, "Entries: 2"));
-			CHECK(has(frame, std::to_string(std::filesystem::file_size(db)) + "B/1024KiB ("));
-			step(term, "\n", inputPrompt);
-			expectStep(term, "!clr_paths\n", continuePrompt, "FolderPath database cleared successfully.");
-			CHECK(readFile(paths).empty() && fileLines(db) == expected);
-			CHECK(readFile(filters) == "fixture-filter\n");
-			step(term, "\n", inputPrompt);
-			expectStep(term, "!clr_filter\n", continuePrompt, "FilterTerm database cleared successfully.");
-			CHECK(readFile(filters).empty() && fileLines(db) == expected);
-			step(term, "\n", inputPrompt);
-			expectStep(term, "!clr\n", continuePrompt, "ISO database cleared successfully.");
-			CHECK(readFile(db).empty());
-			step(term, "\n", inputPrompt);
-			step(term, "\x1b", mainPrompt);
+				step(term, "3\n", inputPrompt);
+				expectStep(term, "?\n", returnPrompt, "Cleanup/Display Commands");
+				step(term, "\n", inputPrompt);
+				expectStep(term, missing.string()+"\n", continuePrompt, "Lack of valid paths");
+				CHECK(readFile(db).empty() && readFile(paths).empty());
+				step(term, "\n", inputPrompt);
+				const auto input = source.string()+";"+nested.string()+";"+missing.string()+"\n";
+				auto frame = step(term, input, continuePrompt);
+				CHECK(has(frame, "2 ISO imported") && has(frame, "Invalid paths omitted from search:"));
+				CHECK(has(frame, missing.string()));
+				CHECK(fileLines(db) == expected);
+				CHECK(readFile(paths) == source.string()+";"+nested.string()+"\n");
+				CHECK(!has(readFile(paths), missing.string()));
+				// Repaint the report; must not re-import or duplicate history.
+				const auto start = term.output.size(); term.resize(20, 100);
+				const auto end = term.waitFor(terminal_sync::pause, start);
+				CHECK(has(plain(std::string_view(term.output).substr(start, end-start)), "2 ISO imported"));
+				CHECK(fileLines(db) == expected);
+				CHECK(readFile(paths) == source.string()+";"+nested.string()+"\n");
+				step(term, "\n", inputPrompt);
+				// Clearing a recalled path and moving back to the draft removes it
+				// when the next valid path search saves history.
+				expectStep(term, "\x1b[A\x15\x1b[B"+source.string()+"\n", continuePrompt, "No new ISO found");
+				CHECK(fileLines(db) == expected);
+				CHECK(readFile(paths) == source.string()+"\n");
+				step(term, "\n", inputPrompt);
+				// A nonempty edit is retained in place, independently of the new search.
+				expectStep(term, "\x1b[A\x15"+nested.string()+"\x1b[B"+source.string()+"\n", continuePrompt, "No new ISO found");
+				// History is chronological; fileLines() sorts database entries.
+				CHECK(readFile(paths) == nested.string()+"\n"+source.string()+"\n");
+				CHECK(fileLines(db) == expected);
+				step(term, "\n", inputPrompt);
+				frame = step(term, "*stats\n", returnPrompt);
+				CHECK(has(frame, "=== ISO Database ===") && has(frame, "Entries: 2"));
+				CHECK(has(frame, std::to_string(std::filesystem::file_size(db)) + "B/1024KiB ("));
+				step(term, "\n", inputPrompt);
+				expectStep(term, "!clr_paths\n", continuePrompt, "FolderPath database cleared successfully.");
+				CHECK(readFile(paths).empty() && fileLines(db) == expected);
+				CHECK(readFile(filters) == "fixture-filter\n");
+				step(term, "\n", inputPrompt);
+				expectStep(term, "!clr_filter\n", continuePrompt, "FilterTerm database cleared successfully.");
+				CHECK(readFile(filters).empty() && fileLines(db) == expected);
+				step(term, "\n", inputPrompt);
+				expectStep(term, "!clr\n", continuePrompt, "ISO database cleared successfully.");
+				CHECK(readFile(db).empty());
+				step(term, "\n", inputPrompt);
+				step(term, "\x1b", mainPrompt);
 
-		});
-		CHECK(readFile(db).empty() && readFile(paths).empty() && readFile(filters).empty());
-		CHECK(readFile(source/"alpha.iso") == "alpha" && readFile(nested/"beta.ISO") == "beta");
-		std::cout << "PASS: interactive import, duplicate scan, statistics, history and database cleanup\n";
-		return 0;
+			});
+			CHECK(readFile(db).empty() && readFile(paths).empty() && readFile(filters).empty());
+			CHECK(readFile(source/"alpha.iso") == "alpha" && readFile(nested/"beta.ISO") == "beta");
+			std::cout << "PASS: interactive import, duplicate scan, statistics, history and database cleanup\n";
+			return 0;
+		} catch (const std::exception& e) {
+			std::cerr << "FAIL: interactive import: " << e.what() << '\n'; return 1;
+		}
 
 	}
 
@@ -1567,46 +1598,50 @@ namespace isocmd_tests {
 	 */
 	int conversionWorkflowTest(const char* binary) {
 
-		const auto home = workflowHome();
-		const auto db = home/".local/share/isocmd/database/iso_commander_database.txt";
-		TempDir fixture;
-		const auto source = fixture.path/"images";
-		const auto importSource = fixture.path/"import-source";
-		const auto paths = db.parent_path()/"iso_commander_path_database.txt";
-		const std::string importHistory = importSource.string()+"\n";
-		const std::string expectedHistory = importHistory + source.string()+"\n";
-		fs::create_directories(source);
-		fs::create_directories(importSource);
-		fs::create_directories(db.parent_path());
-		writeFile(paths, importHistory);
-		const std::string alpha(2048, 'A'), beta(2048, 'B');
-		auto rawSector = [](const std::string& payload, char mode) {
+		try {
+			const auto home = workflowHome();
+			const auto db = home/".local/share/isocmd/database/iso_commander_database.txt";
+			TempDir fixture;
+			const auto source = fixture.path/"images";
+			const auto importSource = fixture.path/"import-source";
+			const auto paths = db.parent_path()/"iso_commander_path_database.txt";
+			const std::string importHistory = importSource.string()+"\n";
+			const std::string expectedHistory = importHistory + source.string()+"\n";
+			fs::create_directories(source);
+			fs::create_directories(importSource);
+			fs::create_directories(db.parent_path());
+			writeFile(paths, importHistory);
+			const std::string alpha(2048, 'A'), beta(2048, 'B');
+			auto rawSector = [](const std::string& payload, char mode) {
 
-			std::string data(2352, '\0'); data[15] = mode;
-			data.replace(16, payload.size(), payload); return data;
+				std::string data(2352, '\0'); data[15] = mode;
+				data.replace(16, payload.size(), payload); return data;
 
-		};
-		writeFile(source/"alpha.img", rawSector(alpha, 1));
-		writeFile(source/"beta.img", rawSector(beta, 1));
-		writeFile(source/"broken.img", rawSector(alpha, 3));
-		runMenuWorkflow(binary, [&](TerminalSession& term) {
+			};
+			writeFile(source/"alpha.img", rawSector(alpha, 1));
+			writeFile(source/"beta.img", rawSector(beta, 1));
+			writeFile(source/"broken.img", rawSector(alpha, 3));
+			runMenuWorkflow(binary, [&](TerminalSession& term) {
 
-			discoverConversionImages(term, source);
+				discoverConversionImages(term, source);
+				CHECK(readFile(paths) == expectedHistory);
+				stageFilteredConversion(term);
+				checkSuccessfulConversions(term, source, alpha, beta);
+				checkFailedConversion(term, source, db);
+				checkSkippedConversion(term, source, db);
+				checkConversionCache(term, db);
+				CHECK(readFile(paths) == expectedHistory);
+
+			});
 			CHECK(readFile(paths) == expectedHistory);
-			stageFilteredConversion(term);
-			checkSuccessfulConversions(term, source, alpha, beta);
-			checkFailedConversion(term, source, db);
-			checkSkippedConversion(term, source, db);
-			checkConversionCache(term, db);
-			CHECK(readFile(paths) == expectedHistory);
-
-		});
-		CHECK(readFile(paths) == expectedHistory);
-		CHECK(readFile(source/"alpha.img") == rawSector(alpha, 1));
-		CHECK(readFile(source/"beta.img") == rawSector(beta, 1));
-		CHECK(readFile(source/"broken.img") == rawSector(alpha, 3));
-		std::cout << "PASS: interactive image discovery, staged/filtered conversion, failure, skip and RAM cache\n";
-		return 0;
+			CHECK(readFile(source/"alpha.img") == rawSector(alpha, 1));
+			CHECK(readFile(source/"beta.img") == rawSector(beta, 1));
+			CHECK(readFile(source/"broken.img") == rawSector(alpha, 3));
+			std::cout << "PASS: interactive image discovery, staged/filtered conversion, failure, skip and RAM cache\n";
+			return 0;
+		} catch (const std::exception& e) {
+			std::cerr << "FAIL: interactive conversion: " << e.what() << '\n'; return 1;
+		}
 
 	}
 
@@ -1680,57 +1715,61 @@ namespace isocmd_tests {
 	 */
 	int writeUiTest(const char* binary) {
 
-		TerminalSession term(binary, "--write-ui-child", 120);
-		auto end = waitForNewInput(term);
-		CHECK(has(listFrame(term, 0, end), "iso2.iso"));
-		// One Tab completes a unique index and the common device prefix.
-		term.send("1\t");
-		end = waitForInputRow(term, term.waitFor("1>/dev/", end));
-		CHECK(inputRow(term, end).ends_with("1>/dev/"));
-		end = checkSelectedIsoResize(term, 120);
-		CHECK(inputRow(term, end).ends_with("1>/dev/"));
-		term.send("z\t");
-		end = waitForInputRow(term, term.waitFor("1>/dev/zero", end));
-		CHECK(inputRow(term, end).ends_with("1>/dev/zero"));
-		// The previous Tab completed the device. A consecutive Tab adds the
-		// separator and the only remaining ISO/device pair.
-		term.send("\t");
-		end = waitForInputRow(term, term.waitFor("1>/dev/zero;2>/dev/null", end));
-		CHECK(inputRow(term, end).ends_with("1>/dev/zero;2>/dev/null"));
-		term.send("\x1b");
-		end = term.waitFor("TEST-MAPPING-CANCELLED", end);
-		end = waitForNewInput(term, end);
-		term.send("1>/dev/null;1>/dev/null\n");
-		end = term.waitFor("used multiple times", end); end = term.waitFor(terminal_sync::pause, end);
-		term.send("\n"); end = waitForNewInput(term, end);
-		const std::string mapping = "1>/dev/zero;2>/dev/null;1>/dev/full";
-		term.send(mapping+"\n"); end = waitForNewInput(term, end);
-		end = checkSelectedIsoResize(term, 100);
-		term.send("n\n"); end = waitForNewInput(term, end);
-		// Declining retains the input for editing; resubmit it unchanged.
-		CHECK(inputRow(term, end).ends_with(mapping)); term.send("\n"); end = waitForNewInput(term, end);
-		const auto afterConfirm = term.output.size(); term.send("y\n");
-		for (int i = 0;i<4;++i) {
-			const auto startResult = i == 0?afterConfirm:end;
-			end = term.waitFor("TEST-WRITE-RESULT-"+std::to_string(i), startResult);
-			const auto frame = plain(std::string_view(term.output).substr(startResult, end-startResult));
-			checkWriteResult(frame, i);
-			term.send("\n");
-		}
-		end = term.waitFor("TEST-ASYNC-CANCELLATION-PASS", end);
-		end = term.waitFor("TEST-VERIFY-OFF", end);
-		end = waitForNewInput(term, end);
-		term.send("1>/dev/zero;2>/dev/null\n"); end = waitForNewInput(term, end);
-		term.send("y\n");
-		term.waitFor("TEST-WRITE-UI-PASS", end); term.waitForExit();
-		// Exactly eight line-editor sessions: two mapping attempts, retry,
-		// confirmation, decline/retry, confirmation, and the final pair.
-		std::size_t sessions = 0;
-		for (std::size_t pos = 0; (pos = term.output.find(terminal_sync::input, pos)) != std::string::npos;
-			pos += std::string_view(terminal_sync::input).size()) ++sessions;
-		CHECK(sessions == 8);
-		std::cout<<"PASS: device mapping retry, resize, confirmation, multi-device task association and results\n";
-		return 0;
+		try {
+			TerminalSession term(binary, "--write-ui-child", 120);
+			try {
+				auto end = waitForNewInput(term);
+				CHECK(has(listFrame(term, 0, end), "iso2.iso"));
+				// One Tab completes a unique index and the common device prefix.
+				term.send("1\t");
+				end = waitForInputRow(term, term.waitFor("1>/dev/", end));
+				CHECK(inputRow(term, end).ends_with("1>/dev/"));
+				end = checkSelectedIsoResize(term, 120);
+				CHECK(inputRow(term, end).ends_with("1>/dev/"));
+				term.send("z\t");
+				end = waitForInputRow(term, term.waitFor("1>/dev/zero", end));
+				CHECK(inputRow(term, end).ends_with("1>/dev/zero"));
+				// The previous Tab completed the device. A consecutive Tab adds the
+				// separator and the only remaining ISO/device pair.
+				term.send("\t");
+				end = waitForInputRow(term, term.waitFor("1>/dev/zero;2>/dev/null", end));
+				CHECK(inputRow(term, end).ends_with("1>/dev/zero;2>/dev/null"));
+				term.send("\x1b");
+				end = term.waitFor("TEST-MAPPING-CANCELLED", end);
+				end = waitForNewInput(term, end);
+				term.send("1>/dev/null;1>/dev/null\n");
+				end = term.waitFor("used multiple times", end); end = term.waitFor(terminal_sync::pause, end);
+				term.send("\n"); end = waitForNewInput(term, end);
+				const std::string mapping = "1>/dev/zero;2>/dev/null;1>/dev/full";
+				term.send(mapping+"\n"); end = waitForNewInput(term, end);
+				end = checkSelectedIsoResize(term, 100);
+				term.send("n\n"); end = waitForNewInput(term, end);
+				// Declining retains the input for editing; resubmit it unchanged.
+				CHECK(inputRow(term, end).ends_with(mapping)); term.send("\n"); end = waitForNewInput(term, end);
+				const auto afterConfirm = term.output.size(); term.send("y\n");
+				for (int i = 0;i<4;++i) {
+					const auto startResult = i == 0?afterConfirm:end;
+					end = term.waitFor("TEST-WRITE-RESULT-"+std::to_string(i), startResult);
+					const auto frame = plain(std::string_view(term.output).substr(startResult, end-startResult));
+					checkWriteResult(frame, i);
+					term.send("\n");
+				}
+				end = term.waitFor("TEST-ASYNC-CANCELLATION-PASS", end);
+				end = term.waitFor("TEST-VERIFY-OFF", end);
+				end = waitForNewInput(term, end);
+				term.send("1>/dev/zero;2>/dev/null\n"); end = waitForNewInput(term, end);
+				term.send("y\n");
+				term.waitFor("TEST-WRITE-UI-PASS", end); term.waitForExit();
+				// Exactly eight line-editor sessions: two mapping attempts, retry,
+				// confirmation, decline/retry, confirmation, and the final pair.
+				std::size_t sessions = 0;
+				for (std::size_t pos = 0; (pos = term.output.find(terminal_sync::input, pos)) != std::string::npos;
+					pos += std::string_view(terminal_sync::input).size()) ++sessions;
+				CHECK(sessions == 8);
+			} catch (...) { printOutput(term.output); throw; }
+			std::cout<<"PASS: device mapping retry, resize, confirmation, multi-device task association and results\n";
+			return 0;
+		} catch (const std::exception& e) { std::cerr<<"FAIL: USB write UI: "<<e.what()<<'\n'; return 1; }
 
 	}
 
@@ -1864,15 +1903,19 @@ namespace isocmd_tests {
 	 */
 	int progressScreenTest(const char* binary) {
 
-		TerminalSession term(binary, "--progress-child", 120);
-		std::size_t start = 0;
-		checkLiveProgressFrames(term, start);
-		checkInterruptedWriteFrames(term, start);
-		checkPausedWriteFrame(term, start);
-		checkRemainingWriteFrames(term, start);
-		term.send("\n"); term.waitFor("TEST-PROGRESS-PASS", start); term.waitForExit();
-		std::cout<<"PASS: live and final USB progress rows, glyphs, speeds, cancellation and terminal resizing\n";
-		return 0;
+		try {
+			TerminalSession term(binary, "--progress-child", 120);
+			try {
+				std::size_t start = 0;
+				checkLiveProgressFrames(term, start);
+				checkInterruptedWriteFrames(term, start);
+				checkPausedWriteFrame(term, start);
+				checkRemainingWriteFrames(term, start);
+				term.send("\n"); term.waitFor("TEST-PROGRESS-PASS", start); term.waitForExit();
+			} catch (...) { printOutput(term.output); throw; }
+			std::cout<<"PASS: live and final USB progress rows, glyphs, speeds, cancellation and terminal resizing\n";
+			return 0;
+		} catch (const std::exception& e) { std::cerr<<"FAIL: USB progress screen: "<<e.what()<<'\n'; return 1; }
 
 	}
 
@@ -1931,53 +1974,57 @@ namespace isocmd_tests {
 	 */
 	int sharedProgressTest(const char* binary) {
 
-		TerminalSession term(binary, "--shared-progress-child", 120);
-		std::size_t start = 0;
-		checkInterruptedProgress(term, start, false);
-		checkInterruptedProgress(term, start, true);
-		auto frame = screenFrame(term, start, "INTERRUPTED");
-		CHECK(has(frame, "] 20% (2/10)"));
-		start = waitForNewInput(term, start);
-		checkVerboseHistoryDisabled(term, start);
-		frame = screenFrame(term, start, "COMPLETED");
-		CHECK(has(frame, "] 100% (10/10)"));
-		start = waitForNewInput(term, start);
-		term.send("n\n");
-		for (const auto& [status, progress] : std::array<std::pair<std::string_view, std::string_view>, 4>{{
-			{"COMPLETED", "] 100% (10/10)"}, {"PARTIAL", "] 100% (4/10)"},
-			{"FAILED", "] 100% (0/10)"}, {"SKIPPED", "] 100% (0/10)"}
-		}}) {
-			frame = screenFrame(term, start, status);
-			CHECK(has(frame, progress) && !has(frame, "INTERRUPTED"));
-			start = waitForNewInput(term, start);
-			term.send("n\n");
-		}
-		frame = screenFrame(term, start, "SKIPPED");
-		CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
-		CHECK(has(frame, "Processed: 0.00 B/1000.00 B"));
-		CHECK(has(frame, "Speed: 0.0 KB/s (avg)"));
-		start = waitForNewInput(term, start);
-		term.send("n");
-		start = waitForInputRow(term, start);
-		CHECK(inputRow(term, start).ends_with("n"));
-		// The final fixture blocks SIGWINCH, including at a width
-		// too narrow for the report. The typed answer must survive.
-		for (unsigned short cols : {50, 25, 7, 100}) {
-			const auto resizeStart = term.output.size();
-			term.resize(24, cols);
-			if (cols >= 8) {
-				start = resizeStart;
+		try {
+			TerminalSession term(binary, "--shared-progress-child", 120);
+			try {
+				std::size_t start = 0;
+				checkInterruptedProgress(term, start, false);
+				checkInterruptedProgress(term, start, true);
+				auto frame = screenFrame(term, start, "INTERRUPTED");
+				CHECK(has(frame, "] 20% (2/10)"));
+				start = waitForNewInput(term, start);
+				checkVerboseHistoryDisabled(term, start);
+				frame = screenFrame(term, start, "COMPLETED");
+				CHECK(has(frame, "] 100% (10/10)"));
+				start = waitForNewInput(term, start);
+				term.send("n\n");
+				for (const auto& [status, progress] : std::array<std::pair<std::string_view, std::string_view>, 4>{{
+					{"COMPLETED", "] 100% (10/10)"}, {"PARTIAL", "] 100% (4/10)"},
+					{"FAILED", "] 100% (0/10)"}, {"SKIPPED", "] 100% (0/10)"}
+				}}) {
+					frame = screenFrame(term, start, status);
+					CHECK(has(frame, progress) && !has(frame, "INTERRUPTED"));
+					start = waitForNewInput(term, start);
+					term.send("n\n");
+				}
 				frame = screenFrame(term, start, "SKIPPED");
-				if (cols >= 50) CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
-			}
-			start = waitForRepaintedInput(term, resizeStart);
-			CHECK(inputRow(term, start).ends_with("n"));
-		}
-		term.send("\n");
-		term.waitFor("TEST-SHARED-PROGRESS-PASS", start);
-		term.waitForExit();
-		std::cout << "PASS: shared progress cancellation snapshots, actual task outcomes, late signals, final report resizing (including missed signals) and disabled confirmation history\n";
-		return 0;
+				CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
+				CHECK(has(frame, "Processed: 0.00 B/1000.00 B"));
+				CHECK(has(frame, "Speed: 0.0 KB/s (avg)"));
+				start = waitForNewInput(term, start);
+				term.send("n");
+				start = waitForInputRow(term, start);
+				CHECK(inputRow(term, start).ends_with("n"));
+				// The final fixture blocks SIGWINCH, including at a width
+				// too narrow for the report. The typed answer must survive.
+				for (unsigned short cols : {50, 25, 7, 100}) {
+					const auto resizeStart = term.output.size();
+					term.resize(24, cols);
+					if (cols >= 8) {
+						start = resizeStart;
+						frame = screenFrame(term, start, "SKIPPED");
+						if (cols >= 50) CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
+					}
+					start = waitForRepaintedInput(term, resizeStart);
+					CHECK(inputRow(term, start).ends_with("n"));
+				}
+				term.send("\n");
+				term.waitFor("TEST-SHARED-PROGRESS-PASS", start);
+				term.waitForExit();
+			} catch (...) { printOutput(term.output); throw; }
+			std::cout << "PASS: shared progress cancellation snapshots, actual task outcomes, late signals, final report resizing (including missed signals) and disabled confirmation history\n";
+			return 0;
+		} catch (const std::exception& e) { std::cerr << "FAIL: shared progress: " << e.what() << '\n'; return 1; }
 
 	}
 
@@ -2009,22 +2056,26 @@ namespace isocmd_tests {
 	 */
 	int searchProgressTest(const char* binary) {
 
-		TerminalSession term(binary, "--search-progress-child", 80);
-		std::size_t start = 0;
-		for (const auto* label : {"ISO", "IMAGE"}) {
-			checkSearchProgressFrame(term, start, label, 80, 500);
-			for (const auto& [rows, cols] : std::array<std::pair<unsigned short, unsigned short>, 5>{{
-				{18, 12}, {6, 1}, {30, 50}, {10, 50}, {24, 80}}}) {
-				term.resize(rows, cols);
-				checkSearchProgressFrame(term, start, label, cols, 500);
-			}
-			term.send("x");
-			checkSearchProgressFrame(term, start, label, 80, 900);
-		}
-		term.waitFor("TEST-SEARCH-PROGRESS-PASS", start);
-		term.waitForExit();
-		std::cout << "PASS: live ISO/image progress resize, clipping and final counts\n";
-		return 0;
+		try {
+			TerminalSession term(binary, "--search-progress-child", 80);
+			try {
+				std::size_t start = 0;
+				for (const auto* label : {"ISO", "IMAGE"}) {
+					checkSearchProgressFrame(term, start, label, 80, 500);
+					for (const auto& [rows, cols] : std::array<std::pair<unsigned short, unsigned short>, 5>{{
+						{18, 12}, {6, 1}, {30, 50}, {10, 50}, {24, 80}}}) {
+						term.resize(rows, cols);
+						checkSearchProgressFrame(term, start, label, cols, 500);
+					}
+					term.send("x");
+					checkSearchProgressFrame(term, start, label, 80, 900);
+				}
+				term.waitFor("TEST-SEARCH-PROGRESS-PASS", start);
+				term.waitForExit();
+			} catch (...) { printOutput(term.output); throw; }
+			std::cout << "PASS: live ISO/image progress resize, clipping and final counts\n";
+			return 0;
+		} catch (const std::exception& e) { std::cerr << "FAIL: search progress: " << e.what() << '\n'; return 1; }
 
 	}
 

@@ -8,7 +8,6 @@
 module isocmd.search.ui.search;
 
 import std;
-import isocmd.platform.joiningThread;
 import isocmd.util.stringManipulation;
 import isocmd.platform.posix;
 import isocmd.input.terminalControl;
@@ -61,7 +60,7 @@ namespace {
 /**
  * @brief Run discovery while updating the terminal progress display and handling resize events.
  */
-std::error_code runSearchWithProgress(const std::function<void()>& operation,
+void runSearchWithProgress(const std::function<void()>& operation,
 	const std::atomic<std::size_t>& totalFiles,
 	const std::function<void()>& repaintPrompt) {
 
@@ -71,12 +70,10 @@ std::error_code runSearchWithProgress(const std::function<void()>& operation,
 	paintSearchProgress(repaintPrompt, lastSize, lastCount, true);
 
 	// The coordinator waits for the existing traversal pool; only this
-	// calling UI thread renders. Join before releasing the task and its captures.
-	std::packaged_task<void()> task(std::cref(operation));
+	// calling UI thread renders. The coordinator joins before captures expire.
+	std::packaged_task<void()> task(operation);
 	auto pending = task.get_future();
-	posix::JoiningThread coordinator;
-	if (const int error = coordinator.start([&task] { task(); }))
-		return {error, std::generic_category()};
+	std::jthread coordinator(std::move(task));
 	constexpr auto interval = std::chrono::milliseconds(16);
 	while (pending.wait_for(interval) != std::future_status::ready) {
 		const bool notified = consumeSearchResize(watcher);
@@ -93,6 +90,5 @@ std::error_code runSearchWithProgress(const std::function<void()>& operation,
 	pending.get();
 	// Always rebuild the last frame: a resize can race with completion.
 	paintSearchProgress(repaintPrompt, watcher.refresh(), totalFiles.load(), true);
-	return {};
 
 }

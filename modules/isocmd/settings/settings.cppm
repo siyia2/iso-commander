@@ -117,7 +117,7 @@ export {
 	/**
 	 * @brief Finds the default metadata entry matching a configuration key.
 	 */
-	const ConfigEntry* findConfigEntry(const std::string& key);
+	const ConfigEntry* findConfigEntry(std::string_view key);
 
 	// Reads the live settings cache; defaults to disabled when absent.
 	/**
@@ -146,10 +146,11 @@ export {
 	 */
 	bool readUserConfigUpdates(const std::string& filePath);
 
+	// Returns a map of all valid config entries
 	/**
 	 * @brief Main entry point for loading all config settings at app startup.
 	 */
-	void readUserConfigLists(const std::string& filePath);
+	std::map<std::string, std::string> readUserConfigLists(const std::string& filePath);
 
 	// Specific check for UI pagination status
 	/**

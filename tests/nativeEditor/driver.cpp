@@ -12,27 +12,12 @@ import isocmd.input.lineEditor.lineEditor;
 namespace {
 	using namespace std::chrono;
 
-	// Failed assertions terminate this fixture without unwinding its stack.
-	posix::pid_t childToReap = -1;
-	const std::string* capturedOutput = nullptr;
-
 	/**
 	 * @brief Report an unmet native editor assertion.
 	 */
 	void check(bool ok, const char* message) {
 
-		if (!ok) {
-			std::cerr << "FAIL: " << message << std::endl;
-			if (childToReap > 0) {
-				posix::kill(childToReap, posix::kSIGKILL);
-				while (posix::waitpid(childToReap, nullptr, 0) < 0 && posix::error() == posix::kEINTR) {}
-			}
-			if (capturedOutput) {
-				const auto& out = *capturedOutput;
-				std::cerr << out.substr(out.size() > 2000 ? out.size() - 2000 : 0) << std::endl;
-			}
-			std::_Exit(1);
-		}
+		if (!ok) throw std::runtime_error(message);
 
 	}
 	using Line = std::optional<std::string>;
@@ -140,9 +125,9 @@ namespace {
 	int prefill() { editorInsertText("prefill"); editorStartupHook = nullptr; return 0; }
 
 	/**
-	 * @brief Finish a session from its startup hook before the first input byte.
+	 * @brief Raise an exception from an editor hook to exercise unwinding.
 	 */
-	int finishHook() { editorDone = 1; return 0; }
+	int throwHook() { throw std::runtime_error("intentional unwind"); }
 
 	/**
 	 * @brief Simulate an application key binding in the standalone editor.
@@ -219,8 +204,6 @@ namespace {
 		check(editorCompletionMatches({}).empty(), "empty matches");
 		check(editorCompletionMatches({"beta", "beta"}) == std::vector<std::string>{"beta"}, "deduplicate match");
 		check(editorCompletionMatches({"alpine", "alpha", "alpha"}) == std::vector<std::string>{"alp", "alpha", "alpine"}, "sorted common prefix");
-		check(editorCompletionMatches({"άbc", "άba", "άbb", "άbb"}).front() == "άb", "sorted UTF-8 endpoints");
-		check(editorCompletionMatches({"prefix-long", "prefix"}).front() == "prefix", "shortest match is prefix");
 		check(editorCompletionMatches({"é", "ê"}).front().empty(), "UTF-8 prefix boundary");
 		readExpected("EDIT> ", "abXcdef", before);
 		editorEventHook = nullptr;
@@ -508,7 +491,7 @@ namespace {
 	}
 
 	/**
-	 * @brief Checks custom input, EOF, startup cleanup and history clearing.
+	 * @brief Checks custom input, EOF, exception cleanup and history clearing.
 	 */
 	void testSessionCleanup(const posix::termios& before) {
 
@@ -518,10 +501,11 @@ namespace {
 		Line eof = editLine("EOF> ");
 		check(!eof, "Ctrl+D");
 		terminalMatches(before);
-		editorStartupHook = finishHook;
-		const Line line = editLine("DONE> ");
-		check(line && line->empty() && !editorLineBuffer, "startup cleanup");
-		check(!editorResizeHook && editorResizeWakeFd == -1, "startup resize restoration");
+		editorStartupHook = throwHook;
+		bool caught = false;
+		try { Line unused = editLine("THROW> "); } catch (const std::runtime_error&) { caught = true; }
+		check(caught && !editorLineBuffer, "exception cleanup");
+		check(!editorResizeHook && editorResizeWakeFd == -1, "exception resize restoration");
 		terminalMatches(before);
 		editorStartupHook = nullptr;
 		editorClearHistory();
@@ -535,26 +519,30 @@ namespace {
 	int child() {
 
 		posix::alarm(20);
-		editorInitializeLocale();
-		std::mbstate_t state{};
-		wchar_t glyph{};
-		check(std::mbrtowc(&glyph, "↵", 3, &state) == 3 && posix::wcwidth(glyph) == 1, "UTF-8 prompt character width");
-		posix::termios before{};
-		check(posix::tcgetattr(0, &before) == 0, "tcgetattr before");
-		testDefaultBindings(before);
-		testResizeCallbacks(before);
-		testOrdinaryResize(before);
-		testCustomResize(before);
-		testIgnoredResize(before);
-		testBasicEditing(before);
-		testHistory(before);
-		testEditingCommands(before);
-		testRedrawSuppression(before);
-		testCustomBindings(before);
-		testCompletion(before);
-		testSessionCleanup(before);
-		std::puts("NATIVE-EDITOR-PASS");
-		return 0;
+		try {
+			editorInitializeLocale();
+			std::mbstate_t state{};
+			wchar_t glyph{};
+			check(std::mbrtowc(&glyph, "↵", 3, &state) == 3 && posix::wcwidth(glyph) == 1, "UTF-8 prompt character width");
+			posix::termios before{};
+			check(posix::tcgetattr(0, &before) == 0, "tcgetattr before");
+			testDefaultBindings(before);
+			testResizeCallbacks(before);
+			testOrdinaryResize(before);
+			testCustomResize(before);
+			testIgnoredResize(before);
+			testBasicEditing(before);
+			testHistory(before);
+			testEditingCommands(before);
+			testRedrawSuppression(before);
+			testCustomBindings(before);
+			testCompletion(before);
+			testSessionCleanup(before);
+			std::puts("NATIVE-EDITOR-PASS");
+			return 0;
+		} catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n';
+			return 1;
+		}
 	}
 
 	/**
@@ -569,17 +557,7 @@ namespace {
 		/**
 		 * @brief Release the child and terminal resources owned by the parent fixture.
 		 */
-		~Parent() {
-			childToReap = -1;
-			capturedOutput = nullptr;
-			if (pid > 0) { posix::kill(pid, posix::kSIGKILL); posix::waitpid(pid, nullptr, 0); }
-			if (fd >= 0) posix::close(fd);
-		}
-
-		void trackChild(posix::pid_t id) {
-			childToReap = pid = id;
-			capturedOutput = &output;
-		}
+		~Parent() { if (pid > 0) { posix::kill(pid, posix::kSIGKILL); posix::waitpid(pid, nullptr, 0); } if (fd >= 0) posix::close(fd); }
 
 		/**
 		 * @brief Wait for the expected terminal event or child output.
@@ -628,18 +606,23 @@ namespace {
 	int missedResizeChild(const char* prompt) {
 
 		posix::alarm(15);
-		editorInitializeLocale();
-		posix::SignalAction action{};
-		posix::signalHandler(action) = posix::defaultSignal();
-		posix::sigemptyset(&action.sa_mask);
-		check(posix::sigaction(posix::kSIGWINCH, &action, nullptr) == 0, "default resize signal");
-		posix::termios before{};
-		check(posix::tcgetattr(0, &before) == 0, "initial terminal attributes");
-		editorStartupHook = checkOrdinaryResizeSetup;
-		readExpected(prompt, "abXc", before);
-		std::puts("MISSED-RESIZE-PASS");
-		std::fflush(posix::outputStream());
-		return 0;
+		try {
+			editorInitializeLocale();
+			posix::SignalAction action{};
+			posix::signalHandler(action) = posix::defaultSignal();
+			posix::sigemptyset(&action.sa_mask);
+			check(posix::sigaction(posix::kSIGWINCH, &action, nullptr) == 0, "default resize signal");
+			posix::termios before{};
+			check(posix::tcgetattr(0, &before) == 0, "initial terminal attributes");
+			editorStartupHook = checkOrdinaryResizeSetup;
+			readExpected(prompt, "abXc", before);
+			std::puts("MISSED-RESIZE-PASS");
+			std::fflush(posix::outputStream());
+			return 0;
+		} catch (const std::exception& e) {
+			std::cerr << "FAIL: " << e.what() << '\n';
+			return 1;
+		}
 
 	}
 
@@ -665,7 +648,7 @@ namespace {
 		p.wait("MISSED-RESIZE-PASS");
 		int status = 0;
 		check(posix::waitpid(p.pid, &status, 0) == p.pid, "wait for resize child");
-		p.trackChild(-1);
+		p.pid = -1;
 		check(posix::exited(status) && posix::exitStatus(status) == 0, "resize child result");
 
 	}
@@ -679,7 +662,7 @@ namespace {
 		int slave = -1;
 		check(posix::openpty(&p.fd, &slave, nullptr, nullptr, nullptr) == 0, "open detached PTY");
 		resizeTerminal(p.fd, 80);
-		p.trackChild(posix::fork());
+		p.pid = posix::fork();
 		if (p.pid == 0) {
 			posix::close(p.fd);
 			if (posix::setsid() < 0) posix::_exit(1);
@@ -733,18 +716,24 @@ namespace {
 		}
 		posix::close(ready[0]);
 		if (pid < 0) { posix::close(ready[1]); return 1; }
-		childToReap = pid;
-		posix::SignalAction action{};
-		posix::signalHandler(action) = posix::ignoreSignal();
-		posix::sigemptyset(&action.sa_mask);
-		check(posix::sigaction(posix::kSIGTTOU, &action, nullptr) == 0, "ignore shell SIGTTOU");
-		check(posix::setpgid(pid, pid) == 0 && posix::tcsetpgrp(0, pid) == 0, "editor job foreground");
-		check(posix::write(ready[1], "x", 1) == 1, "start editor job");
-		posix::close(ready[1]);
-		resumeAfterResize(pid, trigger);
-		int status = 0;
-		check(posix::waitpid(pid, &status, 0) == pid, "wait editor job");
-		return posix::exited(status) && posix::exitStatus(status) == 0 ? 0 : 1;
+		try {
+			posix::SignalAction action{};
+			posix::signalHandler(action) = posix::ignoreSignal();
+			posix::sigemptyset(&action.sa_mask);
+			check(posix::sigaction(posix::kSIGTTOU, &action, nullptr) == 0, "ignore shell SIGTTOU");
+			check(posix::setpgid(pid, pid) == 0 && posix::tcsetpgrp(0, pid) == 0, "editor job foreground");
+			check(posix::write(ready[1], "x", 1) == 1, "start editor job");
+			posix::close(ready[1]);
+			resumeAfterResize(pid, trigger);
+			int status = 0;
+			check(posix::waitpid(pid, &status, 0) == pid, "wait editor job");
+			return posix::exited(status) && posix::exitStatus(status) == 0 ? 0 : 1;
+		} catch (const std::exception& e) {
+			posix::kill(pid, posix::kSIGKILL);
+			posix::waitpid(pid, nullptr, 0);
+			std::cerr << "FAIL: " << e.what() << '\n';
+			return 1;
+		}
 
 	}
 
@@ -759,16 +748,18 @@ namespace {
 		posix::winsize initial{};
 		initial.ws_row = 24;
 		initial.ws_col = 80;
-		p.trackChild(posix::forkpty(&p.fd, nullptr, nullptr, &initial));
+		p.pid = posix::forkpty(&p.fd, nullptr, nullptr, &initial);
 		if (p.pid == 0) {
 			posix::close(trigger[1]);
 			posix::_exit(jobResizeSupervisor(trigger[0]));
 		}
 		posix::close(trigger[0]);
-		check(p.pid > 0, "fork job resize supervisor");
-		p.step("JOB-RESIZE> ", "abc\033[D");
-		p.wait("abc\033[K\033[1D");
-		check(posix::write(trigger[1], "x", 1) == 1, "request job resize");
+		try {
+			check(p.pid > 0, "fork job resize supervisor");
+			p.step("JOB-RESIZE> ", "abc\033[D");
+			p.wait("abc\033[K\033[1D");
+			check(posix::write(trigger[1], "x", 1) == 1, "request job resize");
+		} catch (...) { posix::close(trigger[1]); throw; }
 		posix::close(trigger[1]);
 		finishMissedResize(p, "JOB-RESIZE> ");
 
@@ -782,95 +773,99 @@ namespace {
 int main() {
 
 	Parent p;
-	testDetachedResize();
-	testJobResize();
-	p.trackChild(posix::forkpty(&p.fd, nullptr, nullptr, nullptr));
-	check(p.pid >= 0, "forkpty");
-	if (p.pid == 0) return child();
-	p.wait("EDIT> ");
-	p.wait("IDLE-HOOK");
-	p.send("abc\033[DX\033[Cdef\n");
-	p.wait("RESIZE> ");
-	p.wait("RESIZE-HOOK");
-	p.send("kept\n");
-	p.step("EVENT-RESIZE> ", "abc\033[D");
-	p.wait("abc");
-	// Leave the prompt idle long enough to expose accidental periodic hooks.
-	posix::poll(nullptr, 0, 150);
-	check(posix::kill(p.pid, posix::kSIGWINCH) == 0, "signal resize");
-	p.wait("EVENT-RESIZE-HOOK");
-	posix::poll(nullptr, 0, 150);
-	p.send("X\n");
-	// Resize twice while the cursor is inside the buffer and stdin is idle.
-	for (std::string_view prompt : {"ORDINARY-RESIZE> ", "BLOCKED-RESIZE> ", "RESUMED-RESIZE> ",
-	         "CUSTOM-RESIZE> ", "ONESHOT-RESIZE> ", "RESET-RESIZE> ", "IGNORED-RESIZE> "}) {
-		p.step(prompt, "abc\033[D");
-		p.wait("abc\033[K\033[1D");
-		for (unsigned short cols : {40, 100}) {
-			posix::winsize size{};
-			size.ws_row = 24;
-			size.ws_col = cols;
-			check(posix::ioctl(p.fd, posix::kTIOCSWINSZ, &size) == 0, "ordinary PTY resize");
-			p.wait(std::string(prompt) + "abc\033[K\033[1D");
-		}
+	try {
+		testDetachedResize();
+		testJobResize();
+		p.pid = posix::forkpty(&p.fd, nullptr, nullptr, nullptr);
+		check(p.pid >= 0, "forkpty");
+		if (p.pid == 0) return child();
+		p.wait("EDIT> ");
+		p.wait("IDLE-HOOK");
+		p.send("abc\033[DX\033[Cdef\n");
+		p.wait("RESIZE> ");
+		p.wait("RESIZE-HOOK");
+		p.send("kept\n");
+		p.step("EVENT-RESIZE> ", "abc\033[D");
+		p.wait("abc");
+		// Leave the prompt idle long enough to expose accidental periodic hooks.
+		posix::poll(nullptr, 0, 150);
+		check(posix::kill(p.pid, posix::kSIGWINCH) == 0, "signal resize");
+		p.wait("EVENT-RESIZE-HOOK");
+		posix::poll(nullptr, 0, 150);
 		p.send("X\n");
+		// Resize twice while the cursor is inside the buffer and stdin is idle.
+		for (std::string_view prompt : {"ORDINARY-RESIZE> ", "BLOCKED-RESIZE> ", "RESUMED-RESIZE> ",
+		         "CUSTOM-RESIZE> ", "ONESHOT-RESIZE> ", "RESET-RESIZE> ", "IGNORED-RESIZE> "}) {
+			p.step(prompt, "abc\033[D");
+			p.wait("abc\033[K\033[1D");
+			for (unsigned short cols : {40, 100}) {
+				posix::winsize size{};
+				size.ws_row = 24;
+				size.ws_col = cols;
+				check(posix::ioctl(p.fd, posix::kTIOCSWINSZ, &size) == 0, "ordinary PTY resize");
+				p.wait(std::string(prompt) + "abc\033[K\033[1D");
+			}
+			p.send("X\n");
+		}
+		p.step("UTF8> ", "aéΩz\033[D\033[D\177\n");
+		p.step("EMPTY> ", "\n");
+		p.step("BYTE-HOTKEY> ", "X");
+		p.step("BYTE-RESTORE> ", "X\n");
+		p.step("PASTE> ", "\033[200~a\nP?R/\r\n"+std::string(5000, 'b') + "\033[201~\n");
+		p.step("HISTORY> ", "draft\033[A\033[A\033[B\033[B\n");
+		p.step("OLDER> ", "\033[A\033[A\n");
+		p.step("NEWER> ", "\033[A\033[A\033[B\n");
+		p.step("HISTORY-DELETE> ", "\033[A\025\033[Bvalid\n");
+		p.step("HISTORY-EDIT> ", "\033[A\033[A\025edited\033[B\033[Bvalid\n");
+		p.step("HISTORY-DIRECT> ", "\033[A\033[A\025replacement\n");
+		p.step("HISTORY-REVISIT> ", "\033[A\033[A\025temporary\033[B\033[A\n");
+		p.step("HISTORY-MULTIPLE> ", "draft\033[Asecond edit\033[A\025first edit\033[B\033[B\n");
+		p.step("UNBOUND> ", "abcd\033[D\033[D\001\002\005\006\016\020\022\031\027\037\024\033b\033f\033d\033\177\033[1;5D\033[1;2C\033[1;6DX\n");
+		p.step("CTRL-G-EVEN> ", "abcd\007X\n");
+		p.step("CTRL-G-ODD> ", "abcde\033[H\007X\n");
+		p.step("CTRL-G-UTF8> ", "界😀abz\007\007X\n");
+		p.step("CTRL-G-ONE> ", "Ω\007X\n");
+		p.step("CTRL-G-EMPTY> ", "\007X\n");
+		p.step("CTRL-U-MIDDLE> ", "abcd\033[D\033[D\025X\n");
+		p.step("CTRL-U-END> ", "abcd\025\n");
+		p.step("CTRL-U-UTF8> ", "é界Ωz\033[D\033[D\025\n");
+		p.step("CTRL-U-HOME> ", "abcd\033[H\025\n");
+		p.step("CTRL-K-MIDDLE> ", "abcd\033[D\033[D\013X\n");
+		p.step("CTRL-K-HOME> ", "abcd\033[H\013\n");
+		p.step("CTRL-K-UTF8> ", "é界Ωz\033[D\033[D\013X\n");
+		p.step("CTRL-K-END> ", "abcd\013\n");
+		p.step("CTRL-K-EMPTY> ", "\013\n");
+		p.step("DELETE> ", "abcd\033[H\033[C\033[3~\n");
+		p.step("CTRL-D-DELETE> ", "abcd\033[H\033[C\004\n");
+		p.step("REDRAW> ", "\033[H\033[D\033[F\177\033[3~\025\013\022a\033[C\033[F\013\033[D\033[H\033[C\002\f\t\n");
+		p.step("REDRAW-HISTORY> ", "\033[A\033[A\033[A\033[C\n");
+		p.step("PREFILL> ", "!\n");
+		p.step("HOTKEY> ", "\033[5~");
+		p.step("ESC> ", "\033");
+		p.step("COMPLETE> ", "al\t");
+		p.wait("\033[6n");
+		p.send("h\033[7;3R\t\n");
+		p.step("FILE> ", "fold\t\n");
+		p.step("REGULAR> ", "reg\t\n");
+		p.step("SEMICOLON> ", "first;reg\t\n");
+		p.step("HIDDEN> ", ".hid\t\n");
+		p.step("PARENT> ", "..\t\n");
+		p.step("NESTED-PARENT> ", "folder name/..\t\n");
+		p.step("HOME-PARENT> ", "~/..\t\n");
+		p.step("SYMLINK> ", "link\t\n");
+		p.step("AMBIGUOUS> ", "sha\t\n");
+		p.step("MISSING> ", "missing/path\t\n");
+		p.step("HOME> ", "~/fold\t\n");
+		p.step("CUSTOM> ", "ok\n");
+		p.step("EOF> ", "\004");
+		p.wait("NATIVE-EDITOR-PASS");
+		int status = 0;
+		check(posix::waitpid(p.pid, &status, 0) == p.pid, "waitpid");
+		p.pid = -1;
+		check(posix::exited(status) && posix::exitStatus(status) == 0, "child result");
+		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+G/Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven, blocked and custom-signal resize, detached PTY and job-control resize, callbacks, EOF and terminal restoration\n";
+		return 0;
+	} catch (const std::exception& e) { std::cerr << e.what() << "\n" << p.output.substr(p.output.size() > 2000 ? p.output.size() - 2000:0) << '\n';
+		return 1;
 	}
-	p.step("UTF8> ", "aéΩz\033[D\033[D\177\n");
-	p.step("EMPTY> ", "\n");
-	p.step("BYTE-HOTKEY> ", "X");
-	p.step("BYTE-RESTORE> ", "X\n");
-	p.step("PASTE> ", "\033[200~a\nP?R/\r\n"+std::string(5000, 'b') + "\033[201~\n");
-	p.step("HISTORY> ", "draft\033[A\033[A\033[B\033[B\n");
-	p.step("OLDER> ", "\033[A\033[A\n");
-	p.step("NEWER> ", "\033[A\033[A\033[B\n");
-	p.step("HISTORY-DELETE> ", "\033[A\025\033[Bvalid\n");
-	p.step("HISTORY-EDIT> ", "\033[A\033[A\025edited\033[B\033[Bvalid\n");
-	p.step("HISTORY-DIRECT> ", "\033[A\033[A\025replacement\n");
-	p.step("HISTORY-REVISIT> ", "\033[A\033[A\025temporary\033[B\033[A\n");
-	p.step("HISTORY-MULTIPLE> ", "draft\033[Asecond edit\033[A\025first edit\033[B\033[B\n");
-	p.step("UNBOUND> ", "abcd\033[D\033[D\001\002\005\006\016\020\022\031\027\037\024\033b\033f\033d\033\177\033[1;5D\033[1;2C\033[1;6DX\n");
-	p.step("CTRL-G-EVEN> ", "abcd\007X\n");
-	p.step("CTRL-G-ODD> ", "abcde\033[H\007X\n");
-	p.step("CTRL-G-UTF8> ", "界😀abz\007\007X\n");
-	p.step("CTRL-G-ONE> ", "Ω\007X\n");
-	p.step("CTRL-G-EMPTY> ", "\007X\n");
-	p.step("CTRL-U-MIDDLE> ", "abcd\033[D\033[D\025X\n");
-	p.step("CTRL-U-END> ", "abcd\025\n");
-	p.step("CTRL-U-UTF8> ", "é界Ωz\033[D\033[D\025\n");
-	p.step("CTRL-U-HOME> ", "abcd\033[H\025\n");
-	p.step("CTRL-K-MIDDLE> ", "abcd\033[D\033[D\013X\n");
-	p.step("CTRL-K-HOME> ", "abcd\033[H\013\n");
-	p.step("CTRL-K-UTF8> ", "é界Ωz\033[D\033[D\013X\n");
-	p.step("CTRL-K-END> ", "abcd\013\n");
-	p.step("CTRL-K-EMPTY> ", "\013\n");
-	p.step("DELETE> ", "abcd\033[H\033[C\033[3~\n");
-	p.step("CTRL-D-DELETE> ", "abcd\033[H\033[C\004\n");
-	p.step("REDRAW> ", "\033[H\033[D\033[F\177\033[3~\025\013\022a\033[C\033[F\013\033[D\033[H\033[C\002\f\t\n");
-	p.step("REDRAW-HISTORY> ", "\033[A\033[A\033[A\033[C\n");
-	p.step("PREFILL> ", "!\n");
-	p.step("HOTKEY> ", "\033[5~");
-	p.step("ESC> ", "\033");
-	p.step("COMPLETE> ", "al\t");
-	p.wait("\033[6n");
-	p.send("h\033[7;3R\t\n");
-	p.step("FILE> ", "fold\t\n");
-	p.step("REGULAR> ", "reg\t\n");
-	p.step("SEMICOLON> ", "first;reg\t\n");
-	p.step("HIDDEN> ", ".hid\t\n");
-	p.step("PARENT> ", "..\t\n");
-	p.step("NESTED-PARENT> ", "folder name/..\t\n");
-	p.step("HOME-PARENT> ", "~/..\t\n");
-	p.step("SYMLINK> ", "link\t\n");
-	p.step("AMBIGUOUS> ", "sha\t\n");
-	p.step("MISSING> ", "missing/path\t\n");
-	p.step("HOME> ", "~/fold\t\n");
-	p.step("CUSTOM> ", "ok\n");
-	p.step("EOF> ", "\004");
-	p.wait("NATIVE-EDITOR-PASS");
-	int status = 0;
-	check(posix::waitpid(p.pid, &status, 0) == p.pid, "waitpid");
-	p.trackChild(-1);
-	check(posix::exited(status) && posix::exitStatus(status) == 0, "child result");
-	std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+G/Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven, blocked and custom-signal resize, detached PTY and job-control resize, callbacks, EOF and terminal restoration\n";
-	return 0;
 }

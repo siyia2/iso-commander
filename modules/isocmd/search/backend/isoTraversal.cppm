@@ -12,9 +12,6 @@ import isocmd.search.backend.searchObservers;
 
 export {
 
-	/// Shared case-insensitive ISO extension test for discovery, mounting and USB input.
-	bool hasIsoExtension(const std::filesystem::path& path);
-
 	/**
 	 * @brief Recursively discovers ISO paths, appending under the supplied mutex.
 	 *

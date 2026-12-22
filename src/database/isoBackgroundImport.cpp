@@ -10,12 +10,13 @@
 module isocmd.database.databaseOps;
 
 import std;
-import isocmd.platform.joiningThread;
 
 import isocmd.infra.paths;
 import isocmd.infra.refreshState;
 import isocmd.search.backend.isoTraversal;
 import isocmd.threadpool.threadpool;
+import isocmd.util.sort;
+import isocmd.util.stringManipulation;
 
 namespace {
 
@@ -37,13 +38,15 @@ namespace {
 	 * @brief Group deep siblings by prefix and discard shallow ancestors.
 	 * In lexical order the first descendant is adjacent to its parent.
 	 */
-	Roots reduceRoots(const std::set<std::string>& paths) {
-		std::map<std::string_view, std::string_view> groups;
+	Roots reduceRoots(const Roots& paths) {
+		std::vector<std::pair<std::string_view, std::string_view>> groups;
+		groups.reserve(paths.size());
 		for (const auto& path : paths) {
 			if (path == "/" && paths.size() > 1) continue;
 			const auto prefix = thirdSlashPrefix(path);
-			auto [it, inserted] = groups.try_emplace(prefix, path);
-			if (!inserted) it->second = prefix;
+			if (!groups.empty() && groups.back().first == prefix)
+				groups.back().second = prefix;
+			else groups.emplace_back(prefix, path);
 		}
 
 		Roots result;
@@ -63,19 +66,21 @@ namespace {
 	 */
 	Roots importRoots(const WorkerCoordination& state) {
 		std::ifstream history(GlobalState::historyFilePath);
-		std::set<std::string> paths;
+		Roots paths;
 		std::string line;
 		while (std::getline(history, line)) {
 			if (state.stopImport.load()) return {};
-			for (auto token : std::views::split(line, ';')) {
-				std::string_view path(token.begin(), token.end());
+			std::string_view remaining(line), path;
+			while (nextSemicolonPath(remaining, path)) {
 				if (!path.starts_with('/')) continue;
 				auto normalized = normalizeIsoSearchPath(path);
 				if (!normalized) continue;
 				if (!normalized->ends_with('/')) normalized->push_back('/');
-				paths.insert(std::move(*normalized));
+				paths.push_back(std::move(*normalized));
 			}
 		}
+		sortStringsLexically(paths);
+		paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
 		return reduceRoots(paths);
 	}
 
@@ -88,22 +93,25 @@ namespace {
 		std::atomic<std::size_t> total{0};
 		std::mutex mutex;
 		const auto limit = std::max<std::size_t>(1, getStaticThreadPool().threadCount());
-		std::vector<posix::JoiningThread> workers(std::min(limit, roots.size()));
+		std::vector<std::thread> workers;
+		workers.reserve(std::min(limit, roots.size()));
 
 		for (auto group : roots | std::views::chunk(static_cast<std::ptrdiff_t>(limit))) {
-			std::size_t active = 0;
 			for (const auto& path : group) {
 				if (state.stopImport.load()) break;
 				if (!isValidDirectory(path)) continue;
 				state.activeWorkers.fetch_add(1, std::memory_order_relaxed);
-				const int error = workers[active].start([&, path] {
-					discoverIsoFiles(path, files, total, mutex, -1, false);
-					state.activeWorkers.fetch_sub(1, std::memory_order_acq_rel);
-				});
-				if (error) state.activeWorkers.fetch_sub(1, std::memory_order_relaxed);
-				else ++active;
+				try {
+					workers.emplace_back([&, path] {
+						discoverIsoFiles(path, files, total, mutex, -1, false);
+						state.activeWorkers.fetch_sub(1, std::memory_order_acq_rel);
+					});
+				} catch (...) {
+					state.activeWorkers.fetch_sub(1, std::memory_order_relaxed);
+				}
 			}
-			for (auto& worker : std::span(workers).first(active)) worker.join();
+			for (auto& worker : workers) worker.join();
+			workers.clear();
 			if (state.stopImport.load()) return;
 		}
 		if (!state.stopImport.load()) saveToDatabase(files, nullptr);

@@ -8,13 +8,12 @@
 module isocmd.cli.cmdAutomation;
 
 import std;
-import isocmd.search.backend.isoTraversal;
+import isocmd.util.stringManipulation;
 import isocmd.platform.posix;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.themes;
 import isocmd.write2usb.state.drainingState;
 import isocmd.write2usb.device.pairValidation;
-import isocmd.util.units.sizeFormatting;
 import isocmd.write2usb.writer.writer;
 import isocmd.write2usb.ui.dispatch;
 import isocmd.write2usb.state.writeState;
@@ -61,10 +60,11 @@ static bool validatePrerequisitesAndArgs(const ParsedArgs& args, const WriteThem
 		return false;
 	}
 	if (isoArgs.size() != 1 && isoArgs.size() != devArgs.size()) {
-		printValidationErrors(wt, {plainErr(wt,
-			"Got " + std::to_string(isoArgs.size()) + " ISOs and " +
-			std::to_string(devArgs.size()) +
-			" devices; use 1 ISO for all devices, or one device per ISO")});
+		std::string message;
+		appendText(message, {"Got ", std::to_string(isoArgs.size()), " ISOs and ",
+			std::to_string(devArgs.size()),
+			" devices; use 1 ISO for all devices, or one device per ISO"});
+		printValidationErrors(wt, {plainErr(wt, message)});
 		return false;
 	}
 	return true;
@@ -97,7 +97,9 @@ static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs
 			errors.push_back(pathErr(wt, raw, " is not a regular file"));
 			continue;
 		}
-		if (!hasIsoExtension(p)) {
+		std::string ext = p.extension().string();
+		std::transform(ext.begin(), ext.end(), ext.begin(), static_cast<int (*)(int)>(std::tolower));
+		if (ext != ".iso") {
 			errors.push_back(pathErr(wt, raw, " is not an ISO file"));
 			continue;
 		}
@@ -108,8 +110,7 @@ static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs
 		}
 		const fs::path canon = fs::canonical(p, ec);
 		const std::string full = ec ? p.string() : canon.string();
-		isos.push_back(IsoInfo{full, fs::path(full).filename().string(), size,
-			formatFileSize(size)});
+		isos.push_back(makeIsoInfo(full, fs::path(full), size));
 	}
 	return isos;
 

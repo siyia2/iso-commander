@@ -175,7 +175,7 @@ export {
 	/**
 	 * @brief Resolve the filter prompt colors for the selected operation.
 	 */
-	LineEditorAndPromptTheme getFilterTheme(const std::string& operationColor, bool includeIso);
+	LineEditorAndPromptTheme getFilterTheme(std::string_view operationColor, bool includeIso);
 
 	/**
 	 * @brief Resolves the current theme structure based on the globalTheme string.

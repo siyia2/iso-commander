@@ -57,16 +57,16 @@ namespace isocmd_tests {
 				GlobalState::g_operationCancelled = false;
 				std::atomic<std::uint64_t> total{0};
 				bool result;
-				windowsWriter_engine::copy::CopyChecksums checksums;
+				std::vector<std::uint64_t> checksums;
 				{
 					Scope scope(plan);
-					result = processEntries(std::array{IsoCopyEntry{src, dst, data.size(), false}}, ntfs ? IsoType::WindowsInstall : IsoType::FatOnly, ntfs ? tmp.path.string() : "", buffer.size(), buffer.data(), total, windowsWriter_engine::copy::CopyOptions{.checksums = &checksums, .buffered = buffered});
+					result = processEntries({{src, dst, data.size(), false}}, ntfs ? IsoType::WindowsInstall : IsoType::FatOnly, ntfs ? tmp.path.string() : "", buffer.size(), buffer.data(), total, windowsWriter_engine::copy::CopyOptions{.checksums = &checksums, .buffered = buffered});
 				}
 				CHECK(result == success);
 				if (success) {
 					usb_verify::Checksum64 expected;
 					expected.update(data.data(), data.size());
-					CHECK(std::ranges::equal(checksums.view(), std::array{expected.value}));
+					CHECK(checksums == std::vector<std::uint64_t>{expected.value});
 				}
 				for (const auto& rule : plan.rules) CHECK(rule.consumed());
 				CHECK(total == expectedBytes);
@@ -219,7 +219,7 @@ namespace isocmd_tests {
 			std::atomic<std::uint64_t> total{0};
 			std::stop_source cancellation;
 			const auto token = cancellation.get_token();
-			const IsoCopyEntry entries[]{
+			const std::vector<IsoCopyEntry> entries{
 				{f.src, f.dst, 4096, false}, {f.src, second, 4096, false}};
 			writeFile(f.src, f.data.substr(0, 4096));
 			GlobalState::g_operationCancelled = false;
@@ -356,10 +356,14 @@ namespace isocmd_tests {
 	 */
 	void windowsCleanupFailures() {
 
+		int failures = 0;
 		auto scenario = [&](const char* name, auto test) {
 
-			test();
-			std::cout << "PASS: Windows cleanup: " << name << '\n';
+			try { test(); std::cout << "PASS: Windows cleanup: " << name << '\n'; }
+			catch (const std::exception& e) {
+				++failures;
+				std::cerr << "FAIL: Windows cleanup: " << name << ": " << e.what() << '\n';
+			}
 
 		};
 		scenario("ftruncate EINTR is retried", [] {
@@ -409,6 +413,7 @@ namespace isocmd_tests {
 
 			});
 		}
+		CHECK(failures == 0);
 
 	}
 
@@ -428,7 +433,7 @@ namespace isocmd_tests {
 			for (const bool ntfs : {false, true}) {
 				std::fill_n(buffer.data, buffer.size, 'Z');
 				std::atomic<std::uint64_t> total{0};
-				CHECK(processEntries(std::array{IsoCopyEntry{src, dst, data.size(), false}},
+				CHECK(processEntries({{src, dst, data.size(), false}},
 					ntfs ? IsoType::WindowsInstall : IsoType::FatOnly,
 					ntfs ? tmp.path.string() : "", buffer.size, buffer.data, total,
 					windowsWriter_engine::copy::CopyOptions{.buffered = buffered}));
@@ -543,8 +548,8 @@ namespace isocmd_tests {
 		GlobalState::g_operationCancelled = false;
 		{
 			Scope scope(p);
-			CHECK(processEntries(std::array{IsoCopyEntry{f.src, f.dst, f.data.size(), false},
-				IsoCopyEntry{f.src, second, f.data.size(), false}}, IsoType::FatOnly, "",
+			CHECK(processEntries({{f.src, f.dst, f.data.size(), false},
+				{f.src, second, f.data.size(), false}}, IsoType::FatOnly, "",
 				f.buffer.size(), f.buffer.data(), total));
 		}
 		// Default buffered mode: the first small file is submitted and waited on by the second file.

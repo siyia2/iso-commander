@@ -37,7 +37,9 @@ namespace WriteValidation {
 	 */
 	std::string plainErr(const WriteTheme& wt, const std::string& msg) {
 
-		return std::string(wt.errLabel) + msg + wt.editorResetCol;
+		std::string result;
+		appendText(result, {wt.errLabel, msg, wt.editorResetCol});
+		return result;
 
 	}
 
@@ -341,8 +343,9 @@ std::vector<std::pair<std::size_t, std::string>> parseDeviceMappings(const std::
 		mapped[index - 1] = true;
 	};
 
-	for (auto part : std::views::split(pairString, ';')) {
-		auto pair = trimMappingPart(std::string_view(part));
+	std::string_view remaining(pairString), part;
+	while (nextSemicolonPath(remaining, part)) {
+		auto pair = trimMappingPart(part);
 		if (!pair.empty()) parse(pair);
 	}
 	for (std::size_t i = 0; i < isoCount; ++i)

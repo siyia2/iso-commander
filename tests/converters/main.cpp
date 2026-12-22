@@ -18,9 +18,6 @@ namespace isocmd_tests {
 	 * @brief Compare converter output sizes with the corresponding estimates.
 	 */
 	void conversionSizeEstimation();
-
-	/** @brief Check recoverable converter allocation failures. */
-	void converterAllocationFailures();
 }
 
 /**
@@ -32,7 +29,6 @@ int main() {
 	return runTests("converter", {
 		{"image converter regression tests", conversion},
 		{"conversion size estimation", conversionSizeEstimation},
-		{"converter allocation failures", converterAllocationFailures},
 	});
 
 }

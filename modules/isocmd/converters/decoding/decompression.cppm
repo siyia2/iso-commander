@@ -83,7 +83,6 @@ export {
 			unsigned lc, lp, pb;
 			const std::uint8_t *buf, *bufEnd;
 			std::uint32_t range, code;
-			bool truncated;
 		};
 
 		struct TINF_TREE {
@@ -162,7 +161,6 @@ namespace isocmd_decompression {
 	// dictionary, and all mutable state remains local to each conversion.
 
 	constexpr int SZ_ERROR_DATA = 1;
-	constexpr int SZ_ERROR_MEM = 2;
 
 	using SRes = int;
 	using CLzmaProb = std::uint16_t;
@@ -206,6 +204,7 @@ namespace isocmd_decompression {
 		constexpr unsigned LZMA_LIT_SIZE = 768;
 		static_assert(Literal == LZMA_BASE_SIZE);
 
+		struct LzmaInputError {};
 
 	} // namespace
 
@@ -230,9 +229,7 @@ namespace isocmd_decompression {
 
 		const u32 num = LZMA_BASE_SIZE + (LZMA_LIT_SIZE << (p->lc + p->lp));
 		if (p->probs && p->numProbs == num) return SZ_OK;
-		auto probs = std::unique_ptr<CLzmaProb[]>(new (std::nothrow) CLzmaProb[num]);
-		if (!probs) return SZ_ERROR_MEM;
-		p->probs = std::move(probs);
+		p->probs = std::make_unique_for_overwrite<CLzmaProb[]>(num);
 		p->numProbs = num;
 		return SZ_OK;
 	}
@@ -249,11 +246,7 @@ namespace isocmd_decompression {
 	 */
 	static void lzma_normalize(CLzmaDec *p) {
 		if (p->range < (1u << 24)) {
-			if (p->buf == p->bufEnd) {
-				// Finish the bounded symbol operation without reading past the input.
-				p->truncated = true;
-				return;
-			}
+			if (p->buf == p->bufEnd) throw LzmaInputError{};
 			p->range <<= 8;
 			p->code = (p->code << 8) | *p->buf++;
 		}
@@ -389,11 +382,6 @@ namespace isocmd_decompression {
 		reps[0] = distance;
 	}
 
-	static std::size_t lzma_finish(CLzmaDec* p, std::size_t pos) {
-		lzma_normalize(p);
-		return !p->truncated && p->code == 0 ? pos : 0;
-	}
-
 	// The original SDK's state transitions, using a contiguous dictionary.
 	// Compressed chunks are independent streams, so streaming/refill state is unnecessary.
 	/**
@@ -402,7 +390,6 @@ namespace isocmd_decompression {
 	std::size_t lzma_decode_full(CLzmaDec *p, const u8 *in, std::size_t insz,
 		u8 *out, std::size_t outsz) {
 		if (!p->probs || insz < 5 || in[0] != 0) return 0;
-		p->truncated = false;
 		p->buf = in + 5;
 		p->bufEnd = in + insz;
 		p->range = 0xffffffffu;
@@ -412,55 +399,59 @@ namespace isocmd_decompression {
 		std::size_t pos = 0;
 		unsigned state = 0;
 		u32 reps[4] = {1, 1, 1, 1};
-		for (;;) {
-			lzma_normalize(p);
-			if (p->truncated) return 0;
-			// SDK FINISH_END also accepts a sized stream without an end marker.
-			if (pos == outsz && p->code == 0) return pos;
-			const unsigned posState = pos & ((1u << p->pb) - 1);
-			const unsigned statePos = (state << kNumPosBitsMax) + posState;
-			if (lzma_decode_bit(p, p->probs.get() + IsMatch + statePos) == 0) {
-				if (pos == outsz || (state >= kNumLitStates && reps[0] > pos)) return 0;
-				out[pos] = static_cast<u8>(lzma_literal(p, out, pos, state, reps[0]));
-				++pos;
-				state = state < 4 ? 0 : (state < 10 ? state - 3 : state - 6);
-				continue;
-			}
-
-			unsigned len;
-			if (lzma_decode_bit(p, p->probs.get() + IsRep + state) == 0) {
-				len = lzma_decode_len(p, p->probs.get() + LenCoder, posState);
-				const u32 distance = lzma_decode_distance(p, len);
-				if (distance == 0xffffffffu) {
-					return lzma_finish(p, pos);
+		try {
+			for (;;) {
+				lzma_normalize(p);
+				// SDK FINISH_END also accepts a sized stream without an end marker.
+				if (pos == outsz && p->code == 0) return pos;
+				const unsigned posState = pos & ((1u << p->pb) - 1);
+				const unsigned statePos = (state << kNumPosBitsMax) + posState;
+				if (lzma_decode_bit(p, p->probs.get() + IsMatch + statePos) == 0) {
+					if (pos == outsz || (state >= kNumLitStates && reps[0] > pos)) return 0;
+					out[pos] = static_cast<u8>(lzma_literal(p, out, pos, state, reps[0]));
+					++pos;
+					state = state < 4 ? 0 : (state < 10 ? state - 3 : state - 6);
+					continue;
 				}
-				if (distance >= pos || distance >= p->dicSize) return 0;
-				reps[3] = reps[2]; reps[2] = reps[1]; reps[1] = reps[0];
-				reps[0] = distance + 1;
-				state = state < kNumLitStates ? 7 : 10;
-			} else {
-				if (pos == 0 || pos == outsz) return 0;
-				if (lzma_decode_bit(p, p->probs.get() + IsRepG0 + state) == 0) {
-					if (lzma_decode_bit(p, p->probs.get() + IsRep0Long + statePos) == 0) {
-						if (reps[0] > pos || reps[0] > p->dicSize) return 0;
-						out[pos] = out[pos - reps[0]];
-						++pos;
-						state = state < kNumLitStates ? 9 : 11;
-						continue;
+
+				unsigned len;
+				if (lzma_decode_bit(p, p->probs.get() + IsRep + state) == 0) {
+					len = lzma_decode_len(p, p->probs.get() + LenCoder, posState);
+					const u32 distance = lzma_decode_distance(p, len);
+					if (distance == 0xffffffffu) {
+						lzma_normalize(p);
+						return p->code == 0 ? pos : 0;
 					}
+					if (distance >= pos || distance >= p->dicSize) return 0;
+					reps[3] = reps[2]; reps[2] = reps[1]; reps[1] = reps[0];
+					reps[0] = distance + 1;
+					state = state < kNumLitStates ? 7 : 10;
 				} else {
-					lzma_select_rep(p, state, reps);
+					if (pos == 0 || pos == outsz) return 0;
+					if (lzma_decode_bit(p, p->probs.get() + IsRepG0 + state) == 0) {
+						if (lzma_decode_bit(p, p->probs.get() + IsRep0Long + statePos) == 0) {
+							if (reps[0] > pos || reps[0] > p->dicSize) return 0;
+							out[pos] = out[pos - reps[0]];
+							++pos;
+							state = state < kNumLitStates ? 9 : 11;
+							continue;
+						}
+					} else {
+						lzma_select_rep(p, state, reps);
+					}
+					len = lzma_decode_len(p, p->probs.get() + RepLenCoder, posState);
+					state = state < kNumLitStates ? 8 : 11;
 				}
-				len = lzma_decode_len(p, p->probs.get() + RepLenCoder, posState);
-				state = state < kNumLitStates ? 8 : 11;
-			}
 
-			len += kMatchMinLen;
-			if (reps[0] > pos || reps[0] > p->dicSize || len > outsz - pos) return 0;
-			while (len--) {
-				out[pos] = out[pos - reps[0]];
-				++pos;
+				len += kMatchMinLen;
+				if (reps[0] > pos || reps[0] > p->dicSize || len > outsz - pos) return 0;
+				while (len--) {
+					out[pos] = out[pos - reps[0]];
+					++pos;
+				}
 			}
+		} catch (const LzmaInputError &) {
+			return 0;
 		}
 	}
 

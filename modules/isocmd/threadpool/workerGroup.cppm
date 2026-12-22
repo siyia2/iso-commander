@@ -5,7 +5,7 @@
  * @brief Worker lifetime management and ordered collection of parallel results.
  *
  * Submitted jobs can borrow caller-owned data. The group waits for unfinished
- * jobs before leaving scope even on early return.
+ * jobs before leaving scope, including during exception unwinding.
  */
 
 export module isocmd.threadpool.workerGroup;
@@ -14,7 +14,7 @@ import std;
 import isocmd.threadpool.threadpool;
 
 /**
- * @brief Own all futures before borrowing any inputs. On scope exit,
+ * @brief Own all futures before borrowing any inputs. During exception unwinding,
  * unfinished jobs must stop using their captures before the caller resumes.
  */
 export template <class Result> class WorkerGroup {
@@ -57,7 +57,7 @@ public:
 	}
 
 	/**
-	 * @brief Wait for all remaining jobs without retrieving results.
+	 * @brief Wait for all remaining jobs without retrieving results or propagating worker exceptions.
 	 */
 	void wait() noexcept {
 		for (auto& job : jobs)
@@ -66,7 +66,7 @@ public:
 	}
 
 	/**
-	 * @brief Retrieve completed jobs in submission order.
+	 * @brief Explicit retrieval propagates the first exception in submission order.
 	 */
 	void collect()
 		requires std::is_void_v<Result>
@@ -76,11 +76,17 @@ public:
 	}
 
 	/**
-	 * @brief Retrieve results in submission order.
+	 * @brief Retrieve results in submission order and propagate the first worker exception.
 	 */
 	template <class Sink> void collect(Sink consume) {
-		for (auto& job : jobs)
-			consume(job.get());
+		for (auto& job : jobs) {
+			if constexpr (std::is_void_v<Result>) {
+				job.get();
+				consume();
+			} else {
+				consume(job.get());
+			}
+		}
 	}
 };
 

@@ -9,7 +9,7 @@ export module isocmd.search.ui.search;
 
 import std;
 import isocmd.infra.refreshState;
-import isocmd.converters.shared.imageFormat;
+import isocmd.infra.imageCacheStore;
 
 export {
 
@@ -75,10 +75,9 @@ export {
 	 * Repaints the caller prompt and exact counter on resize, including while
 	 * workers publish no progress. Updates are limited to one per 16 ms during
 	 * traversal. The operation must not access the terminal or line editor;
-	 * the coordinator joins before returning.
-	 * @return A startup error if the operation could not be launched, otherwise success.
+	 * it is joined before this function returns or propagates an exception.
 	 */
-	[[nodiscard]] std::error_code runSearchWithProgress(const std::function<void()>& operation,
+	void runSearchWithProgress(const std::function<void()>& operation,
 		const std::atomic<std::size_t>& totalFiles,
 		const std::function<void()>& repaintPrompt);
 

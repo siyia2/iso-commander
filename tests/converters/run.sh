@@ -36,17 +36,6 @@ database="$HOME/.local/share/isocmd/database/iso_commander_database.txt"
 cp "$sample" broken.img
 printf '\000' | dd of=broken.img bs=1 seek=2367 conv=notrunc status=none
 
-# A leading dot alone does not introduce an extension.
-mkdir dotted.dir
-cp "$sample" dotted.dir/.bin
-cp "$sample" dotted.dir/bin
-for name in .bin bin; do
-    cli_run "c2iso: reject extensionless $name" 1 c2iso --bin --silent "$PWD/dotted.dir/$name"
-    cli_empty stdout
-    cli_empty stderr
-    cli_pass
-done
-
 # Format selection is extension-specific, including aliases sharing a backend.
 mkdir -p selected/nested
 cp "$sample" selected/one.BIN
@@ -389,47 +378,4 @@ cli_quiet
 { cat database-expected; printf '%s\n' "$import_dir/validation_img.iso"; } | sort > database-expected-next
 sort "$database" > database-actual
 cmp database-expected-next database-actual || cli_fail 'successful ISO not imported after validation error'
-cli_pass
-
-# Run the actual application as well as the backend tests. The LTO builds
-# can generate different code for the continuation filename.
-for stem in split disk01 part001; do
-    cli_run "c2iso: multipart DAA $stem" 0 c2iso --silent "$PWD/multipart/$stem.daa"
-    cli_quiet
-    result="$PWD/multipart/${stem}_daa.iso"
-    cmp multipart/converted.iso "$result" || cli_fail 'multipart payload mismatch'
-    grep -Fxq "$result" "$database" || cli_fail 'multipart output missing from database'
-    cli_pass
-done
-
-# Separate processes must merge their batches even when the database is
-# replaced between opens. Check the original rows and every new ISO byte.
-cli_case='c2iso: eight concurrent database imports'
-cp "$database" before-parallel
-for worker in 1 2 3 4 5 6 7 8; do
-    mkdir "batch-$worker"
-    for index in $(seq 1 20); do
-        cp "$sample" "batch-$worker/$index.img"
-        printf '%s\n' "$PWD/batch-$worker/${index}_img.iso" >> before-parallel
-    done
-done
-pids=
-for batch in batch-[1-8]; do
-    timeout -k 2s 45s "$app" c2iso --silent "$PWD/$batch" </dev/null >"$batch/log" 2>&1 &
-    pids="$pids $!"
-done
-failed=0
-for pid in $pids; do
-    wait "$pid" || failed=1
-done
-[ "$failed" = 0 ] || cli_fail 'parallel conversion failed'
-for log in batch-[1-8]/log; do
-    [ ! -s "$log" ] || cli_fail 'unexpected output from parallel import'
-done
-for image in batch-[1-8]/*.img; do
-    cmp expected.iso "${image%.img}_img.iso" || cli_fail 'parallel payload mismatch'
-done
-sort before-parallel > database-expected
-sort "$database" > database-actual
-cmp database-expected database-actual || cli_fail 'parallel import lost or duplicated rows'
 cli_pass

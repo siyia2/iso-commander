@@ -19,6 +19,9 @@ export {
 			out.append(part);
 	}
 
+	/** @brief Split semicolon-delimited input with getline-compatible empty-field semantics. */
+	bool nextSemicolonPath(std::string_view& input, std::string_view& path);
+
 	// --- Path & Component Parsing ---
 
 	/**

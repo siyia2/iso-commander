@@ -10,6 +10,7 @@
 module isocmd.ui.display.promptResize;
 
 import std;
+import isocmd.util.stringManipulation;
 import isocmd.util.scopeGuards;
 import isocmd.ui.cli.resizeChannel;
 import isocmd.platform.posix;
@@ -334,13 +335,14 @@ namespace {
 	std::string renderInputLine(const std::string& label, std::size_t labelWidth,
 		const InputLayout& layout, const InputWindow& window) {
 
-		std::string out = "\r" + label;
+		std::string out;
+		appendText(out, {"\r", label});
 		if (window.left) out += "«";
 		appendWindow(out, layout, window);
 		out += "\033[K\r";
 		const auto cursor = labelWidth + static_cast<std::size_t>(window.left) +
 			columnAt(layout, layout.cursor) - columnAt(layout, window.first);
-		if (cursor) out += "\033[" + std::to_string(cursor) + "C";
+		if (cursor) appendText(out, {"\033[", std::to_string(cursor), "C"});
 		return out;
 
 	}
@@ -399,7 +401,8 @@ void redisplayPrompt() {
  *
  * The native editor's own resize handling (@c editorCatchSigwinch) is
  * disabled for the watcher's lifetime to avoid duplicate prompt redraws.
- * The previous value is restored when the watcher leaves scope.
+ * The previous value is restored on every exit path, including exceptions
+ * from the watcher constructor.
  *
  * The ordinary prompt stays fixed while its editable input scrolls horizontally.
  * The full line-editor buffer is retained. The live Filter preview retains its
@@ -489,8 +492,10 @@ void ListResizeWatcher::listResizeHook() {
 	// Keep the line editor's horizontal viewport in sync with the dimensions used by the list renderer.
 	editorSetScreenSize(static_cast<int>(sz.rows), static_cast<int>(sz.cols));
 
+	// The repaint callback performs the normal list display step. Prevent
+	// exceptions from propagating through the editor event loop.
 	SyncOutput sync;
-	watcher.repaint_();
+	try { watcher.repaint_(); } catch (...) {}
 
 	// Leave a blank line after the list, then let line editor redraw the prompt
 	// and the current input, including its cursor position.

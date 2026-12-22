@@ -132,13 +132,8 @@ export {
 		 * @note Uses buffered reads and does not validate parent path components,
 		 *       filesystem metadata beyond type and size, or physical media persistence.
 		 */
-		bool verifyFile(const char* path, std::uint64_t size, std::uint64_t expected,
+		bool verifyFile(const std::filesystem::path& path, std::uint64_t size, std::uint64_t expected,
 			char* buffer, std::size_t bufferSize, ReadbackProgress& progress);
-
-		inline bool verifyFile(const std::filesystem::path& path, std::uint64_t size, std::uint64_t expected,
-			char* buffer, std::size_t bufferSize, ReadbackProgress& progress) {
-			return verifyFile(path.c_str(), size, expected, buffer, bufferSize, progress);
-		}
 
 	} // namespace usb_verify
 }

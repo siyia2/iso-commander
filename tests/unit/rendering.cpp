@@ -7,7 +7,6 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.converters.shared.imageFormat;
 import isocmd.ui.display.themes;
 import isocmd.util.stringManipulation;
 import isocmd.ui.cli.resizeChannel;
@@ -424,9 +423,13 @@ namespace isocmd_tests {
 		};
 		for (const auto& test : cases) {
 			total = test.total;
-			CHECK(command(test.input) == test.handled);
-			CHECK(page == test.expectedPage);
-			CHECK(redraw == test.expectedRedraw);
+			try {
+				CHECK(command(test.input) == test.handled);
+				CHECK(page == test.expectedPage);
+				CHECK(redraw == test.expectedRedraw);
+			} catch (const std::exception& e) {
+				throw std::runtime_error(std::string(test.input) + ": " + e.what());
+			}
 		}
 
 	}

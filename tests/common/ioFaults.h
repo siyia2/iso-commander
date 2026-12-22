@@ -101,9 +101,9 @@ namespace isocmd_tests::io_faults {
 		 */
 		explicit Identity(int fd) {
 
-			if (posix::fstat(fd, &value) != 0) testFailure("fault target fstat failed");
+			if (posix::fstat(fd, &value) != 0) throw std::runtime_error("fault target fstat failed");
 			if (!posix::isRegular(value.st_mode) && !posix::isBlock(value.st_mode))
-				testFailure("fault target must be a regular file or verified block device");
+				throw std::runtime_error("fault target must be a regular file or verified block device");
 
 		}
 

@@ -753,7 +753,7 @@ namespace {
 		fs::create_directories(mountPoint, ec);
 
 		if (ec && ec != std::errc::file_exists) return false;
-		return fs::is_directory(mountPoint, ec);
+		return !(fs::exists(mountPoint) && !fs::is_directory(mountPoint));
 
 	}
 
@@ -944,7 +944,7 @@ namespace {
 			// Only remove the directory we just created if it is empty;
 			// a concurrent mount may have legitimately used it.
 			std::error_code ec;
-			if (fs::is_directory(mountPoint, ec) && fs::is_empty(mountPoint, ec))
+			if (fs::is_directory(mountPoint) && fs::is_empty(mountPoint))
 				fs::remove(mountPoint, ec);
 
 		}

@@ -79,8 +79,10 @@ namespace fs = std::filesystem;
  */
 static bool isDirectoryEmpty(const std::string& path) {
 
-	std::error_code ec;
-	return fs::is_directory(path, ec) && fs::is_empty(path, ec);
+	if (!std::filesystem::exists(path)) return false;
+
+	return std::filesystem::directory_iterator(path) ==
+		std::filesystem::directory_iterator();
 
 }
 

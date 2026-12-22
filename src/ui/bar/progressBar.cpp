@@ -318,7 +318,7 @@ namespace {
 		/**
 		 * @brief Append full runs of bar cells, including the live cursor's color reset.
 		 */
-		std::string barLine(std::size_t width, double fraction, const std::string& time, bool final) const {
+		std::string barLine(std::size_t width, double fraction, std::string_view time, bool final) const {
 			const auto position = static_cast<std::size_t>(width * fraction);
 			const bool arrow = !final && position < width;
 			std::string line;
@@ -409,20 +409,20 @@ namespace {
 		/**
 		 * @brief Append the outcome label chosen from the final task counts.
 		 */
-		void appendStatusLabel(std::ostream& s) const {
+		void appendStatusLabel(std::string& s) const {
 
 			const bool anyCompleted = visibleCounters_.completed > 0;
 
 			if (finalCancelled_) {
-				s << pc_.warning << "INTERRUPTED";
+				appendText(s, {pc_.warning, "INTERRUPTED"});
 			} else if (visibleCounters_.failed > 0) {
 				const bool partial = anyCompleted || visibleCounters_.skipped > 0;
-				s << (partial ? pc_.warning : pc_.failure)
-				  << (partial ? "PARTIAL" : "FAILED");
+				appendText(s, {partial ? pc_.warning : pc_.failure,
+					partial ? "PARTIAL" : "FAILED"});
 			} else if (!anyCompleted && job_.totalTasks > 0 && visibleCounters_.skipped == job_.totalTasks) {
-				s << pc_.warning << "SKIPPED";
+				appendText(s, {pc_.warning, "SKIPPED"});
 			} else {
-				s << pc_.success << "COMPLETED";
+				appendText(s, {pc_.success, "COMPLETED"});
 			}
 
 		}
@@ -431,13 +431,13 @@ namespace {
 		 * @brief Position the frozen report above either the live bar or the confirmation prompt.
 		 */
 		std::string finalReport(bool resized) {
-			std::ostringstream report;
-			if (resized) report << "\033[H\033[2J\033[3J" << resizeHeaderText() << "\033[1A";
-			else report << "\033[1J\033[" << (job_.completedBytes ? 3 : 1) << "A";
-			report << "\r\033[2K" << color << " Status: " << job_.operation << color << " → ";
+			std::string report;
+			if (resized) appendText(report, {"\033[H\033[2J\033[3J", resizeHeaderText(), "\033[1A"});
+			else report = job_.completedBytes ? "\033[1J\033[3A" : "\033[1J\033[1A";
+			appendText(report, {"\r\033[2K", color, " Status: ", job_.operation, color, " → "});
 			appendStatusLabel(report);
-			report << pc_.reset << '\n' << render(true);
-			return std::move(report).str();
+			appendText(report, {pc_.reset, "\n", render(true)});
+			return report;
 		}
 
 		/**
@@ -711,18 +711,14 @@ BatchProgress::BatchProgress(ProgressMode mode, std::string_view operation, std:
 	const bool skips = mode != ProgressMode::FileOperation && operation != "umount";
 	const auto tint = getOperationColor(operation);
 	std::string label = std::string(tint).append(operation);
-	std::ostringstream hdr;
-	if (mountList)
-		hdr << color << "\n";
-	else
-		hdr << "\n" << color;
-	hdr << " Processing " << (count == 1 ? "task for " : "tasks for ") << label << color;
+	std::string header;
+	if (mountList) appendText(header, {color, "\n"});
+	else appendText(header, {"\n", color});
+	appendText(header, {" Processing ", count == 1 ? "task for " : "tasks for ", label, color});
 	// Interactive conversion labels historically restore the skin inside the label too.
-	if (mode == ProgressMode::Conversion)
-		hdr << color;
-	hdr << "... (" << UI::Palette::Red << "Ctrl+c" << color << ":cancel)\n";
+	if (mode == ProgressMode::Conversion) header.append(color);
+	appendText(header, {"... (", UI::Palette::Red, "Ctrl+c", color, ":cancel)\n"});
 	label.append(mode == ProgressMode::Conversion ? color : std::string_view(UI::Palette::BoldReset));
-	const auto header = hdr.str();
 	if (!mountList)
 		clearScrollBuffer();
 	std::cout << header;

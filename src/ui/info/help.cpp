@@ -98,26 +98,59 @@ namespace {
 		{}
 	};
 
-	/**
-	 * @brief Prints a themed section header followed by its body.
-	 *
-	 * The header is printed in the theme's section color (tc.head) followed by
-	 * UI::Palette::BoldReset and a newline. The body (if any) is printed verbatim
-	 * and followed by std::endl (flush); an empty body still emits one blank line
-	 * for spacing. Any coloring inside the body must be embedded by the caller —
-	 * this function does not apply theme colors to it. Spacing before the header
-	 * is controlled by the caller's @p head string (callers typically prefix it
-	 * with "\n").
-	 */
-	void printSection(const ThemeColors& tc, std::string_view head, const std::string& body) {
+	/** @brief Print a section from non-owning text fragments, preserving its final flush. */
+	void printSection(const ThemeColors& tc, std::string_view head,
+	                  std::initializer_list<std::string_view> body) {
 
 		std::cout << tc.head << head << UI::Palette::BoldReset << "\n";
-		if (!body.empty()) {
-			std::cout << body << std::endl;
-		} else {
-			std::cout << std::endl;
+		for (auto part : body) {
+			if (!part.empty()) std::cout << part;
 		}
+		std::cout << std::endl;
 
+	}
+
+	void printSection(const ThemeColors& tc, std::string_view head, std::string_view body) {
+		printSection(tc, head, {body});
+	}
+
+	/** @brief Render the common hotkey rows, retaining each screen's reset sequences. */
+	void printHotkeys(const ThemeColors& tc, bool leadingReset, bool search, bool cancel, bool clear) {
+
+		const std::string_view reset = UI::Palette::BoldReset;
+		printSection(tc, "\n1. Hotkeys:", {
+		    leadingReset ? std::string_view(reset) : std::string_view{},
+		    "   • Exit             : ", tc.keysYellow, "Esc\n", reset,
+		    "   • Quick Return     : ", tc.keysYellow, "Ctrl+d\n", reset,
+		    cancel ? std::string_view(reset) : std::string_view{},
+		    cancel ? "   • Cancel Search    : " : "", cancel ? tc.keysYellow : std::string_view{},
+		    cancel ? "Ctrl+c\n" : "",
+		    search ? std::string_view(reset) : std::string_view{},
+		    "   • Go to Middle     : ", tc.keysYellow, "Ctrl+g\n", reset,
+		    "   • Erase Left/Right : ", tc.keysYellow, "Ctrl+u/k",
+		    clear ? "\n" : "", clear ? std::string_view(reset) : std::string_view{},
+		    clear ? "   • Clear Screen     : " : "", clear ? tc.keysYellow : std::string_view{},
+		    clear ? "Ctrl+l" : ""});
+
+	}
+
+	/** @brief Render selection-specific shortcuts, including optional rows. */
+	void printSelectionKeys(const ThemeColors& tc, bool isUnmount, bool isAtISOListForHelp) {
+		const auto reset = UI::Palette::BoldReset;
+		const auto blue = tc.keysBlue;
+		std::cout << tc.head << "\n3. Special Keys:" << reset << "\n";
+		const auto row = [&](std::string_view key, std::string_view description) {
+			std::cout << "   " << reset << "• " << blue << key << reset << description;
+		};
+		row("'~'", "                : View Full/Compact\n");
+		if (!isUnmount)
+			row("'*'", "                : View FilenamesOnly\n");
+		row("'/'", "                : Filter (! = NOT, ; = OR, & = AND)\n");
+		if (isAtISOListForHelp)
+			row("'R'", "                : Refresh ISOs from FolderPath history\n");
+		row("'P'|'C' ", "           : Process|Clear pending indices\n");
+		row("'PgDn'|'PgUp'|'g#' ", ": Pagination Next|Previous|GoTo page");
+		std::cout << std::endl;
 	}
 
 } // namespace
@@ -164,34 +197,14 @@ void helpSelections(bool& isAtISOListForHelp, const bool& isUnmount, const bool&
 		SyncOutput sync;
 		clearScrollBuffer();
 
-		printSection(tc, "\n1. Hotkeys:", std::string(UI::Palette::BoldReset) +
-		    "   • Exit             : " + std::string(tc.keysYellow) + "Esc\n" + std::string(UI::Palette::BoldReset) +
-		    "   • Quick Return     : " + std::string(tc.keysYellow) + "Ctrl+d\n" + std::string(UI::Palette::BoldReset) +
-		    "   • Go to Middle     : " + std::string(tc.keysYellow) + "Ctrl+g\n" + std::string(UI::Palette::BoldReset) +
-		    "   • Erase Left/Right : " + std::string(tc.keysYellow) + "Ctrl+u/k");
+		printHotkeys(tc, true, false, false, false);
 
-		printSection(tc, isUnmount ? "\n2. Selecting Mount-Points (↵):" : "\n2. Selecting Files (↵):",
-		    std::string(UI::Palette::BoldReset) +
-		    "   • Single/Multiple : " + std::string(tc.keysPurple) + "'1' or '1 5 6'\n" +
-		    std::string(UI::Palette::BoldReset) +
-		    "   • Range/Combine   : " + std::string(tc.keysPurple) + "'1-3' or '1-3 5 7-9'\n" +
-		    std::string(UI::Palette::BoldReset) +
-		    "   • Pending" + ((isUnmount || isMount) ? "/All" : "    ") + "     : " +
-		    std::string(tc.keysPurple) +
-		    "'1-3 5;'" + ((isUnmount || isMount) ? " or '00'" : "")
-		);
-		printSection(tc, "\n3. Special Keys:",
-		    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysBlue) + "'~'" + std::string(UI::Palette::BoldReset) + "                : View Full/Compact\n" +
-		    (!isUnmount ?
-		        "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysBlue) + "'*'" + std::string(UI::Palette::BoldReset) + "                : View FilenamesOnly\n"
-		        : "") +
-		    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysBlue) + "'/'" + std::string(UI::Palette::BoldReset) + "                : Filter (! = NOT, ; = OR, & = AND)\n" +
-		    (isAtISOListForHelp ?
-		        "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysBlue) + "'R'" + std::string(UI::Palette::BoldReset) + "                : Refresh ISOs from FolderPath history\n"
-		        : "") +
-		    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysBlue) + "'P'|'C' " + std::string(UI::Palette::BoldReset) + "           : Process|Clear pending indices\n" +
-		    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysBlue) + "'PgDn'|'PgUp'|'g#' " + std::string(UI::Palette::BoldReset) + ": Pagination Next|Previous|GoTo page"
-		);
+		printSection(tc, isUnmount ? "\n2. Selecting Mount-Points (↵):" : "\n2. Selecting Files (↵):", {
+		    UI::Palette::BoldReset, "   • Single/Multiple : ", tc.keysPurple, "'1' or '1 5 6'\n",
+		    UI::Palette::BoldReset, "   • Range/Combine   : ", tc.keysPurple, "'1-3' or '1-3 5 7-9'\n",
+		    UI::Palette::BoldReset, "   • Pending", (isUnmount || isMount) ? "/All" : "    ",
+		    "     : ", tc.keysPurple, "'1-3 5;'", (isUnmount || isMount) ? " or '00'" : ""});
+		printSelectionKeys(tc, isUnmount, isAtISOListForHelp);
 		printSection(tc, "\n4. Tips:",
 		    "   • Indices^ always refer to the source list\n"
 		    "   • Filtering is unconstrained by pagination");
@@ -222,14 +235,11 @@ void helpSettingsEditor() {
 		SyncOutput sync;
 		clearScrollBuffer();
 
-		printSection(tc, "\n1. Hotkeys:", std::string(UI::Palette::BoldReset) +
-		    "   • Exit             : " + std::string(tc.keysYellow) + "Esc\n" + std::string(UI::Palette::BoldReset) +
-		    "   • Quick Return     : " + std::string(tc.keysYellow) + "Ctrl+d\n" + std::string(UI::Palette::BoldReset) +
-		    "   • Go to Middle     : " + std::string(tc.keysYellow) + "Ctrl+g\n" + std::string(UI::Palette::BoldReset) +
-		    "   • Erase Left/Right : " + std::string(tc.keysYellow) + "Ctrl+u/k");
-		printSection(tc, "\n2. Selecting Edits (↵):", std::string(UI::Palette::BoldReset) +
-		    "   • Single/Multiple : " + std::string(tc.keysPurple) + "'1' or '1 5 6'\n" + std::string(UI::Palette::BoldReset) +
-		    "   • Range/Combine   : " + std::string(tc.keysPurple) + "'1-3' or '1-3 5 7-9'" + std::string(UI::Palette::BoldReset));
+		printHotkeys(tc, true, false, false, false);
+		printSection(tc, "\n2. Selecting Edits (↵):", {
+		    UI::Palette::BoldReset, "   • Single/Multiple : ", tc.keysPurple, "'1' or '1 5 6'\n",
+		    UI::Palette::BoldReset, "   • Range/Combine   : ", tc.keysPurple, "'1-3' or '1-3 5 7-9'",
+		    UI::Palette::BoldReset});
 		printSection(tc, "\n3. Tips:",
 		    "   • On reset defaults are auto-saved to disk\n"
 		    "   • Successful edits are auto-saved to disk\n"
@@ -277,22 +287,12 @@ void helpSearches(bool isCpMv, bool ImportISO, bool isCopy) {
 		SyncOutput sync;
 		clearScrollBuffer();
 
-		std::string keys =
-		"   • Exit             : " + std::string(tc.keysYellow) + "Esc\n" + std::string(UI::Palette::BoldReset) +
-		"   • Quick Return     : " + std::string(tc.keysYellow) + "Ctrl+d\n" + std::string(UI::Palette::BoldReset);
-		if (!isCpMv) keys += std::string(UI::Palette::BoldReset) + "   • Cancel Search    : " + std::string(tc.keysYellow) + "Ctrl+c\n";
-		keys += std::string(UI::Palette::BoldReset) + "   • Go to Middle     : " + std::string(tc.keysYellow) + "Ctrl+g\n";
-		keys += std::string(UI::Palette::BoldReset) + "   • Erase Left/Right : " + std::string(tc.keysYellow) + "Ctrl+u/k\n";
-		keys += std::string(UI::Palette::BoldReset) + "   • Clear Screen     : " + std::string(tc.keysYellow) + "Ctrl+l";
-		printSection(tc, "\n1. Hotkeys:", keys);
+		printHotkeys(tc, false, true, !isCpMv, true);
 
-		std::string paths =
-		    "   • Single/Multiple : '/dir/' or '/dir1/;/dir2/'\n";
-		if (isCpMv)
-		    paths += "   • Overwrite       : Append -o (e.g., '/dir/ -o')\n"
-		             "   • Missing         : Created automatically";
-
-		printSection(tc, "\n2. Selecting FolderPaths (↵):", paths);
+		printSection(tc, "\n2. Selecting FolderPaths (↵):", {
+		    "   • Single/Multiple : '/dir/' or '/dir1/;/dir2/'\n",
+		    isCpMv ? "   • Overwrite       : Append -o (e.g., '/dir/ -o')\n"
+		             "   • Missing         : Created automatically" : ""});
 
 		if (isCpMv) {
 			printSection(tc, "\n3. Tips:",
@@ -302,28 +302,17 @@ void helpSearches(bool isCpMv, bool ImportISO, bool isCopy) {
 			            : "   • Same-device renames are instant\n"
 			              "   • Filename conflicts are queued sequentially");
 		} else {
-			std::string displayCmds =
-			    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysYellow) +
-			    "'!clr'       " + std::string(UI::Palette::BoldReset) +
-			    (ImportISO ? " : Clear IsoDatabase\n" : " : Clear corresponding ImageCache\n") +
-			    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysYellow) +
-			    "'!clr_paths' " + std::string(UI::Palette::BoldReset) + " : Clear FolderPath history\n" +
-			    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysYellow) +
-			    "'!clr_filter'" + std::string(UI::Palette::BoldReset) + " : Clear FilterTerm history\n";
-
-			if (!ImportISO) {
-				displayCmds +=
-				    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysBlue) +
-				    "'ls'|'*stats'" + std::string(UI::Palette::BoldReset) + " : Display entries|stats";
-			} else {
-				displayCmds +=
-				    "   " + std::string(UI::Palette::BoldReset) + "• " + std::string(tc.keysBlue) +
-				    "'*stats'     " + std::string(UI::Palette::BoldReset) + " : Display stats";
-			}
-			printSection(tc, "3. Cleanup/Display Commands (↵):", displayCmds);
-			printSection(tc, "\n4. Tips:",
-			    "   • " + std::string(UI::Palette::BoldReset) + "Tab completion supports ! and * command prefixes\n"
-			    "   • " + std::string(UI::Palette::BoldReset) + "Invalid paths => non-existent FolderPaths");
+			const auto reset = UI::Palette::BoldReset;
+			printSection(tc, "3. Cleanup/Display Commands (↵):", {
+			    "   ", reset, "• ", tc.keysYellow, "'!clr'       ", reset,
+			    ImportISO ? " : Clear IsoDatabase\n" : " : Clear corresponding ImageCache\n",
+			    "   ", reset, "• ", tc.keysYellow, "'!clr_paths' ", reset, " : Clear FolderPath history\n",
+			    "   ", reset, "• ", tc.keysYellow, "'!clr_filter'", reset, " : Clear FilterTerm history\n",
+			    "   ", reset, "• ", tc.keysBlue, ImportISO ? "'*stats'     " : "'ls'|'*stats'", reset,
+			    ImportISO ? " : Display stats" : " : Display entries|stats"});
+			printSection(tc, "\n4. Tips:", {
+			    "   • ", reset, "Tab completion supports ! and * command prefixes\n",
+			    "   • ", reset, "Invalid paths => non-existent FolderPaths"});
 		}
 
 	};
@@ -348,12 +337,7 @@ void helpMappings() {
 		SyncOutput sync;
 		clearScrollBuffer();
 
-		printSection(tc, "\n1. Hotkeys:",
-		    "   • Exit             : " + std::string(tc.keysYellow) + "Esc\n" + std::string(UI::Palette::BoldReset) +
-		    "   • Quick Return     : " + std::string(tc.keysYellow) + "Ctrl+d\n" + std::string(UI::Palette::BoldReset) +
-		    "   • Go to Middle     : " + std::string(tc.keysYellow) + "Ctrl+g\n" + std::string(UI::Palette::BoldReset) +
-		    "   • Erase Left/Right : " + std::string(tc.keysYellow) + "Ctrl+u/k\n" + std::string(UI::Palette::BoldReset) +
-		    "   • Clear Screen     : " + std::string(tc.keysYellow) + "Ctrl+l");
+		printHotkeys(tc, false, false, false, true);
 
 		printSection(tc, "\n2. Selecting Pairs (↵):",
 		    "   • Syntax   : Index>Device (e.g., '1>/dev/sdc')\n"

@@ -92,14 +92,6 @@ namespace isocmd_tests {
 		 * device.
 		 */
 		void checkSilentBatch(const Pairs& pairs) {
-			const auto failingWriter = [](const std::string&, const std::string&, std::size_t,
-				std::vector<ProgressInfo>&) -> bool {
-				return false;
-			};
-			const bool succeeded = WriteExecution::performSilent(pairs, failingWriter, false);
-			restoreInput();
-			CHECK(!succeeded);
-
 			// Argument order differs from display order. No real device is opened.
 			for (bool verify : {false, true}) {
 				mode = verify ? 1 : 0;
@@ -206,7 +198,7 @@ namespace isocmd_tests {
 					return;
 				}
 			}
-			testFailure("timed out waiting for progress fixture input");
+			throw std::runtime_error("timed out waiting for progress fixture input");
 
 		}
 	}
@@ -216,46 +208,48 @@ namespace isocmd_tests {
 	 */
 	int writeUiChild() {
 
-		setupLineEditorToIgnoreCtrlC(); editorBindKeySequence("\033", exit_handler);
-		updateSkinColor(); UI::Palette::updateDefaultColors();
-		const std::vector<IsoInfo> isos{{"/fixture/iso10.iso", "iso10.iso", 100, "100 B"},
-			{"/fixture/selected/images/collection/playstation/samples/iso2.iso", "iso2.iso", 200, "200 B"}};
-		auto twoDevices = [] { return std::vector<std::string>{"/dev/zero", "/dev/null"}; };
-		auto cancelled = WriteMapping::collectWithDevices(isos, twoDevices, fakeValidate, false);
-		CHECK(cancelled.empty());
-		std::cout<<"TEST-MAPPING-CANCELLED\n"<<std::flush;
-		configCache.set("verify_checksum", "on");
-		auto mappings = WriteMapping::collectWithDevices(isos, fakeDevices, fakeValidate, false);
-		CHECK(write2usbChecksumEnabled());
-		CHECK(mappings.size() == 3);
-		CHECK(mappings[0].first.filename == "iso2.iso" && mappings[0].second == "/dev/zero");
-		CHECK(mappings[1].first.filename == "iso10.iso" && mappings[1].second == "/dev/null");
-		CHECK(mappings[2].first.filename == "iso2.iso" && mappings[2].second == "/dev/full");
-		const std::vector<std::tuple<std::size_t, std::string, std::string>> expected{
-			{0, "/fixture/selected/images/collection/playstation/samples/iso2.iso", "/dev/full"}, {1, "/fixture/selected/images/collection/playstation/samples/iso2.iso", "/dev/zero"}, {2, "/fixture/iso10.iso", "/dev/null"}};
-		for (int result = 0;result<4;++result) {
-			mode = result == 3?0:result; calls.clear();
-			setupSignalHandlerCancellations(); GlobalState::g_operationCancelled = false;
-			const bool expectedSuccess = result == 0 || result == 3;
-			bool allSucceeded = !expectedSuccess; // Start with the opposite expected result.
-			if (result == 3) configCache.set("verify_checksum", "off");
-			expectVerification = result != 3;
-			auto screen = WriteExecution::performWithWriter(mappings, fakeWriter, &allSucceeded, write2usbChecksumEnabled());
-			CHECK(allSucceeded == expectedSuccess);
-			std::sort(calls.begin(), calls.end()); CHECK(calls == expected);
-			stopWriteScreen(*screen);
-			std::cout<<"TEST-WRITE-RESULT-"<<result<<'\n'<<std::flush;
-			waitInput();
-		}
-		checkSilentBatch(mappings);
-		checkAsyncCancellation(mappings);
-		std::cout<<"TEST-VERIFY-OFF\n"<<std::flush;
-		auto skipped = WriteMapping::collectWithDevices(isos, fakeDevices, fakeValidate, false);
-		CHECK(skipped.size() == 2 && !write2usbChecksumEnabled());
-		CHECK(skipped[0].first.filename == "iso2.iso" && skipped[0].second == "/dev/zero");
-		CHECK(skipped[1].first.filename == "iso10.iso" && skipped[1].second == "/dev/null");
-		std::cout<<"TEST-WRITE-UI-PASS\n"<<std::flush;
-		return 0;
+		try {
+			setupLineEditorToIgnoreCtrlC(); editorBindKeySequence("\033", exit_handler);
+			updateSkinColor(); UI::Palette::updateDefaultColors();
+			const std::vector<IsoInfo> isos{{"/fixture/iso10.iso", "iso10.iso", 100, "100 B"},
+				{"/fixture/selected/images/collection/playstation/samples/iso2.iso", "iso2.iso", 200, "200 B"}};
+			auto twoDevices = [] { return std::vector<std::string>{"/dev/zero", "/dev/null"}; };
+			auto cancelled = WriteMapping::collectWithDevices(isos, twoDevices, fakeValidate, false);
+			CHECK(cancelled.empty());
+			std::cout<<"TEST-MAPPING-CANCELLED\n"<<std::flush;
+			configCache.set("verify_checksum", "on");
+			auto mappings = WriteMapping::collectWithDevices(isos, fakeDevices, fakeValidate, false);
+			CHECK(write2usbChecksumEnabled());
+			CHECK(mappings.size() == 3);
+			CHECK(mappings[0].first.filename == "iso2.iso" && mappings[0].second == "/dev/zero");
+			CHECK(mappings[1].first.filename == "iso10.iso" && mappings[1].second == "/dev/null");
+			CHECK(mappings[2].first.filename == "iso2.iso" && mappings[2].second == "/dev/full");
+			const std::vector<std::tuple<std::size_t, std::string, std::string>> expected{
+				{0, "/fixture/selected/images/collection/playstation/samples/iso2.iso", "/dev/full"}, {1, "/fixture/selected/images/collection/playstation/samples/iso2.iso", "/dev/zero"}, {2, "/fixture/iso10.iso", "/dev/null"}};
+			for (int result = 0;result<4;++result) {
+				mode = result == 3?0:result; calls.clear();
+				setupSignalHandlerCancellations(); GlobalState::g_operationCancelled = false;
+				const bool expectedSuccess = result == 0 || result == 3;
+				bool allSucceeded = !expectedSuccess; // Start with the opposite expected result.
+				if (result == 3) configCache.set("verify_checksum", "off");
+				expectVerification = result != 3;
+				auto screen = WriteExecution::performWithWriter(mappings, fakeWriter, &allSucceeded, write2usbChecksumEnabled());
+				CHECK(allSucceeded == expectedSuccess);
+				std::sort(calls.begin(), calls.end()); CHECK(calls == expected);
+				stopWriteScreen(*screen);
+				std::cout<<"TEST-WRITE-RESULT-"<<result<<'\n'<<std::flush;
+				waitInput();
+			}
+			checkSilentBatch(mappings);
+			checkAsyncCancellation(mappings);
+			std::cout<<"TEST-VERIFY-OFF\n"<<std::flush;
+			auto skipped = WriteMapping::collectWithDevices(isos, fakeDevices, fakeValidate, false);
+			CHECK(skipped.size() == 2 && !write2usbChecksumEnabled());
+			CHECK(skipped[0].first.filename == "iso2.iso" && skipped[0].second == "/dev/zero");
+			CHECK(skipped[1].first.filename == "iso10.iso" && skipped[1].second == "/dev/null");
+			std::cout<<"TEST-WRITE-UI-PASS\n"<<std::flush;
+			return 0;
+		} catch (const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }
 
 	}
 
@@ -286,46 +280,48 @@ namespace isocmd_tests {
 	 */
 	int progressScreenChild() {
 
-		updateSkinColor(); UI::Palette::updateDefaultColors();
-		auto rows = std::make_shared<std::vector<ProgressInfo>>();
-		rows->emplace_back("very-long-fixture-image-for-resize-testing.iso", "/dev/null", "1 MiB", "fixture1");
-		rows->emplace_back("second-fixture.iso", "/dev/zero", "1 MiB", "fixture2");
-		rows->emplace_back("third-fixture.iso", "/dev/full", "1 MiB", "fixture3");
-		(*rows)[0].progress = 10; (*rows)[0].speed = 0.05;
-		(*rows)[1].progress = 50; (*rows)[1].speed = 20.0; (*rows)[1].verificationSpeed = 12.3;
-		for (auto& row : *rows) row.verifyRequested = true;
-		(*rows)[1].writeCompleted = true; (*rows)[1].verifying = true;
-		(*rows)[2].progress = 99; (*rows)[2].speed = 2048.0;
-		auto sync = std::make_shared<WriteSync>();
-		setupSignalHandlerCancellations(); GlobalState::g_operationCancelled = false;
-		auto screen = createWriteScreen(rows, sync, getWriteTheme());
-		startWriteScreen(*screen);
-		const auto batchStart = std::chrono::steady_clock::now();
-		waitProgressInput();
-		// Exercise single-digit and 100% progress before the final result.
-		(*rows)[0].progress = 5;
-		(*rows)[1].verificationSpeed = 12800.0; (*rows)[1].progress = 100;
-		waitProgressInput();
-		(*rows)[0].progress = 100; (*rows)[0].writeCompleted = true;
-		(*rows)[0].verificationSpeed = 100.0; (*rows)[0].verifying = true; (*rows)[0].completed = true;
-		(*rows)[1].progress = 99; (*rows)[1].readbackComplete = true;
-		(*rows)[1].failed = true;
-		// Third device finished writing, but its readback was cancelled.
-		(*rows)[2].progress = 60; (*rows)[2].verificationSpeed = 40; (*rows)[2].writeCompleted = true; (*rows)[2].verifying = true;
-		sync->completedTasks = 1; sync->finishedTasks = 2;
-		GlobalState::g_operationCancelled = true;
-		CHECK(!finishWriteScreen(*screen, std::chrono::steady_clock::now()-batchStart));
-		// Simulate a draining worker finishing after the result was published.
-		(*rows)[2].completed = true; (*rows)[2].progress = 100;
-		waitProgressInput();
-		// Transfer resize ownership to the real pause prompt, as the UI does.
-		setWriteScreenPrompt(*screen, "↵ to continue...");
-		pressEnterToContinueWithRepaint([&] { repaintWriteScreen(*screen); });
-		stopWriteScreen(*screen); stopWriteScreen(*screen);
-		checkLateWriteSignals(rows, sync);
-		GlobalState::g_operationCancelled = false;
-		std::cout<<"TEST-PROGRESS-PASS\n"<<std::flush;
-		return 0;
+		try {
+			updateSkinColor(); UI::Palette::updateDefaultColors();
+			auto rows = std::make_shared<std::vector<ProgressInfo>>();
+			rows->emplace_back("very-long-fixture-image-for-resize-testing.iso", "/dev/null", "1 MiB", "fixture1");
+			rows->emplace_back("second-fixture.iso", "/dev/zero", "1 MiB", "fixture2");
+			rows->emplace_back("third-fixture.iso", "/dev/full", "1 MiB", "fixture3");
+			(*rows)[0].progress = 10; (*rows)[0].speed = 0.05;
+			(*rows)[1].progress = 50; (*rows)[1].speed = 20.0; (*rows)[1].verificationSpeed = 12.3;
+			for (auto& row : *rows) row.verifyRequested = true;
+			(*rows)[1].writeCompleted = true; (*rows)[1].verifying = true;
+			(*rows)[2].progress = 99; (*rows)[2].speed = 2048.0;
+			auto sync = std::make_shared<WriteSync>();
+			setupSignalHandlerCancellations(); GlobalState::g_operationCancelled = false;
+			auto screen = createWriteScreen(rows, sync, getWriteTheme());
+			startWriteScreen(*screen);
+			const auto batchStart = std::chrono::steady_clock::now();
+			waitProgressInput();
+			// Exercise single-digit and 100% progress before the final result.
+			(*rows)[0].progress = 5;
+			(*rows)[1].verificationSpeed = 12800.0; (*rows)[1].progress = 100;
+			waitProgressInput();
+			(*rows)[0].progress = 100; (*rows)[0].writeCompleted = true;
+			(*rows)[0].verificationSpeed = 100.0; (*rows)[0].verifying = true; (*rows)[0].completed = true;
+			(*rows)[1].progress = 99; (*rows)[1].readbackComplete = true;
+			(*rows)[1].failed = true;
+			// Third device finished writing, but its readback was cancelled.
+			(*rows)[2].progress = 60; (*rows)[2].verificationSpeed = 40; (*rows)[2].writeCompleted = true; (*rows)[2].verifying = true;
+			sync->completedTasks = 1; sync->finishedTasks = 2;
+			GlobalState::g_operationCancelled = true;
+			CHECK(!finishWriteScreen(*screen, std::chrono::steady_clock::now()-batchStart));
+			// Simulate a draining worker finishing after the result was published.
+			(*rows)[2].completed = true; (*rows)[2].progress = 100;
+			waitProgressInput();
+			// Transfer resize ownership to the real pause prompt, as the UI does.
+			setWriteScreenPrompt(*screen, "↵ to continue...");
+			pressEnterToContinueWithRepaint([&] { repaintWriteScreen(*screen); });
+			stopWriteScreen(*screen); stopWriteScreen(*screen);
+			checkLateWriteSignals(rows, sync);
+			GlobalState::g_operationCancelled = false;
+			std::cout<<"TEST-PROGRESS-PASS\n"<<std::flush;
+			return 0;
+		} catch (const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }
 
 	}
 } // namespace isocmd_tests

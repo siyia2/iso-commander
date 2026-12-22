@@ -63,37 +63,47 @@ export {
 			return a.size() < b.size() ? -1 : 1;
 		}
 
+		struct RecordRef {
+			std::string key;
+			const void* record;
+		};
+
 		/**
-		 * @brief Sort compact references, materializing full lines only for ties and output.
+		 * @brief Shared ordering and emission for mount and unmount records.
 		 */
-		template <class Record, class Select, class Key, class Format>
-		void emitSorted(const std::vector<Record>& records, Select select, Key key, Format format,
+		inline void emitSortedRefs(std::vector<RecordRef>& refs,
+			const std::function<std::string(const void*)>& format,
 			const std::function<void(std::string_view)>& emit) {
-			struct Ref {
-				std::string key;
-				const Record* record;
-			};
-
-			std::vector<Ref> refs;
-			for (const auto& r : records)
-				if (select(r))
-					refs.push_back({key(r), &r});
-
-			std::sort(refs.begin(), refs.end(), [&](const Ref& a, const Ref& b) {
+			std::sort(refs.begin(), refs.end(), [&](const RecordRef& a, const RecordRef& b) {
 				if (int c = compareIgnoreCase(a.key, b.key)) return c < 0;
 				if (a.record == b.record) return false;
-				const auto left = format(*a.record);
-				const auto right = format(*b.record);
+				const auto left = format(a.record);
+				const auto right = format(b.record);
 				if (int c = compareIgnoreCase(left, right)) return c < 0;
 				return left < right;
 			});
 			std::optional<std::string> previous;
 			for (const auto& ref : refs) {
-				auto line = format(*ref.record);
+				auto line = format(ref.record);
 				if (previous && line == *previous) continue;
 				emit(line);
 				previous = std::move(line);
 			}
+		}
+
+		/**
+		 * @brief Collect typed records before shared sorting and formatting.
+		 */
+		template <class Record, class Select, class Key, class Format>
+		void emitSorted(const std::vector<Record>& records, Select select, Key key, Format format,
+			const std::function<void(std::string_view)>& emit) {
+			std::vector<RecordRef> refs;
+			for (const auto& r : records)
+				if (select(r))
+					refs.push_back({key(r), &r});
+			emitSortedRefs(refs, [&](const void* record) {
+				return format(*static_cast<const Record*>(record));
+			}, emit);
 		}
 	}
 }

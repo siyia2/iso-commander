@@ -77,6 +77,6 @@ export {
 	 * @param prompt Full prompt string passed to @c editLine().
 	 * @return Header text, or empty if the prompt contains no newline.
 	 */
-	std::string promptHeaderForRepaint(const std::string& prompt);
+	std::string promptHeaderForRepaint(std::string_view prompt);
 
 }

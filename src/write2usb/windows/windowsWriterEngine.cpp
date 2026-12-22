@@ -13,12 +13,12 @@
 module isocmd.write2usb.windows.windowsWriterEngine;
 
 import std;
-import isocmd.platform.joiningThread;
 import isocmd.platform.posix;
 import isocmd.write2usb.writer.checksum;
 import isocmd.write2usb.state.writeState;
 import isocmd.write2usb.writer.alignedBuffer;
 
+namespace fs = std::filesystem;
 
 namespace windowsWriter_engine::copy {
 
@@ -288,19 +288,15 @@ namespace windowsWriter_engine::copy {
 			/**
 			 * @brief Prepare the asynchronous reader for the Windows copy pipeline.
 			 */
-			explicit ChunkReader(const CopyContext& ctx) : ctx_(ctx) {}
-
-			int start() {
-				return worker_.start([this] {
-					for (;;) {
-						request_.acquire();
-						if (!chunk_) return;
-						success_ = prepareChunk(ctx_, *chunk_);
-						error_ = posix::error();
-						ready_.release();
-					}
-				});
-			}
+			explicit ChunkReader(const CopyContext& ctx) : ctx_(ctx), worker_([this] {
+				for (;;) {
+					request_.acquire();
+					if (!chunk_) return;
+					success_ = prepareChunk(ctx_, *chunk_);
+					error_ = posix::error();
+					ready_.release();
+				}
+			}) {}
 
 			/**
 			 * @brief Stop the reader and join its worker before releasing the buffers.
@@ -346,7 +342,7 @@ namespace windowsWriter_engine::copy {
 			bool pending_ = false;
 			bool success_ = false;
 			int error_ = 0;
-			posix::JoiningThread worker_;
+			std::thread worker_;
 		};
 
 		/** @brief Account for newly written payload bytes, excluding padding. */
@@ -423,8 +419,11 @@ namespace windowsWriter_engine::copy {
 
 			std::optional<ChunkReader> reader;
 			if (buffers.spare) {
-				const int error = reader.emplace(ctx).start();
-				if (error) return copyError(error);
+				try {
+					reader.emplace(ctx);
+				} catch (const std::system_error& e) {
+					return copyError(e.code().value());
+				}
 			}
 
 			if (!copyPreparedChunks(ctx, current, next, reader ? &*reader : nullptr, bytesCopiedTotal))
@@ -524,13 +523,13 @@ namespace windowsWriter_engine::copy {
 
 			if (cancelToken.requested()) return false;
 
-			const int fd_in = posix::open(entry.src.get(), posix::kO_RDONLY | posix::kO_CLOEXEC);
+			const int fd_in = posix::open(entry.src.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC);
 			if (fd_in < 0) return false;
 
 			posix::posix_fadvise(fd_in, 0, 0, posix::kPOSIX_FADV_SEQUENTIAL);
 			if (cancelToken.requested()) { posix::close(fd_in); return false; }
 
-			const int fd_out = posix::open(entry.dst.get(),
+			const int fd_out = posix::open(entry.dst.c_str(),
 				posix::kO_WRONLY | posix::kO_CREAT | posix::kO_TRUNC | posix::kO_CLOEXEC | (writeback ? 0 : posix::kO_DIRECT), 0644);
 
 			if (fd_out < 0) {
@@ -560,67 +559,36 @@ namespace windowsWriter_engine::copy {
 
 		}
 
-		// Create a directory or accept an existing directory (including a symlink to one).
-		bool ensureDirectory(const char* path) {
-			if (posix::mkdir(path, 0777) == 0) return true;
-			if (posix::error() != posix::kEEXIST) return false;
-			posix::Stat info{};
-			return posix::stat(path, &info) == 0 && posix::isDirectory(info.st_mode);
-		}
+		/**
+		 * @brief Collect, deduplicate and create all required directories before copying.
+		 */
+		bool prepareDirectories(const std::vector<IsoCopyEntry>& entries, const CopyCancellation& cancelToken) {
 
-		bool createDirectoryTree(char* path, const CopyCancellation& cancellation) {
-			posix::Stat info{};
-			if (posix::stat(path, &info) == 0) return posix::isDirectory(info.st_mode);
-			if (posix::error() != posix::kENOENT) return false;
-			for (char* p = path + 1; *p; ++p) {
-				if (*p != '/' || p[-1] == '/') continue;
-				if (cancellation.requested()) return false;
-				*p = 0;
-				const bool ok = ensureDirectory(path);
-				*p = '/';
-				if (!ok) return false;
-			}
-			return ensureDirectory(path);
-		}
+			// Collect every directory that needs to exist.
+			std::vector<fs::path> directories;
+			directories.reserve(entries.size());
 
-		/** @brief Deduplicate borrowed directory paths and create them with checked scratch storage. */
-		bool prepareDirectories(std::span<const IsoCopyEntry> entries, const CopyCancellation& cancellation) {
-			if (entries.empty()) return true;
-			if (entries.size() > std::numeric_limits<std::ptrdiff_t>::max() / sizeof(std::string_view))
-				return copyError(posix::kENOMEM);
-			auto directories = std::unique_ptr<std::string_view[]>(new (std::nothrow) std::string_view[entries.size()]);
-			if (!directories) return copyError(posix::kENOMEM);
-			std::size_t count = 0, longest = 0;
-			for (const auto& entry : entries) {
-				if (!entry || cancellation.requested()) return false;
-				std::string_view dir(entry.dst.get());
-				if (!entry.isDir) {
-					const auto slash = dir.rfind('/');
-					dir = slash == dir.npos ? std::string_view{} : dir.substr(0, std::max<std::size_t>(1, slash));
-				}
-				if (dir.empty()) continue;
-				directories[count++] = dir;
-				longest = std::max(longest, dir.size());
+			for (const auto& e : entries) {
+				fs::path dir = e.isDir ? e.dst : e.dst.parent_path();
+
+				if (!dir.empty())
+					directories.push_back(std::move(dir));
 			}
-			if (!count) return true;
-			auto scratch = std::unique_ptr<char[]>(new (std::nothrow) char[longest + 1]);
-			if (!scratch) return copyError(posix::kENOMEM);
-			std::sort(directories.get(), directories.get() + count);
-			const auto end = std::unique(directories.get(), directories.get() + count);
-			for (auto it = directories.get(); it != end; ++it) {
-				if (cancellation.requested()) return false;
-				it->copy(scratch.get(), it->size());
-				scratch[it->size()] = 0;
-				if (!createDirectoryTree(scratch.get(), cancellation)) return false;
+
+			// Eliminate duplicate directory paths.
+			std::sort(directories.begin(), directories.end());
+
+			directories.erase(std::ranges::unique(directories).begin(), directories.end());
+
+			// Create each required directory only once.
+			for (const auto& dir : directories) {
+				if (cancelToken.requested()) return false;
+
+				fs::create_directories(dir);
 			}
+
 			return true;
-		}
 
-		/// Require a path separator so a sibling with the same prefix cannot match.
-		bool isNtfsDestination(const IsoCopyEntry& entry, IsoType isoType, std::string_view mount) {
-			if (isoType != IsoType::WindowsInstall || mount.empty()) return false;
-			const std::string_view path(entry.dst.get());
-			return path.size() > mount.size() && path.starts_with(mount) && path[mount.size()] == '/';
 		}
 
 	} // namespace
@@ -634,7 +602,7 @@ namespace windowsWriter_engine::copy {
 	 *
 	 * @return true if all entries were processed successfully.
 	 */
-	bool processEntries(std::span<const IsoCopyEntry> entries,
+	bool processEntries(const std::vector<IsoCopyEntry>& entries,
 		IsoType isoType,
 		const std::string& ntfsMnt,
 		std::size_t bufferSize,
@@ -646,11 +614,15 @@ namespace windowsWriter_engine::copy {
 
 		const CopyCancellation cancellation{cancelToken, cancelObserved};
 
-		if (checksums && !checksums->reset(entries.size())) return copyError(posix::kENOMEM);
+		if (checksums) {
+			checksums->clear();
+			checksums->reserve(entries.size());
+		}
 
 		if (cancellation.requested() || !prepareDirectories(entries, cancellation)) return false;
 
 		// All parent directories now exist. Copy files only.
+		const auto ntfsPrefix = ntfsMnt + "/";
 		std::optional<AlignedBuffer> spareStorage;
 		BufferedWriteback writeback(cancellation);
 		for (const auto& e : entries) {
@@ -658,7 +630,9 @@ namespace windowsWriter_engine::copy {
 
 			if (e.isDir) continue;
 
-			const bool toNtfs = isNtfsDestination(e, isoType, ntfsMnt);
+			const bool toNtfs =
+				(isoType == IsoType::WindowsInstall) && !ntfsMnt.empty() &&
+				e.dst.native().starts_with(ntfsPrefix);
 
 			std::uint64_t checksum = 0;
 			if (!copyFileWithProgress(
@@ -667,7 +641,7 @@ namespace windowsWriter_engine::copy {
 					checksums ? &checksum : nullptr, cancellation)) {
 				return false;
 			}
-			if (checksums) checksums->append(checksum);
+			if (checksums) checksums->push_back(checksum);
 		}
 
 		return true;

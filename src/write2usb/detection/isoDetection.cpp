@@ -76,10 +76,9 @@ namespace {
 		/**
 		 * @brief Compile ASCII, UTF-16LE and UTF-16BE patterns at build time.
 		 */
-		template<std::size_t N>
-		consteval explicit Signature(const char (&name)[N]) {
+		consteval explicit Signature(std::string_view name) {
 
-			static_assert(N > 1 && N <= 13, "Invalid signature length");
+			if (name.empty() || name.size() > 12) throw "Invalid signature length";
 			std::uint64_t bit = 1;
 			auto add = [&](unsigned char byte) {
 				matches[byte] |= bit;
@@ -90,7 +89,7 @@ namespace {
 			enum Encoding { Ascii, LittleEndian, BigEndian };
 			for (auto encoding : {Ascii, LittleEndian, BigEndian}) {
 				starts |= bit;
-				for (auto byte : std::string_view(name, N - 1)) {
+				for (auto byte : name) {
 					if (encoding == BigEndian) add(0);
 					add(byte);
 					if (encoding == LittleEndian) add(0);

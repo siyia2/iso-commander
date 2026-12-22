@@ -253,16 +253,18 @@ bool paginationSet(const std::string& filePath) {
  * @brief Main entry point for loading all config settings at app startup.
  * Performs the initial population of the memory cache.
  */
-void readUserConfigLists(const std::string& filePath) {
+std::map<std::string, std::string> readUserConfigLists(const std::string& filePath) {
 
-	const auto parent = fs::path(filePath).parent_path();
-	std::error_code ec;
-	if (!parent.empty()) fs::create_directories(parent, ec);
+	fs::path configFilePath(filePath);
+	if (!fs::exists(configFilePath.parent_path()) && !configFilePath.parent_path().empty())
+		fs::create_directories(configFilePath.parent_path());
 
 	syncCache(filePath);
 
 	// Existing configuration mappings
 	applyDisplaySettings(configCache.values(), {});
 	applyThreadCapsAndHistoryLimits(configCache.values());
+
+	return configCache.values();
 
 }

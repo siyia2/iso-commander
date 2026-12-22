@@ -191,7 +191,6 @@ CPPFLAGS = -MMD -MP
 CPPFLAGS += -Mno-modules
 
 CXXFLAGS = $(CXXFLAGS_BASE) $(CXXFLAGS_NORMAL) $(CXXFLAGS_EXTRA)
-override CXXFLAGS += -fno-exceptions
 LDFLAGS  = $(LDFLAGS_LINK) $(LDFLAGS_BASE) $(LDFLAGS_NORMAL) $(LDFLAGS_EXTRA) $(LDFLAGS_STRIP)
 
 # ---------- Sources (auto-discovered, one object tree per build variant) ----------
@@ -553,8 +552,8 @@ TEST_PRIVILEGED_OBJS := $(TEST_PRIVILEGED_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_SYNC_OBJ := $(OBJ_DIR)/tests/common/terminalSync.o
 TEST_SYNC_WRAP := -Wl,--wrap=ppoll
 TEST_EDITOR_OBJ := $(OBJ_DIR)/tests/lineEditor.o
-TEST_FAULT_OBJ := $(OBJ_DIR)/tests/common/ioFaults.o $(OBJ_DIR)/tests/common/threadFaults.o
-TEST_FAULT_WRAP := -Wl,--wrap=read,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=sync_file_range,--wrap=posix_fallocate,--wrap=ftruncate,--wrap=close,--wrap=pthread_create,--wrap=pthread_join
+TEST_FAULT_OBJ := $(OBJ_DIR)/tests/common/ioFaults.o
+TEST_FAULT_WRAP := -Wl,--wrap=read,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=sync_file_range,--wrap=posix_fallocate,--wrap=ftruncate,--wrap=close
 TEST_OBJS := $(sort $(TEST_UNIT_OBJS) $(TEST_CONVERTER_OBJS)) $(TEST_INTEGRATION_OBJS) $(TEST_PRIVILEGED_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ)
 TEST_BIN := $(OBJ_DIR)/tests/isocmd-tests
 TEST_CONVERTER_BIN := $(OBJ_DIR)/tests/isocmd-converter-tests

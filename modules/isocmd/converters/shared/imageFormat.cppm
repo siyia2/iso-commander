@@ -19,11 +19,6 @@ export {
 	struct ImageFormatInfo {
 		ImageFormat format;
 		std::string_view key, alias, operation, label, extensions, menu;
-
-		/// Match a nonempty lowercase extension without its leading dot.
-		bool accepts(std::string_view suffix) const {
-			return suffix == key || (!alias.empty() && suffix == alias);
-		}
 	};
 
 	// Interactive order is intentionally different from CLI processing order.
@@ -61,7 +56,7 @@ export {
 	inline std::optional<ImageFormat> conversionFormat(std::string_view suffix) {
 		if (!suffix.empty())
 			for (const auto& info : imageFormats)
-				if (info.accepts(suffix)) return info.format;
+				if (suffix == info.key || suffix == info.alias) return info.format;
 		return std::nullopt;
 	}
 

@@ -48,7 +48,7 @@ export {
 		 */
 		SearchFileCounter& operator=(const SearchFileCounter&) = delete;
 
-		// Preserve counts on early return. Never call an
+		// Preserve counts even if traversal or an observer throws; never call an
 		// observer from the destructor.
 		/**
 		 * @brief Publish remaining file counts without invoking callbacks during destruction.

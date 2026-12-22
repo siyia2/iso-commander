@@ -110,8 +110,8 @@ namespace {
 	 */
 	Destinations parseDestinationDirs(const std::string& input) {
 		Destinations dirs;
-		std::istringstream stream(input);
-		for (std::string value; std::getline(stream, value, ';');)
+		std::string_view remaining(input), value;
+		while (nextSemicolonPath(remaining, value))
 			dirs.emplace_back(value);
 		return dirs;
 	}
@@ -364,13 +364,13 @@ void executeFileOperationChunk(
 	for (int index : chunk) {
 		const fs::path source(options.isoFiles[index - 1]);
 		const auto [dir, name] = extractDirectoryAndFilename(source.native(), "cp_mv_rm");
-		posix::Stat st{};
-		if (posix::stat(source.c_str(), &st) != 0) {
+		if (!fs::exists(source)) {
 			reportErrorCpMvRm(ctx, TransferError::MissingFile, dir, name);
 			continue;
 		}
 
-		const auto bytes = std::size_t(st.st_size);
+		posix::Stat st{};
+		const auto bytes = posix::stat(source.c_str(), &st) == 0 ? std::size_t(st.st_size) : 0;
 		if (options.operation == FileOperation::Remove) {
 			performDeleteOperation(ctx, source, dir, name, bytes);
 		} else {

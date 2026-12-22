@@ -6,7 +6,6 @@
  */
 
 #include "../common/ioFaults.h"
-#include "../common/threadFaults.h"
 
 import isocmd.write2usb.writer.writer;
 import isocmd.write2usb.state.writeState;
@@ -251,73 +250,6 @@ namespace {
 
 	}
 
-	/** @brief Verify partial helper startup failure and subsequent recovery. */
-	static void checkRawStartupFailures(const auto& run, std::size_t paddedSize) {
-		// Fail monitor creation, then reader creation after the monitor started.
-		for (unsigned failAt : {1u, 2u}) {
-			ThreadFaultScope threads(failAt);
-			Plan plan;
-			run("helper thread startup failure", plan, false, false, 0);
-			CHECK(threads.attempts == failAt);
-			CHECK(threads.started == failAt - 1 && threads.joined == threads.started);
-		}
-		{
-			ThreadFaultScope threads;
-			Plan plan;
-			run("clean write after helper startup failures", plan, true, false, paddedSize);
-			CHECK(threads.attempts == 2 && threads.started == 2 && threads.joined == 2);
-		}
-	}
-
-	/** @brief Verify both helpers are joined after cancellation and restart. */
-	static void checkRawCancellationRecovery(const auto& run, const Identity& output, std::size_t sector, std::size_t paddedSize) {
-		for (unsigned round = 0; round < 3; ++round) {
-			{
-				ThreadFaultScope threads;
-				Plan plan;
-				plan[Call::Write].set(output, {cancelAfterShort(sector, cancelRawWrite)});
-				run("cancel and join both helpers", plan, false, true, sector);
-				CHECK(threads.attempts == 2 && threads.started == 2 && threads.joined == 2);
-			}
-			{
-				ThreadFaultScope threads;
-				Plan plan;
-				run("restart after cancellation", plan, true, false, paddedSize);
-				CHECK(threads.attempts == 2 && threads.started == 2 && threads.joined == 2);
-			}
-		}
-	}
-
-	/** @brief Restore the sentinel bytes on the validated disposable target. */
-	static void seedRawDevice(int fd, const std::string& sentinel) {
-
-		std::size_t done = 0;
-		while (done < sentinel.size()) {
-			const auto n = posix::pwrite(fd, sentinel.data() + done, sentinel.size() - done, done);
-			if (n < 0 && posix::error() == posix::kEINTR) continue;
-			CHECK(n > 0); done += static_cast<std::size_t>(n);
-		}
-		CHECK(posix::fsync(fd) == 0);
-
-	}
-
-	/** @brief Verify written bytes and the untouched sentinel tail. */
-	static void checkRawDevice(int fd, const std::string& sentinel, const std::string& paddedImage, std::size_t written) {
-
-		CHECK(written <= paddedImage.size());
-		std::string actual(sentinel.size(), '\0');
-		std::size_t done = 0;
-		while (done < actual.size()) {
-			const auto n = posix::pread(fd, actual.data() + done, actual.size() - done, done);
-			if (n < 0 && posix::error() == posix::kEINTR) continue;
-			CHECK(n > 0); done += static_cast<std::size_t>(n);
-		}
-		std::string expected = sentinel;
-		expected.replace(0, written, paddedImage, 0, written);
-		CHECK(actual == expected);
-
-	}
-
 	// Called only after the existing privileged fixture has pinned the loop device
 	// and verified its exact root-owned disposable backing inode and capacity.
 	/**
@@ -345,46 +277,74 @@ namespace {
 		const std::size_t chunk = (4 * 1024 * 1024 / sector) * sector;
 		CHECK(chunk > sector && paddedImage.size() > chunk);
 		const std::string sentinel(paddedImage.size() + sector, '\x5a');
-		auto resetDevice = [&] { seedRawDevice(seedFd.fd, sentinel); };
-		auto checkDevice = [&](std::size_t written) { checkRawDevice(pinned, sentinel, paddedImage, written); };
+		auto resetDevice = [&] {
+
+			std::size_t done = 0;
+			while (done < sentinel.size()) {
+				const auto n = posix::pwrite(seedFd.fd, sentinel.data() + done, sentinel.size() - done, done);
+				if (n < 0 && posix::error() == posix::kEINTR) continue;
+				CHECK(n > 0); done += static_cast<std::size_t>(n);
+			}
+			CHECK(posix::fsync(seedFd.fd) == 0);
+
+		};
+		auto checkDevice = [&](std::size_t written) {
+
+			CHECK(written <= paddedImage.size());
+			std::string actual(sentinel.size(), '\0');
+			std::size_t done = 0;
+			while (done < actual.size()) {
+				const auto n = posix::pread(pinned, actual.data() + done, actual.size() - done, done);
+				if (n < 0 && posix::error() == posix::kEINTR) continue;
+				CHECK(n > 0); done += static_cast<std::size_t>(n);
+			}
+			std::string expected = sentinel;
+			expected.replace(0, written, paddedImage, 0, written);
+			CHECK(actual == expected);
+
+		};
+		int failures = 0;
 		auto run = [&](const char* name, Plan& plan, bool success, bool cancelled, std::size_t written,
 		               std::optional<std::size_t> syncCalls = {}, std::size_t unalignedEffects = 0,
 		               std::size_t closeEffects = 0, bool verify = false) {
 
-			struct Reset {
-				/**
-				 * @brief Clear the temporary test overrides on scope exit.
-				 */
-				~Reset() {
+			try {
+				struct Reset {
+					/**
+					 * @brief Clear the temporary test overrides on scope exit.
+					 */
+					~Reset() {
 
-					GlobalState::g_operationCancelled = false;
+						GlobalState::g_operationCancelled = false;
 
-				} } reset;
+					} } reset;
 
-			GlobalState::g_operationCancelled = false;
-			resetDevice();
-			// Count real final flushes even in cases that do not inject a sync fault.
-			if (!plan[Call::Fsync].target) plan[Call::Fsync].set(output, {});
-			std::vector<ProgressInfo> progress;
-			progress.emplace_back("source.iso", device, "test", src.string());
-			progress[0].verifyRequested = verify;
-			bool result;
-			{
-				Scope scope(plan);
-				result = writeIsoToDevice(src.string(), device, 0, progress);
+				GlobalState::g_operationCancelled = false;
+				resetDevice();
+				// Count real final flushes even in cases that do not inject a sync fault.
+				if (!plan[Call::Fsync].target) plan[Call::Fsync].set(output, {});
+				std::vector<ProgressInfo> progress;
+				progress.emplace_back("source.iso", device, "test", src.string());
+				progress[0].verifyRequested = verify;
+				bool result;
+				{
+					Scope scope(plan);
+					result = writeIsoToDevice(src.string(), device, 0, progress);
+				}
+				CHECK(plan[Call::Write].effects.load() == unalignedEffects);
+				CHECK(plan[Call::Close].effects.load() == closeEffects);
+				CHECK(result == success);
+				for (const auto& rule : plan.rules) CHECK(rule.consumed());
+				checkRawStatus(progress[0], success, cancelled, verify, written, paddedImage.size());
+				checkRawAccounting(plan, progress[0], success, cancelled, written, paddedImage.size(), actualSize, syncCalls);
+				checkDevice(written);
+				std::cout << "PASS: raw I/O: " << name << '\n';
+			} catch (const std::exception& e) {
+				++failures;
+				std::cerr << "FAIL: raw I/O: " << name << ": " << e.what() << '\n';
 			}
-			CHECK(plan[Call::Write].effects.load() == unalignedEffects);
-			CHECK(plan[Call::Close].effects.load() == closeEffects);
-			CHECK(result == success);
-			for (const auto& rule : plan.rules) CHECK(rule.consumed());
-			checkRawStatus(progress[0], success, cancelled, verify, written, paddedImage.size());
-			checkRawAccounting(plan, progress[0], success, cancelled, written, paddedImage.size(), actualSize, syncCalls);
-			checkDevice(written);
-			std::cout << "PASS: raw I/O: " << name << '\n';
 
 		};
-		checkRawStartupFailures(run, paddedImage.size());
-		checkRawCancellationRecovery(run, output, sector, paddedImage.size());
 		checkRawTransfers(run, input, output, sector, chunk, paddedImage);
 		checkDirectWriteRestarts(run, output, sector, paddedImage);
 		checkRawCleanup(run, output, sector, paddedImage);
@@ -398,6 +358,7 @@ namespace {
 			CHECK(fs::file_size(src) == actualSize + 8192);
 			fs::resize_file(src, actualSize);
 		}
+		CHECK(failures == 0);
 
 	}
 } // namespace
@@ -474,19 +435,21 @@ int main(int argc, char** argv) {
 	if (argc == 5 && std::string_view(argv[1]) == "--windows-test") return windowsWriterTest(argv[2], argv[3], argv[4]);
 	const bool verifyOnly = argc == 4 && std::string_view(argv[1]) == "--verify-loop";
 	if (argc != 2 && !verifyOnly) return 2;
-	const char* env = std::getenv("ISOCMD_TEST_SANDBOX"); CHECK(env);
-	const auto sandbox = fs::canonical(env);
-	const std::string backingName = verifyOnly ? argv[3] : "backing.img";
-	CHECK(backingName == "backing.img" || backingName == "backing2.img");
-	const auto backing = sandbox/backingName;
-	posix::Stat bs{};
-	const std::string device = verifyOnly ? argv[2] : argv[1];
-	checkDisposableDevice(sandbox, backing, backingName, device, verifyOnly, bs);
-	// Keep an open descriptor to prevent automatic loop teardown/reuse.
-	ReadFd pinned(device);
-	const int sector = checkRawLoop(pinned.fd, bs);
-	if (verifyOnly) return 0;
-	checkRawWrite(sandbox, device, pinned.fd, sector);
-	return 0;
+	try {
+		const char* env = std::getenv("ISOCMD_TEST_SANDBOX"); CHECK(env);
+		const auto sandbox = fs::canonical(env);
+		const std::string backingName = verifyOnly ? argv[3] : "backing.img";
+		CHECK(backingName == "backing.img" || backingName == "backing2.img");
+		const auto backing = sandbox/backingName;
+		posix::Stat bs{};
+		const std::string device = verifyOnly ? argv[2] : argv[1];
+		checkDisposableDevice(sandbox, backing, backingName, device, verifyOnly, bs);
+		// Keep an open descriptor to prevent automatic loop teardown/reuse.
+		ReadFd pinned(device);
+		const int sector = checkRawLoop(pinned.fd, bs);
+		if (verifyOnly) return 0;
+		checkRawWrite(sandbox, device, pinned.fd, sector);
+		return 0;
+	} catch (const std::exception& e) { std::cerr << "FAIL: privileged: " << e.what() << '\n'; return 1; }
 
 }

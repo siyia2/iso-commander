@@ -10,9 +10,21 @@ module isocmd.cli.cmdAutomation;
 import std;
 import isocmd.platform.posix;
 import isocmd.infra.cancellation;
-import isocmd.search.backend.isoTraversal;
+namespace fs = std::filesystem;
 
 using namespace IsoCli;
+
+/**
+ * @brief Check the filename extension for an ISO image without regard to case.
+ */
+static bool acceptsIso(const fs::path& path) {
+
+	auto ext = path.extension().string();
+	for (char& ch : ext)
+		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+	return ext == ".iso";
+
+}
 
 /**
  * @brief Mounts ISO files supplied as command-line arguments.
@@ -51,7 +63,7 @@ int handleMount(const ParsedArgs& args) {
 	std::unordered_set<std::string> isoFiles;
 	bool hasErrors = false;
 
-	if (collectInputs(args, isoFiles, hasErrors, hasIsoExtension, "is not an ISO file, skipping.", &noScanDir)) {
+	if (collectInputs(args, isoFiles, hasErrors, acceptsIso, "is not an ISO file, skipping.", &noScanDir)) {
 		return 1;
 	}
 

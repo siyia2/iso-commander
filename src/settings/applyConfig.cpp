@@ -10,7 +10,6 @@
 module isocmd.settings.settings;
 
 import std;
-import isocmd.platform.posix;
 
 import isocmd.ui.display.listDisplayState;
 import isocmd.ui.display.themes;
@@ -76,18 +75,6 @@ bool flushCache(const std::string& configPath) {
 
 }
 
-static void applyPagination(const std::map<std::string, std::string>& cache) {
-	if (auto it = cache.find("pagination"); it != cache.end()) {
-		const auto* text = it->second.c_str();
-		char* end = nullptr;
-		const int saved = std::exchange(posix::error(), 0);
-		const auto value = std::strtoul(text, &end, 10);
-		const int error = std::exchange(posix::error(), saved);
-		if (text != end && error != posix::kERANGE)
-			GlobalState::ITEMS_PER_PAGE = value;
-	}
-}
-
 /**
  * @brief Propagates cached configuration values to live runtime state and UI settings.
  *
@@ -97,18 +84,23 @@ static void applyPagination(const std::map<std::string, std::string>& cache) {
 void applyConfigEffects(const std::map<std::string, std::string>& cache,
 	const std::string& onlyKey) {
 
-	static const std::unordered_set<std::string> nonThreadKeys = {
+	static constexpr std::string_view nonThreadKeys[] = {
 		"mount_list", "umount_list", "cp_mv_rm_list", "write2usb_list",
 		"convert2iso_lists", "filenames_only", "skin", "theme", "base",
 		"pagination", "verify_checksum", "buffered_writes"
 	};
-	if (onlyKey.empty() || !nonThreadKeys.count(onlyKey)) {
+	if (onlyKey.empty() || std::ranges::find(nonThreadKeys, onlyKey) == std::end(nonThreadKeys)) {
 		applyThreadCapsAndHistoryLimits(cache);
 	}
 
 	applyDisplaySettings(cache, onlyKey);
 	if (onlyKey.empty() || onlyKey == "pagination") {
-		applyPagination(cache);
+		if (auto it = cache.find("pagination"); it != cache.end()) {
+			try {
+				GlobalState::ITEMS_PER_PAGE = std::stoul(it->second);
+			} catch (...) {
+			}
+		}
 	}
 }
 
@@ -118,7 +110,7 @@ void applyConfigEffects(const std::map<std::string, std::string>& cache,
  * @param key Configuration key name to look up.
  * @return Pointer to the matching `ConfigEntry` in `CONFIG_ORDERED_DEFAULTS`, or `nullptr` if not found.
  */
-const ConfigEntry* findConfigEntry(const std::string& key) {
+const ConfigEntry* findConfigEntry(std::string_view key) {
 
 	for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
 		if (e.key == key) return &e;

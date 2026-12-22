@@ -8,6 +8,7 @@
 module isocmd.search.ui.search;
 
 import std;
+import isocmd.util.sort;
 import isocmd.converters.shared.imageFormat;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.cancellation;
@@ -96,24 +97,6 @@ namespace {
 	using Paths = std::vector<std::string>;
 	using Names = std::unordered_set<std::string>;
 
-	void reportSearchError(std::string_view message, std::string_view detail) {
-		const auto dt = getDatabaseTheme();
-		pressEnterToContinueWithRepaint([&] {
-			SyncOutput sync;
-			std::cerr << "\n" << dt.red << message << detail << dt.reset << std::endl;
-		});
-	}
-
-	void reportDatabaseError(const std::filesystem::filesystem_error& error) {
-		reportSearchError("Unable to access ISO database: ", error.what());
-	}
-
-	bool searchStartFailed(const std::error_code& error) {
-		if (!error) return false;
-		reportSearchError("Unable to start search: ", error.message());
-		return true;
-	}
-
 	struct SearchPrompt {
 		const VerboseAndDatabaseTheme& theme;
 		std::string header, typed;
@@ -123,6 +106,7 @@ namespace {
 		 */
 		EditorLine read(const std::string& prompt) {
 
+			loadHistory(HistoryKind::FolderPath);
 			restoreLineEditorBuffer();
 			header = promptHeaderForRepaint(prompt);
 			auto line = editLineWithResize(prompt, [&] {
@@ -195,31 +179,6 @@ namespace {
 		std::atomic<std::size_t> total{0};
 		std::mutex errorMutex;
 		std::string history;
-		std::optional<std::filesystem::filesystem_error> rootError;
-
-		bool acceptRoot(const std::string& path, bool iso, Names& seen) {
-			std::error_code ec;
-			const auto status = std::filesystem::status(path, ec);
-			if (iso && !std::filesystem::status_known(status)) {
-				rootError.emplace("status", path, ec);
-				return false;
-			}
-			if (!std::filesystem::is_directory(status)) {
-				invalid.insert(path);
-				return false;
-			}
-			if (!iso) {
-				roots.push_back(path);
-				return true;
-			}
-			auto normalized = normalizeIsoSearchPath(path);
-			if (!normalized) {
-				invalid.insert(path);
-				return false;
-			}
-			if (seen.insert(*normalized).second) roots.push_back(std::move(*normalized));
-			return true;
-		}
 
 		/**
 		 * @brief Split the folder query and collect valid roots, rejected paths and history text.
@@ -227,19 +186,26 @@ namespace {
 		void parse(const std::string& input, bool iso) {
 
 			Names seen;
-			std::istringstream tokens(input);
-			for (std::string path; std::getline(tokens, path, ';');) {
+			std::string_view remaining(input), token;
+			while (nextSemicolonPath(remaining, token)) {
+				std::string path(token);
 				if (iso)
 					path = trimWhitespace(path);
 				if (path.empty() || (!iso && !seen.insert(path).second)) continue;
-				if (!acceptRoot(path, iso, seen)) {
-					if (rootError) {
-						roots.clear();
-						history.clear();
-						return;
-					}
+				if (!isValidDirectory(path)) {
+					invalid.insert(path);
 					continue;
 				}
+				if (iso) {
+					auto normalized = normalizeIsoSearchPath(path);
+					if (!normalized) {
+						invalid.insert(path);
+						continue;
+					}
+					if (seen.insert(*normalized).second)
+						roots.push_back(std::move(*normalized));
+				} else
+					roots.push_back(path);
 				if (!history.empty())
 					history += ';';
 				history += path;
@@ -255,7 +221,7 @@ namespace {
 			parse(input, true);
 			if (!history.empty())
 				editorAddHistory(history);
-			std::sort(roots.begin(), roots.end());
+			sortStringsLexically(roots);
 			Paths filtered;
 			for (auto& root : roots)
 				if (filtered.empty() || !root.starts_with(filtered.back() + "/"))
@@ -269,18 +235,25 @@ namespace {
 		 */
 		SearchObservers observers(const VerboseAndDatabaseTheme& dt, const std::string& label = {}) {
 
+			std::string prefix, message;
+			if (label.empty()) {
+				appendText(prefix, {"\n", dt.red, "Error: "});
+				appendText(message, {"\n", dt.yellow, "ISO search interrupted by user", dt.reset});
+			} else {
+				appendText(prefix, {dt.red, "Error traversing path: "});
+				appendText(message, {dt.yellow, label, " search interrupted by user\n\n", dt.reset});
+			}
 			return {
 				.error =
-					[this,
-						prefix = label.empty() ? "\n" + dt.red + "Error: " : dt.red + "Error traversing path: ",
+					[this, prefix = std::move(prefix),
 						reset = dt.reset](std::string_view path, std::string_view detail) {
 						std::lock_guard lock(errorMutex);
-						errors.insert(prefix + std::string(path) + " - " + std::string(detail) + reset);
+						std::string message;
+						appendText(message, {prefix, path, " - ", detail, reset});
+						errors.insert(std::move(message));
 					},
 				.cancelled =
-					[this, message = label.empty()
-					                     ? "\n" + dt.yellow + "ISO search interrupted by user" + dt.reset
-					                     : dt.yellow + label + " search interrupted by user\n\n" + dt.reset] {
+					[this, message = std::move(message)] {
 						std::lock_guard lock(errorMutex);
 						errors.clear();
 						errors.insert(message);
@@ -305,33 +278,6 @@ namespace {
 		}
 	};
 
-	void saveImageHistory(const Scan& scan, const VerboseAndDatabaseTheme& dt) {
-		if (!scan.roots.empty()) {
-			editorAddHistory(scan.history);
-			if (auto error = saveHistory(HistoryKind::FolderPath))
-				std::cerr << "\n\n" << dt.red << "Unable to access local database: "
-				          << error->what() << dt.reset << std::endl;
-		}
-	}
-
-	bool finishFolderInput(const Scan& scan) {
-		if (scan.rootError) {
-			reportDatabaseError(*scan.rootError);
-			return false;
-		}
-		if (scan.roots.empty()) {
-			if (scan.invalid.empty()) return false;
-			GlobalState::g_operationCancelled.store(false);
-		} else {
-			std::cout << "\n";
-			if (auto error = saveHistory(HistoryKind::FolderPath)) {
-				reportDatabaseError(*error);
-				return false;
-			}
-		}
-		return true;
-	}
-
 	/**
 	 * @brief Scan the submitted folders and report changes to the ISO database.
 	 */
@@ -340,18 +286,23 @@ namespace {
 		Scan scan;
 		Paths files;
 		std::int64_t start;
-		std::error_code startError;
 		{
 			InputBlock block;
 			start = monotonicNowNs();
 			scan.prepareIsoRoots(input);
 			if (!scan.roots.empty()) {
 				GlobalState::g_operationCancelled.store(false);
-				startError = runSearchWithProgress([&] { scan.discover(files, prompt); }, scan.total, prompt);
+				runSearchWithProgress([&] { scan.discover(files, prompt); }, scan.total, prompt);
 			}
 		}
 		resetLineEditorPagination();
-		if (searchStartFailed(startError) || !finishFolderInput(scan)) return;
+		if (scan.roots.empty()) {
+			if (scan.invalid.empty()) return;
+			GlobalState::g_operationCancelled.store(false);
+		} else {
+			std::cout << "\n";
+			saveHistory(HistoryKind::FolderPath);
+		}
 		DatabaseRefreshResult result{files, scan.roots, scan.invalid, scan.errors, scan.total, found, start};
 		std::signal(posix::kSIGINT, posix::ignoreSignal());
 		disable_ctrl_d();
@@ -398,16 +349,21 @@ void refreshForDatabase() {
 		SyncOutput frame;
 		prepareSearch();
 		SearchLineEditorGuard guard;
-		const auto dt = getDatabaseTheme();
-		SearchPrompt prompt{dt, {}, {}};
-		if (auto error = loadHistory(HistoryKind::FolderPath)) {
-			reportDatabaseError(*error);
-			continue;
+		try {
+			const auto dt = getDatabaseTheme();
+			SearchPrompt prompt{dt, {}, {}};
+			auto input = prompt.read(constructDatabasePrompt(dt));
+			if (!input) return;
+			if (!dispatchIsoSearchCommand(*input, prompt))
+				importFolders(*input, prompt, found);
+		} catch (const std::exception& e) {
+			const auto dt = getDatabaseTheme();
+			pressEnterToContinueWithRepaint([&] {
+				SyncOutput sync;
+				std::cerr << "\n"
+				          << dt.red << "Unable to access ISO database: " << e.what() << dt.reset << std::endl;
+			});
 		}
-		auto input = prompt.read(constructDatabasePrompt(dt));
-		if (!input) return;
-		if (!dispatchIsoSearchCommand(*input, prompt))
-			importFolders(*input, prompt, found);
 	}
 
 }
@@ -432,6 +388,8 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 
 	const std::string& fileType = fileTypeChoice;
 	const std::string fileExtension(info->extensions);
+	const auto kind = ImageCacheStore::kindFor(fileType);
+	if (!kind) return;
 	const std::string formatLabel(info->label);
 
 	std::vector<std::string> files;
@@ -442,15 +400,11 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		prepareSearch();
 		SearchLineEditorGuard guard;
 		SearchPrompt prompt{dt, {}, {}};
-		if (auto error = loadHistory(HistoryKind::FolderPath)) {
-			reportDatabaseError(*error);
-			return;
-		}
 		auto input = prompt.read(buildSearchPrompt(dt, fileExtension));
 		if (!input) return;
 		if (input->find_first_not_of(" \t\n\r") == std::string::npos) continue;
 		bool list = false;
-		if (dispatchImageSearchCommand(*input, info->format, formatLabel, fileExtension, files, fileType, list,
+		if (dispatchImageSearchCommand(*input, *kind, formatLabel, fileExtension, files, fileType, list,
 				state, prompt))
 			continue;
 
@@ -460,23 +414,30 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		Names discovered;
 		int previous = 0;
 		const auto callbacks = scan.observers(dt, formatLabel);
-		std::error_code startError;
 		setupSignalHandlerCancellations();
 		GlobalState::g_operationCancelled.store(false);
 		{
 			InputBlock block;
 			auto discover = [&] {
-				files = discoverAndCacheImageFiles(scan.roots, discovered, previous, info->format, callbacks,
+				files = discoverAndCacheImageFiles(scan.roots, discovered, previous, *kind, callbacks,
 					scan.total);
 			};
 			if (scan.roots.empty())
 				discover();
 			else
-				startError = runSearchWithProgress(discover, scan.total, prompt);
+				runSearchWithProgress(discover, scan.total, prompt);
 			std::cout << '\n';
 		}
-		if (searchStartFailed(startError)) continue;
-		saveImageHistory(scan, dt);
+		if (!scan.roots.empty()) {
+			try {
+				editorAddHistory(scan.history);
+				saveHistory(HistoryKind::FolderPath);
+			} catch (const std::exception& e) {
+				std::cerr << "\n\n"
+				          << dt.red << "Unable to access local database: " << e.what() << dt.reset
+				          << std::endl;
+			}
+		}
 		const bool found = !discovered.empty();
 		ImageSearchReportContext report{fileExtension, discovered, scan.invalid, scan.errors,
 			scan.roots,    files,      found,        list,

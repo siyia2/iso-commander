@@ -77,7 +77,7 @@ namespace {
 		sortAfterFilenamesOnlyFlag();
 		if (!filtered || !activeFilter) return;
 		if (conversion) {
-			auto& entry = imageCaches.entry(conversion->format);
+			auto& entry = imageCaches.entry(*ImageCacheStore::kindFor(conversion->key));
 			std::lock_guard lock(entry.mutex);
 			refreshFilteredSourceIndices(entry.files, activeFilter, files);
 		} else {

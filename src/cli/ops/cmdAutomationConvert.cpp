@@ -8,6 +8,7 @@
 module isocmd.cli.cmdAutomation;
 
 import std;
+import isocmd.util.sort;
 import isocmd.ui.bar.progressBar;
 import isocmd.converters.shared.imageFormat;
 import isocmd.converters.shared.sizeEstimation;
@@ -17,7 +18,6 @@ import isocmd.infra.threadCaps;
 import isocmd.database.databaseOps;
 import isocmd.ops.convert;
 import isocmd.threadpool.threadpool;
-import isocmd.util.stringManipulation;
 
 namespace fs = std::filesystem;
 
@@ -30,13 +30,10 @@ using namespace IsoCli;
  */
 static std::string conversionExtension(const fs::path& p) {
 
-	const std::string_view path = p.native();
-	const auto name = path.substr(path.rfind('/') + 1);
-	const auto dot = name.rfind('.');
-	if (dot == std::string_view::npos || dot == 0) return {};
-	std::string suffix(name.substr(dot + 1));
-	toLowerInPlace(suffix);
-	return suffix;
+	std::string ext = p.extension().string();
+	for (char& ch : ext)
+		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+	return ext.empty() ? ext : ext.substr(1);
 }
 
 /**
@@ -51,17 +48,21 @@ static std::optional<ImageFormat> classifyImage(const fs::path& p) {
  * @brief ImageFormat declaration order matches the historical CLI dispatch order.
  */
 static std::vector<ConversionTask> planConversions(const InputSet& images, std::size_t& bytes) {
-	std::map<ImageFormat, std::vector<std::string>> groups;
+	std::array<std::vector<std::string>, std::size(imageFormats)> groups;
+	static_assert(static_cast<std::size_t>(ImageFormat::Pdi) + 1 == std::size(imageFormats));
 	for (const auto& file : images)
 		if (const auto kind = classifyImage(file))
-			groups[*kind].push_back(file);
+			groups[static_cast<std::size_t>(*kind)].push_back(file);
 
 	std::vector<ConversionTask> tasks;
 
 	tasks.reserve(images.size());
 	bytes = 0;
-	for (auto& [kind, files] : groups) {
-		std::sort(files.begin(), files.end());
+	for (std::size_t i = 0; i < groups.size(); ++i) {
+		auto& files = groups[i];
+		if (files.empty()) continue;
+		const auto kind = static_cast<ImageFormat>(i);
+		sortStringsLexically(files);
 		bytes += estimateConversionBatchBytes(files, kind);
 		for (auto& file : files)
 			tasks.push_back({std::move(file), kind});

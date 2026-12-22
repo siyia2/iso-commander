@@ -216,11 +216,11 @@ namespace usb_verify {
 	 * @brief Opens a target file without following a final-component symlink.
 	 * Checks type and exact length before readback; a close failure also fails verification.
 	 */
-	bool verifyFile(const char* path, std::uint64_t size, std::uint64_t expected,
+	bool verifyFile(const std::filesystem::path& path, std::uint64_t size, std::uint64_t expected,
 		char* buffer, std::size_t bufferSize, ReadbackProgress& progress) {
 
 		if (progress.cancelled()) return false;
-		const int fd = posix::open(path, posix::kO_RDONLY | posix::kO_CLOEXEC | posix::kO_NOFOLLOW | posix::kO_NONBLOCK);
+		const int fd = posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC | posix::kO_NOFOLLOW | posix::kO_NONBLOCK);
 		if (fd < 0) return false;
 		posix::Stat st{};
 		std::uint64_t actual = 0;

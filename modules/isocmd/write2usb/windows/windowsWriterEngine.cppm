@@ -27,71 +27,11 @@ export {
 		 * @brief A single file or directory discovered during the ISO tree walk.
 		 */
 		struct IsoCopyEntry {
-			std::unique_ptr<char[]> src, dst;
-			std::uint64_t size = 0;
-			bool isDir = false;
-
-			IsoCopyEntry() = default;
-			IsoCopyEntry(std::string_view source, std::string_view target, std::string_view suffix,
-				std::uint64_t bytes, bool directory)
-				: src(join(source, {})), dst(join(target, suffix)), size(bytes), isDir(directory) {}
-
-			IsoCopyEntry(const std::filesystem::path& source, const std::filesystem::path& target,
-				std::uint64_t bytes, bool directory)
-				: IsoCopyEntry(source.native(), target.native(), {}, bytes, directory) {}
-
-			explicit operator bool() const { return src && dst; }
-
-		private:
-			// The relative suffix includes its leading slash. Keep both paths NUL-terminated.
-			static std::unique_ptr<char[]> join(std::string_view base, std::string_view suffix) {
-				constexpr auto limit = std::numeric_limits<std::ptrdiff_t>::max();
-				if (base.size() >= limit || suffix.size() >= limit - base.size()) return {};
-				const auto length = base.size() + suffix.size();
-				auto path = std::unique_ptr<char[]>(new (std::nothrow) char[length + 1]);
-				if (!path) return {};
-				base.copy(path.get(), base.size());
-				if (!suffix.empty()) suffix.copy(path.get() + base.size(), suffix.size());
-				path[length] = 0;
-				return path;
-			}
+			std::filesystem::path src;
+			std::filesystem::path dst;
+			std::uint64_t size;
+			bool isDir;
 		};
-
-		/// Grow the ISO manifest without relying on exception-based allocation recovery.
-		class IsoEntryList {
-			std::unique_ptr<IsoCopyEntry[]> storage;
-			std::size_t count = 0, capacity = 0;
-
-			bool grow() {
-				constexpr auto limit = std::numeric_limits<std::ptrdiff_t>::max() / sizeof(IsoCopyEntry);
-				if (capacity >= limit / 2) return false;
-				const auto next = capacity ? capacity * 2 : 16;
-				auto buffer = std::unique_ptr<IsoCopyEntry[]>(new (std::nothrow) IsoCopyEntry[next]);
-				if (!buffer) return false;
-				if (count) std::move(storage.get(), storage.get() + count, buffer.get());
-				storage = std::move(buffer);
-				capacity = next;
-				return true;
-			}
-
-		public:
-			IsoEntryList() = default;
-			IsoEntryList(const IsoEntryList&) = delete;
-			IsoEntryList& operator=(const IsoEntryList&) = delete;
-
-			[[nodiscard]] bool append(IsoCopyEntry entry) {
-				if (!entry || (count == capacity && !grow())) return false;
-				storage[count++] = std::move(entry);
-				return true;
-			}
-
-			std::span<const IsoCopyEntry> view() const { return {storage.get(), count}; }
-		};
-
-		/// Walk a mounted, read-only ISO. Discard both lists if traversal fails.
-		bool enumerateIsoEntries(std::string_view root, IsoType type, std::string_view fat,
-			std::string_view ntfs, IsoEntryList& payload, IsoEntryList& esp,
-			std::uint64_t& total, bool (*cancelled)());
 
 	} // namespace write2usb_detail
 
@@ -102,31 +42,11 @@ export {
 		inline constexpr std::size_t kBufferedSyncSize = 4 * 1024 * 1024;
 		inline constexpr std::size_t kBufferAlign      = 4096;
 
-		/// Checked storage for checksums in file-copy order.
-		class CopyChecksums {
-			std::unique_ptr<std::uint64_t[]> storage;
-			std::size_t count = 0;
-		public:
-			bool reset(std::size_t capacity) {
-				count = 0;
-				storage.reset();
-				if (!capacity) return true;
-				if (capacity > std::numeric_limits<std::ptrdiff_t>::max() / sizeof(std::uint64_t)) return false;
-				storage.reset(new (std::nothrow) std::uint64_t[capacity]);
-				return bool(storage);
-			}
-			void append(std::uint64_t value) { storage[count++] = value; }
-			std::size_t size() const { return count; }
-			bool empty() const { return count == 0; }
-			std::uint64_t operator[](std::size_t index) const { return storage[index]; }
-			std::span<const std::uint64_t> view() const { return {storage.get(), count}; }
-		};
-
 		/**
 		 * @brief Optional checksum, write mode and cancellation inputs.
 		 */
 		struct CopyOptions {
-			CopyChecksums* checksums = nullptr;
+			std::vector<std::uint64_t>* checksums = nullptr;
 			bool buffered = true;
 			std::stop_token cancelToken = {};
 			std::atomic<bool>* cancelObserved = nullptr;
@@ -152,7 +72,7 @@ export {
 		 * @param options Optional CRC-64 output, buffered/direct mode and cancellation state.
 		 * @return false on the first copy failure or cancellation; true otherwise.
 		 */
-		bool processEntries(std::span<const write2usb_detail::IsoCopyEntry> entries,
+		bool processEntries(const std::vector<write2usb_detail::IsoCopyEntry>& entries,
 			write2usb_detail::IsoType isoType,
 			const std::string& ntfsMnt,
 			std::size_t bufferSize,

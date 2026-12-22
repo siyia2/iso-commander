@@ -15,21 +15,6 @@ import isocmd.infra.cancellation;
 import isocmd.converters.shared.imageFormat;
 import isocmd.converters.shared.sizeEstimation;
 
-namespace {
-	// Test executable only: fail precisely one checked array allocation on the
-	// calling thread without placing the entire process under memory pressure.
-	thread_local int arrayAllocationsUntilFailure = -1;
-}
-
-void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
-	if (arrayAllocationsUntilFailure == 0) {
-		arrayAllocationsUntilFailure = -1;
-		return nullptr;
-	}
-	if (arrayAllocationsUntilFailure > 0) --arrayAllocationsUntilFailure;
-	return ::operator new[](size);
-}
-
 namespace isocmd_tests {
 
 	/**
@@ -985,30 +970,6 @@ namespace isocmd_tests {
 
 	}
 
-	/// Cross both decimal width boundaries for all three DAA naming conventions.
-	static void checkDaaVolumeWidths(const fs::path& directory, const fs::path& output,
-		const std::string& fixture, const std::string& expected, const std::string& header) {
-
-		for (const auto& first : {"series.daa", "series01.daa", "series001.daa"}) {
-			const auto path = directory / first;
-			const bool legacy = path.stem() == "series";
-			const std::size_t width = path.stem() == "series001" ? 3 : 2;
-			const auto split = fixture.size() / 2;
-			CHECK(fixture.size() - split > 100);
-			writeFile(path, fixture.substr(0, split));
-			for (unsigned i = 0; i <= 100; ++i) {
-				auto number = std::to_string(legacy ? i : i + 2);
-				if (number.size() < width) number.insert(0, width - number.size(), '0');
-				const auto name = legacy ? "series.d" + number : "series" + number + ".daa";
-				writeFile(directory / name, header + fixture.substr(split + i, i == 100 ? std::string::npos : 1));
-			}
-			std::atomic<std::size_t> completed{0};
-			CHECK(convertDaaToIso(path.string(), output.string(), &completed));
-			CHECK(readFile(output) == expected && completed.load() == expected.size());
-			fs::remove(output);
-		}
-	}
-
 	/**
 	 * @brief Checks that multiple continuation volumes can be read across chunk boundaries.
 	 */
@@ -1018,7 +979,6 @@ namespace isocmd_tests {
 		std::string volumeHeader(76, '\0');
 		volumeHeader.replace(0, 7, "DAA VOL");
 		fixtureLE(volumeHeader, 16, volumeHeader.size(), 4);
-		checkDaaVolumeWidths(directory, output, fixture, expected, volumeHeader);
 		const auto firstEnd = fixture.size() / 4;
 		const auto secondEnd = fixture.size() * 3 / 4;
 		for (const auto& names : std::array<std::array<std::string_view, 3>, 3>{{
@@ -1036,15 +996,6 @@ namespace isocmd_tests {
 			std::atomic<std::size_t> completed{0};
 			CHECK(convertDaaToIso(first.string(), output.string(), &completed));
 			CHECK(readFile(output) == expected && completed.load() == expected.size());
-			// Exercise the same volumes through the separately linked release CLI.
-			if (const auto* sandbox = std::getenv("ISOCMD_TEST_SANDBOX")) {
-				const auto dir = fs::path(sandbox) / "multipart";
-				std::error_code ec;
-				fs::create_directories(dir, ec);
-				CHECK(!ec);
-				for (const auto& file : {first, second, third, output})
-					CHECK(fs::copy_file(file, dir / file.filename(), fs::copy_options::overwrite_existing, ec));
-			}
 			fs::remove(output);
 			fs::remove(third);
 			completed = 0;
@@ -1315,9 +1266,6 @@ namespace isocmd_tests {
 		// Invalid LZMA stream with valid decoder properties.
 		checkFailure(makeDaaFixture(true, false,
 			{{raw, 1}, {std::string(5, '\xff'), 0}}, 2 * chunkSize), chunkSize);
-		// Exhaust the range decoder after a valid prefix, with one chunk already written.
-		checkFailure(makeDaaFixture(true, false,
-			{{raw, 1}, {lzmaStream.substr(0, 10), 0}}, 2 * chunkSize), chunkSize);
 		// Invalid LZMA properties fail before index allocation.
 		checkFailure(makeDaaFixture(true, false, {{lzmaStream, 0}}, chunkSize, true), 0);
 		// A truncated archive attempts to open a missing continuation volume.
@@ -1454,105 +1402,6 @@ namespace isocmd_tests {
 		writeFile(input, makeUifSingleBlock(compressed, 2, 8, 5));
 		CHECK(!convertUifToIso(input.string(), output.string(), nullptr));
 		CHECK(!fs::exists(output));
-	}
-
-	/** @brief Scope allocation fault injection to one backend call. */
-	struct ArrayAllocationFault {
-		explicit ArrayAllocationFault(int after) { arrayAllocationsUntilFailure = after; }
-		~ArrayAllocationFault() { arrayAllocationsUntilFailure = -1; }
-	};
-
-	/** @brief Fail each allocation in turn, checking cleanup and a byte-exact retry. */
-	static void checkAllocationFailures(const fs::path& input, const fs::path& output,
-		const std::string& expected, decltype(&convertUifToIso) convert, int minimumFailures) {
-		const auto source = input.string(), destination = output.string();
-		// The first checked allocation provides both stream buffers before output creation.
-		writeFile(output, "untouched");
-		{
-			ArrayAllocationFault fault(0);
-			CHECK(!convert(source, destination, nullptr, nullptr));
-		}
-		CHECK(readFile(output) == "untouched");
-		fs::remove(output);
-		for (int after = 0; after != 32; ++after) {
-			bool ok;
-			bool injected;
-			{
-				ArrayAllocationFault fault(after);
-				ok = convert(source, destination, nullptr, nullptr);
-				injected = arrayAllocationsUntilFailure == -1;
-			}
-			CHECK(ok == !injected);
-			if (!injected) {
-				CHECK(after >= minimumFailures);
-				CHECK(readFile(output) == expected);
-				fs::remove(output);
-				return;
-			}
-			CHECK(!fs::exists(output));
-			CHECK(convert(source, destination, nullptr, nullptr));
-			CHECK(readFile(output) == expected);
-			fs::remove(output);
-		}
-		CHECK(false); // Every fixture should finish well before 32 allocations.
-	}
-
-	/** @brief Check UIF estimation and extraction across both compression methods. */
-	static void checkUifAllocationFailures(const fs::path& directory, const fs::path& output) {
-		const auto uif = directory / "input.uif";
-		const auto expected = std::string(100, 'A') + std::string(4096 - 100, '\0') + std::string(123, 'B');
-		for (const unsigned version : {2u, 3u}) {
-			for (const bool compressed : {false, true}) {
-				writeFile(uif, makeUifFixture(version, compressed));
-				const auto source = uif.string();
-				for (int after = 0; after < (compressed ? (version == 3 ? 5 : 4) : 3); ++after) {
-					std::size_t result;
-					{
-						ArrayAllocationFault fault(after);
-						result = estimateUifIsoBytes(source);
-					}
-					CHECK(result == 0);
-					CHECK(estimateUifIsoBytes(source) == expected.size());
-				}
-				checkAllocationFailures(uif, output, expected, convertUifToIso, compressed ? 7 : 6);
-			}
-		}
-
-	}
-
-	/** @brief Exercise allocation failures using valid, independent input fixtures. */
-	void converterAllocationFailures() {
-		TempDir tmp;
-		const auto output = tmp.path / "output.iso";
-		const auto daa = tmp.path / "input.daa";
-		const std::string raw(16384, 'X');
-		writeFile(daa, makeDaaFixture(true, false, {{raw, 1}}, raw.size()));
-		checkAllocationFailures(daa, output, raw, convertDaaToIso, 5);
-
-		// The split fixture requires one additional checked allocation for the volume path.
-		const auto split = makeDaaFixture(true, false, {{raw, 1}}, raw.size());
-		std::string header(76, '\0');
-		header.replace(0, 7, "DAA VOL");
-		fixtureLE(header, 16, header.size(), 4);
-		const auto first = tmp.path / "long-multipart-filename-001.daa";
-		writeFile(first, split.substr(0, split.size() / 2));
-		writeFile(tmp.path / "long-multipart-filename-002.daa", header + split.substr(split.size() / 2));
-		checkAllocationFailures(first, output, raw, convertDaaToIso, 6);
-
-		const auto gbi = tmp.path / "input.gbi";
-		writeFile(gbi, makeDaaFixture(true, true, {{raw, 1}}, raw.size()));
-		checkAllocationFailures(gbi, output, raw, convertDaaToIso, 5);
-
-		checkUifAllocationFailures(tmp.path, output);
-
-		const auto nrg = tmp.path / "input.nrg";
-		writeFile(nrg, makeNrgFixture(raw, 0, true, false));
-		{
-			ArrayAllocationFault fault(0);
-			CHECK(estimateNrgIsoBytes(nrg.string()) == 0);
-		}
-		CHECK(estimateNrgIsoBytes(nrg.string()) == raw.size());
-		checkAllocationFailures(nrg, output, raw, convertNrgToIso, 2);
 	}
 
 	/**

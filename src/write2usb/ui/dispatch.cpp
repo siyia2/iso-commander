@@ -21,7 +21,6 @@ import isocmd.write2usb.state.drainingState;
 import isocmd.write2usb.ui.resizeAndProgress;
 import isocmd.write2usb.ui.entry;
 import isocmd.write2usb.writer.writer;
-import isocmd.util.units.sizeFormatting;
 import isocmd.write2usb.state.writeState;
 
 namespace fs = std::filesystem;
@@ -36,7 +35,7 @@ namespace WriteExecution {
 	 * @brief Builds stable progress rows. Only visible batches use natural filename order.
 	 *
 	 * Sort indices instead of copying or rearranging the validated input pairs.
-	 * Device paths break filename ties. Reserve storage before filling the vector
+	 * Device paths break filename ties; original indices preserve exact ties. Reserve storage before filling the vector
 	 * so progress entries stay at fixed addresses during the operation.
 	 * The shared pointer keeps the rows alive for write tasks and cancellation
 	 * drain threads that may outlive this function.
@@ -49,12 +48,14 @@ namespace WriteExecution {
 		std::iota(order.begin(), order.end(), std::size_t{0});
 
 		if (screenSync)
-			std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+			std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
 
 				const int c = naturalCompare(validPairsIn[a].first.filename,
 					validPairsIn[b].first.filename);
 				if (c != 0) return c < 0;
-				return validPairsIn[a].second < validPairsIn[b].second;
+				if (validPairsIn[a].second != validPairsIn[b].second)
+					return validPairsIn[a].second < validPairsIn[b].second;
+				return a < b;
 
 			});
 
@@ -154,6 +155,41 @@ void drainCancelledWriteTasks(
 
 namespace {
 
+	/** @brief Execute a writer and publish its terminal state before waking waiters. */
+	void executeWriteTask(std::vector<ProgressInfo>& rows, WriteSync* syncPtr,
+		std::size_t i, WriteExecution::Writer writer) {
+		auto& progress = rows[i];
+		bool success = false;
+		try {
+			if (!syncPtr ||
+				!observeUsbWriteCancellation(progress.cancelToken, &progress.cancelObserved))
+				success = writer(progress.sourcePath, progress.device, i, rows);
+		} catch (...) {
+			// A throwing writer must still publish task completion and wake waiters.
+			progress.failed.store(true);
+		}
+
+		if (success) {
+			progress.writeCompleted.store(true);
+			progress.completed.store(true);
+			if (syncPtr)
+				syncPtr->completedTasks.fetch_add(1);
+		} else if (!progress.cancelObserved.load()) {
+			progress.failed.store(true);
+		}
+
+		if (!syncPtr) return;
+		syncPtr->finishedTasks.fetch_add(1);
+
+		{
+			std::lock_guard<std::mutex> lock(syncPtr->mutex);
+		}
+		// notify_all: the screen's keeper thread and the main thread wait
+		// on this same condition variable, and notify_one could wake the
+		// wrong one.
+		syncPtr->cv.notify_all();
+	}
+
 	/**
 	 * @brief Launch one writer per progress row and publish outcomes to the optional screen
 	 * coordinator.
@@ -167,35 +203,17 @@ namespace {
 		for (std::size_t i = 0; i < progressDataPtr->size(); ++i) {
 			futures.push_back(pool.enqueue([progressDataPtr, syncPtr, i, writer]() {
 
-				auto& progress = (*progressDataPtr)[i];
-				const bool cancelled = syncPtr &&
-					observeUsbWriteCancellation(progress.cancelToken, &progress.cancelObserved);
-				const bool success = !cancelled &&
-					writer(progress.sourcePath, progress.device, i, *progressDataPtr);
-
-				if (success) {
-					progress.writeCompleted.store(true);
-					progress.completed.store(true);
-					if (syncPtr)
-						syncPtr->completedTasks.fetch_add(1);
-				} else if (!progress.cancelObserved.load()) {
-					progress.failed.store(true);
-				}
-
-				if (!syncPtr) return;
-				syncPtr->finishedTasks.fetch_add(1);
-
-				{
-					std::lock_guard<std::mutex> lock(syncPtr->mutex);
-				}
-				// notify_all: the screen's keeper thread and the main thread wait
-				// on this same condition variable, and notify_one could wake the
-				// wrong one.
-				syncPtr->cv.notify_all();
+				executeWriteTask(*progressDataPtr, syncPtr.get(), i, writer);
 
 			}));
 		}
 
+	}
+
+	/** @brief Wait for submitted writers without consuming their results. */
+	void waitForWriterFutures(std::vector<std::future<void>>& futures) {
+		for (auto& future : futures)
+			if (future.valid()) future.wait();
 	}
 
 	// Wait for all tasks to finish. Each task's notify_all() wakes this
@@ -242,8 +260,7 @@ bool WriteExecution::performSilent(const std::vector<std::pair<IsoInfo, std::str
 	std::vector<std::future<void>> futures;
 	futures.reserve(rows->size());
 	submitWriteTasks(getStaticThreadPool(), rows, nullptr, writer, futures);
-	for (auto& f : futures)
-		f.wait();
+	waitForWriterFutures(futures);
 	return std::ranges::all_of(*rows, [](const auto& row) { return row.completed.load(); });
 }
 
@@ -354,11 +371,7 @@ std::shared_ptr<WriteScreen> WriteExecution::performWithWriter(
 			progressData,
 			progressDataPtr);
 	} else {
-		for (auto& future : futures) {
-			if (future.valid()) {
-				future.wait();
-			}
-		}
+		waitForWriterFutures(futures);
 	}
 
 	if (allSucceeded) {
@@ -415,12 +428,7 @@ void writeToUsb(const std::string& input, const std::vector<std::string>& isoFil
 		std::error_code ec;
 		auto size = std::filesystem::file_size(fsPath, ec);
 		if (ec) continue;
-		selectedIsos.emplace_back(IsoInfo{
-			path,
-			fsPath.filename().string(),
-			size,
-			formatFileSize(size)
-		});
+		selectedIsos.emplace_back(makeIsoInfo(path, fsPath, size));
 	}
 
 	if (selectedIsos.empty()) return;

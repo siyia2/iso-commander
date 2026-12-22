@@ -22,7 +22,6 @@ module;
 #include <linux/loop.h>
 #include <poll.h>
 #include <pty.h>
-#include <pthread.h>
 #include <spawn.h>
 #include <sys/file.h>
 #include <sys/ioctl.h>
@@ -49,9 +48,6 @@ export namespace posix {
 	using nfds_t = ::nfds_t;
 	using off_t = ::off_t;
 	using pid_t = ::pid_t;
-	using pthread_t = ::pthread_t;
-	using ::pthread_create;
-	using ::pthread_join;
 	using pollfd = ::pollfd;
 	using posix_spawn_file_actions_t = ::posix_spawn_file_actions_t;
 	using siginfo_t = ::siginfo_t;
@@ -102,7 +98,6 @@ export namespace posix {
 	using ::lstat;
 	using ::madvise;
 	using ::mkdtemp;
-	using ::mkdir;
 	using ::mkfifo;
 	using ::mkstemp;
 	using ::mmap;
@@ -173,12 +168,10 @@ export namespace posix {
 	inline constexpr auto kEINVAL = EINVAL;
 	inline constexpr auto kEIO = EIO;
 	inline constexpr auto kENOENT = ENOENT;
-	inline constexpr auto kEEXIST = EEXIST;
 	inline constexpr auto kENOMEM = ENOMEM;
 	inline constexpr auto kENOSPC = ENOSPC;
 	inline constexpr auto kEOF = EOF;
 	inline constexpr auto kEOPNOTSUPP = EOPNOTSUPP;
-	inline constexpr auto kERANGE = ERANGE;
 	inline constexpr auto kEPERM = EPERM;
 	inline constexpr auto kEWOULDBLOCK = EWOULDBLOCK;
 	inline constexpr auto kFD_CLOEXEC = FD_CLOEXEC;

@@ -5,7 +5,7 @@
  * @brief Provides child prompts for PTY input, resize and restoration tests.
  */
 
-#include "../common/threadFaults.h"
+#include "../common/testHarness.h"
 
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.ui.display.promptResize;
@@ -80,38 +80,40 @@ namespace isocmd_tests {
 	 */
 	int terminalChild() {
 
-		editorEventHook = previousHook;
-		const auto oldTab = editorKeySequenceHandler("\t");
-		const auto oldCatch = editorCatchSigwinch;
-		const auto oldResizeHook = editorResizeHook;
-		const int oldWakeFd = editorResizeWakeFd;
-		const auto oldRedisplay = editorRedisplayHook;
-		posix::SignalAction oldWinch{}, after{};
-		CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &oldWinch) == 0);
-		int repaints = 0;
-		bool eventDriven = true;
-		auto line = editLineWithResize("TEST> ", [&] {
-			eventDriven = eventDriven && editorResizeWakeFd >= 0;
-			++repaints;
-			const auto size = terminalSize();
-			std::cout << "\nTEST-REPAINT " << size.rows << ' ' << size.cols << '\n' << std::flush;
-		}, true);
-		CHECK(line && std::string_view(*line) == "abXcdef"); CHECK(repaints >= 4 && eventDriven);
-		CHECK(editorEventHook == previousHook && editorCatchSigwinch == oldCatch);
-		CHECK(editorResizeHook == oldResizeHook && backgroundChecks > 0);
-		CHECK(editorResizeWakeFd == oldWakeFd);
-		CHECK(editorRedisplayHook == oldRedisplay);
-		CHECK(editorKeySequenceHandler("\t") == oldTab);
-		CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0 && posix::signalHandler(after) == posix::signalHandler(oldWinch));
-		std::cout << "TEST-TERMINAL-PASS\n" << std::flush;
-		longInputPrompt();
-		overflowSpacePrompt();
-		clippedPromptColor();
-		auto unicode = editLineWithResize("UNICODE ↵ Ω> ");
-		CHECK(unicode && std::string_view(*unicode) == "é界");
-		std::cout << "TEST-UNICODE-PASS\n" << std::flush;
-		CHECK(editorRedisplayHook == oldRedisplay);
-		return 0;
+		try {
+			editorEventHook = previousHook;
+			const auto oldTab = editorKeySequenceHandler("\t");
+			const auto oldCatch = editorCatchSigwinch;
+			const auto oldResizeHook = editorResizeHook;
+			const int oldWakeFd = editorResizeWakeFd;
+			const auto oldRedisplay = editorRedisplayHook;
+			posix::SignalAction oldWinch{}, after{};
+			CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &oldWinch) == 0);
+			int repaints = 0;
+			bool eventDriven = true;
+			auto line = editLineWithResize("TEST> ", [&] {
+				eventDriven = eventDriven && editorResizeWakeFd >= 0;
+				++repaints;
+				const auto size = terminalSize();
+				std::cout << "\nTEST-REPAINT " << size.rows << ' ' << size.cols << '\n' << std::flush;
+			}, true);
+			CHECK(line && std::string_view(*line) == "abXcdef"); CHECK(repaints >= 4 && eventDriven);
+			CHECK(editorEventHook == previousHook && editorCatchSigwinch == oldCatch);
+			CHECK(editorResizeHook == oldResizeHook && backgroundChecks > 0);
+			CHECK(editorResizeWakeFd == oldWakeFd);
+			CHECK(editorRedisplayHook == oldRedisplay);
+			CHECK(editorKeySequenceHandler("\t") == oldTab);
+			CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0 && posix::signalHandler(after) == posix::signalHandler(oldWinch));
+			std::cout << "TEST-TERMINAL-PASS\n" << std::flush;
+			longInputPrompt();
+			overflowSpacePrompt();
+			clippedPromptColor();
+			auto unicode = editLineWithResize("UNICODE ↵ Ω> ");
+			CHECK(unicode && std::string_view(*unicode) == "é界");
+			std::cout << "TEST-UNICODE-PASS\n" << std::flush;
+			CHECK(editorRedisplayHook == oldRedisplay);
+			return 0;
+		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 
 	}
 
@@ -123,34 +125,23 @@ namespace isocmd_tests {
 		std::atomic<std::size_t> count{500};
 		const auto uiThread = std::this_thread::get_id();
 		disableInput();
-		const auto error = runSearchWithProgress([&] {
-			CHECK(std::this_thread::get_id() != uiThread);
-			char byte{};
-			posix::ssize_t n;
-			do { n = posix::read(posix::kSTDIN_FILENO, &byte, 1); }
-			while (n < 0 && posix::error() == posix::kEINTR);
-			CHECK(n == 1 && byte == 'x');
-			count = 900;
-		}, count, [&] {
-			CHECK(std::this_thread::get_id() == uiThread);
-			printRepaintedCallerPrompt(std::string("FolderPaths ") + label, "/tmp/long-path;/home/", "\033[0m");
-		});
-		CHECK(!error);
+		try {
+			runSearchWithProgress([&] {
+				CHECK(std::this_thread::get_id() != uiThread);
+				char byte{};
+				posix::ssize_t n;
+				do { n = posix::read(posix::kSTDIN_FILENO, &byte, 1); }
+				while (n < 0 && posix::error() == posix::kEINTR);
+				CHECK(n == 1 && byte == 'x');
+				count = 900;
+			}, count, [&] {
+				CHECK(std::this_thread::get_id() == uiThread);
+				printRepaintedCallerPrompt(std::string("FolderPaths ") + label, "/tmp/long-path;/home/", "\033[0m");
+			});
+		} catch (...) { restoreInput(); throw; }
 		restoreInput();
 		CHECK(count == 900);
 
-	}
-
-	static void searchCoordinatorLifecycle() {
-		ThreadFaultScope fault(1);
-		std::atomic<std::size_t> count{0};
-		const auto operation = [&] { ++count; };
-		const auto error = runSearchWithProgress(operation, count, [] {});
-		CHECK(error == std::errc::resource_unavailable_try_again);
-		CHECK(count == 0 && !fault.started && !fault.joined);
-		CHECK(!runSearchWithProgress(operation, count, [] {}));
-		CHECK(count == 1 && fault.attempts == 2);
-		CHECK(fault.started == 1 && fault.joined == 1);
 	}
 
 	/**
@@ -158,18 +149,17 @@ namespace isocmd_tests {
 	 */
 	int searchProgressChild() {
 
-		posix::SignalAction before{}, after{};
-		CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &before) == 0);
-		for (const auto* label : {"ISO", "IMAGE"}) {
-			runSearchProgressFixture(label);
-			CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0);
-			CHECK(posix::signalHandler(before) == posix::signalHandler(after));
-		}
-		searchCoordinatorLifecycle();
-		CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0);
-		CHECK(posix::signalHandler(before) == posix::signalHandler(after));
-		std::cout << "\nTEST-SEARCH-PROGRESS-PASS\n" << std::flush;
-		return 0;
+		try {
+			posix::SignalAction before{}, after{};
+			CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &before) == 0);
+			for (const auto* label : {"ISO", "IMAGE"}) {
+				runSearchProgressFixture(label);
+				CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &after) == 0);
+				CHECK(posix::signalHandler(before) == posix::signalHandler(after));
+			}
+			std::cout << "\nTEST-SEARCH-PROGRESS-PASS\n" << std::flush;
+			return 0;
+		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 
 	}
 

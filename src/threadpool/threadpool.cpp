@@ -193,9 +193,24 @@ void ThreadPool::submitTask(MoveOnlyTask task) {
 }
 
 /**
+ * @brief Package void jobs through one shared callable type, preserving future exceptions.
+ */
+std::future<void> ThreadPool::enqueueVoid(std::move_only_function<void() &&> task) {
+
+	std::packaged_task<void()> job(
+		[task = std::move(task)]() mutable { std::move(task)(); });
+	auto result = job.get_future();
+	submitTask(std::move(job));
+	return result;
+
+}
+
+/**
  * @brief Executes one dequeued task and releases its "active" slot.
  *
- * The packaged task stores the result in the caller’s future.
+ * Runs @p task, swallowing any exception (tasks submitted through
+ * enqueue() already route exceptions into their future, so nothing
+ * should escape; this keeps a stray throw from killing a worker thread).
  * Afterwards the active counter in @c task_state is decremented, and if
  * that left the pool with no active and no pending work, all waiters
  * (e.g. in waitAllTasksCompleted()) are woken.
@@ -207,7 +222,12 @@ void ThreadPool::submitTask(MoveOnlyTask task) {
  */
 void ThreadPool::runTask(MoveOnlyTask &task) {
 
-	task();
+	if (task) {
+		try {
+			task();
+		} catch (...) {
+		}
+	}
 
 	std::uint64_t prev = task_state.fetch_sub(ACTIVE_ONE, std::memory_order_acq_rel);
 
@@ -278,11 +298,11 @@ void ThreadPool::workerThread() {
  * @brief Constructs the pool and starts @p n worker threads.
  *
  * @param n Number of worker threads to spawn.
- * @pre n must be positive. The application always requests at least two workers.
+ * @throws std::invalid_argument if @p n is zero.
  */
 ThreadPool::ThreadPool(std::size_t n) : num_threads(n) {
 
-	if (n == 0) std::terminate();
+	if (n == 0) throw std::invalid_argument("ThreadPool: n > 0 required");
 	workers.reserve(n);
 	for (std::size_t i = 0; i < n; ++i) {
 		workers.emplace_back(&ThreadPool::workerThread, this);

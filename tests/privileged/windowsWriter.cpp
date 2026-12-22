@@ -284,39 +284,44 @@ namespace isocmd_tests {
 	 */
 	int windowsWriterTest(const std::string& loop, const std::string& layout, const std::string& mode) {
 
-		CHECK(layout == "full" || layout == "fat-only");
-		const bool full = layout == "full";
-		CHECK(mode == "direct" || mode == "buffered");
-		const char* env = std::getenv("ISOCMD_TEST_SANDBOX"); CHECK(env);
-		const char* parentNs = std::getenv("ISOCMD_WINDOWS_PARENT_NS"); CHECK(parentNs);
-		const auto sandbox = fs::canonical(env);
-		const auto backing = sandbox / "windows-backing.img";
-		const auto devDir = sandbox / "windows-dev";
-		const auto device = devDir / "target";
-		const auto fatPart = devDir / "target1", ntfsPart = devDir / "target2";
-		const auto iso = sandbox / ("windows-" + layout + ".iso");
-		const auto source = sandbox / ("windows-" + layout + "-tree");
-		posix::Stat bs{}, ds{};
-		checkWindowsSandbox(sandbox, backing, parentNs, bs);
-		checkWindowsDevice(loop, ds);
-		ReadFd pinned(loop);
-		checkWindowsLoop(pinned.fd, bs);
-		const auto sys = checkWindowsFixtures(devDir, iso, source, loop, ds);
-		createPartitionAliases(loop, device, fatPart, ntfsPart, full);
-		std::uint64_t total = 0;
-		for (const auto& entry : fs::recursive_directory_iterator(source))
-			if (entry.is_regular_file()) total += entry.file_size();
-		CHECK(total > 4 * 1024 * 1024);
-		const auto before = readFile("/proc/self/mountinfo");
-		// Each invocation runs in its own process with isolated configuration.
-		configCache.set("buffered_writes", mode == "buffered" ? "on" : "off");
-		CHECK(write2usbBufferedEnabled() == (mode == "buffered"));
-		checkWindowsWrite(iso, device, total, before);
-		checkWindowsLayout(sys, device, fatPart, full);
-		checkWindowsVolumes(sandbox, source, sys, fatPart, ntfsPart, full, before);
-		std::cout << "PASS: Windows " << (full ? "FAT32 + NTFS" : "FAT-only")
-		          << " (" << mode << ") verified write, partition layout, readback bytes and cleanup\n";
-		return 0;
+		try {
+			CHECK(layout == "full" || layout == "fat-only");
+			const bool full = layout == "full";
+			CHECK(mode == "direct" || mode == "buffered");
+			const char* env = std::getenv("ISOCMD_TEST_SANDBOX"); CHECK(env);
+			const char* parentNs = std::getenv("ISOCMD_WINDOWS_PARENT_NS"); CHECK(parentNs);
+			const auto sandbox = fs::canonical(env);
+			const auto backing = sandbox / "windows-backing.img";
+			const auto devDir = sandbox / "windows-dev";
+			const auto device = devDir / "target";
+			const auto fatPart = devDir / "target1", ntfsPart = devDir / "target2";
+			const auto iso = sandbox / ("windows-" + layout + ".iso");
+			const auto source = sandbox / ("windows-" + layout + "-tree");
+			posix::Stat bs{}, ds{};
+			checkWindowsSandbox(sandbox, backing, parentNs, bs);
+			checkWindowsDevice(loop, ds);
+			ReadFd pinned(loop);
+			checkWindowsLoop(pinned.fd, bs);
+			const auto sys = checkWindowsFixtures(devDir, iso, source, loop, ds);
+			createPartitionAliases(loop, device, fatPart, ntfsPart, full);
+			std::uint64_t total = 0;
+			for (const auto& entry : fs::recursive_directory_iterator(source))
+				if (entry.is_regular_file()) total += entry.file_size();
+			CHECK(total > 4 * 1024 * 1024);
+			const auto before = readFile("/proc/self/mountinfo");
+			// Each invocation runs in its own process with isolated configuration.
+			configCache.set("buffered_writes", mode == "buffered" ? "on" : "off");
+			CHECK(write2usbBufferedEnabled() == (mode == "buffered"));
+			checkWindowsWrite(iso, device, total, before);
+			checkWindowsLayout(sys, device, fatPart, full);
+			checkWindowsVolumes(sandbox, source, sys, fatPart, ntfsPart, full, before);
+			std::cout << "PASS: Windows " << (full ? "FAT32 + NTFS" : "FAT-only")
+			          << " (" << mode << ") verified write, partition layout, readback bytes and cleanup\n";
+			return 0;
+		} catch (const std::exception& e) {
+			std::cerr << "FAIL: Windows " << layout << " (" << mode << ") verification: " << e.what() << '\n';
+			return 1;
+		}
 
 	}
 } // namespace isocmd_tests

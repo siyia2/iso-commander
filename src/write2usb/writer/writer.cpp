@@ -13,7 +13,6 @@
 module isocmd.write2usb.writer.writer;
 
 import std;
-import isocmd.platform.joiningThread;
 import isocmd.platform.posix;
 import isocmd.write2usb.writer.alignedBuffer;
 import isocmd.write2usb.state.telemetry;
@@ -151,8 +150,6 @@ namespace {
 				: isoFd_(isoFd), devFd_(devFd), geometry_(geometry), row_(row),
 				  verify_(row.verifyRequested), buffers_(buffers) {}
 
-			~IsoStreamer() { shutdownThreads(); }
-
 			/**
 			 * @brief Runs the transfer to completion, failure or cancellation.
 			 *
@@ -167,11 +164,15 @@ namespace {
 
 				startTime_ = Clock::now();
 
-				if (!startThreads()) {
+				try {
+					monitorThread_ = std::thread([this] { monitorLoop(); });
+					readerThread_  = std::thread([this] { readerLoop(); });
+					pumpToDevice();
+				} catch (...) {
 					shutdownThreads();
 					return row_.fail();
 				}
-				pumpToDevice();
+
 				shutdownThreads();
 
 				if (row_.failed.load()) return false;
@@ -189,11 +190,6 @@ namespace {
 			}
 
 		private:
-			bool startThreads() {
-				return !monitorThread_.start([this] { monitorLoop(); })
-					&& !readerThread_.start([this] { readerLoop(); });
-			}
-
 			/**
 			 * @brief Checks the latched batch cancellation and global UI flag.
 			 *
@@ -238,9 +234,9 @@ namespace {
 				if (std::exchange(threadsStopped_, true)) return;
 				stopReader_.store(true);
 				freeSlots_.release();
-				readerThread_.join();
+				if (readerThread_.joinable()) readerThread_.join();
 				stopMonitor_.set_value();
-				monitorThread_.join();
+				if (monitorThread_.joinable()) monitorThread_.join();
 
 			}
 
@@ -396,8 +392,8 @@ namespace {
 			std::atomic<bool> stopReader_{false};
 			std::atomic<std::uint64_t> directBytesWritten_{0};
 			std::promise<void> stopMonitor_;
-			posix::JoiningThread readerThread_;
-			posix::JoiningThread monitorThread_;
+			std::thread       readerThread_;
+			std::thread       monitorThread_;
 			Clock::time_point startTime_;
 
 			std::uint64_t localBytesWritten_ = 0;

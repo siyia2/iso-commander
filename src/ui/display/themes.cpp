@@ -10,6 +10,7 @@
 module isocmd.ui.display.themes;
 
 import std;
+import isocmd.util.stringManipulation;
 
 
 namespace UI::Palette {
@@ -90,7 +91,9 @@ void UI::Palette::updateDefaultColors() {
 	};
 
 	BoldReset = lookup(colorMap, defaultColor, "\033[1;38;2;205;213;237m");
-	PromptBoldAlt = "\001" + BoldReset + "\002";
+	std::string marked;
+	appendText(marked, {"\001", BoldReset, "\002"});
+	PromptBoldAlt = std::move(marked);
 }
 
 /**
@@ -174,7 +177,9 @@ std::string_view getOperationColor(std::string_view operation) {
  */
 static std::string promptColor(std::string_view code) {
 
-	return "\001" + std::string(code) + "\002";
+	std::string marked;
+	appendText(marked, {"\001", code, "\002"});
+	return marked;
 
 }
 
@@ -193,12 +198,12 @@ LineEditorAndPromptTheme getPromptTheme() {
 /**
  * @brief Resolve the filter prompt colors for the selected operation.
  */
-LineEditorAndPromptTheme getFilterTheme(const std::string& operationColor, bool includeIso) {
+LineEditorAndPromptTheme getFilterTheme(std::string_view operationColor, bool includeIso) {
 
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
 	const bool orig = globalTheme == "original";
-	const auto highlight = operationColor.empty() ? t.highlight : std::string_view(operationColor);
+	const auto highlight = operationColor.empty() ? t.highlight : operationColor;
 	return {promptColor(orig ? Blue : t.muted),
 		promptColor(Cyan),
 		promptColor(orig ? Orange : highlight),

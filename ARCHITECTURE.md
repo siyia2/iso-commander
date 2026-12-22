@@ -152,9 +152,8 @@ menu initialization and does not acquire the interactive single-instance lock.
 The CLI controls validation, silent mode and exit codes. The shared command
 implementation in `src/cli/ops/shared/cmdExecution.cpp` collects mount and conversion
 inputs and prints grouped summaries through `printSummary()`. Interactive
-results use `verbosePrint()`. Both use
-`formatVerboseLine()`. CLI messages retain set iteration order. Interactive
-messages are sorted and include input errors. After each handler validates its paths,
+results use `verbosePrint()`. Both call `formatVerboseLine()` for individual
+entries. After each handler validates its paths,
 `executeMountBatch()` owns progress, scheduling and exit status for both mount
 and unmount. Only unmount attempts to remove the empty parent directory here.
 `BatchProgress` owns the ordinary operation counters and joins the renderer
@@ -222,11 +221,7 @@ history, progress callbacks and scan errors for ISO imports and conversion searc
 Only ISO imports normalize roots and suppress nested directories at the prompt.
 Conversion searches group paths in the image search backend. [`src/database/isoDatabaseOps.cpp`](src/database/isoDatabaseOps.cpp)
 loads, saves and removes stale database entries using locking and temporary-file
-replacement. Imports, pruning and clearing hold an exclusive flock on the
-database directory for the whole transaction. Its inode remains stable when
-the database file is replaced. List loads take a shared directory lock.
-An incomplete read aborts the update before replacement.
-`src/search/ui/searchCommands.cpp` owns ISO and disc-image search command dispatch, shared help and history
+replacement. `src/search/ui/searchCommands.cpp` owns ISO and disc-image search command dispatch, shared help and history
 commands, statistics rendering, and image cache clearing/listing; ISO database
 clearing is delegated to the persistence backend. `isoBackgroundImport.cpp` handles optional automatic import from
 stored FolderPaths, including those from conversion searches.
@@ -248,16 +243,14 @@ may run on worker threads, so callers serialize shared diagnostic sets and retai
 captures until all tasks finish. Traversal workers publish regular-file counts in
 100-file batches and flush remainders on exit. The shared `searchProgress.cpp`
 renderer runs on the calling UI thread while a coordinator waits for traversal
-workers. If coordinator startup fails, the UI restores input and reports the
-error before returning to the prompt without saving or finalizing the scan.
-The renderer samples the atomic count at 16 ms intervals, skips unchanged frames,
+workers. It samples the atomic count at 16 ms intervals, skips unchanged frames,
 and uses the existing progress resize watcher to rebuild the caller prompt and
 counter on dimension changes or resize notifications, including when the count
 is unchanged. The counter is width-limited with autowrap disabled during its
 write; the final frame is rebuilt after the coordinator joins. Exact totals remain
 in the final reports.
-Legacy-image discovery uses `ImageFormat`
-directly for format matching and cache selection. Its lexical path normalization
+Legacy-image discovery and cache selection use the canonical `ImageFormat`
+enumeration and shared format-key lookup. Its lexical path normalization
 preserves legacy path spelling. Explicit nested roots are deferred until an
 ancestor traversal completes successfully and reaches them as real directories.
 Uncovered roots (including symlink paths) are scanned explicitly; failed
@@ -267,8 +260,7 @@ Conversion dispatch uses the shared
 
 [`isocmd.infra.imageCacheStore`](modules/isocmd/infra/imageCacheStore.cppm) owns
 `ImageCacheStore`, with eight typed cache entries, each containing a file vector
-and its mutex. `find()` accepts primary menu keys.
-Extension aliases apply during file matching and CLI filtering. Consumers import
+and its mutex. `kindFor()` maps search modes to cache kinds. Consumers import
 `infra.imageCacheStore` directly and access the corresponding entry through
 `imageCaches.entry(kind)` on the UI thread after workers join, or while holding the
 entry mutex. Parallel discovery takes one immutable `lookupSnapshot()` before
@@ -440,9 +432,7 @@ and `runConvertWorkers()`. The dispatcher and size estimator import
 [`isocmd.converters.converterApi`](modules/isocmd/converters/converterApi.cppm) for all eight backend
 entry points and five format-specific size estimators. The `ImageFormat` enumeration
 is exported by [`isocmd.converters.shared.imageFormat`](modules/isocmd/converters/shared/imageFormat.cppm)
-and imported by the conversion interface. The backend and size estimator tables
-use enum order. Interactive selection estimates the selected batch before building the
-task list. CLI planning estimates each sorted format group before scheduling it.
+and imported by the conversion interface.
 [`src/ops/convert.cpp`](src/ops/convert.cpp) implements batch dispatch, input
 validation, output naming, existing-destination checks, outcome reporting and
 incomplete-output cleanup after failed or cancelled conversions where applicable.
@@ -498,12 +488,7 @@ Two named modules in `modules/isocmd/converters/decoding/` contain reusable deco
 
 UIF reuses LZMA decoder storage across data blocks and resets the decoder for
 each independent stream. Stored and zero-filled blocks share a per-image
-streaming buffer that grows to at most 1 MiB. DAA/GBI reuses its input stream buffer across
-volumes. DAA/GBI stream, index, chunk and multipart path buffers,
-UIF stream, index, descriptor and data buffers, NRG stream and copy buffers and the shared LZMA
-probability table use checked non-throwing allocations. Allocation failure returns
-a normal backend failure (or zero for UIF or NRG estimation); incomplete output is
-removed by the output guard. For zlib streams, the shared
+streaming buffer that grows to at most 1 MiB. For zlib streams, the shared
 decoder computes Adler-32 over the decoded bytes, reducing both sums modulo
 65,521 after each batch of up to 5,552 bytes.
 
@@ -569,11 +554,8 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
 - `writer/writer.cpp`: common `writeIsoToDevice()` entry point and raw ISO streaming.
 - `windows/windowsWriter.cpp`: Windows media classification, partitioning, formatting,
   mount lifecycle, copy orchestration and verification.
-- `windows/isoEntries.cpp` walks the mounted image, skips symbolic links and routes entries to the ESP or NTFS.
 - `windows/windowsWriterEngine.cpp`: actual file and directory copy engine, buffered
   and direct I/O, alignment, short-write recovery and exact-length finalization.
-  Directory preparation sorts borrowed path views and uses checked scratch storage;
-  checksum storage is allocated without exceptions before each copy pass.
 - `util/`: ISO media detection.
 - `writer/`: checksum verification and aligned I/O buffers.
 - `state/`: USB task state, transfer telemetry and asynchronous drain management.
@@ -645,24 +627,12 @@ requires successful verification when requested. Write speed excludes readback.
 
 ## 8. Concurrency, cancellation and resource ownership
 
-The application and its C++ modules compile with `-fno-exceptions`.
-Expected failures use return values and filesystem error codes. The directoryScan module retains
-the first traversal diagnostic, and ConversionOutputGuard removes incomplete
-DAA, GBI, NRG and UIF outputs. The joiningThread module exposes startup errors
-for background imports, interactive search coordinators and USB readers and
-monitors. Windows ISO enumeration uses a shared path buffer and checked allocations
-for source paths, destination paths and list growth. Enumeration or monitor
-startup failure exits through normal mount cleanup.
-The monitor joins on every copy exit and before verification. The dispatch worker publishes
-each USB result and wakes waiters. Callbacks must return normally. A zero-worker
-pool is a programming error and terminates the application. The shared pool
-always requests at least two workers. Unexpected library exceptions, including
-allocation failures, can terminate the process without stack cleanup.
-
 [`modules/isocmd/threadpool/threadpool.cppm`](modules/isocmd/threadpool/threadpool.cppm)
 and [`src/threadpool/threadpool.cpp`](src/threadpool/threadpool.cpp) define the
 reusable `ThreadPool` and shared static pool. `enqueue()` returns the future of a
-`std::packaged_task`. Queue nodes hold jobs through `std::move_only_function`.
+`std::packaged_task`. Void-returning submissions share a type-erased packaging path; other result types
+retain callable-specific packaging. Parallel filters store results in caller-owned chunk slots. Queue nodes hold jobs through
+`std::move_only_function`.
 Each lock-free queue owns reusable hazard pointer slots. A queue operation
 borrows one slot to protect the current node and its successor. Each slot
 keeps its own retired nodes until a scan finds them unprotected or the
@@ -676,8 +646,8 @@ USB streaming, progress rendering and background imports also use dedicated thre
 
 `WorkerGroup<Result>` generalizes the previous `BatchExecution` lifetime rule.
 Declare the group after the state borrowed by workers. Destruction and
-`wait()` wait for outstanding jobs. `collect()` retrieves results in submission
-order.
+`wait()` wait for outstanding jobs without propagating worker exceptions.
+`collect()` retrieves results in submission order and propagates errors.
 Ordinary list sorts share one worker limit in either display mode. Before each sort or merge
 round, the caller reserves available slots. Workers claim chunks dynamically
 and the caller releases the slots after the group drains, including on errors.
@@ -821,8 +791,7 @@ make test-privileged     # optional mount/loop-device/USB tests; runner uses sud
 
 `SANITIZE=1` enables AddressSanitizer; `SANITIZE=2` enables ThreadSanitizer.
 Do not run separate make invocations concurrently for the same build variant.
-CLI tests run the production binary. The test drivers share production objects, the standard library module and
-`-fno-exceptions` across all build variants. Tests use isolated fixtures, including generated
+The suites reuse production objects and use isolated fixtures, including generated
 image files, PTY sessions and test-only syscall fault injection. Privileged tests
 use disposable loop devices; never substitute a physical drive or live user data.
 Synthetic image tests are valuable regressions, but do not establish exhaustive

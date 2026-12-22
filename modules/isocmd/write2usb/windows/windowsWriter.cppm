@@ -8,28 +8,9 @@
 export module isocmd.write2usb.windows.windowsWriter;
 
 import std;
-import isocmd.platform.joiningThread;
 import isocmd.write2usb.state.writeState;
 
 export {
-	namespace write2usb_detail {
-		/// Stop sampling before verification or when a copy returns early.
-		class WindowsCopyMonitor {
-			std::atomic<bool> stopping{false};
-			posix::JoiningThread worker;
-
-		public:
-			~WindowsCopyMonitor() { stop(); }
-			bool start(ProgressInfo& slot, const std::atomic<std::uint64_t>& written,
-				std::uint64_t totalBytes);
-			void stop() {
-				stopping.store(true);
-				worker.join();
-				stopping.store(false);
-			}
-		};
-	}
-
 
 	// ------------------- Windows ISO writer (windowsWriter.cpp) -------------------
 

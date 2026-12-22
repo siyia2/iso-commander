@@ -45,7 +45,7 @@ export {
 	 * @brief Temporarily disables completion, clearing and history navigation.
 	 *
 	 * Reapplies the mapping-prompt editor configuration on scope exit, including
-	 * early returns. Does not snapshot prior bindings.
+	 * early returns and exception unwinding. Does not snapshot prior bindings.
 	 */
 	struct ConfirmationModeGuard {
 		/**

@@ -10,7 +10,6 @@
 module isocmd.write2usb.device.deviceDiscovery;
 
 import std;
-import isocmd.util.directoryScan;
 
 
 namespace fs = std::filesystem;
@@ -138,18 +137,22 @@ namespace {
  */
 bool isRemovableUsbDevice(const std::string& devicePath, const DeviceDiscoveryPaths& paths) {
 
-	std::error_code ec;
+	try {
+		std::error_code ec;
 
-	const auto sysPath = resolveSysBlockPath(devicePath, ec, paths);
-	if (!sysPath) return false;
+		const auto sysPath = resolveSysBlockPath(devicePath, ec, paths);
+		if (!sysPath) return false;
 
-	const auto removableValue = readTrimmedSysfsAttribute(*sysPath / "removable");
-	if (!removableValue || *removableValue != "1") return false;
+		const auto removableValue = readTrimmedSysfsAttribute(*sysPath / "removable");
+		if (!removableValue || *removableValue != "1") return false;
 
-	const fs::path resolved = fs::canonical(*sysPath, ec);
-	if (ec) return false;
+		const fs::path resolved = fs::canonical(*sysPath, ec);
+		if (ec) return false;
 
-	return hasUsbVendorAncestor(resolved, ec);
+		return hasUsbVendorAncestor(resolved, ec);
+	} catch (...) {
+		return false;
+	}
 
 }
 
@@ -167,33 +170,34 @@ std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& path
 
 	std::vector<std::string> devices;
 
-	directory_scan::Directory scan(paths.sysBlock);
-	for (; scan; scan.advance()) {
-		const auto& entry = scan.entry();
-		const std::string deviceName = entry.path().filename().string();
+	try {
+		for (const auto& entry : fs::directory_iterator(paths.sysBlock)) {
+			const std::string deviceName = entry.path().filename().string();
 
-		if (deviceName.rfind("loop", 0) == 0 ||
-			deviceName.rfind("ram",  0) == 0 ||
-			deviceName.rfind("zram", 0) == 0) {
-			continue;
+			if (deviceName.rfind("loop", 0) == 0 ||
+				deviceName.rfind("ram",  0) == 0 ||
+				deviceName.rfind("zram", 0) == 0) {
+				continue;
+			}
+
+			if (!deviceName.empty() && std::isdigit(static_cast<unsigned char>(deviceName.back()))) {
+				continue;
+			}
+
+			std::ifstream removableFile(entry.path() / "removable");
+			std::string removable;
+			if (!(removableFile >> removable) || removable != "1") continue;
+
+			const std::string devPath = (paths.dev / deviceName).string();
+
+			if (isRemovableUsbDevice(devPath, paths)) {
+				devices.push_back(devPath);
+			}
 		}
-
-		if (!deviceName.empty() && std::isdigit(static_cast<unsigned char>(deviceName.back()))) {
-			continue;
-		}
-
-		std::ifstream removableFile(entry.path() / "removable");
-		std::string removable;
-		if (!(removableFile >> removable) || removable != "1") continue;
-
-		const std::string devPath = (paths.dev / deviceName).string();
-
-		if (isRemovableUsbDevice(devPath, paths)) {
-			devices.push_back(devPath);
-		}
+	} catch (const fs::filesystem_error& e) {
+		std::cerr << "Filesystem error: " << e.what() << '\n';
 	}
 
-	if (scan.error) std::cerr << "Filesystem error: " << scan.error->what() << '\n';
 	return devices;
 
 }

@@ -23,15 +23,15 @@ else
     exit 1
 fi
 cd "$tmp"
-$cxx -std=c++23 "$module_flag" -Wall -Wextra ${CXXFLAGS:-} -fno-exceptions \
+$cxx -std=c++23 "$module_flag" -Wall -Wextra ${CXXFLAGS:-} \
     -fno-sanitize=all -fsearch-include-path -x c++ -c bits/std.cc -o stdModule.o
-$cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} -fno-exceptions \
+$cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
     -fno-sanitize=all -x c++ -c "$root/modules/isocmd/platform/posix.cppm" -o posixModule.o
-$cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} -fno-exceptions \
+$cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
     -fno-sanitize=all -x c++ -c "$root/modules/isocmd/ui/cli/resizeChannel.cppm" -o resizeModule.o
-$cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} -fno-exceptions \
+$cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
     -fno-sanitize=all -x c++ -c "$root/modules/isocmd/input/lineEditor/lineEditor.cppm" -o editorModule.o
-$cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} -fno-exceptions \
+$cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
     "$root/src/input/lineEditor/lineEditor.cpp" "$root/tests/nativeEditor/driver.cpp" \
     stdModule.o editorModule.o resizeModule.o posixModule.o -lutil -o test-editor
 mkdir "folder name"

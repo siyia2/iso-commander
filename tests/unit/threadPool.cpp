@@ -107,7 +107,7 @@ namespace isocmd_tests {
 			 */
 			ThrowingMoveCallable(ThrowingMoveCallable&& other) : moves(other.moves) {
 
-				CHECK(++moves == 1);
+				if (++moves > 1) throw std::runtime_error("unexpected callable relocation");
 
 			}
 
@@ -229,7 +229,7 @@ namespace isocmd_tests {
 	}
 
 	/**
-	 * @brief Exercise result delivery for different task return types.
+	 * @brief Exercise result and exception delivery for different task return types.
 	 */
 	static void checkFutureTypes(ThreadPool& pool) {
 
@@ -261,6 +261,24 @@ namespace isocmd_tests {
 		// Void-returning futures.
 		pool.enqueue([&] { value = 9; }).get();
 		CHECK(value == 9);
+		pool.enqueue([p = std::make_unique<int>(11), &value] { value = *p; }).get();
+		CHECK(value == 11);
+
+		// Index-vector futures support move-only captures.
+		auto indices = pool.enqueue([p = std::make_unique<std::size_t>(17)] {
+			return std::vector<std::size_t>{*p, 42};
+		});
+		CHECK((indices.get() == std::vector<std::size_t>{17, 42}));
+		auto failedIndices = pool.enqueue([]() -> std::vector<std::size_t> {
+			throw std::runtime_error("index failure");
+		}).share();
+		bool indexFailure = false;
+		try {
+			failedIndices.get();
+		} catch (const std::runtime_error& e) {
+			indexFailure = std::string_view(e.what()) == "index failure";
+		}
+		CHECK(indexFailure);
 
 		// Nested task submission.
 		auto nested = pool.enqueue([&] {
@@ -273,18 +291,54 @@ namespace isocmd_tests {
 	}
 
 	/**
-	 * @brief Check explicit error delivery and idempotent shutdown.
+	 * @brief Check future exceptions and repeated shutdown after workers finish.
 	 */
-	static void checkResultShutdown(ThreadPool& pool) {
-		auto error = pool.enqueue([] { return std::errc::io_error; });
-		std::atomic<bool> finished{false};
-		auto done = pool.enqueue([&] { finished = true; });
+	static void checkExceptionShutdown(ThreadPool& pool) {
+
+		// Exception propagation for non-void and void futures.
+		auto err = pool.enqueue([]() -> int {
+
+			throw std::runtime_error("test exception");
+
+		});
+
+		auto voidErr = pool.enqueue([] {
+
+			throw std::logic_error("void exception");
+
+		});
+
+		// Ensure both exceptions have been published before shutdown.
+		err.wait();
+		voidErr.wait();
+
 		pool.waitAllTasksCompleted();
+
+		// Join workers before inspecting exception objects to avoid
+		// suspected TSan false positives in libstdc++ exception_ptr
+		// reference counting during concurrent promise destruction.
 		pool.shutdown();
+
+		// Verify repeated shutdown is safe.
 		pool.shutdown();
-		CHECK(error.get() == std::errc::io_error);
-		done.get();
-		CHECK(finished && pool.isIdle());
+
+		bool thrown = false;
+		try {
+			(void)err.get();
+		} catch (const std::runtime_error& e) {
+			thrown = std::string_view(e.what()) == "test exception";
+		}
+		CHECK(thrown);
+
+		thrown = false;
+		try {
+			voidErr.get();
+		} catch (const std::logic_error& e) {
+			thrown = std::string_view(e.what()) == "void exception";
+		}
+		CHECK(thrown);
+
+		CHECK(pool.isIdle());
 
 	}
 
@@ -298,10 +352,9 @@ namespace isocmd_tests {
 		for (int round = 0; round < 20; ++round) {
 			ThreadPool pool(2);
 			std::vector<std::future<int>> pending;
-			std::array<std::atomic<bool>, 500> ran{};
 
 			for (int i = 0; i < 500; ++i) {
-				pending.push_back(pool.enqueue([i, &ran] { ran[i] = true; return i; }));
+				pending.push_back(pool.enqueue([i] { return i; }));
 			}
 
 			pool.shutdown();
@@ -311,36 +364,39 @@ namespace isocmd_tests {
 				CHECK(pending[i].wait_for(std::chrono::seconds(0)) ==
 					std::future_status::ready);
 
-				// Abandoned packaged tasks have ready, broken futures. Calling
-				// get() on those is invalid in an exception-free executable.
-				if (ran[i]) CHECK(pending[i].get() == i);
+				try {
+					CHECK(pending[i].get() == i);
+				} catch (const std::future_error& e) {
+					CHECK(e.code() ==
+						std::make_error_code(std::future_errc::broken_promise));
+				}
 			}
 		}
 
 	}
 
 	/**
-	 * @brief Check ordered failure results and scope-exit waiting on early return.
+	 * @brief Check that later jobs finish before a collection error escapes the worker scope.
 	 */
 	static void checkResultLifetime() {
 		ThreadPool pool(2);
 		std::vector<int> values;
 		std::atomic<bool> lastFinished{false};
-		auto run = [&] {
+		bool caught = false;
+		try {
 			WorkerGroup<int> jobs(pool, 1);
 			jobs.submit([] { return 12; });
-			jobs.submit([] { return -1; });
-			jobs.collect([&](int value) {
-				if (value >= 0) values.push_back(value);
-			});
-			WorkerGroup<void> remaining(pool, 1);
-			remaining.submit([&] {
+			jobs.submit([]() -> int { throw std::runtime_error("middle"); });
+			jobs.submit([&] {
 				std::this_thread::sleep_for(std::chrono::milliseconds(15));
 				lastFinished = true;
+				return 34;
 			});
-			return values.size() == 2;
-		};
-		CHECK(!run() && lastFinished.load());
+			jobs.collect([&](int value) { values.push_back(value); });
+		} catch (const std::runtime_error& e) {
+			caught = std::string_view(e.what()) == "middle";
+		}
+		CHECK(caught && lastFinished.load());
 		CHECK(values == std::vector<int>{12});
 	}
 
@@ -349,16 +405,13 @@ namespace isocmd_tests {
 	 */
 	void threadPool() {
 
-		const auto child = posix::fork();
-		CHECK(child >= 0);
-		if (child == 0) {
-			std::set_terminate([] { std::_Exit(42); });
+		bool rejected = false;
+		try {
 			ThreadPool invalid(0);
-			std::_Exit(0);
+		} catch (const std::invalid_argument&) {
+			rejected = true;
 		}
-		int status = 0;
-		CHECK(posix::waitpid(child, &status, 0) == child);
-		CHECK(posix::exited(status) && posix::exitStatus(status) == 42);
+		CHECK(rejected);
 
 		for (std::size_t workers : {1, 2, 4, 8, 16}) {
 			ThreadPool pool(workers);
@@ -366,7 +419,7 @@ namespace isocmd_tests {
 
 			checkConcurrentSubmission(pool);
 			checkFutureTypes(pool);
-			checkResultShutdown(pool);
+			checkExceptionShutdown(pool);
 		}
 
 		// Two independent queues with overlapping submitter lifetimes. One

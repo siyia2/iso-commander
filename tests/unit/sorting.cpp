@@ -56,7 +56,7 @@ namespace isocmd_tests {
 		}};
 		for (std::size_t i = 0; i < mappings.size(); ++i) {
 			const auto [mode, kind] = mappings[i];
-			CHECK(imageCaches.find(mode) == &imageCaches.entry(kind));
+			CHECK(ImageCacheStore::kindFor(mode) == kind);
 			auto& entry = imageCaches.entry(kind);
 			for (std::size_t j = 0; j < i; ++j) {
 				auto& other = imageCaches.entry(mappings[j].second);
@@ -65,7 +65,7 @@ namespace isocmd_tests {
 			}
 		}
 		for (const std::string_view mode : {"", "img", "gbi", "bwi", "iso", "unknown"})
-			CHECK(!imageCaches.find(mode));
+			CHECK(!ImageCacheStore::kindFor(mode));
 	}
 
 	/**
@@ -139,14 +139,18 @@ namespace isocmd_tests {
 	}
 
 	/**
-	 * @brief Concurrent callers share the limit, including after workers return early.
+	 * @brief Concurrent callers share the limit, including after a worker throws.
 	 */
 	static void checkSortLimit(std::size_t cap) {
 
 		ScopedOverride<std::size_t> limit(GlobalThreadCaps::SORT_THREAD_CAP, cap);
-		std::atomic<int> skipped{0};
-		runSortJobs(4, [&](std::size_t) { ++skipped; return; });
-		CHECK(skipped == 4);
+		bool caught = false;
+		try {
+			runSortJobs(4, [](std::size_t) { throw std::runtime_error("sort fixture"); });
+		} catch (const std::runtime_error&) {
+			caught = true;
+		}
+		CHECK(caught);
 
 		std::atomic<std::size_t> active{0};
 		std::atomic<bool> exceeded{false};
@@ -176,6 +180,9 @@ namespace isocmd_tests {
 	 */
 	void sortingAndViews() {
 
+		std::vector<std::string> lexical{"disk2", "disk10", "Disk2", "disk2"};
+		sortStringsLexically(lexical);
+		CHECK(lexical == std::vector<std::string>({"Disk2", "disk10", "disk2", "disk2"}));
 		CHECK(naturalCompare("disk2.iso", "disk10.iso") < 0);
 		CHECK(naturalCompare("DISK2.ISO", "disk2.iso") < 0); // original-case tie-break
 		CHECK(naturalCompare("disk2.iso", "disk2.iso") == 0);

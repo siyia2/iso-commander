@@ -61,11 +61,6 @@ namespace isocmd_tests {
 	 * @brief Exercise USB writer validation and Windows copy engine.
 	 */
 	void usbWriter();
-	void joiningThreadLifecycle();
-	void windowsEntryAllocation();
-	void windowsEntryPaths();
-	void windowsMonitorLifecycle();
-	void windowsThreadLifecycle();
 
 	/**
 	 * @brief Exercise Windows copy I/O retries and short transfers.
@@ -248,11 +243,6 @@ int main(int argc, char** argv) {
 		{"SIGINT cancellation and recovery", cancellation},
 		{"active copy cancellation and recovery", activeCancellation},
 		{"SIGKILL copy recovery", killedCopyRecovery},
-		{"JoiningThread lifecycle and startup failure", joiningThreadLifecycle},
-		{"Windows ISO entry allocation failure and retry", windowsEntryAllocation},
-		{"Windows ISO path allocation, retry and routing", windowsEntryPaths},
-		{"Windows monitor startup failure and cleanup", windowsMonitorLifecycle},
-		{"Windows reader startup failure and recovery", windowsThreadLifecycle},
 		{"USB writer validation and Windows copy engine", usbWriter},
 		{"Windows copy I/O retries and short transfers", windowsIoRecovery},
 		{"CCD read recovery at end markers", ccdReadRecovery},

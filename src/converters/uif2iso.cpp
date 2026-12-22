@@ -18,7 +18,6 @@
 module isocmd.converters.converterApi;
 
 import std;
-import isocmd.converters.shared.outputGuard;
 import isocmd.converters.decoding.decompression;
 import isocmd.infra.cancellation;
 
@@ -26,28 +25,7 @@ namespace uif_codec = isocmd_decompression;
 
 namespace {
 
-	// All callers overwrite the requested extent before reading it. Preserve
-	// reusable capacity, but report allocation failure instead of throwing.
-	template<typename T>
-	class UifBuffer {
-		std::unique_ptr<T[]> storage;
-		std::size_t capacity = 0, length = 0;
-	public:
-		bool prepare(std::size_t size) {
-			if (size > static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max()) / sizeof(T)) return false;
-			if (size > capacity) {
-				auto next = std::unique_ptr<T[]>(new (std::nothrow) T[size]);
-				if (!next) return false;
-				storage = std::move(next);
-				capacity = size;
-			}
-			length = size;
-			return true;
-		}
-		std::span<T> view() { return {storage.get(), length}; }
-		std::span<const T> view() const { return {storage.get(), length}; }
-	};
-	using UifBytes = UifBuffer<std::uint8_t>;
+	using UifBytes = std::vector<std::uint8_t>;
 	constexpr std::uint64_t uifSector = 2048;
 	// Upstream represents decoded block and index lengths as unsigned 32-bit values.
 	constexpr std::uint64_t uifLimit = std::numeric_limits<std::uint32_t>::max();
@@ -150,7 +128,7 @@ namespace {
 	 * @return true if the shared decoder succeeds.
 	 */
 	bool uifDecode(const UifHeader& header, uif_codec::CLzmaDec& decoder,
-		std::span<const std::uint8_t> input, std::span<std::uint8_t> output) {
+		const UifBytes& input, UifBytes& output) {
 		return header.version < 3 ? uif_codec::decodeZlib(input, output) : decodeUifLzma(decoder, input, output);
 	}
 
@@ -180,16 +158,6 @@ namespace {
 		return block.type == 5 && block.stored != 0;
 	}
 
-	/** @brief Read and decode a compressed index into the allocated table. */
-	bool readCompressedUifTable(std::ifstream& input, const UifHeader& h,
-		std::size_t payload, std::span<std::uint8_t> table) {
-		uif_codec::CLzmaDec decoder{};
-		UifBytes encoded;
-		return encoded.prepare(payload) &&
-			uifRead(input, h.index + 16, encoded.view()) &&
-			uifDecode(h, decoder, encoded.view(), table);
-	}
-
 	/**
 	 * @brief Reads the BLHR header and obtains the raw or decompressed index table.
 	 *
@@ -206,12 +174,12 @@ namespace {
 		const auto size = count * 24;
 		const auto payload = compressed ? stored - 8 : size;
 		if (!payload || payload > uifLimit || payload > h.footer - h.index - 16) return {};
-		UifBytes table;
-		if (!table.prepare(static_cast<std::size_t>(size))) return {};
-		const bool ok = compressed
-			? readCompressedUifTable(input, h, static_cast<std::size_t>(payload), table.view())
-			: uifRead(input, h.index + 16, table.view());
-		if (!ok) return {};
+		UifBytes table(static_cast<std::size_t>(size));
+		if (compressed) {
+			uif_codec::CLzmaDec decoder{};
+			UifBytes encoded(static_cast<std::size_t>(payload));
+			if (!uifRead(input, h.index + 16, encoded) || !uifDecode(h, decoder, encoded, table)) return {};
+		} else if (!uifRead(input, h.index + 16, table)) return {};
 		return table;
 	}
 
@@ -225,15 +193,15 @@ namespace {
 	 * @param[in] h Validated UIF header.
 	 * @return Validated block list, or an empty optional on failure.
 	 */
-	std::optional<UifBuffer<UifBlock>> parseUifBlocks(std::span<const std::uint8_t> table, const UifHeader& h) {
-		UifBuffer<UifBlock> blocks;
-		if (!blocks.prepare(table.size() / 24)) return {};
+	std::optional<std::vector<UifBlock>> parseUifBlocks(const UifBytes& table, const UifHeader& h) {
+		std::vector<UifBlock> blocks;
+		blocks.reserve(table.size() / 24);
 		for (std::size_t pos = 0; pos < table.size(); pos += 24) {
-			const auto entry = table.subspan(pos, 24);
+			const auto entry = std::span(table).subspan(pos, 24);
 			const UifBlock block{uifLe(entry.first(8)), uifLe(entry.subspan(8, 4)),
 				uifLe(entry.subspan(12, 4)), uifLe(entry.subspan(16, 4)), uifLe(entry.last(4))};
 			if (!validUifBlock(block, h)) return {};
-			blocks.view()[pos / 24] = block;
+			blocks.push_back(block);
 		}
 		return blocks;
 	}
@@ -245,10 +213,10 @@ namespace {
 	 * @param[in] h Validated UIF header.
 	 * @return Block descriptors in index order, or an empty optional on failure.
 	 */
-	std::optional<UifBuffer<UifBlock>> readUifIndex(std::ifstream& input, const UifHeader& h) {
+	std::optional<std::vector<UifBlock>> readUifIndex(std::ifstream& input, const UifHeader& h) {
 		const auto table = readUifTable(input, h);
 		if (!table) return {};
-		return parseUifBlocks(table->view(), h);
+		return parseUifBlocks(*table, h);
 	}
 
 	/**
@@ -279,30 +247,18 @@ namespace {
 	bool writeUifStored(std::ifstream& input, std::ofstream& output, const UifBlock& block,
 		UifBytes& buffer, std::uint64_t size, std::atomic<bool>* cancelled) {
 		const auto capacity = static_cast<std::size_t>(std::min<std::uint64_t>(size, 1024 * 1024));
-		if (buffer.view().size() < capacity && !buffer.prepare(capacity)) return false;
+		if (buffer.size() < capacity) buffer.resize(capacity);
 		const auto stored = block.type == 1 ? block.stored : 0;
 		for (std::uint64_t pos = 0; pos < size;) {
 			if (GlobalState::observeCancellation(cancelled)) return false;
-			const auto length = static_cast<std::size_t>(std::min<std::uint64_t>(buffer.view().size(), size - pos));
+			const auto length = static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(), size - pos));
 			const auto raw = static_cast<std::size_t>(pos < stored ? std::min<std::uint64_t>(length, stored - pos) : 0);
-			if (raw && !uifRead(input, block.offset + pos, buffer.view().first(raw))) return false;
-			std::ranges::fill(buffer.view().subspan(raw, length - raw), 0);
-			if (!output.write(reinterpret_cast<const char*>(buffer.view().data()), length)) return false;
+			if (raw && !uifRead(input, block.offset + pos, std::span(buffer).first(raw))) return false;
+			std::ranges::fill(std::span(buffer).subspan(raw, length - raw), 0);
+			if (!output.write(reinterpret_cast<const char*>(buffer.data()), length)) return false;
 			pos += length;
 		}
 		return true;
-	}
-
-	/** @brief Decode and write one compressed block using reusable checked buffers. */
-	bool writeUifCompressed(std::ifstream& input, std::ofstream& output, const UifHeader& h,
-		const UifBlock& block, uif_codec::CLzmaDec& decoder, UifBytes& encoded,
-		UifBytes& decoded, std::uint64_t size, std::atomic<bool>* cancelled) {
-		if (!encoded.prepare(static_cast<std::size_t>(block.stored)) ||
-			!decoded.prepare(static_cast<std::size_t>(block.count * uifSector))) return false;
-		return uifRead(input, block.offset, encoded.view()) &&
-			uifDecode(h, decoder, encoded.view(), decoded.view()) &&
-			!GlobalState::observeCancellation(cancelled) &&
-			output.write(reinterpret_cast<const char*>(decoded.view().data()), static_cast<std::streamsize>(size));
 	}
 
 	/**
@@ -321,7 +277,7 @@ namespace {
 	 * @return true on successful extraction, false on I/O, decoding or cancellation failure.
 	 */
 	bool unpackUif(std::ifstream& input, std::ofstream& output, const UifHeader& h,
-		std::span<const UifBlock> blocks, std::atomic<std::size_t>* completed,
+		const std::vector<UifBlock>& blocks, std::atomic<std::size_t>* completed,
 		std::atomic<bool>* cancelled) {
 		uif_codec::CLzmaDec decoder{};
 		UifBytes encoded, decoded, buffer;
@@ -332,8 +288,11 @@ namespace {
 			const auto size = uifBlockSize(h, block);
 			if (!output.seekp(static_cast<std::streamoff>(offset))) return false;
 			if (block.type == 5) {
-				if (!writeUifCompressed(input, output, h, block, decoder, encoded, decoded, size, cancelled))
-					return false;
+				encoded.resize(static_cast<std::size_t>(block.stored));
+				decoded.resize(static_cast<std::size_t>(block.count * uifSector));
+				if (!uifRead(input, block.offset, encoded) || !uifDecode(h, decoder, encoded, decoded) ||
+					GlobalState::observeCancellation(cancelled) ||
+					!output.write(reinterpret_cast<const char*>(decoded.data()), static_cast<std::streamsize>(size))) return false;
 			} else if (!writeUifStored(input, output, block, buffer, size, cancelled)) return false;
 			// Report logical file growth, including sparse holes, without counting overlaps twice.
 			const auto next = std::max(extent, offset + size);
@@ -355,19 +314,20 @@ namespace {
  * @return Estimated output size in bytes, or zero on failure.
  */
 std::size_t estimateUifIsoBytes(const std::string& path) {
-	ConversionStreamBuffers buffers;
-	std::ifstream input;
-	if (!buffers.prepare(input)) return 0;
-	input.open(path, std::ios::binary);
-	if (!input) return 0;
-	const auto h = readUifHeader(input);
-	if (!h || h->outputSize() > std::numeric_limits<std::size_t>::max()) return 0;
-	const auto blocks = readUifIndex(input, *h);
-	if (!blocks) return 0;
-	std::uint64_t extent = 0;
-	for (const auto& block : blocks->view())
-		extent = std::max(extent, block.sector * uifSector + uifBlockSize(*h, block));
-	return static_cast<std::size_t>(extent);
+	try {
+		std::ifstream input(path, std::ios::binary);
+		if (!input) return 0;
+		const auto h = readUifHeader(input);
+		if (!h || h->outputSize() > std::numeric_limits<std::size_t>::max()) return 0;
+		const auto blocks = readUifIndex(input, *h);
+		if (!blocks) return 0;
+		std::uint64_t extent = 0;
+		for (const auto& block : *blocks)
+			extent = std::max(extent, block.sector * uifSector + uifBlockSize(*h, block));
+		return static_cast<std::size_t>(extent);
+	} catch (const std::exception&) {
+		return 0;
+	}
 }
 
 /**
@@ -389,22 +349,23 @@ bool convertUifToIso(const std::string& path, const std::string& destination,
 	if (GlobalState::observeCancellation(cancelled)) return false;
 	std::error_code ec;
 	if (std::filesystem::equivalent(path, destination, ec)) return false;
-	ConversionStreamBuffers buffers;
-	std::ifstream input;
-	std::ofstream output;
-	if (!buffers.prepare(input, &output)) return false;
-	input.open(path, std::ios::binary);
-	if (!input) return false;
-	const auto h = readUifHeader(input);
-	if (!h || h->outputSize() > std::numeric_limits<std::size_t>::max()) return false;
-	const auto blocks = readUifIndex(input, *h);
-	if (!blocks || GlobalState::observeCancellation(cancelled)) return false;
-	output.open(destination, std::ios::binary | std::ios::trunc);
-	if (!output) return false;
-	ConversionOutputGuard guard(output, destination);
-	const bool ok = unpackUif(input, output, *h, blocks->view(), completedBytes, cancelled);
-	output.close();
-	if (!ok || !output || GlobalState::observeCancellation(cancelled)) return false;
-	guard.commit();
-	return true;
+	bool created = false;
+	try {
+		std::ifstream input(path, std::ios::binary);
+		if (!input) return false;
+		const auto h = readUifHeader(input);
+		if (!h || h->outputSize() > std::numeric_limits<std::size_t>::max()) return false;
+		const auto blocks = readUifIndex(input, *h);
+		if (!blocks || GlobalState::observeCancellation(cancelled)) return false;
+		std::ofstream output(destination, std::ios::binary | std::ios::trunc);
+		if (!output) return false;
+		created = true;
+		const bool ok = unpackUif(input, output, *h, *blocks, completedBytes, cancelled);
+		output.close();
+		if (ok && output && !GlobalState::observeCancellation(cancelled)) return true;
+	} catch (const std::exception&) {
+		// Report failures through the existing conversion progress/status path.
+	}
+	if (created) std::filesystem::remove(destination, ec);
+	return false;
 }

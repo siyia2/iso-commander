@@ -91,7 +91,7 @@ namespace isocmd_tests::io_faults {
 
 		Plan* expected = nullptr;
 		if (!active.compare_exchange_strong(expected, &plan))
-			testFailure("nested I/O fault injection");
+			throw std::logic_error("nested I/O fault injection");
 
 	}
 

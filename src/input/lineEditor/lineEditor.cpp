@@ -1308,7 +1308,7 @@ int editorForcedUpdateDisplay() {
 std::vector<string> editorCompletionMatches(std::vector<string> values) {
 
 	if (values.empty()) return {};
-	std::ranges::sort(values);
+	std::sort(values.begin(), values.end());
 	values.erase(std::ranges::unique(values).begin(), values.end());
 	if (values.size() > 1) values.insert(values.begin(), commonPrefix(values));
 	return values;
@@ -1377,7 +1377,7 @@ std::optional<string> editLine(string_view prompt, void (*afterInitialDraw)()) {
 	Session session;
 
 	/**
-	 * @brief Clears exposed session state on return, including EOF.
+	 * @brief Clears exposed session state on normal exit or exception unwinding.
 	 */
 	struct Reset {
 		/**

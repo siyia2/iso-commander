@@ -51,8 +51,7 @@ static bool cancelCcdOutput(std::ofstream& isoFile, const std::string& isoPath,
 
 	if (!GlobalState::observeCancellation(cancelled)) return false;
 	isoFile.close();
-	std::error_code ec;
-	fs::remove(isoPath, ec);
+	fs::remove(isoPath);
 	GlobalState::g_operationCancelled.store(true);
 	return true;
 }

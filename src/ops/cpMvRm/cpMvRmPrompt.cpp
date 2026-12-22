@@ -51,8 +51,9 @@ namespace {
 	 */
 	std::string operationPrompt(FileOperation op) {
 		const auto colors = getCpMvRmColors();
-		const auto green = "\001" + std::string(colors.prompt_green) + "\002";
-		const auto blue = "\001" + std::string(colors.prompt_blue) + "\002";
+		std::string green, blue;
+		appendText(green, {"\001", colors.prompt_green, "\002"});
+		appendText(blue, {"\001", colors.prompt_blue, "\002"});
 		std::string text("\n");
 		if (op == FileOperation::Remove) {
 			appendText(text, {blue, "The selected ", green, "ISO", blue, " will be ", "\001", UI::Palette::Red,
@@ -234,9 +235,10 @@ static std::error_code createDestinationDirectories(const fs::path& path,
 static std::string prepareDestinations(std::string input, FileOperationOptions& options) {
 	const bool overwrite = input.ends_with(" -o");
 	if (overwrite) input.resize(input.size() - 3);
-	std::istringstream stream(std::move(input));
 	Entries paths;
-	for (std::string path; std::getline(stream, path, ';');) {
+	std::string_view remaining(input), token;
+	while (nextSemicolonPath(remaining, token)) {
+		std::string path(token);
 		trimPathToken(path);
 		if (auto error = validateDestinationPath(path, true); !error.empty()) return error;
 		paths.push_back(std::move(path));

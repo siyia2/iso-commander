@@ -15,6 +15,7 @@ module isocmd.filter.backend.filterQuery;
 
 import std;
 import isocmd.infra.threadCaps;
+import isocmd.threadpool.threadpool;
 import isocmd.threadpool.workerGroup;
 import isocmd.util.stringManipulation;
 
@@ -402,14 +403,53 @@ namespace {
 	using Indices = std::vector<std::size_t>;
 	using LowerCache = std::vector<std::string>;
 
+		/** @brief Share chunk scheduling across owned, borrowed and projected path lists. */
+		void collectFilterChunks(std::size_t count, Indices& result,
+			const std::function<Indices(std::size_t, std::size_t)>& match) {
+			if (!count || !GlobalThreadCaps::FILTER_THREAD_CAP) return;
+			auto& pool = getStaticThreadPool();
+			const auto workers = std::min({pool.threadCount(), GlobalThreadCaps::FILTER_THREAD_CAP, count});
+			const auto step = 1 + (count - 1) / workers;
+			std::vector<Indices> chunks(workers);
+			WorkerGroup<void> group(pool, workers);
+			for (std::size_t begin = 0; begin < count; begin += step) {
+				const auto end = std::min(count, begin + step);
+				group.submit([&match, &hits = chunks[begin / step], begin, end] {
+					hits = match(begin, end);
+				});
+			}
+			auto chunk = chunks.begin();
+			group.collect([&] {
+				result.insert(result.end(), chunk->begin(), chunk->end());
+				++chunk;
+			});
+		}
+
+	/** @brief Resolve the lowercase key, using worker-local storage when needed. */
+	const std::string* filterKey(std::string_view path, std::size_t index,
+		const LowerCache* cache, bool lower, bool useScratch, std::string& scratch) {
+		if (useScratch) {
+			scratch = path;
+			toLowerInPlace(scratch);
+			return &scratch;
+		}
+		return lower ? &(*cache)[index] : nullptr;
+	}
+
 	/**
 		 * @brief Match full or projected indices in parallel and combine hits in candidate order.
 		 */
-		template <class Entry, class Index>
-		Indices filterRange(const std::vector<Entry>& files, const std::string& query, const LowerCache* cache,
-			std::size_t count, Index index) {
+		Indices filterRange(std::span<const std::string> owned, std::span<const std::string_view> borrowed,
+			const std::string& query, const LowerCache* cache,
+			const Indices* candidates) {
 
-			if (files.empty() || !count || query.empty()) return {};
+			const auto fileCount = owned.empty() ? borrowed.size() : owned.size();
+			const auto count = candidates ? candidates->size() : fileCount;
+			const auto index = [candidates](std::size_t pos) {
+				return candidates ? (*candidates)[pos] : pos;
+			};
+
+			if (!fileCount || !count || query.empty()) return {};
 
 			const auto groups = buildQueryGroups(query);
 			Indices result;
@@ -421,7 +461,7 @@ namespace {
 			}
 
 			const bool lower = groupsNeedLower(groups);
-			const bool useScratch = lower && (!cache || cache->size() != files.size());
+			const bool useScratch = lower && (!cache || cache->size() != fileCount);
 
 			auto match = [&](std::size_t first, std::size_t last) {
 				Indices hits;
@@ -432,23 +472,15 @@ namespace {
 
 				for (auto pos = first; pos < last; ++pos) {
 					const auto i = index(pos);
-					const std::string_view path = files[i];
-					const std::string* key = nullptr;
-					if (useScratch) {
-						scratch = path;
-						toLowerInPlace(scratch);
-						key = &scratch;
-					} else if (lower) {
-						key = &(*cache)[i];
-					}
+					const std::string_view path = owned.empty() ? borrowed[i] : std::string_view(owned[i]);
+					const auto* key = filterKey(path, i, cache, lower, useScratch, scratch);
 					if (matchesAnyGroup(groups, path, key))
 						hits.push_back(i);
 				}
 				return hits;
 			};
 
-			processChunks(count, GlobalThreadCaps::FILTER_THREAD_CAP, match,
-				[&](const Indices& hits) { result.insert(result.end(), hits.begin(), hits.end()); });
+			collectFilterChunks(count, result, match);
 			return result;
 		}
 } // namespace
@@ -459,7 +491,7 @@ namespace {
 Indices filterFilesIndices(const std::vector<std::string>& files, const std::string& query,
 	const LowerCache* cache) {
 
-	return filterRange(files, query, cache, files.size(), std::identity{});
+	return filterRange(files, {}, query, cache, nullptr);
 
 }
 
@@ -469,7 +501,7 @@ Indices filterFilesIndices(const std::vector<std::string>& files, const std::str
 Indices filterViewIndices(const std::vector<std::string_view>& files, const std::string& query,
 	const LowerCache* cache) {
 
-	return filterRange(files, query, cache, files.size(), std::identity{});
+	return filterRange({}, files, query, cache, nullptr);
 
 }
 
@@ -479,7 +511,7 @@ Indices filterViewIndices(const std::vector<std::string_view>& files, const std:
 Indices filterFilesIndicesSubset(const std::vector<std::string>& files, const Indices& candidates,
 	const std::string& query, const LowerCache* cache) {
 
-	return filterRange(files, query, cache, candidates.size(), [&](auto i) { return candidates[i]; });
+	return filterRange(files, {}, query, cache, &candidates);
 
 }
 
@@ -489,6 +521,6 @@ Indices filterFilesIndicesSubset(const std::vector<std::string>& files, const In
 Indices filterViewIndicesSubset(const std::vector<std::string_view>& files, const Indices& candidates,
 	const std::string& query, const LowerCache* cache) {
 
-	return filterRange(files, query, cache, candidates.size(), [&](auto i) { return candidates[i]; });
+	return filterRange({}, files, query, cache, &candidates);
 
 }
