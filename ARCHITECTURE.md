@@ -69,11 +69,13 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/proc/`](src/proc/) | Interactive batch scheduling, progress accounting and follow-up. |
 | [`src/ops/`](src/ops/) | Shared operation results, mounting and unmounting (`mountUmount/`), file operations (`cpMvRm/`) and conversion dispatch (`conversion/`). |
 | [`src/converters/`](src/converters/) | Format-specific native disk-image conversion implementations; shared decoder and sector extraction implementations reside in named modules. |
-| [`src/search/`](src/search/) | Backend directory traversal and image discovery, with separate interactive prompt controllers. |
+| [`src/search/`](src/search/) | Backend directory traversal, image discovery and image cache ownership (`backend/imageCacheStore.cpp`), with separate interactive prompt controllers. |
 | [`src/database/`](src/database/) | Persistent ISO list, cleanup, imports and background refresh; the database module interfaces also own the in-memory ISO list. |
 | [`src/filter/`](src/filter/) | Query parsing, matching, filtered list synchronization and live preview. |
 | [`src/input/`](src/input/) | Native line editor, completion, history, selection tokenization, signal and terminal handling. |
 | [`src/ui/`](src/ui/) | Shared list rendering, pagination, themes, progress bars and verbose results. |
+| [`src/ui/terminal/`](src/ui/terminal/) | Terminal dimensions, display text width and synchronized output. |
+| [`src/ui/interaction/`](src/ui/interaction/) | Pagination and interactive pause prompts. |
 | [`src/write2usb/`](src/write2usb/) | Device discovery, mapping, USB execution, telemetry, raw and Windows writers. |
 | [`src/threadpool/`](src/threadpool/) | Reusable worker pool, task queue and completion machinery. |
 | [`src/settings/`](src/settings/) | Configuration defaults, loading, validation and interactive settings. |
@@ -112,10 +114,12 @@ in [`src/cli/ops/shared/cmdExecution.cpp`](src/cli/ops/shared/cmdExecution.cpp).
 Each handler supplies its own file acceptance predicate. The conversion CLI
 optionally filters the collected canonical paths by selected filename extensions
 before estimating output sizes, announcing the batch or scheduling workers.
+
 The `c2iso` format flags are combinable and extension-specific, including
 extensions that share a backend. They may appear in any order with `--silent`
 and `-dN` before the first path. Without format flags, all supported extensions
 remain eligible; CLI and interactive conversion accept the same extensions.
+
 The search controller calls `finalizeDatabaseRefresh()` in
 `isocmd.database.refreshReport` before rendering the report. Finalization
 delegates persistence to `saveToDatabase()` in `isocmd.database.databaseOps`.
@@ -151,6 +155,7 @@ a module-private `ParsedArgs` with a single `CliAction` value and dispatches to 
 `handleConvert()` or `handleWriteUsb()`. Their implementations are in the
 corresponding `cmdAutomation*.cpp` files. CLI execution returns before interactive
 menu initialization and does not acquire the interactive single-instance lock.
+
 The CLI controls validation, silent mode and exit codes. The shared command
 implementation in `src/cli/ops/shared/cmdExecution.cpp` collects mount and conversion
 inputs and prints grouped summaries through `printSummary()`. Interactive
@@ -159,6 +164,7 @@ entries. After each handler validates its paths,
 `executeMountBatch()` owns progress, scheduling and exit status for both mount
 and unmount. Both CLI and interactive execution attempt to remove `/mnt/ISOs`
 if it is empty after either operation.
+
 `BatchProgress` owns the ordinary operation counters and joins the renderer
 before their destruction. Both interfaces dispatch conversions through
 `runConvertWorkers()` and use the format metadata in `imageFormat.cppm`.
@@ -223,7 +229,9 @@ database. Paths are derived from `HOME` and declared in
 [`src/search/ui/folderSearch.cpp`](src/search/ui/folderSearch.cpp) owns the shared folder prompt,
 history, progress callbacks and scan errors for ISO imports and conversion searches.
 Only ISO imports normalize roots and suppress nested directories at the prompt.
-Conversion searches group paths in the image search backend. [`src/database/isoDatabaseOps.cpp`](src/database/isoDatabaseOps.cpp)
+Conversion searches group paths in the image search backend.
+
+[`src/database/isoDatabaseOps.cpp`](src/database/isoDatabaseOps.cpp)
 loads, saves and removes stale database entries using locking and temporary-file
 replacement. All database mutations hold an exclusive flock on a persistent
 `iso_commander_database.txt.lock` sidecar across the full transaction, in addition
@@ -233,10 +241,13 @@ mutex before the sidecar lock and any database-file lock. Conversion work runs
 outside this transaction; only database mutations are serialized. All concurrent
 writers must use this protocol. Database directory initialization accepts creation
 by another process before acquiring the writer lock; filesystem errors abort
-the registration. `src/search/ui/specialCommands.cpp` owns ISO and disc-image search command dispatch, shared help and history
+the registration.
+
+`src/search/ui/specialCommands.cpp` owns ISO and disc-image search command dispatch, shared help and history
 commands, statistics rendering, and image cache clearing/listing; ISO database
 clearing is delegated to the persistence backend. `isoBackgroundImport.cpp` handles optional automatic import from
 stored FolderPaths, including those from conversion searches.
+
 Interactive ISO discovery and background import share search-root normalization
 before deduplication and directory grouping. Redundant separators and dot
 components are removed; parent components are resolved without changing the
@@ -250,6 +261,7 @@ interfaces are `isocmd.search.backend.isoTraversal` and
 `isocmd.search.backend.imageSearchBackend`. Both report raw progress, filesystem
 errors and observed cancellation through optional `SearchCallbacks` defined in
 `isocmd.search.backend.reporting`.
+
 Interactive controllers own terminal input, signal setup and themed output;
 background ISO import uses traversal without presentation callbacks. Callbacks
 may run on worker threads, so callers serialize shared diagnostic sets and retain
@@ -262,6 +274,7 @@ counter on dimension changes or resize notifications, including when the count
 is unchanged. The counter is width-limited with autowrap disabled during its
 write; the final frame is rebuilt after the coordinator joins. Exact totals remain
 in the final reports.
+
 Legacy-image discovery and cache selection use the canonical `ImageFormat`
 enumeration and shared format-key lookup. Its lexical path normalization
 preserves legacy path spelling. Explicit nested roots are deferred until an
@@ -276,7 +289,9 @@ Conversion dispatch uses the shared
 and its mutex. `kindFor()` maps search modes to cache kinds. Consumers import
 `search.backend.imageCacheStore` directly and access the corresponding entry through
 `imageCaches.entry(kind)` on the UI thread after workers join, or while holding the
-entry mutex. Parallel discovery takes one immutable `lookupSnapshot()` before
+entry mutex.
+
+Parallel discovery takes one immutable `lookupSnapshot()` before
 submitting directory tasks and shares it by const reference until all submitted
 tasks finish, including on submission failure. The cache mutex is not held during
 traversal. Conversion cleanup uses `erasePath()`; both operations lock the owning
@@ -284,10 +299,14 @@ entry when accessing the live cache. Worker result sets transfer nodes
 into the discovered-path set after all workers join, without copying unique path
 strings. The live cache is merged only if cancellation has not been requested
 at the commit boundary; cancelled discoveries are discarded while existing cache
-entries and processed-file counts are preserved. `IsoListStore` in
+entries and processed-file counts are preserved.
+
+`IsoListStore` in
 `isocmd.database.isoList` owns the in-memory ISO list and its mutex.
 `VerboseResultStore` in `isocmd.ops.opResults` owns the result mutex.
-`isocmd.ui.info.verbose` reads the published results for display. New conversion outputs and
+`isocmd.ui.info.verbose` reads the published results for display.
+
+New conversion outputs and
 existing regular ISO destinations are passed back to the batch controller for
 database import. Interactive and CLI conversion and interactive copy/move pass
 collected paths directly to `saveToDatabase()` in one batch, without serializing
@@ -655,10 +674,12 @@ and [`src/threadpool/threadpool.cpp`](src/threadpool/threadpool.cpp) define the
 reusable `ThreadPool` and shared static pool. The separate `isocmd.threadpool.threadCaps` module owns worker concurrency limits. `enqueue()` returns the future of a
 `std::packaged_task`. Queue nodes store a `MoveOnlyTask` wrapping
 `std::move_only_function<void()>`.
+
 Each lock-free queue owns reusable hazard pointer slots. A queue operation
 borrows one slot to protect the current node and its successor. Each slot
 keeps its own retired nodes until a scan finds them unprotected or the
 queue is destroyed after all workers join.
+
 The combined thread cap limits the size of the shared pool. Operation-specific
 settings in `src/settings/setupOptions.cpp` guide scheduling. Interactive
 controllers can submit more jobs than the configured operation cap. For example,
@@ -671,6 +692,7 @@ USB streaming, progress rendering and background imports also use dedicated thre
 Declare each `WorkerGroup<Result>` after the state its workers borrow. Destruction and
 `wait()` wait for outstanding jobs without propagating worker exceptions.
 `collect()` retrieves results in submission order and propagates errors.
+
 Ordinary list sorts share one worker limit in either display mode. Before each sort or merge
 round, the caller reserves available slots. Workers claim chunks dynamically
 and the caller releases the slots after the group drains, including on errors.
@@ -678,6 +700,7 @@ and the caller releases the slots after the group drains, including on errors.
 sort setting still determines chunk sizes for this refresh, but it does not
 limit concurrent jobs during the toggle.
 Database cleanup and both filter projections share the contiguous partitioner in `processChunks()`.
+
 The USB writer shares task submission and progress initialization across
 silent and visible runs. Silent runs retain argument order and wait for every
 job. Visible runs sort indices by natural filename order, then by device
