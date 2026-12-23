@@ -55,9 +55,9 @@ layers.
 ## 2. Source tree and modules
 
 The public interfaces of project components are primarily in `modules/isocmd/`,
-while their implementations are in `src/`. Module names follow their interface paths. For example, `isocmd.ops.mount` is declared in
-[`modules/isocmd/ops/mount.cppm`](modules/isocmd/ops/mount.cppm) and implemented in
-[`src/ops/mount.cpp`](src/ops/mount.cpp).
+while their implementations are in `src/`. Module names follow their interface paths. For example, `isocmd.ops.mountUmount.mount` is declared in
+[`modules/isocmd/ops/mountUmount/mount.cppm`](modules/isocmd/ops/mountUmount/mount.cppm) and implemented in
+[`src/ops/mountUmount/mount.cpp`](src/ops/mountUmount/mount.cpp).
 
 | Directory | Responsibility |
 | --- | --- |
@@ -67,7 +67,7 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/cli/ops/`](src/cli/ops/) | Command-specific automation handlers, with shared CLI logic in `shared/`. |
 | [`src/selection/`](src/selection/) | Interactive ISO and image selection sessions, staged selections and list state. |
 | [`src/proc/`](src/proc/) | Interactive batch scheduling, progress accounting and follow-up. |
-| [`src/ops/`](src/ops/) | Mounting, unmounting, copying, moving, deleting and conversion dispatch. |
+| [`src/ops/`](src/ops/) | Shared operation results, mounting and unmounting (`mountUmount/`), file operations (`cpMvRm/`) and conversion dispatch (`conversion/`). |
 | [`src/converters/`](src/converters/) | Format-specific native disk-image conversion implementations; shared decoder and sector extraction implementations reside in named modules. |
 | [`src/search/`](src/search/) | Backend directory traversal and image discovery, with separate interactive prompt controllers. |
 | [`src/database/`](src/database/) | Persistent ISO list, cleanup, imports and background refresh. |
@@ -77,11 +77,13 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/write2usb/`](src/write2usb/) | Device discovery, mapping, USB execution, telemetry, raw and Windows writers. |
 | [`src/threadpool/`](src/threadpool/) | Reusable worker pool, task queue and completion machinery. |
 | [`src/settings/`](src/settings/) | Configuration defaults, loading, validation and interactive settings. |
-| [`src/util/`](src/util/) | Natural sorting, string handling and ownership helpers. |
+| [`src/util/`](src/util/) | Natural sorting and string handling. |
 | [`src/util/units/`](src/util/units/) | Shared decimal speed and binary size formatting. |
 | [`src/infra/`](src/infra/) | Image cache operations, database and configuration paths, and thread-local string caches. |
 | [`modules/isocmd/infra/`](modules/isocmd/infra/) | Shared paths, image cache storage, thread-local string caches, lists, mutexes, cancellation and thread limits. |
+| [`src/platform/`](src/platform/) | Platform-specific ownership resolution. |
 | [`modules/isocmd/platform/posix.cppm`](modules/isocmd/platform/posix.cppm) | Linux/POSIX types, constants and direct libc declarations. |
+| [`modules/isocmd/platform/fileOwnership.cppm`](modules/isocmd/platform/fileOwnership.cppm) | Invoking user and group ownership resolution. |
 | [`tests/`](tests/) | Native C++ regression tests and shell runners. |
 
 ### Module conventions
@@ -103,7 +105,7 @@ while their implementations are in `src/`. Module names follow their interface p
 
 The interactive batch interfaces are split into `processConversions`,
 `processCpMvRm` and `processMountUmount`; file-operation worker inputs and
-execution are declared in `isocmd.ops.cpMvRm.cpMvRmEngine`. The shared progress renderer has its
+execution are declared in `isocmd.ops.cpMvRm.engine`. The shared progress renderer has its
 own `isocmd.ui.bar.progressBar` interface. The mount and conversion CLI handlers
 share `collectInputs()` and its recursive directory scanner, `scanDirectory()`,
 in [`src/cli/ops/shared/cmdExecution.cpp`](src/cli/ops/shared/cmdExecution.cpp).
@@ -137,7 +139,7 @@ batch processor or the USB writer interface. The `isocmd.selection.selectEntry` 
 exports only the two selection entry points. List loading is owned by
 `isocmd.ui.display.listLoader` (`src/ui/display/listLoader.cpp`); pagination,
 operation input processing, USB dispatch and result reporting are imported
-from their respective interfaces (`ui.interface.pagination`,
+from their respective interfaces (`ui.interaction.pagination`,
 `proc.processConversions`, `proc.processCpMvRm`, `proc.processMountUmount`,
 `write2usb.ui.dispatch` and `ui.info.verbose`).
 
@@ -349,10 +351,10 @@ tokenization and pending selection use
 ordinary tokenization retains its diagnostic categories, while pending selection
 handles the caret suffix and silently ignores invalid tokens. Generic atomic
 flag restoration lives in `isocmd.util.scopeGuards`, and both selection and
-filter prompts use `isocmd.ui.interface.pausePrompts` to rewind onto the fixed prompt row.
+filter prompts use `isocmd.ui.interaction.pausePrompts` to rewind onto the fixed prompt row.
 The filter prompt does not depend on selection-specific helpers.
 
-Natural sorting lives in `src/util/naturalSort.cpp`. Image selection compares unfiltered working lists against the backing cache
+Natural sorting lives in `src/util/naturalSort.cpp`. Mount-point component parsing lives in `src/ops/mountUmount/records.cpp`. Image selection compares unfiltered working lists against the backing cache
 and sorts the working list and cache independently when sorting is requested. Filtering has separate
 interfaces for backend and interactive responsibilities:
 
@@ -377,13 +379,13 @@ of destructive operation logic.
 
 ## 5. Mounting and filesystem operations
 
-[`src/ops/mount.cpp`](src/ops/mount.cpp) detects supported image layouts, determines
+[`src/ops/mountUmount/mount.cpp`](src/ops/mountUmount/mount.cpp) detects supported image layouts, determines
 filesystem/mount parameters, checks existing mounts and performs the actual mount
 using libmount. Mount targets are created under `/mnt/ISOs/`, with a deterministic
-path-derived suffix to distinguish identical filenames. `ops/umount.cpp` handles
+path-derived suffix to distinguish identical filenames. `ops/mountUmount/umount.cpp` handles
 unmounting and mount-directory cleanup.
 
-[`src/ops/cpMvRm/cpMvRmEngine.cpp`](src/ops/cpMvRm/cpMvRmEngine.cpp) contains common dispatch and verbose result reporting.
+[`src/ops/cpMvRm/engine.cpp`](src/ops/cpMvRm/engine.cpp) contains common dispatch and verbose result reporting.
 A `Transfer` tracks one source across destinations, including whether a
 multi-destination move still needs to remove the source after copying.
 Before dispatch, destination identity is checked without following its final symlink.
@@ -394,14 +396,14 @@ Moves onto hardlinks remain rejected to avoid a successful no-op rename.
 Before worker dispatch, selected source entries and their symlink referents are
 snapshotted using resolved directory paths. Transfers cannot overwrite another
 selected source, even with `-o` or through a directory alias (`SelectedSource`).
-Transfer destination prompting, validation and deletion confirmation live in `src/ops/cpMvRm/cpMvRmPrompt.cpp`
-(`isocmd.ops.cpMvRm.cpMvRmPrompt`); reusable editor scope guards live in
+Transfer destination prompting, validation and deletion confirmation live in `src/ops/cpMvRm/prompt.cpp`
+(`isocmd.ops.cpMvRm.prompt`); reusable editor scope guards live in
 `src/input/lineEditor/editorGuards.cpp` (`isocmd.input.lineEditor.editorGuards`). The actual copy, move
 and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`
 within `src/ops/cpMvRm/`. Their common module interface is
-`isocmd.ops.cpMvRm.cpMvRmEngine`.
+`isocmd.ops.cpMvRm.engine`.
 The transfer backend, file operation prompt and conversion dispatcher import
-[`isocmd.util.fileOwnership`](modules/isocmd/util/fileOwnership.cppm) directly. Its
+[`isocmd.platform.fileOwnership`](modules/isocmd/platform/fileOwnership.cppm) directly. Its
 `invokingOwner()` resolves the numeric user and group. Each caller retains
 responsibility for applying them.
 
@@ -437,14 +439,14 @@ conversion and permitted file operations do not inherently require root.
 
 ## 6. Conversion pipeline
 
-[`isocmd.ops.convert`](modules/isocmd/ops/convert.cppm) exports the common
+[`isocmd.ops.conversion.convert`](modules/isocmd/ops/conversion/convert.cppm) exports the common
 conversion interface, including `convertToISO()`, `ConversionBatchData`,
 and `runConvertWorkers()`. The dispatcher and size estimator import
 [`isocmd.converters.converterApi`](modules/isocmd/converters/converterApi.cppm) for all eight backend
 entry points and five format-specific size estimators. The `ImageFormat` enumeration
 is exported by [`isocmd.converters.shared.imageFormat`](modules/isocmd/converters/shared/imageFormat.cppm)
 and imported by the conversion interface.
-[`src/ops/convert.cpp`](src/ops/convert.cpp) implements batch dispatch, input
+[`src/ops/conversion/convert.cpp`](src/ops/conversion/convert.cpp) implements batch dispatch, input
 validation, output naming, existing-destination checks, outcome reporting and
 incomplete-output cleanup after failed or cancelled conversions where applicable.
 Both controllers build a list of `ConversionTask` values, each pairing a path
@@ -671,7 +673,7 @@ Declare each `WorkerGroup<Result>` after the state its workers borrow. Destructi
 Ordinary list sorts share one worker limit in either display mode. Before each sort or merge
 round, the caller reserves available slots. Workers claim chunks dynamically
 and the caller releases the slots after the group drains, including on errors.
-Toggling filename-only mode re-sorts caches directly on the shared pool. The
+`src/ui/display/sortRefresh.cpp` handles filename-only toggles and re-sorts caches directly on the shared pool. The
 sort setting still determines chunk sizes for this refresh, but it does not
 limit concurrent jobs during the toggle.
 Database cleanup and both filter projections share the contiguous partitioner in `processChunks()`.
@@ -722,7 +724,7 @@ through `isocmd.input.lineEditor.inputHandling`. These hooks
 are UI-thread-owned and guards restore them on exit. See the detailed
 [native editor architecture](src/input/lineEditor/README.md).
 
-`isocmd.ui.cli.resizeChannel` owns the signal notification pipes. Each screen type
+`isocmd.ui.terminal.resizeChannel` owns the signal notification pipes. Each screen type
 has a distinct handler so nested screens can forward resize notifications.
 List, pause and ordinary editor prompts reuse their respective descriptors. Pause preserves its own signal
 mask and interruptible wait. The USB relay uses a blocking reader and separate
@@ -750,7 +752,7 @@ and rounded KiB otherwise, without decimals and with a space before the unit. Pr
 USB speeds are right-aligned using the widest combined status and speed field in each frame, with a minimum
 of one separating space. Shared UTF-8 code-point counting,
 ANSI CSI width measurement, clipping and list-row fitting live in
-`isocmd.ui.cli.textWidth` (`src/ui/cli/textWidth.cpp`), used directly by list,
+`isocmd.ui.terminal.textWidth` (`src/ui/terminal/textWidth.cpp`), used directly by list,
 ordinary progress and USB rendering. Widths remain code-point approximations,
 not grapheme or terminal-cell measurements. `terminalSize` retains terminal size
 queries and prompt-header extraction. USB filename truncation lives in
@@ -828,9 +830,9 @@ rules, coverage and known limitations.
 | Change | Start reading here | Relevant tests |
 | --- | --- | --- |
 | CLI syntax or exit status | `src/cli/cmdAutomation.cpp` and action handler | `make test-unit`; action-specific suites |
-| Selection, filtering or sorting | `src/selection/`, `src/filter/`, `src/util/naturalSort.cpp` | Unit and integration |
+| Selection, filtering or sorting | `src/selection/`, `src/filter/`, `src/util/naturalSort.cpp`, `src/ui/display/sortRefresh.cpp` | Unit and integration |
 | File operations or database updates | `src/proc/processCpMvRm.cpp`, `src/ops/`, `src/database/` | Unit and integration; privileged for mounts |
-| Image compatibility | `src/ops/convert.cpp`, `src/converters/`, size estimation helpers | Converter suite; real-image comparisons |
+| Image compatibility | `src/ops/conversion/convert.cpp`, `src/converters/`, size estimation helpers | Converter suite; real-image comparisons |
 | USB validation or writing | `src/write2usb/device/`, `writer/`, `windows/` within the USB subsystem | Unit, integration and privileged |
 | Cancellation or progress | Operation batch controller, `infra/cancellation.cppm`, UI reporting | Unit and integration; relevant privileged tests |
 | Native input or terminal behavior | `src/input/lineEditor/`, `src/input/signalsAndTermios.cpp`, `src/ui/` | Native editor PTY and integration |

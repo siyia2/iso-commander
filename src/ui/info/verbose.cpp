@@ -10,16 +10,16 @@ module isocmd.ui.info.verbose;
 import std;
 import isocmd.ui.display.listDisplayState;
 import isocmd.util.stringManipulation;
-import isocmd.ops.umount;
-import isocmd.ops.mount;
-import isocmd.ops.mountRecords;
+import isocmd.ops.mountUmount.umount;
+import isocmd.ops.mountUmount.mount;
+import isocmd.ops.mountUmount.records;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.cancellation;
 import isocmd.database.refreshReport;
 import isocmd.input.terminalControl;
-import isocmd.ui.interface.pausePrompts;
-import isocmd.ui.cli.syncOutput;
+import isocmd.ui.interaction.pausePrompts;
+import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
 
 /**

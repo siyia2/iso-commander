@@ -11,7 +11,7 @@ import std;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.refreshState;
 import isocmd.util.scopeGuards;
-import isocmd.ui.interface.pausePrompts;
+import isocmd.ui.interaction.pausePrompts;
 import isocmd.filter.backend.filterEngine;
 import isocmd.input.history;
 import isocmd.input.lineEditor.editorKeybindings;
@@ -19,7 +19,7 @@ import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.display.listDisplayState;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.promptResize;
-import isocmd.ui.cli.syncOutput;
+import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.stringListView;
 import isocmd.ui.display.themes;
 

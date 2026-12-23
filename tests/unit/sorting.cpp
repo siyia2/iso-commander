@@ -7,6 +7,7 @@
 
 #include "../common/testHarness.h"
 
+import isocmd.ui.display.sortRefresh;
 import isocmd.infra.imageCacheStore;
 import isocmd.converters.shared.imageFormat;
 import isocmd.infra.isoList;

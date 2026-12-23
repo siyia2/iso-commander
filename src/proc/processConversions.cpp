@@ -17,11 +17,11 @@ import isocmd.infra.threadCaps;
 import isocmd.database.databaseOps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
-import isocmd.ops.convert;
+import isocmd.ops.conversion.convert;
 import isocmd.ui.bar.progressBar;
 import isocmd.threadpool.threadpool;
-import isocmd.ui.interface.pausePrompts;
-import isocmd.ui.cli.syncOutput;
+import isocmd.ui.interaction.pausePrompts;
+import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
 
 /**

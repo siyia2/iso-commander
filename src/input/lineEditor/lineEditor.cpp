@@ -18,7 +18,7 @@ module;
 module isocmd.input.lineEditor.lineEditor;
 
 import std;
-import isocmd.ui.cli.resizeChannel;
+import isocmd.ui.terminal.resizeChannel;
 import isocmd.platform.posix;
 
 const char* editorLineBuffer = nullptr;

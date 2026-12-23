@@ -8,7 +8,7 @@
 module isocmd.ops.opResults;
 
 import std;
-import isocmd.ops.mountRecords;
+import isocmd.ops.mountUmount.records;
 
 VerboseResultStore verboseResults;
 

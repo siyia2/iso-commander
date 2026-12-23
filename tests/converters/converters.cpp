@@ -7,7 +7,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.ops.convert;
+import isocmd.ops.conversion.convert;
 import isocmd.converters.converterApi;
 import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;

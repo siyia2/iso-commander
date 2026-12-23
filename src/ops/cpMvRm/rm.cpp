@@ -5,7 +5,7 @@
  * @brief File removal and per-path result reporting.
  */
 
-module isocmd.ops.cpMvRm.cpMvRmEngine;
+module isocmd.ops.cpMvRm.engine;
 
 import std;
 import isocmd.infra.cancellation;

@@ -27,7 +27,7 @@ import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.promptResize;
-import isocmd.ui.cli.syncOutput;
+import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
 import isocmd.write2usb.state.drainingState;
 

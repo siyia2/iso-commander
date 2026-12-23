@@ -21,9 +21,9 @@ import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.bar.progressBarResizeWatcher;
-import isocmd.ui.cli.syncOutput;
-import isocmd.ui.cli.terminalSize;
-import isocmd.ui.cli.textWidth;
+import isocmd.ui.terminal.syncOutput;
+import isocmd.ui.terminal.terminalSize;
+import isocmd.ui.terminal.textWidth;
 import isocmd.ui.display.themes;
 import isocmd.ui.display.promptResize;
 

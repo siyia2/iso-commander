@@ -17,8 +17,8 @@ import isocmd.infra.cancellation;
 import isocmd.infra.threadCaps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
-import isocmd.ops.mount;
-import isocmd.ops.umount;
+import isocmd.ops.mountUmount.mount;
+import isocmd.ops.mountUmount.umount;
 import isocmd.ui.bar.progressBar;
 import isocmd.threadpool.threadpool;
 

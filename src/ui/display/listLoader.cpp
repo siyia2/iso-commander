@@ -18,10 +18,10 @@ import isocmd.database.databaseOps;
 import isocmd.filter.backend.filterEngine;
 import isocmd.input.terminalControl;
 import isocmd.selection.pendingSelection;
-import isocmd.ui.interface.pausePrompts;
+import isocmd.ui.interaction.pausePrompts;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.stringListView;
-import isocmd.ui.cli.syncOutput;
+import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
 import isocmd.util.sort;
 

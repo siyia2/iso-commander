@@ -16,7 +16,7 @@ import isocmd.ops.opResults;
 import isocmd.infra.cancellation;
 import isocmd.infra.threadCaps;
 import isocmd.database.databaseOps;
-import isocmd.ops.convert;
+import isocmd.ops.conversion.convert;
 import isocmd.threadpool.threadpool;
 
 namespace fs = std::filesystem;

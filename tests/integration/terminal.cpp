@@ -9,7 +9,7 @@
 
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.ui.display.promptResize;
-import isocmd.ui.cli.terminalSize;
+import isocmd.ui.terminal.terminalSize;
 import isocmd.input.terminalControl;
 import isocmd.search.ui.search;
 

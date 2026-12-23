@@ -20,8 +20,8 @@ import isocmd.infra.stringCaches;
 import isocmd.infra.imageCacheStore;
 import isocmd.input.history;
 import isocmd.input.terminalControl;
-import isocmd.ui.interface.pausePrompts;
-import isocmd.ui.cli.syncOutput;
+import isocmd.ui.interaction.pausePrompts;
+import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
 
 /**

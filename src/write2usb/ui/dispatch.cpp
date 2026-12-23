@@ -14,7 +14,7 @@ import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.settings.settings;
 import isocmd.threadpool.threadpool;
-import isocmd.ui.interface.pausePrompts;
+import isocmd.ui.interaction.pausePrompts;
 import isocmd.ui.display.themes;
 import isocmd.util.sort;
 import isocmd.write2usb.state.drainingState;

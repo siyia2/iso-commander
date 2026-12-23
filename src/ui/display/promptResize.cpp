@@ -12,11 +12,11 @@ module isocmd.ui.display.promptResize;
 import std;
 import isocmd.util.stringManipulation;
 import isocmd.util.scopeGuards;
-import isocmd.ui.cli.resizeChannel;
+import isocmd.ui.terminal.resizeChannel;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.ui.cli.syncOutput;
-import isocmd.ui.cli.terminalSize;
+import isocmd.ui.terminal.syncOutput;
+import isocmd.ui.terminal.terminalSize;
 
 namespace {
 

@@ -10,14 +10,14 @@
 module isocmd.write2usb.ui.resizeAndProgress;
 
 import std;
-import isocmd.ui.cli.resizeChannel;
+import isocmd.ui.terminal.resizeChannel;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.ui.cli.syncOutput;
-import isocmd.ui.cli.terminalSize;
+import isocmd.ui.terminal.syncOutput;
+import isocmd.ui.terminal.terminalSize;
 import isocmd.ui.display.themes;
 import isocmd.ui.display.promptResize;
-import isocmd.ui.cli.textWidth;
+import isocmd.ui.terminal.textWidth;
 import isocmd.write2usb.ui.formatting;
 import isocmd.util.units.speedFormatting;
 import isocmd.util.stringManipulation;

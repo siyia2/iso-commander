@@ -22,8 +22,8 @@ import isocmd.selection.selectEntry;
 import isocmd.search.backend.imageSearchBackend;
 import isocmd.search.backend.searchObservers;
 import isocmd.ui.display.promptResize;
-import isocmd.ui.cli.syncOutput;
-import isocmd.ui.cli.terminalSize;
+import isocmd.ui.terminal.syncOutput;
+import isocmd.ui.terminal.terminalSize;
 import isocmd.ui.display.themes;
 import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
@@ -33,7 +33,7 @@ import isocmd.platform.posix;
 import isocmd.search.backend.isoTraversal;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.workerGroup;
-import isocmd.ui.interface.pausePrompts;
+import isocmd.ui.interaction.pausePrompts;
 
 /**
  * @brief Saves the current line-editor completion hook for later restoration.

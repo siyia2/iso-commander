@@ -8,8 +8,6 @@
 module isocmd.util.sort;
 
 import std;
-import isocmd.infra.imageCacheStore;
-import isocmd.infra.isoList;
 import isocmd.infra.threadCaps;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.workerGroup;
@@ -166,8 +164,6 @@ void runSortJobs(std::size_t count, const std::function<void(std::size_t)>& job)
 
 }
 
-using SortRound = void (*)(std::size_t, const std::function<void(std::size_t)>&);
-
 /**
  * @brief Skip shared directories once per list, without splitting a numeric run.
  * Keep only a length because sorting can move any of the original strings.
@@ -227,7 +223,7 @@ static std::size_t commonDirectoryLength(const std::vector<std::string>& files) 
  *          This requirement is satisfied internally because the views are used
  *          only during individual comparator invocations.
  */
-static void sortFileList(std::vector<std::string>& files, SortRound runRound) {
+void sortFileList(std::vector<std::string>& files, SortRound runRound) {
 
 	if (files.empty()) return;
 
@@ -288,63 +284,3 @@ void sortFilesCaseInsensitive(std::vector<std::string>& files) {
 
 }
 
-/**
- * @brief Submit every chunk directly to the shared pool during a filename-only toggle.
- *
- * The sorting setting still sizes the chunks. Only the pool limits concurrent execution.
- */
-static void runToggleJobs(std::size_t count, const std::function<void(std::size_t)>& job) {
-
-	WorkerGroup<void> group(getStaticThreadPool(), count);
-	for (std::size_t i = 0; i < count; ++i)
-		group.submit([&job, i] { job(i); });
-	group.collect();
-
-}
-
-/**
- * @brief Triggered when the 'filenamesOnly' flag is toggled.
- *
- * Re-sorts nonempty global file caches in parallel. This function
- * blocks the calling thread until all caches are fully sorted, ensuring
- * data consistency before the UI refreshes.
- */
-void sortAfterFilenamesOnlyFlag() {
-
-	auto sortJob = [](std::vector<std::string>& list, std::mutex& mtx) {
-
-		std::lock_guard<std::mutex> lock(mtx);
-		sortFileList(list, runToggleJobs);
-
-	};
-
-	std::vector<std::jthread> workers;
-	workers.reserve(9);
-
-	// Inspect each cache under its own mutex before creating a worker.
-	auto launchSort = [&](std::vector<std::string>& list, std::mutex& mtx) {
-		std::lock_guard lock(mtx);
-		if (!list.empty()) workers.emplace_back(sortJob, std::ref(list), std::ref(mtx));
-	};
-
-	// Launch only nonempty cache sorts
-	{
-		auto lock = isoListStore.lock();
-		if (!isoListStore.view().empty()) workers.emplace_back([] {
-			auto lock = isoListStore.lock();
-			sortFileList(isoListStore.mutableView(), runToggleJobs);
-		});
-	}
-	using Kind = ImageFormat;
-	for (const auto kind : {Kind::Ccd, Kind::Mdf, Kind::Nrg, Kind::Daa,
-	         Kind::Uif, Kind::B5i, Kind::Cdi, Kind::Pdi}) {
-		auto& entry = imageCaches.entry(kind);
-		launchSort(entry.files, entry.mutex);
-	}
-
-	// Block here until every single thread is finished to ensure sorting correctness for large lists
-	for (auto& t : workers) {
-		if (t.joinable()) t.join();
-	}
-
-}

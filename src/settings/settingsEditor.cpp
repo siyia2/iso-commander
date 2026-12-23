@@ -7,6 +7,7 @@
 
 module isocmd.settings.settings;
 
+import isocmd.ui.display.sortRefresh;
 import std;
 import isocmd.input.lineEditor.editorGuards;
 import isocmd.util.stringManipulation;
@@ -17,15 +18,14 @@ import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.input.tokenize;
-import isocmd.ui.interface.pausePrompts;
+import isocmd.ui.interaction.pausePrompts;
 import isocmd.ui.display.promptResize;
-import isocmd.ui.cli.syncOutput;
+import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
 import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
-import isocmd.util.sort;
 
-import isocmd.ui.interface.pagination;
+import isocmd.ui.interaction.pagination;
 
 /**
  * @brief Return false to abort the batch. Navigation updates the zero-based

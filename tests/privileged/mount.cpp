@@ -8,8 +8,8 @@
 #include "../common/testHarness.h"
 
 import isocmd.infra.cancellation;
-import isocmd.ops.mount;
-import isocmd.ops.umount;
+import isocmd.ops.mountUmount.mount;
+import isocmd.ops.mountUmount.umount;
 
 namespace isocmd_tests {
 

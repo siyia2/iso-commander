@@ -14,7 +14,7 @@ import isocmd.input.lineEditor.editorKeybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.settings.settings;
 import isocmd.ui.display.themes;
-import isocmd.ui.interface.pausePrompts;
+import isocmd.ui.interaction.pausePrompts;
 import isocmd.write2usb.ui.entry;
 import isocmd.write2usb.ui.dispatch;
 import isocmd.write2usb.ui.resizeAndProgress;

@@ -21,7 +21,7 @@ import isocmd.input.lineEditor.promptCompletion;
 import isocmd.selection.selectEntry;
 import isocmd.ui.display.listLoader;
 import isocmd.ui.display.promptResize;
-import isocmd.ui.cli.syncOutput;
+import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
 
 /**

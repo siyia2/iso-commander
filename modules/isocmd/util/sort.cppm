@@ -32,11 +32,10 @@ export {
 	 */
 	void sortFilesCaseInsensitive(std::vector<std::string>& files);
 
-	/**
-	 * @brief Adjusts the global or local sorting state specifically for "filename-only" display modes.
-	 * This typically ensures that path prefixes do not interfere with the alphabetical
-	 * ordering of the actual files.
-	 */
-	void sortAfterFilenamesOnlyFlag();
+	/** @brief Scheduler for independent jobs in a sorting round. */
+	using SortRound = void (*)(std::size_t, const std::function<void(std::size_t)>&);
+
+	/** @brief Sort a file list using the supplied round scheduler. */
+	void sortFileList(std::vector<std::string>& files, SortRound runRound);
 
 }

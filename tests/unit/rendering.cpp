@@ -7,20 +7,21 @@
 
 #include "../common/testHarness.h"
 
+import isocmd.ops.mountUmount.records;
 import isocmd.ui.display.themes;
 import isocmd.util.stringManipulation;
-import isocmd.ui.cli.resizeChannel;
+import isocmd.ui.terminal.resizeChannel;
 import isocmd.ui.info.verbose;
 import isocmd.settings.settings;
-import isocmd.ui.cli.textWidth;
-import isocmd.ui.interface.pausePrompts;
+import isocmd.ui.terminal.textWidth;
+import isocmd.ui.interaction.pausePrompts;
 import isocmd.write2usb.ui.formatting;
 import isocmd.util.units.sizeFormatting;
 import isocmd.infra.refreshState;
 import isocmd.filter.backend.filterEngine;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.stringListView;
-import isocmd.ui.interface.pagination;
+import isocmd.ui.interaction.pagination;
 import isocmd.infra.isoList;
 import isocmd.infra.imageCacheStore;
 import isocmd.ui.display.listDisplayState;

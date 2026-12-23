@@ -15,7 +15,7 @@ import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.refreshState;
 import isocmd.ui.display.listDisplayState;
 import isocmd.filter.backend.filterQuery;
-import isocmd.ui.cli.syncOutput;
+import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.display.stringListView;

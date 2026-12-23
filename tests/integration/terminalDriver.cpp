@@ -8,7 +8,7 @@
 #include "../common/testHarness.h"
 #include "../common/terminalSync.h"
 
-import isocmd.ui.cli.textWidth;
+import isocmd.ui.terminal.textWidth;
 
 namespace isocmd_tests {
 

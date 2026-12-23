@@ -2,7 +2,7 @@
 
 /**
  * @file stringManipulation.cppm
- * @brief String assembly, path splitting and mount point parsing.
+ * @brief String assembly and path splitting.
  */
 
 export module isocmd.util.stringManipulation;
@@ -32,12 +32,6 @@ export {
 	 * @return A pair where .first is the Directory and .second is the Filename.
 	 */
 	std::pair<std::string_view, std::string_view> extractDirectoryAndFilename(std::string_view path, const std::string& location);
-
-	/**
-	 * @brief Parses a mount point string into its constituent parts.
-	 * @return A tuple containing (Device, MountPoint, FilesystemType).
-	 */
-	std::tuple<std::string_view, std::string_view, std::string_view> parseMountPointComponents(std::string_view dir);
 
 	// --- Content Cleaning & Transformation ---
 

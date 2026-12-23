@@ -12,9 +12,9 @@ import isocmd.util.stringManipulation;
 import isocmd.platform.posix;
 import isocmd.input.terminalControl;
 import isocmd.ui.bar.progressBarResizeWatcher;
-import isocmd.ui.cli.syncOutput;
-import isocmd.ui.cli.terminalSize;
-import isocmd.ui.cli.textWidth;
+import isocmd.ui.terminal.syncOutput;
+import isocmd.ui.terminal.terminalSize;
+import isocmd.ui.terminal.textWidth;
 import isocmd.ui.display.themes;
 
 namespace {

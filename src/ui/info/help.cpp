@@ -10,8 +10,8 @@ module isocmd.ui.info.help;
 import std;
 
 import isocmd.input.terminalControl;
-import isocmd.ui.interface.pausePrompts;
-import isocmd.ui.cli.syncOutput;
+import isocmd.ui.interaction.pausePrompts;
+import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
 
 namespace {
