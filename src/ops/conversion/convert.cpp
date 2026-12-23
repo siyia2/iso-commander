@@ -16,7 +16,7 @@ import isocmd.converters.converterApi;
 import isocmd.converters.shared.imageFormat;
 import isocmd.platform.posix;
 import isocmd.infra.cancellation;
-import isocmd.infra.imageCacheStore;
+import isocmd.search.backend.imageCacheStore;
 import isocmd.ui.display.themes;
 import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;

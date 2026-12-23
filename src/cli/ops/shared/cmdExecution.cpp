@@ -20,7 +20,7 @@ import isocmd.ui.terminal.syncOutput;
 import isocmd.ops.opResults;
 import isocmd.threadpool.workerGroup;
 import isocmd.infra.cancellation;
-import isocmd.infra.threadCaps;
+import isocmd.threadpool.threadCaps;
 import isocmd.input.terminalControl;
 import isocmd.ops.mountUmount.mount;
 import isocmd.ops.mountUmount.umount;

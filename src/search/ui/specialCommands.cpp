@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file searchCommands.cpp
+ * @file specialCommands.cpp
  * @brief Database maintenance commands and search statistics.
  */
 
@@ -12,12 +12,12 @@ import isocmd.util.units.sizeFormatting;
 import isocmd.converters.shared.imageFormat;
 import isocmd.ui.info.help;
 import isocmd.platform.posix;
-import isocmd.infra.isoList;
+import isocmd.database.isoList;
 import isocmd.infra.paths;
 import isocmd.database.databaseOps;
-import isocmd.selection.selectEntry;
+import isocmd.selection.entryType;
 import isocmd.infra.stringCaches;
-import isocmd.infra.imageCacheStore;
+import isocmd.search.backend.imageCacheStore;
 import isocmd.input.history;
 import isocmd.input.terminalControl;
 import isocmd.ui.interaction.pausePrompts;

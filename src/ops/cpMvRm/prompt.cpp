@@ -10,12 +10,12 @@ module isocmd.ops.cpMvRm.prompt;
 import std;
 import isocmd.platform.fileOwnership;
 import isocmd.ui.info.help;
-import isocmd.input.lineEditor.editorGuards;
+import isocmd.input.lineEditor.guards;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.history;
 import isocmd.input.terminalControl;
-import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.keybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ops.cpMvRm.engine;
 

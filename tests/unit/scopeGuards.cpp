@@ -10,12 +10,12 @@
 import isocmd.infra.refreshState;
 import isocmd.app.main;
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.selection.pendingSelection;
+import isocmd.selection.pending;
 import isocmd.util.scopeGuards;
-import isocmd.selection.selectionGuards;
-import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.selection.guards;
+import isocmd.input.lineEditor.keybindings;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.input.lineEditor.editorGuards;
+import isocmd.input.lineEditor.guards;
 
 namespace isocmd_tests {
 

@@ -5,25 +5,25 @@
  * @brief Interactive selection loops and dispatch of requested operations.
  */
 
-module isocmd.selection.selectEntry;
+module isocmd.selection.entryType;
 
 import std;
 import isocmd.util.stringManipulation;
 import isocmd.write2usb.ui.dispatch;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.cancellation;
-import isocmd.infra.isoList;
-import isocmd.selection.selectionViewState;
+import isocmd.database.isoList;
+import isocmd.selection.state;
 import isocmd.infra.refreshState;
 import isocmd.ui.display.listDisplayState;
 import isocmd.database.databaseOps;
 import isocmd.filter.backend.filterEngine;
 import isocmd.filter.ui.filterPrompt;
 import isocmd.input.terminalControl;
-import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.keybindings;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.selection.selectionGuards;
-import isocmd.selection.pendingSelection;
+import isocmd.selection.guards;
+import isocmd.selection.pending;
 import isocmd.proc.processCpMvRm;
 import isocmd.proc.processMountUmount;
 import isocmd.ui.display.listLoader;
@@ -37,7 +37,7 @@ import isocmd.ui.display.themes;
 import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 import isocmd.converters.shared.imageFormat;
-import isocmd.infra.imageCacheStore;
+import isocmd.search.backend.imageCacheStore;
 import isocmd.proc.processConversions;
 
 namespace {

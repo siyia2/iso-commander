@@ -5,7 +5,7 @@
  * @brief Concurrency limits for file operations and image processing.
  */
 
-export module isocmd.infra.threadCaps;
+export module isocmd.threadpool.threadCaps;
 
 import std;
 

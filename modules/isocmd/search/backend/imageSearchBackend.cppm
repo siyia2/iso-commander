@@ -8,8 +8,8 @@
 export module isocmd.search.backend.imageSearchBackend;
 
 import std;
-import isocmd.infra.imageCacheStore;
-import isocmd.search.backend.searchObservers;
+import isocmd.search.backend.imageCacheStore;
+import isocmd.search.backend.reporting;
 
 export {
 
@@ -27,7 +27,7 @@ export {
 	std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::string>& inputPaths,
 		std::unordered_set<std::string>& discoveredImagePaths,
 		int& previousCacheSize, ImageFormat kind,
-		const SearchObservers& observers,
+		const SearchCallbacks& callbacks,
 		std::atomic<std::size_t>& totalFiles);
 
 }

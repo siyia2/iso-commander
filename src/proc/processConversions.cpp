@@ -13,7 +13,7 @@ import std;
 import isocmd.converters.shared.imageFormat;
 import isocmd.converters.shared.sizeEstimation;
 import isocmd.infra.cancellation;
-import isocmd.infra.threadCaps;
+import isocmd.threadpool.threadCaps;
 import isocmd.database.databaseOps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;

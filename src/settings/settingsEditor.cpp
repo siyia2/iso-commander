@@ -9,13 +9,13 @@ module isocmd.settings.settings;
 
 import isocmd.ui.display.sortRefresh;
 import std;
-import isocmd.input.lineEditor.editorGuards;
+import isocmd.input.lineEditor.guards;
 import isocmd.util.stringManipulation;
 import isocmd.ui.info.help;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.terminalControl;
-import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.keybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.input.tokenize;
 import isocmd.ui.interaction.pausePrompts;

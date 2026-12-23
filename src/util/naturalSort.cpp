@@ -8,7 +8,7 @@
 module isocmd.util.sort;
 
 import std;
-import isocmd.infra.threadCaps;
+import isocmd.threadpool.threadCaps;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.workerGroup;
 import isocmd.ui.display.listDisplayState;

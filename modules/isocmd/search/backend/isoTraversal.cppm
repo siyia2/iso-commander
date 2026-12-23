@@ -8,7 +8,7 @@
 export module isocmd.search.backend.isoTraversal;
 
 import std;
-import isocmd.search.backend.searchObservers;
+import isocmd.search.backend.reporting;
 
 export {
 
@@ -23,6 +23,6 @@ export {
 		std::vector<std::string>& isoFiles,
 		std::atomic<std::size_t>& totalFiles,
 		std::mutex& traverseFilesMutex, int maxDepth, bool collectDetails,
-		const SearchObservers& observers = {});
+		const SearchCallbacks& callbacks = {});
 
 }

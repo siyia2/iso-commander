@@ -12,15 +12,15 @@ import isocmd.util.sort;
 import isocmd.converters.shared.imageFormat;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.cancellation;
-import isocmd.infra.imageCacheStore;
+import isocmd.search.backend.imageCacheStore;
 import isocmd.database.databaseOps;
 import isocmd.input.history;
 import isocmd.input.terminalControl;
-import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.keybindings;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.selection.selectEntry;
+import isocmd.selection.entryType;
 import isocmd.search.backend.imageSearchBackend;
-import isocmd.search.backend.searchObservers;
+import isocmd.search.backend.reporting;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.terminal.terminalSize;
@@ -235,7 +235,7 @@ namespace {
 		/**
 		 * @brief Build synchronized traversal error and cancellation callbacks for this scan.
 		 */
-		SearchObservers observers(const VerboseAndDatabaseTheme& dt, const std::string& label = {}) {
+		SearchCallbacks callbacks(const VerboseAndDatabaseTheme& dt, const std::string& label = {}) {
 
 			std::string prefix, message;
 			if (label.empty()) {
@@ -270,11 +270,11 @@ namespace {
 
 			auto& pool = getStaticThreadPool();
 			std::mutex results;
-			const auto callbacks = observers(prompt.theme);
+			const auto scanCallbacks = callbacks(prompt.theme);
 			WorkerGroup<void> jobs(pool, roots.size());
 			for (const auto& path : roots) {
 				jobs.submit(
-					[&, path] { discoverIsoFiles(path, files, total, results, -1, true, callbacks); });
+					[&, path] { discoverIsoFiles(path, files, total, results, -1, true, scanCallbacks); });
 			}
 
 		}
@@ -415,7 +415,7 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		const auto start = monotonicNowNs();
 		Names discovered;
 		int previous = 0;
-		const auto callbacks = scan.observers(dt, formatLabel);
+		const auto callbacks = scan.callbacks(dt, formatLabel);
 		setupSignalHandlerCancellations();
 		GlobalState::g_operationCancelled.store(false);
 		{

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file selectEntry.cppm
+ * @file entryType.cppm
  * @brief Selection entry points for interactive list operations.
  */
 
-export module isocmd.selection.selectEntry;
+export module isocmd.selection.entryType;
 
 import std;
 import isocmd.infra.refreshState;

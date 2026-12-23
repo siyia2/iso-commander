@@ -10,7 +10,7 @@
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.cancellation;
 import isocmd.input.terminalControl;
-import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.keybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.settings.settings;
 import isocmd.ui.display.themes;

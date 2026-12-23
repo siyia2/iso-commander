@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file searchProgress.cpp
+ * @file progress.cpp
  * @brief Resize-aware progress display for directory searches.
  */
 

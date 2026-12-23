@@ -15,7 +15,7 @@ import isocmd.threadpool.workerGroup;
 import isocmd.ops.cpMvRm.prompt;
 import isocmd.platform.posix;
 import isocmd.infra.cancellation;
-import isocmd.infra.threadCaps;
+import isocmd.threadpool.threadCaps;
 import isocmd.database.databaseOps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;

@@ -14,7 +14,7 @@ import isocmd.util.scopeGuards;
 import isocmd.ui.interaction.pausePrompts;
 import isocmd.filter.backend.filterEngine;
 import isocmd.input.history;
-import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.keybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.display.listDisplayState;
 import isocmd.ui.display.printList;

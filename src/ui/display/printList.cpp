@@ -10,7 +10,7 @@ module isocmd.ui.display.printList;
 import isocmd.ops.mountUmount.records;
 import std;
 import isocmd.input.history;
-import isocmd.infra.isoList;
+import isocmd.database.isoList;
 import isocmd.infra.paths;
 import isocmd.infra.refreshState;
 import isocmd.filter.backend.filterEngine;

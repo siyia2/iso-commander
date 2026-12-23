@@ -18,7 +18,7 @@ import isocmd.infra.cancellation;
 import isocmd.app.execMode;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
-import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.keybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.ui.bar.progressBarResizeWatcher;
 import isocmd.ui.terminal.syncOutput;

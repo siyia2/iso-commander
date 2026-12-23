@@ -9,7 +9,7 @@ module isocmd.settings.settings;
 
 import std;
 import isocmd.infra.paths;
-import isocmd.infra.threadCaps;
+import isocmd.threadpool.threadCaps;
 import isocmd.ui.display.listDisplayState;
 
 namespace fs = std::filesystem;

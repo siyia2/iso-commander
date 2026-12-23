@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file pendingSelection.cpp
+ * @file pending.cpp
  * @brief Staging and reconciliation of selections across list views.
  */
 
-module isocmd.selection.pendingSelection;
+module isocmd.selection.pending;
 
 import std;
-import isocmd.selection.selectionViewState;
+import isocmd.selection.state;
 import isocmd.infra.refreshState;
 import isocmd.input.indexParsing;
 

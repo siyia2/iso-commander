@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file searchObservers.cppm
- * @brief Progress and cancellation callbacks for directory searches.
+ * @file reporting.cppm
+ * @brief Progress, error and cancellation callbacks for directory searches.
  */
 
-export module isocmd.search.backend.searchObservers;
+export module isocmd.search.backend.reporting;
 
 import std;
 
@@ -21,7 +21,7 @@ export {
 	 * Progress counts represent shared 100-file milestones, not a notification for
 	 * each file; workers publish any remaining count before returning.
 	 */
-	struct SearchObservers {
+	struct SearchCallbacks {
 		std::function<void(std::size_t)> progress{};
 		std::function<void(std::string_view, std::string_view)> error{};
 		std::function<void()> cancelled{};
@@ -33,10 +33,10 @@ export {
 	class SearchFileCounter {
 	public:
 		/**
-		 * @brief Bind a worker's buffered file count to the shared scan total and observers.
+		 * @brief Bind a worker's buffered file count to the shared scan total and callbacks.
 		 */
-		SearchFileCounter(std::atomic<std::size_t>& total, const SearchObservers& observers)
-			: total_(total), observers_(observers) {}
+		SearchFileCounter(std::atomic<std::size_t>& total, const SearchCallbacks& callbacks)
+			: total_(total), callbacks_(callbacks) {}
 
 		/**
 		 * @brief Disallow copy construction of this SearchFileCounter instance.
@@ -48,8 +48,8 @@ export {
 		 */
 		SearchFileCounter& operator=(const SearchFileCounter&) = delete;
 
-		// Preserve counts even if traversal or an observer throws; never call an
-		// observer from the destructor.
+		// Preserve counts even if traversal or a callback throws; never call an
+		// callback from the destructor.
 		/**
 		 * @brief Publish remaining file counts without invoking callbacks during destruction.
 		 */
@@ -65,7 +65,7 @@ export {
 		}
 
 		/**
-		 * @brief Add buffered file visits to the total and notify the progress observer at interval
+		 * @brief Add buffered file visits to the total and notify the progress callback at interval
 		 * boundaries.
 		 */
 		void flush() {
@@ -73,14 +73,14 @@ export {
 			const auto count = std::exchange(pending_, 0);
 			const auto previous = total_.fetch_add(count, std::memory_order_relaxed);
 			const auto current = previous + count;
-			if (current / interval != previous / interval && observers_.progress)
-				observers_.progress(current / interval * interval);
+			if (current / interval != previous / interval && callbacks_.progress)
+				callbacks_.progress(current / interval * interval);
 		}
 
 	private:
 		static constexpr std::size_t interval = 100;
 		std::atomic<std::size_t>& total_;
-		const SearchObservers& observers_;
+		const SearchCallbacks& callbacks_;
 		std::size_t pending_ = 0;
 	};
 

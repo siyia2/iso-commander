@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file editorGuards.cpp
+ * @file guards.cpp
  * @brief Scoped changes to editor hooks and key bindings.
  */
 
-module isocmd.input.lineEditor.editorGuards;
+module isocmd.input.lineEditor.guards;
 
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.keybindings;
 
 /**
  * @brief Restore the inactive form-feed binding when the prompt exits.

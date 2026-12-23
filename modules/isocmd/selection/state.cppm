@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/** @file selectionViewState.cppm
+/** @file state.cppm
  * @brief Editor-owned selection and pagination state.
  */
-export module isocmd.selection.selectionViewState;
+export module isocmd.selection.state;
 
 import std;
 

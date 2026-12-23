@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file selectionGuards.cpp
+ * @file guards.cpp
  * @brief RAII guards for selection keybindings and ISO list state.
  */
 
-module isocmd.selection.selectionGuards;
+module isocmd.selection.guards;
 
 import std;
-import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.keybindings;
 import isocmd.input.lineEditor.promptCompletion;
 
 /**

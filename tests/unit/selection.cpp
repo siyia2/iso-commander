@@ -9,7 +9,7 @@
 
 import isocmd.input.tokenize;
 import isocmd.input.indexParsing;
-import isocmd.selection.pendingSelection;
+import isocmd.selection.pending;
 import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 

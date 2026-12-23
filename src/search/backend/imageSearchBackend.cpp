@@ -10,8 +10,8 @@ module isocmd.search.backend.imageSearchBackend;
 import std;
 import isocmd.util.sort;
 import isocmd.infra.cancellation;
-import isocmd.infra.imageCacheStore;
-import isocmd.search.backend.searchObservers;
+import isocmd.search.backend.imageCacheStore;
+import isocmd.search.backend.reporting;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.workerGroup;
 import isocmd.util.stringManipulation;
@@ -46,19 +46,19 @@ static bool matchesImageFormat(const fs::path& entry, ImageFormat kind) {
  */
 static std::unordered_set<std::string> scanImageDirectory(const std::string& path, ImageFormat kind,
 	const std::unordered_set<std::string>& cacheSet,
-	const SearchObservers& observers,
+	const SearchCallbacks& callbacks,
 	std::atomic<std::size_t>& totalFiles,
 	std::unordered_set<std::string>& pendingPaths) {
 
 	std::unordered_set<std::string> coveredPaths;
 	std::unordered_set<std::string> localFileNames;
-	SearchFileCounter fileCounter(totalFiles, observers);
+	SearchFileCounter fileCounter(totalFiles, callbacks);
 
 	try {
 		for (const auto& entry : fs::recursive_directory_iterator(path)) {
 			if (GlobalState::g_operationCancelled.load()) {
 				fileCounter.flush();
-				if (observers.cancelled) observers.cancelled();
+				if (callbacks.cancelled) callbacks.cancelled();
 				break;
 			}
 
@@ -84,7 +84,7 @@ static std::unordered_set<std::string> scanImageDirectory(const std::string& pat
 		}
 	} catch (const fs::filesystem_error& e) {
 		fileCounter.flush();
-		if (observers.error) observers.error(path, e.what());
+		if (callbacks.error) callbacks.error(path, e.what());
 	}
 	fileCounter.flush();
 
@@ -143,14 +143,14 @@ static std::vector<ImageSearchGroup> groupSearchPaths(const std::vector<std::str
  */
 static std::unordered_set<std::string> scanImageGroup(ImageSearchGroup group,
 	ImageFormat kind, const std::unordered_set<std::string>& cacheSet,
-	const SearchObservers& observers, std::atomic<std::size_t>& totalFiles) {
-	auto result = scanImageDirectory(group.root, kind, cacheSet, observers, totalFiles, group.descendants);
+	const SearchCallbacks& callbacks, std::atomic<std::size_t>& totalFiles) {
+	auto result = scanImageDirectory(group.root, kind, cacheSet, callbacks, totalFiles, group.descendants);
 	std::vector<std::string> remaining(group.descendants.begin(), group.descendants.end());
 	sortStringsLexically(remaining);
 	for (const auto& path : remaining) {
 		if (GlobalState::g_operationCancelled.load()) break;
 		if (!group.descendants.erase(path)) continue;
-		auto extra = scanImageDirectory(path, kind, cacheSet, observers, totalFiles, group.descendants);
+		auto extra = scanImageDirectory(path, kind, cacheSet, callbacks, totalFiles, group.descendants);
 		result.merge(extra);
 	}
 	return result;
@@ -161,7 +161,7 @@ static std::unordered_set<std::string> scanImageGroup(ImageSearchGroup group,
  */
 static void scanPathsParallel(std::vector<ImageSearchGroup> groups,
 	ImageFormat kind,
-	const SearchObservers& observers,
+	const SearchCallbacks& callbacks,
 	std::atomic<std::size_t>& totalFiles,
 	std::unordered_set<std::string>& discoveredImagePaths) {
 
@@ -170,8 +170,8 @@ static void scanPathsParallel(std::vector<ImageSearchGroup> groups,
 	auto& pool = getStaticThreadPool();
 	WorkerGroup<std::unordered_set<std::string>> scans(pool, groups.size());
 	for (auto& group : groups) {
-		scans.submit([group = std::move(group), kind, &cacheSet, &observers, &totalFiles]() mutable {
-			return scanImageGroup(std::move(group), kind, cacheSet, observers, totalFiles);
+		scans.submit([group = std::move(group), kind, &cacheSet, &callbacks, &totalFiles]() mutable {
+			return scanImageGroup(std::move(group), kind, cacheSet, callbacks, totalFiles);
 		});
 	}
 	scans.wait();
@@ -202,7 +202,7 @@ static void updateImageSearchCache(std::vector<std::string>& currentCache,
 std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::string>& inputPaths,
 	std::unordered_set<std::string>& discoveredImagePaths,
 	int& previousCacheSize, ImageFormat kind,
-	const SearchObservers& observers,
+	const SearchCallbacks& callbacks,
 	std::atomic<std::size_t>& totalFiles) {
 
 	auto& entry = imageCaches.entry(kind);
@@ -217,8 +217,8 @@ std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::strin
 		return entry.files;
 	}
 
-	scanPathsParallel(std::move(groups), kind, observers, totalFiles, discoveredImagePaths);
-	if (observers.progress) observers.progress(totalFiles.load());
+	scanPathsParallel(std::move(groups), kind, callbacks, totalFiles, discoveredImagePaths);
+	if (callbacks.progress) callbacks.progress(totalFiles.load());
 	std::lock_guard lock(entry.mutex);
 	// Do not commit discoveries from a cancelled scan.
 	if (GlobalState::g_operationCancelled.load()) {

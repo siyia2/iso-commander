@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file editorKeybindings.cppm
+ * @file keybindings.cppm
  * @brief Editor shortcuts, key registration and pending input restoration.
  */
 
-export module isocmd.input.lineEditor.editorKeybindings;
+export module isocmd.input.lineEditor.keybindings;
 
 import std;
 

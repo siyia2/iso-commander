@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file editorKeybindings.cpp
+ * @file keybindings.cpp
  * @brief Editor hotkeys, command submission and pending input restoration.
  */
 
 // Handles interactive line editor hotkeys and turns them into commands for the active screen.
 
-module isocmd.input.lineEditor.editorKeybindings;
+module isocmd.input.lineEditor.keybindings;
 
 import std;
 import isocmd.input.lineEditor.lineEditor;

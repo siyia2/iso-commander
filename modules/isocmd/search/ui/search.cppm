@@ -9,7 +9,7 @@ export module isocmd.search.ui.search;
 
 import std;
 import isocmd.infra.refreshState;
-import isocmd.infra.imageCacheStore;
+import isocmd.search.backend.imageCacheStore;
 
 export {
 

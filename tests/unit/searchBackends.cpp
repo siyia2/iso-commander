@@ -8,10 +8,10 @@
 #include "../common/testHarness.h"
 
 import isocmd.infra.cancellation;
-import isocmd.infra.imageCacheStore;
+import isocmd.search.backend.imageCacheStore;
 import isocmd.search.backend.imageSearchBackend;
 import isocmd.search.backend.isoTraversal;
-import isocmd.search.backend.searchObservers;
+import isocmd.search.backend.reporting;
 
 namespace isocmd_tests {
 
@@ -61,7 +61,7 @@ namespace isocmd_tests {
 			std::vector<std::pair<std::string, std::string>> errors;
 			std::size_t cancellations = 0;
 			std::mutex eventsMutex;
-			const SearchObservers observers{
+			const SearchCallbacks callbacks{
 				.progress = [this](std::size_t value) {
 					std::lock_guard lock(eventsMutex); progress.push_back(value);
 				},
@@ -89,7 +89,7 @@ namespace isocmd_tests {
 			}
 
 			/**
-			 * @brief Clear the scan counters and captured observer events.
+			 * @brief Clear the scan counters and captured callback events.
 			 */
 			void resetScan() {
 				progress.clear(); total = 0; discovered.clear();
@@ -106,17 +106,17 @@ namespace isocmd_tests {
 				std::unordered_set<std::string> expected;
 				for (const auto& name : names) expected.insert((f.nested / name).string());
 				f.resetScan();
-				const auto cache = discoverAndCacheImageFiles(paths, f.discovered, f.oldSize, kind, f.observers, f.total);
+				const auto cache = discoverAndCacheImageFiles(paths, f.discovered, f.oldSize, kind, f.callbacks, f.total);
 				CHECK(f.oldSize == 0 && f.discovered == expected && f.total == f.count);
 				CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
 				CHECK(f.progress == std::vector<std::size_t>({100, f.count}));
 				f.resetScan();
-				CHECK(discoverAndCacheImageFiles(paths, f.discovered, f.oldSize, kind, f.observers, f.total) == cache);
+				CHECK(discoverAndCacheImageFiles(paths, f.discovered, f.oldSize, kind, f.callbacks, f.total) == cache);
 				CHECK(f.oldSize == static_cast<int>(names.size()) && f.discovered.empty() && f.total == f.count);
 			}
 			CHECK(f.errors.empty() && f.cancellations == 0);
 			f.resetScan();
-			CHECK(discoverAndCacheImageFiles({}, f.discovered, f.oldSize, Kind::Uif, f.observers, f.total).size() == 1);
+			CHECK(discoverAndCacheImageFiles({}, f.discovered, f.oldSize, Kind::Uif, f.callbacks, f.total).size() == 1);
 			CHECK(f.progress.empty() && f.total == 0 && f.oldSize == 1);
 
 		}
@@ -222,7 +222,7 @@ namespace isocmd_tests {
 				for (int i = 0; i < 98; ++i) writeFile(dir / (std::to_string(i) + ".txt"), "x");
 			}
 			std::once_flag changed;
-			const SearchObservers observers{.progress = [&](std::size_t) {
+			const SearchCallbacks callbacks{.progress = [&](std::size_t) {
 				std::call_once(changed, [&] {
 					std::lock_guard lock(entry.mutex);
 					// Simulate removal of old cache entries and insertion of a new one.
@@ -233,7 +233,7 @@ namespace isocmd_tests {
 			std::atomic<std::size_t> total{0};
 			int oldSize = -1;
 			const auto cache = discoverAndCacheImageFiles(
-				{first.string(), second.string()}, discovered, oldSize, Kind::Mdf, observers, total);
+				{first.string(), second.string()}, discovered, oldSize, Kind::Mdf, callbacks, total);
 			CHECK(oldSize == 2 && total == 200);
 			CHECK(discovered == expected && cache.size() == expected.size());
 			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
@@ -263,10 +263,10 @@ namespace isocmd_tests {
 			int oldSize = -1;
 			// Interrupt during traversal and again at final progress, before cache commit.
 			for (const std::size_t cancelAt : {100u, 150u}) {
-				const SearchObservers observers{.progress = [cancelAt](std::size_t count) {
+				const SearchCallbacks callbacks{.progress = [cancelAt](std::size_t count) {
 					if (count >= cancelAt) GlobalState::g_operationCancelled.store(true);
 				}};
-				const auto cache = discoverAndCacheImageFiles(paths, discovered, oldSize, kind, observers, total);
+				const auto cache = discoverAndCacheImageFiles(paths, discovered, oldSize, kind, callbacks, total);
 				CHECK(GlobalState::g_operationCancelled.load());
 				CHECK(total == cancelAt && oldSize == 1);
 				CHECK(discovered.empty());
@@ -288,12 +288,12 @@ namespace isocmd_tests {
 		 */
 		void testImageSearchNotifications(SearchBackendFixture& f) {
 
-			discoverAndCacheImageFiles({f.missing}, f.discovered, f.oldSize, Kind::Uif, f.observers, f.total);
+			discoverAndCacheImageFiles({f.missing}, f.discovered, f.oldSize, Kind::Uif, f.callbacks, f.total);
 			CHECK(f.errors.size() == 1 && f.errors.front().first == f.missing && !f.errors.front().second.empty());
 			CHECK(f.progress == std::vector<std::size_t>({0}));
 			f.errors.clear(); f.progress.clear();
 			GlobalState::g_operationCancelled.store(true);
-			discoverAndCacheImageFiles({f.tmp.path.string()}, f.discovered, f.oldSize, Kind::Uif, f.observers, f.total);
+			discoverAndCacheImageFiles({f.tmp.path.string()}, f.discovered, f.oldSize, Kind::Uif, f.callbacks, f.total);
 			CHECK(f.cancellations == 1 && f.discovered.empty() && f.total == 0 && f.errors.empty());
 			CHECK(GlobalState::g_operationCancelled.load());
 			GlobalState::g_operationCancelled.store(false);
@@ -320,13 +320,13 @@ namespace isocmd_tests {
 			std::vector<std::string> files;
 			std::vector<std::size_t> progress;
 			std::mutex filesMutex, eventsMutex;
-			const SearchObservers observers{.progress = [&](std::size_t count) {
+			const SearchCallbacks callbacks{.progress = [&](std::size_t count) {
 				std::lock_guard lock(eventsMutex);
 				progress.push_back(count);
 			}};
 			{
-				std::jthread a([&] { discoverIsoFiles(first, files, total, filesMutex, -1, true, observers); });
-				std::jthread b([&] { discoverIsoFiles(second, files, total, filesMutex, -1, true, observers); });
+				std::jthread a([&] { discoverIsoFiles(first, files, total, filesMutex, -1, true, callbacks); });
+				std::jthread b([&] { discoverIsoFiles(second, files, total, filesMutex, -1, true, callbacks); });
 			}
 			CHECK(total == expected.size() && files.size() == expected.size());
 			CHECK(std::unordered_set<std::string>(files.begin(), files.end()) == expected);
@@ -342,19 +342,19 @@ namespace isocmd_tests {
 			std::vector<std::string> isoFiles;
 			std::mutex filesMutex;
 			f.progress.clear(); f.total = 0;
-			discoverIsoFiles(f.tmp.path, isoFiles, f.total, filesMutex, -1, true, f.observers);
+			discoverIsoFiles(f.tmp.path, isoFiles, f.total, filesMutex, -1, true, f.callbacks);
 			CHECK(isoFiles == std::vector<std::string>{(f.tmp.path / "a.ISO").string()});
 			CHECK(f.total == f.count && f.progress == std::vector<std::size_t>({100}));
 			isoFiles.clear(); f.progress.clear(); f.total = 0;
 			discoverIsoFiles(f.tmp.path, isoFiles, f.total, filesMutex, -1, false);
 			CHECK(isoFiles.size() == 1 && f.total == 0 && f.progress.empty());
-			discoverIsoFiles(f.missing, isoFiles, f.total, filesMutex, -1, false, f.observers);
+			discoverIsoFiles(f.missing, isoFiles, f.total, filesMutex, -1, false, f.callbacks);
 			CHECK(f.errors.empty());
-			discoverIsoFiles(f.missing, isoFiles, f.total, filesMutex, -1, true, f.observers);
+			discoverIsoFiles(f.missing, isoFiles, f.total, filesMutex, -1, true, f.callbacks);
 			CHECK(f.errors.size() == 1 && f.errors.front().first == f.missing && !f.errors.front().second.empty());
 			isoFiles.clear();
 			GlobalState::g_operationCancelled.store(true);
-			discoverIsoFiles(f.tmp.path, isoFiles, f.total, filesMutex, -1, false, f.observers);
+			discoverIsoFiles(f.tmp.path, isoFiles, f.total, filesMutex, -1, false, f.callbacks);
 			CHECK(isoFiles.empty() && f.cancellations == 2 && f.total == 0);
 
 		}

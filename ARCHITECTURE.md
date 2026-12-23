@@ -70,7 +70,7 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/ops/`](src/ops/) | Shared operation results, mounting and unmounting (`mountUmount/`), file operations (`cpMvRm/`) and conversion dispatch (`conversion/`). |
 | [`src/converters/`](src/converters/) | Format-specific native disk-image conversion implementations; shared decoder and sector extraction implementations reside in named modules. |
 | [`src/search/`](src/search/) | Backend directory traversal and image discovery, with separate interactive prompt controllers. |
-| [`src/database/`](src/database/) | Persistent ISO list, cleanup, imports and background refresh. |
+| [`src/database/`](src/database/) | Persistent ISO list, cleanup, imports and background refresh; the database module interfaces also own the in-memory ISO list. |
 | [`src/filter/`](src/filter/) | Query parsing, matching, filtered list synchronization and live preview. |
 | [`src/input/`](src/input/) | Native line editor, completion, history, selection tokenization, signal and terminal handling. |
 | [`src/ui/`](src/ui/) | Shared list rendering, pagination, themes, progress bars and verbose results. |
@@ -79,8 +79,8 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/settings/`](src/settings/) | Configuration defaults, loading, validation and interactive settings. |
 | [`src/util/`](src/util/) | Natural sorting and string handling. |
 | [`src/util/units/`](src/util/units/) | Shared decimal speed and binary size formatting. |
-| [`src/infra/`](src/infra/) | Image cache operations, database and configuration paths, and thread-local string caches. |
-| [`modules/isocmd/infra/`](modules/isocmd/infra/) | Shared paths, image cache storage, thread-local string caches, lists, mutexes, cancellation and thread limits. |
+| [`src/infra/`](src/infra/) | Database and configuration paths, and thread-local string caches. |
+| [`modules/isocmd/infra/`](modules/isocmd/infra/) | Shared paths, thread-local string caches, refresh state and cancellation. |
 | [`src/platform/`](src/platform/) | Platform-specific ownership resolution. |
 | [`modules/isocmd/platform/posix.cppm`](modules/isocmd/platform/posix.cppm) | Linux/POSIX types, constants and direct libc declarations. |
 | [`modules/isocmd/platform/fileOwnership.cppm`](modules/isocmd/platform/fileOwnership.cppm) | Invoking user and group ownership resolution. |
@@ -135,7 +135,7 @@ background database import and enters the main menu.
 image conversion, database refresh or settings. The shared selection loop in
 `selection.cpp` maintains the active list, filtering,
 pagination and pending selections. It dispatches selected entries to the relevant
-batch processor or the USB writer interface. The `isocmd.selection.selectEntry` module
+batch processor or the USB writer interface. The `isocmd.selection.entryType` module
 exports only the two selection entry points. List loading is owned by
 `isocmd.ui.display.listLoader` (`src/ui/display/listLoader.cpp`); pagination,
 operation input processing, USB dispatch and result reporting are imported
@@ -233,7 +233,7 @@ mutex before the sidecar lock and any database-file lock. Conversion work runs
 outside this transaction; only database mutations are serialized. All concurrent
 writers must use this protocol. Database directory initialization accepts creation
 by another process before acquiring the writer lock; filesystem errors abort
-the registration. `src/search/ui/searchCommands.cpp` owns ISO and disc-image search command dispatch, shared help and history
+the registration. `src/search/ui/specialCommands.cpp` owns ISO and disc-image search command dispatch, shared help and history
 commands, statistics rendering, and image cache clearing/listing; ISO database
 clearing is delegated to the persistence backend. `isoBackgroundImport.cpp` handles optional automatic import from
 stored FolderPaths, including those from conversion searches.
@@ -248,12 +248,13 @@ ISO traversal (`isoTraversal.cpp`) and legacy-image scanning
 controllers and the search editor guard live in `src/search/ui/`. The backend
 interfaces are `isocmd.search.backend.isoTraversal` and
 `isocmd.search.backend.imageSearchBackend`. Both report raw progress, filesystem
-errors and observed cancellation through optional `SearchObservers` callbacks.
+errors and observed cancellation through optional `SearchCallbacks` defined in
+`isocmd.search.backend.reporting`.
 Interactive controllers own terminal input, signal setup and themed output;
 background ISO import uses traversal without presentation callbacks. Callbacks
 may run on worker threads, so callers serialize shared diagnostic sets and retain
 captures until all tasks finish. Traversal workers publish regular-file counts in
-100-file batches and flush remainders on exit. The shared `searchProgress.cpp`
+100-file batches and flush remainders on exit. The shared `progress.cpp`
 renderer runs on the calling UI thread. A coordinator launched with
 `std::async(std::launch::async, operation)` waits for traversal workers. It samples the atomic count at 16 ms intervals, skips unchanged frames,
 and uses the existing progress resize watcher to rebuild the caller prompt and
@@ -270,10 +271,10 @@ traversals conservatively retry deferred roots unless cancelled.
 Conversion dispatch uses the shared
 `ImageFormat` type and the same supported extensions in CLI and interactive discovery.
 
-[`isocmd.infra.imageCacheStore`](modules/isocmd/infra/imageCacheStore.cppm) owns
+[`isocmd.search.backend.imageCacheStore`](modules/isocmd/search/backend/imageCacheStore.cppm) owns
 `ImageCacheStore`, with eight typed cache entries, each containing a file vector
 and its mutex. `kindFor()` maps search modes to cache kinds. Consumers import
-`infra.imageCacheStore` directly and access the corresponding entry through
+`search.backend.imageCacheStore` directly and access the corresponding entry through
 `imageCaches.entry(kind)` on the UI thread after workers join, or while holding the
 entry mutex. Parallel discovery takes one immutable `lookupSnapshot()` before
 submitting directory tasks and shares it by const reference until all submitted
@@ -284,7 +285,7 @@ into the discovered-path set after all workers join, without copying unique path
 strings. The live cache is merged only if cancellation has not been requested
 at the commit boundary; cancelled discoveries are discarded while existing cache
 entries and processed-file counts are preserved. `IsoListStore` in
-`isocmd.infra.isoList` owns the in-memory ISO list and its mutex.
+`isocmd.database.isoList` owns the in-memory ISO list and its mutex.
 `VerboseResultStore` in `isocmd.ops.opResults` owns the result mutex.
 `isocmd.ui.info.verbose` reads the published results for display. New conversion outputs and
 existing regular ISO destinations are passed back to the batch controller for
@@ -305,7 +306,7 @@ The three groups separate access responsibilities without changing session lifet
 | `IsoListViewState` | Editor-thread-owned filtering, selection and pagination. |
 | `WorkerCoordination` | Import and watcher lifecycle, cancellation, completion notification and output synchronization. |
 
-[`isocmd.selection.selectionViewState`](modules/isocmd/selection/selectionViewState.cppm)
+[`isocmd.selection.state`](modules/isocmd/selection/state.cppm)
 defines the editor-owned `PendingIsoSelection`, `SelectionViewState` and
 `IsoListViewState` types. ISO and conversion views share the `SelectionViewState`
 definition but own independent instances of it. List reload helpers borrow `IsoListViewState`,
@@ -330,7 +331,7 @@ miscellaneous UI state module:
 
 | State | Owning module |
 | --- | --- |
-| `IsoListStore::dirty_` | `isocmd.infra.isoList` |
+| `IsoListStore::dirty_` | `isocmd.database.isoList` |
 | `isNonInteractive` | `isocmd.app.execMode` |
 | `ITEMS_PER_PAGE` | `isocmd.ui.display.listDisplayState` |
 | `lockFileDescriptor` | `isocmd.app.instanceLockState` |
@@ -342,10 +343,10 @@ The selection and filter code preserves the relationship between the displayed l
 and the underlying paths as lists are refreshed or reordered. Staged selections
 must not silently change targets when displayed indices change.
 
-The `isocmd.selection.pendingSelection` module owns path staging, index resolution,
-range compression and ISO pending-display projection (`pendingSelection.cpp`).
-The `isocmd.selection.selectionGuards` module (`selectionGuards.cppm` and
-`selectionGuards.cpp`) contains selection-specific scope guards. Both ordinary
+The `isocmd.selection.pending` module owns path staging, index resolution,
+range compression and ISO pending-display projection (`pending.cpp`).
+The `isocmd.selection.guards` module (`guards.cppm` and
+`guards.cpp`) contains selection-specific scope guards. Both ordinary
 tokenization and pending selection use
 `isocmd.input.indexParsing` for strict positive indices and inclusive ranges;
 ordinary tokenization retains its diagnostic categories, while pending selection
@@ -398,7 +399,7 @@ snapshotted using resolved directory paths. Transfers cannot overwrite another
 selected source, even with `-o` or through a directory alias (`SelectedSource`).
 Transfer destination prompting, validation and deletion confirmation live in `src/ops/cpMvRm/prompt.cpp`
 (`isocmd.ops.cpMvRm.prompt`); reusable editor scope guards live in
-`src/input/lineEditor/editorGuards.cpp` (`isocmd.input.lineEditor.editorGuards`). The actual copy, move
+`src/input/lineEditor/guards.cpp` (`isocmd.input.lineEditor.guards`). The actual copy, move
 and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`
 within `src/ops/cpMvRm/`. Their common module interface is
 `isocmd.ops.cpMvRm.engine`.
@@ -651,7 +652,7 @@ requires successful verification when requested. Write speed excludes readback.
 
 [`modules/isocmd/threadpool/threadpool.cppm`](modules/isocmd/threadpool/threadpool.cppm)
 and [`src/threadpool/threadpool.cpp`](src/threadpool/threadpool.cpp) define the
-reusable `ThreadPool` and shared static pool. `enqueue()` returns the future of a
+reusable `ThreadPool` and shared static pool. The separate `isocmd.threadpool.threadCaps` module owns worker concurrency limits. `enqueue()` returns the future of a
 `std::packaged_task`. Queue nodes store a `MoveOnlyTask` wrapping
 `std::move_only_function<void()>`.
 Each lock-free queue owns reusable hazard pointer slots. A queue operation
@@ -689,7 +690,7 @@ Important shared-state contracts:
   `observeCancellation()` records whether an individual operation actually saw
   the stop request. Distinguish cancellation from failure, skip and success.
 - `VerboseResultStore` in `ops.opResults` owns shared results and their mutex;
-  `IsoListStore` in `infra.isoList` owns the ISO list and its mutex.
+  `IsoListStore` in `database.isoList` owns the ISO list and its mutex.
   ISO list views retain stable vector identity for pending selections; borrowed
   mutable access is restricted by the existing lock or quiescent-phase contract.
   Result publication uses the existing batched locking; result views are read
@@ -730,10 +731,10 @@ List, pause and ordinary editor prompts reuse their respective descriptors. Paus
 mask and interruptible wait. The USB relay uses a blocking reader and separate
 notification bytes for cancellation and resizing.
 
-The `editorKeybindings` module owns hotkeys, binding registration and pending
+The `keybindings` module owns hotkeys, binding registration and pending
 text restoration. The `promptCompletion` module owns candidates, completion
 pagination and repainting. It binds Tab and Ctrl+L for completion prompts
-and asks `editorKeybindings` to prepare retained text. The search prompt
+and asks `keybindings` to prepare retained text. The search prompt
 guard in `src/search/ui/folderSearch.cpp` restores the previous editor state.
 
 The generic UI in `src/ui/` handles list output, pagination, themes, terminal

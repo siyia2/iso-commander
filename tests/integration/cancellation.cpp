@@ -14,7 +14,7 @@ import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 import isocmd.ui.display.themes;
 import isocmd.search.backend.isoTraversal;
-import isocmd.search.backend.searchObservers;
+import isocmd.search.backend.reporting;
 
 namespace isocmd_tests {
 
@@ -63,8 +63,8 @@ namespace isocmd_tests {
 			          std::string(getCpMvRmColors().error_label) + "Cancelled") && !error.contains('\n'));
 		}
 		std::vector<std::string> files; std::size_t scanCancellations = 0; std::mutex fm;
-		const SearchObservers observers{.cancelled = [&] { ++scanCancellations; }};
-		discoverIsoFiles(tmp.path, files, bytes, fm, -1, false, observers);
+		const SearchCallbacks callbacks{.cancelled = [&] { ++scanCancellations; }};
+		discoverIsoFiles(tmp.path, files, bytes, fm, -1, false, callbacks);
 		CHECK(files.empty() && scanCancellations == 1);
 		GlobalState::g_operationCancelled = false;
 		ec.clear(); CHECK(bufferedCopyWithProgress(src, dst, &bytes, ec)); CHECK(readFile(dst) == "source" && bytes == 6);

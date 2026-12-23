@@ -14,7 +14,7 @@ import isocmd.ops.opResults;
 import isocmd.threadpool.workerGroup;
 
 import isocmd.infra.cancellation;
-import isocmd.infra.threadCaps;
+import isocmd.threadpool.threadCaps;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
 import isocmd.ops.mountUmount.mount;

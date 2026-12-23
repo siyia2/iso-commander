@@ -9,7 +9,7 @@ module isocmd.database.refreshReport;
 
 import std;
 import isocmd.database.databaseOps;
-import isocmd.infra.isoList;
+import isocmd.database.isoList;
 import isocmd.infra.cancellation;
 
 /**

@@ -14,7 +14,7 @@ import isocmd.ui.info.verbose;
 import isocmd.ui.display.themes;
 import isocmd.database.databaseOps;
 import isocmd.search.backend.isoTraversal;
-import isocmd.search.backend.searchObservers;
+import isocmd.search.backend.reporting;
 
 namespace isocmd_tests {
 
@@ -598,8 +598,8 @@ namespace isocmd_tests {
 		for (int depth : {0, 1, -1}) {
 			std::vector<std::string> files; std::unordered_set<std::string> errors;
 			std::atomic<std::size_t> total{0}; std::mutex fm;
-			const SearchObservers observers{.error = [&](std::string_view path, std::string_view) { errors.emplace(path); }};
-			discoverIsoFiles(tmp.path, files, total, fm, depth, false, observers);
+			const SearchCallbacks callbacks{.error = [&](std::string_view path, std::string_view) { errors.emplace(path); }};
+			discoverIsoFiles(tmp.path, files, total, fm, depth, false, callbacks);
 			std::vector<std::string> expected{(tmp.path/"a.ISO").string()};
 			if (depth != 0) expected.push_back((tmp.path/"nested/b.iso").string());
 			if (depth == -1) expected.push_back((tmp.path/"nested/deeper/c.iso").string());

@@ -8,7 +8,7 @@
 module isocmd.input.lineEditor.promptCompletion;
 
 import std;
-import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.keybindings;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.ui.display.listDisplayState;

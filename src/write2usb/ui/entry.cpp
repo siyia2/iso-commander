@@ -14,7 +14,7 @@ import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.cancellation;
 import isocmd.input.terminalControl;
-import isocmd.input.lineEditor.editorKeybindings;
+import isocmd.input.lineEditor.keybindings;
 import isocmd.input.lineEditor.promptCompletion;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.listDisplayState;

@@ -14,7 +14,7 @@ import isocmd.converters.shared.imageFormat;
 import isocmd.converters.shared.sizeEstimation;
 import isocmd.ops.opResults;
 import isocmd.infra.cancellation;
-import isocmd.infra.threadCaps;
+import isocmd.threadpool.threadCaps;
 import isocmd.database.databaseOps;
 import isocmd.ops.conversion.convert;
 import isocmd.threadpool.threadpool;

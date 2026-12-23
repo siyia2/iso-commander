@@ -22,8 +22,8 @@ import isocmd.filter.backend.filterEngine;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.stringListView;
 import isocmd.ui.interaction.pagination;
-import isocmd.infra.isoList;
-import isocmd.infra.imageCacheStore;
+import isocmd.database.isoList;
+import isocmd.search.backend.imageCacheStore;
 import isocmd.ui.display.listDisplayState;
 import isocmd.util.scopeGuards;
 

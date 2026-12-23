@@ -8,10 +8,10 @@
 #include "../common/testHarness.h"
 
 import isocmd.ui.display.sortRefresh;
-import isocmd.infra.imageCacheStore;
+import isocmd.search.backend.imageCacheStore;
 import isocmd.converters.shared.imageFormat;
-import isocmd.infra.isoList;
-import isocmd.infra.threadCaps;
+import isocmd.database.isoList;
+import isocmd.threadpool.threadCaps;
 import isocmd.threadpool.threadpool;
 import isocmd.util.scopeGuards;
 import isocmd.ui.display.listDisplayState;

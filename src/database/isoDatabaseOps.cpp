@@ -12,9 +12,9 @@ module isocmd.database.databaseOps;
 import std;
 import isocmd.platform.posix;
 import isocmd.infra.stringCaches;
-import isocmd.infra.isoList;
+import isocmd.database.isoList;
 import isocmd.infra.paths;
-import isocmd.infra.threadCaps;
+import isocmd.threadpool.threadCaps;
 import isocmd.threadpool.workerGroup;
 
 /**

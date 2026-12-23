@@ -13,8 +13,8 @@ import isocmd.converters.shared.imageFormat;
 import isocmd.ui.info.help;
 
 // Third-Party Library Headers
-import isocmd.infra.isoList;
-import isocmd.infra.imageCacheStore;
+import isocmd.database.isoList;
+import isocmd.search.backend.imageCacheStore;
 import isocmd.filter.backend.filterEngine;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.promptCompletion;

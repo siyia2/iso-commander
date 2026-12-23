@@ -9,18 +9,18 @@ module isocmd.search.backend.isoTraversal;
 
 import std;
 import isocmd.infra.cancellation;
-import isocmd.search.backend.searchObservers;
+import isocmd.search.backend.reporting;
 
 /**
  * @brief Traverses ISO files without formatting output or managing terminal state.
  */
 void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string>& isoFiles,
 	std::atomic<std::size_t>& totalFiles, std::mutex& traverseFilesMutex,
-	int maxDepth, bool collectDetails, const SearchObservers& observers) {
+	int maxDepth, bool collectDetails, const SearchCallbacks& callbacks) {
 
 	const std::size_t BATCH_SIZE = 100;
 	std::vector<std::string> localIsoFiles;
-	SearchFileCounter fileCounter(totalFiles, observers);
+	SearchFileCounter fileCounter(totalFiles, callbacks);
 
 	auto iequals = [](const std::string_view& a, const std::string_view& b) {
 
@@ -40,7 +40,7 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 
 			if (GlobalState::g_operationCancelled.load()) {
 				fileCounter.flush();
-				if (observers.cancelled) observers.cancelled();
+				if (callbacks.cancelled) callbacks.cancelled();
 				break;
 			}
 
@@ -76,7 +76,7 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 
 	} catch (const std::filesystem::filesystem_error& e) {
 		fileCounter.flush();
-		if (collectDetails && observers.error) observers.error(path.string(), e.what());
+		if (collectDetails && callbacks.error) callbacks.error(path.string(), e.what());
 	}
 	fileCounter.flush();
 

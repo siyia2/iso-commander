@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file pendingSelection.cppm
- * @brief Staged selections across pages and filtered lists.
+ * @file pending.cppm
+ * @brief Pending selections across pages and filtered lists.
  */
 
-export module isocmd.selection.pendingSelection;
+export module isocmd.selection.pending;
 
 import std;
-import isocmd.selection.selectionViewState;
+import isocmd.selection.state;
 import isocmd.infra.refreshState;
 
 export {

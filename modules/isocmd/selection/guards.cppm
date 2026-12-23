@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file selectionGuards.cppm
+ * @file guards.cppm
  * @brief RAII guards for selection keybindings and ISO list state.
  */
 
-export module isocmd.selection.selectionGuards;
+export module isocmd.selection.guards;
 
 import std;
 

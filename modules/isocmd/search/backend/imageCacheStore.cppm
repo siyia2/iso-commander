@@ -5,7 +5,7 @@
  * @brief Per-format image caches and read-only search snapshots.
  */
 
-export module isocmd.infra.imageCacheStore;
+export module isocmd.search.backend.imageCacheStore;
 
 import std;
 export import isocmd.converters.shared.imageFormat;

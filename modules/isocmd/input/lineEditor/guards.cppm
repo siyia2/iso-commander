@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file editorGuards.cppm
+ * @file guards.cppm
  * @brief Scoped restoration of native editor callbacks and key bindings.
  */
 
-export module isocmd.input.lineEditor.editorGuards;
+export module isocmd.input.lineEditor.guards;
 
 export {
 	/**

@@ -6,8 +6,8 @@
 module isocmd.ui.display.sortRefresh;
 
 import std;
-import isocmd.infra.imageCacheStore;
-import isocmd.infra.isoList;
+import isocmd.search.backend.imageCacheStore;
+import isocmd.database.isoList;
 import isocmd.converters.shared.imageFormat;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.workerGroup;
