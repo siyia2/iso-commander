@@ -486,7 +486,7 @@ namespace {
 			if (previous == deviceIdentities.end() || current == currentIdentities.end() ||
 				*previous != *current || info == devicePrompt.deviceInfos.end() || info->error ||
 				info->size != size || info->driveName != getDriveName(device)) {
-				validationErrors.emplace_back("Device validation failed; try again");
+				validationErrors.emplace_back("Device validation failed");
 				return {};
 			}
 		}

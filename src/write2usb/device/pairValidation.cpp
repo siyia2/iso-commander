@@ -239,9 +239,10 @@ namespace WriteValidation {
  * @param selectedIsos     Ordered ISOs corresponding to the indices.
  * @param noPermissions    True if the process lacks root; validation is
  *                         skipped and a privilege error is reported.
- * @param validationErrors Receives one message per failure.
- * @return The valid (IsoInfo, device) pairs, or an empty vector if any
- *         validation failed.
+ * @param validationErrors Receives all live validation errors or the first confirmed validation error.
+ * @param confirmedSizes   Freshly confirmed device capacities, or nullptr for live validation.
+ * @return Passing (IsoInfo, device) pairs in live mode; an empty vector on
+ *         any failure in confirmed mode or when permissions are lacking.
  */
 static std::vector<std::pair<IsoInfo, std::string>> validateDeviceBatch(
 	const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
