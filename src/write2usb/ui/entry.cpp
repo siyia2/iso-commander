@@ -523,8 +523,8 @@ namespace {
  * for final user confirmation. After confirmation, compares selected targets against their
  * recorded generation (when available), capacity and model, then repeats mapping validation.
  * Any failure rejects the entire batch and returns to selection; unrelated device changes
- * do not invalidate confirmed targets. Identity-change messages reflect the selection count.
- * The check does not bind the device generation to a subsequently opened descriptor.
+ * do not invalidate confirmed targets. The check does not bind the device generation to
+ * a subsequently opened descriptor.
  *
  * @param discover Callback that supplies the available USB devices.
  * @param noPermissions Whether the caller lacks authorization to write the devices.
