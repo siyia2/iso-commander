@@ -420,7 +420,9 @@ namespace {
  * The raw destination is exclusively claimed for writing and optional verification;
  * conflicting claims cause open to fail. The descriptor guard releases the claim on exit.
  * This does not verify the selected disk generation or prevent physical removal.
- * The Windows writer does not use this raw destination open.
+ * Both the source ISO and raw destination descriptors use O_CLOEXEC.
+ * The Windows writer does not use this raw destination open; it claims the
+ * target separately during signature wiping.
  *
  * @par Raw write path
  * Uses two 4 MiB sector-aligned buffers, rounded down to the device's
@@ -460,7 +462,7 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	const auto& token = row.cancelToken;
 	if (observeUsbWriteCancellation(token, &row.cancelObserved)) return false;
 
-	io::FdGuard iso(posix::open(isoPath.c_str(), posix::kO_RDONLY));
+	io::FdGuard iso(posix::open(isoPath.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC));
 	if (iso.fd == -1) return row.fail();
 
 	posix::Stat sb;
@@ -474,7 +476,7 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 
 	if (observeUsbWriteCancellation(token, &row.cancelObserved)) return false;
 	io::FdGuard dev(posix::open(device.c_str(),
-		(row.verifyRequested ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT | posix::kO_EXCL));
+		(row.verifyRequested ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT | posix::kO_EXCL | posix::kO_CLOEXEC));
 	if (dev.fd == -1) return row.fail();
 
 	int sectorSize = 0;

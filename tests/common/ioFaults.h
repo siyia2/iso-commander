@@ -119,6 +119,8 @@ namespace isocmd_tests::io_faults {
 		std::atomic<std::size_t> calls{0};
 		// Actual descriptor flags seen by the positional-write wrapper.
 		std::atomic<int> statusFlags{-1};
+		// Descriptor flags observed on the actual intercepted descriptor.
+		std::atomic<int> descriptorFlags{-1};
 		// Count simulated results that require an actual successful syscall first.
 		std::atomic<std::size_t> effects{0};
 
@@ -131,6 +133,7 @@ namespace isocmd_tests::io_faults {
 			steps = sequence;
 			calls = 0;
 			statusFlags = -1;
+			descriptorFlags = -1;
 			effects = 0;
 
 		}

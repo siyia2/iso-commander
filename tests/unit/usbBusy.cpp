@@ -119,6 +119,23 @@ namespace isocmd_tests {
 			CHECK(f.label() == "[BUSY]");
 		}
 		CHECK(f.label().empty());
+
+		// A display batch retains its mount snapshot, while live validation refreshes it.
+		f.mounted(true);
+		const auto mounted = readMountSources(f.paths);
+		f.mounted(false);
+		const auto idle = readMountSources(f.paths);
+		CHECK(WriteValidation::deviceStatusLabel(f.device, f.paths, mounted) == "[MOUNTED]");
+		CHECK(WriteValidation::deviceStatusLabel(f.device, f.paths, idle).empty());
+		CHECK(WriteValidation::deviceStatusLabel((f.paths.dev/"sdb").string(), f.paths, mounted).empty());
+		writeFile(f.inflight, "0 2\n");
+		CHECK(WriteValidation::deviceStatusLabel(f.device, f.paths, mounted) == "[MOUNTED]");
+		CHECK(WriteValidation::deviceStatusLabel(f.device, f.paths, idle) == "[BUSY]");
+		writeFile(f.inflight, "0 0\n");
+		f.mounted(true);
+		CHECK(WriteValidation::deviceStatusLabel(f.device, f.paths, idle).empty());
+		CHECK(f.label() == "[MOUNTED]");
+		checkRejected(f, "or its partitions are mounted");
 	}
 
 	/**

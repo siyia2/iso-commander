@@ -87,6 +87,12 @@ export {
 		std::string_view deviceStatusLabel(const std::string& device, const DeviceDiscoveryPaths& paths = {});
 
 		/**
+		 * @brief Same status, using a mount snapshot shared across several devices.
+		 */
+		std::string_view deviceStatusLabel(const std::string& device, const DeviceDiscoveryPaths& paths,
+			const std::vector<std::string>& mountSources);
+
+		/**
 		 * @brief Runs the device-level checks, independent of which ISO is paired with it.
 		 *
 		 * Checks that the device is a removable USB flash drive, is not reserved by

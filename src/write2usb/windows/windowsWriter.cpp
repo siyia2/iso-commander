@@ -502,12 +502,17 @@ namespace {
 
 		/**
 		 * @brief Erase all detectable filesystem/partition signatures on @p device.
+		 *
+		 * Requires an exclusive close-on-exec device descriptor. The claim is
+		 * released on return, before subsequent partitioning.
 		 */
 		bool wipeDeviceSignatures(const std::string& device) {
 
 			if (windowsCancelled()) return false;
 
-			const int fd = posix::open(device.c_str(), posix::kO_RDWR | posix::kO_CLOEXEC);
+			// O_EXCL: refuse to wipe a disk that is mounted or otherwise claimed.
+			const int fd = posix::open(device.c_str(),
+				posix::kO_RDWR | posix::kO_EXCL | posix::kO_CLOEXEC);
 			if (fd < 0) return false;
 
 			blkid_probe pr = blkid_new_probe();

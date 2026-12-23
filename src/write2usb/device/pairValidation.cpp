@@ -123,10 +123,17 @@ namespace WriteValidation {
 	 */
 	std::string_view deviceStatusLabel(const std::string& device, const DeviceDiscoveryPaths& paths) {
 
-		if (isDeviceMounted(device, paths)) return "[MOUNTED]";
+		return deviceStatusLabel(device, paths, readMountSources(paths));
+
+	}
+
+	/** @brief Same indicator, judged against a caller-supplied mount snapshot. */
+	std::string_view deviceStatusLabel(const std::string& device, const DeviceDiscoveryPaths& paths,
+		const std::vector<std::string>& mountSources) {
+
+		if (isDeviceMounted(device, paths, mountSources)) return "[MOUNTED]";
 		if (g_drainingManager.isDeviceDraining(device) || isDeviceBusy(device, paths)) return "[BUSY]";
 		return {};
-
 	}
 
 	/**

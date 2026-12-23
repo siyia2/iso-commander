@@ -312,6 +312,24 @@ namespace isocmd_tests {
 			// Each invocation runs in its own process with isolated configuration.
 			configCache.set("buffered_writes", mode == "buffered" ? "on" : "off");
 			CHECK(write2usbBufferedEnabled() == (mode == "buffered"));
+			// Hold a competing kernel claim on the verified disposable loop.
+			{
+				struct Claim {
+					int fd;
+					~Claim() { if (fd >= 0) posix::close(fd); }
+				} claim{posix::open(device.c_str(), posix::kO_RDWR | posix::kO_EXCL | posix::kO_CLOEXEC)};
+				CHECK(claim.fd >= 0);
+				std::string initial(4096, '\0'), actual(4096, '\0');
+				CHECK(posix::pread(pinned.fd, initial.data(), initial.size(), 0) == static_cast<long>(initial.size()));
+				std::vector<ProgressInfo> progress;
+				progress.emplace_back(iso.filename().string(), device.string(), "test", iso.string());
+				GlobalState::g_operationCancelled = false;
+				CHECK(!writeIsoToDevice(iso.string(), device.string(), 0, progress));
+				CHECK(progress.front().failed && !progress.front().writeCompleted);
+				CHECK(posix::pread(pinned.fd, actual.data(), actual.size(), 0) == static_cast<long>(actual.size()));
+				CHECK(actual == initial);
+				CHECK(readFile("/proc/self/mountinfo") == before);
+			}
 			checkWindowsWrite(iso, device, total, before);
 			checkWindowsLayout(sys, device, fatPart, full);
 			checkWindowsVolumes(sandbox, source, sys, fatPart, ntfsPart, full, before);

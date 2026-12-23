@@ -588,14 +588,18 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
 ### Main components
 
 - `device/deviceDiscovery.cpp`: Linux sysfs device discovery and mounted-device checks.
-- `device/pairValidation.cpp`: mapping validation and capacity checks.
-- `ui/entry.cpp`: interactive mapping, confirmation and error presentation. The mapping prompt uses the existing editor idle hook to discover devices and check mounted/busy labels every 300 ms. Metadata is rebuilt when the device path set or available sysfs `diskseq` generation changes (path-only fallback when unavailable); the screen is repainted only when its rendered content changes, preserving the input buffer. Confirmation and error prompts retain their existing repaint behavior. After confirmation, selected targets are compared with the selection snapshot (generation, capacity and model), and existing mapping validation is repeated before dispatch using the freshly checked capacities and a single mount-table snapshot for the batch. The first changed or invalid target stops the current validation pass, rejects the entire batch and returns to selection without dispatch. Identity validation failures use a single diagnostic regardless of the number of selected destinations; unrelated hotplug events do not invalidate the selection. This check does not bind a confirmed target to a disk generation at open time.
+- `device/pairValidation.cpp`: mapping validation, capacity checks and device status labels. Status labels can use a caller-supplied mount-source snapshot; mounted status takes priority over busy status.
+- `ui/entry.cpp`: interactive mapping, confirmation and error presentation. The mapping prompt uses the existing editor idle hook to discover devices and check mounted/busy labels every 300 ms. Each nonempty device-list render reads the mount sources once and shares that snapshot across its rows; busy checks remain per-device. The display snapshot is separate from final mapping validation. Metadata is rebuilt when the device path set or available sysfs `diskseq` generation changes (path-only fallback when unavailable); the screen is repainted only when its rendered content changes, preserving the input buffer. Confirmation and error prompts retain their existing repaint behavior. After confirmation, selected targets are compared with the selection snapshot (generation, capacity and model), and existing mapping validation is repeated before dispatch using the freshly checked capacities and a single mount-table snapshot for the batch. The first changed or invalid target stops the current validation pass, rejects the entire batch and returns to selection without dispatch. Identity validation failures use a single diagnostic regardless of the number of selected destinations; unrelated hotplug events do not invalidate the selection. This check does not bind a confirmed target to a disk generation at open time.
 - `ui/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
 - `ui/resizeAndProgress.cpp`: per-device progress rows, screen repaint and resize handling.
 - `ui/formatting.cpp`: ISO filename truncation with extension preservation and a minimum stem length.
-- `writer/writer.cpp`: common `writeIsoToDevice()` entry point and raw ISO streaming. The raw destination is opened with `O_DIRECT | O_EXCL`; a conflicting block-device claim causes opening to fail. The descriptor and exclusive claim are retained through writing and optional verification and released by the descriptor guard. Windows media are dispatched before this open and retain their separate multi-stage access lifecycle. Exclusive claiming does not verify device generation or prevent physical removal.
+- `writer/writer.cpp`: common `writeIsoToDevice()` entry point and raw ISO streaming. The source ISO is opened with `O_RDONLY | O_CLOEXEC`. The raw destination is opened with `O_DIRECT | O_EXCL | O_CLOEXEC`; a conflicting block-device claim causes opening to fail. The descriptor and exclusive claim are retained through writing and optional verification and released by the descriptor guard. Windows media are dispatched before this open and retain their separate multi-stage access lifecycle. Exclusive claiming does not verify device generation or prevent physical removal.
 - `windows/windowsWriter.cpp`: Windows media classification, partitioning, formatting,
-  mount lifecycle, copy orchestration and verification.
+  mount lifecycle, copy orchestration and verification. Signature wiping opens the
+  target with `O_RDWR | O_EXCL | O_CLOEXEC` and fails before wiping if the
+  exclusive claim cannot be acquired. The probe and descriptor are released
+  before partitioning with `parted`; the claim does not span the entire Windows
+  writing workflow.
 - `windows/windowsWriterEngine.cpp`: actual file and directory copy engine, buffered
   and direct I/O, alignment, short-write recovery and exact-length finalization.
 - `detection/isoDetection.cpp`: Windows media detection.
@@ -615,7 +619,7 @@ responsibility:
 - `detection/isoDetection.cppm`: ISO format detection.
 - `windows/`: Windows writer and writer engine.
 - `device/deviceDiscovery.cppm`: device discovery and device information.
-- `device/pairValidation.cppm`: mapping and device validation.
+- `device/pairValidation.cppm`: mapping and device validation, including status-label overloads for standalone checks and shared mount snapshots.
 - `state/writeState.cppm`: USB task identity, settings, progress state and batch
   synchronization and cancellation contracts.
 - `ui/resizeAndProgress.cppm`: progress screen interface and lifecycle.

@@ -250,6 +250,36 @@ namespace {
 
 	}
 
+	/** @brief Restore the disposable target sentinel before each fault case. */
+	static void resetRawDevice(int fd, const std::string& sentinel) {
+
+		std::size_t done = 0;
+		while (done < sentinel.size()) {
+			const auto n = posix::pwrite(fd, sentinel.data() + done, sentinel.size() - done, done);
+			if (n < 0 && posix::error() == posix::kEINTR) continue;
+			CHECK(n > 0); done += static_cast<std::size_t>(n);
+		}
+		CHECK(posix::fsync(fd) == 0);
+
+	}
+
+	/** @brief Check written bytes and the untouched sentinel tail. */
+	static void checkRawDevice(int fd, const std::string& sentinel, const std::string& paddedImage, std::size_t written) {
+
+		CHECK(written <= paddedImage.size());
+		std::string actual(sentinel.size(), '\0');
+		std::size_t done = 0;
+		while (done < actual.size()) {
+			const auto n = posix::pread(fd, actual.data() + done, actual.size() - done, done);
+			if (n < 0 && posix::error() == posix::kEINTR) continue;
+			CHECK(n > 0); done += static_cast<std::size_t>(n);
+		}
+		std::string expected = sentinel;
+		expected.replace(0, written, paddedImage, 0, written);
+		CHECK(actual == expected);
+
+	}
+
 	// Called only after the existing privileged fixture has pinned the loop device
 	// and verified its exact root-owned disposable backing inode and capacity.
 	/**
@@ -277,32 +307,8 @@ namespace {
 		const std::size_t chunk = (4 * 1024 * 1024 / sector) * sector;
 		CHECK(chunk > sector && paddedImage.size() > chunk);
 		const std::string sentinel(paddedImage.size() + sector, '\x5a');
-		auto resetDevice = [&] {
-
-			std::size_t done = 0;
-			while (done < sentinel.size()) {
-				const auto n = posix::pwrite(seedFd.fd, sentinel.data() + done, sentinel.size() - done, done);
-				if (n < 0 && posix::error() == posix::kEINTR) continue;
-				CHECK(n > 0); done += static_cast<std::size_t>(n);
-			}
-			CHECK(posix::fsync(seedFd.fd) == 0);
-
-		};
-		auto checkDevice = [&](std::size_t written) {
-
-			CHECK(written <= paddedImage.size());
-			std::string actual(sentinel.size(), '\0');
-			std::size_t done = 0;
-			while (done < actual.size()) {
-				const auto n = posix::pread(pinned, actual.data() + done, actual.size() - done, done);
-				if (n < 0 && posix::error() == posix::kEINTR) continue;
-				CHECK(n > 0); done += static_cast<std::size_t>(n);
-			}
-			std::string expected = sentinel;
-			expected.replace(0, written, paddedImage, 0, written);
-			CHECK(actual == expected);
-
-		};
+		auto resetDevice = [&] { resetRawDevice(seedFd.fd, sentinel); };
+		auto checkDevice = [&](std::size_t written) { checkRawDevice(pinned, sentinel, paddedImage, written); };
 		int failures = 0;
 		auto run = [&](const char* name, Plan& plan, bool success, bool cancelled, std::size_t written,
 		               std::optional<std::size_t> syncCalls = {}, std::size_t unalignedEffects = 0,
@@ -345,6 +351,17 @@ namespace {
 			}
 
 		};
+		{
+			Plan p;
+			p[Call::Read].set(input, {});
+			p[Call::Write].set(output, {});
+			run("close-on-exec descriptors", p, true, false, paddedImage.size());
+			for (const auto call : {Call::Read, Call::Write}) {
+				CHECK(p[call].calls.load() > 0);
+				const int flags = p[call].descriptorFlags.load();
+				CHECK(flags >= 0 && (flags & posix::kFD_CLOEXEC));
+			}
+		}
 		checkRawTransfers(run, input, output, sector, chunk, paddedImage);
 		checkDirectWriteRestarts(run, output, sector, paddedImage);
 		checkRawCleanup(run, output, sector, paddedImage);

@@ -228,13 +228,16 @@ namespace MappingPrompt {
 		if (deviceInfos.empty()) {
 			appendText(text, {" ", wt.colorFailure, "No USB flash drives detected!", wt.editorResetCol, "\n"});
 		} else {
+			// One mount table snapshot for all rows of this render.
+			const DeviceDiscoveryPaths paths{};
+			const auto mountSources = readMountSources(paths);
 			for (const auto& dev : deviceInfos) {
 				if (dev.error) {
 					appendText(text, {" ", wt.colorFailure, dev.path, " (error)", wt.editorResetCol, "\n"});
 				} else {
 					appendText(text, {wt.deviceCol, " ", dev.path, wt.infoLabel, " <", dev.driveName,
 						"> ", UI::Palette::DimGray, "(", wt.sizeCol, dev.sizeStr, UI::Palette::DimGray, ")"});
-					const auto status = WriteValidation::deviceStatusLabel(dev.path);
+					const auto status = WriteValidation::deviceStatusLabel(dev.path, paths, mountSources);
 					if (!status.empty())
 						appendText(text, {wt.colorFailure, " ", status, wt.editorResetCol});
 					text += '\n';

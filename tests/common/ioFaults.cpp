@@ -5,6 +5,7 @@
  * @brief Implements scoped syscall fault injection for integration and privileged tests.
  */
 
+#include <fcntl.h>
 #include "ioFaults.h"
 
 namespace isocmd_tests::io_faults {
@@ -21,6 +22,11 @@ namespace isocmd_tests::io_faults {
 			if (!plan) return {};
 			auto& rule = (*plan)[op];
 			if (!rule.target || !rule.target->matches(fd)) return {};
+			{
+				const int saved = posix::error();
+				rule.descriptorFlags.store(posix::fcntl(fd, F_GETFD), std::memory_order_relaxed);
+				posix::error() = saved;
+			}
 			if (op == Call::Pwrite) {
 				const int saved = posix::error();
 				rule.statusFlags.store(posix::fcntl(fd, posix::kF_GETFL), std::memory_order_relaxed);

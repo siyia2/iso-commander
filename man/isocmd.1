@@ -307,6 +307,11 @@ GPT partition layout with FAT32. Supports UEFI boot, not BIOS.
 Raw sector copy using direct I/O. BIOS and UEFI compatibility depend on
 whether the source ISO supports the corresponding USB boot mode.
 .PP
+Raw writes claim the destination exclusively through writing and optional
+verification. Windows writes claim the destination exclusively during
+initial signature wiping, releasing the claim before partitioning.
+Failure to obtain the respective claim prevents that stage from proceeding.
+.PP
 Windows versions earlier than 10 are not supported.
 The Windows writer requires parted and mkfs.fat, and mkfs.ntfs when an
 NTFS partition is needed.
