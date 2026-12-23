@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file terminalGuards.cpp
+ * @file guards.cpp
  * @brief Implementation of USB prompt editor guards.
  */
 
-module isocmd.write2usb.ui.terminalGuards;
+module isocmd.write2usb.ui.guards;
 
 import std;
 import isocmd.platform.posix;

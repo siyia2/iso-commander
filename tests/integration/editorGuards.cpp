@@ -23,7 +23,7 @@ import isocmd.selection.guards;
 import isocmd.settings.settings;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.interaction.pausePrompts;
-import isocmd.write2usb.ui.terminalGuards;
+import isocmd.write2usb.ui.guards;
 
 namespace isocmd_tests {
 

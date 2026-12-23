@@ -25,7 +25,7 @@ import isocmd.ui.terminal.terminalSize;
 import isocmd.ui.display.themes;
 import isocmd.util.stringManipulation;
 import isocmd.util.scopeGuards;
-import isocmd.write2usb.ui.terminalGuards;
+import isocmd.write2usb.ui.guards;
 import isocmd.ui.terminal.textWidth;
 import isocmd.write2usb.device.deviceDiscovery;
 import isocmd.write2usb.device.pairValidation;

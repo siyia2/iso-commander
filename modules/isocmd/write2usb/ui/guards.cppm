@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file terminalGuards.cppm
+ * @file guards.cppm
  * @brief Line editor guards for USB mapping and confirmation prompts.
  */
 
-export module isocmd.write2usb.ui.terminalGuards;
+export module isocmd.write2usb.ui.guards;
 
 export {
 

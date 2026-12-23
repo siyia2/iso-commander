@@ -582,7 +582,7 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
 - `detection/isoDetection.cpp`: Windows media detection.
 - `writer/`: checksum verification and aligned I/O buffers.
 - `state/`: USB task state, transfer telemetry and asynchronous drain management.
-- `ui/terminalGuards.cpp`: terminal state guards.
+- `ui/guards.cpp`: terminal state guards.
 
 ### Module interfaces
 
@@ -592,7 +592,7 @@ responsibility:
 - `writer/writer.cppm`: common writer entry point.
 - `writer/alignedBuffer.cppm` and `writer/checksum.cppm`: aligned I/O and checksum verification.
 - `state/drainingState.cppm` and `state/telemetry.cppm`: drain lifecycle and transfer telemetry.
-- `ui/terminalGuards.cppm`: terminal state guards.
+- `ui/guards.cppm`: terminal state guards.
 - `detection/isoDetection.cppm`: ISO format detection.
 - `windows/`: Windows writer and writer engine.
 - `device/deviceDiscovery.cppm`: device discovery and device information.
