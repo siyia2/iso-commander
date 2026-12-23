@@ -159,20 +159,29 @@ namespace isocmd_tests {
 	 */
 	void isoNameWidth() {
 
-		CHECK(formatDatabaseSize(0) == "0B");
-		CHECK(formatDatabaseSize(51) == "51B");
-		CHECK(formatDatabaseSize(1023) == "1023B");
-		CHECK(formatDatabaseSize(1024) == "1KiB");
-		CHECK(formatDatabaseSize(1ULL << 20) == "1024KiB");
-		CHECK(formatFileSize(0) == "0.00B");
-		CHECK(formatFileSize(1023) == "1023.00B");
-		CHECK(formatFileSize(1024) == "1.00KiB");
-		CHECK(formatFileSize(1536) == "1.50KiB");
-		CHECK(formatFileSize(1ULL << 20) == "1.00MiB");
-		CHECK(formatFileSize(1ULL << 30) == "1.00GiB");
-		CHECK(formatFileSize(1ULL << 40) == "1.00TiB");
-		CHECK(formatFileSize(1ULL << 50) == "1.00PiB");
-		CHECK(formatFileSize(1ULL << 60) == "1.00EiB");
+		CHECK(formatDatabaseSize(0) == "0 B");
+		CHECK(formatDatabaseSize(51) == "51 B");
+		CHECK(formatDatabaseSize(1023) == "1023 B");
+		CHECK(formatDatabaseSize(1024) == "1 KiB");
+		CHECK(formatDatabaseSize(1ULL << 20) == "1024 KiB");
+
+
+
+
+
+
+
+
+
+		CHECK(formatFileSize(0) == "0.00 B");
+		CHECK(formatFileSize(1023) == "1023.00 B");
+		CHECK(formatFileSize(1024) == "1.00 KiB");
+		CHECK(formatFileSize(1536) == "1.50 KiB");
+		CHECK(formatFileSize(1ULL << 20) == "1.00 MiB");
+		CHECK(formatFileSize(1ULL << 30) == "1.00 GiB");
+		CHECK(formatFileSize(1ULL << 40) == "1.00 TiB");
+		CHECK(formatFileSize(1ULL << 50) == "1.00 PiB");
+		CHECK(formatFileSize(1ULL << 60) == "1.00 EiB");
 		CHECK(truncateIsoName("abcdefghijk.ISO", 10) == "abcde….ISO");
 		CHECK(truncateIsoName("αβγδεζηθ.iso", 9) == "αβγδ….iso");
 		CHECK(truncateIsoName("abc.iso", 20) == "abc.iso");

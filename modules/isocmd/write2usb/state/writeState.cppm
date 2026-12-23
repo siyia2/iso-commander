@@ -59,7 +59,7 @@ export {
 		std::uint64_t size;
 
 		/**
-		 * @brief Human-readable size (e.g., "4.20GiB").
+		 * @brief Human-readable size (e.g., "4.20 GiB").
 		 */
 		std::string sizeStr;
 	};

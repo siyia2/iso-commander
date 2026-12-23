@@ -1429,7 +1429,7 @@ namespace isocmd_tests {
 				step(term, "\n", inputPrompt);
 				frame = step(term, "*stats\n", returnPrompt);
 				CHECK(has(frame, "=== ISO Database ===") && has(frame, "Entries: 2"));
-				CHECK(has(frame, std::to_string(std::filesystem::file_size(db)) + "B / 1024KiB ("));
+				CHECK(has(frame, std::to_string(std::filesystem::file_size(db)) + " B / 1024 KiB ("));
 				step(term, "\n", inputPrompt);
 				expectStep(term, "!clr_paths\n", continuePrompt, "FolderPath database cleared successfully.");
 				CHECK(readFile(paths).empty() && fileLines(db) == expected);
@@ -1695,12 +1695,12 @@ namespace isocmd_tests {
 	 */
 	static std::size_t checkSelectedIsoResize(TerminalSession& term, unsigned short restoreCols) {
 
-		constexpr auto full = " 1> /fixture/selected/images/collection/playstation/samples/iso2.iso (200 B)";
+		constexpr auto full = " 1> /fixture/selected/images/collection/playstation/samples/iso2.iso (200.00 B)";
 		const auto start = term.output.size();
 		term.resize(24, 60);
 		const auto end = waitForRepaintedInput(term, start);
 		const auto narrow = listFrame(term, start, end);
-		CHECK(has(narrow, " 1> …") && has(narrow, "/samples/iso2.iso (200 B)"));
+		CHECK(has(narrow, " 1> …") && has(narrow, "/samples/iso2.iso (200.00 B)"));
 		CHECK(!has(narrow, full));
 		const auto restored = term.output.size();
 		term.resize(24, restoreCols);
@@ -1961,12 +1961,12 @@ namespace isocmd_tests {
 		CHECK(frameStart != std::string::npos);
 		const auto raw = std::string_view(term.output).substr(frameStart, start-frameStart);
 		CHECK(has(raw, "\033[K") && !has(raw, "\r\033[2K"));
-		if (trackBytes) CHECK(has(frame, "Processed: 200.00B / 1000.00B"));
+		if (trackBytes) CHECK(has(frame, "Processed: 200.00 B / 1000.00 B"));
 		const auto cancelStart = start;
 		term.send("\x03");
 		frame = screenFrame(term, start, "INTERRUPTED");
 		CHECK(has(frame, finalProgress) && !has(frame, "Skipped:"));
-		if (trackBytes) CHECK(has(frame, "Processed: 900.00B / 1000.00B"));
+		if (trackBytes) CHECK(has(frame, "Processed: 900.00 B / 1000.00 B"));
 		const auto prompt = waitForNewInput(term, start);
 		const auto output = plain(std::string_view(term.output).substr(cancelStart, prompt-cancelStart));
 		CHECK(!has(output, "100%") && has(output, finalProgress) && !has(output, "Skipped:"));
@@ -1974,7 +1974,7 @@ namespace isocmd_tests {
 		term.resize(24, trackBytes ? 120 : 100);
 		frame = screenFrame(term, start, "INTERRUPTED");
 		CHECK(has(frame, finalProgress) && !has(frame, "Skipped:"));
-		if (trackBytes) CHECK(has(frame, "Processed: 900.00B / 1000.00B"));
+		if (trackBytes) CHECK(has(frame, "Processed: 900.00 B / 1000.00 B"));
 		term.send("n\n");
 
 	}
@@ -2028,7 +2028,7 @@ namespace isocmd_tests {
 				}
 				frame = screenFrame(term, start, "SKIPPED");
 				CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
-				CHECK(has(frame, "Processed: 0.00B / 1000.00B"));
+				CHECK(has(frame, "Processed: 0.00 B / 1000.00 B"));
 				CHECK(has(frame, "Speed: 0.0 kB/s (avg)"));
 				start = waitForNewInput(term, start);
 				term.send("n");

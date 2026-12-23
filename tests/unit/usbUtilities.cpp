@@ -260,6 +260,9 @@ namespace isocmd_tests {
 	 */
 	void progressAndBuffer() {
 
+		CHECK(makeIsoInfo("test.iso", "test.iso", 0).sizeStr == "0.00 B");
+		CHECK(makeIsoInfo("test.iso", "test.iso", 1280ULL << 20).sizeStr == "1.25 GiB");
+
 		std::vector<ProgressInfo> progress;
 		for (int i = 0; i < 4096; ++i) {
 			progress.emplace_back(std::to_string(i), "fake-device", "4 MiB", "source.iso");

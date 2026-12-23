@@ -238,8 +238,9 @@ namespace isocmd_tests {
 		try {
 			setupLineEditorToIgnoreCtrlC(); editorBindKeySequence("\033", exit_handler);
 			updateSkinColor(); UI::Palette::updateDefaultColors();
-			const std::vector<IsoInfo> isos{{"/fixture/iso10.iso", "iso10.iso", 100, "100 B"},
-				{"/fixture/selected/images/collection/playstation/samples/iso2.iso", "iso2.iso", 200, "200 B"}};
+			const std::vector<IsoInfo> isos{makeIsoInfo("/fixture/iso10.iso", "/fixture/iso10.iso", 100),
+				makeIsoInfo("/fixture/selected/images/collection/playstation/samples/iso2.iso",
+					"/fixture/selected/images/collection/playstation/samples/iso2.iso", 200)};
 			auto twoDevices = [] { return std::vector<std::string>{"/dev/zero", "/dev/null"}; };
 			auto cancelled = WriteMapping::collectWithDevices(isos, twoDevices, fakeValidate, false);
 			CHECK(cancelled.empty());

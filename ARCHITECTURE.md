@@ -745,8 +745,8 @@ to avoid wall-clock jumps. Both renderers use
 scaling. Internal telemetry remains in MiB/s. File sizes, device capacities and
 database usage use `isocmd.util.units.sizeFormatting` (`src/util/units/sizeFormatting.cpp`) for binary (1024-based) units.
 Ordinary sizes and device capacities scale automatically from B through EiB
-with two decimal places and no space before the unit; database capacities show exact B below 1024 bytes
-and rounded KiB otherwise, without decimals or a space before the unit. Processed/total sizes and database usage use a spaced slash separator (` / `). Capacity checks remain byte-based.
+with two decimal places and a space before the unit. Database capacities show exact B below 1024 bytes
+and rounded KiB otherwise, without decimals and with a space before the unit. Processed/total sizes and database usage use a spaced slash separator (` / `). Capacity checks remain byte-based.
 USB speeds are right-aligned using the widest combined status and speed field in each frame, with a minimum
 of one separating space. Shared UTF-8 code-point counting,
 ANSI CSI width measurement, clipping and list-row fitting live in
