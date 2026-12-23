@@ -16,7 +16,7 @@ import std;
  */
 std::string formatFileSize(double bytes) {
 
-	constexpr const char* units[] = {" B", " KiB", " MiB", " GiB", " TiB", " PiB", " EiB"};
+	constexpr const char* units[] = {"B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"};
 	std::size_t unit = 0;
 	while (bytes >= 1024 && unit < 6) {
 		bytes /= 1024;

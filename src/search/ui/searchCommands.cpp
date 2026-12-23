@@ -129,7 +129,7 @@ static void displayStatistics(
 			constexpr int isoLabelWidth = 10;
 
 			printLabel("Capacity:", isoLabelWidth);
-			std::cout << formatDatabaseSize(fileSizeInBytes) << "/"
+			std::cout << formatDatabaseSize(fileSizeInBytes) << " / "
 			          << formatDatabaseSize(maxDatabaseSize) << " ("
 			          << std::fixed << std::setprecision(1)
 			          << usagePercentage << "%)"

@@ -359,7 +359,7 @@ namespace {
 			const bool average = final && !finalCancelled_;
 			const bool full = average && !visibleCounters_.skipped;
 			const auto& processed = full ? totalBytesFormatted_ : cachedCompletedBytesFormatted_;
-			appendLine(frame, "Processed: " + processed + "/" + totalBytesFormatted_, indent);
+			appendLine(frame, "Processed: " + processed + " / " + totalBytesFormatted_, indent);
 			const auto speed = average ? rate(full ? job_.totalBytes : bytes, elapsed) + " (avg)" : cachedSpeedFormatted_;
 			appendLine(frame, "Speed: " + speed, indent);
 		}
@@ -595,7 +595,7 @@ namespace {
 
 		std::size_t lastCompletedBytes_ = std::numeric_limits<std::size_t>::max();
 
-		std::string cachedCompletedBytesFormatted_ = "0.00 B";
+		std::string cachedCompletedBytesFormatted_ = "0.00B";
 		std::string cachedSpeedFormatted_ = formatSpeed(0.0);
 
 		ProgressBarResizeWatcher watcher_;
@@ -623,7 +623,7 @@ namespace {
  * running, 30 in the final layout) but is shrunk whenever the terminal
  * is too narrow for the widest line. The fit is computed from worst-case text
  * widths (3-digit percentage, task-count digits, a 5-character time,
- * "1024.00 MiB"-style sizes), so the bar width stays stable instead of
+ * "1024.00MiB"-style sizes), so the bar width stays stable instead of
  * jittering as the numbers grow. The bar never goes below 10 columns; if the
  * terminal is narrower than that allows, lines are clipped (ANSI-escape and
  * UTF-8 aware) instead of wrapping. The last column is always kept free so a

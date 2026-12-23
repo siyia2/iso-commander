@@ -112,7 +112,7 @@ printf 'keep-existing-output' > "$output"
 cli_run 'c2iso: verbose existing output skip' 0 c2iso "$sample"
 cli_record stdout '– c2iso: ' 'sample.img: ISOalrExists' ': ISOalrExists'
 cli_lacks stdout 'IMG → ISO'; cli_summary Conversion 0 0 1; cli_empty stderr
-cli_has stdout "] 100% (0/1)"; cli_has stdout "Processed: 0.00 B/"
+cli_has stdout "] 100% (0/1)"; cli_has stdout "Processed: 0.00B / "
 [ "$(cat "$output")" = 'keep-existing-output' ] || cli_fail 'existing ISO overwritten'
 grep -Fxq -- "$output" "$database" || cli_fail 'skipped ISO missing from database'; cli_pass
 

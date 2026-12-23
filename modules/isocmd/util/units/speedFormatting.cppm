@@ -10,6 +10,6 @@ export module isocmd.util.units.speedFormatting;
 import std;
 
 /**
- * @brief Converts MiB/s to decimal KB/s, MB/s or GB/s with one decimal place.
+ * @brief Converts MiB/s to decimal kB/s, MB/s or GB/s with one decimal place.
  */
 export std::string formatSpeed(double mibPerSec);
