@@ -12,7 +12,7 @@ import isocmd.infra.cancellation;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.keybindings;
 import isocmd.input.lineEditor.promptCompletion;
-import isocmd.settings.settings;
+import isocmd.config.settings;
 import isocmd.ui.display.themes;
 import isocmd.ui.interaction.pausePrompts;
 import isocmd.write2usb.ui.entry;

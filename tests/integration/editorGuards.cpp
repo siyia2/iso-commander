@@ -20,7 +20,7 @@ import isocmd.input.lineEditor.promptCompletion;
 import isocmd.input.lineEditor.guards;
 import isocmd.search.ui.search;
 import isocmd.selection.guards;
-import isocmd.settings.settings;
+import isocmd.config.settings;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.interaction.pausePrompts;
 import isocmd.write2usb.ui.guards;

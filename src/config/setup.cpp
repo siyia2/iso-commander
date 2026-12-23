@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file setupOptions.cpp
+ * @file setup.cpp
  * @brief Configuration file setup and option loading.
  */
 
-module isocmd.settings.settings;
+module isocmd.config.settings;
 
 import std;
 import isocmd.infra.paths;

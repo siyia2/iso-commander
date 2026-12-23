@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file applyConfig.cpp
+ * @file apply.cpp
  * @brief Validation and application of configuration values.
  */
 
 // Applies configuration values to the active application settings.
 
-module isocmd.settings.settings;
+module isocmd.config.settings;
 
 import std;
 

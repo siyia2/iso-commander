@@ -12,7 +12,7 @@ import isocmd.input.history;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.app.main;
-import isocmd.settings.settings;
+import isocmd.config.settings;
 import isocmd.infra.cancellation;
 import isocmd.search.backend.imageCacheStore;
 import isocmd.database.isoList;

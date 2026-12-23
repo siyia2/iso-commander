@@ -11,7 +11,7 @@
 import isocmd.write2usb.writer.writer;
 import isocmd.write2usb.state.writeState;
 import isocmd.infra.cancellation;
-import isocmd.settings.settings;
+import isocmd.config.settings;
 
 namespace isocmd_tests {
 

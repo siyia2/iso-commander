@@ -5,7 +5,7 @@
  * @brief Configuration definitions, validation and interactive settings.
  */
 
-export module isocmd.settings.settings;
+export module isocmd.config.settings;
 
 import std;
 
@@ -99,7 +99,7 @@ export {
 	extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS;
 
 	/**
-	 * @brief CONFIGURATION EFFECTS & PERSISTENCE (applyConfig.cpp, setupOptions.cpp)
+	 * @brief CONFIGURATION EFFECTS & PERSISTENCE (apply.cpp, setup.cpp)
 	 */
 	bool writeConfig(const std::string& configPath, const std::map<std::string, std::string>& config);
 

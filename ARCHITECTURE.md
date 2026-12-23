@@ -78,7 +78,7 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/ui/interaction/`](src/ui/interaction/) | Pagination and interactive pause prompts. |
 | [`src/write2usb/`](src/write2usb/) | Device discovery, mapping, USB execution, telemetry, raw and Windows writers. |
 | [`src/threadpool/`](src/threadpool/) | Reusable worker pool, task queue and completion machinery. |
-| [`src/settings/`](src/settings/) | Configuration defaults, loading, validation and interactive settings. |
+| [`src/config/`](src/config/) | Configuration defaults, loading, validation and interactive settings. |
 | [`src/util/`](src/util/) | Natural sorting and string handling. |
 | [`src/util/units/`](src/util/units/) | Shared decimal speed and binary size formatting. |
 | [`src/infra/`](src/infra/) | Database and configuration paths, and thread-local string caches. |
@@ -681,7 +681,7 @@ keeps its own retired nodes until a scan finds them unprotected or the
 queue is destroyed after all workers join.
 
 The combined thread cap limits the size of the shared pool. Operation-specific
-settings in `src/settings/setupOptions.cpp` guide scheduling. Interactive
+settings in `src/config/setup.cpp` guide scheduling. Interactive
 controllers can submit more jobs than the configured operation cap. For example,
 interactive conversion submits at least two jobs, mount batches use chunks
 of at most 100 entries, and copy or move batches keep each duplicate filename
@@ -860,7 +860,7 @@ rules, coverage and known limitations.
 | USB validation or writing | `src/write2usb/device/`, `writer/`, `windows/` within the USB subsystem | Unit, integration and privileged |
 | Cancellation or progress | Operation batch controller, `infra/cancellation.cppm`, UI reporting | Unit and integration; relevant privileged tests |
 | Native input or terminal behavior | `src/input/lineEditor/`, `src/input/signalsAndTermios.cpp`, `src/ui/` | Native editor PTY and integration |
-| Configuration or build behavior | `src/settings/`, `Makefile` | Unit and affected build variants |
+| Configuration or build behavior | `src/config/`, `Makefile` | Unit and affected build variants |
 
 Prefer small changes within the responsible subsystem. Trace the interactive
 and CLI callers of a shared backend, preserve cancellation and cleanup behavior,

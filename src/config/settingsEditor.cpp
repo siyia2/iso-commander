@@ -5,7 +5,7 @@
  * @brief Interactive editing, persistence and reset of application settings.
  */
 
-module isocmd.settings.settings;
+module isocmd.config.settings;
 
 import isocmd.ui.display.sortRefresh;
 import std;

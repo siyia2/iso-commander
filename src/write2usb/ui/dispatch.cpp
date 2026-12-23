@@ -12,7 +12,7 @@ import isocmd.platform.posix;
 import isocmd.infra.cancellation;
 import isocmd.input.terminalControl;
 import isocmd.input.tokenize;
-import isocmd.settings.settings;
+import isocmd.config.settings;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.interaction.pausePrompts;
 import isocmd.ui.display.themes;

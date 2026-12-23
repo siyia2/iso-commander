@@ -16,7 +16,7 @@ module isocmd.write2usb.windows.windowsWriter;
 
 import std;
 import isocmd.platform.posix;
-import isocmd.settings.settings;
+import isocmd.config.settings;
 import isocmd.write2usb.writer.alignedBuffer;
 import isocmd.write2usb.state.telemetry;
 import isocmd.write2usb.writer.checksum;

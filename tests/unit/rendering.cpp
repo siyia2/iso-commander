@@ -12,7 +12,7 @@ import isocmd.ui.display.themes;
 import isocmd.util.stringManipulation;
 import isocmd.ui.terminal.resizeChannel;
 import isocmd.ui.info.verbose;
-import isocmd.settings.settings;
+import isocmd.config.settings;
 import isocmd.ui.terminal.textWidth;
 import isocmd.ui.interaction.pausePrompts;
 import isocmd.write2usb.ui.formatting;
