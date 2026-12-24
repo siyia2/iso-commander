@@ -12,7 +12,7 @@ import isocmd.ops.opResults;
 import isocmd.threadpool.workerGroup;
 import isocmd.threadpool.threadpool;
 import isocmd.platform.fileOwnership;
-import isocmd.converters.converterApi;
+import isocmd.converters.api;
 import isocmd.converters.shared.imageFormat;
 import isocmd.platform.posix;
 import isocmd.infra.cancellation;

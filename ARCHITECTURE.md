@@ -462,7 +462,7 @@ conversion and permitted file operations do not inherently require root.
 [`isocmd.ops.conversion.convert`](modules/isocmd/ops/conversion/convert.cppm) exports the common
 conversion interface, including `convertToISO()`, `ConversionBatchData`,
 and `runConvertWorkers()`. The dispatcher and size estimator import
-[`isocmd.converters.converterApi`](modules/isocmd/converters/converterApi.cppm) for all eight backend
+[`isocmd.converters.api`](modules/isocmd/converters/api.cppm) for all eight backend
 entry points and five format-specific size estimators. The `ImageFormat` enumeration
 is exported by [`isocmd.converters.shared.imageFormat`](modules/isocmd/converters/shared/imageFormat.cppm)
 and imported by the conversion interface.
@@ -487,7 +487,7 @@ finish, the controller imports new and existing regular ISO paths in one batch.
 | CDI | [`cdi2iso.cpp`](src/converters/cdi2iso.cpp) |
 | PDI | [`pdi2iso.cpp`](src/converters/pdi2iso.cpp) |
 
-The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.converters.converterApi` in separate files. The public API re-exports the dedicated DAA and MDF modules, preserving their type ownership.
+The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.converters.api` in separate files. The public API re-exports the dedicated DAA and MDF modules, preserving their type ownership.
 The CCD backend also imports `isocmd.converters.ccd2iso` for format-specific types.
 BIN/IMG conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
 sector. A leading end marker or a short first sector fails before output creation.
@@ -500,7 +500,7 @@ read fails with EIO, extraction retries one sector at a time for the rest of
 the image. A complete end marker makes errors in later data irrelevant.
 
 The dispatcher reaches the following backends through the re-exports in
-`converterApi`. The size estimator also imports their interfaces directly.
+`api`. The size estimator also imports their interfaces directly.
 
 - [`isocmd.converters.mdf2iso`](modules/isocmd/converters/mdf2iso.cppm) exports `convertMdfToIso()`.
 - [`isocmd.converters.daa2iso`](modules/isocmd/converters/daa2iso.cppm) exports `convertDaaToIso()` for both DAA and GBI.

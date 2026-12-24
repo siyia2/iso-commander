@@ -11,7 +11,7 @@ import std;
 import isocmd.converters.ccd2iso;
 import isocmd.converters.daa2iso;
 import isocmd.converters.mdf2iso;
-import isocmd.converters.converterApi;
+import isocmd.converters.api;
 import isocmd.converters.shared.imageFormat;
 import isocmd.util.stringManipulation;
 

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file converterApi.cppm
+ * @file api.cppm
  * @brief Public conversion interface for all eight backends.
  * Declares CCD, NRG, UIF, B5I, CDI and PDI entry points and re-exports
  * the dedicated DAA/GBI and MDF interfaces.
  */
 
-export module isocmd.converters.converterApi;
+export module isocmd.converters.api;
 
 import std;
 export import isocmd.converters.daa2iso;
