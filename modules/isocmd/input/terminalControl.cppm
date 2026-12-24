@@ -8,8 +8,10 @@
 export module isocmd.input.terminalControl;
 
 export {
-	// --- 1. Signal & OS Interrupt Handling ---
-	// Should be initialized first to ensure app stability.
+	/**
+	 * 1. Signal & OS Interrupt Handling
+	 * Should be initialized first to ensure app stability.
+	 */
 	/**
 	 * @brief Configures the environment to ignore SIGINT (Ctrl+C).
 	 */
@@ -25,8 +27,10 @@ export {
 	 */
 	void signalHandler(int signum);
 
-	// --- 2. Low-Level Terminal State Management ---
-	// Direct interaction with termios and standard input buffers.
+	/**
+	 * 2. Low-Level Terminal State Management
+	 * Direct interaction with termios and standard input buffers.
+	 */
 	/**
 	 * @brief Disables canonical mode and echoing.
 	 */
@@ -47,8 +51,10 @@ export {
 	 */
 	void clearScrollBuffer();
 
-	// --- 3. Input Stream Logic (Ctrl-D / EOF) ---
-	// Specialized toggles for handling the End-Of-File character.
+	/**
+	 * 3. Input Stream Logic (Ctrl-D / EOF)
+	 * Specialized toggles for handling the End-Of-File character.
+	 */
 	/**
 	 * @brief Disables EOF (Ctrl+D) processing in the terminal.
 	 */

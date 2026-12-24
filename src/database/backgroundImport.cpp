@@ -5,7 +5,9 @@
  * @brief Background ISO discovery and database import.
  */
 
-// Scans saved folders in the background and publishes database refresh requests to the UI.
+/**
+ * Scans saved folders in the background and publishes database refresh requests to the UI.
+ */
 
 module isocmd.database.ops;
 

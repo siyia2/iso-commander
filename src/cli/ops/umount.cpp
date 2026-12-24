@@ -16,7 +16,9 @@ namespace fs = std::filesystem;
 
 using namespace IsoCli;
 
-// ─── Umount branch ──────────────────────────────────────────────────────────
+/**
+ * Umount branch
+ */
 
 /**
  * @brief Holds collected mount points and validation results.

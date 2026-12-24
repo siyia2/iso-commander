@@ -36,9 +36,9 @@ import isocmd.write2usb.state.task;
 
 namespace fs = std::filesystem;
 
-// --------------------------------------------------------------------------- //
-// namespace MappingPrompt  (interactive prompt and confirmation UI)           //
-// --------------------------------------------------------------------------- //
+/**
+ * namespace MappingPrompt  (interactive prompt and confirmation UI)
+ */
 
 namespace MappingPrompt {
 	/**
@@ -358,9 +358,9 @@ namespace MappingPrompt {
 	}
 } // namespace MappingPrompt
 
-// --------------------------------------------------------------------------- //
-// Device mapping collection (public API)                                      //
-// --------------------------------------------------------------------------- //
+/**
+ * Device mapping collection (public API)
+ */
 
 namespace {
 	/**

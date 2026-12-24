@@ -190,7 +190,7 @@ namespace isocmd_tests {
 	 * @brief Drive the pseudo-terminal scenario for USB progress and cancellation.
 	 */
 	int progressScreenTest(const char* binary);
-}
+} // namespace isocmd_tests
 
 /**
  * @brief Run the integration tests and return their exit status.

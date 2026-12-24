@@ -14,7 +14,9 @@ import isocmd.infra.cancellation;
 import isocmd.app.execMode;
 import isocmd.input.terminalControl;
 
-// ─── Argument parsing ────────────────────────────────────────────────────────
+/**
+ * Argument parsing
+ */
 
 using namespace IsoCli;
 
@@ -162,7 +164,9 @@ static bool parseArgs(int argc, char* argv[], ParsedArgs& out) {
 	return true;
 }
 
-// ─── Entry point ─────────────────────────────────────────────────────────────
+/**
+ * Entry point
+ */
 
 /**
  * @brief Primary entry point for handling mount/umount/convert/write CLI commands.

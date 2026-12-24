@@ -33,7 +33,8 @@ Compact 1TBS throughout C/C++ sources, interfaces, headers and tests:
 - Attached opening braces for definitions, lambdas, exports and control statements; standalone scopes on separate lines.
 - `} else {`, `} catch (...) {`; braces around every control body.
 - Hard tabs; preserve continuation alignment. No blank lines immediately inside blocks; separate logical groups and adjacent definitions. Compact short inline definitions where readable.
-- Inside function bodies, use only `//` comments when necessary; no block or Doxygen comments. Outside functions, use existing Doxygen `/** ... */` conventions for descriptions and comments (preserve license notices and required tool directives).
+- Inside function bodies, use only `//` comments when necessary; no block or Doxygen comments. Outside functions, use existing Doxygen `/** ... */` conventions for descriptions and comments (except namespace-closing comments, license notices and required tool directives).
+- Close named namespaces with `} // namespace name` (use the actual namespace name) and anonymous namespaces with `} // namespace`.
 - Preserve literals, directives and macro continuations. No unrelated formatting churn.
 
 ## Invariants

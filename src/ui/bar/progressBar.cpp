@@ -28,9 +28,9 @@ import isocmd.ui.display.themes;
 import isocmd.ui.display.promptResize;
 
 namespace {
-	// ============================================================================
-	// Progress-bar terminal input handling
-	// ============================================================================
+	/**
+	 * Progress-bar terminal input handling
+	 */
 
 	/**
 	 * @brief Keep nonblocking input local to a progress session.
@@ -64,9 +64,9 @@ namespace {
 		InputBlocker& operator=(const InputBlocker&) = delete;
 	};
 
-	// ============================================================================
-	// Progress-bar formatting and rendering helpers
-	// ============================================================================
+	/**
+	 * Progress-bar formatting and rendering helpers
+	 */
 
 	constexpr std::size_t kMinBarWidth = 10;
 	constexpr int kMinSafeCols = 8;
@@ -105,9 +105,9 @@ namespace {
 		return operation.contains("2iso") ? 47 : 41;
 	}
 
-	// ============================================================================
-	// Progress-bar session
-	// ============================================================================
+	/**
+	 * Progress-bar session
+	 */
 
 	/**
 	 * @brief State and drawing logic behind displayProgressBarWithSize().
@@ -155,7 +155,9 @@ namespace {
 			std::size_t bytes;
 		};
 
-		// ---- main loop ------------------------------------------------------
+		/**
+		 * main loop
+		 */
 
 		/**
 		 * @brief Drop buffered editor input and pending terminal bytes while the operation runs.
@@ -231,7 +233,9 @@ namespace {
 			return job_.header.empty() ? std::string("\n") : clipText(job_.header, usableCols());
 		}
 
-		// ---- rendering ------------------------------------------------------
+		/**
+		 * rendering
+		 */
 
 		/**
 		 * @brief Snapshot the task outcomes and optional byte count for rendering.
@@ -378,7 +382,9 @@ namespace {
 			return frame;
 		}
 
-		// ---- completion -----------------------------------------------------
+		/**
+		 * completion
+		 */
 
 		/**
 		 * @brief Capture the final outcome and elapsed time for subsequent repaints.
@@ -466,7 +472,9 @@ namespace {
 			restoreLineEditor();
 		}
 
-		// ---- verbose prompt -------------------------------------------------
+		/**
+		 * verbose prompt
+		 */
 
 		/**
 		 * @brief Select interactive confirmation or automatic verbose reporting.
@@ -569,7 +577,9 @@ namespace {
 			editorForcedUpdateDisplay();
 		}
 
-		// ---- data -----------------------------------------------------------
+		/**
+		 * data
+		 */
 
 		ProgressBarColors pc_;
 		std::optional<InputBlocker> inputBlocker_{std::in_place};
@@ -679,7 +689,9 @@ void displayProgressBarWithSize(const ProgressBarContext& context) {
 	session.run();
 }
 
-// Keep the std::thread constructor instantiation in a single translation unit.
+/**
+ * Keep the std::thread constructor instantiation in a single translation unit.
+ */
 /**
  * @brief Start the progress renderer with its own copy of the batch context.
  */

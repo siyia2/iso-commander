@@ -25,4 +25,4 @@ namespace GlobalCaches {
 		StringViewHash,
 		std::equal_to<>
 	> cachedParsesForUmount;
-}
+} // namespace GlobalCaches

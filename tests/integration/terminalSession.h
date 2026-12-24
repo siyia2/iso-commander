@@ -9,7 +9,9 @@ namespace isocmd_tests::terminal_detail {
 		using Clock = std::chrono::steady_clock;
 		using namespace std::chrono_literals;
 
-		// Own the PTY and child on every exit path, including failed assertions.
+		/**
+		 * Own the PTY and child on every exit path, including failed assertions.
+		 */
 		class TerminalSession {
 			int fd_ = -1;
 			posix::pid_t pid_ = -1;
@@ -217,7 +219,9 @@ namespace isocmd_tests::terminal_detail {
 			}
 		};
 
-		// Keep terminal control sequences from affecting failure diagnostics.
+		/**
+		 * Keep terminal control sequences from affecting failure diagnostics.
+		 */
 		/**
 		 * @brief Print captured terminal bytes for troubleshooting a failed expectation.
 		 */
@@ -255,7 +259,9 @@ namespace isocmd_tests::terminal_detail {
 			}
 		}
 
-		// Strip CSI, test OSC markers and line editor delimiters; keep UTF-8 glyphs.
+		/**
+		 * Strip CSI, test OSC markers and line editor delimiters; keep UTF-8 glyphs.
+		 */
 		/**
 		 * @brief Return captured terminal text with display escapes removed.
 		 */
@@ -283,7 +289,9 @@ namespace isocmd_tests::terminal_detail {
 			return s.find(word) != std::string_view::npos;
 		}
 
-		// Isolate the latest full list redraw rather than matching stale scrollback.
+		/**
+		 * Isolate the latest full list redraw rather than matching stale scrollback.
+		 */
 		/**
 		 * @brief Extract the current list frame from terminal output.
 		 */
@@ -295,9 +303,11 @@ namespace isocmd_tests::terminal_detail {
 			return plain(std::string_view(term.output).substr(start, end-start));
 		}
 
-		// The test-only link wrappers distinguish a new line-editor session from
-		// redisplays of the previous one, and a real pause from a progress frame.
-		// Wait for the complete input row as well, not merely entry to line editor.
+		/**
+		 * The test-only link wrappers distinguish a new line-editor session from
+		 * redisplays of the previous one, and a real pause from a progress frame.
+		 * Wait for the complete input row as well, not merely entry to line editor.
+		 */
 		enum class Prompt { input, filter, pause };
 		inline constexpr auto inputPrompt = Prompt::input;
 		inline constexpr auto filterPrompt = Prompt::filter;
@@ -319,7 +329,9 @@ namespace isocmd_tests::terminal_detail {
 			return waitForInputRow(term, term.waitFor(terminal_sync::input, start));
 		}
 
-		// A prompt frame must not commit before its input row has been painted.
+		/**
+		 * A prompt frame must not commit before its input row has been painted.
+		 */
 		/**
 		 * @brief Check that the input prompt arrives in a synchronized frame.
 		 */
@@ -368,8 +380,10 @@ namespace isocmd_tests::terminal_detail {
 			return end;
 		}
 
-		// A resize does not start a new line-editor session. Require a completed
-		// input row (and, where appropriate, the caller's repaint evidence).
+		/**
+		 * A resize does not start a new line-editor session. Require a completed
+		 * input row (and, where appropriate, the caller's repaint evidence).
+		 */
 		/**
 		 * @brief Wait for the resized prompt and verify its retained input.
 		 */
@@ -388,8 +402,10 @@ namespace isocmd_tests::terminal_detail {
 			return begin + row + rowEnd.size();
 		}
 
-		// The empty input row gives us the actual label, whatever its wording.
-		// Match only the editable portion after each completed preview repaint.
+		/**
+		 * The empty input row gives us the actual label, whatever its wording.
+		 * Match only the editable portion after each completed preview repaint.
+		 */
 		/**
 		 * @brief Extract the frame associated with the current filter query.
 		 */
@@ -441,8 +457,10 @@ namespace isocmd_tests::terminal_detail {
 			}
 		}
 
-		// Each extended workflow runs in a fresh runner sandbox and launches
-		// the real menu binary. Never point destructive commands at user data.
+		/**
+		 * Each extended workflow runs in a fresh runner sandbox and launches
+		 * the real menu binary. Never point destructive commands at user data.
+		 */
 		/**
 		 * @brief Create the isolated home directory used by a menu workflow.
 		 */
@@ -471,7 +489,9 @@ namespace isocmd_tests::terminal_detail {
 			return plain(std::string_view(term.output).substr(start, end-start));
 		}
 
-		// Use raw PTY output: stripping CSI would hide stale or incorrect palettes.
+		/**
+		 * Use raw PTY output: stripping CSI would hide stale or incorrect palettes.
+		 */
 		/**
 		 * @brief Send a workflow action and retain the unstripped terminal response.
 		 */
@@ -520,4 +540,4 @@ namespace isocmd_tests::terminal_detail {
 			std::sort(lines.begin(), lines.end());
 			return lines;
 		}
-}
+} // namespace isocmd_tests::terminal_detail

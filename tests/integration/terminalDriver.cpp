@@ -10,8 +10,10 @@ namespace isocmd_tests {
 	using namespace terminal_detail;
 
 	namespace {
-		// Input redisplay may use carriage returns and horizontal cursor moves,
-		// but must not advance vertically or print an entire multi-screen paste.
+		/**
+		 * Input redisplay may use carriage returns and horizontal cursor moves,
+		 * but must not advance vertically or print an entire multi-screen paste.
+		 */
 		/**
 		 * @brief Verify that horizontal scrolling keeps the input on one terminal row.
 		 */
@@ -22,8 +24,10 @@ namespace isocmd_tests {
 			CHECK(!has(plain(output), std::string(2400, 'b')));
 		}
 
-		// Check that the gap is exactly one visible, non-space cell, not a
-		// particular Unicode overflow glyph.
+		/**
+		 * Check that the gap is exactly one visible, non-space cell, not a
+		 * particular Unicode overflow glyph.
+		 */
 		/**
 		 * @brief Check the spacing left beside an input overflow marker.
 		 */
@@ -184,7 +188,9 @@ namespace isocmd_tests {
 		}
 	}
 
-	// Drive the real application entry point, linked with a sandbox-only lock.
+	/**
+	 * Drive the real application entry point, linked with a sandbox-only lock.
+	 */
 	/**
 	 * @brief Drive the pseudo-terminal scenario for menu navigation.
 	 */

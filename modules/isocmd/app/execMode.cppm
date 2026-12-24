@@ -12,5 +12,5 @@ import std;
 export {
 	namespace GlobalState {
 		inline std::atomic<bool> isNonInteractive{false};
-	}
+	} // namespace GlobalState
 }

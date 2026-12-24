@@ -211,7 +211,7 @@ namespace isocmd_tests {
 			step(term, "\x1b", mainPrompt); // Convert2ISO submenu
 			step(term, "\x1b", mainPrompt); // main menu
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Drive the pseudo-terminal scenario for image discovery and conversion.

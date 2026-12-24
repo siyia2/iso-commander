@@ -23,23 +23,22 @@ import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.listView;
 import isocmd.ui.display.themes;
 
-// ─── Prompt-row Convention ───────────────────────────────────────────────────
-//
-// Every prompt in this file is a SINGLE line (no leading "\n"), so line editor's
-// own cursor bookkeeping never has to cope with a multi-line prompt.
-//
-// The filter prompt REPLACES the select prompt in place: it is drawn on the
-// select prompt's row, under the blank separator row that is already there.
-//
-//  - Entry: the caller's prompt was submitted (Enter or a hotkey, which now
-//    both echo a newline), so the cursor is one row below the prompt row.
-//    runFilterPrompt rewinds onto that row once, then calls line editor.
-//  - Every exit (success, Esc, Ctrl+D) leaves the cursor one row below the
-//    filter prompt row, so the caller needs no fix-up and rewinds once.
-//  - A failed commit rewinds onto the prompt row and prompts again.
-//  - applyFilterCore does no cursor movement; runFilterPrompt owns all of it.
-//  - The preview renderer prints its blank separator row after repainting.
-//  - The resize path delegates live-preview repainting to filterPreview.cpp.
+/**
+ * Prompt-row Convention
+ * Every prompt in this file is a SINGLE line (no leading "\n"), so line editor's
+ * own cursor bookkeeping never has to cope with a multi-line prompt.
+ * The filter prompt REPLACES the select prompt in place: it is drawn on the
+ * select prompt's row, under the blank separator row that is already there.
+ * Entry: the caller's prompt was submitted (Enter or a hotkey, which now
+ * both echo a newline), so the cursor is one row below the prompt row.
+ * runFilterPrompt rewinds onto that row once, then calls line editor.
+ * Every exit (success, Esc, Ctrl+D) leaves the cursor one row below the
+ * filter prompt row, so the caller needs no fix-up and rewinds once.
+ * A failed commit rewinds onto the prompt row and prompts again.
+ * applyFilterCore does no cursor movement; runFilterPrompt owns all of it.
+ * The preview renderer prints its blank separator row after repainting.
+ * The resize path delegates live-preview repainting to filterPreview.cpp.
+ */
 
 /**
  * @brief Redraw the active preview or restore the caller's list and filter input.

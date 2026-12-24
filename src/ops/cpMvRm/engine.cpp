@@ -154,8 +154,10 @@ namespace {
 			(sameIdentity(a, b) && source.filename() == destination.filename());
 	}
 
-	// Keep the legacy buffered-copy behavior for symbolic links and multiply
-	// linked sources: renaming them would change the independence of the output.
+	/**
+	 * Keep the legacy buffered-copy behavior for symbolic links and multiply
+	 * linked sources: renaming them would change the independence of the output.
+	 */
 	/**
 	 * @brief Check whether the last destination can receive the source by rename.
 	 */
@@ -164,8 +166,10 @@ namespace {
 			posix::isRegular(st.st_mode) && st.st_nlink == 1;
 	}
 
-	// Prefer the last eligible destination on the source filesystem. st_dev
-	// is only a hint: rename can still fail across mount/subvolume boundaries.
+	/**
+	 * Prefer the last eligible destination on the source filesystem. st_dev
+	 * is only a hint: rename can still fail across mount/subvolume boundaries.
+	 */
 	/**
 	 * @brief Choose an eligible destination for the final rename in a multi-target move.
 	 */
@@ -206,8 +210,10 @@ namespace {
 		return std::nullopt;
 	}
 
-	// Unlike a single-destination move, leave a failed rename to the normal
-	// multi-destination copy/cleanup path so its error semantics stay unchanged.
+	/**
+	 * Unlike a single-destination move, leave a failed rename to the normal
+	 * multi-destination copy/cleanup path so its error semantics stay unchanged.
+	 */
 	/**
 	 * @brief Per-source transfer state. Only a successful fallback copy in a
 	 * multi-destination move can require deferred removal of the source.

@@ -315,7 +315,7 @@ namespace isocmd_tests {
 			term.waitFor("\033[2J\033[3J\033[H", begin);
 			term.waitForExit();
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Drive the pseudo-terminal scenario for interactive selection and file operations.

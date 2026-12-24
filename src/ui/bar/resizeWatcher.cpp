@@ -5,8 +5,10 @@
  * @brief Resize monitoring and repaint requests for progress bars.
  */
 
-// Tracks terminal dimensions for progress bars using SIGWINCH and a self-pipe,
-// with on-demand polling when signal-based notification is unavailable.
+/**
+ * Tracks terminal dimensions for progress bars using SIGWINCH and a self-pipe,
+ * with on-demand polling when signal-based notification is unavailable.
+ */
 
 module isocmd.ui.bar.resizeWatcher;
 

@@ -10,7 +10,9 @@ export module isocmd.selection.guards;
 import std;
 
 export {
-	// Scope guards restore selection keybindings and UI flags on exit.
+	/**
+	 * Scope guards restore selection keybindings and UI flags on exit.
+	 */
 
 	/**
 	 * @brief Installs selection keybindings and restores them automatically on exit.

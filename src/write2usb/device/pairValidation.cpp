@@ -5,7 +5,9 @@
  * @brief Eligibility checks for ISO images and destination devices.
  */
 
-// Validates USB targets and ISO-to-device mappings before any destructive operation.
+/**
+ * Validates USB targets and ISO-to-device mappings before any destructive operation.
+ */
 
 module isocmd.write2usb.device.pairValidation;
 
@@ -21,9 +23,9 @@ import isocmd.write2usb.state.draining;
 
 namespace fs = std::filesystem;
 
-// --------------------------------------------------------------------------- //
-// namespace WriteValidation                                                   //
-// --------------------------------------------------------------------------- //
+/**
+ * namespace WriteValidation
+ */
 
 namespace WriteValidation {
 	/**
@@ -220,9 +222,9 @@ namespace WriteValidation {
 	}
 } // namespace WriteValidation
 
-// --------------------------------------------------------------------------- //
-// Validation and mapping parser (public API)                                  //
-// --------------------------------------------------------------------------- //
+/**
+ * Validation and mapping parser (public API)
+ */
 
 /**
  * @brief Validates a set of ISO-to-device mappings and returns only the

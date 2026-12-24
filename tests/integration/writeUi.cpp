@@ -49,7 +49,9 @@ namespace isocmd_tests {
 			return result;
 		}
 
-		// Release a simulated drain at validation, after the mapping list was drawn.
+		/**
+		 * Release a simulated drain at validation, after the mapping list was drawn.
+		 */
 		Pairs validateAfterDrain(const std::vector<std::pair<std::size_t, std::string>>& map,
 			const std::vector<IsoInfo>& isos, bool denied, std::vector<std::string>& errors) {
 			g_drainingManager.releaseDevice("/dev/zero");
@@ -175,10 +177,12 @@ namespace isocmd_tests {
 			CHECK(std::cin.get() == '\n');
 		}
 
-		// A blocking std::cin.get() can defer SIGWINCH under TSan (libc's internal
-		// read is not necessarily intercepted). Keep this fixture at intercepted
-		// syscall boundaries so the real signal handler/relay can repaint while
-		// waiting for the parent. Never request a repaint directly from the test.
+		/**
+		 * A blocking std::cin.get() can defer SIGWINCH under TSan (libc's internal
+		 * read is not necessarily intercepted). Keep this fixture at intercepted
+		 * syscall boundaries so the real signal handler/relay can repaint while
+		 * waiting for the parent. Never request a repaint directly from the test.
+		 */
 		/**
 		 * @brief Wait for the driver's next progress-screen command.
 		 */
@@ -234,7 +238,7 @@ namespace isocmd_tests {
 			CHECK(!g_drainingManager.isDeviceDraining("/dev/zero"));
 			std::cout << "TEST-LIVE-DEVICES-DONE\n" << std::flush;
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Exercises mapping and write progress using injected device and writer functions.

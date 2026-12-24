@@ -57,7 +57,9 @@ export {
 		SearchLineEditorGuard& operator=(const SearchLineEditorGuard&) = delete;
 
 	private:
-		// Native editor completion callback, spelled out to avoid an internal header dependency.
+		/**
+		 * Native editor completion callback, spelled out to avoid an internal header dependency.
+		 */
 		std::vector<std::string> (*oldCompletion_)(std::string_view, int, int);
 	};
 

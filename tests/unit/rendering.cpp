@@ -61,7 +61,9 @@ namespace isocmd_tests {
 		CHECK(formatVerboseLine("mount", "").empty());
 	}
 
-	// Exercise a chained signal, nested progress fallback and restoration without a terminal.
+	/**
+	 * Exercise a chained signal, nested progress fallback and restoration without a terminal.
+	 */
 	/**
 	 * @brief Check nested resize notification, fallback and restoration of the outer handler.
 	 */
@@ -70,9 +72,7 @@ namespace isocmd_tests {
 		using Inner = ResizeChannel<ResizeOwner::Confirmation>;
 
 		struct Restore {
-			/**
-			 * @brief Restore the state saved before the fixture ran.
-			 */
+			// Restore the state saved before the fixture ran.
 			~Restore() {
 				Inner::stop();
 				Outer::stop();
@@ -120,9 +120,7 @@ namespace isocmd_tests {
 		struct Redirect {
 			std::streambuf* old;
 
-			/**
-			 * @brief Restore the stream buffer used before output capture.
-			 */
+			// Restore the stream buffer used before output capture.
 			~Redirect() { std::cout.rdbuf(old); }
 		} redirect{std::cout.rdbuf(out.rdbuf())};
 		rewindToPromptRow();
@@ -293,9 +291,7 @@ namespace isocmd_tests {
 			std::size_t pageSize = GlobalState::ITEMS_PER_PAGE;
 			std::optional<FilteringState> savedFilter = std::move(activeFilter);
 
-			/**
-			 * @brief Restore the state saved before the fixture ran.
-			 */
+			// Restore the state saved before the fixture ran.
 			~Restore() {
 				GlobalState::ITEMS_PER_PAGE = pageSize; activeFilter = std::move(savedFilter);
 			}
@@ -310,9 +306,7 @@ namespace isocmd_tests {
 
 			struct Redirect { std::streambuf* old;
 
-				/**
-				 * @brief Restore the stream buffer used before output capture.
-				 */
+				// Restore the stream buffer used before output capture.
 				~Redirect() {
 					std::cout.rdbuf(old);
 				} } redirect{std::cout.rdbuf(out.rdbuf())};

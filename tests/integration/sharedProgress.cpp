@@ -164,7 +164,7 @@ namespace isocmd_tests {
 			skippedProgress();
 			CHECK(posix::sigprocmask(posix::kSIG_SETMASK, &previous, nullptr) == 0);
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Run the child process for batch progress and final reports.

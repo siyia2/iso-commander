@@ -39,8 +39,10 @@ namespace isocmd_tests {
 		}
 	}
 
-	// Compressed bytes generated independently with Python's zlib and LZMA-alone
-	// encoders; no Python or compression library is needed at test time.
+	/**
+	 * Compressed bytes generated independently with Python's zlib and LZMA-alone
+	 * encoders; no Python or compression library is needed at test time.
+	 */
 	/**
 	 * @brief Standard sector synchronization bytes for the MDF fixture.
 	 */
@@ -86,4 +88,4 @@ namespace isocmd_tests {
 	void checkCompressedDaaIndexMemory(const fs::path& input, const fs::path& output);
 	void checkDaaByteOrder();
 	void checkDaaFixtures(const fs::path& input, const fs::path& output);
-}
+} // namespace isocmd_tests

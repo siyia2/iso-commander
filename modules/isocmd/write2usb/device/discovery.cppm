@@ -64,7 +64,9 @@ export {
 	bool isDeviceMounted(const std::string&, const DeviceDiscoveryPaths&,
 		const std::vector<std::string>& mountSources);
 
-	// --- Device discovery, validation and mapping APIs ---
+	/**
+	 * Device discovery, validation and mapping APIs
+	 */
 
 	/**
 	 * @brief Enumerates removable USB block devices visible to the system (discovery.cpp).

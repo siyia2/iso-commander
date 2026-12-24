@@ -5,7 +5,9 @@
  * @brief Interactive menu navigation and background refresh handling.
  */
 
-// Renders and controls the interactive menus, including background status messages.
+/**
+ * Renders and controls the interactive menus, including background status messages.
+ */
 
 module isocmd.app.main;
 
@@ -229,8 +231,10 @@ void drawMainMenu() {
 }
 
 namespace {
-	// Only the editor thread touches this borrowed callback context. The scope
-	// owns a shared reference; workers never access the bridge.
+	/**
+	 * Only the editor thread touches this borrowed callback context. The scope
+	 * owns a shared reference; workers never access the bridge.
+	 */
 	const std::shared_ptr<RefreshState>* activeRefreshState = nullptr;
 
 	/**

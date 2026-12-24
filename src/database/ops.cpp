@@ -5,7 +5,9 @@
  * @brief ISO database loading, deduplication and size-limited persistence.
  */
 
-// Maintains the persistent ISO database: scan, add, load and remove missing paths.
+/**
+ * Maintains the persistent ISO database: scan, add, load and remove missing paths.
+ */
 
 module isocmd.database.ops;
 
@@ -64,10 +66,12 @@ std::optional<std::string> normalizeIsoSearchPath(std::string_view path) {
 	return result;
 }
 
-// Local ISO Database mutex
+/**
+ * Local ISO Database mutex
+ */
 namespace {
 	std::mutex dbFileMutex;
-}
+} // namespace
 
 /**
  * @brief Checks the existence of cached database paths in parallel using the static thread pool.

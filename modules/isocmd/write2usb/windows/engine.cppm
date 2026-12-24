@@ -10,7 +10,9 @@ export module isocmd.write2usb.windows.engine;
 import std;
 
 export {
-	// ------------------- Internal Windows writer implementation -------------------
+	/**
+	 * Internal Windows writer implementation
+	 */
 
 	namespace write2usb_detail {
 		/**

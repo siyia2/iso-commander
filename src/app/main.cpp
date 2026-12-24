@@ -286,12 +286,10 @@ int main(int argc, char* argv[]) {
 		return *cliExitCode;
 	}
 
-	/**
-	 * @brief Application State Flags.
-	 *
-	 * Atomic booleans coordinating concurrency and UI state between the main
-	 * thread and background workers.
-	 */
+	// Application State Flags.
+	//
+	// Atomic booleans coordinating concurrency and UI state between the main
+	// thread and background workers.
 	std::atomic<bool> messageActive{false}, stopMessage{false}, monitorThreadSpawned{false};
 	auto importState = std::make_shared<RefreshState>();
 	std::atomic<bool>& isAtMain    = importState->refresh.isAtMain;
@@ -299,12 +297,10 @@ int main(int argc, char* argv[]) {
 
 	initializeEnvironment();
 
-	/**
-	 * @brief Single-instance lock.
-	 *
-	 * Acquires an exclusive advisory lock on /tmp/isocmd.lock; on failure,
-	 * prints a hint about the stale lock file and exits.
-	 */
+	// Single-instance lock.
+	//
+	// Acquires an exclusive advisory lock on /tmp/isocmd.lock; on failure,
+	// prints a hint about the stale lock file and exits.
 	const PrintListTheme c = getListColors();
 #ifdef ISOCMD_TEST_PRIVATE_LOCK
 	const char* sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
@@ -334,12 +330,10 @@ int main(int argc, char* argv[]) {
 
 	bool messagePrinted = false;
 
-	/**
-	 * @brief Main interactive loop.
-	 *
-	 * Displays the ASCII banner, background-task status, and menu, then
-	 * processes user input (menu options 1-5).
-	 */
+	// Main interactive loop.
+	//
+	// Displays the ASCII banner, background-task status, and menu, then
+	// processes user input (menu options 1-5).
 	while (!exitProgram) {
 		// Prevent default line editor keybindings from interfering.
 		editorBindKey('\f', ignoreEditorKeybinding);
@@ -350,16 +344,14 @@ int main(int argc, char* argv[]) {
 		isAtMain.store(true);
 		isAtISOList.store(false);
 
-		/**
-		 * @brief Status-line logic (runs once per iteration, not on resize
-		 * repaints).
-		 *
-		 * Picks the background-task status to show and starts the helper
-		 * threads that later clear it:
-		 * 1. Auto-update running in the background (with a monitor thread).
-		 * 2. No stored folder paths available for scanning (one-time message).
-		 * The text is kept in @c statusLine; drawMain() only prints it.
-		 */
+		// Status-line logic (runs once per iteration, not on resize
+		// repaints).
+		//
+		// Picks the background-task status to show and starts the helper
+		// threads that later clear it:
+		// 1. Auto-update running in the background (with a monitor thread).
+		// 2. No stored folder paths available for scanning (one-time message).
+		// The text is kept in @c statusLine; drawMain() only prints it.
 		std::string statusLine;
 		updateStatusLine(search, importState, messageActive, stopMessage,
 			monitorThreadSpawned, backgroundThreads,
@@ -391,31 +383,25 @@ int main(int argc, char* argv[]) {
 		appendText(prompt, {pt.primary, "Enter choice [1-5]: ", pt.reset});
 		EditorLine input = editLineWithResize(prompt, drawMain);
 
-		/**
-		 * @brief EOF (Ctrl+D)
-		 */
+		// EOF (Ctrl+D)
 		if (!input) {
 			break;
 		}
 
-		/**
-		 * @brief Menu dispatch.
-		 * - 1: Browse/select ISOs (showIsoManagementMenu)
-		 * - 2: Select image files for ISO conversion (showConversionMenu)
-		 * - 3: Refresh ISO database from filesystem
-		 * - 4: Settings editor
-		 * - 5: Exit
-		 */
+		// Menu dispatch.
+		// - 1: Browse/select ISOs (showIsoManagementMenu)
+		// - 2: Select image files for ISO conversion (showConversionMenu)
+		// - 3: Refresh ISO database from filesystem
+		// - 4: Settings editor
+		// - 5: Exit
 		dispatchMenuChoice(*input, exitProgram, isAtMain, isAtISOList,
 			importState, backgroundThreads);
 	}
 
-	/**
-	 * @brief Cleanup and Resource Release.
-	 *
-	 * Shut down the thread pool, signal background tasks to stop, and release
-	 * system locks.
-	 */
+	// Cleanup and Resource Release.
+	//
+	// Shut down the thread pool, signal background tasks to stop, and release
+	// system locks.
 	cleanupAndExit(backgroundThreads, importState, stopMessage,
 		GlobalState::lockFileDescriptor, lockFile);
 	return 0;

@@ -34,7 +34,9 @@ import isocmd.ui.interaction.pagination;
 static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
 	std::vector<std::string>& errors, std::size_t& cursor, std::size_t total);
 
-// Helpers local to the settings editor.
+/**
+ * Helpers local to the settings editor.
+ */
 namespace settings_ops {
 	/**
 	 * @brief Check the proposed value and let the user retry an invalid entry.
@@ -94,9 +96,9 @@ namespace settings_ops {
 	}
 } // namespace settings_ops
 
-// ============================================================================
-// Internal Editor Subsystems
-// ============================================================================
+/**
+ * Internal Editor Subsystems
+ */
 
 namespace {
 	/**
@@ -584,9 +586,9 @@ namespace {
 	} // namespace flow
 } // namespace
 
-// ============================================================================
-// Public Entry Points
-// ============================================================================
+/**
+ * Public Entry Points
+ */
 
 /**
  * @brief Edit one selected setting, keeping invalid and same-page jumps in the current prompt.
@@ -709,11 +711,9 @@ static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
 void interactiveConfigEditor(const std::string& configPath) {
 	PendingLineEditorTextClearGuard pendingTextGuard;
 
-	/** @brief Restore editor shortcuts when leaving the settings menu. */
+	// Restore editor shortcuts when leaving the settings menu.
 	struct SettingsGuard {
-		/**
-		 * @brief Reset the keyboard shortcuts installed for the settings menu.
-		 */
+		// Reset the keyboard shortcuts installed for the settings menu.
 		~SettingsGuard() {
 			reset_custom_keybindingsForSettingsEditor();
 		}

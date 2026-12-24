@@ -27,7 +27,9 @@ export {
 	 */
 	std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile);
 
-	// --- Output & Logging Functions ---
+	/**
+	 * Output & Logging Functions
+	 */
 
 	/**
 	 * @brief Inserts the fixed IDX operation label and themed colon after a result status.
@@ -54,7 +56,9 @@ export {
 	 */
 	void displayErrors();
 
-	// --- Search & Discovery ---
+	/**
+	 * Search & Discovery
+	 */
 
 	/**
 	 * @brief Inputs to a completed image-file search.
@@ -158,7 +162,9 @@ export {
 		const std::function<void()>& repaintCallerHeader = {}
 	);
 
-	// --- Database ---
+	/**
+	 * Database
+	 */
 
 	/**
 	 * @brief Displays a prepared refresh report and waits for Enter with resize repaint.

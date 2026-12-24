@@ -23,10 +23,11 @@ export {
 	 */
 	class WriteScreen;
 
-	// --- Opaque WriteScreen interface (defined in screen.cpp) ---
-	//
-	// WriteScreen is forward-declared above; these free functions are the only
-	// way to drive it. Start the screen before use; stop is idempotent.
+	/**
+	 * Opaque WriteScreen interface (defined in screen.cpp)
+	 * WriteScreen is forward-declared above; these free functions are the only
+	 * way to drive it. Start the screen before use; stop is idempotent.
+	 */
 
 	/**
 	 * @brief Constructs a WriteScreen from the shared per-task progress vector,

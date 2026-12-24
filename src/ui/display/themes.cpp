@@ -5,7 +5,9 @@
  * @brief Terminal color palettes and theme selection.
  */
 
-// Defines terminal color palettes and resolves theme-specific UI rendering colors.
+/**
+ * Defines terminal color palettes and resolves theme-specific UI rendering colors.
+ */
 
 module isocmd.ui.display.themes;
 
@@ -28,7 +30,7 @@ namespace UI::Palette {
 	 * @brief Default bold foreground sequence with non-printing prompt markers.
 	 */
 	std::string PromptBoldAlt = "\001\033[1;38;2;205;213;237m\002";
-}
+} // namespace UI::Palette
 
 /**
  * @brief Name of the selected main theme.
@@ -36,11 +38,17 @@ namespace UI::Palette {
 std::string globalTheme = "original";
 
 namespace {
-	// --- THEME DEFINITIONS ---
+	/**
+	 * THEME DEFINITIONS
+	 */
 
-	// Dummy holder for originalTheme, since the original theme uses a complex combination from original colors
+	/**
+	 * Dummy holder for originalTheme, since the original theme uses a complex combination from original colors
+	 */
 	constexpr UI::MainTheme OriginalTheme  = {"","","","","","","",""};
-	// primary, secondary, accent, muted, highlight, background, warning, indexDouble
+	/**
+	 * primary, secondary, accent, muted, highlight, background, warning, indexDouble
+	 */
 	constexpr UI::MainTheme ClassicTheme    =  {  "\033[1;38;2;229;169;61m",  "\033[1;38;2;224;108;117m", "\033[1;38;2;198;120;221m", "\033[1;38;2;140;140;148m", "\033[1;38;2;240;220;120m", "\033[48;2;32;30;28m",   "\033[1;38;2;255;152;72m",  "\033[1;38;2;86;182;194m"  };
 	constexpr UI::MainTheme HighContrast    =  {  "\033[1;38;2;255;255;255m", "\033[1;38;2;255;238;88m",  "\033[1;38;2;90;230;240m",  "\033[1;38;2;190;190;190m", "\033[1;38;2;105;240;120m", "\033[48;2;12;12;12m",   "\033[1;38;2;255;160;70m",  "\033[1;38;2;120;150;255m" };
 	constexpr UI::MainTheme NeonTheme       =  {  "\033[1;38;2;255;95;190m",  "\033[1;38;2;60;190;255m",  "\033[1;38;2;140;255;80m",  "\033[1;38;2;130;130;150m", "\033[1;38;2;255;235;80m",  "\033[48;2;22;18;34m",   "\033[1;38;2;255;170;60m",  "\033[1;38;2;170;120;255m" };
@@ -140,9 +148,9 @@ const UI::MainTheme* getActiveTheme() {
 	return lookup(themeTable, globalTheme, &OriginalTheme);
 }
 
-// ============================================================
-//  Interactive Prompts & Input
-// ============================================================
+/**
+ * Interactive Prompts & Input
+ */
 
 /**
  * @brief Selects a fixed operation label color independently of the active theme.
@@ -227,9 +235,9 @@ PrintListTheme getListColors() {
 		t.secondary, t.indexDouble, t.muted, t.background, t.accent};
 }
 
-// ============================================================
-//  File Operations
-// ============================================================
+/**
+ * File Operations
+ */
 
 /**
  * @brief Resolves colors for copy, move and delete operations.

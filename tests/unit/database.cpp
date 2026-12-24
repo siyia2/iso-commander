@@ -196,4 +196,4 @@ namespace isocmd_tests {
 		testRefreshReport();
 		testDatabaseLockFailure();
 	}
-}
+} // namespace isocmd_tests

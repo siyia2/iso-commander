@@ -19,8 +19,10 @@ export {
 	 */
 	class StringListView {
 	public:
-		// Implicit on purpose: existing printList(std::vector<std::string>, ...)
-		// call sites keep compiling unchanged.
+		/**
+		 * Implicit on purpose: existing printList(std::vector<std::string>, ...)
+		 * call sites keep compiling unchanged.
+		 */
 		/**
 		 * @brief Borrow a list of strings with optional index-based projection.
 		 */

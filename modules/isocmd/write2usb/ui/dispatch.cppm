@@ -21,8 +21,10 @@ export {
 	std::shared_ptr<WriteScreen> performWriteOperation(
 		const std::vector<std::pair<IsoInfo, std::string>>&, bool* allSucceeded = nullptr, bool verify = false);
 
-	// Internal dependency-injected entry points. Production wrappers supply
-	// the real writer and discovery/validation functions.
+	/**
+	 * Internal dependency-injected entry points. Production wrappers supply
+	 * the real writer and discovery/validation functions.
+	 */
 	namespace WriteExecution {
 		using Writer = bool (*)(const std::string&, const std::string&, std::size_t, std::vector<ProgressInfo>&);
 
@@ -36,7 +38,7 @@ export {
 		 */
 		std::shared_ptr<WriteScreen> performWithWriter(
 			const std::vector<std::pair<IsoInfo, std::string>>&, Writer, bool* allSucceeded = nullptr, bool verify = false);
-	}
+	} // namespace WriteExecution
 
 	/**
 	 * @brief Entry point for the write-to-USB workflow.

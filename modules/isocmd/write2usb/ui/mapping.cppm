@@ -38,5 +38,5 @@ export {
 		std::vector<std::pair<IsoInfo, std::string>> collectWithDevices(
 			const std::vector<IsoInfo>&, Discover, Validate, bool noPermissions,
 			ValidateConfirmed validateConfirmed = nullptr);
-	}
+	} // namespace WriteMapping
 }

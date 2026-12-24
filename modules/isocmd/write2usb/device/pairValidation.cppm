@@ -36,7 +36,9 @@ export {
 		const std::string& pairString,
 		std::size_t isoCount, std::vector<std::string>& errors);
 
-	// --- Shared validation helpers (pairValidation.cpp) ---
+	/**
+	 * Shared validation helpers (pairValidation.cpp)
+	 */
 
 	/**
 	 * @brief Shared validation helpers used by the interactive write2usb UI and

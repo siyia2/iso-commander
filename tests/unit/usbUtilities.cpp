@@ -167,9 +167,7 @@ namespace isocmd_tests {
 		CHECK(!verifyFile(link, 0, 0, buffer, sizeof buffer, badProgress));
 
 		struct Reset {
-			/**
-			 * @brief Clear the temporary test overrides on scope exit.
-			 */
+			// Clear the temporary test overrides on scope exit.
 			~Reset() {
 				GlobalState::g_operationCancelled = false;
 			} } reset;

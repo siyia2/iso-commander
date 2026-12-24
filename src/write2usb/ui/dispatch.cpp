@@ -25,9 +25,9 @@ import isocmd.write2usb.state.task;
 
 namespace fs = std::filesystem;
 
-// --------------------------------------------------------------------------- //
-// namespace WriteExecution  (write task preparation)                          //
-// --------------------------------------------------------------------------- //
+/**
+ * namespace WriteExecution  (write task preparation)
+ */
 
 namespace WriteExecution {
 	/**
@@ -76,9 +76,9 @@ namespace WriteExecution {
 	}
 } // namespace WriteExecution
 
-// --------------------------------------------------------------------------- //
-// Write execution (public API)                                                //
-// --------------------------------------------------------------------------- //
+/**
+ * Write execution (public API)
+ */
 
 /**
  * @brief Detaches in-flight write tasks into per-device background drain
@@ -209,15 +209,16 @@ namespace {
 			}
 	}
 
-	// Wait for all tasks to finish. Each task's notify_all() wakes this
-	// thread on completion. Ctrl+C is also a wakeup: a SIGINT handler cannot
-	// notify a condition variable itself, but WriteScreen chains into it and
-	// relays the signal through its self-pipe, so its relay thread notifies
-	// this same condition variable after g_operationCancelled is set. The
-	// wait is therefore unbounded, with no periodic recheck.
-	//
-	// Only if that relay could not be set up (pipe/handler failure) do we
-	// fall back to a 500 ms recheck so cancellation still works.
+	/**
+	 * Wait for all tasks to finish. Each task's notify_all() wakes this
+	 * thread on completion. Ctrl+C is also a wakeup: a SIGINT handler cannot
+	 * notify a condition variable itself, but WriteScreen chains into it and
+	 * relays the signal through its self-pipe, so its relay thread notifies
+	 * this same condition variable after g_operationCancelled is set. The
+	 * wait is therefore unbounded, with no periodic recheck.
+	 * Only if that relay could not be set up (pipe/handler failure) do we
+	 * fall back to a 500 ms recheck so cancellation still works.
+	 */
 	/**
 	 * @brief Wait for all writes to finish or for a cancellation request to reach the screen.
 	 */

@@ -26,7 +26,7 @@ namespace {
 		}
 		posix::error() = saved;
 	}
-}
+} // namespace
 
 /**
  * @brief Return the number of editor sessions observed by this test thread.
@@ -56,9 +56,11 @@ extern "C" {
 	 */
 	int __real_ppoll(posix::pollfd*, posix::nfds_t, const posix::timespec*, const posix::sigset_t*);
 
-	// The pause implementation enters this ppoll wait after drawing the prompt
-	// and activating terminal and signal guards.
-	// A resize wakes the wait and repaints before the next call.
+	/**
+	 * The pause implementation enters this ppoll wait after drawing the prompt
+	 * and activating terminal and signal guards.
+	 * A resize wakes the wait and repaints before the next call.
+	 */
 	/**
 	 * @brief Intercept ppoll to apply the fixture’s scripted behavior.
 	 */

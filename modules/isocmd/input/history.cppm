@@ -29,7 +29,9 @@ export {
 	void clearHistory(const std::string& inputSearch,
 		const std::function<void()>& repaintHeader);
 
-	// Validation for history state
+	/**
+	 * Validation for history state
+	 */
 	/**
 	 * @brief Validates whether a folder-path history file is effectively empty.
 	 */

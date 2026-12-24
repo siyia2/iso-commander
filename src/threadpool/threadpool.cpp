@@ -11,9 +11,11 @@ import std;
 import isocmd.threadpool.threadCaps;
 import isocmd.threadpool.moveOnlyTask;
 
-// A slot belongs to the queue and is borrowed for one operation. Each slot
-// keeps its own retired list, so no thread-local destructors, global registry
-// or orphan handoff are needed. Slots are never unlinked until pool teardown.
+/**
+ * A slot belongs to the queue and is borrowed for one operation. Each slot
+ * keeps its own retired list, so no thread-local destructors, global registry
+ * or orphan handoff are needed. Slots are never unlinked until pool teardown.
+ */
 /** @brief Keep the FIFO link separate from the reclamation list used after removal. */
 struct ThreadPool::TaskQueue::Node {
 	MoveOnlyTask data;
@@ -95,8 +97,10 @@ struct ThreadPool::TaskQueue::Guard {
 	Guard(const Guard&) = delete;
 	Guard& operator=(const Guard&) = delete;
 
-	// Publication, validation, unlink and reclamation scans participate in
-	// a single sequentially consistent order. Only dereference after validation.
+	/**
+	 * Publication, validation, unlink and reclamation scans participate in
+	 * a single sequentially consistent order. Only dereference after validation.
+	 */
 	/**
 	 * @brief Publish a hazard pointer and retry until the queue root is stable.
 	 */

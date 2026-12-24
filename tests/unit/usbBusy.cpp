@@ -95,7 +95,7 @@ namespace isocmd_tests {
 			CHECK(error && error->find(reason) != std::string::npos);
 			CHECK(size == 0);
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Checks displayed device status and the priority of mounted over busy.
@@ -179,4 +179,4 @@ namespace isocmd_tests {
 		fs::remove(f.inflight);
 		CHECK(!WriteValidation::isDeviceBusy(f.device, f.paths));
 	}
-}
+} // namespace isocmd_tests

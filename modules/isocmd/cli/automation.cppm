@@ -136,4 +136,4 @@ namespace IsoCli {
 	 * @brief Run the shared CLI mount or unmount lifecycle after path validation.
 	 */
 	int executeMountBatch(const ParsedArgs& args, const InputSet& paths, bool hasErrors, const char* emptyMessage);
-}
+} // namespace IsoCli

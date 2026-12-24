@@ -29,7 +29,9 @@ export {
 	 */
 	std::optional<std::string> normalizeIsoSearchPath(std::string_view path);
 
-	// --- Database Synchronization ---
+	/**
+	 * Database Synchronization
+	 */
 
 	/**
 	 * @brief Loads ISO paths from the database into an output list.
@@ -79,7 +81,9 @@ export {
 	 */
 	void clearIsoDatabaseList();
 
-	// --- Background Import ---
+	/**
+	 * Background Import
+	 */
 
 	/**
 	 * @brief Imports ISO files from directory paths recorded in the history file.

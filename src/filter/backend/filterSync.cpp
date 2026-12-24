@@ -5,7 +5,9 @@
  * @brief Synchronization of filtered views with refreshed source lists.
  */
 
-// Preserves filter results and source indices across database refreshes.
+/**
+ * Preserves filter results and source indices across database refreshes.
+ */
 
 module isocmd.filter.backend.filterEngine;
 
@@ -13,7 +15,9 @@ import std;
 
 import isocmd.filter.backend.filterQuery;
 
-// ─── Committed filter sync ───────────────────────────────────────────────────
+/**
+ * Committed filter sync
+ */
 
 /**
  * @brief Preserve the first occurrence of each displayed path and test only

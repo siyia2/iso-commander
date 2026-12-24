@@ -63,7 +63,7 @@ namespace isocmd_tests {
 			CHECK(line && std::string_view(*line) == "xyz");
 			std::cout << "TEST-CLIPPED-PROMPT-PASS\n" << std::flush;
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Run the child process for input rendering and resizing.
@@ -146,4 +146,4 @@ namespace isocmd_tests {
 			return 0;
 		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 	}
-}
+} // namespace isocmd_tests

@@ -303,7 +303,7 @@ namespace {
 		const auto theme = getVerboseTheme();
 		displayDatabaseRefreshReport(finalizeDatabaseRefresh(result), theme, prompt);
 	}
-}
+} // namespace
 
 /**
  * @brief Build the themed prompt for importing ISO paths into the database.

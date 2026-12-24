@@ -18,7 +18,9 @@ import isocmd.platform.posix;
 
 namespace fs = std::filesystem;
 
-// Special thanks to Danny Kurniawan and Kerry Harris (ccd2iso).
+/**
+ * Special thanks to Danny Kurniawan and Kerry Harris (ccd2iso).
+ */
 
 /***************************************************************************
  *   Copyright (C) 2003 by Danny Kurniawan                                 *

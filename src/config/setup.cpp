@@ -22,9 +22,11 @@ namespace ConfigValues {
 		"retro", "sakura", "sunset", "tokyo"};
 	extern const std::vector<std::string> onOff   = {"off", "on"};
 	extern const std::vector<std::string> display = {"compact", "full"};
-}
+} // namespace ConfigValues
 
-// Unsigned decimal only. Reject signs, spaces, trailing bytes and leading zeros.
+/**
+ * Unsigned decimal only. Reject signs, spaces, trailing bytes and leading zeros.
+ */
 /**
  * @brief Parse an unsigned decimal string without signs, padding or trailing characters.
  */
@@ -71,7 +73,9 @@ std::string trim(std::string str) {
 	return str;
 }
 
-// Key, default, help, section, permitted values or numeric bounds.
+/**
+ * Key, default, help, section, permitted values or numeric bounds.
+ */
 extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 	{"base", "white", "Default state and input color (Tab-complete)", "Appearance Settings",
 		&ConfigValues::base},
@@ -118,9 +122,9 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 		"", nullptr, 1, 64},
 };
 
-// ---------------------------------------------------------------------------
-// Core Config I/O
-// ---------------------------------------------------------------------------
+/**
+ * Core Config I/O
+ */
 
 /**
  * @brief Logic to write the current configuration state back to disk.
@@ -208,9 +212,9 @@ void applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& c
 	GlobalThreadCaps::FILTER_THREAD_CAP         = getVal("thread_cap_for_list_filtering",    2);
 }
 
-// ---------------------------------------------------------------------------
-// Read-only accessors
-// ---------------------------------------------------------------------------
+/**
+ * Read-only accessors
+ */
 
 /**
  * @brief Optimized: Checks if auto_update is enabled using cache.

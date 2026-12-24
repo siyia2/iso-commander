@@ -157,9 +157,7 @@ namespace {
 	}
 } // namespace
 
-// ---------------------------------------------------------------------------
-// Public help functions
-// ---------------------------------------------------------------------------
+/** @brief Public help functions. */
 
 /**
  * @brief Displays an interactive help guide detailing how to select and

@@ -25,18 +25,18 @@ import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
 import isocmd.util.sort;
 
-// =============================================================================
-// Constants
-// =============================================================================
+/**
+ * Constants
+ */
 
 /**
  * @brief Base path where ISO files are mounted.
  */
 const std::string MOUNTED_ISO_PATH = "/mnt/ISOs";
 
-// =============================================================================
-// ISO database view
-// =============================================================================
+/**
+ * ISO database view
+ */
 
 namespace {
 	using Paths = std::vector<std::string>;
@@ -141,9 +141,9 @@ bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state) {
 	return false;
 }
 
-// =============================================================================
-// Mounted ISOs view
-// =============================================================================
+/**
+ * Mounted ISOs view
+ */
 
 namespace {
 	/**
@@ -274,9 +274,9 @@ bool loadAndDisplayMountedISOs(Paths& isoDirs, const std::shared_ptr<RefreshStat
 	return true;
 }
 
-// =============================================================================
-// Cached image files view
-// =============================================================================
+/**
+ * Cached image files view
+ */
 
 /**
  * @brief Restore the format cache only when unfiltered. A list-only request skips sorting.

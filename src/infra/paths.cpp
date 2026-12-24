@@ -30,4 +30,4 @@ namespace GlobalState {
 
 	/** @brief Full path to the user configuration file. */
 	extern const std::string configPath = std::string(configDirectory).append("config");
-}
+} // namespace GlobalState

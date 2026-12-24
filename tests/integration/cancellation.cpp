@@ -25,16 +25,12 @@ namespace isocmd_tests {
 			posix::SignalAction previous{};
 			bool flag = GlobalState::g_operationCancelled.exchange(false);
 
-			/**
-			 * @brief Save the operation state that this test changes.
-			 */
+			// Save the operation state that this test changes.
 			Restore() {
 				CHECK(posix::sigaction(posix::kSIGINT, nullptr, &previous) == 0);
 			}
 
-			/**
-			 * @brief Restore the state saved before the fixture ran.
-			 */
+			// Restore the state saved before the fixture ran.
 			~Restore() {
 				posix::sigaction(posix::kSIGINT, &previous, nullptr); GlobalState::g_operationCancelled = flag;
 			}
@@ -94,16 +90,12 @@ namespace isocmd_tests {
 			posix::SignalAction previous{};
 			bool flag = GlobalState::g_operationCancelled.load();
 
-			/**
-			 * @brief Save the operation state that this test changes.
-			 */
+			// Save the operation state that this test changes.
 			Restore() {
 				CHECK(posix::sigaction(posix::kSIGINT, nullptr, &previous) == 0); GlobalState::g_operationCancelled = false;
 			}
 
-			/**
-			 * @brief Restore the state saved before the fixture ran.
-			 */
+			// Restore the state saved before the fixture ran.
 			~Restore() {
 				posix::sigaction(posix::kSIGINT, &previous, nullptr); GlobalState::g_operationCancelled = flag;
 			}
@@ -120,9 +112,7 @@ namespace isocmd_tests {
 
 		struct Pipe { int fd;
 
-			/**
-			 * @brief Close the pipe descriptor used to coordinate cancellation.
-			 */
+			// Close the pipe descriptor used to coordinate cancellation.
 			~Pipe() {
 				if (fd >= 0) {
 					posix::close(fd);
@@ -268,4 +258,4 @@ namespace isocmd_tests {
 			CHECK(fs::file_size(abandoned) == chunk.size());
 		}
 	}
-}
+} // namespace isocmd_tests

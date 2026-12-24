@@ -8,8 +8,10 @@
 export module isocmd.input.lineEditor.inputHandling;
 
 export {
-	// --- Line Editor Interface & UI Customization ---
-	// High-level wrapper functions for the line editor interactive prompt.
+	/**
+	 * Line Editor Interface & UI Customization
+	 * High-level wrapper functions for the line editor interactive prompt.
+	 */
 
 	/**
 	 * @brief Reinstate the normal editor completion and navigation bindings.

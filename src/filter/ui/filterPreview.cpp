@@ -5,7 +5,9 @@
  * @brief Live preview of matching entries as a filter is edited.
  */
 
-// Updates the displayed filter results as the user types, without committing the filter.
+/**
+ * Updates the displayed filter results as the user types, without committing the filter.
+ */
 
 module isocmd.filter.ui.filterPreview;
 
@@ -22,7 +24,9 @@ import isocmd.ui.display.listView;
 import isocmd.ui.display.themes;
 import isocmd.util.stringManipulation;
 
-// ─── Constants ───────────────────────────────────────────────────────────────
+/**
+ * Constants
+ */
 
 namespace {
 	using Paths = std::vector<std::string>;

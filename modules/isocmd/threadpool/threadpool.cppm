@@ -148,7 +148,9 @@ export {
 		 */
 		~ThreadPool();
 
-		// Submit a bound, zero-argument callable; capture any required arguments.
+		/**
+		 * Submit a bound, zero-argument callable; capture any required arguments.
+		 */
 		/**
 		 * @brief Submit a callable and return a future for its result or exception.
 		 */

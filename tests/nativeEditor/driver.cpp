@@ -548,7 +548,7 @@ namespace {
 		 * @brief Write simulated keyboard input to the child terminal.
 		 */
 		void send(std::string_view input) {
-			while (!input.empty()) { posix::ssize_t n = posix::write(fd, input.data(), input.size()); if (n < 0 && posix::error() == posix::kEINTR) continue; check(n > 0, "PTY write"); input.remove_prefix(static_cast<std::size_t>(n)); }
+			while (!input.empty()) { posix::ssize_t n = posix::write(fd, input.data(), input.size()); if (n < 0 && posix::error() == posix::kEINTR) { continue; } check(n > 0, "PTY write"); input.remove_prefix(static_cast<std::size_t>(n)); }
 		}
 
 		/**
@@ -718,7 +718,7 @@ namespace {
 		posix::close(trigger[1]);
 		finishMissedResize(p, "JOB-RESIZE> ");
 	}
-}
+} // namespace
 
 /**
  * @brief Run the standalone terminal editor tests and return their exit status.

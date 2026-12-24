@@ -5,18 +5,20 @@
  * @brief Editor hotkeys, command submission and pending input restoration.
  */
 
-// Handles interactive line editor hotkeys and turns them into commands for the active screen.
+/**
+ * Handles interactive line editor hotkeys and turns them into commands for the active screen.
+ */
 
 module isocmd.input.lineEditor.keybindings;
 
 import std;
 import isocmd.input.lineEditor.lineEditor;
 
-//=============================================================================
-// Event Driven Keys
-//=============================================================================
+/**
+ * Event Driven Keys
+ */
 
-/* --- Hotkey submit helper ---------------------------------------------------
+/** --- Hotkey submit helper ---------------------------------------------------
  *
  * Every hotkey submits a command by replacing the line buffer and finishing
  * the line. Finishing it with editorSubmit() uses the same native submit path as Enter.
@@ -47,7 +49,7 @@ static int submitHotkey(const char* command, bool stash) {
 	return editorSubmit(1, '\n');
 }
 
-/* --- Navigation & View Handlers --- */
+/** --- Navigation & View Handlers --- */
 
 /**
  * @brief Submit the previous-page command while retaining typed input.
@@ -64,7 +66,7 @@ int pgdn_handler(int, int) { return submitHotkey("PgDn", true); }
  */
 int toggleList_handler(int, int) { return submitHotkey("~", true); }
 
-/* --- Action & Command Handlers --- */
+/** --- Action & Command Handlers --- */
 
 /**
  * @brief Submit the pending selection for processing.
@@ -91,14 +93,14 @@ int filter_handler(int, int) { return submitHotkey("/", false); }
  */
 int toggleFlno_handler(int, int) { return submitHotkey("*", true); }
 
-/* --- Settings & State Handlers --- */
+/** --- Settings & State Handlers --- */
 
 /**
  * @brief Submit the settings reset command.
  */
 int reset_handler(int, int) { return submitHotkey("r", false); }
 
-/* --- Global Utility Handlers --- */
+/** --- Global Utility Handlers --- */
 
 /**
  * @brief Open help while retaining the unfinished input.
@@ -208,7 +210,7 @@ void reset_custom_keybindingsForSearches() {
  */
 namespace RetainAndRestoreLineEditorBuffer {
 	std::string g_editorPendingText = "";
-}
+} // namespace RetainAndRestoreLineEditorBuffer
 
 /**
  * @brief Clears retained editor input on scope exit.

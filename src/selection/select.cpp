@@ -44,8 +44,10 @@ namespace {
 	using namespace select_shared;
 	using Paths = std::vector<std::string>;
 
-	// The ISO list is owned by RefreshState. A conversion screen owns its view
-	// independently, even when it borrows the same refresh notifications.
+	/**
+	 * The ISO list is owned by RefreshState. A conversion screen owns its view
+	 * independently, even when it borrows the same refresh notifications.
+	 */
 
 	/** @brief Own conversion view state while borrowing the working list and format key. */
 	struct ImageList : SelectionViewState {
@@ -129,8 +131,10 @@ namespace {
 		state->refresh.filteringIndicator.store(false);
 	}
 
-	// Session dispatch is shared. Only ISO sessions borrow the database lock,
-	// listen for background refresh, and publish their pending paths.
+	/**
+	 * Session dispatch is shared. Only ISO sessions borrow the database lock,
+	 * listen for background refresh, and publish their pending paths.
+	 */
 	template <class List> class Selection {
 		static constexpr bool iso = std::is_same_v<List, IsoList>;
 		using View = std::conditional_t<iso, IsoListViewState, SelectionViewState>;
@@ -525,7 +529,7 @@ namespace {
 			}
 		}
 	};
-}
+} // namespace
 
 /**
  * @brief Open a selection session for an ISO operation using shared refresh state.

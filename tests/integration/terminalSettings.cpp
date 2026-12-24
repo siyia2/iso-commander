@@ -181,7 +181,7 @@ namespace isocmd_tests {
 			const auto frame = rawStep(term, "4\n", selectionPrompt);
 			CHECK(has(frame, std::string(a.settingsAccent)+"=== Settings Editor ==="));
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Drive the pseudo-terminal scenario for theme changes and palette restoration.

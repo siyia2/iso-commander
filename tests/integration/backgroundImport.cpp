@@ -95,4 +95,4 @@ namespace isocmd_tests {
 		fs::remove(GlobalState::historyFilePath);
 		fs::remove(GlobalState::databaseFilePath);
 	}
-}
+} // namespace isocmd_tests

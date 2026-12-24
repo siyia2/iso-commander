@@ -10,7 +10,9 @@ export module isocmd.input.lineEditor.keybindings;
 import std;
 
 export {
-	// Keybinding utility functions
+	/**
+	 * Keybinding utility functions
+	 */
 	/**
 	 * @brief Dummy function to intercept and disable specific keypresses in the line editor.
 	 */
@@ -31,7 +33,7 @@ export {
 		 * @brief Storage for the completed line text to be restored after a reset.
 		 */
 		extern std::string g_editorPendingText;
-	}
+	} // namespace RetainAndRestoreLineEditorBuffer
 
 	/**
 	 * @brief Clears pending line-editor text when the guard goes out of scope.
@@ -48,24 +50,32 @@ export {
 	 */
 	void prepareCompletionInputRestore();
 
-	// --- Arms a one-shot line editor startup hook that restores stashed input ---
+	/**
+	 * Arms a one-shot line editor startup hook that restores stashed input
+	 */
 	/**
 	 * @brief Arrange to recover input retained across a prompt redraw.
 	 */
 	void armPendingInputRestore();
 
-	// --- Exit Handler ---
+	/**
+	 * Exit Handler
+	 */
 	/**
 	 * @brief Submit Escape through the editor's normal command path.
 	 */
 	int exit_handler(int, int);
-	// --- Help Handler ---
+	/**
+	 * Help Handler
+	 */
 	/**
 	 * @brief Open help while retaining the unfinished input.
 	 */
 	int help_handler(int, int);
 
-	// --- File Selection Mode ---
+	/**
+	 * File Selection Mode
+	 */
 	/**
 	 * @brief Keybindings for the main File Selection interface.
 	 */
@@ -76,7 +86,9 @@ export {
 	 */
 	void reset_custom_keybindingsForSelect(void);
 
-	// --- Settings Editor Mode ---
+	/**
+	 * Settings Editor Mode
+	 */
 	/**
 	 * @brief Keybindings for the Settings Editor.
 	 */
@@ -87,18 +99,24 @@ export {
 	 */
 	void reset_custom_keybindingsForSettingsEditor(void);
 
-	// --- File Operations Mode (Cp/Mv/USB) ---
+	/**
+	 * File Operations Mode (Cp/Mv/USB)
+	 */
 	/**
 	 * @brief Restore text insertion for keys reserved by the selection screen.
 	 */
 	void reset_custom_keybindingsForCpMvWrite2Usb(void);
-	// --- File Operations Mode (RM) ---
+	/**
+	 * File Operations Mode (RM)
+	 */
 	/**
 	 * @brief Release selection and search shortcuts before the removal prompt.
 	 */
 	void reset_custom_keybindingsForRm(void);
 
-	// --- Search Prompts ---
+	/**
+	 * Search Prompts
+	 */
 	/**
 	 * @brief Keybindings for the Search Prompts.
 	 */

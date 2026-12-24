@@ -36,7 +36,9 @@ export {
 			inline constexpr std::string_view PromptYellow = "\001\033[1;38;2;212;184;0m\002";
 			inline constexpr std::string_view PromptIndexGreen = "\001\033[1;38;2;120;220;160m\002";
 
-			// --- Dynamic Colors ---
+			/**
+			 * Dynamic Colors
+			 */
 			extern std::string defaultColor;
 			extern std::string BoldReset;
 			extern std::string PromptBoldAlt;
@@ -45,7 +47,7 @@ export {
 			 * @brief Updates BoldReset and PromptBoldAlt based on the current 'defaultColor' string.
 			 */
 			void updateDefaultColors();
-		}
+		} // namespace Palette
 
 		/** @brief Base palette shared by screens using the active theme. */
 		struct MainTheme { std::string_view primary, secondary, accent, muted, highlight, background, warning, indexDouble;
@@ -89,7 +91,7 @@ export {
 		/** @brief Colors for progress bars and task outcomes. */
 		struct ProgressBarColors { const char* success, *failure, *warning, *status, *reset;
 		};
-	}
+	} // namespace UI
 
 	using MainTheme      		  = UI::MainTheme;
 	using PrintListTheme 		  = UI::PrintListTheme;
@@ -102,7 +104,9 @@ export {
 	using LineEditorColors          = UI::LineEditorColors;
 	using ProgressBarColors       = UI::ProgressBarColors;
 
-	// --- GLOBAL STATE ---
+	/**
+	 * GLOBAL STATE
+	 */
 
 	inline std::string_view skin = "white";
 	extern std::string globalTheme;
@@ -113,7 +117,9 @@ export {
 	 */
 	std::string_view updateSkinColor();
 
-	// --- FUNCTION DECLARATIONS ---
+	/**
+	 * FUNCTION DECLARATIONS
+	 */
 
 	/**
 	 * @brief Returns the fixed IDX operation color, independent of the active theme.

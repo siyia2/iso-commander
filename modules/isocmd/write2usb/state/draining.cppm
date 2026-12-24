@@ -41,8 +41,10 @@ export {
 		 */
 		void joinAll();
 
-		// The registry lock is separate from the thread-list lock: joinAll() may
-		// wait for a drain which must be able to release its reservation.
+		/**
+		 * The registry lock is separate from the thread-list lock: joinAll() may
+		 * wait for a drain which must be able to release its reservation.
+		 */
 		/**
 		 * @brief Adds one reservation and marks cancellation cleanup as pending.
 		 *

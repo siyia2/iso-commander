@@ -197,4 +197,4 @@ export namespace write_telemetry {
 		const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start);
 		return ms.count() > 0 ? (bytes / (1024.0 * 1024.0)) / (ms.count() / 1000.0) : 0.0;
 	}
-}
+} // namespace write_telemetry

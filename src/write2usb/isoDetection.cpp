@@ -11,11 +11,13 @@ import std;
 import isocmd.platform.posix;
 
 namespace {
-	// ===========================================================================
-	// ISO detection
-	// ===========================================================================
+	/**
+	 * ISO detection
+	 */
 
-	//---- ISO 9660 / UDF volume recognition ----------------------
+	/**
+	 * ISO 9660 / UDF volume recognition
+	 */
 	namespace iso_layout {
 		constexpr std::size_t kSectorSize  = 2048;
 		constexpr std::size_t kVrsStart    = 16 * kSectorSize;   // 0x8000: first volume descriptor.
@@ -82,7 +84,7 @@ namespace {
 				bit <<= 1;
 			};
 
-			/** @brief Enumerate ASCII and both UTF-16 byte orders for each boot filename. */
+			// Enumerate ASCII and both UTF-16 byte orders for each boot filename.
 			enum Encoding { Ascii, LittleEndian, BigEndian };
 			for (auto encoding : {Ascii, LittleEndian, BigEndian}) {
 				starts |= bit;

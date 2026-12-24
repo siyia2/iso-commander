@@ -12,7 +12,9 @@ import std;
 import isocmd.converters.shared.imageFormat;
 import isocmd.ui.info.help;
 
-// Third-Party Library Headers
+/**
+ * Third-Party Library Headers
+ */
 import isocmd.database.isoList;
 import isocmd.search.backend.imageCacheStore;
 import isocmd.filter.backend.filterEngine;

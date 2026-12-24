@@ -23,9 +23,7 @@ namespace isocmd_tests {
 		CHECK(filter.parent_path() == path.parent_path());
 		struct Restore { int paths = GlobalState::MAX_HISTORY_LINES, patterns = GlobalState::MAX_HISTORY_PATTERN_LINES;
 
-			/**
-			 * @brief Restore the state saved before the fixture ran.
-			 */
+			// Restore the state saved before the fixture ran.
 			~Restore() {
 				editorClearHistory(); GlobalState::MAX_HISTORY_LINES = paths; GlobalState::MAX_HISTORY_PATTERN_LINES = patterns;
 			}
@@ -55,4 +53,4 @@ namespace isocmd_tests {
 		editorClearHistory(); saveHistory(mode); CHECK(readFile(path).empty());
 		fs::remove(path); fs::remove(filter); editorAddHistory("stale"); loadHistory(mode); CHECK(editorHistoryList().size() == 0);
 	}
-}
+} // namespace isocmd_tests

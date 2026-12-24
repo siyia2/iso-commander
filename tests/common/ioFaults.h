@@ -7,11 +7,15 @@
 
 #pragma once
 
-// Share the test harness and its standard-library and POSIX imports.
+/**
+ * Share the test harness and its standard-library and POSIX imports.
+ */
 #include "testHarness.h"
 
-// A rule matches one explicitly registered file/device identity,
-// never an arbitrary descriptor or a path prefix.
+/**
+ * A rule matches one explicitly registered file/device identity,
+ * never an arbitrary descriptor or a path prefix.
+ */
 namespace isocmd_tests::io_faults {
 	enum class Call { Read, Write, Pwrite, Fsync, SyncRange, Fallocate, Truncate, Close, Count };
 	enum class Kind { Pass, Error, Zero, Short, CancelAfterShort, UnalignedShort, CorruptRead };
@@ -51,10 +55,12 @@ namespace isocmd_tests::io_faults {
 		return {Kind::Short, 0, n};
 	}
 
-	// Emulate a kernel reporting an unaligned count from an aligned O_DIRECT
-	// request. Commit one complete sector, then rewind its final byte so the
-	// reported count and descriptor offset agree. The last byte may already have
-	// reached storage; a successful restart must overwrite it correctly.
+	/**
+	 * Emulate a kernel reporting an unaligned count from an aligned O_DIRECT
+	 * request. Commit one complete sector, then rewind its final byte so the
+	 * reported count and descriptor offset agree. The last byte may already have
+	 * reached storage; a successful restart must overwrite it correctly.
+	 */
 	/**
 	 * @brief Simulate a direct transfer ending off a sector boundary.
 	 */
@@ -103,11 +109,17 @@ namespace isocmd_tests::io_faults {
 		std::optional<Identity> target;
 		std::vector<Step> steps;
 		std::atomic<std::size_t> calls{0};
-		// Actual descriptor flags seen by the positional-write wrapper.
+		/**
+		 * Actual descriptor flags seen by the positional-write wrapper.
+		 */
 		std::atomic<int> statusFlags{-1};
-		// Descriptor flags observed on the actual intercepted descriptor.
+		/**
+		 * Descriptor flags observed on the actual intercepted descriptor.
+		 */
 		std::atomic<int> descriptorFlags{-1};
-		// Count simulated results that require an actual successful syscall first.
+		/**
+		 * Count simulated results that require an actual successful syscall first.
+		 */
 		std::atomic<std::size_t> effects{0};
 
 		/**
@@ -141,8 +153,10 @@ namespace isocmd_tests::io_faults {
 		}
 	};
 
-	// Configure the plan before installing it. All writer threads must have joined
-	// before its scope ends. Counters are atomic; rules are immutable while active.
+	/**
+	 * Configure the plan before installing it. All writer threads must have joined
+	 * before its scope ends. Counters are atomic; rules are immutable while active.
+	 */
 	class Scope {
 	public:
 		/**

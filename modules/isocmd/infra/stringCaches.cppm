@@ -41,5 +41,5 @@ export {
 			StringViewHash,
 			std::equal_to<>
 		> cachedParsesForUmount;
-	}
+	} // namespace GlobalCaches
 }

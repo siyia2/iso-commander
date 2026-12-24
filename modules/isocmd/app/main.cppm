@@ -43,10 +43,14 @@ export {
 	};
 
 
-	// USER INTERFACE & NAVIGATION
-	// Functions responsible for rendering the visual state and managing submenus.
+	/**
+	 * USER INTERFACE & NAVIGATION
+	 * Functions responsible for rendering the visual state and managing submenus.
+	 */
 
-	// Visual decorative elements
+	/**
+	 * Visual decorative elements
+	 */
 	/**
 	 * @brief Renders the multi-colored ASCII art banner to the terminal.
 	 */
@@ -57,7 +61,9 @@ export {
 	 */
 	void printMenu();
 
-	// Primary navigation logic for the ISO list and scanning
+	/**
+	 * Primary navigation logic for the ISO list and scanning
+	 */
 	/**
 	 * @brief Display the available operations for ISO images.
 	 */
@@ -66,7 +72,9 @@ export {
 		std::vector<std::thread>& backgroundThreads
 	);
 
-	// Secondary navigation logic for settings and global status
+	/**
+	 * Secondary navigation logic for settings and global status
+	 */
 	/**
 	 * @brief Display the supported source formats for conversion to ISO.
 	 */
@@ -74,10 +82,14 @@ export {
 		std::shared_ptr<RefreshState> state
 	);
 
-	// ASYNCHRONOUS UI MONITORING
-	// Threaded workers that manage temporary UI states like status messages.
+	/**
+	 * ASYNCHRONOUS UI MONITORING
+	 * Threaded workers that manage temporary UI states like status messages.
+	 */
 
-	// Clears the status bar after a timeout if the user is in the Main view
+	/**
+	 * Clears the status bar after a timeout if the user is in the Main view
+	 */
 	/**
 	 * @brief Threaded worker that requests a status-message clear/redraw after a delay.
 	 */
@@ -88,7 +100,9 @@ export {
 		std::atomic<bool>& stopMessage
 	);
 
-	// Dedicated monitor thread to react to message clear signals
+	/**
+	 * Dedicated monitor thread to react to message clear signals
+	 */
 	/**
 	 * @brief Observes background task completion and requests an asynchronous UI refresh.
 	 */

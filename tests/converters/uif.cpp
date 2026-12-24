@@ -137,7 +137,9 @@ namespace isocmd_tests {
 		check(data, std::string(4096, '\0') + std::string(123, 'B'));
 	}
 
-	// Single-entry fixture with a separately generated compressed payload.
+	/**
+	 * Single-entry fixture with a separately generated compressed payload.
+	 */
 	/**
 	 * @brief Build a single-block UIF image for decoder boundary tests.
 	 */

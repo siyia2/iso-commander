@@ -90,4 +90,4 @@ namespace isocmd_tests {
 		CHECK(isDeviceMounted(a, paths, mountSources));
 		CHECK(readMountSources(paths).empty());
 	}
-}
+} // namespace isocmd_tests

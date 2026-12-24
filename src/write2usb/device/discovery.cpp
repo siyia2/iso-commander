@@ -5,7 +5,9 @@
  * @brief Removable USB device discovery and metadata collection.
  */
 
-// Finds removable USB block devices and checks their properties through Linux sysfs.
+/**
+ * Finds removable USB block devices and checks their properties through Linux sysfs.
+ */
 
 module isocmd.write2usb.device.discovery;
 
@@ -14,9 +16,9 @@ import std;
 
 namespace fs = std::filesystem;
 
-// --------------------------------------------------------------------------- //
-// Device discovery (sysfs / procfs)                                           //
-// --------------------------------------------------------------------------- //
+/**
+ * Device discovery (sysfs / procfs)
+ */
 
 /**
  * @brief Reads a block device's model name from sysfs.
@@ -337,7 +339,9 @@ bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& path
 	return false;
 }
 
-// Production entry points retain their original system paths.
+/**
+ * Production entry points retain their original system paths.
+ */
 /**
  * @brief Read the display name for a block device.
  */

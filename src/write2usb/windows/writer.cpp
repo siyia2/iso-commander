@@ -7,7 +7,9 @@
 
 module;
 
-// Prepares Windows USB media by partitioning, formatting, copying files and flushing the targets.
+/**
+ * Prepares Windows USB media by partitioning, formatting, copying files and flushing the targets.
+ */
 
 #include <libmount/libmount.h>
 #include <blkid/blkid.h>
@@ -26,8 +28,10 @@ import isocmd.write2usb.state.task;
 namespace fs = std::filesystem;
 
 namespace {
-	// The orchestration and its mount cleanup run on the same worker. Restore
-	// the previous token on exit, since thread-pool workers are reused.
+	/**
+	 * The orchestration and its mount cleanup run on the same worker. Restore
+	 * the previous token on exit, since thread-pool workers are reused.
+	 */
 	thread_local std::stop_token windowsCancelToken;
 	thread_local std::atomic<bool>* windowsCancelObserved = nullptr;
 
@@ -60,9 +64,9 @@ namespace {
 	}
 } // namespace
 
-// ---------------------------------------------------------------------------
-// Global scope: device readiness
-// ---------------------------------------------------------------------------
+/**
+ * Global scope: device readiness
+ */
 
 /**
  * @brief Checks if a block device is accessible and ready for I/O operations.
@@ -100,14 +104,14 @@ bool waitForDevice(const std::string& path, int timeout_seconds = 30) {
 	return false;
 }
 
-// ---------------------------------------------------------------------------
-// Translation-unit private implementation
-// ---------------------------------------------------------------------------
+/**
+ * Translation-unit private implementation
+ */
 
 namespace {
-	// ===========================================================================
-	// retry:: jittered, cancellable backoff
-	// ===========================================================================
+	/**
+	 * retry:: jittered, cancellable backoff
+	 */
 
 	namespace retry {
 		/**
@@ -156,9 +160,9 @@ namespace {
 		}
 	} // namespace retry
 
-	// ===========================================================================
-	// proc:: spawning external commands
-	// ===========================================================================
+	/**
+	 * proc:: spawning external commands
+	 */
 
 	namespace proc {
 		/**
@@ -257,9 +261,9 @@ namespace {
 		}
 	} // namespace proc
 
-	// ===========================================================================
-	// mnt:: libmount wrappers, ScopedMount RAII, mount retries
-	// ===========================================================================
+	/**
+	 * mnt:: libmount wrappers, ScopedMount RAII, mount retries
+	 */
 
 	namespace mnt {
 		/**
@@ -395,12 +399,14 @@ namespace {
 		};
 	} // namespace mnt
 
-	// ===========================================================================
-	// iso:: ISO classification and tree enumeration
-	// ===========================================================================
+	/**
+	 * iso:: ISO classification and tree enumeration
+	 */
 
 	namespace iso {
-		// Shared definitions live in the write2usb utility modules.
+		/**
+		 * Shared definitions live in the write2usb utility modules.
+		 */
 		using IsoType = write2usb_detail::IsoType;
 		using IsoCopyEntry = write2usb_detail::IsoCopyEntry;
 
@@ -480,15 +486,19 @@ namespace {
 		}
 	} // namespace iso
 
-	// IsoType is used throughout the remaining namespaces and public entry point.
+	/**
+	 * IsoType is used throughout the remaining namespaces and public entry point.
+	 */
 	using IsoType = write2usb_detail::IsoType;
 
-	// The copy engine is now implemented in engine.cpp.
+	/**
+	 * The copy engine is now implemented in engine.cpp.
+	 */
 	namespace copy = windowsWriter_engine::copy;
 
-	// ===========================================================================
-	// disk:: wipe, partition, format and mount the target device
-	// ===========================================================================
+	/**
+	 * disk:: wipe, partition, format and mount the target device
+	 */
 
 	namespace disk {
 		/**
@@ -532,14 +542,12 @@ namespace {
 			}
 
 			blkid_probe pr = blkid_new_probe();
-			/** @brief Release the signature probe and its device descriptor together. */
+			// Release the signature probe and its device descriptor together.
 			struct WipeResources {
 				int fd;
 				blkid_probe probe;
 
-				/**
-				 * @brief Release signature probing resources and close the device descriptor.
-				 */
+				// Release signature probing resources and close the device descriptor.
 				~WipeResources() {
 					if (probe) {
 						blkid_free_probe(probe);
@@ -702,9 +710,9 @@ namespace {
 		}
 	} // namespace disk
 
-	// ===========================================================================
-	// win_iso_steps:: orchestration steps used by writeWindowsIsoToDevice
-	// ===========================================================================
+	/**
+	 * win_iso_steps:: orchestration steps used by writeWindowsIsoToDevice
+	 */
 
 	namespace win_iso_steps {
 		using EntryVec = std::vector<iso::IsoCopyEntry>;
@@ -720,7 +728,9 @@ namespace {
 				disk::formatTargetPartitions(fatPart, ntfsPart, isoType) && !windowsCancelled();
 		}
 
-		// The NTFS temp dir only exists for WindowsInstall images.
+		/**
+		 * The NTFS temp dir only exists for WindowsInstall images.
+		 */
 		/**
 		 * @brief Create the supplementary NTFS mount directory when the layout requires it.
 		 */
@@ -729,8 +739,10 @@ namespace {
 				posix::mkdtemp(ntfsMntBuf) != nullptr;
 		}
 
-		// Flushes every target filesystem (both are attempted even if the first
-		// fails). Returns false if any flush failed or a cancel was observed.
+		/**
+		 * Flushes every target filesystem (both are attempted even if the first
+		 * fails). Returns false if any flush failed or a cancel was observed.
+		 */
 		/**
 		 * @brief Flush pending writes before marking the copy phase complete.
 		 */
@@ -756,8 +768,10 @@ namespace {
 			return ok && !windowsCancelled();
 		}
 
-		// Non-owning references to the prepared target filesystems. The writer
-		// retains ownership of both mount scopes throughout copying and readback.
+		/**
+		 * Non-owning references to the prepared target filesystems. The writer
+		 * retains ownership of both mount scopes throughout copying and readback.
+		 */
 		/** @brief Borrow partition names and mount scopes through copying and verification. */
 		struct MountedTargets {
 			IsoType isoType;
@@ -786,8 +800,10 @@ namespace {
 			return finalFlush(targets.isoType, targets.ntfsScope.path, targets.fatScope.path);
 		}
 
-		// Verification must not read dirty or still-cached file data from the
-		// preceding mount. No lazy unmount is accepted on this path.
+		/**
+		 * Verification must not read dirty or still-cached file data from the
+		 * preceding mount. No lazy unmount is accepted on this path.
+		 */
 		/**
 		 * @brief Reopen the target filesystems read-only for verification.
 		 */
@@ -880,9 +896,9 @@ namespace {
 	} // namespace win_iso_steps
 } // namespace
 
-// ---------------------------------------------------------------------------
-// Global scope: public entry points
-// ---------------------------------------------------------------------------
+/**
+ * Global scope: public entry points
+ */
 
 /**
  * @brief Copy Windows ISO contents to prepared filesystems and optionally

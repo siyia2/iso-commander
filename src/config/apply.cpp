@@ -5,7 +5,9 @@
  * @brief Validation and application of configuration values.
  */
 
-// Applies configuration values to the active application settings.
+/**
+ * Applies configuration values to the active application settings.
+ */
 
 module isocmd.config.settings;
 
@@ -14,7 +16,9 @@ import std;
 import isocmd.config.display;
 import isocmd.ui.display.themes;
 
-// Shared by initial configuration loading and incremental settings changes.
+/**
+ * Shared by initial configuration loading and incremental settings changes.
+ */
 /**
  * @brief Apply the requested display setting or refresh all display preferences.
  */

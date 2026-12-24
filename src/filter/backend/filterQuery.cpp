@@ -7,7 +7,9 @@
 
 module;
 
-// Parses filter expressions and matches entries using case-aware substring search.
+/**
+ * Parses filter expressions and matches entries using case-aware substring search.
+ */
 
 #include <emmintrin.h>
 
@@ -42,7 +44,9 @@ std::string_view filterTargetView(std::string_view path, bool namesOnly, bool un
 	return path;
 }
 
-// ─── SIMD Search Implementation (SSE2) ───────────────────────────────────────
+/**
+ * SIMD Search Implementation (SSE2)
+ */
 
 /**
  * @brief Returns true if @p pattern occurs anywhere in @p text, using SSE2
@@ -121,7 +125,9 @@ static bool simdSearchExists(std::string_view text, std::string_view pattern) {
 	return false;
 }
 
-// ─── Query parsing ───────────────────────────────────────────────────────────
+/**
+ * Query parsing
+ */
 
 /**
  * @brief True if @p query ends in an unpaired backslash, i.e. an escape
@@ -398,10 +404,14 @@ static bool matchesAnyGroup(const std::vector<QueryGroup>& groups,
 	return false;
 }
 
-// ─── Core filter engine ──────────────────────────────────────────────────────
+/**
+ * Core filter engine
+ */
 
-// A full list uses the identity projection. Subset positions are projected
-// to their original file indices before accessing either the path or its cache.
+/**
+ * A full list uses the identity projection. Subset positions are projected
+ * to their original file indices before accessing either the path or its cache.
+ */
 namespace {
 	using Indices = std::vector<std::size_t>;
 	using LowerCache = std::vector<std::string>;

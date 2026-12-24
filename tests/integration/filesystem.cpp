@@ -404,9 +404,7 @@ namespace isocmd_tests {
 		struct RestorePermissions {
 			fs::path path;
 
-			/**
-			 * @brief Restore directory access after the failure case.
-			 */
+			// Restore directory access after the failure case.
 			~RestorePermissions() {
 				std::error_code ec;
 				fs::permissions(path, fs::perms::owner_all, fs::perm_options::add, ec);
@@ -477,9 +475,7 @@ namespace isocmd_tests {
 		struct Cleanup {
 			fs::path path;
 
-			/**
-			 * @brief Remove the temporary filesystem artifacts created by the test.
-			 */
+			// Remove the temporary filesystem artifacts created by the test.
 			~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
 		} remote{pattern};
 		const auto result = runTransfer(src, {local, remote.path});
@@ -628,4 +624,4 @@ namespace isocmd_tests {
 			CHECK(files == expected && errors.empty() && total == 0);
 		}
 	}
-}
+} // namespace isocmd_tests

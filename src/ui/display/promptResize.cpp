@@ -5,7 +5,9 @@
  * @brief Editor resize callbacks and repaint coordination.
  */
 
-// Keeps the current list and prompt aligned when the terminal is resized.
+/**
+ * Keeps the current list and prompt aligned when the terminal is resized.
+ */
 
 module isocmd.ui.display.promptResize;
 
@@ -19,8 +21,10 @@ import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.terminal.terminalSize;
 
 namespace {
-	// Render terminal cells rather than bytes. Escape controls in the editable
-	// buffer so bracketed pastes cannot create extra rows or inject ANSI codes.
+	/**
+	 * Render terminal cells rather than bytes. Escape controls in the editable
+	 * buffer so bracketed pastes cannot create extra rows or inject ANSI codes.
+	 */
 	/**
 	 * @brief One display unit with its source byte length, terminal width and starting column.
 	 */
@@ -93,8 +97,10 @@ namespace {
 		return layout;
 	}
 
-	// Strip the line editor's nonprinting delimiters but keep the ANSI styling. If
-	// the prompt alone is too wide, shorten it to leave space for the input.
+	/**
+	 * Strip the line editor's nonprinting delimiters but keep the ANSI styling. If
+	 * the prompt alone is too wide, shorten it to leave space for the input.
+	 */
 	/**
 	 * @brief Fits the prompt label within a terminal-column budget.
 	 *
@@ -149,8 +155,10 @@ namespace {
 	 */
 	struct InputWindow { std::size_t first, last; bool left, right; };
 
-	// Avoid a visually empty edge after the overflow marker when clipping
-	// starts on a space. Never skip the cursor or change the line-editor buffer.
+	/**
+	 * Avoid a visually empty edge after the overflow marker when clipping
+	 * starts on a space. Never skip the cursor or change the line-editor buffer.
+	 */
 	/**
 	 * @brief Skips leading spaces at a clipped edge without passing the cursor.
 	 *
@@ -317,7 +325,9 @@ namespace {
 		return line;
 	}
 
-	// Emit any multiline header only on the initial redisplay.
+	/**
+	 * Emit any multiline header only on the initial redisplay.
+	 */
 	/**
 	 * @brief Emits the multiline header once and extracts the final prompt row.
 	 *
@@ -452,14 +462,12 @@ EditorLine editLineWithResize(
 	FixedPrompt fixedPrompt;
 
 	// Save and restore the Tab binding and completion callbacks.
-	/**
-	 * @brief Scoped restoration of the editor's Tab binding and completion hook.
-	 */
+	// Scoped restoration of the editor's Tab binding and completion hook.
 	struct TabCompletionGuard {
 		EditorCommand* saved = editorKeySequenceHandler("\t");
 		ScopedOverride<EditorCompletion*> completion{editorCompletionHook, nullptr};
 
-		/** @brief Restore the original key binding on every exit. */
+		// Restore the original key binding on every exit.
 		~TabCompletionGuard() { editorBindKey('\t', saved); }
 	};
 
@@ -473,22 +481,20 @@ EditorLine editLineWithResize(
 		return fixedPrompt.read(prompt);
 	}
 
-	/**
-	 * @brief Temporarily disables native resize handling while the list watcher owns it.
-	 */
+	// Temporarily disables native resize handling while the list watcher owns it.
 	ScopedOverride signals(editorCatchSigwinch, 0);
 	ListResizeWatcher watcher(std::move(repaint));
 	return fixedPrompt.read(prompt);
 }
 
-// ------------------------------------------------------------------------- //
-// ListResizeWatcher                                                         //
-// ------------------------------------------------------------------------- //
+/**
+ * ListResizeWatcher
+ */
 
 namespace {
 	using ListWake = ResizeChannel<ResizeOwner::List>;
 	ListResizeWatcher* g_activeListWatcher = nullptr;
-}
+} // namespace
 
 /**
  * @brief Repaint the active list and input on the UI thread after a size change.

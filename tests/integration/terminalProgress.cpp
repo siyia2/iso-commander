@@ -9,7 +9,9 @@ import isocmd.ui.terminal.textWidth;
 namespace isocmd_tests {
 	using namespace terminal_detail;
 
-	// Compact layout: minimum padding to right-align speeds across the frame.
+	/**
+	 * Compact layout: minimum padding to right-align speeds across the frame.
+	 */
 	/**
 	 * @brief Check the spacing between transfer rates and their units.
 	 */

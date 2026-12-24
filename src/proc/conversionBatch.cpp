@@ -6,7 +6,9 @@
  *        coordinating execution, progress and result collection.
  */
 
-// Resolves selected disc images and dispatches conversion jobs with shared progress state.
+/**
+ * Resolves selected disc images and dispatches conversion jobs with shared progress state.
+ */
 
 module isocmd.proc.conversionBatch;
 

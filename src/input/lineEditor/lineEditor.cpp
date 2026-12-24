@@ -54,7 +54,9 @@ namespace native_editor {
 		std::size_t textRevision = 0;
 		posix::winsize size{};
 		std::size_t historyPos = history.size();
-		// Only entries edited and left during navigation need a session-local copy.
+		/**
+		 * Only entries edited and left during navigation need a session-local copy.
+		 */
 		std::map<std::size_t, string> historyEdits;
 		bool eof = false, firstDraw = true;
 		int draftPoint = 0;
@@ -62,7 +64,9 @@ namespace native_editor {
 		steady_clock::time_point nextResize = nextHook;
 	};
 	Session* current = nullptr;
-	// UI-thread-only typeahead, retained across prompt boundaries.
+	/**
+	 * UI-thread-only typeahead, retained across prompt boundaries.
+	 */
 	std::deque<unsigned char> queued;
 
 	/**
@@ -756,9 +760,11 @@ namespace native_editor {
 			fn == moveTo<lineStart> || fn == moveTo<lineEnd>;
 	}
 
-	// Only these built-ins are known not to print, invoke application callbacks
-	// or modify any display state other than the text and cursor. Completion,
-	// clear-screen and custom keybindings must retain their normal redraw.
+	/**
+	 * Only these built-ins are known not to print, invoke application callbacks
+	 * or modify any display state other than the text and cursor. Completion,
+	 * clear-screen and custom keybindings must retain their normal redraw.
+	 */
 	/**
 	 * @brief Identify editor commands whose effects can be checked against the saved display state.
 	 */
@@ -1273,7 +1279,9 @@ void editorSetPrompt(string_view prompt) {
 	promptStorage = prompt;
 	editorPrompt = promptStorage.c_str();
 }
-// Resize watchers synchronize the cached dimensions; the renderer queries the actual dimensions.
+/**
+ * Resize watchers synchronize the cached dimensions; the renderer queries the actual dimensions.
+ */
 
 /**
  * @brief Synchronizes the cached terminal dimensions with the resize watcher.
@@ -1409,13 +1417,9 @@ std::optional<string> editLine(string_view prompt, void (*afterInitialDraw)()) {
 	}
 	Session session;
 
-	/**
-	 * @brief Clears exposed session state on normal exit or exception unwinding.
-	 */
+	// Clears exposed session state on normal exit or exception unwinding.
 	struct Reset {
-		/**
-		 * @brief Restore the temporary state changed by this scope.
-		 */
+		// Restore the temporary state changed by this scope.
 		~Reset() {
 			current = nullptr;
 			editorLineBuffer = nullptr;

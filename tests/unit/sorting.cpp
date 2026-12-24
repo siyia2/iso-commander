@@ -137,9 +137,7 @@ namespace isocmd_tests {
 			std::array<std::vector<std::string>, 9> saved;
 			bool namesOnly = displayConfig::toggleNamesOnly;
 
-			/**
-			 * @brief Restore the global file lists after cache sorting tests.
-			 */
+			// Restore the global file lists after cache sorting tests.
 			~RestoreCaches() {
 				for (std::size_t i = 0; i < targets.size(); ++i) {
 					targets[i]->swap(saved[i]);

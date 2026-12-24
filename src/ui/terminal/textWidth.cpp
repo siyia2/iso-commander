@@ -45,8 +45,10 @@ namespace {
 		return len;
 	}
 
-	// Count leading bytes outside CSI sequences. Record the byte offset of the
-	// last available column so an overflowing row can be shortened in place.
+	/**
+	 * Count leading bytes outside CSI sequences. Record the byte offset of the
+	 * last available column so an overflowing row can be shortened in place.
+	 */
 	/**
 	 * @brief Scan display cells to determine text width and the last fitting byte boundary.
 	 */

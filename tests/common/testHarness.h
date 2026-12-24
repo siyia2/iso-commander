@@ -14,7 +14,9 @@ namespace isocmd_tests {
 	namespace fs = std::filesystem;
 	using Indices = std::vector<std::size_t>;
 
-	// Unlike assert(), this remains active in release builds.
+	/**
+	 * Unlike assert(), this remains active in release builds.
+	 */
 #define CHECK(...) do { if (!(__VA_ARGS__)) throw std::runtime_error( \
 	std::string(__FILE__) + ":" + std::to_string(__LINE__) + ": " #__VA_ARGS__); } while (false)
 

@@ -26,7 +26,9 @@ namespace uif_codec = isocmd_decompression;
 namespace {
 	using UifBytes = std::vector<std::uint8_t>;
 	constexpr std::uint64_t uifSector = 2048;
-	// Upstream represents decoded block and index lengths as unsigned 32-bit values.
+	/**
+	 * Upstream represents decoded block and index lengths as unsigned 32-bit values.
+	 */
 	constexpr std::uint64_t uifLimit = std::numeric_limits<std::uint32_t>::max();
 	constexpr std::uint64_t uifFooterSize = 64;
 
@@ -63,7 +65,9 @@ namespace {
 	struct UifHeader {
 		std::uint64_t footer, index, sectors, tail;
 		unsigned version;
-		// Declared image extent, excluding padding after the final sector.
+		/**
+		 * Declared image extent, excluding padding after the final sector.
+		 */
 		/**
 		 * @brief Determine the logical byte count represented by the UIF metadata.
 		 */

@@ -39,7 +39,9 @@ module;
 export module isocmd.platform.posix;
 
 export namespace posix {
-	// Native types; aliases preserve the original ABI and layout.
+	/**
+	 * Native types; aliases preserve the original ABI and layout.
+	 */
 	using dev_t = ::dev_t;
 	using gid_t = ::gid_t;
 	using ino_t = ::ino_t;
@@ -60,7 +62,9 @@ export namespace posix {
 	using SignalAction = struct ::sigaction;
 	using FileLock = struct ::flock;
 
-	// Direct libc declarations, not forwarding wrappers.
+	/**
+	 * Direct libc declarations, not forwarding wrappers.
+	 */
 	using ::_exit;
 	using ::access;
 	using ::alarm;
@@ -147,7 +151,9 @@ export namespace posix {
 	using ::wcwidth;
 	using ::write;
 
-	// Native constants retain the platform-defined values and types.
+	/**
+	 * Native constants retain the platform-defined values and types.
+	 */
 	inline constexpr auto kAT_EMPTY_PATH = AT_EMPTY_PATH;
 	inline constexpr auto kAT_STATX_DONT_SYNC = AT_STATX_DONT_SYNC;
 	inline constexpr auto kAT_SYMLINK_NOFOLLOW = AT_SYMLINK_NOFOLLOW;
@@ -272,7 +278,9 @@ export namespace posix {
 	 */
 	inline char** environment() noexcept { return ::environ; }
 
-	// Thread-local errno must be read/written at the call site.
+	/**
+	 * Thread-local errno must be read/written at the call site.
+	 */
 	/**
 	 * @brief Return a reference to the calling thread's errno value.
 	 */
@@ -308,7 +316,9 @@ export namespace posix {
 	 */
 	inline auto mapFailed() noexcept { return MAP_FAILED; }
 
-	// libc may implement these fields as macros naming union members.
+	/**
+	 * libc may implement these fields as macros naming union members.
+	 */
 	/**
 	 * @brief Access the single-argument signal handler in a signal action.
 	 */

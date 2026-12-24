@@ -10,5 +10,5 @@ export module isocmd.app.instanceLockState;
 export {
 	namespace GlobalState {
 		inline int lockFileDescriptor = -1;
-	}
+	} // namespace GlobalState
 }

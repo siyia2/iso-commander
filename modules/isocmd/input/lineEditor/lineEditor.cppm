@@ -10,7 +10,9 @@ export module isocmd.input.lineEditor.lineEditor;
 import std;
 
 export {
-	// Editor callback types
+	/**
+	 * Editor callback types
+	 */
 	using EditorCommand = int(int, int);
 	using EditorHook = int();
 	using EditorRedisplay = void();
@@ -18,7 +20,9 @@ export {
 	using EditorInputReader = int(std::FILE*);
 	using EditorCompletionDisplay = void(const std::vector<std::string>&, int, int);
 
-	// History management
+	/**
+	 * History management
+	 */
 	/**
 	 * @brief Clears stored history and resets the active session's history navigation state.
 	 */
@@ -34,11 +38,15 @@ export {
 	 */
 	const std::vector<std::string>& editorHistoryList();
 
-	// Borrowed views, valid until the next buffer/prompt mutation or session exit.
+	/**
+	 * Borrowed views, valid until the next buffer/prompt mutation or session exit.
+	 */
 	extern const char* editorLineBuffer;
 	extern const char* editorPrompt;
 
-	// Editing state
+	/**
+	 * Editing state
+	 */
 	extern int editorCursor, editorBufferEnd, editorDone;
 
 	/**
@@ -46,13 +54,19 @@ export {
 	 */
 	extern int editorCatchSigwinch;
 
-	// Completion configuration
+	/**
+	 * Completion configuration
+	 */
 	extern int editorCompletionAppendCharacter, editorCompletionHandled;
 
-	// Input configuration
+	/**
+	 * Input configuration
+	 */
 	extern EditorInputReader* editorInputReader;
 
-	// Editor hooks and command tracking
+	/**
+	 * Editor hooks and command tracking
+	 */
 	extern EditorHook *editorEventHook, *editorStartupHook;
 
 	/**
@@ -89,7 +103,9 @@ export {
 	 */
 	void editorInitializeLocale();
 
-	// Keybinding management
+	/**
+	 * Keybinding management
+	 */
 	/**
 	 * @brief Sets or clears a single-byte keybinding.
 	 */
@@ -105,7 +121,9 @@ export {
 	 */
 	EditorCommand* editorKeySequenceHandler(std::string_view);
 
-	// Input and buffer manipulation
+	/**
+	 * Input and buffer manipulation
+	 */
 	/**
 	 * @brief Reads one byte from the supplied stream descriptor, retrying on EINTR.
 	 */
@@ -136,7 +154,9 @@ export {
 	 */
 	int editorSubmit(int, int);
 
-	// History navigation
+	/**
+	 * History navigation
+	 */
 	/**
 	 * @brief Navigates backward through history, preserving edits and the current draft.
 	 */
@@ -147,7 +167,9 @@ export {
 	 */
 	int editorNextHistory(int, int);
 
-	// Prompt rendering and terminal dimensions
+	/**
+	 * Prompt rendering and terminal dimensions
+	 */
 	/**
 	 * @brief Stores the prompt and updates the exposed prompt pointer.
 	 */
@@ -178,7 +200,9 @@ export {
 	 */
 	std::vector<std::string> editorCompletionMatches(std::vector<std::string>);
 
-	// Completion commands
+	/**
+	 * Completion commands
+	 */
 	/**
 	 * @brief Completes the token preceding the cursor using the configured completion hook.
 	 */
@@ -195,7 +219,9 @@ export {
 	 */
 	int editorQueryCursorRow();
 
-	// Pending input management
+	/**
+	 * Pending input management
+	 */
 	/**
 	 * @brief Discards all queued typeahead bytes.
 	 */

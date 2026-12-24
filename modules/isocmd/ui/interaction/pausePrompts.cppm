@@ -44,8 +44,10 @@ export {
 	 */
 	void pressEnterToContinueWithRepaint(const std::function<void()>& repaint);
 
-	// Enter and hotkeys finish one row below the fixed-row prompt.
-	// Rewind once when replacing the prompt without redrawing the list.
+	/**
+	 * Enter and hotkeys finish one row below the fixed-row prompt.
+	 * Rewind once when replacing the prompt without redrawing the list.
+	 */
 	/**
 	 * @brief Moves the cursor up one row, returns to column one and clears the row.
 	 */

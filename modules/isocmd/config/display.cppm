@@ -13,7 +13,7 @@ export {
 	namespace GlobalState {
 		/** @brief Configurable number of entries displayed per page. */
 		inline std::size_t ITEMS_PER_PAGE = 25;
-	}
+	} // namespace GlobalState
 
 	/**
 	 * @brief Select full or compact lists and control filename-only display.
@@ -50,5 +50,5 @@ export {
 		 * @brief Toggle to display only filenames, hiding full directory paths.
 		 */
 		inline bool toggleNamesOnly = false;
-	}
+	} // namespace displayConfig
 }

@@ -47,8 +47,10 @@ export {
 		 */
 		SearchFileCounter& operator=(const SearchFileCounter&) = delete;
 
-		// Preserve counts even if traversal or a callback throws; never call an
-		// callback from the destructor.
+		/**
+		 * Preserve counts even if traversal or a callback throws; never call an
+		 * callback from the destructor.
+		 */
 		/**
 		 * @brief Publish remaining file counts without invoking callbacks during destruction.
 		 */

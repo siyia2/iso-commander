@@ -6,7 +6,9 @@
  *        coordinating execution, progress and result collection.
  */
 
-// Turns a selection of ISO rows into file-operation tasks and coordinates progress reporting.
+/**
+ * Turns a selection of ISO rows into file-operation tasks and coordinates progress reporting.
+ */
 
 module isocmd.proc.cpMvRmBatch;
 

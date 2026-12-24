@@ -20,7 +20,9 @@ import isocmd.write2usb.state.task;
 
 namespace fs = std::filesystem;
 
-// ─── Write-to-USB branch (w2usb) ────────────────────────────────────────────
+/**
+ * Write-to-USB branch (w2usb)
+ */
 
 /**
  * @brief Validates root privileges and partitions command-line arguments into ISOs and devices.

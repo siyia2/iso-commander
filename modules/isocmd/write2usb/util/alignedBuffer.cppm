@@ -152,5 +152,5 @@ export {
 			}
 			return true;
 		}
-	}
+	} // namespace usb_io
 }

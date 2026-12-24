@@ -22,7 +22,7 @@ namespace isocmd_tests {
 	 * @brief Runs the selected Windows layout and write mode against a validated disposable loop.
 	 */
 	int windowsWriterTest(const std::string& loop, const std::string& layout, const std::string& mode);
-}
+} // namespace isocmd_tests
 
 namespace {
 	using namespace io_faults;
@@ -34,8 +34,10 @@ namespace {
 		GlobalState::g_operationCancelled = true;
 	}
 
-	// The raw writer must stop even if the UI flag is reset inside an I/O
-	// callback, before the next write or verification read can be issued.
+	/**
+	 * The raw writer must stop even if the UI flag is reset inside an I/O
+	 * callback, before the next write or verification read can be issued.
+	 */
 	std::stop_source rawBatchCancellation;
 
 	/**
@@ -265,8 +267,10 @@ namespace {
 		CHECK(actual == expected);
 	}
 
-	// Called only after the existing privileged fixture has pinned the loop device
-	// and verified its exact root-owned disposable backing inode and capacity.
+	/**
+	 * Called only after the existing privileged fixture has pinned the loop device
+	 * and verified its exact root-owned disposable backing inode and capacity.
+	 */
 	/**
 	 * @brief Exercise raw writer recovery with injected syscall failures.
 	 */
@@ -277,9 +281,7 @@ namespace {
 		struct WritableFd {
 			int fd;
 
-			/**
-			 * @brief Close the writable test descriptor.
-			 */
+			// Close the writable test descriptor.
 			~WritableFd() {
 				if (fd >= 0) {
 					posix::close(fd);
@@ -299,9 +301,7 @@ namespace {
 		               std::size_t closeEffects = 0, bool verify = false) {
 			try {
 				struct Reset {
-					/**
-					 * @brief Clear the temporary test overrides on scope exit.
-					 */
+					// Clear the temporary test overrides on scope exit.
 					~Reset() {
 						GlobalState::g_operationCancelled = false;
 					} } reset;

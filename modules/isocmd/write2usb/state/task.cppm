@@ -204,7 +204,9 @@ export {
 		 */
 		ProgressInfo& operator=(ProgressInfo&& other) noexcept;
 
-		// Disable copying because atomics are not copyable.
+		/**
+		 * Disable copying because atomics are not copyable.
+		 */
 		/**
 		 * @brief Disallow copy construction of this ProgressInfo instance.
 		 */

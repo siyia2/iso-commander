@@ -94,8 +94,10 @@ namespace isocmd_tests {
 			}
 		}
 
-		// The actual guards are exercised on normal fallthrough, early return,
-		// and C++ exception unwinding (never throw through line editor C callbacks).
+		/**
+		 * The actual guards are exercised on normal fallthrough, early return,
+		 * and C++ exception unwinding (never throw through line editor C callbacks).
+		 */
 		/**
 		 * @brief Leave the fixture through the selected exit path.
 		 */
@@ -576,7 +578,7 @@ namespace isocmd_tests {
 			g_editorCompletionMode = 0;
 			editorEventHook = nullptr;
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Exercises editor guards and terminal restoration in an isolated PTY child.
@@ -618,4 +620,4 @@ namespace isocmd_tests {
 			return 0;
 		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 	}
-}
+} // namespace isocmd_tests

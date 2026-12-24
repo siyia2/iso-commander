@@ -144,13 +144,11 @@ void runSortJobs(std::size_t count, const std::function<void(std::size_t)>& job)
 		}
 	}
 
-	/** @brief Release the worker slots reserved for a sort or merge round on scope exit. */
+	// Release the worker slots reserved for a sort or merge round on scope exit.
 	struct Reservation {
 		std::size_t slots;
 
-		/**
-		 * @brief Return the round's slots and wake other list coordinators.
-		 */
+		// Return the round's slots and wake other list coordinators.
 		~Reservation() {
 			reserved.fetch_sub(slots);
 			reserved.notify_all();

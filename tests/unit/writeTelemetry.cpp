@@ -85,9 +85,7 @@ namespace isocmd_tests {
 			const char* buffer = editorLineBuffer;
 			int append = editorCompletionAppendCharacter, handled = editorCompletionHandled;
 
-			/**
-			 * @brief Restore the state saved before the fixture ran.
-			 */
+			// Restore the state saved before the fixture ran.
 			~Restore() {
 				g_completerData = data;
 				editorLineBuffer = buffer;

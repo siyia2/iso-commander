@@ -14,8 +14,10 @@ import isocmd.threadpool.moveOnlyTask;
 
 namespace isocmd_tests {
 	namespace {
-		// A move-constructed callable remains a live object until its destructor runs.
-		// Exercise both storage paths, independently of sanitizer instrumentation.
+		/**
+		 * A move-constructed callable remains a live object until its destructor runs.
+		 * Exercise both storage paths, independently of sanitizer instrumentation.
+		 */
 		template <std::size_t Padding>
 		struct LifetimeCallable {
 			int& alive;
@@ -57,8 +59,10 @@ namespace isocmd_tests {
 			}
 		};
 
-		// An rvalue can invoke a noexcept copy constructor instead of a move.
-		// The moved-from object must still release its ownership.
+		/**
+		 * An rvalue can invoke a noexcept copy constructor instead of a move.
+		 * The moved-from object must still release its ownership.
+		 */
 		struct CopyOnlyCallable {
 			std::shared_ptr<int> owner;
 
@@ -80,8 +84,10 @@ namespace isocmd_tests {
 			}
 		};
 
-		// This callable fits inline, but relocating it may throw. The wrapper must
-		// move its heap pointer instead, preserving its noexcept move contract.
+		/**
+		 * This callable fits inline, but relocating it may throw. The wrapper must
+		 * move its heap pointer instead, preserving its noexcept move contract.
+		 */
 		struct ThrowingMoveCallable {
 			int& moves;
 

@@ -23,7 +23,9 @@ namespace fs = std::filesystem;
 
 using namespace IsoCli;
 
-// ─── Image file discovery (for c2iso) ───────────────────────────────────────────
+/**
+ * Image file discovery (for c2iso)
+ */
 
 /**
  * @brief Extract a lowercase file extension without its leading dot.

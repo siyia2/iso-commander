@@ -81,7 +81,7 @@ namespace {
 		}
 		posix::flock(fd, posix::kLOCK_UN);
 	}
-}
+} // namespace
 
 /**
  * @brief Loads history from a file into the native line editor buffer.

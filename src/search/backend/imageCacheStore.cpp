@@ -9,7 +9,9 @@ module isocmd.search.backend.imageCacheStore;
 
 import std;
 
-// Keep iterator-heavy algorithms out of the exported module interface.
+/**
+ * Keep iterator-heavy algorithms out of the exported module interface.
+ */
 /**
  * @brief Copy the cached paths into a lookup set for concurrent discovery.
  */

@@ -11,14 +11,18 @@ import std;
 import isocmd.write2usb.state.task;
 
 export {
-	// Native C++ prompt callbacks.
-	// Bridge function for line-editor tab-completion
+	/**
+	 * Native C++ prompt callbacks.
+	 * Bridge function for line-editor tab-completion
+	 */
 	/**
 	 * @brief Offer search commands that start with the typed prefix.
 	 */
 	std::vector<std::string> completeSpecialCommands(std::string_view text, int start, int end);
 
-	// Callback invoked by the line editor for context-aware completions
+	/**
+	 * Callback invoked by the line editor for context-aware completions
+	 */
 	/**
 	 * @brief Suggest source indices or USB targets for the mapping at the cursor.
 	 */
@@ -49,7 +53,9 @@ export {
 	 */
 	int dismissCompletionListAndClearScreen(int count, int key);
 
-	// C++ DATA STRUCTURES
+	/**
+	 * C++ DATA STRUCTURES
+	 */
 
 
 	/**
@@ -147,7 +153,7 @@ export {
 		 * @brief Returns the active hook; empty when none is installed.
 		 */
 		const std::function<void()>& get();
-	}
+	} // namespace SettingsEditorRepaint
 
 	/**
 	 * @brief Clears line editor list completions on exact matches.
@@ -159,9 +165,11 @@ export {
 	 */
 	void restoreLineEditorBuffer();
 
-	// PROMPT COMPLETION SUBSYSTEM
-	// Declarations for the pagination, settings-value completion, and completion
-	// listing functions implemented in completion.cpp.
+	/**
+	 * PROMPT COMPLETION SUBSYSTEM
+	 * Declarations for the pagination, settings-value completion, and completion
+	 * listing functions implemented in completion.cpp.
+	 */
 
 	/*
 	 * The completion-list pagination state and repaint snapshot are reset by

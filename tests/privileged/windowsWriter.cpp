@@ -64,9 +64,7 @@ namespace isocmd_tests {
 
 			struct Guard { blkid_probe p;
 
-				/**
-				 * @brief Free the libblkid probe owned by this test scope.
-				 */
+				// Free the libblkid probe owned by this test scope.
 				~Guard() {
 					blkid_free_probe(p);
 				} } guard{probe};
@@ -82,7 +80,9 @@ namespace isocmd_tests {
 			return std::string(value, len && value[len - 1] == '\0' ? len - 1 : len);
 		}
 
-		// Independently validate the final partition against its kernel sysfs parent.
+		/**
+		 * Independently validate the final partition against its kernel sysfs parent.
+		 */
 		/**
 		 * @brief Check the partition metadata on the disposable target.
 		 */

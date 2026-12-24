@@ -5,7 +5,9 @@
  * @brief USB progress rows, terminal resize handling and cancellation.
  */
 
-// Renders the live USB progress screen and handles resize and cancellation notifications.
+/**
+ * Renders the live USB progress screen and handles resize and cancellation notifications.
+ */
 
 module isocmd.write2usb.ui.screen;
 
@@ -57,9 +59,9 @@ namespace write_screen_detail {
 	}
 } // namespace write_screen_detail
 
-// ------------------------------------------------------------------------- //
-// Confirmation-prompt resize watcher                                        //
-// ------------------------------------------------------------------------- //
+/**
+ * Confirmation-prompt resize watcher
+ */
 
 /**
  * @brief Count physical terminal rows, including empty lines.
@@ -102,9 +104,9 @@ std::optional<std::string> readWriteConfirmation(const std::string& prompt,
 	if (!ConfirmWake::start()) {
 		return editLineWithResize(prompt);
 	}
-	/** @brief Detach the confirmation wake handler when the prompt closes. */
+	// Detach the confirmation wake handler when the prompt closes.
 	struct WakeGuard {
-		/** @brief Detach the signal handler after the editor callbacks are restored. */
+		// Detach the signal handler after the editor callbacks are restored.
 		~WakeGuard() { ConfirmWake::stop(); }
 	} wake;
 
@@ -391,8 +393,10 @@ private:
 	static constexpr auto kPulse = std::chrono::milliseconds(500);
 	static constexpr auto kPoll  = std::chrono::milliseconds(100);   // fallback only
 
-	// Right-pads an ASCII string to the given byte width. Used for device
-	// paths and other ASCII-only columns.
+	/**
+	 * Right-pads an ASCII string to the given byte width. Used for device
+	 * paths and other ASCII-only columns.
+	 */
 	/**
 	 * @brief Pad the displayed text to its target width.
 	 */
@@ -403,7 +407,9 @@ private:
 		return s;
 	}
 
-	// ---- Resize signal relay -------------------------------------------------
+	/**
+	 * Resize signal relay
+	 */
 
 	/**
 	 * @brief Connect terminal resize notifications to the USB screen relay.
@@ -419,11 +425,13 @@ private:
 		installCancelSignal();
 	}
 
-	// Chains SIGINT in front of the program's cancellation handler so Ctrl+C
-	// wakes cv waiters immediately. Skipped when no real handler is installed
-	// (nothing would set g_operationCancelled anyway). The previous handler's
-	// SA_RESTART bit and mask are kept so its behaviour towards blocking
-	// syscalls in the worker threads does not change.
+	/**
+	 * Chains SIGINT in front of the program's cancellation handler so Ctrl+C
+	 * wakes cv waiters immediately. Skipped when no real handler is installed
+	 * (nothing would set g_operationCancelled anyway). The previous handler's
+	 * SA_RESTART bit and mask are kept so its behaviour towards blocking
+	 * syscalls in the worker threads does not change.
+	 */
 	/**
 	 * @brief Arrange for cancellation to wake the USB progress waiters.
 	 */
@@ -470,8 +478,10 @@ private:
 		}
 	}
 
-	// Blocks in read() until the handler (or stop()) writes a byte. Zero CPU
-	// while idle. Turns the signal into a condition-variable wakeup.
+	/**
+	 * Blocks in read() until the handler (or stop()) writes a byte. Zero CPU
+	 * while idle. Turns the signal into a condition-variable wakeup.
+	 */
 	/**
 	 * @brief Forward resize and cancellation notifications to the screen coordinator.
 	 */
@@ -496,11 +506,15 @@ private:
 		}
 	}
 
-	// ---- Layout --------------------------------------------------------------
+	/**
+	 * Layout
+	 */
 
-	// Device names, full (untruncated) drive names and column widths cannot
-	// change while the operation runs, so they are computed once, before the
-	// keeper starts.
+	/**
+	 * Device names, full (untruncated) drive names and column widths cannot
+	 * change while the operation runs, so they are computed once, before the
+	 * keeper starts.
+	 */
 	/**
 	 * @brief Measure the fixed display fields needed to align device rows.
 	 */
@@ -518,8 +532,10 @@ private:
 		}
 	}
 
-	// Header text: reprinted after every full-screen wipe. While running it is
-	// the "Processing..." banner; once finished, line 2 holds the status line.
+	/**
+	 * Header text: reprinted after every full-screen wipe. While running it is
+	 * the "Processing..." banner; once finished, line 2 holds the status line.
+	 */
 	/**
 	 * @brief Format the USB progress heading for the current batch phase.
 	 */
@@ -615,9 +631,11 @@ private:
 		}
 	}
 
-	// Convenience overload: queries the terminal size and derives the resize
-	// flag itself. Used by finish() and repaint(), which render once and do
-	// not already hold this information. The caller must hold renderMutex_.
+	/**
+	 * Convenience overload: queries the terminal size and derives the resize
+	 * flag itself. Used by finish() and repaint(), which render once and do
+	 * not already hold this information. The caller must hold renderMutex_.
+	 */
 	/**
 	 * @brief Render the current USB screen while holding the display lock.
 	 */
@@ -657,7 +675,9 @@ private:
 		return frame;
 	}
 
-	// Keep the results immutable while cancelled device workers drain asynchronously.
+	/**
+	 * Keep the results immutable while cancelled device workers drain asynchronously.
+	 */
 	/**
 	 * @brief Capture final device rows for subsequent resize repaints.
 	 */
@@ -734,7 +754,9 @@ private:
 		row.append(speed.status);
 	}
 
-	// Completed and failed tasks retain their outcome even after cancellation.
+	/**
+	 * Completed and failed tasks retain their outcome even after cancellation.
+	 */
 	/**
 	 * @brief Determine whether an unfinished row should display cancellation.
 	 */
@@ -792,10 +814,12 @@ private:
 		return clipToWidth(row, usableCols);
 	}
 
-	// Builds the whole frame body before opening the synchronized update.
-	// Terminal size and the resize flag are passed in so the renderer and the
-	// keeper share exactly one source of truth for "did the size change?".
-	// The caller must hold renderMutex_.
+	/**
+	 * Builds the whole frame body before opening the synchronized update.
+	 * Terminal size and the resize flag are passed in so the renderer and the
+	 * keeper share exactly one source of truth for "did the size change?".
+	 * The caller must hold renderMutex_.
+	 */
 	/**
 	 * @brief Render the current USB screen while holding the display lock.
 	 */
@@ -867,13 +891,17 @@ private:
 	std::shared_ptr<WriteSync>                 syncPtr_;
 	const WriteTheme                           wt_;
 
-	// Written once in computeConstants() before the keeper thread starts.
-	// rowShortNames_ holds the full, never-truncated drive names.
+	/**
+	 * Written once in computeConstants() before the keeper thread starts.
+	 * rowShortNames_ holds the full, never-truncated drive names.
+	 */
 	std::vector<std::string> rowShortNames_;
 	std::size_t maxDeviceLen_ = 0;
 	std::size_t maxNameWidth_ = 0;
 
-	// Everything below is guarded by renderMutex_.
+	/**
+	 * Everything below is guarded by renderMutex_.
+	 */
 	std::mutex          renderMutex_;
 	Phase               phase_ = Phase::Running;
 	std::string         statusLine_;
@@ -883,12 +911,16 @@ private:
 	// Used to work out how far to move the cursor back up, even if the
 	// terminal was resized (and therefore re-wrapped the old rows) in between.
 	std::vector<std::size_t> lastRowWidths_;
-	// Terminal size at the time of the previous frame. A change in either
-	// dimension triggers a full wipe + repaint instead of a cursor-up redraw.
+	/**
+	 * Terminal size at the time of the previous frame. A change in either
+	 * dimension triggers a full wipe + repaint instead of a cursor-up redraw.
+	 */
 	TermSize lastSize_{};
 
-	// Resize relay. Channel and fallback are set in start() before
-	// the threads run and only cleared after they are joined.
+	/**
+	 * Resize relay. Channel and fallback are set in start() before
+	 * the threads run and only cleared after they are joined.
+	 */
 	bool                pollFallback_ = false;
 	bool                cancelChained_ = false;   // SIGINT relayed into the cv
 	std::atomic<bool>   resizeSignalled_{false};
@@ -898,7 +930,9 @@ private:
 	std::thread         thread_;
 };
 
-// Opaque WriteScreen interface declared in the write2usb.ui.screen module.
+/**
+ * Opaque WriteScreen interface declared in the write2usb.ui.screen module.
+ */
 /**
  * @brief Construct the shared USB progress display for a batch.
  */

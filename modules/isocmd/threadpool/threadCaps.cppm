@@ -15,7 +15,9 @@ export {
 		/** @brief Global upper limit on worker thread usage. */
 		inline std::size_t MAX_USEFUL_THREADS = 16;
 
-		// High I/O
+		/**
+		 * High I/O
+		 */
 
 		/** @brief Thread cap for copy and move operations. */
 		inline std::size_t CPMV_THREAD_CAP = 4;
@@ -23,7 +25,9 @@ export {
 		/** @brief Thread cap for image conversion operations. */
 		inline std::size_t CONV_THREAD_CAP = 4;
 
-		// Moderate I/O
+		/**
+		 * Moderate I/O
+		 */
 
 		/** @brief Thread cap for mount operations. */
 		inline std::size_t MOUNT_THREAD_CAP = 8;
@@ -31,7 +35,9 @@ export {
 		/** @brief Thread cap for ISO DB cleanup operations. */
 		inline std::size_t CLEAN_THREAD_CAP = 4;
 
-		// Low I/O
+		/**
+		 * Low I/O
+		 */
 
 		/** @brief Thread cap for unmount operations. */
 		inline std::size_t UMOUNT_THREAD_CAP = 8;
@@ -39,12 +45,14 @@ export {
 		/** @brief Thread cap for file removal operations. */
 		inline std::size_t RM_THREAD_CAP = 8;
 
-		// Lightweight operations
+		/**
+		 * Lightweight operations
+		 */
 
 		/** @brief Thread cap for sorting operations. */
 		inline std::size_t SORT_THREAD_CAP = 2;
 
 		/** @brief Thread cap for filtering operations. */
 		inline std::size_t FILTER_THREAD_CAP = 2;
-	}
+	} // namespace GlobalThreadCaps
 }

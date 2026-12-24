@@ -55,12 +55,16 @@ import isocmd.infra.cancellation;
 namespace daa_codec = isocmd_decompression;
 
 namespace {
-	// ── Type aliases ───────────────────────────────────────────────────────────
+	/**
+	 * Type aliases
+	 */
 	typedef std::uint8_t  u8;
 	typedef std::uint32_t u32;
 	typedef std::uint64_t u64;
 
-	// ── DAA image type constants ───────────────────────────────────────────────
+	/**
+	 * DAA image type constants
+	 */
 	enum { TYPE_DAA, TYPE_GBI };
 } // namespace
 
@@ -84,9 +88,11 @@ void swap_daa_if_be(daa_t *d, int endian) {
 
 namespace fs = std::filesystem;
 
-// ═══════════════════════════════════════════════════════════════════════════
-//  DAA obfuscation functions
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ * DAA obfuscation functions
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
 
 /**
  * @brief Undo the gBurner index transformation using the checksum byte and buffer length.
@@ -138,9 +144,11 @@ static unsigned daa2iso_read_bits(unsigned bits, const u8 *in, unsigned in_bits,
 	return ret & mask;
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-//  Case-insensitive suffix check
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ * Case-insensitive suffix check
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
 
 /**
  * @brief Check the volume filename for the expected extension.
@@ -153,13 +161,17 @@ static bool find_ext(std::string_view filename, std::string_view ext) {
 		[](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-//  Library context
-//  TinfTables are per-instance — no shared mutable state.
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ * Library context
+ * TinfTables are per-instance — no shared mutable state.
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
 
-// Decoder buffers are overwritten before use. Avoid touching all pages of a
-// header-sized allocation just to discover that the archive is truncated.
+/**
+ * Decoder buffers are overwritten before use. Avoid touching all pages of a
+ * header-sized allocation just to discover that the archive is truncated.
+ */
 /** @brief Reuse allocated storage across chunks of one image. */
 struct DaaBuffer {
 	std::unique_ptr<u8[]> storage;
@@ -201,10 +213,14 @@ struct DaaContext {
 
 	daa_codec::CLzmaDec    lzma           = {};
 
-	// Per-instance tinflate tables (was static globals — race condition fix)
+	/**
+	 * Per-instance tinflate tables (was static globals — race condition fix)
+	 */
 	daa_codec::TinfTables  tinf           = {};
 
-	// Per-instance bit-reader counter (was static global — race condition fix)
+	/**
+	 * Per-instance bit-reader counter (was static global — race condition fix)
+	 */
 
 	std::atomic<std::size_t> *completedBytes = nullptr;
 	std::atomic<bool>* cancelled = nullptr;
@@ -288,9 +304,11 @@ static bool daa_fail(DaaContext &ctx) {
 	return false;
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-//  Public API
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ * Public API
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
 
 /**
  * @brief Validates the DAA file signature and version information.

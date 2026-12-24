@@ -6,7 +6,9 @@
  *        coordinating execution, progress and result collection.
  */
 
-// Resolves selected rows for mounting or unmounting and dispatches the operation.
+/**
+ * Resolves selected rows for mounting or unmounting and dispatches the operation.
+ */
 
 module isocmd.proc.mountBatch;
 

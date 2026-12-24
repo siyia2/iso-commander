@@ -39,9 +39,9 @@ using MountCounter = std::atomic<std::size_t>;
  */
 extern "C" const char* __lsan_default_suppressions() { return "leak:mnt_context_prepare_mount\n"; }
 
-// ---------------------------------------------------------------------------
-// Image types
-// ---------------------------------------------------------------------------
+/**
+ * Image types
+ */
 
 /**
  * @brief Filesystem family that should be used to mount a detected image.
@@ -89,9 +89,9 @@ struct ImageInfo {
 	posix::off_t     size   = 0;
 };
 
-// ---------------------------------------------------------------------------
-// Image detection (ISO 9660 / UDF / HFS / HFS+ / APM / GPT)
-// ---------------------------------------------------------------------------
+/**
+ * Image detection (ISO 9660 / UDF / HFS / HFS+ / APM / GPT)
+ */
 
 namespace {
 	/**
@@ -447,9 +447,9 @@ namespace {
 	}
 } // namespace
 
-// ---------------------------------------------------------------------------
-// Kernel filesystem modules
-// ---------------------------------------------------------------------------
+/**
+ * Kernel filesystem modules
+ */
 
 namespace {
 	/**
@@ -516,9 +516,9 @@ namespace {
 	}
 } // namespace
 
-// ---------------------------------------------------------------------------
-// Mount point naming
-// ---------------------------------------------------------------------------
+/**
+ * Mount point naming
+ */
 
 namespace {
 	/**
@@ -558,9 +558,9 @@ namespace {
 	}
 } // namespace
 
-// ---------------------------------------------------------------------------
-// Already-mounted detection (path and inode caches)
-// ---------------------------------------------------------------------------
+/**
+ * Already-mounted detection (path and inode caches)
+ */
 
 namespace {
 	/**
@@ -681,9 +681,9 @@ namespace {
 	}
 } // namespace
 
-// ---------------------------------------------------------------------------
-// Mount batch
-// ---------------------------------------------------------------------------
+/**
+ * Mount batch
+ */
 
 namespace {
 	/**
@@ -860,8 +860,10 @@ namespace {
 				onMountFailure(isoFile, mountPoint, driver);
 		}
 
-		// Existence (single stat() also feeds the inode cache),
-		// regular-file check and image detection. Returns an error code, or nullptr.
+		/**
+		 * Existence (single stat() also feeds the inode cache),
+		 * regular-file check and image detection. Returns an error code, or nullptr.
+		 */
 		/**
 		 * @brief Check whether the image can proceed to mounting and record any early outcome.
 		 */
@@ -880,9 +882,11 @@ namespace {
 			return nullptr;
 		}
 
-		// Path-based skip (file was not renamed), or inode-based skip (file was
-		// renamed after being mounted: the kernel tracks loop backing files by
-		// inode, so the original mount stays intact under a stale name-derived path).
+		/**
+		 * Path-based skip (file was not renamed), or inode-based skip (file was
+		 * renamed after being mounted: the kernel tracks loop backing files by
+		 * inode, so the original mount stays intact under a stale name-derived path).
+		 */
 		/**
 		 * @brief Check both the mount point and the identity of the backing image.
 		 */
@@ -913,7 +917,9 @@ namespace {
 			skippedTasks_->fetch_add(1, std::memory_order_relaxed);
 		}
 
-		// Sets up the libmount context for this image and returns the driver info.
+		/**
+		 * Sets up the libmount context for this image and returns the driver info.
+		 */
 		/**
 		 * @brief Prepare the libmount context for the selected image, target and driver.
 		 */
@@ -974,9 +980,9 @@ namespace {
 	};
 } // namespace
 
-// ---------------------------------------------------------------------------
-// Public API: mounting
-// ---------------------------------------------------------------------------
+/**
+ * Public API: mounting
+ */
 
 /**
  * @brief Mounts a batch of disk images to unique directories under /mnt using loop devices.
@@ -1042,9 +1048,9 @@ void mountIsoFiles(
 	batch.run(isoFiles);
 }
 
-// ---------------------------------------------------------------------------
-// Mount results: records are turned into lines only when printed.
-// ---------------------------------------------------------------------------
+/**
+ * Mount results: records are turned into lines only when printed.
+ */
 namespace {
 	/**
 	 * @brief Displayed image path used for case-insensitive result ordering.

@@ -76,7 +76,7 @@ namespace {
 		const auto restored = calls;
 		CHECK(std::raise(posix::kSIGWINCH) == 0 && calls == restored + 1);
 	}
-}
+} // namespace
 
 void resizeChannels() {
 	RestoreSignal restore;
@@ -126,4 +126,4 @@ void resizeChannels() {
 	CHECK(std::raise(posix::kSIGWINCH) == 0 && Inner::drain());
 	Inner::stop();
 }
-}
+} // namespace isocmd_tests

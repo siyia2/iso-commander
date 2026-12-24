@@ -13,7 +13,9 @@ import isocmd.infra.cancellation;
 
 namespace fs = std::filesystem;
 
-// Special thanks to Grégory Kokanosky (nrg2iso).
+/**
+ * Special thanks to Grégory Kokanosky (nrg2iso).
+ */
 
 /*
    29/04/2021 Nrg2Iso v0.4.1
@@ -69,7 +71,9 @@ namespace {
 			std::memcmp(bytes.data(), "\x01" "CD001" "\x01\x00", 8) == 0;
 	}
 
-	// Read one cooked data track; raw/audio/multitrack layouts cannot be copied as ISO.
+	/**
+	 * Read one cooked data track; raw/audio/multitrack layouts cannot be copied as ISO.
+	 */
 	/**
 	 * @brief Extract the data range described by a disc-at-once track record.
 	 */

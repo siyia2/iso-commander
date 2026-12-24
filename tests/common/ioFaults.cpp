@@ -109,8 +109,10 @@ namespace isocmd_tests::io_faults {
 	}
 } // namespace isocmd_tests::io_faults
 
-// Separate symbols referenced by --wrap only in integration/privileged test
-// executables. The normal application and its CLI test binary are untouched.
+/**
+ * Separate symbols referenced by --wrap only in integration/privileged test
+ * executables. The normal application and its CLI test binary are untouched.
+ */
 using namespace isocmd_tests::io_faults;
 extern "C" {
 	/**

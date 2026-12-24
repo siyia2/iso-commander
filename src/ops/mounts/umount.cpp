@@ -36,7 +36,9 @@ namespace {
 		 */
 		VerboseMessageFormatter() : tc(resolveVerboseTheme()) {}
 
-		// Change parameters to std::string_view to avoid caller-side allocations
+		/**
+		 * Change parameters to std::string_view to avoid caller-side allocations
+		 */
 		/**
 		 * @brief Build the unmount result line for the supplied path and status.
 		 */
@@ -230,9 +232,9 @@ void unmountISO(
 	flushTemporaryBuffers();
 }
 
-// ---------------------------------------------------------------------------
-// Unmount results: records are turned into lines only when printed.
-// ---------------------------------------------------------------------------
+/**
+ * Unmount results: records are turned into lines only when printed.
+ */
 /**
  * @brief Emit sorted unmount messages for the selected outcome.
  */

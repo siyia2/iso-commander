@@ -11,7 +11,9 @@ import std;
 import isocmd.write2usb.state.task;
 
 export {
-	// ------------------- Windows ISO writer (writer.cpp) -------------------
+	/**
+	 * Windows ISO writer (writer.cpp)
+	 */
 
 	/**
 	 * @brief Writes a Windows-family ISO to a block device by partitioning,

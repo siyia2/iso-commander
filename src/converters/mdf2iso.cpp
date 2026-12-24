@@ -15,8 +15,10 @@ import isocmd.infra.cancellation;
 
 namespace fs = std::filesystem;
 
-// Special thanks to Salvatore Santagati (mdf2iso).
-// Original code modernized and ported to C++.
+/**
+ * Special thanks to Salvatore Santagati (mdf2iso).
+ * Original code modernized and ported to C++.
+ */
 
 /*
     Copyright (C) 2004,2005 Salvatore Santagati

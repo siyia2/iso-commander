@@ -36,7 +36,7 @@ namespace SettingsEditorRepaint {
 	 * @return Constant reference to the callback, which may be empty.
 	 */
 	const std::function<void()>& get() { return g_fn; }
-}
+} // namespace SettingsEditorRepaint
 
 static int current_page = 0;
 static std::string last_common_prefix;
@@ -108,10 +108,10 @@ static void restoreDefaultEscapeBinding() {
  */
 static bool list_shown_during_completion = false;
 
-//=============================================================================
-// Completion list display (helpers for displayCompletionMatches and
-// repaintCompletionListing)
-//=============================================================================
+/**
+ * Completion list display (helpers for displayCompletionMatches and
+ * repaintCompletionListing)
+ */
 
 namespace {
 	/** @brief Select how to display commands, setting values or file candidates. */
@@ -145,7 +145,9 @@ namespace {
 		return CompletionKind::File;
 	}
 
-	// Keep the original byte budgets and extension preference.
+	/**
+	 * Keep the original byte budgets and extension preference.
+	 */
 	/**
 	 * @brief Fit a match to its byte budget, retaining a short extension when possible.
 	 */
@@ -160,8 +162,10 @@ namespace {
 			std::string(text.substr(text.size() - tail));
 	}
 
-	// Borrow the current snapshot for one paint. Classify directories once per
-	// paint and defer truncation and color output until a cell is visible.
+	/**
+	 * Borrow the current snapshot for one paint. Classify directories once per
+	 * paint and defer truncation and color output until a cell is visible.
+	 */
 	/** @brief Borrow a completion name and its style until the visible page is drawn. */
 	struct Cell {
 		std::string_view name;
@@ -296,11 +300,9 @@ namespace {
 		}
 		const auto [width, columns, rows, space] = layout(view, page, desired, cursor, height);
 
-		/** @brief Restore terminal wrapping on every exit from completion rendering. */
+		// Restore terminal wrapping on every exit from completion rendering.
 		struct WrapGuard {
-			/**
-			 * @brief Re-enable terminal line wrapping and flush the control sequence.
-			 */
+			// Re-enable terminal line wrapping and flush the control sequence.
 			~WrapGuard() {
 				std::printf("\033[?7h");
 				std::fflush(posix::outputStream());
@@ -325,7 +327,7 @@ namespace {
 		std::fflush(posix::outputStream());
 		return page.pages;
 	}
-}
+} // namespace
 
 /**
  * @brief Redraw the saved completion page at the current cursor position without advancing it.
@@ -363,9 +365,9 @@ void displayCompletionMatches(const std::vector<std::string>& matches, int count
 
 CompleterData g_completerData = {nullptr, nullptr};
 
-//=============================================================================
-// Settings-Value Tab Completion
-//=============================================================================
+/**
+ * Settings-Value Tab Completion
+ */
 
 /**
  * @brief Completion entry for the Settings Editor.

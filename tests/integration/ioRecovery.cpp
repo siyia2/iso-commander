@@ -43,9 +43,7 @@ namespace isocmd_tests {
 			 */
 			void run(Plan& plan, bool success, std::uint64_t expectedBytes, bool ntfs = false, std::size_t remaining = 0, bool buffered = false) {
 				struct Reset {
-					/**
-					 * @brief Clear the temporary test overrides on scope exit.
-					 */
+					// Clear the temporary test overrides on scope exit.
 					~Reset() {
 						GlobalState::g_operationCancelled = false;
 					} } reset;
@@ -115,8 +113,10 @@ namespace isocmd_tests {
 		check({failure, {}, failure}, false);
 	}
 
-	// Rendezvous inside the second read and first write. A serial copy cannot
-	// satisfy both callbacks without hitting the deadline.
+	/**
+	 * Rendezvous inside the second read and first write. A serial copy cannot
+	 * satisfy both callbacks without hitting the deadline.
+	 */
 	namespace {
 		std::atomic<bool> readStarted{false}, writeStarted{false}, overlapTimedOut{false};
 
@@ -149,7 +149,7 @@ namespace isocmd_tests {
 			writeStarted = true;
 			waitForOverlap(readStarted);
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Checks read/write overlap and worker cleanup in both copy modes.
@@ -182,7 +182,9 @@ namespace isocmd_tests {
 		}
 	}
 
-	// Stall a write, latch cancellation and reset the UI flag before it returns.
+	/**
+	 * Stall a write, latch cancellation and reset the UI flag before it returns.
+	 */
 	namespace {
 		std::binary_semaphore blockedWrite{0}, resumeWrite{0};
 
@@ -230,7 +232,7 @@ namespace isocmd_tests {
 			CHECK(processEntries(entries, IsoType::FatOnly, "", f.buffer.size(), f.buffer.data(), total, windowsWriter_engine::copy::CopyOptions{.checksums = nullptr, .buffered = buffered, .cancelToken = nextBatch.get_token()}));
 			CHECK(total == 8192 && readFile(second) == readFile(f.src));
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Checks that Windows copy cancellation survives a UI flag reset.

@@ -8,7 +8,9 @@
  * track the logical image bytes separately from direct I/O padding.
  */
 
-// Writes raw ISO images to USB devices and dispatches Windows media to the filesystem-based writer.
+/**
+ * Writes raw ISO images to USB devices and dispatches Windows media to the filesystem-based writer.
+ */
 
 module isocmd.write2usb.hybrid.writer;
 
@@ -22,11 +24,13 @@ import isocmd.write2usb.isoDetection;
 import isocmd.write2usb.windows.writer;
 
 namespace {
-	// ===========================================================================
-	// Write pipeline
-	// ===========================================================================
+	/**
+	 * Write pipeline
+	 */
 
-	//---- io: descriptors, sector size, buffers, ISO preparation --
+	/**
+	 * io: descriptors, sector size, buffers, ISO preparation
+	 */
 	namespace io {
 		/**
 		 * @brief Target size of each I/O buffer (rounded down to a sector multiple at use).
@@ -108,7 +112,9 @@ namespace {
 		}
 	} // namespace io
 
-	//---- stream: the threaded ISO -> device transfer -------------
+	/**
+	 * stream: the threaded ISO -> device transfer
+	 */
 	namespace stream {
 		using write_telemetry::Clock;
 		using io::IsoBufferPool;
@@ -216,7 +222,9 @@ namespace {
 				return writerCancelled_;
 			}
 
-			// ---- lifecycle -------------------------------------------------------
+			/**
+			 * lifecycle
+			 */
 
 			/**
 			 * @brief Stops and joins the reader and monitor threads.
@@ -278,7 +286,9 @@ namespace {
 				return true;
 			}
 
-			// ---- progress monitor ------------------------------------------------
+			/**
+			 * progress monitor
+			 */
 
 			/**
 			 * @brief Updates progress and smoothed speed independently of blocking device writes.
@@ -292,7 +302,9 @@ namespace {
 				}
 			}
 
-			// ---- reader thread ---------------------------------------------------
+			/**
+			 * reader thread
+			 */
 
 			/**
 			 * @brief Fill the next slot, padding only at the declared end of the image.
@@ -380,7 +392,9 @@ namespace {
 				}
 			}
 
-			// ---- state -----------------------------------------------------------
+			/**
+			 * state
+			 */
 
 			const int      isoFd_;
 			const int      devFd_;
@@ -391,7 +405,9 @@ namespace {
 			usb_verify::Checksum64 checksum_;
 
 			std::array<std::size_t, 2> lengths_{};
-			// Two reusable slots plus one shutdown wake-up for a blocked producer.
+			/**
+			 * Two reusable slots plus one shutdown wake-up for a blocked producer.
+			 */
 			std::counting_semaphore<3> freeSlots_{2};
 			std::counting_semaphore<2> ready_{0};
 			std::atomic<bool> stopReader_{false};
@@ -408,9 +424,9 @@ namespace {
 	} // namespace stream
 } // namespace
 
-// ---------------------------------------------------------------------------
-// Global scope: public entry point
-// ---------------------------------------------------------------------------
+/**
+ * Global scope: public entry point
+ */
 
 /**
  * @brief Writes an ISO image to a raw block device, using a dedicated Windows

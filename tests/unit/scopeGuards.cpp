@@ -62,7 +62,7 @@ namespace isocmd_tests {
 			}
 			CHECK(state.list.isoPending.paths == paths);
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Checks restoration on normal exit, early return, exceptions, nesting and release.
@@ -161,4 +161,4 @@ namespace isocmd_tests {
 		{ IsoListStateGuard guard(state.refresh.isAtISOList, state.refresh.filteringIndicator, [] { return false; }); state.refresh.isAtISOList = true; }
 		CHECK(!state.refresh.isAtISOList.load());
 	}
-}
+} // namespace isocmd_tests

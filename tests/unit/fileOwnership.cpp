@@ -21,4 +21,4 @@ namespace isocmd_tests {
 			return 1;
 		}
 	}
-}
+} // namespace isocmd_tests

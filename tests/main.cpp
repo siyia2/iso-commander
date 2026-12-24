@@ -164,7 +164,7 @@ namespace isocmd_tests {
 	 * @brief Exercise USB mapping assignment-aware completion.
 	 */
 	void usbMappingCompletion();
-}
+} // namespace isocmd_tests
 
 /**
  * @brief Run the unit tests and return their exit status.

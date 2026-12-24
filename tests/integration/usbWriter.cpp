@@ -58,9 +58,7 @@ namespace isocmd_tests {
 		CHECK(total == 0 && !fs::exists(fat/"missing"));
 
 		struct Reset {
-			/**
-			 * @brief Clear the temporary test overrides on scope exit.
-			 */
+			// Clear the temporary test overrides on scope exit.
 			~Reset() {
 				GlobalState::g_operationCancelled = false;
 			} } reset;
@@ -69,4 +67,4 @@ namespace isocmd_tests {
 		CHECK(!processEntries({{src, fat/"cancelled", image.size(), false}}, IsoType::FatOnly, "", buf.size(), buf.data(), total));
 		CHECK(total == 0 && !fs::exists(fat/"cancelled"));
 	}
-}
+} // namespace isocmd_tests

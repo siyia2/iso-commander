@@ -8,7 +8,9 @@
  * padding is removed from the destination before a file is finalized.
  */
 
-// Copies files to prepared Windows USB filesystems using buffered or direct I/O.
+/**
+ * Copies files to prepared Windows USB filesystems using buffered or direct I/O.
+ */
 
 module isocmd.write2usb.windows.engine;
 
@@ -53,7 +55,7 @@ namespace windowsWriter_engine::copy {
 		std::size_t directAlignment(int fd) {
 			constexpr unsigned kStatxDioAlign = 0x00002000U;
 
-			/** @brief Preserve the Linux statx layout for direct I/O alignment queries. */
+			// Preserve the Linux statx layout for direct I/O alignment queries.
 			struct alignas(8) StatxDio {
 				std::uint32_t mask;
 				std::uint8_t reserved1[148];

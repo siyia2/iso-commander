@@ -78,4 +78,4 @@ namespace isocmd_tests {
 			return 0;
 		} catch (const std::exception& e) { std::cerr << "FAIL: mount integration: " << e.what() << '\n'; return 1; }
 	}
-}
+} // namespace isocmd_tests

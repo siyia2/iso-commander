@@ -13,7 +13,7 @@ import std;
 namespace {
 	thread_local std::size_t frameDepth = 0;
 	thread_local std::size_t frameGeneration = 0;
-}
+} // namespace
 
 /**
  * @brief Begins a synchronized terminal output frame.

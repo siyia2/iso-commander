@@ -31,7 +31,9 @@ namespace fs = std::filesystem;
 
 using namespace IsoCli;
 
-// ─── Palette helpers ─────────────────────────────────────────────────────────
+/**
+ * Palette helpers
+ */
 
 /**
  * @brief Print a bold/reset-coloured informational line to stdout.

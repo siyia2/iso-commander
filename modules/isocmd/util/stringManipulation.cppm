@@ -22,7 +22,9 @@ export {
 	/** @brief Split semicolon-delimited input with getline-compatible empty-field semantics. */
 	bool nextSemicolonPath(std::string_view& input, std::string_view& path);
 
-	// --- Path & Component Parsing ---
+	/**
+	 * Path & Component Parsing
+	 */
 
 	/**
 	 * @brief Splits a full path into its directory and filename components.
@@ -61,7 +63,9 @@ export {
 		return true;
 	}
 
-	// --- Content Cleaning & Transformation ---
+	/**
+	 * Content Cleaning & Transformation
+	 */
 
 	/**
 	 * @brief Removes leading and trailing whitespace from a string.

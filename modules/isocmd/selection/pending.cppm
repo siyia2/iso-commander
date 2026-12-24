@@ -13,11 +13,13 @@ import isocmd.infra.refreshState;
 
 export {
 	namespace select_shared {
-		// Store staged selections as paths, not row numbers, so sorting, filtering
-		// and refreshes cannot change which files are selected. Bare numbers refer
-		// to visible rows; a '^' suffix refers to the source list. P resolves paths
-		// against the current source list and drops missing paths. The displayed
-		// pending indices are rebuilt from those paths before each list redraw.
+		/**
+		 * Store staged selections as paths, not row numbers, so sorting, filtering
+		 * and refreshes cannot change which files are selected. Bare numbers refer
+		 * to visible rows; a '^' suffix refers to the source list. P resolves paths
+		 * against the current source list and drops missing paths. The displayed
+		 * pending indices are rebuilt from those paths before each list redraw.
+		 */
 		namespace pending {
 			/**
 			 * @brief Maps staged paths to sorted, unique 1-based indices in @p source.

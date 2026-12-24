@@ -17,7 +17,7 @@ namespace isocmd_tests {
 	 * @brief Compare converter output sizes with the corresponding estimates.
 	 */
 	void conversionSizeEstimation();
-}
+} // namespace isocmd_tests
 
 /**
  * @brief Run the converter tests and return their exit status.
