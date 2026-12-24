@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file cmdAutomation.cppm
+ * @file automation.cppm
  * @brief Command-line arguments, input validation and batch execution.
  */
 
-export module isocmd.cli.cmdAutomation;
+export module isocmd.cli.automation;
 
 import std;
 import isocmd.ops.opResults;
@@ -114,7 +114,7 @@ int handleWriteUsb(const ParsedArgs& args);
 /**
  * @brief Primary entry point for handling mount/umount/convert/write CLI commands.
  */
-export int handleMountUmountConvertWriteCommands(int argc, char* argv[]);
+export int handleCliOps(int argc, char* argv[]);
 
 namespace IsoCli {
 	/** @brief Print grouped diagnostics and final counts after the batch drains. */

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file cmdAutomationWrite.cpp
+ * @file write.cpp
  * @brief Command-line USB write requests and argument validation.
  */
 
-module isocmd.cli.cmdAutomation;
+module isocmd.cli.automation;
 
 import std;
 import isocmd.util.stringManipulation;

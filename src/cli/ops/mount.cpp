@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file cmdAutomationMount.cpp
+ * @file mount.cpp
  * @brief Command-line ISO discovery and mount requests.
  */
 
-module isocmd.cli.cmdAutomation;
+module isocmd.cli.automation;
 
 import std;
 import isocmd.platform.posix;

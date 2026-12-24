@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file cmdAutomationConvert.cpp
+ * @file convert.cpp
  * @brief Command-line conversion requests and import of completed ISO images.
  */
 
-module isocmd.cli.cmdAutomation;
+module isocmd.cli.automation;
 
 import std;
 import isocmd.util.sort;

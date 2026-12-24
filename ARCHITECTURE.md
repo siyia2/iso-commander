@@ -149,11 +149,11 @@ from their respective interfaces (`ui.interaction.pagination`,
 
 ### Non-interactive mode
 
-`handleMountUmountConvertWriteCommands()` in
-[`src/cli/cmdAutomation.cpp`](src/cli/cmdAutomation.cpp) parses arguments into
+`handleCliOps()` in
+[`src/cli/automation.cpp`](src/cli/automation.cpp) parses arguments into
 a module-private `ParsedArgs` with a single `CliAction` value and dispatches to `handleMount()`, `handleUmount()`,
 `handleConvert()` or `handleWriteUsb()`. Their implementations are in the
-corresponding `cmdAutomation*.cpp` files. CLI execution returns before interactive
+corresponding `convert.cpp`, `mount.cpp`, `umount.cpp`, and `write.cpp` files in `src/cli/ops/`. CLI execution returns before interactive
 menu initialization and does not acquire the interactive single-instance lock.
 
 The CLI controls validation, silent mode and exit codes. The shared command
@@ -883,7 +883,7 @@ rules, coverage and known limitations.
 
 | Change | Start reading here | Relevant tests |
 | --- | --- | --- |
-| CLI syntax or exit status | `src/cli/cmdAutomation.cpp` and action handler | `make test-unit`; action-specific suites |
+| CLI syntax or exit status | `src/cli/automation.cpp` and action handler | `make test-unit`; action-specific suites |
 | Selection, filtering or sorting | `src/selection/`, `src/filter/`, `src/util/naturalSort.cpp`, `src/ui/display/resort.cpp` | Unit and integration |
 | File operations or database updates | `src/proc/cpMvRmBatch.cpp`, `src/ops/`, `src/database/` | Unit and integration; privileged for mounts and ownership |
 | Image compatibility | `src/ops/conversion/convert.cpp`, `src/converters/`, size estimation helpers | Converter suite; real-image comparisons |

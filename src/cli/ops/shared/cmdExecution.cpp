@@ -8,7 +8,7 @@
  * remaining paths are accounted for once the workers finish.
  */
 
-module isocmd.cli.cmdAutomation;
+module isocmd.cli.automation;
 
 import std;
 import isocmd.util.sort;

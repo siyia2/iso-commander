@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file cmdAutomation.cpp
+ * @file automation.cpp
  * @brief Command-line argument parsing and action dispatch.
  */
 
-module isocmd.cli.cmdAutomation;
+module isocmd.cli.automation;
 
 import std;
 import isocmd.util.stringManipulation;
@@ -156,7 +156,7 @@ static bool parseArgs(int argc, char* argv[], ParsedArgs& out) {
  * @param argv Argument vector from main.
  * @return int 0 on success, 1 on error.
  */
-int handleMountUmountConvertWriteCommands(int argc, char* argv[]) {
+int handleCliOps(int argc, char* argv[]) {
 
 	setupSignalHandlerCancellations();
 	GlobalState::g_operationCancelled.store(false);

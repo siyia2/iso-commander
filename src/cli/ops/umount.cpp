@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file cmdAutomationUmount.cpp
+ * @file umount.cpp
  * @brief Command-line mount point selection and unmount requests.
  */
 
-module isocmd.cli.cmdAutomation;
+module isocmd.cli.automation;
 
 import std;
 import isocmd.input.terminalControl;

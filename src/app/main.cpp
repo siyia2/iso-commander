@@ -7,7 +7,7 @@
 
 import std;
 import isocmd.util.stringManipulation;
-import isocmd.cli.cmdAutomation;
+import isocmd.cli.automation;
 import isocmd.input.history;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
@@ -58,7 +58,7 @@ namespace {
 			printVersionNumber("8.0.121");
 			return 0;
 		}
-		if (argc >= 2) return handleMountUmountConvertWriteCommands(argc, argv);
+		if (argc >= 2) return handleCliOps(argc, argv);
 		return std::nullopt; // interactive mode
 
 	}
