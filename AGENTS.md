@@ -1,120 +1,75 @@
 # AGENTS.md
 
-Instructions for AI coding agents and automated contributors working on ISO Commander (`isocmd`). Apply these rules throughout the repository.
+Repository-wide instructions for ISO Commander (`isocmd`), a feature-complete Linux C++23 CLI/TUI in maintenance mode.
 
-## Project scope
+## Scope
 
-- ISO Commander is a terminal-first Linux application written in C++23, with named modules, an interactive interface and a scriptable CLI.
-- The project is feature-complete and in maintenance mode. Prioritize correctness, reliability, compatibility, security, and measurable performance improvements.
-- Keep changes small and confined to the requested scope. Do not introduce features, dependencies, broad refactors, unrelated formatting changes or speculative abstractions without maintainer approval.
-- Preserve existing user-visible behavior unless the task explicitly changes it. Architectural decisions, feature scope and releases remain under the maintainer's direction.
-- Do not modify version identifiers, packaging checksums or release metadata unless requested.
+- Prioritize correctness, safety, reliability, compatibility and measurable performance. Keep changes minimal and task-scoped; no unsolicited features, dependencies, refactors or abstractions.
+- Preserve user-visible behavior unless requested otherwise. Do not change versions, packaging checksums or release metadata, or commit changes, without authorization.
+- Never edit root `README.md` or `src/ui/info/help.cpp` without explicit permission; report needed updates instead.
 
-## Maintainer-controlled files
+## Navigation
 
-- Do not modify the repository-root `README.md` or `src/ui/info/help.cpp` unless explicitly requested by the maintainer.
-- This restriction applies to all changes, including documentation synchronization, formatting, corrections and refactoring.
-- If a change makes either file inaccurate or outdated, report the required updates to the maintainer instead of editing the file.
-- Other documentation files remain subject to the normal documentation maintenance rules.
+Inspect relevant implementations and callers before editing. Consult documentation as needed, not indiscriminately:
+- `ARCHITECTURE.md`: affected subsystem boundaries and invariants.
+- `tests/README.md`: relevant tests and safety restrictions.
+- `README.md`, `man/isocmd.1`, `man/isocmd.conf.5`: affected public contracts.
+- `src/input/lineEditor/README.md`: required for editor, completion, history or prompt changes.
 
-## Read before editing
+## Code
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): component boundaries, execution flows and invariants.
-- [tests/README.md](tests/README.md): test commands, coverage and safety restrictions.
-- [README.md](README.md): supported functionality, dependencies and attribution.
-- [man/isocmd.1](man/isocmd.1) and [man/isocmd.conf.5](man/isocmd.conf.5): CLI and configuration contracts.
-- [Native editor guide](src/input/lineEditor/README.md): required when changing input, completion, history or prompt rendering.
+- Interfaces: `modules/isocmd/`; implementations: `src/`. Follow responsibility-based paths and naming.
+- Use named modules, `import std;`, explicit imports and minimal exports from owning interfaces. Keep imports acyclic; no umbrella modules or compatibility re-exports. Implementation units declare their module after any global module fragment. Prefer `isocmd.platform.posix` for POSIX APIs; localize specialized headers.
+- Preserve hybrid unity and `UNITY=0` builds; no implicit unity-only dependencies.
+- Keep CLI/TUI orchestration separate with shared backends, batch execution and structured results. USB execution remains asynchronous, not a synchronous batch.
+- Preserve state ownership, mutex and thread-affinity contracts (`ImageCacheStore`, `RefreshState`); avoid new mutable globals.
+- Maximum 9 parameters and CCN 15 per function/constructor, including tests. Split responsibilities or group cohesive inputs; never bypass limits with generic bundles or warning suppression.
+- Prefer RAII, explicit ownership, narrow interfaces and allocation-efficient hot paths. Preserve native editor/converters; no Readline or converter subprocesses.
+- Preserve GPL-3.0-or-later and upstream copyright, license and public-domain notices.
 
-Inspect the actual implementation and relevant callers before editing. Documentation is a guide, not a substitute for source inspection.
+## Formatting
 
-## Architecture and coding conventions
+Compact 1TBS throughout C/C++ sources, interfaces, headers and tests:
+- Attached opening braces for definitions, lambdas, exports and control statements; standalone scopes on separate lines.
+- `} else {`, `} catch (...) {`; braces around every control body.
+- Hard tabs; preserve continuation alignment. No blank lines immediately inside blocks; separate logical groups and adjacent definitions. Compact short inline definitions where readable.
+- Preserve comments, literals, directives and macro continuations. No unrelated formatting churn.
 
-- Keep module interfaces in `modules/isocmd/` and implementations in `src/`, following existing responsibility-based paths and naming.
-- Use `import std;` and explicit imports of the project modules providing the required declarations. Keep the module graph acyclic; avoid compatibility re-exports, umbrella modules and unnecessary exports.
-- Export declarations from their owning interface. Begin each implementation unit with `module isocmd.…;` after any global module fragment. Import other modules explicitly. Prefer `isocmd.platform.posix` for Linux/POSIX APIs; keep specialized library headers in the relevant implementation.
-- Preserve the hybrid unity build and separate compilation support (`UNITY=0`). Avoid relying on declarations made available only by unity grouping.
-- Keep CLI and interactive orchestration distinct, reusing shared operation backends, batch execution and structured result counters. Do not force USB execution into the synchronous batch abstraction.
-- Keep subsystem state with its current owner. Preserve `ImageCacheStore`, `RefreshState`, existing mutex ownership and thread-affinity contracts. Do not introduce new mutable globals without a demonstrated need.
-- Limit functions and constructors to at most 9 parameters, including tests. Group cohesive inputs into named types or split independent responsibilities; do not hide unrelated parameters in generic bundles.
-- Keep cyclomatic complexity (CCN) at 15 or lower per function, including tests. Split complex functions into focused helpers without changing behavior or weakening validation. Do not suppress complexity warnings to bypass this limit.
-- Follow local naming, indentation, ownership and error-handling conventions. Prefer RAII, explicit ownership and narrow interfaces. Avoid unnecessary copies, allocations and filesystem traversal in hot paths.
-- Preserve the native editor and native converter implementations. Do not introduce Readline, converter subprocesses or additional runtime dependencies as shortcuts.
+## Invariants
 
-## C and C++ formatting
+**Operations and persistence**
+- Check both CLI/TUI callers of shared backends. Preserve CLI syntax, exit/error codes, `--silent`, `--verify`, verbose output and summaries. Distinguish success, failure, skip and cancellation; a cancellation request is not completed cleanup.
+- Preserve path-based selections through sorting/filtering/refresh and staged target identity.
+- Preserve DB locking, atomic replacement and batched imports (including partial batches): successful outputs and existing regular ISO destinations from conversion skips or copy/move conflicts only. Never import cancelled, failed or incomplete outputs.
+- ImportISO/Convert2ISO persist searched FolderPath history; copy/move recall without persisting edits.
+- Preserve destination creation, permissions, overwrite protection, conflict reporting and same-device moves. Use filesystem paths.
 
-- Use compact 1TBS (One True Brace Style) throughout production sources, module interfaces, headers and tests. Attach opening braces to function, method, constructor, destructor, namespace, class, struct, enum, lambda, export and control-statement headers. Keep standalone scope blocks on their own line.
-- Use `} else {` and `} catch (...) {`. Use braces for all control bodies, including single-statement bodies. Preserve scope and behavior; review ambiguous cases manually.
-- Use hard tabs for indentation; preserve intentional continuation indentation and horizontal alignment. Keep existing naming conventions.
-- Do not pad block bodies with blank lines immediately after the opening brace or before the closing brace. Separate logical statement groups and adjacent definitions with a blank line. Keep short inline definitions compact where readable.
-- Preserve comments, string literals, preprocessor directives, macro continuations and behavior. Apply these rules to new and modified code without unrelated formatting churn.
+**Concurrency and terminal**
+- Preserve worker limits and scheduling. Declare `WorkerGroup<Result>` after borrowed objects; collect final counters after workers finish.
+- Ordinary operations: `GlobalState::g_operationCancelled` / `observeCancellation()`. USB: latched `WriteSync` stop source and per-row tokens.
+- USB cancellation may return before workers finish: preserve shared ownership, draining and fixed active rows; no dangling asynchronous captures.
+- Restore descriptors, mounts, buffers, threads, signals, keybindings and terminal attributes on relevant exit paths.
+- Editor hooks/bindings stay on UI thread; distinguish empty submission from EOF; preserve UTF-8, completion and history.
+- Preserve nested `SyncOutput`, buffered frames built before scopes, row overwrite before stale-tail clearing, fallback behavior and efficient redraws. Never hold a synchronized frame while waiting for input.
 
-```cpp
-bool validateDevice(const Device& device) {
-	if (!device.available) {
-		return false;
-	}
+**USB and conversion**
+- Never bypass destructive-operation identity, availability/mount, capacity, validation or confirmation checks.
+- Preserve raw/Windows layouts, file routing, direct/buffered I/O, alignment, short-transfer recovery, exact logical sizes and flush/verification ordering.
+- Use native libmount/libblkid; check returns. Signature wiping requires writable descriptors; failed probes/wipes are not successful cleanup.
+- CRC-64/ECMA-182: `writeCompleted` requires successful write and final flush; `completed` additionally requires requested verification to pass.
+- Keep format parsing separate from shared `converters/decoding/`; DAA/GBI and UIF remain independent. Preserve naming, size estimates, byte-exact extraction, malformed/truncated-input validation and incomplete-output cleanup.
 
-	return true;
-}
-```
+## Validation
 
-## Behavioral and safety contracts
+GCC 15+ with libstdc++ C++23 module; libmount/libblkid; optional Windows partitioning/formatting tools.
 
-### Shared operations and persistence
+- Build: `make`; variants `FAST=1`, `UNITY=0`, `STATIC=1` (static libraries required).
+- Tests: `make test-unit`, `make test-converters`, `make test-integration`; editor: `sh tests/nativeEditor/run.sh`.
+- Sanitizers: `SANITIZE=1` (ASan), `SANITIZE=2` (TSan).
+- Run as ordinary user; no concurrent independent make invocations for the same variant. `make test-privileged` requires explicit authorization (isolated sudo runner). Automated tests use temporary fixtures/disposable loop devices only, never physical devices, live mounts or real user data.
+- Add focused regressions using `CHECK(...)`, `TempDir`, existing fault injection and registered runners. Test actual converter/writer bytes and outcomes; cover direct and buffered modes for shared I/O changes.
+- Never weaken assertions, disable tests, change compiler flags or alter production behavior merely to pass tests. Do not commit generated output or `.std-cache/`.
 
-- Trace both interactive and CLI callers of any shared backend. Preserve CLI syntax, exit status, `--silent`, `--verify`, existing error codes, verbose formatting and summary semantics.
-- Keep success, failure, skip and cancellation distinct. A skipped item is not a success; a cancellation request does not prove that an operation observed it or finished cleanup.
-- Preserve path-based selections across filtering, sorting and refresh. Never silently change the target of an already staged operation.
-- Preserve database locking, atomic replacement and batched imports of successful outputs and existing regular ISO destinations from conversion skips and copy/move conflicts, including partial batches. Preserve conflict reporting and overwrite protection; do not import paths from cancelled tasks, other failures or incomplete outputs.
-- Preserve FolderPath history semantics: ImportISO and Convert2ISO save searched paths; copy/move prompts recall paths without persisting edits.
-- Keep automatic destination directory creation, filesystem permission behavior, conflict handling and same-device move semantics. Use filesystem paths rather than manual string concatenation.
+## Finish
 
-### Concurrency and terminal behavior
-
-- Preserve configured worker limits and existing scheduling policies. Declare `WorkerGroup<Result>` after the objects its workers borrow so those objects remain alive until the group finishes. Snapshot final counters after workers finish.
-- Ordinary operations use `GlobalState::g_operationCancelled` and `observeCancellation()`. USB batches use the latched stop source in `WriteSync` and per-row stop tokens.
-- USB cancellation may return to the UI before workers finish. Preserve shared ownership and drain management; never capture short-lived references in asynchronous tasks that can outlive their caller. Active progress rows must not move.
-- Restore descriptors, mounts, buffers, threads, signal handlers, keybindings and terminal attributes on all relevant exit paths.
-- Keep editor hooks and bindings confined to the UI thread; preserve the distinction between an empty submission and EOF. Maintain UTF-8 editing, completion and history behavior.
-- Preserve nesting-aware `SyncOutput` scopes, construct buffered frames before opening a scope, overwrite progress rows before clearing stale tails, and never hold a synchronized frame while waiting for input. Avoid redundant redraws and preserve fallback behavior on terminals without synchronized output support.
-
-### USB writing and conversion
-
-- Treat destructive operations as safety-critical. Preserve device identity, target validation, mounted-device checks, capacity checks and confirmation requirements. Never bypass these checks for convenience.
-- Preserve the raw and Windows write paths, partition layouts, file routing, buffered/direct I/O semantics, alignment, short-transfer recovery, exact logical sizes and flush/verification ordering unless the task specifically requires changes.
-- Use native libmount/libblkid APIs consistently. Check relevant return values; signature wiping requires a writable descriptor, and a failed probe or wipe must not be reported as successful cleanup.
-- Preserve CRC-64/ECMA-182 verification semantics: `writeCompleted` means the write and final flush succeeded; `completed` additionally requires successful verification when requested.
-- Keep converter-specific parsing separate from shared sector extraction and decompression (`modules/isocmd/converters/decoding/`). DAA/GBI and UIF must not depend on one another.
-- Preserve output naming, size estimates, byte-exact extraction, validation and incomplete-output cleanup. Treat malformed image metadata and truncated input as untrusted; do not weaken validation to accommodate unsupported images.
-- Preserve GPL-3.0-or-later licensing and all original upstream copyright, license and public-domain notices.
-
-## Build and test
-
-Requires GCC 15+ with the libstdc++ C++23 standard library module. The primary linked libraries are libmount and libblkid. The Windows writer has optional external partitioning/formatting dependencies.
-
-```sh
-make                     # optimized dynamic build
-make FAST=1              # development build without LTO
-make UNITY=0             # separate compilation
-make STATIC=1            # static build (requires static libraries)
-make test-unit           # unit and CLI behavioral regressions
-make test-converters     # byte-exact converter and CLI dispatch regressions
-make test-integration    # filesystem, cancellation, USB, import and PTY regressions
-sh tests/nativeEditor/run.sh  # standalone native editor PTY tests
-```
-
-- Run builds and tests as an ordinary user. Do not run independent make invocations concurrently for the same build variant.
-- Use `SANITIZE=1` for AddressSanitizer or `SANITIZE=2` for ThreadSanitizer where appropriate.
-- `make test-privileged` is optional and invokes sudo only for its isolated runner. Do not run it without explicit maintainer authorization. Never use physical devices, live mount targets or real user data in automated tests; use temporary fixtures and disposable loop devices only.
-- Add focused regression tests for changed behavior. Use the existing `CHECK(...)` harness and `TempDir`; register new cases in the appropriate test runner. Reuse production code and existing test-only fault-injection infrastructure.
-- For converter and writer changes, verify actual output bytes and reported outcomes, not merely successful exit status. Test both direct and buffered modes when shared I/O behavior changes.
-- Do not weaken assertions, disable tests, change compiler flags or alter production behavior solely to make tests pass. Do not commit generated binaries, build output or `.std-cache/`.
-- Report unavailable toolchains, skipped tests and failed checks explicitly. Static inspection, synthetic fixtures and sanitizer runs are not proof of physical USB bootability or absence of all regressions.
-
-## Before finishing
-
-1. Review the diff for unrelated edits, new dependencies, unnecessary imports and accidental behavior changes.
-2. Run the relevant tests; run all unprivileged suites for changes affecting shared infrastructure when the toolchain is available.
-3. Keep documentation consistent with changed contracts. Update manuals, help, architecture or test documentation only where affected and subject to the maintainer-controlled file restrictions. Do not rewrite unaffected documentation.
-4. Summarize changed files, behavior, validation results and remaining limitations. Distinguish observed results from assumptions; never claim an unexecuted test passed.
-5. Leave release management and commits to the maintainer unless explicitly asked to perform them.
+Review diff; run relevant tests (all unprivileged suites for shared infrastructure when available). Update only affected documentation, respecting protected files. Report changed files, behavior, actual validation, skipped/failed tests and toolchain limitations. Do not claim untested success, physical USB bootability or absence of regressions from inspection, fixtures or sanitizers alone.
