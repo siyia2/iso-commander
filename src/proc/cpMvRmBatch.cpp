@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file processCpMvRm.cpp
- * @brief Scheduling and progress reporting for interactive file operations.
+ * @file cpMvRmBatch.cpp
+ * @brief Processes user input into copy, move and delete batches,
+ *        coordinating execution, progress and result collection.
  */
 
 // Turns a selection of ISO rows into file-operation tasks and coordinates progress reporting.
 
-module isocmd.proc.processCpMvRm;
+module isocmd.proc.cpMvRmBatch;
 
 import std;
 import isocmd.ops.opResults;

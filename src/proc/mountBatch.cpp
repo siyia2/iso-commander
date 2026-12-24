@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file processMounts.cpp
- * @brief Interactive mount and unmount scheduling and result collection.
+ * @file mountBatch.cpp
+ * @brief Processes user input into mount and unmount batches,
+ *        coordinating execution, progress and result collection.
  */
 
 // Resolves selected rows for mounting or unmounting and dispatches the operation.
 
-module isocmd.proc.processMounts;
+module isocmd.proc.mountBatch;
 
 import std;
 import isocmd.ops.opResults;

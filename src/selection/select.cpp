@@ -24,8 +24,8 @@ import isocmd.input.lineEditor.keybindings;
 import isocmd.input.lineEditor.completion;
 import isocmd.selection.guards;
 import isocmd.selection.pending;
-import isocmd.proc.processCpMvRm;
-import isocmd.proc.processMounts;
+import isocmd.proc.cpMvRmBatch;
+import isocmd.proc.mountBatch;
 import isocmd.ui.display.listLoader;
 import isocmd.ui.display.printList;
 import isocmd.ui.interaction.pagination;
@@ -38,7 +38,7 @@ import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 import isocmd.converters.shared.imageFormat;
 import isocmd.search.backend.imageCacheStore;
-import isocmd.proc.processConversions;
+import isocmd.proc.conversionBatch;
 
 namespace {
 	using namespace select_shared;

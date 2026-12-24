@@ -105,8 +105,8 @@ while their implementations are in `src/`. Module names follow their interface p
   preserve native ABI and allow test-only linker wrapping of system calls.
   Specialized library headers (e.g. libmount) remain in the relevant implementation.
 
-The interactive batch interfaces are split into `processConversions`,
-`processCpMvRm` and `processMounts`; file-operation worker inputs and
+The interactive batch interfaces are split into `conversionBatch`,
+`cpMvRmBatch` and `mountBatch`; file-operation worker inputs and
 execution are declared in `isocmd.ops.cpMvRm.engine`. The shared progress renderer has its
 own `isocmd.ui.bar.progressBar` interface. The mount and conversion CLI handlers
 share `collectInputs()` and its recursive directory scanner, `scanDirectory()`,
@@ -144,7 +144,7 @@ exports only the two selection entry points. List loading is owned by
 `isocmd.ui.display.listLoader` (`src/ui/display/listLoader.cpp`); pagination,
 operation input processing, USB dispatch and result reporting are imported
 from their respective interfaces (`ui.interaction.pagination`,
-`proc.processConversions`, `proc.processCpMvRm`, `proc.processMounts`,
+`proc.conversionBatch`, `proc.cpMvRmBatch`, `proc.mountBatch`,
 `write2usb.ui.dispatch` and `ui.info.verbose`).
 
 ### Non-interactive mode
@@ -174,9 +174,9 @@ Copy, move and delete are interactive operations, not CLI actions.
 
 | Operation | Interactive entry point | Shared backend |
 | --- | --- | --- |
-| Mount / unmount | `processInputForMountOrUmount()` (`proc/processMounts.cpp`) | `mountIsoFiles()` / `unmountISO()` |
-| Copy / move / delete | `processInputForCpMvRm()` (`proc/processCpMvRm.cpp`) | `executeFileOperationChunk()` and `ops/cpMvRm/{cp,mv,rm}.cpp` |
-| Convert to ISO | `processInputForConversions()` (`proc/processConversions.cpp`) | `convertToISO()` |
+| Mount / unmount | `processInputForMountOrUmount()` (`proc/mountBatch.cpp`) | `mountIsoFiles()` / `unmountISO()` |
+| Copy / move / delete | `processInputForCpMvRm()` (`proc/cpMvRmBatch.cpp`) | `executeFileOperationChunk()` and `ops/cpMvRm/{cp,mv,rm}.cpp` |
+| Convert to ISO | `processInputForConversions()` (`proc/conversionBatch.cpp`) | `convertToISO()` |
 | Write to USB | `writeToUsb()` (`write2usb/ui/dispatch.cpp`) | `writeIsoToDevice()` |
 
 The `src/proc/` controllers generally resolve selection tokens, group or distribute
@@ -859,7 +859,7 @@ rules, coverage and known limitations.
 | --- | --- | --- |
 | CLI syntax or exit status | `src/cli/cmdAutomation.cpp` and action handler | `make test-unit`; action-specific suites |
 | Selection, filtering or sorting | `src/selection/`, `src/filter/`, `src/util/naturalSort.cpp`, `src/ui/display/resort.cpp` | Unit and integration |
-| File operations or database updates | `src/proc/processCpMvRm.cpp`, `src/ops/`, `src/database/` | Unit and integration; privileged for mounts |
+| File operations or database updates | `src/proc/cpMvRmBatch.cpp`, `src/ops/`, `src/database/` | Unit and integration; privileged for mounts |
 | Image compatibility | `src/ops/conversion/convert.cpp`, `src/converters/`, size estimation helpers | Converter suite; real-image comparisons |
 | USB validation or writing | `src/write2usb/device/`, `hybrid/`, `windows/` and shared checksum/aligned I/O within the USB subsystem | Unit, integration and privileged |
 | Cancellation or progress | Operation batch controller, `infra/cancellation.cppm`, UI reporting | Unit and integration; relevant privileged tests |

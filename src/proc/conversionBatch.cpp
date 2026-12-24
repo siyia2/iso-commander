@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file processConversions.cpp
- * @brief Interactive conversion batches, progress display and database updates.
+ * @file conversionBatch.cpp
+ * @brief Processes user input into image conversion batches,
+ *        coordinating execution, progress and result collection.
  */
 
 // Resolves selected disc images and dispatches conversion jobs with shared progress state.
 
-module isocmd.proc.processConversions;
+module isocmd.proc.conversionBatch;
 
 import std;
 import isocmd.converters.shared.imageFormat;

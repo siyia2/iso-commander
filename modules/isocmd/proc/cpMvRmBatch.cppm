@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file processCpMvRm.cppm
- * @brief Interactive copy, move and removal batch processing.
+ * @file cpMvRmBatch.cppm
+ * @brief Processes user input into copy, move and delete batches,
+ *        coordinating execution, progress and result collection.
  */
 
-export module isocmd.proc.processCpMvRm;
+export module isocmd.proc.cpMvRmBatch;
 
 import std;
 
