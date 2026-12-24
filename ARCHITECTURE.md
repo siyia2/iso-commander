@@ -862,7 +862,7 @@ rules, coverage and known limitations.
 | --- | --- | --- |
 | CLI syntax or exit status | `src/cli/cmdAutomation.cpp` and action handler | `make test-unit`; action-specific suites |
 | Selection, filtering or sorting | `src/selection/`, `src/filter/`, `src/util/naturalSort.cpp`, `src/ui/display/resort.cpp` | Unit and integration |
-| File operations or database updates | `src/proc/cpMvRmBatch.cpp`, `src/ops/`, `src/database/` | Unit and integration; privileged for mounts |
+| File operations or database updates | `src/proc/cpMvRmBatch.cpp`, `src/ops/`, `src/database/` | Unit and integration; privileged for mounts and ownership |
 | Image compatibility | `src/ops/conversion/convert.cpp`, `src/converters/`, size estimation helpers | Converter suite; real-image comparisons |
 | USB validation or writing | `src/write2usb/device/`, `hybrid/`, `windows/` and shared checksum/aligned I/O within the USB subsystem | Unit, integration and privileged |
 | Cancellation or progress | Operation batch controller, `infra/cancellation.cppm`, UI reporting | Unit and integration; relevant privileged tests |

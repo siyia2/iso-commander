@@ -2,7 +2,7 @@
 
 /**
  * @file conversionBatch.cppm
- * @brief Processes user input into image conversion batches,
+ * @brief Processes interactive user input into image conversion batches,
  *        coordinating execution, progress and result collection.
  */
 

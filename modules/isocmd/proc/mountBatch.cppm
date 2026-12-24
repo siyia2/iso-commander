@@ -2,7 +2,7 @@
 
 /**
  * @file mountBatch.cppm
- * @brief Processes user input into mount and unmount batches,
+ * @brief Processes interactive user input into mount and unmount batches,
  *        coordinating execution, progress and result collection.
  */
 

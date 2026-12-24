@@ -2,7 +2,7 @@
 
 /**
  * @file cpMvRmBatch.cpp
- * @brief Processes user input into copy, move and delete batches,
+ * @brief Processes interactive user input into copy, move and delete batches,
  *        coordinating execution, progress and result collection.
  */
 
