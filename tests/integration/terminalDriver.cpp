@@ -1738,6 +1738,8 @@ namespace isocmd_tests {
 				end = term.waitFor("TEST-MAPPING-CANCELLED", end);
 				const auto liveStart = end;
 				end = waitForNewInput(term, end);
+				CHECK(has(listFrame(term, liveStart, end), "Removable USB Block Devices:"));
+				CHECK(has(listFrame(term, liveStart, end), "No devices detected!"));
 				CHECK(!has(listFrame(term, liveStart, end), "/dev/zero"));
 				term.send("1>");
 				end = waitForInputRow(term, term.waitFor("1>", end));
@@ -1766,7 +1768,7 @@ namespace isocmd_tests {
 				const auto confirmStart = end;
 				term.send(mapping+"\n"); end = waitForNewInput(term, end);
 				const auto confirmation = listFrame(term, confirmStart, end);
-				CHECK(has(confirmation, "Removable USB Drives:"));
+				CHECK(has(confirmation, "Removable USB Block Devices:"));
 				CHECK(!has(confirmation, "[BUSY]"));
 				const auto resizeStart = end;
 				end = checkSelectedIsoResize(term, 100);

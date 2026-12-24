@@ -65,7 +65,7 @@ local ISO database, including in silent mode and partially successful
 batches.
 .TP
 .B w2usb
-Write ISO files to removable USB drives. Requires root.
+Write ISO files to removable USB block devices. Requires root.
 ISO paths must precede device paths, which begin with
 .IR /dev/ .
 One ISO may be written to multiple devices; otherwise ISO and device counts
@@ -284,7 +284,7 @@ USB writing destroys existing data on the selected devices.
 Check device paths carefully before starting a write.
 .PP
 The non-interactive command checks paths, target devices and capacities
-before starting the write jobs. Targets must be removable USB devices
+before starting the write jobs. Targets must be removable USB block devices
 with sufficient capacity, no mounted partitions, and no detected
 pending writes or cancelled writes still draining.
 The interactive device list marks mounted devices as

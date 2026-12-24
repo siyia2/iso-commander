@@ -221,7 +221,7 @@ namespace isocmd_tests {
 				if (probes == 7) g_drainingManager.releaseDevice("/dev/zero");
 				if (probes >= 10) return std::vector<std::string>{"/dev/null"};
 				if (probes >= 4) return std::vector<std::string>{"/dev/null", "/dev/zero"};
-				return std::vector<std::string>{"/dev/null"};
+				return std::vector<std::string>{};
 			};
 			CHECK(WriteMapping::collectWithDevices(isos, changingDevices, fakeValidate, false).empty());
 			CHECK(!g_drainingManager.isDeviceDraining("/dev/zero"));

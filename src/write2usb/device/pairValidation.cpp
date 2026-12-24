@@ -140,7 +140,7 @@ namespace WriteValidation {
 	 * @brief Runs the device-level checks, independent of the paired ISO.
 	 *
 	 * Checks, in order:
-	 * -# The device is a removable USB drive (isRemovableUsbDevice).
+	 * -# The device is a removable USB block device (isRemovableUsbDevice).
 	 * -# The device is not reserved by the drain manager, which tracks writes still
 	 *    being drained by this process after cancellation.
 	 * -# The device and its partitions are not mounted (isDeviceMounted).
