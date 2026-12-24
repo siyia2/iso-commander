@@ -14,7 +14,6 @@ namespace isocmd_tests {
 	 * @brief Check the spacing between transfer rates and their units.
 	 */
 	static void checkSpeedSpacing(const std::string& text) {
-
 		std::istringstream rows(text); std::string row;
 		std::size_t count = 0;
 		std::size_t speedEndColumn = 0;
@@ -43,27 +42,23 @@ namespace isocmd_tests {
 		}
 		CHECK(count == 3);
 		CHECK(minGap == 1);
-
 	}
 
 	/**
 	 * @brief Check the device rows shown before substantial progress is reported.
 	 */
 	static void checkInitialProgress(const std::string& frame) {
-
 		CHECK(has(frame, "▄░░░░") && has(frame, "[⠶⠶⠆  ]") && has(frame, "▇▇▇▇▄"));
 		CHECK(has(frame, "10%") && has(frame, "] 50%") && !has(frame, "CHK") && has(frame, "99%") && has(frame, "12.9 MB/s"));
 		CHECK(has(frame, "very-long-fixture-image-for-resize-testing.iso"));
 		CHECK(has(frame, "2.1 GB/s"));
 		checkSpeedSpacing(frame);
-
 	}
 
 	/**
 	 * @brief Check changing transfer percentages, speeds and progress glyphs.
 	 */
 	static void checkLiveProgressFrames(TerminalSession& term, std::size_t& start) {
-
 		auto frame = screenFrame(term, start, "52.4 kB/s");
 		checkInitialProgress(frame);
 		start = term.output.size(); term.resize(20, 55);
@@ -79,14 +74,12 @@ namespace isocmd_tests {
 		// The longest speed follows a full-width percentage by one space.
 		CHECK(has(frame, "100% 13.4 GB/s") && has(frame, "] 5%"));
 		checkSpeedSpacing(frame);
-
 	}
 
 	/**
 	 * @brief Check the device statuses displayed when writing is interrupted.
 	 */
 	static void checkInterruptedWriteFrames(TerminalSession& term, std::size_t& start) {
-
 		term.send("\n"); auto frame = screenFrame(term, start, "INTERRUPTED");
 		checkSpeedSpacing(frame);
 		CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "PASS") && has(frame, "FAIL") && has(frame, "] CXL ") && has(frame, "(avg)"));
@@ -96,14 +89,12 @@ namespace isocmd_tests {
 		CHECK(has(frame, "13.4 GB/s"));
 		start = term.output.size(); term.resize(20, 100);
 		frame = screenFrame(term, start, "INTERRUPTED"); CHECK(has(frame, "Written: 3/3 | Verified: 1/3") && has(frame, "[⠶⠶⠶  ] CXL "));
-
 	}
 
 	/**
 	 * @brief Inspect the final USB screen while it waits for acknowledgement.
 	 */
 	static void checkPausedWriteFrame(TerminalSession& term, std::size_t& start) {
-
 		// The pause owns resizing now. Its outer frame must contain both
 		// the frozen USB results and the continuation prompt.
 		term.send("\n");
@@ -116,28 +107,24 @@ namespace isocmd_tests {
 		const auto begin = term.output.find("\033[?2026h", pauseStart);
 		CHECK(begin < start && term.output.find("\033[?2026h", begin+1) >= start);
 		term.waitFor(terminal_sync::pause, start);
-
 	}
 
 	/**
 	 * @brief Check the rows shown for the remaining write phases.
 	 */
 	static void checkRemainingWriteFrames(TerminalSession& term, std::size_t& start) {
-
 		for (const auto* status : {"PARTIAL", "COMPLETED"}) {
 			start = term.output.size(); term.send("\n");
 			const auto frame = screenFrame(term, start, status);
 			CHECK(!has(frame, "CXL") && !has(frame, "INTERRUPTED"));
 			if (std::string_view(status) == "PARTIAL") CHECK(has(frame, "[⠶⠶⠶  ] FAIL"));
 		}
-
 	}
 
 	/**
 	 * @brief Drive the pseudo-terminal scenario for USB progress and cancellation.
 	 */
 	int progressScreenTest(const char* binary) {
-
 		try {
 			TerminalSession term(binary, "--progress-child", 120);
 			try {
@@ -151,14 +138,12 @@ namespace isocmd_tests {
 			std::cout<<"PASS: USB progress, cancellation and resize\n";
 			return 0;
 		} catch (const std::exception& e) { std::cerr<<"FAIL: USB progress screen: "<<e.what()<<'\n'; return 1; }
-
 	}
 
 	/**
 	 * @brief Checks frozen progress and the actual final successful count, including after resize.
 	 */
 	static void checkInterruptedProgress(TerminalSession& term, std::size_t& start, bool trackBytes) {
-
 		constexpr std::string_view progress = "] 60% (3/10)";
 		const std::string_view finalProgress = trackBytes ? "] 90% (4/10)" : "] 80% (4/10)";
 		auto frame = screenFrame(term, start, progress);
@@ -182,14 +167,12 @@ namespace isocmd_tests {
 		CHECK(has(frame, finalProgress) && !has(frame, "Skipped:"));
 		if (trackBytes) CHECK(has(frame, "Processed: 900.00 B / 1000.00 B"));
 		term.send("n\n");
-
 	}
 
 	/**
 	 * @brief History navigation must leave the typed confirmation unchanged.
 	 */
 	static void checkVerboseHistoryDisabled(TerminalSession& term, std::size_t& start) {
-
 		const auto label = inputRow(term, start);
 		CHECK(!label.empty());
 		term.send("n");
@@ -201,14 +184,12 @@ namespace isocmd_tests {
 			CHECK(inputRow(term, start) == label + "n");
 		}
 		term.send("\n");
-
 	}
 
 	/**
 	 * @brief Drive the pseudo-terminal scenario for batch progress and final reports.
 	 */
 	int sharedProgressTest(const char* binary) {
-
 		try {
 			TerminalSession term(binary, "--shared-progress-child", 120);
 			try {
@@ -260,7 +241,6 @@ namespace isocmd_tests {
 			std::cout << "PASS: shared progress cancellation, results, resize and history\n";
 			return 0;
 		} catch (const std::exception& e) { std::cerr << "FAIL: shared progress: " << e.what() << '\n'; return 1; }
-
 	}
 
 	/**
@@ -269,7 +249,6 @@ namespace isocmd_tests {
 	static void checkSearchProgressFrame(TerminalSession& term, std::size_t& start,
 		std::string_view label, unsigned short cols,
 		std::size_t count) {
-
 		constexpr std::string_view clear = "\033[2J\033[3J\033[H";
 		constexpr std::string_view noWrap = "\033[?7l", wrap = "\033[?7h";
 		const auto full = term.waitFor(clear, start);
@@ -283,14 +262,12 @@ namespace isocmd_tests {
 		const auto expected = "Total files processed: " + std::to_string(count);
 		CHECK(text == expected.substr(0, cols - 1));
 		start = commit;
-
 	}
 
 	/**
 	 * @brief Drive the pseudo-terminal scenario for search progress and clipping.
 	 */
 	int searchProgressTest(const char* binary) {
-
 		try {
 			TerminalSession term(binary, "--search-progress-child", 80);
 			try {
@@ -311,8 +288,5 @@ namespace isocmd_tests {
 			std::cout << "PASS: live ISO/image progress resize, clipping and final counts\n";
 			return 0;
 		} catch (const std::exception& e) { std::cerr << "FAIL: search progress: " << e.what() << '\n'; return 1; }
-
 	}
-
-
 } // namespace isocmd_tests

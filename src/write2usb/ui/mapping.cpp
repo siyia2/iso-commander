@@ -41,7 +41,6 @@ namespace fs = std::filesystem;
 // --------------------------------------------------------------------------- //
 
 namespace MappingPrompt {
-
 	/**
 	 * @brief Represents summary information for a physical removable storage device.
 	 */
@@ -104,13 +103,11 @@ namespace MappingPrompt {
 	 * @return std::string Formatted ANSI-colored prompt string.
 	 */
 	std::string buildIdxPrompt(const WriteTheme& wt) {
-
 		std::string prompt("\n");
 		appendText(prompt, {UI::Palette::PromptIndexGreen, "IDX>DEVICE", wt.editorPrimaryCol, " ↵ for ",
 							UI::Palette::PromptYellow, "write2usb", wt.editorPrimaryCol,
 							", ? for help: ", wt.editorResetCol});
 		return prompt;
-
 	}
 
 	/**
@@ -123,10 +120,8 @@ namespace MappingPrompt {
 	 * @return false If within safe execution limits.
 	 */
 	bool checkWriteJobsExceedThreadPool(ThreadPool& pool, const std::vector<IsoInfo>& selectedIsos, const WriteTheme& wt) {
-
 		if (selectedIsos.size() <= pool.threadCount()) return false;
 		auto render = [&] {
-
 			SyncOutput sync;
 			clearScrollBuffer();
 			std::cout << "\n"
@@ -136,11 +131,9 @@ namespace MappingPrompt {
 			          << wt.colorWarning << pool.threadCount()
 			          << wt.colorFailure << " (thread pool size)."
 			          << wt.speedCol << "\n";
-
 		};
 		pressEnterToTryWithRepaint(render);
 		return true;
-
 	}
 
 	/**
@@ -150,7 +143,6 @@ namespace MappingPrompt {
 	 * @return std::vector<DeviceInfo> Sorted and populated device details.
 	 */
 	std::vector<DeviceInfo> collectAndSortDeviceInfos(const std::vector<std::string>& usbDevices) {
-
 		std::vector<DeviceInfo> deviceInfos;
 		deviceInfos.reserve(usbDevices.size());
 		for (const auto& device : usbDevices) {
@@ -169,14 +161,12 @@ namespace MappingPrompt {
 			return a.size > b.size;
 		});
 		return deviceInfos;
-
 	}
 
 	/**
 	 * @brief Shorten the directory first and reserve space for the ISO size.
 	 */
 	std::string selectedIsoRow(const IsoInfo& iso, std::size_t index, std::size_t usableCols, const WriteTheme& wt) {
-
 		const auto [dir, name] = extractDirectoryAndFilename(iso.path, "write2usb");
 		std::string row;
 		appendText(row, {wt.indexCol, " ", std::to_string(index), "> "});
@@ -194,7 +184,6 @@ namespace MappingPrompt {
 		appendText(row, {" ", UI::Palette::DimGray, "(", wt.sizeCol, iso.sizeStr, UI::Palette::DimGray, ")"});
 		if (usableCols && usableCols <= fixed + 1) fitRowToWidth(row, 0, usableCols);
 		return row;
-
 	}
 
 	/**
@@ -215,7 +204,6 @@ namespace MappingPrompt {
 
 	/** @brief Fit the selected images and removable devices to the current terminal width. */
 	std::string DevicePrompt::render(std::size_t cols) const {
-
 		const auto usableCols = cols > 1 ? cols - 1 : 0;
 		std::string text;
 		appendText(text, {"\n", color, "Selected ", wt.fileCol, "ISO", color, ":\n\n"});
@@ -246,7 +234,6 @@ namespace MappingPrompt {
 		}
 		text += buildIdxPrompt(wt);
 		return text;
-
 	}
 
 	/**
@@ -256,14 +243,12 @@ namespace MappingPrompt {
 	 * @return std::vector<WarnRow> Compact structural rows ready for confirmation formatting.
 	 */
 	std::vector<WarnRow> buildWarnRows(const std::vector<std::pair<IsoInfo, std::string>>& validPairs) {
-
 		std::vector<WarnRow> warnRows;
 		warnRows.reserve(validPairs.size());
 		for (const auto& [iso, device] : validPairs) {
 			warnRows.push_back({device, getDriveName(device), formatFileSize(getBlockDeviceSize(device)), iso});
 		}
 		return warnRows;
-
 	}
 
 	/**
@@ -285,7 +270,6 @@ namespace MappingPrompt {
 		const std::vector<WarnRow>& warnRows,
 		const WriteTheme& wt
 	) {
-
 		const std::size_t usableCols = cols > 1 ? cols - 1 : 1;
 		std::vector<std::size_t> widths;
 
@@ -327,7 +311,6 @@ namespace MappingPrompt {
 		std::cout << "\n";
 		widths.push_back(0);
 		return widths;
-
 	}
 
 	/**
@@ -344,7 +327,6 @@ namespace MappingPrompt {
 		const std::string& mainInputString,
 		const std::vector<WarnRow>& warnRows,
 		const WriteTheme& wt) {
-
 		const std::size_t drawnCols = terminalSize().cols;
 		SyncOutput promptFrame;
 		auto drawnWidths = renderConfirmRows(drawnCols, true, devicePrompt, mainInputString, warnRows, wt);
@@ -361,9 +343,7 @@ namespace MappingPrompt {
 			ans.pop_back();
 
 		return ans == "y" || ans == "Y";
-
 	}
-
 } // namespace MappingPrompt
 
 // --------------------------------------------------------------------------- //
@@ -371,7 +351,6 @@ namespace MappingPrompt {
 // --------------------------------------------------------------------------- //
 
 namespace {
-
 	/**
 	 * @brief Prompts the user to acknowledge parse or validation errors with window-resize
 	 * repaint support.
@@ -391,9 +370,7 @@ namespace {
 		const std::vector<std::string>& messages,
 		const WriteTheme& wt,
 		bool pauseForContinue,
-		bool ignoreSignals)
-	{
-
+		bool ignoreSignals) {
 		if (ignoreSignals) {
 			std::signal(posix::kSIGINT, posix::ignoreSignal());
 			disable_ctrl_d();
@@ -412,7 +389,6 @@ namespace {
 
 		const auto pause = pauseForContinue ? pressEnterToContinueWithRepaint : pressEnterToTryWithRepaint;
 		pause(renderError);
-
 	}
 
 
@@ -420,8 +396,7 @@ namespace {
 	std::optional<std::string> readDeviceMapping(
 		MappingPrompt::DevicePrompt& devicePrompt, std::vector<std::string>& usbDevices,
 		std::vector<DeviceIdentity>& deviceIdentities, WriteMapping::Discover discover,
-		std::optional<SyncOutput>& promptFrame)
-	{
+		std::optional<SyncOutput>& promptFrame) {
 		auto frame = devicePrompt.render(terminalSize().cols);
 		const auto repaintDevices = [&] {
 			SyncOutput sync;
@@ -472,8 +447,7 @@ namespace {
 		const std::vector<std::pair<IsoInfo, std::string>>& validPairs,
 		const std::vector<DeviceIdentity>& deviceIdentities,
 		const MappingPrompt::DevicePrompt& devicePrompt, WriteMapping::Discover discover,
-		std::vector<std::string>& validationErrors)
-	{
+		std::vector<std::string>& validationErrors) {
 		// Compare only confirmed targets against the selection snapshot; unrelated
 		// hotplug events must not invalidate an otherwise unchanged mapping.
 		const auto currentDevices = discover();
@@ -501,8 +475,7 @@ namespace {
 		const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
 		const std::vector<IsoInfo>& sortedIsos, WriteMapping::Validate validate,
 		bool noPermissions, std::size_t expectedCount, std::vector<std::string>& validationErrors,
-		WriteMapping::ValidateConfirmed validateConfirmed, const std::vector<std::pair<std::string, std::uint64_t>>& sizes)
-	{
+		WriteMapping::ValidateConfirmed validateConfirmed, const std::vector<std::pair<std::string, std::uint64_t>>& sizes) {
 		if (!validationErrors.empty()) return {};
 		auto checkedPairs = validateConfirmed
 			? validateConfirmed(deviceMap, sortedIsos, noPermissions, validationErrors, sizes)
@@ -514,7 +487,6 @@ namespace {
 		}
 		return checkedPairs;
 	}
-
 } // namespace
 
 /**
@@ -538,9 +510,7 @@ namespace {
  */
 std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 	const std::vector<IsoInfo>& selectedIsos, Discover discover, Validate validate, bool noPermissions,
-	ValidateConfirmed validateConfirmed)
-{
-
+	ValidateConfirmed validateConfirmed) {
 	PendingLineEditorTextClearGuard pendingTextGuard;
 	const WriteTheme wt = getWriteTheme();
 	auto& pendingInput = RetainAndRestoreLineEditorBuffer::g_editorPendingText;
@@ -621,7 +591,6 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 		editorBindKeySequence("?", help_handler);
 		pendingInput = std::move(mainInputString);
 	}
-
 }
 
 /**
@@ -631,8 +600,6 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
  */
 std::vector<std::pair<IsoInfo, std::string>> collectDeviceMappings(
 	const std::vector<IsoInfo>& selectedIsos) {
-
 	return WriteMapping::collectWithDevices(selectedIsos, getRemovableUsbDevices, validateDevices,
 		posix::geteuid() != 0, validateConfirmedDevices);
-
 }

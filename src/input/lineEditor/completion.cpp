@@ -28,9 +28,7 @@ namespace SettingsEditorRepaint {
 	 * @param fn Callback to invoke when repainting is required.
 	 */
 	void set(std::function<void()> fn) {
-
 		g_fn = std::move(fn);
-
 	}
 
 	/**
@@ -47,12 +45,10 @@ static std::string last_common_prefix;
  * @brief Filter command names or setting values before computing their common prefix.
  */
 static std::vector<std::string> matchingValues(std::string_view text, const auto& values) {
-
 	std::vector<std::string> matches;
 	for (std::string_view value : values)
 		if (value.starts_with(text)) matches.emplace_back(value);
 	return editorCompletionMatches(std::move(matches));
-
 }
 
 /**
@@ -71,11 +67,9 @@ static std::vector<std::string> matchingValues(std::string_view text, const auto
  * @return Vector of matches (empty if no match).
  */
 std::vector<std::string> completeSpecialCommands(std::string_view text, int /*start*/, int /*end*/) {
-
 	static constexpr std::string_view commands[]{"!clr", "!clr_paths", "!clr_filter", "*stats"};
 	if (text.empty() || (text.front() != '!' && text.front() != '*')) return {};
 	return matchingValues(text, commands);
-
 }
 
 /**
@@ -88,18 +82,14 @@ std::vector<std::string> completeSpecialCommands(std::string_view text, int /*st
  * repaint callback cannot redraw the list that is being dismissed.
  */
 static void installCompletionEscapeBinding() {
-
 	editorBindKeySequence("\033", dismissCompletionListAndClearScreen);
-
 }
 
 /**
  * @brief Rebinds Esc back to @c exit_handler.
  */
 static void restoreDefaultEscapeBinding() {
-
 	editorBindKeySequence("\033", exit_handler);
-
 }
 
 /**
@@ -120,7 +110,6 @@ static bool list_shown_during_completion = false;
 //=============================================================================
 
 namespace {
-
 	/** @brief Select how to display commands, setting values or file candidates. */
 	enum class CompletionKind {
 		Special,
@@ -143,13 +132,11 @@ namespace {
 	 * @brief Choose command, setting or filesystem presentation for a completion list.
 	 */
 	CompletionKind classify(std::string_view first) {
-
 		if (!first.empty() && std::string_view("!?*").contains(first.front()))
 			return CompletionKind::Special;
 		if (g_activeSettingValues && !g_activeSettingValues->empty())
 			return CompletionKind::SettingValue;
 		return CompletionKind::File;
-
 	}
 
 	// Keep the original byte budgets and extension preference.
@@ -157,14 +144,12 @@ namespace {
 	 * @brief Fit a match to its byte budget, retaining a short extension when possible.
 	 */
 	std::string truncateMatch(std::string_view text, std::size_t width) {
-
 		if (text.size() <= width || width <= 3) return std::string(text.substr(0, width));
 		const auto dot = text.rfind('.');
 		const auto body = width - 3;
 		const auto tail = dot != text.npos && dot && text.size() - dot < body ? text.size() - dot : body / 2;
 		return std::string(text.substr(0, body - tail)) + "..." +
 			std::string(text.substr(text.size() - tail));
-
 	}
 
 	// Borrow the current snapshot for one paint. Classify directories once per
@@ -179,22 +164,18 @@ namespace {
 		 * @brief Return the capped display length including a directory marker.
 		 */
 		int measured() const {
-
 			return static_cast<int>(std::min<std::size_t>(name.size(), directory ? 999 : 1000)) + directory;
-
 		}
 
 		/**
 		 * @brief Print a fitted completion cell with its color, suffix and optional column padding.
 		 */
 		void print(int width, bool pad, const LineEditorColors& rc) const {
-
 			const bool slash = directory && width >= 2;
 			const auto text = truncateMatch(name, width - slash);
 			std::printf("%s%s%s%s", color, text.c_str(), slash ? "/" : "", rc.reset);
 			if (pad)
 				std::printf("%*s", width + 4 - static_cast<int>(text.size()) - slash, "");
-
 		}
 	};
 
@@ -202,7 +183,6 @@ namespace {
 	 * @brief Resolve one completion's relative name, color and directory status for this frame.
 	 */
 	Cell cellFor(const CompletionSnapshot& view, int index, const LineEditorColors& rc) {
-
 		const auto& match = view.matches[index];
 		if (view.kind == CompletionKind::SettingValue)
 			return {match, UI::Palette::BoldReset.c_str()};
@@ -214,20 +194,17 @@ namespace {
 		const bool dir = posix::stat(match.c_str(), &st) == 0 && posix::isDirectory(st.st_mode);
 		return {std::string_view(match).substr(std::min(view.base, match.size())), dir ? rc.dir : rc.file,
 			dir};
-
 	}
 
 	/**
 	 * @brief Query the requested terminal dimension and use the fallback if both outputs fail.
 	 */
 	int dimension(unsigned short posix::winsize::* field, int fallback) {
-
 		for (int fd : {posix::kSTDOUT_FILENO, posix::kSTDERR_FILENO}) {
 			posix::winsize w{};
 			if (posix::ioctl(fd, posix::kTIOCGWINSZ, &w) != -1 && w.*field) return w.*field;
 		}
 		return fallback;
-
 	}
 
 	/** @brief Describe the visible range of candidates excluding the common prefix. */
@@ -238,7 +215,6 @@ namespace {
 		 * @brief Compute the visible match range, excluding the common prefix at index zero.
 		 */
 		explicit Page(const CompletionSnapshot& view) {
-
 			const int limit =
 				GlobalState::ITEMS_PER_PAGE > 0 && GlobalState::ITEMS_PER_PAGE < std::size_t(view.count)
 				? static_cast<int>(GlobalState::ITEMS_PER_PAGE)
@@ -247,7 +223,6 @@ namespace {
 			number = view.page < pages ? view.page : 0;
 			first = number * limit + 1; // matches[0] holds the common prefix
 			count = std::min(limit, view.count - first + 1);
-
 		}
 	};
 
@@ -260,7 +235,6 @@ namespace {
 	 * @brief Fit the completion columns and rows into the space below the cursor.
 	 */
 	Grid layout(const CompletionSnapshot& view, const Page& page, int desired, int cursor, int height) {
-
 		const int usable = std::max(1, dimension(&posix::winsize::ws_col, 80) - 1);
 		const int width = std::min(desired, usable);
 		const int columns = page.count <= 4 ? 1 : std::min(4, (usable + 4) / (width + 4));
@@ -269,7 +243,6 @@ namespace {
 		const int rows = std::min((page.count + columns - 1) / columns, std::max(0, space - overhead));
 
 		return {width, columns, rows, space};
-
 	}
 
 	/**
@@ -277,7 +250,6 @@ namespace {
 	 */
 	bool printHeader(const CompletionSnapshot& view, const Page& page, const LineEditorColors& rc,
 		int space) {
-
 		const bool header = view.count > 1 && space >= 3;
 		if (header) {
 			constexpr const char* labels[] = {"CMD Completion Matches", "Value Completion Matches",
@@ -288,7 +260,6 @@ namespace {
 			std::printf(":%s\n\n", rc.reset);
 		}
 		return header;
-
 	}
 
 	/**
@@ -296,7 +267,6 @@ namespace {
 	 * page count.
 	 */
 	int renderListing(const CompletionSnapshot& view, int cursor) {
-
 		const Page page(view);
 		const int height = dimension(&posix::winsize::ws_row, 24);
 		if (cursor >= height) {
@@ -319,10 +289,8 @@ namespace {
 			 * @brief Re-enable terminal line wrapping and flush the control sequence.
 			 */
 			~WrapGuard() {
-
 				std::printf("\033[?7h");
 				std::fflush(posix::outputStream());
-
 			}
 		} wrap;
 
@@ -342,7 +310,6 @@ namespace {
 		std::printf("\033[u");
 		std::fflush(posix::outputStream());
 		return page.pages;
-
 	}
 }
 
@@ -350,18 +317,15 @@ namespace {
  * @brief Redraw the saved completion page at the current cursor position without advancing it.
  */
 void repaintCompletionListing() {
-
 	if (!lastCompletion) return;
 	const int row = editorQueryCursorRow();
 	renderListing(*lastCompletion, row > 0 ? row : lastCompletion->cursor);
-
 }
 
 /**
  * @brief Capture the matches, display the current page and advance the next Tab action.
  */
 void displayCompletionMatches(const std::vector<std::string>& matches, int count, int /*maxLength*/) {
-
 	if (count <= 0 || matches.size() <= static_cast<std::size_t>(count)) return;
 	const auto cursor = editorQueryCursorRow();
 	list_shown_during_completion = true;
@@ -376,7 +340,6 @@ void displayCompletionMatches(const std::vector<std::string>& matches, int count
 	const int pages = renderListing(*lastCompletion, cursor);
 	if (pages > 1 && ++current_page >= pages)
 		current_page = 0;
-
 }
 
 CompleterData g_completerData = {nullptr, nullptr};
@@ -402,12 +365,10 @@ CompleterData g_completerData = {nullptr, nullptr};
  *       settingsEditor.cpp); this function only consumes it.
  */
 std::vector<std::string> completeSettingValue(std::string_view text, int /*start*/, int /*end*/) {
-
 	if (!g_activeSettingValues || g_activeSettingValues->empty()) return {};
 	editorCompletionHandled = 1;
 	editorCompletionAppendCharacter = ' ';
 	return matchingValues(text, *g_activeSettingValues);
-
 }
 
 /**
@@ -431,7 +392,6 @@ struct MappingAssignments {
  * @return True if the mapping was recorded.
  */
 static bool recordMapping(std::string_view token, MappingAssignments& assignments) {
-
 	const auto sep = token.find('>');
 	if (sep == std::string_view::npos) return false;
 	const auto indexText = trimMappingPart(token.substr(0, sep));
@@ -452,7 +412,6 @@ static bool recordMapping(std::string_view token, MappingAssignments& assignment
 	assignments.mapped[index - 1] = true;
 	assignments.used.push_back(std::move(device));
 	return true;
-
 }
 
 /**
@@ -463,7 +422,6 @@ static bool recordMapping(std::string_view token, MappingAssignments& assignment
  * @return Existing valid assignments, excluding the token being edited.
  */
 static MappingAssignments collectMappingAssignments(std::string_view line, std::size_t start) {
-
 	MappingAssignments assignments;
 	if (!g_completerData.sortedIsos || !g_completerData.usbDevices) return assignments;
 	assignments.mapped.resize(g_completerData.sortedIsos->size());
@@ -478,7 +436,6 @@ static MappingAssignments collectMappingAssignments(std::string_view line, std::
 		pos = sep + 1;
 	}
 	return assignments;
-
 }
 
 /**
@@ -489,7 +446,6 @@ static MappingAssignments collectMappingAssignments(std::string_view line, std::
  * @return A unique replacement including the separator, or no match if ambiguous.
  */
 static std::vector<std::string> appendRemainingMapping(std::string_view text, MappingAssignments assignments) {
-
 	if (!assignments.valid || !g_completerData.usbDevices || !recordMapping(text, assignments)) return {};
 	const auto& devices = *g_completerData.usbDevices;
 	if (std::count(assignments.mapped.begin(), assignments.mapped.end(), false) != 1 ||
@@ -503,7 +459,6 @@ static std::vector<std::string> appendRemainingMapping(std::string_view text, Ma
 
 	editorCompletionAppendCharacter = '\0';
 	return {std::string(text) + ";" + std::to_string(iso - assignments.mapped.begin() + 1) + ">" + *device};
-
 }
 
 /**
@@ -523,7 +478,6 @@ static std::vector<std::string> mappingMatches(std::vector<std::string> options,
  */
 static std::vector<std::string> completeIsoIndex(std::string_view text, int start, std::string_view line,
 	const MappingAssignments& assignments) {
-
 	if (!g_completerData.sortedIsos) return {};
 	std::vector<std::string> options;
 	const bool preferUnused =
@@ -535,7 +489,6 @@ static std::vector<std::string> completeIsoIndex(std::string_view text, int star
 			options.push_back(std::move(option));
 	}
 	return mappingMatches(std::move(options), line, start);
-
 }
 
 /**
@@ -543,7 +496,6 @@ static std::vector<std::string> completeIsoIndex(std::string_view text, int star
  */
 static std::vector<std::string> completeUsbDevice(std::string_view text, int start, std::string_view line,
 	const MappingAssignments& assignments) {
-
 	if (!g_completerData.usbDevices) return {};
 	const auto sep = text.rfind('>');
 	const auto offset = sep == text.npos ? 0 : sep + 1;
@@ -555,7 +507,6 @@ static std::vector<std::string> completeUsbDevice(std::string_view text, int sta
 			options.push_back(prefix + dev);
 	}
 	return mappingMatches(std::move(options), line, start);
-
 }
 
 /**
@@ -576,7 +527,6 @@ static std::vector<std::string> completeUsbDevice(std::string_view text, int sta
  * @return Vector of matches (empty if no match).
  */
 std::vector<std::string> completeUsbMapping(std::string_view text, int start, int end) {
-
 	resetLineEditorPagination();
 	editorCompletionHandled = 1;
 
@@ -602,7 +552,6 @@ std::vector<std::string> completeUsbMapping(std::string_view text, int start, in
 		if (!devices.empty()) return devices;
 	}
 	return matches;
-
 }
 
 /**
@@ -610,10 +559,8 @@ std::vector<std::string> completeUsbMapping(std::string_view text, int start, in
  * Mapping prompts do not display completion listings.
  */
 int completeMappingPrompt(int, int) {
-
 	editorCompletionAppendCharacter = '\0';
 	return editorCompleteInternal('\t');
-
 }
 
 /**
@@ -632,7 +579,6 @@ int completeMappingPrompt(int, int) {
  * snapshot from a previous prompt can never be repainted on a different screen.
  */
 void resetLineEditorPagination() {
-
 	current_page = 0;
 	last_common_prefix.clear();
 	lastCompletion.reset();
@@ -670,7 +616,6 @@ void resetLineEditorPagination() {
  * @return Always 0.
  */
 int clearScreenAndBuffer(int, int) {
-
 	if (SettingsEditorRepaint::g_fn) {
 		SettingsEditorRepaint::g_fn();
 		std::cout << "\n";
@@ -707,7 +652,6 @@ int clearScreenAndBuffer(int, int) {
 	}
 
 	return 0;
-
 }
 
 /**
@@ -729,24 +673,20 @@ int clearScreenAndBuffer(int, int) {
  * @return Always 0.
  */
 int dismissCompletionListAndClearScreen(int a, int b) {
-
 	lastCompletion.reset();
 	return clearScreenAndBuffer(a, b);
-
 }
 
 /**
  * @brief Append a slash when the active editor buffer names a directory.
  */
 static void finishDirectory() {
-
 	if (!editorBufferEnd || editorLineBuffer[editorBufferEnd - 1] == '/') return;
 	posix::Stat st;
 	if (posix::stat(editorLineBuffer, &st) == 0 && posix::isDirectory(st.st_mode)) {
 		editorCursor = editorBufferEnd;
 		editorInsertText("/");
 	}
-
 }
 
 /**
@@ -784,7 +724,6 @@ static void finishDirectory() {
  * @return Return value of @c editorCompleteInternal.
  */
 int completePrompt(int /*ignore*/, int /*invoking_key*/) {
-
 	const bool had_previous_listing = lastCompletion.has_value();
 
 	// Start a fresh completion attempt.
@@ -815,7 +754,6 @@ int completePrompt(int /*ignore*/, int /*invoking_key*/) {
 	list_shown_during_completion = false;
 
 	return ret;
-
 }
 
 /**
@@ -840,10 +778,8 @@ int completePrompt(int /*ignore*/, int /*invoking_key*/) {
  * @see completePrompt()
  */
 void restoreLineEditorBuffer() {
-
 	editorBindKey('\f', clearScreenAndBuffer);
 	editorBindKey('\t', completePrompt);
 
 	prepareCompletionInputRestore();
-
 }

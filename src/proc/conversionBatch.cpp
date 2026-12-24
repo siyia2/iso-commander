@@ -58,9 +58,7 @@ import isocmd.ui.display.themes;
  */
 void processInputForConversions(const std::string& input,
 	std::vector<std::string>& fileList,
-	ImageFormat mode, bool& verbose)
-{
-
+	ImageFormat mode, bool& verbose) {
 	std::vector<std::string> importableOutputPaths;
 	setupSignalHandlerCancellations();
 
@@ -71,19 +69,16 @@ void processInputForConversions(const std::string& input,
 	std::unordered_set<int> processedIndices;
 
 	if (!(input.empty() || std::all_of(input.begin(), input.end(), [](unsigned char ch) {
-
 		return std::isspace(ch);}))) {
 		tokenizeInput(input, fileList, processedIndices);
 	} else return;
 
 	if (processedIndices.empty()) {
 		auto render = [&] {
-
 			SyncOutput sync;
 			clearScrollBuffer();
 			std::cout << "\n" << (isOrig ? UI::Palette::Red : theme->secondary)
 			          << "No valid input provided." << UI::Palette::BoldReset << "\n";
-
 		};
 
 		pressEnterToReturnWithRepaint(render);
@@ -113,5 +108,4 @@ void processInputForConversions(const std::string& input,
 
 	if (!importableOutputPaths.empty())
 		saveToDatabase(importableOutputPaths, nullptr);
-
 }

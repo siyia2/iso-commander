@@ -103,12 +103,10 @@ static void runSubmenu(char last, auto drawMenu, auto dispatch, RefreshCoordinat
  */
 void showIsoManagementMenu(std::shared_ptr<RefreshState> refreshState,
 	std::vector<std::thread>& backgroundThreads) {
-
 	// Draws the menu box, ending on the line after it (NOT the blank line
 	// before the prompt). Also used as the resize repaint; the blank line
 	// comes from the caller / the watcher.
 	auto drawMenu = [] {
-
 		SyncOutput sync;
 		clearScrollBuffer();
 
@@ -127,7 +125,6 @@ void showIsoManagementMenu(std::shared_ptr<RefreshState> refreshState,
 		          << "+----------------------+\n"
 		          << "| 6. Write             |\n"
 		          << "+----------------------+" << "\n";
-
 	};
 
 	static constexpr const char* actions[]{"mount", "umount", "rm", "mv", "cp", "write2usb"};
@@ -165,10 +162,8 @@ void showIsoManagementMenu(std::shared_ptr<RefreshState> refreshState,
  *              @c promptImageSearch call; not read directly here.
  */
 void showConversionMenu(std::shared_ptr<RefreshState> state) {
-
 	// Same layout rule as showIsoManagementMenu: ends one line short of the blank line.
 	auto drawMenu = [] {
-
 		SyncOutput sync;
 		clearScrollBuffer();
 
@@ -195,7 +190,6 @@ void showConversionMenu(std::shared_ptr<RefreshState> state) {
  * prompt — callers (drawMainMenu and the resize watcher) own that spacing.
  */
 void printMenu() {
-
 	std::cout << color << "+----------------------+\n"
 	          << "|      Main Menu        |\n"
 	          << "+----------------------+\n"
@@ -209,7 +203,6 @@ void printMenu() {
 	          << "+----------------------+\n"
 	          << "| 5. Exit              |\n"
 	          << "+----------------------+" << "\n";
-
 }
 
 /**
@@ -225,16 +218,13 @@ void printMenu() {
  * resize-watcher and line editor event-hook contexts.
  */
 void drawMainMenu() {
-
 	SyncOutput sync;
 	clearScrollBuffer();
 	printAsciiLogo();
 	printMenu();
-
 }
 
 namespace {
-
 	// Only the editor thread touches this borrowed callback context. The scope
 	// owns a shared reference; workers never access the bridge.
 	const std::shared_ptr<RefreshState>* activeRefreshState = nullptr;
@@ -246,7 +236,6 @@ namespace {
 	 * The separate resize hook and its cadence are unaffected.
 	 */
 	int checkPendingRefresh() {
-
 		if (!activeRefreshState || !*activeRefreshState) return 0;
 		const auto& state = *activeRefreshState;
 		if (state->refresh.suppressPendingRefresh.load()) return 0;
@@ -268,9 +257,7 @@ namespace {
 			redisplayPrompt();
 		}
 		return 0;
-
 	}
-
 } // namespace
 
 /**
@@ -278,20 +265,16 @@ namespace {
  */
 RefreshHookScope::RefreshHookScope(const std::shared_ptr<RefreshState>& state)
 	: state_(state), previousState_(activeRefreshState), previousHook_(editorEventHook) {
-
 	activeRefreshState = &state_;
 	editorEventHook = checkPendingRefresh;
-
 }
 
 /**
  * @brief Restore the editor hook that preceded this menu.
  */
 RefreshHookScope::~RefreshHookScope() {
-
 	editorEventHook = previousHook_;
 	activeRefreshState = previousState_;
-
 }
 
 /**
@@ -323,20 +306,16 @@ RefreshHookScope::~RefreshHookScope() {
  */
 void monitorAndClearMessage(std::shared_ptr<RefreshState> state, std::atomic<bool>& messageActive,
 	std::atomic<bool>& stopSignal) {
-
 	if (state) {
 		std::unique_lock<std::mutex> lock(state->workers.importMutex);
 		state->workers.importCV.wait(lock, [&] {
-
 			return !state->workers.isImportRunning.load() || stopSignal.load();
-
 		});
 	}
 	if (state && messageActive.load() && !stopSignal.load() && state->refresh.isAtMain.load()) {
 		messageActive.store(false);
 		state->refresh.pendingRefreshKind.store(PendingRefreshKind::MainMenu);
 	}
-
 }
 
 /**
@@ -366,7 +345,6 @@ void clearMessageAfterTimeoutInMain(int timeoutTicks,
 	std::shared_ptr<RefreshState> state,
 	std::atomic<bool>& messageActive,
 	std::atomic<bool>& stopMessage) {
-
 	int elapsed = 0;
 	while (elapsed < timeoutTicks) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -379,5 +357,4 @@ void clearMessageAfterTimeoutInMain(int timeoutTicks,
 			state->refresh.pendingRefreshKind.store(PendingRefreshKind::MainMenu);
 		}
 	}
-
 }

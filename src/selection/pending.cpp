@@ -13,11 +13,8 @@ import isocmd.infra.refreshState;
 import isocmd.input.parsing.indices;
 
 namespace select_shared {
-
 	namespace pending {
-
 		namespace {
-
 			/**
 			 * @brief One parsed pending token: "N" or "A-B", with an optional trailing '^'.
 			 */
@@ -31,7 +28,6 @@ namespace select_shared {
 			 * @brief A caret selects the source list; numeric validation is shared with tokenizeInput.
 			 */
 			bool parseIndexToken(std::string_view token, IndexToken& out) {
-
 				out = {};
 				const bool source = !token.empty() && token.back() == '^';
 				if (source) token.remove_suffix(1);
@@ -39,9 +35,7 @@ namespace select_shared {
 				if (index_parsing::parseIndexRange(token, lo, hi) != index_parsing::ParseResult::Ok) return false;
 				out = {static_cast<std::size_t>(lo), static_cast<std::size_t>(hi), source};
 				return true;
-
 			}
-
 		} // namespace
 
 		/**
@@ -57,7 +51,6 @@ namespace select_shared {
 		 */
 		std::vector<std::size_t> resolveIndices(std::vector<std::string> &paths,
 			const std::vector<std::string> &source, bool prune) {
-
 			if (paths.empty()) return {};
 			std::unordered_map<std::string_view, std::size_t> indexOf;
 			indexOf.reserve(source.size());
@@ -88,7 +81,6 @@ namespace select_shared {
 			std::sort(idx.begin(), idx.end());
 			idx.erase(std::unique(idx.begin(), idx.end()), idx.end());
 			return idx;
-
 		}
 
 		/**
@@ -98,7 +90,6 @@ namespace select_shared {
 		 * @return Individual indices or range strings (e.g. 1-3, 5).
 		 */
 		std::vector<std::string> compressRuns(const std::vector<std::size_t> &idx) {
-
 			std::vector<std::string> out;
 			for (std::size_t i = 0; i < idx.size();) {
 				std::size_t j = i;
@@ -109,7 +100,6 @@ namespace select_shared {
 				i = j + 1;
 			}
 			return out;
-
 		}
 
 		/**
@@ -119,7 +109,6 @@ namespace select_shared {
 		 * @return Joined string; empty if no nonempty tokens are appended.
 		 */
 		std::string joinTokens(const std::vector<std::string> &tokens) {
-
 			std::string s;
 			for (const auto &t : tokens) {
 				if (!s.empty())
@@ -127,7 +116,6 @@ namespace select_shared {
 				s += t;
 			}
 			return s;
-
 		}
 
 		/**
@@ -150,7 +138,6 @@ namespace select_shared {
 			bool &hasPendingSelection, bool &needsScreenClear,
 			const std::vector<std::string> &viewList,
 			const std::vector<std::string> &sourceList) {
-
 			const std::size_t semi = inputString.find(';');
 			if (semi == std::string::npos || inputString.find('/') != std::string::npos)
 				return false;
@@ -182,9 +169,7 @@ namespace select_shared {
 			hasPendingSelection = true;
 			needsScreenClear = true;
 			return true;
-
 		}
-
 	} // namespace pending
 
 } // namespace select_shared
@@ -207,7 +192,6 @@ namespace select_shared {
  *         handles its own pending state.
  */
 bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning) {
-
 	if (!state.isoPending.source) return false;
 	auto& selection = state.isoPending;
 	if (importRunning) return true;
@@ -218,5 +202,4 @@ bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning) {
 		select_shared::pending::compressRuns(select_shared::pending::resolveIndices(selection.paths, *selection.source, false));
 	state.hasPendingSelection = !state.pendingIndices.empty();
 	return true;
-
 }

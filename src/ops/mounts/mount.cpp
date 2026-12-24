@@ -94,7 +94,6 @@ struct ImageInfo {
 // ---------------------------------------------------------------------------
 
 namespace {
-
 	/**
 	 * @brief Bounds-checked pread() wrapper over an open image file.
 	 */
@@ -104,15 +103,12 @@ namespace {
 
 		/** @brief Drop cached pages and close the successfully opened probe. */
 		~ImageReader() {
-
 			posix::posix_fadvise(fd, 0, 0, posix::kPOSIX_FADV_DONTNEED);
 			posix::close(fd);
-
 		}
 
 		/** @brief Read an entire bounded region, retrying interruptions. */
 		bool read(posix::off_t offset, void* dst, std::size_t n) const {
-
 			if (offset < 0 || n == 0) return false;
 			if (offset > fileSize || static_cast<posix::off_t>(n) > fileSize - offset) return false;
 
@@ -121,38 +117,30 @@ namespace {
 				bytesRead = posix::pread(fd, dst, n, offset);
 			} while (bytesRead < 0 && posix::error() == posix::kEINTR);
 			return bytesRead == static_cast<posix::ssize_t>(n);
-
 		}
-
 	};
 
 	/**
 	 * @brief Decode an unsigned 32-bit big-endian field.
 	 */
 	std::uint32_t be32(const unsigned char* p) {
-
 		return (std::uint32_t(p[0]) << 24) | (std::uint32_t(p[1]) << 16) |
 			(std::uint32_t(p[2]) << 8)  |  std::uint32_t(p[3]);
-
 	}
 
 	/**
 	 * @brief Decode an unsigned 32-bit little-endian field.
 	 */
 	std::uint32_t le32(const unsigned char* p) {
-
 		return (std::uint32_t(p[3]) << 24) | (std::uint32_t(p[2]) << 16) |
 			(std::uint32_t(p[1]) << 8)  |  std::uint32_t(p[0]);
-
 	}
 
 	/**
 	 * @brief Decode an unsigned 64-bit little-endian field.
 	 */
 	std::uint64_t le64(const unsigned char* p) {
-
 		return (std::uint64_t(le32(p + 4)) << 32) | le32(p);
-
 	}
 
 	/**
@@ -166,7 +154,6 @@ namespace {
 	 *   extra offset.
 	 */
 	ImageKind probeVolumeAt(const ImageReader& rd, posix::off_t base) {
-
 		char sig[2];
 		const auto isPlus = [&] { return sig[0] == 'H' && (sig[1] == '+' || sig[1] == 'X'); };
 		if (!rd.read(base + 1024, sig, 2)) return ImageKind::None;
@@ -175,31 +162,26 @@ namespace {
 
 		return rd.read(base + 1024 + 124, sig, 2) && isPlus()
 			? ImageKind::HfsPlus : ImageKind::Hfs;
-
 	}
 
 	/**
 	 * @brief Clamps a partition size so a truncated image never yields a sizelimit past EOF.
 	 */
 	posix::off_t clampedSize(const ImageReader& rd, posix::off_t base, std::uint64_t bytes) {
-
 		const std::uint64_t maxBytes = static_cast<std::uint64_t>(rd.fileSize - base);
 		return (bytes == 0 || bytes > maxBytes) ? 0 : static_cast<posix::off_t>(bytes);
-
 	}
 
 	/**
 	 * @brief Record the first recognized APM or GPT volume within the image.
 	 */
 	bool probePartition(const ImageReader& rd, std::uint64_t base, std::uint64_t bytes, ImageInfo& out) {
-
 		if (base >= static_cast<std::uint64_t>(rd.fileSize)) return false;
 		const auto offset = static_cast<posix::off_t>(base);
 		const auto kind = probeVolumeAt(rd, offset);
 		if (kind == ImageKind::None) return false;
 		out = {kind, offset, clampedSize(rd, offset, bytes)};
 		return true;
-
 	}
 
 	/**
@@ -210,7 +192,6 @@ namespace {
 	 * not by its type string, so mislabelled partitions still work.
 	 */
 	bool scanApm(const ImageReader& rd, std::uint32_t bs, ImageInfo& out) {
-
 		std::uint32_t mapEntries = 1;
 		for (std::uint32_t i = 1; i <= mapEntries && i <= 128; ++i) {
 			unsigned char e[80];
@@ -223,7 +204,6 @@ namespace {
 			if (probePartition(rd, start * bs, count * bs, out)) return true;
 		}
 		return false;
-
 	}
 
 	/**
@@ -234,7 +214,6 @@ namespace {
 	 * partition map entries are actually laid out with.
 	 */
 	bool findInApm(const ImageReader& rd, ImageInfo& out) {
-
 		unsigned char ddr[4];
 		if (!rd.read(0, ddr, 4) || ddr[0] != 'E' || ddr[1] != 'R') return false;
 
@@ -244,7 +223,6 @@ namespace {
 			if (scanApm(rd, bs, out)) return true;
 		}
 		return false;
-
 	}
 
 	/**
@@ -254,9 +232,7 @@ namespace {
 	 * @return true if all 16 bytes are zero, false otherwise.
 	 */
 	bool isZeroGuid(const unsigned char* guid) {
-
 		return std::none_of(guid, guid + 16, [](auto byte) { return byte != 0; });
-
 	}
 
 	/**
@@ -276,7 +252,6 @@ namespace {
 		std::uint32_t numEntries,
 		std::uint32_t entrySize,
 		ImageInfo& out) {
-
 		const std::uint64_t fileSize = static_cast<std::uint64_t>(rd.fileSize);
 		const std::uint32_t limit = numEntries < 256 ? numEntries : 256;
 
@@ -298,7 +273,6 @@ namespace {
 		}
 
 		return false;
-
 	}
 
 	/**
@@ -310,7 +284,6 @@ namespace {
 	 * @return true if a valid GPT header at @p ss yields a supported volume, false otherwise.
 	 */
 	bool findInGptForSectorSize(const ImageReader& rd, std::uint32_t ss, ImageInfo& out) {
-
 		unsigned char hdr[92];
 		if (!rd.read(ss, hdr, sizeof(hdr)) || std::memcmp(hdr, "EFI PART", 8) != 0) return false;
 
@@ -320,7 +293,6 @@ namespace {
 		if (entrySize < 48 || entrySize > 4096 || numEntries == 0) return false;
 
 		return scanGptEntries(rd, ss, entriesLba, numEntries, entrySize, out);
-
 	}
 
 	/**
@@ -335,12 +307,10 @@ namespace {
 	 * @return true if a matching partition is found, false otherwise.
 	 */
 	bool findInGpt(const ImageReader& rd, ImageInfo& out) {
-
 		for (const std::uint32_t ss : {512u, 4096u}) {
 			if (findInGptForSectorSize(rd, ss, out)) return true;
 		}
 		return false;
-
 	}
 
 	/**
@@ -355,12 +325,10 @@ namespace {
 	 *         @c false otherwise.
 	 */
 	bool hasIso9660Pvd(const ImageReader& rd) {
-
 		unsigned char sig[6]{};
 		return rd.read(32768, sig, 6) &&
 			sig[0] == 0x01 &&
 			std::memcmp(sig + 1, "CD001", 5) == 0;
-
 	}
 
 	/**
@@ -376,7 +344,6 @@ namespace {
 	 *         @c false otherwise.
 	 */
 	bool hasUdfVolumeRecognition(const ImageReader& rd) {
-
 		char sig[5];
 		for (int stride : {2048, 4096}) {
 			for (int i = 0; i < 6; ++i) {
@@ -386,7 +353,6 @@ namespace {
 			}
 		}
 		return false;
-
 	}
 
 	/**
@@ -407,7 +373,6 @@ namespace {
 	 * @return ImageInfo with @c kind == ImageKind::None if nothing was recognised.
 	 */
 	ImageInfo detectImage(const std::string& path, const posix::Stat& st) {
-
 		ImageInfo info;
 		if (st.st_size < 2048) return info;
 
@@ -423,9 +388,7 @@ namespace {
 		if (const auto kind = probeVolumeAt(rd, 0); kind != ImageKind::None) return {kind};
 		if (!findInApm(rd, info)) findInGpt(rd, info);
 		return info;
-
 	}
-
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -433,21 +396,18 @@ namespace {
 // ---------------------------------------------------------------------------
 
 namespace {
-
 	/**
 	 * @brief Returns true if the kernel currently has filesystem type @p name registered.
 	 *
 	 * Parses /proc/filesystems, where each line is either "<TAB>name" or "nodev<TAB>name".
 	 */
 	bool isFilesystemRegistered(std::string_view name) {
-
 		std::ifstream f("/proc/filesystems");
 		std::string line;
 		while (std::getline(f, line)) {
 			if (std::string_view(line).substr(line.find_last_of(" \t") + 1) == name) return true;
 		}
 		return false;
-
 	}
 
 	/**
@@ -461,7 +421,6 @@ namespace {
 	 * @return true if the filesystem is registered after the call.
 	 */
 	bool ensureFilesystemModule(const char* name) {
-
 		if (isFilesystemRegistered(name)) return true;
 
 		posix::posix_spawn_file_actions_t actions;
@@ -489,9 +448,7 @@ namespace {
 
 		posix::posix_spawn_file_actions_destroy(&actions);
 		return isFilesystemRegistered(name);
-
 	}
-
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -499,14 +456,12 @@ namespace {
 // ---------------------------------------------------------------------------
 
 namespace {
-
 	/**
 	 * @brief Computes a deterministic 5-character base-36 mount point suffix from a path.
 	 *
 	 * Uses FNV-1a for a stable, platform-independent hash (unlike std::hash).
 	 */
 	std::string mountPointSuffix(const std::string& isoPath) {
-
 		std::uint64_t h = 14695981039346656037ULL;
 		for (unsigned char c : isoPath) {
 			h ^= c;
@@ -522,14 +477,12 @@ namespace {
 			h /= 36;
 		}
 		return out;
-
 	}
 
 	/**
 	 * @brief "/mnt/ISOs/<stem>~<suffix>"
 	 */
 	std::string buildMountPoint(const std::string& isoFile) {
-
 		std::string mountPoint;
 		mountPoint.reserve(256); // Typical path length
 		mountPoint = "/mnt/ISOs/";
@@ -537,9 +490,7 @@ namespace {
 		mountPoint += "~";
 		mountPoint += mountPointSuffix(isoFile);
 		return mountPoint;
-
 	}
-
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -547,32 +498,27 @@ namespace {
 // ---------------------------------------------------------------------------
 
 namespace {
-
 	/**
 	 * @brief Visit a mount table, releasing the iterator and table on every exit.
 	 */
 	void visitMounts(const char* path, auto visit) {
-
 		std::unique_ptr<libmnt_table, decltype(&mnt_unref_table)> table(mnt_new_table_from_file(path), mnt_unref_table);
 		if (!table) return;
 		std::unique_ptr<libmnt_iter, decltype(&mnt_free_iter)> iter(mnt_new_iter(MNT_ITER_FORWARD), mnt_free_iter);
 		if (!iter) return;
 		libmnt_fs* entry = nullptr;
 		while (mnt_table_next_fs(table.get(), iter.get(), &entry) == 0) visit(entry);
-
 	}
 
 	/**
 	 * @brief Collect currently active mount targets.
 	 */
 	auto buildMountPointCache() {
-
 		std::unordered_set<std::string> mounted;
 		visitMounts("/proc/mounts", [&](libmnt_fs* entry) {
 			if (const char* target = mnt_fs_get_target(entry)) mounted.emplace(target);
 		});
 		return mounted;
-
 	}
 
 	/**
@@ -580,9 +526,7 @@ namespace {
 	 * across multiple filesystems (inodes are only unique per device).
 	 */
 	std::uint64_t makeInodeKey(const posix::Stat& st) {
-
 		return (static_cast<std::uint64_t>(st.st_dev) << 32) | st.st_ino;
-
 	}
 
 	/**
@@ -594,7 +538,6 @@ namespace {
 	 * backing file cannot be resolved.
 	 */
 	bool loopBackingInodeKey(const char* src, std::uint64_t& key) {
-
 		unsigned int loopNum = 0;
 		if (std::sscanf(src, "/dev/loop%u", &loopNum) != 1) return false;
 
@@ -614,7 +557,6 @@ namespace {
 
 		key = makeInodeKey(backingSt);
 		return true;
-
 	}
 
 	/**
@@ -624,7 +566,6 @@ namespace {
 	 * source is a direct file mount and is stat()ed normally.
 	 */
 	bool mountSourceInodeKey(const char* src, std::uint64_t& key) {
-
 		posix::Stat st{};
 		if (posix::stat(src, &st) != 0) return false;
 
@@ -632,7 +573,6 @@ namespace {
 
 		key = makeInodeKey(st);
 		return true;
-
 	}
 
 	/**
@@ -643,7 +583,6 @@ namespace {
 	 * not the backing file path, so it is resolved through sysfs.
 	 */
 	std::unordered_set<std::uint64_t> buildMountedInodeCache() {
-
 		std::unordered_set<std::uint64_t> inodes;
 		visitMounts("/proc/self/mountinfo", [&](libmnt_fs* entry) {
 			const char* src = mnt_fs_get_source(entry);
@@ -651,9 +590,7 @@ namespace {
 			if (src && mountSourceInodeKey(src, key)) inodes.insert(key);
 		});
 		return inodes;
-
 	}
-
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -661,14 +598,11 @@ namespace {
 // ---------------------------------------------------------------------------
 
 namespace {
-
 	/**
 	 * @brief Publish a batch of mount results under the shared result lock.
 	 */
 	void publishRecords(std::vector<MountRecord>& records) {
-
 		verboseResults.publish(records);
-
 	}
 
 	/**
@@ -677,7 +611,6 @@ namespace {
 	void failAllNeedsRoot(const std::vector<std::string>& isoFiles,
 		MountCounter* failedTasks,
 		bool silentMode) {
-
 		if (!silentMode) {
 			std::vector<MountRecord> fails;
 			fails.reserve(isoFiles.size());
@@ -686,18 +619,15 @@ namespace {
 			publishRecords(fails);
 		}
 		failedTasks->fetch_add(isoFiles.size(), std::memory_order_relaxed);
-
 	}
 
 	/**
 	 * @brief Report a mount context initialization failure unless output is suppressed.
 	 */
 	void reportContextFailure(bool silentMode) {
-
 		if (silentMode) return;
 		const auto tc = resolveVerboseTheme();
 		verboseResults.addFailure(std::string(tc.error) + "✗ Failed to create mount context" + std::string(tc.reset));
-
 	}
 
 	/**
@@ -713,7 +643,6 @@ namespace {
 	 * @brief Makes sure the kernel module for @p kind is loaded (once per process per driver).
 	 */
 	FsDriver prepareDriver(ImageKind kind) {
-
 		switch (kind) {
 			case ImageKind::HfsPlus: {
 				[[maybe_unused]] static const bool hfsModuleReady = ensureFilesystemModule("hfsplus");
@@ -726,7 +655,6 @@ namespace {
 			default:
 				return {};
 		}
-
 	}
 
 	/**
@@ -734,27 +662,23 @@ namespace {
 	 * driver sees only the partition, not the partition table.
 	 */
 	std::string buildMountOptions(const ImageInfo& imgInfo) {
-
 		std::string opts = "loop,ro";
 		if (imgInfo.offset > 0)
 			opts += ",offset=" + std::to_string(static_cast<long long>(imgInfo.offset));
 		if (imgInfo.size > 0)
 			opts += ",sizelimit=" + std::to_string(static_cast<long long>(imgInfo.size));
 		return opts;
-
 	}
 
 	/**
 	 * @brief Creates the mount directory. Returns false if it cannot be used.
 	 */
 	bool prepareMountPointDir(const std::string& mountPoint) {
-
 		std::error_code ec;
 		fs::create_directories(mountPoint, ec);
 
 		if (ec && ec != std::errc::file_exists) return false;
 		return !(fs::exists(mountPoint) && !fs::is_directory(mountPoint));
-
 	}
 
 	/**
@@ -763,7 +687,6 @@ namespace {
 	 * distinct values (iso9660, udf, hfsplus, hfs, unknown).
 	 */
 	const char* internFsType(const char* fsType) {
-
 		static std::mutex poolMutex;
 		static std::unordered_set<std::string> pool;
 		std::lock_guard lock(poolMutex);
@@ -789,7 +712,6 @@ namespace {
 
 		/** @brief Publish accumulated results in bounded batches. */
 		void run(const std::vector<std::string>& files) {
-
 			if (!silentMode_) tempRecords_.reserve(kBatchSize);
 			for (const auto& file : files) {
 				process(file);
@@ -799,7 +721,6 @@ namespace {
 				}
 			}
 			if (!tempRecords_.empty()) publishRecords(tempRecords_);
-
 		}
 
 	private:
@@ -809,7 +730,6 @@ namespace {
 		 * @brief Mounts one image (or records why it was skipped / failed).
 		 */
 		void process(const std::string& isoFile) {
-
 			if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) {
 				if (cancelledTasks_) cancelledTasks_->fetch_add(1, std::memory_order_relaxed);
 				return recordFail(isoFile, "cxl");
@@ -831,7 +751,6 @@ namespace {
 				onMountSuccess(isoFile, mountPoint, isoStat);
 			else
 				onMountFailure(isoFile, mountPoint, driver);
-
 		}
 
 		// Existence (single stat() also feeds the inode cache),
@@ -840,14 +759,12 @@ namespace {
 		 * @brief Check whether the image can proceed to mounting and record any early outcome.
 		 */
 		const char* precheck(const std::string& isoFile, posix::Stat& isoStat, ImageInfo& imgInfo) const {
-
 			if (posix::stat(isoFile.c_str(), &isoStat) != 0) return "missingISO";
 			if (!posix::isRegular(isoStat.st_mode)) return "badFS";
 
 			imgInfo = detectImage(isoFile, isoStat);
 			if (imgInfo.kind == ImageKind::None) return "badFS";
 			return nullptr;
-
 		}
 
 		// Path-based skip (file was not renamed), or inode-based skip (file was
@@ -857,32 +774,26 @@ namespace {
 		 * @brief Check both the mount point and the identity of the backing image.
 		 */
 		bool isAlreadyMounted(const std::string& mountPoint, const posix::Stat& isoStat) const {
-
 			return mountPointCache_.count(mountPoint) ||
 				mountedInodes_.count(makeInodeKey(isoStat));
-
 		}
 
 		/**
 		 * @brief Record a failed mount and its reason.
 		 */
 		void recordFail(const std::string& isoFile, const char* reason) {
-
 			// @p reason is always a string literal, so the pointer can be stored as is.
 			if (!silentMode_) tempRecords_.push_back({isoFile, reason, MountRecKind::Failed});
 			failedTasks_->fetch_add(1, std::memory_order_relaxed);
-
 		}
 
 		/**
 		 * @brief Account for an image already present in the mount table.
 		 */
 		void recordSkip(const std::string& isoFile) {
-
 			// The mount point is derived from the path again when the line is printed.
 			if (!silentMode_) tempRecords_.push_back({isoFile, nullptr, MountRecKind::Skipped});
 			skippedTasks_->fetch_add(1, std::memory_order_relaxed);
-
 		}
 
 		// Sets up the libmount context for this image and returns the driver info.
@@ -891,7 +802,6 @@ namespace {
 		 */
 		FsDriver configureMount(const std::string& isoFile, const std::string& mountPoint,
 			const ImageInfo& imgInfo) {
-
 			const std::string mountOpts = buildMountOptions(imgInfo);
 
 			mnt_reset_context(ctx_);
@@ -908,7 +818,6 @@ namespace {
 				mnt_context_set_fstype_pattern(ctx_, "udf,iso9660");
 			}
 			return driver;
-
 		}
 
 		/**
@@ -916,7 +825,6 @@ namespace {
 		 */
 		void onMountSuccess(const std::string& isoFile, const std::string& mountPoint,
 			const posix::Stat& isoStat) {
-
 			if (!silentMode_) {
 				const char* rawFsType = mnt_context_get_fstype(ctx_);
 				tempRecords_.push_back({isoFile, internFsType(rawFsType ? rawFsType : "unknown"),
@@ -927,7 +835,6 @@ namespace {
 			// batch that share the same file are also skipped correctly.
 			mountedInodes_.insert(makeInodeKey(isoStat));
 			completedTasks_->fetch_add(1, std::memory_order_relaxed);
-
 		}
 
 		/**
@@ -935,7 +842,6 @@ namespace {
 		 */
 		void onMountFailure(const std::string& isoFile, const std::string& mountPoint,
 			const FsDriver& driver) {
-
 			// Tell "kernel has no driver for this filesystem" apart from "bad image".
 			// Checked only on failure, so the success path pays nothing for it.
 			const bool driverMissing = driver.fsType && !isFilesystemRegistered(driver.fsType);
@@ -946,11 +852,8 @@ namespace {
 			std::error_code ec;
 			if (fs::is_directory(mountPoint) && fs::is_empty(mountPoint))
 				fs::remove(mountPoint, ec);
-
 		}
-
 	};
-
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -1005,9 +908,7 @@ void mountIsoFiles(
 	MountCounter* failedTasks,
 	MountCounter* skippedTasks,
 	bool silentMode,
-	MountCounter* cancelledTasks)
-{
-
+	MountCounter* cancelledTasks) {
 	if (posix::geteuid() != 0) return failAllNeedsRoot(isoFiles, failedTasks, silentMode);
 
 	std::unique_ptr<libmnt_context, decltype(&mnt_free_context)> ctx(mnt_new_context(), mnt_free_context);
@@ -1017,19 +918,16 @@ void mountIsoFiles(
 	fs::create_directories("/mnt/ISOs", baseEc);
 	MountBatch batch{ctx.get(), completedTasks, failedTasks, skippedTasks, cancelledTasks, silentMode};
 	batch.run(isoFiles);
-
 }
 
 // ---------------------------------------------------------------------------
 // Mount results: records are turned into lines only when printed.
 // ---------------------------------------------------------------------------
 namespace {
-
 	/**
 	 * @brief Displayed image path used for case-insensitive result ordering.
 	 */
 	std::string displayedPathKey(const std::string& isoPath) {
-
 		auto [dir, file] = extractDirectoryAndFilename(isoPath, "mount");
 		return buildDisplaySrc(dir, file);
 	}
@@ -1038,7 +936,6 @@ namespace {
 	 * @brief Builds the printed line for one record (formatted only when displayed).
 	 */
 	std::string formatMountLine(const SemanticUIColors& tc, const MountRecord& r) {
-
 		std::string line;
 		line.reserve(512);
 		const auto path = displayedPathKey(r.isoPath);
@@ -1062,20 +959,16 @@ namespace {
 			appendText(line, {tc.label, " {", code, "}"});
 		line.append(tc.reset);
 		return line;
-
 	}
-
 } // namespace
 
 /**
  * @brief Emit sorted, deduplicated mount messages for the requested result category.
  */
 void forEachMountLine(MountRecKind kind, const std::function<void(std::string_view)>& fn) {
-
 	const auto tc = resolveVerboseTheme();
 	mount_records::emitSorted(
 		verboseResults.view().mountRecords, [kind](const MountRecord& r) { return r.kind == kind; },
 		[](const MountRecord& r) { return displayedPathKey(r.isoPath); },
 		[&](const MountRecord& r) { return formatMountLine(tc, r); }, fn);
-
 }

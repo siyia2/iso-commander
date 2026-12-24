@@ -23,7 +23,6 @@ import isocmd.ui.terminal.textWidth;
  * @return Original filename or a shortened name containing an ellipsis.
  */
 std::string truncateIsoName(const std::string& name, std::size_t maxCols) {
-
 	if (utf8Cols(name) <= maxCols) return name;
 
 	std::string ext;
@@ -58,5 +57,4 @@ std::string truncateIsoName(const std::string& name, std::size_t maxCols) {
 	out += "\u2026";
 	out += ext;
 	return out;
-
 }

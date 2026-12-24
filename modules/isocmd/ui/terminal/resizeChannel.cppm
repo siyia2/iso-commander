@@ -138,8 +138,7 @@ public:
 	 * @brief Consume outstanding wake bytes and clear the pending resize flag.
 	 */
 	static bool drain()
-		requires(owner != ResizeOwner::Writer)
-	{
+		requires(owner != ResizeOwner::Writer) {
 		if (reader >= 0) {
 			char bytes[64];
 			posix::ssize_t n;

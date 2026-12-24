@@ -12,12 +12,10 @@ import isocmd.ops.mounts.mount;
 import isocmd.ops.mounts.umount;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Validates the private mount namespace and returns the sandbox path.
 	 */
 	static fs::path validateMountSandbox() {
-
 		const char* env = std::getenv("ISOCMD_TEST_SANDBOX"); CHECK(env);
 		const auto sandbox = fs::canonical(env), mountRoot = sandbox/"mnt";
 		CHECK(posix::geteuid() == 0 && fs::current_path() == sandbox);
@@ -28,7 +26,6 @@ namespace isocmd_tests {
 		CHECK(real.st_dev == isolated.st_dev && real.st_ino == isolated.st_ino && fs::is_empty("/mnt"));
 		CHECK(posix::stat("/proc/self/ns/mnt", &ns) == 0 && posix::stat("/proc/1/ns/mnt", &host) == 0 && ns.st_ino != host.st_ino);
 		return sandbox;
-
 	}
 
 	/**
@@ -38,7 +35,6 @@ namespace isocmd_tests {
 		const fs::path& iso, const fs::path& mountPoint,
 		std::atomic<std::size_t>& done, std::atomic<std::size_t>& failed,
 		std::atomic<std::size_t>& skipped) {
-
 		std::atomic<std::size_t> cancelled{0};
 		GlobalState::g_operationCancelled = true;
 		mountIsoFiles({iso.string()}, &done, &failed, &skipped, true, &cancelled);
@@ -48,14 +44,12 @@ namespace isocmd_tests {
 		GlobalState::g_operationCancelled = false;
 		unmountISO({mountPoint.string()}, &done, &failed, true, &cancelled);
 		CHECK(done == 2 && failed == 2 && skipped == 1 && cancelled == 2 && !fs::exists(mountPoint));
-
 	}
 
 	/**
 	 * @brief Checks mounting, duplicate-mount skipping, reading and unmounting.
 	 */
 	static void checkMountLifecycle(const fs::path& sandbox) {
-
 		const auto iso = sandbox/"mount.iso";
 		CHECK(fs::is_regular_file(iso) && !fs::is_symlink(iso));
 		std::atomic<std::size_t> done{0}, failed{0}, skipped{0};
@@ -69,20 +63,17 @@ namespace isocmd_tests {
 		// Rock Ridge preserves the lowercase filename from the generated fixture.
 		CHECK(readFile(mounts[0]/"marker.txt") == "isocmd mount test\n");
 		checkMountCancellation(iso, mounts[0], done, failed, skipped);
-
 	}
 
 	/**
 	 * @brief Checks a real mount and unmount using the private namespace fixture.
 	 */
 	int mountTest() {
-
 		try {
 			const auto sandbox = validateMountSandbox();
 			checkMountLifecycle(sandbox);
 			std::cout << "PASS: ISO mount, read and unmount in private namespace\n";
 			return 0;
 		} catch (const std::exception& e) { std::cerr << "FAIL: mount integration: " << e.what() << '\n'; return 1; }
-
 	}
 }

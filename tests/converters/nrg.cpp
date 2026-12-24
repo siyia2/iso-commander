@@ -156,6 +156,4 @@ namespace isocmd_tests {
 		reject(valid.substr(0, valid.size() - 4));
 		reject(std::string(307201, '\0')); // no footer or legacy ISO signature
 	}
-
-
 } // namespace isocmd_tests

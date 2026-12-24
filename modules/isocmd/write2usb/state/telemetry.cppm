@@ -11,7 +11,6 @@ import std;
 import isocmd.write2usb.state.task;
 
 export namespace write_telemetry {
-
 	/**
 	 * @brief Monotonic clock used for transfer timing and speed sampling.
 	 */
@@ -56,7 +55,6 @@ export namespace write_telemetry {
 		 * @note A decreasing byte count is treated as no progress.
 		 */
 		std::optional<double> sample(std::uint64_t currentWritten, Clock::time_point now) {
-
 			const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
 				now - lastUpdate_).count();
 			if (elapsedMs < kMinUpdateIntervalMs) return std::nullopt;
@@ -64,7 +62,6 @@ export namespace write_telemetry {
 			const std::uint64_t delta = (currentWritten >= lastWritten_) ? (currentWritten - lastWritten_) : 0;
 			return delta > 0 ? onProgress(currentWritten, delta, elapsedMs, now)
 			                 : onNoProgress(now);
-
 		}
 
 	private:
@@ -94,7 +91,6 @@ export namespace write_telemetry {
 		 */
 		double onProgress(std::uint64_t currentWritten, std::uint64_t delta, long long elapsedMs,
 			Clock::time_point now) {
-
 			stalled_ = false;
 
 			const double instant = (static_cast<double>(delta) / (1024.0 * 1024.0)) / (elapsedMs / 1000.0);
@@ -113,7 +109,6 @@ export namespace write_telemetry {
 			lastWritten_ = currentWritten;
 			lastUpdate_  = now;
 			return smoothed_;
-
 		}
 
 		/**
@@ -124,7 +119,6 @@ export namespace write_telemetry {
 		 * @note Reporting zero does not reset the internal smoothed estimate.
 		 */
 		std::optional<double> onNoProgress(Clock::time_point now) {
-
 			if (!stalled_) {
 				stalled_    = true;
 				stallStart_ = now;
@@ -136,7 +130,6 @@ export namespace write_telemetry {
 			// so the eventual speed sample reflects the true transfer duration.
 			if (stallSeconds >= stallTimeoutSeconds_) return 0.0;
 			return std::nullopt;
-
 		}
 
 		/**
@@ -180,29 +173,22 @@ export namespace write_telemetry {
 	 * @note The writer or verifier publishes 100 only after successful completion.
 	 */
 	inline int transferPercent(std::uint64_t written, std::uint64_t total) {
-
 		return static_cast<int>(std::min(99.0, (static_cast<double>(written) / total) * 100.0));
-
 	}
 
 	/** @brief Publish logical bytes, percent and the sampled transfer rate together. */
 	inline void update(ProgressInfo& row, SpeedEstimator& estimator,
 		const std::atomic<std::uint64_t>& written, std::uint64_t total) {
-
 		const auto now = Clock::now();
 		const auto bytes = written.load();
 		row.bytesWritten.store(bytes);
 		row.progress.store(transferPercent(bytes, total));
 		if (auto speed = estimator.sample(bytes, now)) row.speed.store(*speed);
-
 	}
 
 	/** @brief Calculate average MiB/s at the original millisecond resolution. */
 	inline double averageSpeed(std::uint64_t bytes, Clock::time_point start) {
-
 		const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start);
 		return ms.count() > 0 ? (bytes / (1024.0 * 1024.0)) / (ms.count() / 1000.0) : 0.0;
-
 	}
-
 }

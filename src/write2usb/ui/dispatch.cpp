@@ -30,7 +30,6 @@ namespace fs = std::filesystem;
 // --------------------------------------------------------------------------- //
 
 namespace WriteExecution {
-
 	/**
 	 * @brief Builds stable progress rows. Only visible batches use natural filename order.
 	 *
@@ -43,20 +42,17 @@ namespace WriteExecution {
 	std::shared_ptr<std::vector<ProgressInfo>>
 	buildProgressRows(const std::vector<std::pair<IsoInfo, std::string>>& validPairsIn, bool verify,
 		const std::shared_ptr<WriteSync>& screenSync) {
-
 		std::vector<std::size_t> order(validPairsIn.size());
 		std::iota(order.begin(), order.end(), std::size_t{0});
 
 		if (screenSync)
 			std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
-
 				const int c = naturalCompare(validPairsIn[a].first.filename,
 					validPairsIn[b].first.filename);
 				if (c != 0) return c < 0;
 				if (validPairsIn[a].second != validPairsIn[b].second)
 					return validPairsIn[a].second < validPairsIn[b].second;
 				return a < b;
-
 			});
 
 		auto progressPtr = std::make_shared<std::vector<ProgressInfo>>();
@@ -73,9 +69,7 @@ namespace WriteExecution {
 				row.cancelToken = screenSync->cancellation.get_token();
 		}
 		return progressPtr;
-
 	}
-
 } // namespace WriteExecution
 
 // --------------------------------------------------------------------------- //
@@ -128,9 +122,7 @@ namespace WriteExecution {
 void drainCancelledWriteTasks(
 	std::vector<std::future<void>> futures,
 	const std::vector<ProgressInfo>& progressData,
-	std::shared_ptr<std::vector<ProgressInfo>> progressDataPtr)
-{
-
+	std::shared_ptr<std::vector<ProgressInfo>> progressDataPtr) {
 	// Progress flags may be set before the writer's RAII cleanup completes.
 	// Future readiness, not those flags, determines whether a device is safe
 	// to reuse. Register pending devices before returning to the UI.
@@ -144,17 +136,13 @@ void drainCancelledWriteTasks(
 		g_drainingManager.add(std::thread([
 			f = std::move(futures[i]), i, progressDataPtr
 		]() mutable {
-
 			f.wait();
 			g_drainingManager.releaseDevice((*progressDataPtr)[i].device);
-
 		}));
 	}
-
 }
 
 namespace {
-
 	/** @brief Execute a writer and publish its terminal state before waking waiters. */
 	void executeWriteTask(std::vector<ProgressInfo>& rows, WriteSync* syncPtr,
 		std::size_t i, WriteExecution::Writer writer) {
@@ -199,15 +187,11 @@ namespace {
 		const std::shared_ptr<WriteSync>& syncPtr,
 		WriteExecution::Writer writer,
 		std::vector<std::future<void>>& futures) {
-
 		for (std::size_t i = 0; i < progressDataPtr->size(); ++i) {
 			futures.push_back(pool.enqueue([progressDataPtr, syncPtr, i, writer]() {
-
 				executeWriteTask(*progressDataPtr, syncPtr.get(), i, writer);
-
 			}));
 		}
-
 	}
 
 	/** @brief Wait for submitted writers without consuming their results. */
@@ -229,13 +213,10 @@ namespace {
 	 * @brief Wait for all writes to finish or for a cancellation request to reach the screen.
 	 */
 	void waitForWriteTasks(WriteSync& sync, const WriteScreen& screen, std::size_t totalTasks) {
-
 		std::unique_lock<std::mutex> lock(sync.mutex);
 		const auto done = [&] {
-
 			return sync.finishedTasks.load() == totalTasks ||
 				GlobalState::g_operationCancelled.load();
-
 		};
 
 		if (writeScreenCancelWakeable(screen)) {
@@ -244,9 +225,7 @@ namespace {
 			while (!done())
 				sync.cv.wait_for(lock, std::chrono::milliseconds(500), done);
 		}
-
 	}
-
 } // namespace
 
 /**
@@ -328,7 +307,6 @@ bool WriteExecution::performSilent(const std::vector<std::pair<IsoInfo, std::str
 std::shared_ptr<WriteScreen> WriteExecution::performWithWriter(
 	const std::vector<std::pair<IsoInfo, std::string>>& validPairsIn, Writer writer,
 	bool* allSucceeded, bool verify) {
-
 	// One call builds the sorted per-task progress vector and establishes the
 	// ordering invariant (task i ↔ progress row i). No sorted-pair vector is
 	// materialised, so only one shared pointer travels through the tasks and drain.
@@ -379,7 +357,6 @@ std::shared_ptr<WriteScreen> WriteExecution::performWithWriter(
 	}
 
 	return screen;
-
 }
 
 /**
@@ -387,9 +364,7 @@ std::shared_ptr<WriteScreen> WriteExecution::performWithWriter(
  */
 std::shared_ptr<WriteScreen> performWriteOperation(
 	const std::vector<std::pair<IsoInfo, std::string>>& validPairsIn, bool* allSucceeded, bool verify) {
-
 	return WriteExecution::performWithWriter(validPairsIn, writeIsoToDevice, allSucceeded, verify);
-
 }
 
 /**
@@ -411,7 +386,6 @@ std::shared_ptr<WriteScreen> performWriteOperation(
  * @param isoFiles       Full ordered list of available ISO paths.
  */
 void writeToUsb(const std::string& input, const std::vector<std::string>& isoFiles) {
-
 	clearScrollBuffer();
 	std::unordered_set<int> indicesToProcess;
 
@@ -446,5 +420,4 @@ void writeToUsb(const std::string& input, const std::vector<std::string>& isoFil
 	pressEnterToContinueWithRepaint([&] { repaintWriteScreen(*screen); });
 
 	stopWriteScreen(*screen);
-
 }

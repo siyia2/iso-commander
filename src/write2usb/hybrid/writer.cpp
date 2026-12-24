@@ -22,14 +22,12 @@ import isocmd.write2usb.isoDetection;
 import isocmd.write2usb.windows.writer;
 
 namespace {
-
 	// ===========================================================================
 	// Write pipeline
 	// ===========================================================================
 
 	//---- io: descriptors, sector size, buffers, ISO preparation --
 	namespace io {
-
 		/**
 		 * @brief Target size of each I/O buffer (rounded down to a sector multiple at use).
 		 */
@@ -52,9 +50,7 @@ namespace {
 			 * @brief Close the descriptor if ownership has not been released.
 			 */
 			~FdGuard() {
-
 				if (fd != -1) posix::close(fd);
-
 			}
 
 			/**
@@ -76,7 +72,6 @@ namespace {
 		 * fails, use the logical size alone. Return false if that size is unavailable.
 		 */
 		bool queryEffectiveSectorSize(int devFd, int& sectorSize) {
-
 			int logical  = 0;
 			int physical = 0;
 
@@ -86,7 +81,6 @@ namespace {
 
 			sectorSize = std::max(logical, physical);
 			return true;
-
 		}
 
 		/**
@@ -103,18 +97,14 @@ namespace {
 		 *         reset to 0 and fstat succeeded.
 		 */
 		bool prepareIso(int isoFd, posix::Stat& sb) {
-
 			return iso_detect::hasIso9660OrUdfDescriptor(isoFd)
 				&& posix::lseek(isoFd, 0, posix::kSEEK_SET) != -1
 				&& posix::fstat(isoFd, &sb) != -1;
-
 		}
-
 	} // namespace io
 
 	//---- stream: the threaded ISO -> device transfer -------------
 	namespace stream {
-
 		using write_telemetry::Clock;
 		using io::IsoBufferPool;
 
@@ -161,7 +151,6 @@ namespace {
 			 *         failure, I/O failure, fsync failure or cancellation.
 			 */
 			bool run() {
-
 				startTime_ = Clock::now();
 
 				try {
@@ -186,7 +175,6 @@ namespace {
 				}
 
 				return false;
-
 			}
 
 		private:
@@ -200,9 +188,7 @@ namespace {
 			 * @return true if cancellation has been requested for this write.
 			 */
 			bool isCancelled() const {
-
 				return observeUsbWriteCancellation(row_.cancelToken, &row_.cancelObserved);
-
 			}
 
 			/**
@@ -215,10 +201,8 @@ namespace {
 			 * @return true if this streamer stopped, or the user cancelled.
 			 */
 			bool aborted() {
-
 				writerCancelled_ = writerCancelled_ || isCancelled();
 				return writerCancelled_;
-
 			}
 
 			// ---- lifecycle -------------------------------------------------------
@@ -230,14 +214,12 @@ namespace {
 			 * from the owning thread are harmless.
 			 */
 			void shutdownThreads() {
-
 				if (std::exchange(threadsStopped_, true)) return;
 				stopReader_.store(true);
 				freeSlots_.release();
 				if (readerThread_.joinable()) readerThread_.join();
 				stopMonitor_.set_value();
 				if (monitorThread_.joinable()) monitorThread_.join();
-
 			}
 
 			/**
@@ -252,7 +234,6 @@ namespace {
 			 * @return true if the transfer completed; false if aborted or incomplete.
 			 */
 			bool finishIfComplete() {
-
 				if (localBytesWritten_ < geometry_.paddedSize) return false;
 
 				// The complete image was written and fsynced independently of readback.
@@ -274,7 +255,6 @@ namespace {
 					row_.complete();
 				}
 				return true;
-
 			}
 
 			// ---- progress monitor ------------------------------------------------
@@ -283,14 +263,12 @@ namespace {
 			 * @brief Updates progress and smoothed speed independently of blocking device writes.
 			 */
 			void monitorLoop() {
-
 				write_telemetry::SpeedEstimator estimator(Clock::now(), write_telemetry::rawStallTimeoutSeconds);
 
 				auto stop = stopMonitor_.get_future();
 				while (stop.wait_for(std::chrono::milliseconds(500)) == std::future_status::timeout) {
 					write_telemetry::update(row_, estimator, directBytesWritten_, geometry_.fileSize);
 				}
-
 			}
 
 			// ---- reader thread ---------------------------------------------------
@@ -300,7 +278,6 @@ namespace {
 			 * A zero length tells the consumer to stop on cancellation or failure.
 			 */
 			std::size_t fillSlot(char* data, std::uint64_t offset) {
-
 				const auto size = std::min<std::uint64_t>(geometry_.bufferSize, geometry_.paddedSize - offset);
 				const auto logicalSize = std::min<std::uint64_t>(size, geometry_.fileSize - offset);
 				const auto n = usb_io::readChunk(isoFd_, data, logicalSize, [this] { return isCancelled(); });
@@ -311,12 +288,10 @@ namespace {
 				}
 				std::fill(data + n, data + size, char{0});
 				return size;
-
 			}
 
 			/** @brief Publish slots in order. Never reuse one until the writer releases it. */
 			void readerLoop() {
-
 				std::uint64_t offset = 0;
 				for (std::size_t i = 0; offset < geometry_.paddedSize; i ^= 1) {
 					freeSlots_.acquire();
@@ -327,12 +302,10 @@ namespace {
 					if (!length) return;
 					offset += length;
 				}
-
 			}
 
 			/** @brief Restore direct-write alignment after a misaligned short write. */
 			bool rewindChunk() {
-
 				const auto start = static_cast<posix::off_t>(localBytesWritten_);
 				while (!aborted()) {
 					const auto position = posix::lseek(devFd_, start, posix::kSEEK_SET);
@@ -340,12 +313,10 @@ namespace {
 					if (position != -1 || posix::error() != posix::kEINTR) return false;
 				}
 				return false;
-
 			}
 
 			/** @brief Publish the logical high-water mark, excluding sector padding. */
 			bool writeBuffer(char* data, std::size_t length) {
-
 				auto writeAt = [&](std::size_t done, std::size_t count) {
 					return posix::write(devFd_, data + done, count);
 				};
@@ -360,19 +331,16 @@ namespace {
 				if (aborted()) return false;
 				if (verify_) checksum_.update(data, length);
 				return true;
-
 			}
 
 			/** @brief Consume each slot once, hashing the exact padded bytes written. */
 			void pumpToDevice() {
-
 				for (std::size_t i = 0; localBytesWritten_ < geometry_.paddedSize; i ^= 1) {
 					ready_.acquire();
 					const auto length = lengths_[i];
 					if (!length || !writeBuffer(buffers_[i].data, length)) return;
 					freeSlots_.release();
 				}
-
 			}
 
 			// ---- state -----------------------------------------------------------
@@ -400,7 +368,6 @@ namespace {
 			bool writerCancelled_ = false;
 			bool threadsStopped_ = false;
 		};
-
 	} // namespace stream
 
 } // namespace
@@ -457,7 +424,6 @@ namespace {
  * @see writeWindowsIsoToDevice
  */
 bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std::size_t progressIndex, std::vector<ProgressInfo>& progressData) {
-
 	auto& row = progressData[progressIndex];
 	const auto& token = row.cancelToken;
 	if (observeUsbWriteCancellation(token, &row.cancelObserved)) return false;
@@ -495,5 +461,4 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	const stream::StreamGeometry geometry{fileSize, paddedSize, bufferSize, alignment};
 	stream::IsoStreamer streamer(iso.fd, dev.fd, geometry, buffers, row);
 	return streamer.run();
-
 }

@@ -29,7 +29,6 @@ import isocmd.util.stringManipulation;
 namespace fs = std::filesystem;
 
 namespace {
-
 	using Entries = std::vector<std::string>;
 
 	/**
@@ -90,7 +89,6 @@ namespace {
 			if (!answer.empty()) return answer == "Y" || answer == "y";
 		}
 	}
-
 } // namespace
 
 /**
@@ -114,9 +112,7 @@ static std::string destinationError(std::string_view path, std::string_view pref
  * @param allowMissing Accept a missing path before destination creation.
  * @return Empty if valid, otherwise a color-coded error message.
  */
-static std::string validateDestinationPath(const std::string& path, bool allowMissing = false)
-{
-
+static std::string validateDestinationPath(const std::string& path, bool allowMissing = false) {
 	auto error = [&](std::string_view prefix, std::string_view suffix) {
 		return destinationError(path, prefix, suffix);
 	};
@@ -138,7 +134,6 @@ static std::string validateDestinationPath(const std::string& path, bool allowMi
 	if (!posix::isDirectory(pathStat.st_mode)) return error("", " is not a directory.");
 	if (posix::access(path.c_str(), posix::kR_OK | posix::kX_OK) != 0) return denied();
 	return {};
-
 }
 
 /**
@@ -146,12 +141,9 @@ static std::string validateDestinationPath(const std::string& path, bool allowMi
  *
  * @param token Path token string to trim.
  */
-static void trimPathToken(std::string& token)
-{
-
+static void trimPathToken(std::string& token) {
 	token.erase(0, token.find_first_not_of(" \t"));
 	token.erase(token.find_last_not_of(" \t") + 1);
-
 }
 
 /**
@@ -161,9 +153,7 @@ static void trimPathToken(std::string& token)
  * directories or override the permissions selected by umask/default ACLs.
  */
 static std::error_code setNewDestinationOwner(const fs::path& path,
-	posix::uid_t uid, posix::gid_t gid)
-{
-
+	posix::uid_t uid, posix::gid_t gid) {
 	if (posix::geteuid() != 0 ||
 		(uid == posix::geteuid() && gid == posix::getegid())) {
 		return {};
@@ -187,7 +177,6 @@ static std::error_code setNewDestinationOwner(const fs::path& path,
 	}
 	posix::close(fd);
 	return ec;
-
 }
 
 /**
@@ -197,9 +186,7 @@ static std::error_code setNewDestinationOwner(const fs::path& path,
  * default ACLs). Ownership is adjusted only for components created by this call.
  */
 static std::error_code createDestinationDirectories(const fs::path& path,
-	posix::uid_t uid, posix::gid_t gid)
-{
-
+	posix::uid_t uid, posix::gid_t gid) {
 	std::vector<fs::path> missing;
 	std::error_code ec;
 	for (auto current = path; ; current = current.parent_path()) {
@@ -225,7 +212,6 @@ static std::error_code createDestinationDirectories(const fs::path& path,
 		}
 	}
 	return {};
-
 }
 
 /**

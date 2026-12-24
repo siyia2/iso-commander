@@ -18,7 +18,6 @@ namespace {
 	 * @brief Signal the terminal driver that the next editor event is ready.
 	 */
 	void announce(const char* marker) noexcept {
-
 		const int saved = posix::error();
 		if (posix::isatty(posix::kSTDIN_FILENO) && posix::isatty(posix::kSTDOUT_FILENO) && posix::isatty(posix::kSTDERR_FILENO)) {
 			std::fflush(posix::outputStream());
@@ -26,7 +25,6 @@ namespace {
 			std::fflush(posix::errorStream());
 		}
 		posix::error() = saved;
-
 	}
 }
 
@@ -34,28 +32,22 @@ namespace {
  * @brief Return the number of editor sessions observed by this test thread.
  */
 unsigned long isocmd_tests::terminal_sync::lineEditorSession() noexcept {
-
 	return sessions;
-
 }
 
 /**
  * @brief Increment the editor session count and emit the input synchronization marker.
  */
 void isocmd_tests::terminal_sync::lineEditorStarted() noexcept {
-
 	++sessions;
 	announce(input);
-
 }
 
 /**
  * @brief Schedule a resize from a worker during the next pause.
  */
 void isocmd_tests::terminal_sync::deliverWorkerResizeOnNextPause() noexcept {
-
 	workerResizePending = true;
-
 }
 
 extern "C" {
@@ -72,7 +64,6 @@ extern "C" {
 	 */
 	int __wrap_ppoll(posix::pollfd* fds, posix::nfds_t count, const posix::timespec* timeout,
 		const posix::sigset_t* mask) {
-
 		if ((count == 1 || count == 2) && fds && fds[0].fd == posix::kSTDIN_FILENO && mask) {
 			announce(isocmd_tests::terminal_sync::pause);
 			if (std::exchange(workerResizePending, false)) {
@@ -88,6 +79,5 @@ extern "C" {
 			}
 		}
 		return __real_ppoll(fds, count, timeout, mask);
-
 	}
 }

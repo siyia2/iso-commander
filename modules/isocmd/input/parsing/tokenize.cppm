@@ -10,7 +10,6 @@ export module isocmd.input.parsing.tokenize;
 import std;
 
 export {
-
 	/**
 	 * @brief Parses a raw user input string into valid file indices.
 	 *
@@ -27,5 +26,4 @@ export {
 		const std::vector<std::string>& isoFiles,
 		std::unordered_set<int>& processedIndices
 	);
-
 }

@@ -17,7 +17,6 @@ import isocmd.ui.terminal.terminalSize;
 import isocmd.ui.display.themes;
 
 namespace {
-
 	using PauseWake = ResizeChannel<ResizeOwner::Pause>;
 
 	/**
@@ -26,13 +25,11 @@ namespace {
 	 *        synchronized-update or rendering state.
 	 */
 	void recoverCoutIfNeeded() {
-
 		if (std::cout.good()) return;
 
 		std::cout.clear();
 		// End synchronized output, reset styles and margins, restore wrap and cursor.
 		std::cout << "\033[?2026l\033[0m\033[r\033[?7h\033[?25h" << std::flush;
-
 	}
 
 	/**
@@ -50,7 +47,6 @@ namespace {
 		 * @brief Save the current terminal attributes and enable single-key input.
 		 */
 		bool enableRawInput() {
-
 			if (posix::tcgetattr(posix::kSTDIN_FILENO, &saved) < 0) return false;
 
 			posix::termios raw = saved;
@@ -60,14 +56,12 @@ namespace {
 
 			rawInput = posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSAFLUSH, &raw) == 0;
 			return rawInput;
-
 		}
 
 		/**
 		 * @brief Block resize signals outside ppoll and install the wake channel.
 		 */
 		bool watchResize() {
-
 			posix::sigset_t block;
 			posix::sigemptyset(&block);
 			posix::sigaddset(&block, posix::kSIGWINCH);
@@ -75,20 +69,17 @@ namespace {
 			blocked = posix::sigprocmask(posix::kSIG_BLOCK, &block, &oldMask) == 0;
 			if (blocked) listening = PauseWake::start();
 			return listening;
-
 		}
 
 		/**
 		 * @brief Release only the resources acquired by this prompt.
 		 */
 		~PauseGuard() {
-
 			if (rawInput)
 				posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSAFLUSH, &saved);
 			if (listening) PauseWake::stop();
 			if (blocked)
 				posix::sigprocmask(posix::kSIG_SETMASK, &oldMask, nullptr);
-
 		}
 	};
 
@@ -103,7 +94,6 @@ namespace {
 	void renderPromptFrame(std::string_view prompt,
 		const std::function<void()>& repaint,
 		bool clearScreen) {
-
 		if (const auto size = terminalSize(); size.known())
 			editorSetScreenSize(static_cast<int>(size.rows), static_cast<int>(size.cols));
 
@@ -116,7 +106,6 @@ namespace {
 			std::cout << '\n' << color << prompt << UI::Palette::BoldReset;
 		}
 		std::cout.flush();
-
 	}
 
 	/**
@@ -139,7 +128,6 @@ namespace {
 	 *         -1 if interrupted by a signal or woken without POLLIN and ready to retry.
 	 */
 	int pollAndReadKey(const posix::sigset_t& waitMask, char& outCh) {
-
 		if (const int pending = editorTakePendingInput(); pending >= 0) {
 			outCh = static_cast<char>(pending);
 			return 1;
@@ -164,7 +152,6 @@ namespace {
 		if (n < 0) return (posix::error() == posix::kEINTR) ? -1 : 0;
 
 		return (n == 0) ? 0 : 1;
-
 	}
 
 	/**
@@ -181,7 +168,6 @@ namespace {
 	 */
 	void pressEnterToImpl(std::string_view prompt,
 		const std::function<void()>& repaint) {
-
 		enable_ctrl_d();
 		recoverCoutIfNeeded();
 
@@ -210,43 +196,33 @@ namespace {
 		// Clean up and restore output state for subsequent lines.
 		std::cout << '\n';
 		std::cout.flush();
-
 	}
-
 } // namespace
 
 /**
  * @brief Shows a retry prompt and repaints caller content on resize.
  */
 void pressEnterToTryWithRepaint(const std::function<void()>& repaint) {
-
 	pressEnterToImpl("\u21B5 to try again...", repaint);
-
 }
 
 /**
  * @brief Shows a return prompt and repaints caller content on resize.
  */
 void pressEnterToReturnWithRepaint(const std::function<void()>& repaint) {
-
 	pressEnterToImpl("\u21B5 to return...", repaint);
-
 }
 
 /**
  * @brief Shows a continuation prompt and repaints caller content on resize.
  */
 void pressEnterToContinueWithRepaint(const std::function<void()>& repaint) {
-
 	pressEnterToImpl("\u21B5 to continue...", repaint);
-
 }
 
 /**
  * @brief Moves the cursor up one row, returns to column one and clears the row.
  */
 void rewindToPromptRow() {
-
 	std::cout << "\033[1A\r\033[K";
-
 }

@@ -19,7 +19,6 @@ import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.terminal.terminalSize;
 
 namespace {
-
 	// Render terminal cells rather than bytes. Escape controls in the editable
 	// buffer so bracketed pastes cannot create extra rows or inject ANSI codes.
 	/**
@@ -44,7 +43,6 @@ namespace {
 	 */
 	InputCell inputCell(std::string_view input, std::size_t pos,
 		std::size_t column, std::mbstate_t& state) {
-
 		const auto c = static_cast<unsigned char>(input[pos]);
 		if (c < 32 || c == 127) {
 			state = {};
@@ -60,7 +58,6 @@ namespace {
 		if (width < 0) return {len, 1, column, "?"};
 		return {len, static_cast<std::size_t>(width), column,
 			std::string(input.substr(pos, len))};
-
 	}
 
 	/**
@@ -80,7 +77,6 @@ namespace {
 	 * @return Cell layout with cumulative widths and cursor index.
 	 */
 	InputLayout measureInput(std::string_view input, std::size_t point) {
-
 		InputLayout layout;
 		std::mbstate_t state{};
 		for (std::size_t pos = 0; pos < input.size();) {
@@ -91,7 +87,6 @@ namespace {
 			layout.cells.push_back(std::move(cell));
 		}
 		return layout;
-
 	}
 
 	// Strip the line editor's nonprinting delimiters but keep the ANSI styling. If
@@ -105,7 +100,6 @@ namespace {
 	 *         point is kept, so the input has the same style at any width.
 	 */
 	std::pair<std::string, std::size_t> fitPrompt(std::string_view prompt, std::size_t budget) {
-
 		std::string out;
 		std::size_t width = 0;
 		bool clipped = false;
@@ -129,7 +123,6 @@ namespace {
 			width += cell.width;
 		}
 		return {std::move(out), width};
-
 	}
 
 	/**
@@ -158,13 +151,11 @@ namespace {
 	 * @return Adjusted first cell, or the original index if no suitable cell follows.
 	 */
 	std::size_t skipClippedSpaces(const InputLayout& layout, std::size_t first) {
-
 		if (!first) return first;
 		auto next = first;
 		while (next < layout.cursor && layout.cells[next].text == " ") ++next;
 		if (next < layout.cells.size() && layout.cells[next].text != " ") return next;
 		return first;
-
 	}
 
 	/**
@@ -179,7 +170,6 @@ namespace {
 	 * @return Visible cell range and clipping indicators.
 	 */
 	InputWindow inputWindow(const InputLayout& layout, std::size_t budget, std::size_t previous) {
-
 		if (layout.width < budget) return {0, layout.cells.size(), false, false};
 		std::size_t first = std::min(previous, layout.cursor);
 		const auto cursorCol = columnAt(layout, layout.cursor);
@@ -197,7 +187,6 @@ namespace {
 		while (last < layout.cells.size() && columnAt(layout, last + 1) - startCol < room)
 			++last;
 		return {first, last, left, last < layout.cells.size()};
-
 	}
 
 	/**
@@ -208,10 +197,8 @@ namespace {
 	 * @param window Selected horizontal viewport.
 	 */
 	void appendWindow(std::string& out, const InputLayout& layout, const InputWindow& window) {
-
 		for (std::size_t i = window.first; i < window.last; ++i) out += layout.cells[i].text;
 		if (window.right) out += "»";
-
 	}
 
 	/**
@@ -288,7 +275,6 @@ namespace {
 	 *         here when fixed-row rendering is enabled.
 	 */
 	EditorLine FixedPrompt::read(const std::string& prompt) {
-
 		EditorLine line = editLine(prompt, SyncOutput::commitPending);
 		// The native backend leaves the successful-submit newline to this
 		// renderer. EOF already emits its newline.
@@ -298,7 +284,6 @@ namespace {
 			std::fflush(stream);
 		}
 		return line;
-
 	}
 
 	// Emit any multiline header only on the initial redisplay.
@@ -310,7 +295,6 @@ namespace {
 	 * @return View of the final prompt row in the editor's prompt buffer.
 	 */
 	std::string_view displayPromptTail(std::FILE* stream, bool& initial) {
-
 		const std::string_view prompt(editorPrompt ? editorPrompt : "");
 		const auto split = prompt.rfind('\n');
 		const auto tail = split == std::string_view::npos ? 0 : split + 1;
@@ -320,7 +304,6 @@ namespace {
 		}
 		initial = false;
 		return prompt.substr(tail);
-
 	}
 
 	/**
@@ -334,7 +317,6 @@ namespace {
 	 */
 	std::string renderInputLine(const std::string& label, std::size_t labelWidth,
 		const InputLayout& layout, const InputWindow& window) {
-
 		std::string out;
 		appendText(out, {"\r", label});
 		if (window.left) out += "«";
@@ -344,7 +326,6 @@ namespace {
 			columnAt(layout, layout.cursor) - columnAt(layout, window.first);
 		if (cursor) appendText(out, {"\033[", std::to_string(cursor), "C"});
 		return out;
-
 	}
 
 	/**
@@ -355,7 +336,6 @@ namespace {
 	 * The editor's input buffer and cursor offset are not modified.
 	 */
 	void FixedPrompt::draw() {
-
 		const auto size = terminalSize();
 		const auto cols = size.cols ? size.cols : 80;
 		std::FILE* stream = posix::outputStream();
@@ -376,19 +356,15 @@ namespace {
 		const auto out = renderInputLine(label, labelWidth, layout, window);
 		std::fwrite(out.data(), 1, out.size(), stream);
 		std::fflush(stream);
-
 	}
-
 } // namespace
 
 /**
  * @brief Redraws the fixed prompt when active, otherwise delegates to the native editor.
  */
 void redisplayPrompt() {
-
 	if (activePrompt) activePrompt->draw();
 	else editorRedisplay();
-
 }
 
 /**
@@ -434,7 +410,6 @@ EditorLine editLineWithResize(
 	const std::string& prompt,
 	ListResizeWatcher::Repaint repaint,
 	bool disableTabCompletion) {
-
 	FixedPrompt fixedPrompt;
 
 	// Save and restore the Tab binding and completion callbacks.
@@ -463,7 +438,6 @@ EditorLine editLineWithResize(
 	ScopedOverride signals(editorCatchSigwinch, 0);
 	ListResizeWatcher watcher(std::move(repaint));
 	return fixedPrompt.read(prompt);
-
 }
 
 // ------------------------------------------------------------------------- //
@@ -479,7 +453,6 @@ namespace {
  * @brief Repaint the active list and input on the UI thread after a size change.
  */
 void ListResizeWatcher::listResizeHook() {
-
 	if (!g_activeListWatcher) return;
 	auto& watcher = *g_activeListWatcher;
 	const bool pending = ListWake::pending();
@@ -503,7 +476,6 @@ void ListResizeWatcher::listResizeHook() {
 	// FixedPrompt redraws only the final line, after repaint() prints the header.
 
 	redisplayPrompt();
-
 }
 
 /**
@@ -519,7 +491,6 @@ void ListResizeWatcher::listResizeHook() {
 ListResizeWatcher::ListResizeWatcher(Repaint repaint)
 	: repaint_(std::move(repaint)), last_(terminalSize()),
 	  prevHook_(editorResizeHook), prevWakeFd_(editorResizeWakeFd) {
-
 	// Only one watcher may be active at a time: resize hook and signal state are process-global.
 	if (g_activeListWatcher != nullptr) std::terminate();
 
@@ -535,9 +506,7 @@ ListResizeWatcher::ListResizeWatcher(Repaint repaint)
  * @brief Stops resize watching and restores the state owned by this watcher.
  */
 ListResizeWatcher::~ListResizeWatcher() {
-
 	stop();
-
 }
 
 /**
@@ -548,7 +517,6 @@ ListResizeWatcher::~ListResizeWatcher() {
  * retained for the process lifetime.
  */
 void ListResizeWatcher::stop() {
-
 	if (g_activeListWatcher != this) return;
 
 	ListWake::stop();
@@ -558,7 +526,6 @@ void ListResizeWatcher::stop() {
 		editorResizeHook = prevHook_;
 		editorResizeWakeFd = prevWakeFd_;
 	}
-
 }
 
 /**
@@ -567,7 +534,6 @@ void ListResizeWatcher::stop() {
  */
 EditorLine editWithResizePipe(const std::string& prompt, int fd,
 	const std::function<void()>& repaint, bool safetyCheck) {
-
 	static const std::function<void()>* active = nullptr;
 	ScopedOverride callback(active, &repaint);
 	ScopedOverride event(editorEventHook, nullptr);
@@ -576,5 +542,4 @@ EditorLine editWithResizePipe(const std::string& prompt, int fd,
 	ScopedOverride safety(editorResizeSafetyCheck, safetyCheck);
 	ScopedOverride signals(editorCatchSigwinch, 0);
 	return editLineWithResize(prompt);
-
 }

@@ -10,11 +10,9 @@ export module isocmd.write2usb.windows.engine;
 import std;
 
 export {
-
 	// ------------------- Internal Windows writer implementation -------------------
 
 	namespace write2usb_detail {
-
 		/**
 		 * @brief Layout variants that drive partitioning and copy strategy.
 		 */
@@ -32,11 +30,9 @@ export {
 			std::uint64_t size;
 			bool isDir;
 		};
-
 	} // namespace write2usb_detail
 
 	namespace windowsWriter_engine::copy {
-
 		inline constexpr std::size_t kBufferSize       = 4 * 1024 * 1024;
 		inline constexpr std::size_t kFatBufferSize    = 4 * 1024 * 1024;
 		inline constexpr std::size_t kBufferedSyncSize = 4 * 1024 * 1024;
@@ -79,7 +75,6 @@ export {
 			char* buf,
 			std::atomic<std::uint64_t>& totalAccumulator,
 			const CopyOptions& options = {});
-
 	} // namespace windowsWriter_engine::copy
 
 }

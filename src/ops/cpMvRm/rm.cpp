@@ -32,9 +32,7 @@ void performDeleteOperation(
 	std::string_view srcDir,
 	std::string_view srcFile,
 	std::size_t fileSize
-)
-{
-
+) {
 	const CpMvRmColors colors = getCpMvRmColors();
 	const std::string displaySrc = buildDisplaySrc(srcDir, srcFile);
 

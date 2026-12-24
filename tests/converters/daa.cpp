@@ -17,14 +17,12 @@ namespace isocmd_tests {
 	 * @brief Computes the fixture header CRC-32 independently of the converter.
 	 */
 	static std::uint32_t daaFixtureHeaderCrc(std::string_view header) {
-
 		std::uint32_t crc = 0xffffffffu;
 		for (const unsigned char byte : header) {
 			crc ^= byte;
 			for (int bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
 		}
 		return crc ^ 0xffffffffu;
-
 	}
 
 	/**
@@ -32,7 +30,6 @@ namespace isocmd_tests {
 	 */
 	static void appendDaaFixtureChunk(std::string& fixture, std::size_t pos, bool modern,
 		const std::string& data, unsigned type) {
-
 		if (modern) {
 			CHECK(data.size() >= 5 && data.size() - 5 < (1u << 14));
 			fixtureLE(fixture, pos, (data.size() - 5) | (type << 14), 2);
@@ -41,7 +38,6 @@ namespace isocmd_tests {
 			fixtureLE(fixture, pos + 1, data.size(), 2);
 		}
 		fixture += data;
-
 	}
 
 	/**
@@ -50,7 +46,6 @@ namespace isocmd_tests {
 	std::string makeDaaFixture(bool modern, bool gbi,
 		const std::vector<std::pair<std::string, unsigned>>& chunks,
 		std::size_t isoSize, bool invalidLzmaProperties) {
-
 		constexpr std::size_t headerSize = 76, chunkSize = 16384;
 		const std::size_t indexSize = chunks.size() * (modern ? 2 : 3);
 		std::string fixture(headerSize + indexSize, '\0');
@@ -79,7 +74,6 @@ namespace isocmd_tests {
 				fixture[i] = static_cast<char>((static_cast<unsigned char>(fixture[i]) ^ (indexSize >> 2)) + (crc & 0xff));
 		}
 		return fixture;
-
 	}
 
 	/**
@@ -87,7 +81,6 @@ namespace isocmd_tests {
 	 */
 	static void checkDaaVolumes(const fs::path& directory, const fs::path& output,
 		const std::string& fixture, const std::string& expected) {
-
 		std::string volumeHeader(76, '\0');
 		volumeHeader.replace(0, 7, "DAA VOL");
 		fixtureLE(volumeHeader, 16, volumeHeader.size(), 4);
@@ -114,14 +107,12 @@ namespace isocmd_tests {
 			CHECK(!convertDaaToIso(first.string(), output.string(), &completed));
 			CHECK(!fs::exists(output));
 		}
-
 	}
 
 	/**
 	 * @brief Reads Linux's peak resident memory in KiB when procfs is available.
 	 */
 	static std::optional<std::size_t> peakResidentKiB() {
-
 		std::ifstream status("/proc/self/status");
 		std::string line;
 		while (std::getline(status, line)) {
@@ -133,14 +124,12 @@ namespace isocmd_tests {
 			}
 		}
 		return std::nullopt;
-
 	}
 
 	/**
 	 * @brief Exercises truncated header-sized buffers and invalid DEFLATE references.
 	 */
 	void checkDaaMalformedSizes(const fs::path& input, const fs::path& output) {
-
 		constexpr std::uint32_t largeSize = 128u * 1024 * 1024;
 		const auto checkFailure = [&](std::string fixture) {
 			fixtureLE(fixture, 72, daaFixtureHeaderCrc(std::string_view(fixture).substr(0, 72)), 4);
@@ -174,14 +163,12 @@ namespace isocmd_tests {
 		checkFailure(compressed);
 		// Fixed DEFLATE match before any literal: must not read unwritten output.
 		checkFailure(makeDaaFixture(false, false, {{fixtureHex("030200"), 1}}, 3));
-
 	}
 
 	/**
 	 * @brief Rejects malformed Huffman trees and truncated DEFLATE streams safely.
 	 */
 	void checkMalformedDaaDeflate(const fs::path& input, const fs::path& output) {
-
 		constexpr std::array<std::string_view, 5> invalid{{
 			"05000000",     // Empty dynamic code-length tree (previous out-of-bounds lookup).
 			"05000224",     // Repeat a previous code length before one exists.
@@ -208,14 +195,12 @@ namespace isocmd_tests {
 			CHECK(!convertDaaToIso(input.string(), output.string(), &completed));
 			CHECK(completed.load() == 0 && !fs::exists(output));
 		}
-
 	}
 
 	/**
 	 * @brief Checks compressed v1.10 indexes with one- and two-byte encoded sizes.
 	 */
 	void checkCompressedDaaIndex(const fs::path& input, const fs::path& output) {
-
 		const std::string chunk(16384, 'X');
 		for (const std::size_t count : {1u, 128u}) {
 			const std::vector<std::pair<std::string, unsigned>> chunks(count, {chunk, 1});
@@ -240,14 +225,12 @@ namespace isocmd_tests {
 			CHECK(readFile(output) == expected && completed.load() == expected.size());
 			fs::remove(output);
 		}
-
 	}
 
 	/**
 	 * @brief Verifies that an oversized compressed index does not touch its unused pages.
 	 */
 	void checkCompressedDaaIndexMemory(const fs::path& input, const fs::path& output) {
-
 		constexpr std::size_t dataOffset = 0xffff00;
 		const std::string expected(16384, 'X');
 		auto fixture = makeDaaFixture(true, false, {{expected, 1}}, expected.size());
@@ -280,14 +263,12 @@ namespace isocmd_tests {
 			const auto after = peakResidentKiB();
 			if (before && after) CHECK(*after <= *before + 12u * 1024);
 		}
-
 	}
 
 	/**
 	 * @brief Exercise both header byte orders even on little-endian hosts.
 	 */
 	void checkDaaByteOrder() {
-
 		daa_t header{};
 		header.version = 0x12345678u;
 		header.isosize = 0x0123456789abcdefULL;
@@ -301,14 +282,12 @@ namespace isocmd_tests {
 		CHECK(header.version == 0x78563412u);
 		CHECK(header.isosize == 0xefcdab8967452301ULL);
 		CHECK(header.daasize == 0x1032547698badcfeULL);
-
 	}
 
 	/**
 	 * @brief Checks DAA v1.00/v1.10 and GBI decoding against independent known payloads.
 	 */
 	void checkDaaFixtures(const fs::path& input, const fs::path& output) {
-
 		constexpr std::size_t chunkSize = 16384;
 		const auto raw = repeatPayload(std::string_view("raw\0\xff", 5), chunkSize);
 		const auto dynamic = repeatPayload(std::string_view("ISO regression payload\0\xff", 24), chunkSize);
@@ -387,8 +366,5 @@ namespace isocmd_tests {
 		checkFailure(truncated, chunkSize);
 		// A subsequent valid conversion must still succeed.
 		check(true, false, {{raw, 1}, {lzmaStream, 0}}, raw + lzma);
-
 	}
-
-
 } // namespace isocmd_tests

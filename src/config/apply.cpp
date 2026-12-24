@@ -19,7 +19,6 @@ import isocmd.ui.display.themes;
  * @brief Apply the requested display setting or refresh all display preferences.
  */
 void applyDisplaySettings(const std::map<std::string, std::string>& cache, const std::string& onlyKey) {
-
 	auto value = [&](const char* key) -> const std::string* {
 		if (!onlyKey.empty() && onlyKey != key) return nullptr;
 		auto it = cache.find(key);
@@ -45,20 +44,17 @@ void applyDisplaySettings(const std::map<std::string, std::string>& cache, const
 		UI::Palette::defaultColor = *v;
 		UI::Palette::updateDefaultColors();
 	}
-
 }
 
 /**
  * @brief Report the configuration path that could not be accessed.
  */
 void printConfigError(const std::string& configPath) {
-
 	auto [label, accent, warning, error, reset, path, highlight, data, str] = resolveOptionsTheme();
 	std::cerr << "\n" << error
 	          << "Error: Unable to access configuration file: "
 	          << warning << "'" << configPath << "'"
 	          << error << ".\033[J\n" << reset;
-
 }
 
 /**
@@ -68,11 +64,9 @@ void printConfigError(const std::string& configPath) {
  * @return `true` if the configuration was written; `false` otherwise.
  */
 bool flushCache(const std::string& configPath) {
-
 	if (writeConfig(configPath, configCache.values())) return true;
 	printConfigError(configPath);
 	return false;
-
 }
 
 /**
@@ -83,7 +77,6 @@ bool flushCache(const std::string& configPath) {
  */
 void applyConfigEffects(const std::map<std::string, std::string>& cache,
 	const std::string& onlyKey) {
-
 	static constexpr std::string_view nonThreadKeys[] = {
 		"mount_list", "umount_list", "cp_mv_rm_list", "write2usb_list",
 		"convert2iso_lists", "filenames_only", "skin", "theme", "base",
@@ -111,10 +104,8 @@ void applyConfigEffects(const std::map<std::string, std::string>& cache,
  * @return Pointer to the matching `ConfigEntry` in `CONFIG_ORDERED_DEFAULTS`, or `nullptr` if not found.
  */
 const ConfigEntry* findConfigEntry(std::string_view key) {
-
 	for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
 		if (e.key == key) return &e;
 	}
 	return nullptr;
-
 }

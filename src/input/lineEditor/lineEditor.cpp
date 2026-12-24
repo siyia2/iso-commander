@@ -37,7 +37,6 @@ EditorInputReader* editorInputReader = editorReadByte;
 EditorCommand* editorLastCommand = nullptr;
 
 namespace native_editor {
-
 	using namespace std::chrono;
 	using std::string, std::string_view;
 	constexpr auto eventInterval = milliseconds(100);
@@ -73,12 +72,10 @@ namespace native_editor {
 	 * active session.
 	 */
 	void syncBuffer() {
-
 		if (!current) return;
 		editorLineBuffer = current->text.c_str();
 		editorBufferEnd = static_cast<int>(current->text.size());
 		editorCursor = std::clamp(editorCursor, 0, editorBufferEnd);
-
 	}
 
 	/**
@@ -92,7 +89,6 @@ namespace native_editor {
 	 * @param value Replacement text; may alias the active buffer.
 	 */
 	void replace(int start, int end, string_view value) {
-
 		if (!current) return;
 		start = std::clamp(start, 0, editorBufferEnd);
 		end = std::clamp(end, start, editorBufferEnd);
@@ -103,7 +99,6 @@ namespace native_editor {
 		current->text.replace(start, end - start, copy);
 		editorCursor = start + static_cast<int>(copy.size());
 		syncBuffer();
-
 	}
 
 	/**
@@ -113,21 +108,17 @@ namespace native_editor {
 	 * Unchanged entries need no copy, and reverting an edit removes it.
 	 */
 	void rememberHistoryEdit(Session& s) {
-
 		if (s.historyPos >= history.size()) return;
 		if (s.text == history[s.historyPos]) s.historyEdits.erase(s.historyPos);
 		else s.historyEdits.insert_or_assign(s.historyPos, s.text);
-
 	}
 
 	/**
 	 * @brief Recalls a pending edit instead of its original history entry, when present.
 	 */
 	void recallHistory(Session& s) {
-
 		const auto edit = s.historyEdits.find(s.historyPos);
 		replace(0, editorBufferEnd, edit == s.historyEdits.end() ? history[s.historyPos] : edit->second);
-
 	}
 
 	/**
@@ -137,12 +128,10 @@ namespace native_editor {
 	 * @return Previous byte offset, or zero at the start.
 	 */
 	int previous(int p) {
-
 		if (!current || p <= 0) return 0;
 		--p;
 		while (p > 0 && (static_cast<unsigned char>(current->text[p]) & 0xc0) == 0x80) --p;
 		return p;
-
 	}
 
 	/**
@@ -152,12 +141,10 @@ namespace native_editor {
 	 * @return Next byte offset, or the buffer end.
 	 */
 	int next(int p) {
-
 		if (!current || p >= editorBufferEnd) return editorBufferEnd;
 		++p;
 		while (p < editorBufferEnd && (static_cast<unsigned char>(current->text[p]) & 0xc0) == 0x80) ++p;
 		return p;
-
 	}
 
 	/**
@@ -166,10 +153,8 @@ namespace native_editor {
 	 * @param value Text to insert.
 	 */
 	void insert(string_view value) {
-
 		if (!current || value.empty()) return;
 		replace(editorCursor, editorCursor, value);
-
 	}
 
 	/** @brief Absolute boundaries used by both navigation and deletion. */
@@ -181,28 +166,23 @@ namespace native_editor {
 	/** @brief Navigate to a UTF-8 boundary or a line endpoint. */
 	template<int (*boundary)(int)>
 	int moveTo(int, int) {
-
 		editorCursor = boundary(editorCursor);
 		return 0;
-
 	}
 
 	/** @brief Erase between the cursor and the corresponding navigation target. */
 	template<int (*boundary)(int)>
 	int eraseTo(int, int) {
-
 		const int target = boundary(editorCursor);
 		const auto [begin, end] = std::minmax(editorCursor, target);
 		if (begin != end) replace(begin, end, {});
 		return 0;
-
 	}
 
 	/**
 	 * @brief Moves to the midpoint, before the central code point on odd-length lines.
 	 */
 	int middle(int, int) {
-
 		int first = 0, last = editorBufferEnd;
 		while (first < last) {
 			last = previous(last);
@@ -210,20 +190,17 @@ namespace native_editor {
 		}
 		editorCursor = first;
 		return 0;
-
 	}
 
 	/**
 	 * @brief Signals EOF for an empty buffer; otherwise deletes forward.
 	 */
 	int eofOrDelete(int, int) {
-
 		if (!editorBufferEnd) {
 			current->eof = true;
 			editorDone = 1;
 		} else eraseTo<next>(1, 0);
 		return 0;
-
 	}
 
 	/**
@@ -235,10 +212,8 @@ namespace native_editor {
 	 * @brief Clears the terminal screen and homes the cursor.
 	 */
 	int clear(int, int) {
-
 		std::fputs("\033[H\033[2J", posix::outputStream());
 		return 0;
-
 	}
 
 	/**
@@ -248,7 +223,6 @@ namespace native_editor {
 	 * @return Canonical sequence, or the original view if no alias matches.
 	 */
 	string_view canonical(string_view key) {
-
 		if (key == "\033OA") return "\033[A";
 		if (key == "\033OB") return "\033[B";
 		if (key == "\033OC") return "\033[C";
@@ -256,7 +230,6 @@ namespace native_editor {
 		if (key == "\033OH" || key == "\033[1~" || key == "\033[7~") return "\033[H";
 		if (key == "\033OF" || key == "\033[4~" || key == "\033[8~") return "\033[F";
 		return key;
-
 	}
 
 	constinit std::array<std::pair<string_view, EditorCommand*>, 9> sequenceKeys = {{
@@ -285,35 +258,29 @@ namespace native_editor {
 	 * @brief Locate a supported binding, including slots whose handler is disabled.
 	 */
 	EditorCommand** binding(string_view key) {
-
 		if (key.size() == 1) return &byteKeys[static_cast<unsigned char>(key.front())];
 		const auto name = canonical(key);
 		for (auto& [sequence, handler] : sequenceKeys)
 			if (sequence == name) return &handler;
 		return nullptr;
-
 	}
 
 	/**
 	 * @brief Flush a terminal control sequence before reading further input.
 	 */
 	void sendControl(const char* sequence) {
-
 		auto* out = posix::outputStream();
 		std::fputs(sequence, out);
 		std::fflush(out);
-
 	}
 
 	/**
 	 * @brief Apply terminal attributes, retrying interrupted calls.
 	 */
 	bool applyMode(const posix::termios& mode) {
-
 		while (posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &mode) < 0)
 			if (posix::error() != posix::kEINTR) return false;
 		return true;
-
 	}
 
 	/**
@@ -329,7 +296,6 @@ namespace native_editor {
 		 * Preserves signal generation and enables bracketed paste when stdout is a terminal.
 		 */
 		TerminalGuard() {
-
 			if (posix::tcgetattr(posix::kSTDIN_FILENO, &saved) != 0) return;
 			auto mode = saved;
 			mode.c_lflag &= ~(posix::kICANON | posix::kECHO | posix::kECHONL | posix::kIEXTEN);
@@ -339,7 +305,6 @@ namespace native_editor {
 			raw = applyMode(mode);
 			bracketed = raw && posix::isatty(posix::fileno(posix::outputStream()));
 			if (bracketed) sendControl("\033[?2004h");
-
 		}
 
 		/**
@@ -348,10 +313,8 @@ namespace native_editor {
 		 * Retries interrupted terminal restoration calls.
 		 */
 		~TerminalGuard() {
-
 			if (bracketed) sendControl("\033[?2004l");
 			if (raw) applyMode(saved);
-
 		}
 	};
 
@@ -359,16 +322,13 @@ namespace native_editor {
 	 * @brief Invokes the configured redisplay hook, if present.
 	 */
 	void redraw() {
-
 		if (editorRedisplayHook) editorRedisplayHook();
-
 	}
 
 	/**
 	 * @brief Checks the terminal size when no dedicated resize watcher owns repainting.
 	 */
 	void checkTerminalSize() {
-
 		if (!editorCatchSigwinch || (editorInputReader && editorInputReader != editorReadByte)) return;
 		posix::winsize size{};
 		if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &size) == 0 && size.ws_row && size.ws_col &&
@@ -376,7 +336,6 @@ namespace native_editor {
 			current->size = size;
 			redraw();
 		}
-
 	}
 
 	using EditorWake = ResizeChannel<ResizeOwner::Editor>;
@@ -399,7 +358,6 @@ namespace native_editor {
 		 * @brief Install a resize wakeup when the default editor owns the terminal.
 		 */
 		OrdinaryResizeGuard() {
-
 			if (!editorCatchSigwinch || editorResizeHook ||
 				(editorInputReader && editorInputReader != editorReadByte) ||
 				!posix::isatty(posix::kSTDOUT_FILENO)) return;
@@ -422,20 +380,17 @@ namespace native_editor {
 			installed = EditorWake::start();
 			if (installed)
 				editorResizeWakeFd = EditorWake::fd();
-
 		}
 
 		/**
 		 * @brief Restore the prior resize callback, descriptor and signal disposition.
 		 */
 		~OrdinaryResizeGuard() {
-
 			if (!active) return;
 			if (installed)
 				EditorWake::stop();
 			editorResizeHook = savedHook;
 			editorResizeWakeFd = savedWakeFd;
-
 		}
 
 		/**
@@ -453,9 +408,7 @@ namespace native_editor {
 	 * @brief Ordinary prompts and opted-in watchers also check for missed resize signals.
 	 */
 	bool timedResize() {
-
 		return editorResizeHook && (editorResizeWakeFd < 0 || editorResizeHook == checkTerminalSize || editorResizeSafetyCheck);
-
 	}
 
 	/**
@@ -468,7 +421,6 @@ namespace native_editor {
 	 * a wake pipe remain strictly event-driven unless opted in.
 	 */
 	void idle() {
-
 		const auto now = steady_clock::now();
 		if (timedResize() && now >= current->nextResize) {
 			const bool watcherFallback = editorResizeWakeFd < 0 && editorResizeHook != checkTerminalSize;
@@ -479,7 +431,6 @@ namespace native_editor {
 			current->nextHook = now + eventInterval;
 			editorEventHook();
 		}
-
 	}
 
 	constexpr int timeout = -2;
@@ -491,10 +442,8 @@ namespace native_editor {
 	 * @return Remaining milliseconds, rounded up to avoid premature wakeups.
 	 */
 	int remainingWait(steady_clock::time_point deadline) {
-
 		return static_cast<int>(std::max(milliseconds::zero(),
 			ceil<milliseconds>(deadline - steady_clock::now())).count());
-
 	}
 
 	/**
@@ -505,7 +454,6 @@ namespace native_editor {
 	 * @return Remaining milliseconds, or -1 for an unrestricted poll.
 	 */
 	int pollInterval(int wait, steady_clock::time_point deadline) {
-
 		if (wait >= 0) {
 			return static_cast<int>(std::max(0LL, static_cast<long long>(
 				duration_cast<milliseconds>(deadline - steady_clock::now()).count())));
@@ -513,29 +461,24 @@ namespace native_editor {
 		const bool periodic = editorEventHook != nullptr;
 		if (!timedResize()) return periodic ? remainingWait(current->nextHook) : -1;
 		return remainingWait(periodic ? std::min(current->nextResize, current->nextHook) : current->nextResize);
-
 	}
 
 	/**
 	 * @brief Returns the configured input reader, falling back to the native byte reader.
 	 */
 	EditorInputReader* inputReader() {
-
 		return editorInputReader ? editorInputReader : editorReadByte;
-
 	}
 
 	/**
 	 * @brief Retry interrupted reads from the terminal or resize pipe.
 	 */
 	posix::ssize_t readInput(int fd, void* buffer, std::size_t size) {
-
 		posix::ssize_t n;
 		do {
 			n = posix::read(fd, buffer, size);
 		} while (n < 0 && posix::error() == posix::kEINTR);
 		return n;
-
 	}
 
 	/**
@@ -544,7 +487,6 @@ namespace native_editor {
 	 * @param fd Borrowed nonblocking descriptor reported readable by poll().
 	 */
 	void serviceResize(int fd) {
-
 		char notifications[256];
 		const auto n = readInput(fd, notifications, sizeof notifications);
 		if (n > 0 && editorResizeHook) {
@@ -553,7 +495,6 @@ namespace native_editor {
 			editorResizeHook();
 		}
 		else if (n == 0 || (n < 0 && posix::error() != posix::kEAGAIN && posix::error() != posix::kEWOULDBLOCK)) editorResizeWakeFd = -1;
-
 	}
 
 	/**
@@ -566,7 +507,6 @@ namespace native_editor {
 	 * @return Positive for stdin readiness, zero for other events, or -1 on error.
 	 */
 	int pollInput(int wait, steady_clock::time_point deadline) {
-
 		posix::pollfd fds[] = {
 			{posix::kSTDIN_FILENO, posix::kPOLLIN, 0},
 			{wait < 0 && editorResizeHook ? editorResizeWakeFd : -1, posix::kPOLLIN, 0}
@@ -583,7 +523,6 @@ namespace native_editor {
 			return posix::poll(fds, 1, 0);
 		}
 		return fds[0].revents != 0 ? 1 : 0;
-
 	}
 
 	/**
@@ -593,7 +532,6 @@ namespace native_editor {
 	 * @return Unsigned byte value, @c EOF on input failure or termination, or @c timeout when the deadline expires.
 	 */
 	int inputByte(int wait = -1) {
-
 		const auto deadline = steady_clock::now() + milliseconds(std::max(wait, 0));
 		for (;;) {
 			if (wait < 0) idle();
@@ -609,7 +547,6 @@ namespace native_editor {
 			if (ready < 0 && posix::error() != posix::kEINTR) return posix::kEOF;
 			if (wait >= 0 && steady_clock::now() >= deadline) return timeout;
 		}
-
 	}
 
 	/**
@@ -619,7 +556,6 @@ namespace native_editor {
 	 * @return Collected bytes, including the initial Escape.
 	 */
 	string readEscapeKey() {
-
 		string key(1, '\033');
 		int c = inputByte(escapeTimeout);
 		if (c < 0) return key;
@@ -637,7 +573,6 @@ namespace native_editor {
 			if (c >= 0x40 && c <= 0x7e) break;
 		}
 		return key;
-
 	}
 
 	/**
@@ -647,7 +582,6 @@ namespace native_editor {
 	 * @param first UTF-8 leading byte determining the expected sequence length.
 	 */
 	void readUtf8Tail(string& key, int first) {
-
 		const int length = first < 0xe0 ? 2 : first < 0xf0 ? 3 : 4;
 		for (int i = 1; i < length; ++i) {
 			const int c = inputByte(escapeTimeout);
@@ -658,7 +592,6 @@ namespace native_editor {
 			}
 			key += static_cast<char>(c);
 		}
-
 	}
 
 	/**
@@ -668,12 +601,10 @@ namespace native_editor {
 	 * @return Collected bytes; may be incomplete on timeout.
 	 */
 	string readKey(int first) {
-
 		if (first == 27) return readEscapeKey();
 		string key(1, static_cast<char>(first));
 		if (first >= 0xc2 && first <= 0xf4) readUtf8Tail(key, first);
 		return key;
-
 	}
 
 	/**
@@ -683,7 +614,6 @@ namespace native_editor {
 	 * without submitting the prompt.
 	 */
 	void bracketedPaste() {
-
 		constexpr string_view terminator = "\033[201~";
 		string payload, pending;
 		bool afterCR = false;
@@ -710,17 +640,14 @@ namespace native_editor {
 		// Pasted line endings stay in the buffer, never submit commands.
 		insert(payload);
 		editorLastCommand = nullptr;
-
 	}
 
 	/**
 	 * @brief Identifies commands that only reposition the input cursor.
 	 */
 	bool cursorCommand(EditorCommand* fn) {
-
 		return fn == moveTo<previous> || fn == moveTo<next> || fn == middle ||
 			fn == moveTo<lineStart> || fn == moveTo<lineEnd>;
-
 	}
 
 	// Only these built-ins are known not to print, invoke application callbacks
@@ -730,13 +657,11 @@ namespace native_editor {
 	 * @brief Identify editor commands whose effects can be checked against the saved display state.
 	 */
 	bool stateOnlyCommand(EditorCommand* fn) {
-
 		return !fn || fn == noAction || fn == editorInsertKey ||
 			cursorCommand(fn) ||
 			fn == eraseTo<previous> || fn == eraseTo<next> || fn == eofOrDelete ||
 			fn == eraseTo<lineStart> || fn == eraseTo<lineEnd> ||
 			fn == editorPreviousHistory || fn == editorNextHistory;
-
 	}
 
 	/**
@@ -749,7 +674,6 @@ namespace native_editor {
 	 * @return True if the command may need a redraw even with unchanged text/cursor.
 	 */
 	bool dispatch(const string& key) {
-
 		if (key == "\033[200~") {
 			bracketedPaste();
 			return false;
@@ -771,14 +695,12 @@ namespace native_editor {
 		}
 		editorLastCommand = fn;
 		return !stateOnlyCommand(fn);
-
 	}
 
 	/**
 	 * @brief Processes input until submission, cancellation or end of input.
 	 */
 	static void processSessionInput(Session& session) {
-
 		while (!editorDone) {
 			const int byte = inputByte();
 			if (byte < 0) {
@@ -795,7 +717,6 @@ namespace native_editor {
 			if (!editorDone && (force || revision != session.textRevision || cursor != editorCursor))
 				redraw();
 		}
-
 	}
 
 	/**
@@ -807,7 +728,6 @@ namespace native_editor {
 	 * @return Common prefix without a trailing partial UTF-8 code point.
 	 */
 	string commonPrefix(const std::vector<string>& values) {
-
 		string prefix = values.front();
 		for (const auto& value : values) {
 			std::size_t i = 0;
@@ -817,7 +737,6 @@ namespace native_editor {
 			prefix.resize(i);
 		}
 		return prefix;
-
 	}
 
 	/**
@@ -826,10 +745,8 @@ namespace native_editor {
 	 * @param path Path to expand, left unchanged when HOME is unavailable.
 	 */
 	void expandHome(string& path) {
-
 		if (!path.starts_with("~/")) return;
 		if (const char* home = std::getenv("HOME")) path.replace(0, 1, home);
-
 	}
 
 	/**
@@ -840,11 +757,9 @@ namespace native_editor {
 	 * @return True for matching names, including hidden files and the parent directory only when requested.
 	 */
 	bool matchesFilename(string_view name, string_view partial) {
-
 		if (name == "..") return partial == "..";
 		return name != "." && name.starts_with(partial) &&
 			(!name.starts_with('.') || partial.starts_with('.'));
-
 	}
 
 	/**
@@ -853,7 +768,6 @@ namespace native_editor {
 	 * @param values Filesystem completion candidates.
 	 */
 	void markDirectoryMatch(std::vector<string>& values) {
-
 		if (values.size() != 1) return;
 		string actual = values.front();
 		expandHome(actual);
@@ -862,7 +776,6 @@ namespace native_editor {
 			values.front() += '/';
 			editorCompletionAppendCharacter = 0;
 		}
-
 	}
 
 	/**
@@ -876,7 +789,6 @@ namespace native_editor {
 	 * @return Sorted, deduplicated completion vector, with a common prefix when multiple matches exist.
 	 */
 	std::vector<string> fileMatches(const string& text) {
-
 		const auto slash = text.rfind('/');
 		const auto base = slash == string::npos ? string{} : text.substr(0, slash + 1);
 		const auto partial = text.substr(base.size());
@@ -897,7 +809,6 @@ namespace native_editor {
 		}
 		markDirectoryMatch(values);
 		return editorCompletionMatches(std::move(values));
-
 	}
 
 	/**
@@ -907,9 +818,7 @@ namespace native_editor {
 	 * @param prompt Prompt text or final prompt line.
 	 */
 	void printPrompt(std::FILE* out, string_view prompt) {
-
 		for (char c : prompt) if (c != '\001' && c != '\002') std::fputc(c, out);
-
 	}
 
 	/**
@@ -918,7 +827,6 @@ namespace native_editor {
 	 * @param out Destination terminal stream.
 	 */
 	void printInputBuffer(std::FILE* out) {
-
 		for (unsigned char c : current->text) {
 			if (c < 32 || c == 127) {
 				std::fputc('^', out);
@@ -928,7 +836,6 @@ namespace native_editor {
 		std::fputs("\033[K", out);
 		// Fallback only; production interactive prompts use FixedPrompt.
 		if (editorCursor < editorBufferEnd) std::fprintf(out, "\033[%dD", editorBufferEnd - editorCursor);
-
 	}
 
 	/**
@@ -940,12 +847,10 @@ namespace native_editor {
 	 * @param finish Token end byte offset.
 	 */
 	void insertUniqueMatch(string replacement, string_view text, int start, int finish) {
-
 		if (editorCompletionAppendCharacter &&
 			(finish == editorBufferEnd || current->text[finish] != editorCompletionAppendCharacter))
 			replacement += static_cast<char>(editorCompletionAppendCharacter);
 		if (replacement != text) replace(start, finish, replacement);
-
 	}
 
 	/**
@@ -959,7 +864,6 @@ namespace native_editor {
 	 */
 	void completeMultiple(const std::vector<string>& matches, string_view text,
 		int start, int finish, int mode) {
-
 		const int count = static_cast<int>(matches.size()) - 1;
 		int maxLength = 0;
 		for (std::size_t i = 1; i < matches.size(); ++i)
@@ -968,7 +872,6 @@ namespace native_editor {
 			replace(start, finish, matches.front());
 		if ((mode == '?' || mode == '!') && editorCompletionDisplayHook)
 			editorCompletionDisplayHook(matches, count, maxLength);
-
 	}
 
 	/**
@@ -978,12 +881,10 @@ namespace native_editor {
 	 * @return Positive coordinate, or zero for invalid, zero or overflowing values.
 	 */
 	int parseCoordinate(string_view value) {
-
 		int n = 0;
 		const auto end = value.data() + value.size();
 		const auto [ptr, ec] = std::from_chars(value.data(), end, n);
 		return ec == std::errc{} && ptr == end && n > 0 ? n : 0;
-
 	}
 
 	/**
@@ -993,7 +894,6 @@ namespace native_editor {
 	 * @return Reported row, or zero if the suffix is not a valid report.
 	 */
 	int extractCursorRow(string& bytes) {
-
 		const auto start = bytes.rfind("\033[");
 		if (start == string::npos) return 0;
 		const auto response = string_view(bytes).substr(start + 2, bytes.size() - start - 3);
@@ -1003,7 +903,6 @@ namespace native_editor {
 		if (!row || !parseCoordinate(response.substr(semicolon + 1))) return 0;
 		bytes.resize(start);
 		return row;
-
 	}
 } // namespace native_editor
 
@@ -1013,7 +912,6 @@ using namespace native_editor;
  * @brief Clears stored history and resets the active session's history navigation state.
  */
 void editorClearHistory() {
-
 	history.clear();
 	if (current) {
 		current->historyPos = 0;
@@ -1021,7 +919,6 @@ void editorClearHistory() {
 		current->draft.clear();
 		current->draftPoint = 0;
 	}
-
 }
 
 /**
@@ -1030,9 +927,7 @@ void editorClearHistory() {
  * @param s Entry to store.
  */
 void editorAddHistory(string_view s) {
-
 	if (!s.empty()) history.emplace_back(s);
-
 }
 
 /**
@@ -1049,7 +944,6 @@ const std::vector<string>& editorHistoryList() { return history; }
  * before creating worker threads, since setlocale changes process-wide state.
  */
 void editorInitializeLocale() {
-
 	// The UI emits UTF-8 even when started under the C/POSIX locale.
 	// Set only LC_CTYPE, once at process startup, before starting workers.
 	std::setlocale(posix::kLC_CTYPE, "");
@@ -1058,7 +952,6 @@ void editorInitializeLocale() {
 		if (!std::setlocale(posix::kLC_CTYPE, "C.UTF-8"))
 			std::setlocale(posix::kLC_CTYPE, "en_US.UTF-8");
 	}
-
 }
 
 /**
@@ -1069,11 +962,9 @@ void editorInitializeLocale() {
  * @return Zero on success, or -1 for an invalid byte value.
  */
 int editorBindKey(int key, EditorCommand* fn) {
-
 	if (key < 0 || key > 255) return - 1;
 	byteKeys[key] = fn;
 	return 0;
-
 }
 
 /**
@@ -1087,12 +978,10 @@ int editorBindKey(int key, EditorCommand* fn) {
  * @return Zero on success, or -1 for an empty or unsupported sequence.
  */
 int editorBindKeySequence(string_view key, EditorCommand* fn) {
-
 	auto slot = binding(key);
 	if (!slot) return -1;
 	*slot = fn;
 	return 0;
-
 }
 
 /**
@@ -1102,10 +991,8 @@ int editorBindKeySequence(string_view key, EditorCommand* fn) {
  * @return Bound command, or nullptr if no active binding exists.
  */
 EditorCommand* editorKeySequenceHandler(string_view key) {
-
 	auto slot = binding(key);
 	return slot ? *slot : nullptr;
-
 }
 
 /**
@@ -1115,10 +1002,8 @@ EditorCommand* editorKeySequenceHandler(string_view key) {
  * @return Unsigned byte value, or @c EOF on end of input or read failure.
  */
 int editorReadByte(std::FILE* stream) {
-
 	unsigned char c;
 	return readInput(posix::fileno(stream), &c, 1) == 1 ? c : posix::kEOF;
-
 }
 
 /**
@@ -1129,10 +1014,8 @@ int editorReadByte(std::FILE* stream) {
  * @return Zero, following the editor command convention.
  */
 int editorInsertKey(int count, int key) {
-
 	if (count > 0 && key > 0 && key <= 255) insert(string(static_cast<std::size_t>(count), static_cast<char>(key)));
 	return 0;
-
 }
 
 /**
@@ -1141,9 +1024,7 @@ int editorInsertKey(int count, int key) {
  * @param text Text to insert.
  */
 void editorInsertText(string_view text) {
-
 	insert(text);
-
 }
 
 /**
@@ -1154,12 +1035,10 @@ void editorInsertText(string_view text) {
  * @param text New buffer contents.
  */
 void editorReplaceLine(string_view text) {
-
 	if (!current) return;
 	int point = editorCursor;
 	replace(0, editorBufferEnd, text);
 	editorCursor = std::min(point, editorBufferEnd);
-
 }
 
 /**
@@ -1170,22 +1049,18 @@ void editorReplaceLine(string_view text) {
  * @return Owning copy of the range, or an empty string without an active session.
  */
 string editorCopyText(int a, int b) {
-
 	if (!current) return {};
 	a = std::clamp(a, 0, editorBufferEnd);
 	b = std::clamp(b, a, editorBufferEnd);
 	return current->text.substr(a, b - a);
-
 }
 
 /**
  * @brief Marks the active input session as complete.
  */
 int editorSubmit(int, int) {
-
 	editorDone = 1;
 	return 0;
-
 }
 
 /**
@@ -1195,7 +1070,6 @@ int editorSubmit(int, int) {
  * @return Zero, following the editor command convention.
  */
 int editorPreviousHistory(int count, int) {
-
 	if (!current || count <= 0) return 0;
 	auto& s = *current;
 	if (s.historyPos >= history.size()) {
@@ -1209,7 +1083,6 @@ int editorPreviousHistory(int count, int) {
 		recallHistory(s);
 	}
 	return 0;
-
 }
 
 /**
@@ -1219,7 +1092,6 @@ int editorPreviousHistory(int count, int) {
  * @return Zero, following the editor command convention.
  */
 int editorNextHistory(int count, int) {
-
 	if (!current || count <= 0) return 0;
 	auto& s = *current;
 	if (s.historyPos < history.size()) {
@@ -1231,7 +1103,6 @@ int editorNextHistory(int count, int) {
 		} else recallHistory(s);
 	}
 	return 0;
-
 }
 
 /**
@@ -1240,10 +1111,8 @@ int editorNextHistory(int count, int) {
  * @param prompt Prompt text to copy into editor-owned storage.
  */
 void editorSetPrompt(string_view prompt) {
-
 	promptStorage = prompt;
 	editorPrompt = promptStorage.c_str();
-
 }
 // Resize watchers synchronize the cached dimensions; the renderer queries the actual dimensions.
 
@@ -1254,12 +1123,10 @@ void editorSetPrompt(string_view prompt) {
  * @param cols Terminal width in columns.
  */
 void editorSetScreenSize(int rows, int cols) {
-
 	if (current) {
 		current->size.ws_row = static_cast<unsigned short>(rows);
 		current->size.ws_col = static_cast<unsigned short>(cols);
 	}
-
 }
 
 /**
@@ -1269,7 +1136,6 @@ void editorSetScreenSize(int rows, int cols) {
  * byte offsets. Production interactive prompts use the custom FixedPrompt renderer.
  */
 void editorRedisplay() {
-
 	if (!current) return;
 	std::FILE* out = posix::outputStream();
 	const string_view p = editorPrompt ? editorPrompt : "";
@@ -1284,7 +1150,6 @@ void editorRedisplay() {
 	current->firstDraw = false;
 	if (tty) printInputBuffer(out);
 	std::fflush(out);
-
 }
 
 /**
@@ -1293,10 +1158,8 @@ void editorRedisplay() {
  * @return Zero.
  */
 int editorForcedUpdateDisplay() {
-
 	redraw();
 	return 0;
-
 }
 
 /**
@@ -1306,13 +1169,11 @@ int editorForcedUpdateDisplay() {
  * @return Empty vector for no matches, a single candidate for a unique match, or the common prefix followed by all distinct candidates.
  */
 std::vector<string> editorCompletionMatches(std::vector<string> values) {
-
 	if (values.empty()) return {};
 	std::sort(values.begin(), values.end());
 	values.erase(std::ranges::unique(values).begin(), values.end());
 	if (values.size() > 1) values.insert(values.begin(), commonPrefix(values));
 	return values;
-
 }
 
 /**
@@ -1325,7 +1186,6 @@ std::vector<string> editorCompletionMatches(std::vector<string> values) {
  * @return Zero, following the editor command convention.
  */
 int editorCompleteInternal(int mode) {
-
 	if (!current) return 0;
 	const int finish = editorCursor;
 	int start = finish;
@@ -1341,17 +1201,14 @@ int editorCompleteInternal(int mode) {
 		completeMultiple(m, text, start, finish, mode);
 	}
 	return 0;
-
 }
 
 /**
  * @brief Completes the current token or displays matches on a repeated Tab press.
  */
 int editorComplete(int, int) {
-
 	editorCompletionAppendCharacter = ' ';
 	return editorCompleteInternal(editorLastCommand == static_cast<EditorCommand*>(editorComplete) ? '?' : '\t');
-
 }
 
 /**
@@ -1366,7 +1223,6 @@ int editorComplete(int, int) {
  * @return Submitted text (including an empty string), or @c std::nullopt on EOF without text or when another session is active.
  */
 std::optional<string> editLine(string_view prompt, void (*afterInitialDraw)()) {
-
 #ifdef ISOCMD_TEST_TERMINAL_SYNC
 	isocmd_tests::terminal_sync::lineEditorStarted();
 #endif
@@ -1384,13 +1240,11 @@ std::optional<string> editLine(string_view prompt, void (*afterInitialDraw)()) {
 		 * @brief Restore the temporary state changed by this scope.
 		 */
 		~Reset() {
-
 			current = nullptr;
 			editorLineBuffer = nullptr;
 			editorCursor = editorBufferEnd = editorDone = 0;
 			editorLastCommand = nullptr;
 			editorPrompt = nullptr;
-
 		}
 	} reset;
 	current = &session;
@@ -1420,7 +1274,6 @@ std::optional<string> editLine(string_view prompt, void (*afterInitialDraw)()) {
 		if (pos != session.historyPos && pos < history.size()) history[pos] = std::move(text);
 	}
 	return std::move(session.text);
-
 }
 
 /**
@@ -1432,7 +1285,6 @@ std::optional<string> editLine(string_view prompt, void (*afterInitialDraw)()) {
  * @return One-based row from a valid terminal response, or zero if unavailable.
  */
 int editorQueryCursorRow() {
-
 	if (!current || !posix::isatty(posix::kSTDIN_FILENO) || !posix::isatty(posix::fileno(posix::outputStream()))) return 0;
 	sendControl("\033[6n");
 	const auto deadline = steady_clock::now() + milliseconds(100);
@@ -1456,16 +1308,13 @@ int editorQueryCursorRow() {
 	// belongs to the editor, not to the completion-list renderer.
 	for (unsigned char c : bytes) queued.push_back(c);
 	return row;
-
 }
 
 /**
  * @brief Discards all queued typeahead bytes.
  */
 void editorDiscardPendingInput() noexcept {
-
 	queued.clear();
-
 }
 
 /**
@@ -1474,10 +1323,8 @@ void editorDiscardPendingInput() noexcept {
  * @return Unsigned byte value, or -1 when the queue is empty.
  */
 int editorTakePendingInput() noexcept {
-
 	if (queued.empty()) return - 1;
 	int c = queued.front();
 	queued.pop_front();
 	return c;
-
 }

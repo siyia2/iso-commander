@@ -10,9 +10,7 @@ export module isocmd.infra.paths;
 import std;
 
 export {
-
 	namespace GlobalState {
-
 		/** @brief Directory containing the ISO database and input history files. */
 		extern const std::string databaseDirectory;
 
@@ -42,7 +40,6 @@ export {
 
 		/** @brief Maximum database size in bytes (1 MiB, including newline separators). */
 		inline constexpr std::uintmax_t maxDatabaseSize = 1024 * 1024 * 1;
-
 	} // namespace GlobalState
 
 }

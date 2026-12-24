@@ -45,7 +45,6 @@ import isocmd.ui.display.themes;
  * @brief Redraw the active preview or restore the caller's list and filter input.
  */
 static void repaintOnResize(FilterPrompt& ctx, const std::vector<std::string>& previewSource) {
-
 	if (repaintLivePreviewOnResizeIfConfigured()) return;
 
 	if (ctx.preview.pendingIndices &&
@@ -67,7 +66,6 @@ static void repaintOnResize(FilterPrompt& ctx, const std::vector<std::string>& p
 				.showPendingIndices = true,
 				.showSourceIndices = false
 			});
-
 	} else if (ctx.repaintList) {
 		const std::string savedLine(
 			editorLineBuffer ? editorLineBuffer : "");
@@ -79,14 +77,12 @@ static void repaintOnResize(FilterPrompt& ctx, const std::vector<std::string>& p
 		editorReplaceLine(savedLine);
 		editorCursor = std::min(savedPoint, editorBufferEnd);
 	}
-
 }
 
 /**
  * @brief Read filter expressions with live preview and save accepted queries to history.
  */
 void runFilterPrompt(FilterPrompt ctx) {
-
 	std::optional<AtomicFlagGuard> suppress;
 	if (ctx.preview.state)
 		suppress.emplace(ctx.preview.state->refresh.suppressPendingRefresh);
@@ -123,5 +119,4 @@ void runFilterPrompt(FilterPrompt ctx) {
 		break;
 	}
 	editorClearHistory();
-
 }

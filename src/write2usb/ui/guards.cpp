@@ -15,14 +15,12 @@ import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.completion;
 
 namespace {
-
 	/**
 	 * @brief Installs mapping-prompt completion and history keybindings.
 	 * Suppresses completion listings, enables Tab completion and Ctrl+L clearing,
 	 * and maps arrow and page keys to history navigation.
 	 */
 	void applyMappingPromptBindings() {
-
 		editorCompletionDisplayHook = [](const std::vector<std::string>&, int, int) {};
 
 		editorCompletionHook = completeUsbMapping;
@@ -32,56 +30,44 @@ namespace {
 		editorBindKeySequence("\033[B", editorNextHistory);
 		editorBindKeySequence("\033[5~", editorPreviousHistory);
 		editorBindKeySequence("\033[6~", editorNextHistory);
-
 	}
-
 } // namespace
 
 /**
  * @brief Establishes the mapping-prompt configuration and terminal input policy.
  */
 TerminalStateGuard::TerminalStateGuard() {
-
 	applyMappingPromptBindings();
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 	clearScrollBuffer();
-
 }
 
 /**
  * @brief Resets editor hooks and bindings; signal and VEOF settings are not restored.
  */
 TerminalStateGuard::~TerminalStateGuard() {
-
 	restoreLineEditor();
-
 }
 
 /**
  * @brief Disables completion, clearing and history keys for confirmation.
  */
 ConfirmationModeGuard::ConfirmationModeGuard() {
-
 	disableLineEditorForConfirmation();
-
 }
 
 /**
  * @brief Reinstates the mapping-prompt configuration on scope exit.
  */
 ConfirmationModeGuard::~ConfirmationModeGuard() {
-
 	setupLineEditor();
-
 }
 
 /**
  * @brief Uses the same binding configuration as TerminalStateGuard.
  */
 void ConfirmationModeGuard::setupLineEditor() {
-
 	applyMappingPromptBindings();
-
 }

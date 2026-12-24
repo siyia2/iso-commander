@@ -10,7 +10,6 @@
 import isocmd.input.lineEditor.lineEditor;
 
 namespace isocmd_tests {
-
 	void resizeChannels();
 
 	/**
@@ -197,7 +196,6 @@ namespace isocmd_tests {
  * @brief Run the integration tests and return their exit status.
  */
 int main(int argc, char** argv) {
-
 	editorInitializeLocale();
 
 	using namespace isocmd_tests;
@@ -259,5 +257,4 @@ int main(int argc, char** argv) {
 		{"background import, deduplication and restart", backgroundImport},
 		{"resize channel lifecycle, chaining and saturation", resizeChannels}
 	});
-
 }

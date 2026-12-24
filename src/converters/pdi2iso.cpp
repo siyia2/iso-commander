@@ -15,7 +15,6 @@ import std;
 import isocmd.converters.decoding.legacySector;
 
 namespace {
-
 	using namespace isocmd_legacy_sector;
 
 	constexpr std::uint64_t legacyPdiHeader = 304;
@@ -43,7 +42,6 @@ namespace {
 		if (legacyMatches(input, legacyPdiHeader, legacySync)) return {};
 		return legacyLayout(input, bytes, 0, legacyPayload, legacyPdiHeader);
 	}
-
 } // namespace
 
 /**

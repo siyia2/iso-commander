@@ -40,6 +40,24 @@ Inspect the actual implementation and relevant callers before editing. Documenta
 - Follow local naming, indentation, ownership and error-handling conventions. Prefer RAII, explicit ownership and narrow interfaces. Avoid unnecessary copies, allocations and filesystem traversal in hot paths.
 - Preserve the native editor and native converter implementations. Do not introduce Readline, converter subprocesses or additional runtime dependencies as shortcuts.
 
+## C and C++ formatting
+
+- Use compact 1TBS (One True Brace Style) throughout production sources, module interfaces, headers and tests. Attach opening braces to function, method, constructor, destructor, namespace, class, struct, enum, lambda, export and control-statement headers. Keep standalone scope blocks on their own line.
+- Use `} else {` and `} catch (...) {`. Use braces for new or modified single-statement control bodies; do not mechanically rewrite existing unbraced statements if their scope or behavior is uncertain.
+- Use hard tabs for indentation; preserve intentional continuation indentation and horizontal alignment. Keep existing naming conventions.
+- Do not pad block bodies with blank lines immediately after the opening brace or before the closing brace. Separate logical statement groups and adjacent definitions with a blank line. Keep short inline definitions compact where readable.
+- Preserve comments, string literals, preprocessor directives, macro continuations and behavior. Apply these rules to new and modified code without unrelated formatting churn.
+
+```cpp
+bool validateDevice(const Device& device) {
+	if (!device.available) {
+		return false;
+	}
+
+	return true;
+}
+```
+
 ## Behavioral and safety contracts
 
 ### Shared operations and persistence

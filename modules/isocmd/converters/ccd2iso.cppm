@@ -13,7 +13,6 @@ export module isocmd.converters.ccd2iso;
 import std;
 
 export {
-
 	// Special thanks to the original authors of ccd2iso:
 
 	// Danny Kurniawan and Kerry Harris (ccd2iso).
@@ -60,5 +59,4 @@ export {
 	};
 
 	static_assert(sizeof(CcdSector) == 2352);
-
 }

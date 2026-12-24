@@ -10,9 +10,7 @@ export module isocmd.input.parsing.indices;
 import std;
 
 export {
-
 	namespace index_parsing {
-
 		/**
 		 * @brief Result of strictly parsing a one-based index or range.
 		 */
@@ -28,7 +26,6 @@ export {
 		 * Malformed endpoints take precedence over overflow; list bounds are caller-owned.
 		 */
 		ParseResult parseIndexRange(std::string_view token, int& lo, int& hi);
-
 	} // namespace index_parsing
 
 }

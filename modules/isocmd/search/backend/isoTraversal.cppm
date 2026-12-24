@@ -11,7 +11,6 @@ import std;
 import isocmd.search.backend.reporting;
 
 export {
-
 	/**
 	 * @brief Recursively discovers ISO paths, appending under the supplied mutex.
 	 *
@@ -24,5 +23,4 @@ export {
 		std::atomic<std::size_t>& totalFiles,
 		std::mutex& traverseFilesMutex, int maxDepth, bool collectDetails,
 		const SearchCallbacks& callbacks = {});
-
 }

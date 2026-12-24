@@ -10,7 +10,6 @@ export module isocmd.filter.backend.filterQuery;
 import std;
 
 export {
-
 	/**
 	 * @brief One search term, optionally negated with a leading unescaped '!'.
 	 *
@@ -109,5 +108,4 @@ export {
 		const std::vector<std::size_t>& candidateIndices,
 		const std::string& query,
 		const std::vector<std::string>* precomputedLower);
-
 }

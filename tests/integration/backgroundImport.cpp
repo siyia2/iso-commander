@@ -12,12 +12,10 @@ import isocmd.infra.refreshState;
 import isocmd.database.ops;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Exercise background import, deduplication and restart.
 	 */
 	void backgroundImport() {
-
 		const char* home = std::getenv("HOME"), *sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
 		CHECK(home && sandbox && fs::path(home) == fs::path(sandbox)/"home");
 		CHECK(fs::path(GlobalState::databaseFilePath).parent_path() == fs::path(home)/".local/share/isocmd/database");
@@ -30,7 +28,6 @@ namespace isocmd_tests {
 		fs::create_directory_symlink(tmp.path/"nested", tmp.path/"alias");
 		writeFile(GlobalState::historyFilePath, ";;"+tmp.path.string()+";relative;"+tmp.path.string()+"/;\n"+tmp.path.string()+"\n");
 		auto run = [](bool stop) {
-
 			auto state = std::make_shared<RefreshState>(); state->workers.isImportRunning = true; state->workers.stopImport = stop;
 			// Hold the predicate mutex before starting the producer so even an
 			// immediate cancellation must synchronize with the wait transition.
@@ -46,7 +43,6 @@ namespace isocmd_tests {
 			worker.join();
 			CHECK(completed);
 			CHECK(state->workers.activeWorkers == 0);
-
 		};
 		run(false);
 		auto verify = [&](std::vector<std::string> expected) { std::vector<std::string> got; loadFromDatabase(got); std::sort(got.begin(), got.end()); std::sort(expected.begin(), expected.end()); CHECK(got == expected); };
@@ -97,6 +93,5 @@ namespace isocmd_tests {
 		run(false); verify({target.string()});
 		fs::remove(GlobalState::historyFilePath);
 		fs::remove(GlobalState::databaseFilePath);
-
 	}
 }

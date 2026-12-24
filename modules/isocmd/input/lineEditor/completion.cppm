@@ -11,7 +11,6 @@ import std;
 import isocmd.write2usb.state.task;
 
 export {
-
 	// Native C++ prompt callbacks.
 	// Bridge function for line-editor tab-completion
 	/**
@@ -189,5 +188,4 @@ export {
 	 * @brief Resets completion pagination, the cached common prefix and the repaint snapshot.
 	 */
 	void resetLineEditorPagination();
-
 }

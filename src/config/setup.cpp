@@ -29,7 +29,6 @@ namespace ConfigValues {
  * @brief Parse an unsigned decimal string without signs, padding or trailing characters.
  */
 template <class Integer> static std::optional<Integer> decimal(std::string_view text) {
-
 	if (text.empty() || text.front() == '-' || (text.size() > 1 && text.front() == '0'))
 		return std::nullopt;
 	Integer n{};
@@ -37,39 +36,32 @@ template <class Integer> static std::optional<Integer> decimal(std::string_view 
 	const auto [ptr, ec] = std::from_chars(text.data(), end, n);
 	if (ec != std::errc{} || ptr != end) return std::nullopt;
 	return n;
-
 }
 
 /**
  * @brief Check that a decimal value lies within the inclusive setting bounds.
  */
 bool isNum(const std::string& v, int min, int max) {
-
 	const auto n = decimal<int>(v);
 	return n && *n >= min && *n <= max;
-
 }
 
 /**
  * @brief Check membership in the allowed values or validate the configured numeric range.
  */
 bool ConfigEntry::validate(const std::string& value) const {
-
 	return values ? std::ranges::contains(*values, value) : isNum(value, minValue, maxValue);
-
 }
 
 /**
  * @brief Remove spaces and tabs from both ends of a configuration field.
  */
 std::string trim(std::string str) {
-
 	if (str.empty()) return str;
 	str.erase(0, str.find_first_not_of(" \t"));
 	std::size_t last = str.find_last_not_of(" \t");
 	if (last != std::string::npos) str.erase(last + 1);
 	return str;
-
 }
 
 // Key, default, help, section, permitted values or numeric bounds.
@@ -127,7 +119,6 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
  * @brief Logic to write the current configuration state back to disk.
  */
 bool writeConfig(const std::string& configPath, const std::map<std::string, std::string>& config) {
-
 	std::ofstream outFile(configPath);
 	if (!outFile) return false;
 
@@ -138,7 +129,6 @@ bool writeConfig(const std::string& configPath, const std::map<std::string, std:
 		outFile << "# " << entry.comment << "\n" << entry.key << " = " << (it != config.end() ? it->second : entry.defaultValue) << "\n";
 	}
 	return true;
-
 }
 
 /**
@@ -177,9 +167,7 @@ void syncCache(const std::string& filePath) {
  * @brief Load worker limits and history capacities with defaults for missing or invalid fields.
  */
 void applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& configMap) {
-
 	auto getVal = [&](const std::string& key, std::size_t defaultVal) -> std::size_t {
-
 		auto it = configMap.find(key);
 		if (it == configMap.end()) return defaultVal;
 		return decimal<unsigned long long>(it->second).value_or(defaultVal);
@@ -197,7 +185,6 @@ void applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& c
 	GlobalThreadCaps::CLEAN_THREAD_CAP          = getVal("thread_cap_for_database_cleanup",  4);
 	GlobalThreadCaps::SORT_THREAD_CAP           = getVal("thread_cap_for_list_sorting",      2);
 	GlobalThreadCaps::FILTER_THREAD_CAP         = getVal("thread_cap_for_list_filtering",    2);
-
 }
 
 // ---------------------------------------------------------------------------
@@ -208,38 +195,31 @@ void applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& c
  * @brief Optimized: Checks if auto_update is enabled using cache.
  */
 bool readUserConfigUpdates(const std::string& filePath) {
-
 	syncCache(filePath);
 	auto it = configCache.values().find("auto_update");
 	return (it != configCache.values().end() && it->second == "on");
-
 }
 
 /**
  * @brief Returns the current interactive USB checksum verification setting.
  */
 bool write2usbChecksumEnabled() {
-
 	const auto it = configCache.values().find("verify_checksum");
 	return it != configCache.values().end() && it->second == "on";
-
 }
 
 /**
  * @brief Returns whether Windows USB writes should use the kernel page cache (default: on).
  */
 bool write2usbBufferedEnabled() {
-
 	const auto it = configCache.values().find("buffered_writes");
 	return it == configCache.values().end() || it->second != "off";
-
 }
 
 /**
  * @brief Optimized: Loads pagination setting into the global ITEMS_PER_PAGE via cache.
  */
 bool paginationSet(const std::string& filePath) {
-
 	syncCache(filePath);
 	const auto* entry = findConfigEntry("pagination");
 	const auto it = configCache.values().find("pagination");
@@ -254,7 +234,6 @@ bool paginationSet(const std::string& filePath) {
  * Performs the initial population of the memory cache.
  */
 std::map<std::string, std::string> readUserConfigLists(const std::string& filePath) {
-
 	fs::path configFilePath(filePath);
 	if (!fs::exists(configFilePath.parent_path()) && !configFilePath.parent_path().empty())
 		fs::create_directories(configFilePath.parent_path());
@@ -266,5 +245,4 @@ std::map<std::string, std::string> readUserConfigLists(const std::string& filePa
 	applyThreadCapsAndHistoryLimits(configCache.values());
 
 	return configCache.values();
-
 }

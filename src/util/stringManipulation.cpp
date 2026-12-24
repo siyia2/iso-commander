@@ -17,7 +17,6 @@ import isocmd.config.display;
  * @param str The string to modify.
  */
 void toLowerInPlace(std::string& str) {
-
 	// LC_CTYPE is selected at startup before worker threads are created and
 	// stays fixed for the lifetime of the application. Lazy initialization
 	// also supports the standalone unit runner's default C locale.
@@ -30,7 +29,6 @@ void toLowerInPlace(std::string& str) {
 
 	for (char& c : str)
 		c = static_cast<char>(lower[static_cast<unsigned char>(c)]);
-
 }
 
 /**
@@ -41,12 +39,10 @@ void toLowerInPlace(std::string& str) {
  * @return true if the full path should be displayed without shortening, false otherwise.
  */
 static bool shouldShowFullPath(const std::string& location) {
-
 	return (displayConfig::toggleFullListMount && location == "mount") ||
 		(displayConfig::toggleFullListCpMvRm && location == "cp_mv_rm") ||
 		(displayConfig::toggleFullListConvert2iso && location == "convert2iso") ||
 		(displayConfig::toggleFullListWrite2usb && location == "write2usb");
-
 }
 
 /**
@@ -60,7 +56,6 @@ static bool shouldShowFullPath(const std::string& location) {
  * @return std::string The processed and shortened directory string.
  */
 static std::string shortenDirectory(std::string_view originalDir) {
-
 	std::string processedDir;
 	processedDir.reserve(originalDir.size());
 
@@ -80,7 +75,6 @@ static std::string shortenDirectory(std::string_view originalDir) {
 	}
 
 	return processedDir;
-
 }
 
 /**
@@ -104,7 +98,6 @@ static std::string shortenDirectory(std::string_view originalDir) {
  *       or the 'GlobalCaches::transformationCache' (if shortened).
  */
 std::pair<std::string_view, std::string_view> extractDirectoryAndFilename(std::string_view path, const std::string& location) {
-
 	const auto lastSlashPos = path.find_last_of('/');
 
 	if (lastSlashPos == std::string_view::npos) return {"", path};
@@ -130,7 +123,6 @@ std::pair<std::string_view, std::string_view> extractDirectoryAndFilename(std::s
 	);
 
 	return {std::string_view(it->second), filename};
-
 }
 
 /**
@@ -138,7 +130,6 @@ std::pair<std::string_view, std::string_view> extractDirectoryAndFilename(std::s
  * @return A cleaned version of the string.
  */
 std::string trimWhitespace(const std::string& str) {
-
 	std::size_t first = str.find_first_not_of(" \t\n\r\f\v");
 	if (first == std::string::npos) return "";
 	std::size_t last = str.find_last_not_of(" \t\n\r\f\v");
@@ -153,7 +144,6 @@ std::string trimWhitespace(const std::string& str) {
 	}
 
 	return result;
-
 }
 
 /** @brief Preserve interior empty fields but omit a final empty field. */

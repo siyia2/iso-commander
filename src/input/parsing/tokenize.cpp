@@ -15,7 +15,6 @@ import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 
 namespace {
-
 	using InvalidTokens = std::unordered_set<std::string>;
 
 	/**
@@ -33,7 +32,6 @@ namespace {
 		message.append("'").append(colors.reset);
 		verboseResults.addInputError(std::move(message));
 	}
-
 } // namespace
 
 /**
@@ -49,7 +47,6 @@ namespace {
 void tokenizeInput(const std::string& input,
 	const std::vector<std::string>& isoFiles,
 	std::unordered_set<int>& processedIndices) {
-
 	std::istringstream iss(input);
 	std::string token;
 

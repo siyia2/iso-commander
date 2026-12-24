@@ -10,7 +10,6 @@ export module isocmd.search.backend.reporting;
 import std;
 
 export {
-
 	/**
 	 * @brief Optional, presentation-independent notifications from search workers.
 	 *
@@ -83,5 +82,4 @@ export {
 		const SearchCallbacks& callbacks_;
 		std::size_t pending_ = 0;
 	};
-
 }

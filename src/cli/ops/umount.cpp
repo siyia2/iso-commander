@@ -40,7 +40,6 @@ struct CollectionResult {
 static bool checkCancellation(const ParsedArgs& args,
 	CollectionResult& res,
 	const char* message = "Operation cancelled by user.") {
-
 	if (GlobalState::g_operationCancelled.load()) {
 		verboseWarn(args.silentMode, message);
 		res.cancelled = true;
@@ -48,7 +47,6 @@ static bool checkCancellation(const ParsedArgs& args,
 		return true;
 	}
 	return false;
-
 }
 
 /**
@@ -61,7 +59,6 @@ static bool checkCancellation(const ParsedArgs& args,
 static void collectFromMnt(const fs::path& mntPath,
 	const ParsedArgs& args,
 	CollectionResult& res) {
-
 	disableInput();
 	verboseInfo(args.silentMode,
 		{"Scanning ", mntPath.native(), " for ISO mount points (surface scan)..."});
@@ -79,7 +76,6 @@ static void collectFromMnt(const fs::path& mntPath,
 			res.hasErrors = true;
 		}
 	}
-
 }
 
 /**
@@ -89,14 +85,12 @@ static void warnInvalidMountPath(const ParsedArgs& args,
 	CollectionResult& res,
 	std::string_view reason,
 	const std::string& rawPath) {
-
 	if (!res.pathHintShown) {
 		warnMsg(args.silentMode, "Use /mnt/ISOs/, all, or mount points under /mnt/ISOs/.");
 		res.pathHintShown = true;
 	}
 	warnMsg(args.silentMode, reason, rawPath);
 	res.hasErrors = true;
-
 }
 
 /**
@@ -109,7 +103,6 @@ static void warnInvalidMountPath(const ParsedArgs& args,
 static void processUserPath(const std::string& rawPath,
 	const ParsedArgs& args,
 	CollectionResult& res) {
-
 	fs::path path(rawPath);
 	try {
 		if (fs::exists(path) && fs::is_directory(path)) {
@@ -139,7 +132,6 @@ static void processUserPath(const std::string& rawPath,
 		warnFilesystemError(args.silentMode, "Error processing path: ", e, rawPath);
 		res.hasErrors = true;
 	}
-
 }
 
 /**
@@ -159,7 +151,6 @@ static void processUserPath(const std::string& rawPath,
  * @throws fs::filesystem_error If underlying filesystem canonicalization or iteration fails unrecoverably.
  */
 static CollectionResult collectMountPoints(const ParsedArgs& args) {
-
 	CollectionResult res;
 
 	const bool scanAllMnt = args.paths.empty() ||
@@ -184,7 +175,6 @@ static CollectionResult collectMountPoints(const ParsedArgs& args) {
 	}
 
 	return res;
-
 }
 
 /**
@@ -202,7 +192,6 @@ static CollectionResult collectMountPoints(const ParsedArgs& args) {
  *               or the task is cancelled by the user.
  */
 int handleUmount(const ParsedArgs& args) {
-
 	if (posix::geteuid() != 0) {
 		errMsg("Root privileges required for unmounting ISOs.");
 		return 1;
@@ -212,5 +201,4 @@ int handleUmount(const ParsedArgs& args) {
 	if (res.abortImmediately) return 1;
 
 	return executeMountBatch(args, res.mountPoints, res.hasErrors, "No ISO mount points found to unmount.");
-
 }

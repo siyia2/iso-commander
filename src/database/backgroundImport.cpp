@@ -18,7 +18,6 @@ import isocmd.threadpool.threadpool;
 import isocmd.util.stringManipulation;
 
 namespace {
-
 	using Roots = std::vector<std::string>;
 
 	/**
@@ -109,7 +108,6 @@ namespace {
 		}
 		if (!state.stopImport.load()) saveToDatabase(files, nullptr);
 	}
-
 } // namespace
 
 /**

@@ -20,13 +20,11 @@ import isocmd.app.instanceLockState;
  * terminates a shell or input loop.
  */
 void disable_ctrl_d() {
-
 	posix::termios term;
 	if (posix::tcgetattr(posix::kSTDIN_FILENO, &term) == 0) {
 		term.c_cc[posix::kVEOF] = posix::k_POSIX_VDISABLE;
 		posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &term);
 	}
-
 }
 
 /**
@@ -34,23 +32,19 @@ void disable_ctrl_d() {
  * @details Restores VEOF to the standard ASCII 4 (End of Transmission).
  */
 void enable_ctrl_d() {
-
 	posix::termios term;
 	if (posix::tcgetattr(posix::kSTDIN_FILENO, &term) == 0) {
 		term.c_cc[posix::kVEOF] = 4; // Standard default for most Unix systems
 		posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &term);
 	}
-
 }
 
 /**
  * @brief Discards any unread data in the terminal input buffer.
  */
 void flushStdin() {
-
 	editorDiscardPendingInput();
 	posix::tcflush(posix::kSTDIN_FILENO, posix::kTCIFLUSH);
-
 }
 
 /**
@@ -59,26 +53,22 @@ void flushStdin() {
  * user keystrokes from appearing on the screen or being buffered as line input.
  */
 void disableInput() {
-
 	posix::termios term;
 	if (posix::tcgetattr(posix::kSTDIN_FILENO, &term) == 0) {
 		term.c_lflag &= ~(posix::kICANON | posix::kECHO);
 		posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &term);
 	}
-
 }
 
 /**
  * @brief Restores standard canonical input and echoing.
  */
 void restoreInput() {
-
 	posix::termios term;
 	if (posix::tcgetattr(posix::kSTDIN_FILENO, &term) == 0) {
 		term.c_lflag |= posix::kICANON | posix::kECHO;
 		posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSANOW, &term);
 	}
-
 }
 
 /**
@@ -87,7 +77,6 @@ void restoreInput() {
  * this sets the process SIGINT handler to SIG_IGN.
  */
 void setupLineEditorToIgnoreCtrlC() {
-
 	// The native editor leaves signal handling to the application.
 
 	posix::SignalAction sa_ignore;
@@ -95,7 +84,6 @@ void setupLineEditorToIgnoreCtrlC() {
 	posix::sigemptyset(&sa_ignore.sa_mask);
 	sa_ignore.sa_flags = 0;
 	posix::sigaction(posix::kSIGINT, &sa_ignore, nullptr);
-
 }
 
 /**
@@ -104,12 +92,10 @@ void setupLineEditorToIgnoreCtrlC() {
  * @param signal The signal number caught (expected SIGINT).
  */
 void signalHandlerCancellations(int signal) {
-
 	if (signal == posix::kSIGINT) {
 		// Atomic flag used by worker threads to stop processing
 		GlobalState::g_operationCancelled = true;
 	}
-
 }
 
 /**
@@ -118,13 +104,11 @@ void signalHandlerCancellations(int signal) {
  * allowing current tasks to finish or clean up before returning.
  */
 void setupSignalHandlerCancellations() {
-
 	posix::SignalAction sa;
 	posix::signalHandler(sa) = signalHandlerCancellations;
 	posix::sigemptyset(&sa.sa_mask);
 	sa.sa_flags = 0;
 	posix::sigaction(posix::kSIGINT, &sa, nullptr);
-
 }
 
 /**
@@ -134,7 +118,6 @@ void setupSignalHandlerCancellations() {
  * @param signum The signal number triggering the exit.
  */
 void signalHandler(int signum) {
-
 	// Ensure the terminal isn't left in a messy state
 	clearScrollBuffer();
 
@@ -144,7 +127,6 @@ void signalHandler(int signum) {
 	}
 
 	std::exit(signum);
-
 }
 
 /**
@@ -160,7 +142,5 @@ void signalHandler(int signum) {
  * line-editing state inconsistent.
  */
 void clearScrollBuffer() {
-
 	std::cout << "\033[2J\033[3J\033[H\033[0m";
-
 }

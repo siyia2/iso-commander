@@ -10,7 +10,6 @@ export module isocmd.database.isoList;
 import std;
 
 export {
-
 	/** @brief Owns the shared ISO file list and its synchronization mutex. */
 	class IsoListStore {
 		std::mutex mutex_;
@@ -61,5 +60,4 @@ export {
 
 	/** @brief Shared ISO file list store. */
 	inline IsoListStore isoListStore;
-
 }

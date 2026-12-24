@@ -22,7 +22,6 @@ import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;
 
 namespace {
-
 	/**
 	 * @brief Formatter for unmount-specific verbose terminal messages.
 	 * @details Generates ANSI color-coded strings for unmounting operations,
@@ -42,13 +41,11 @@ namespace {
 		 * @brief Build the unmount result line for the supplied path and status.
 		 */
 		std::string format(std::string_view messageType, std::string_view path) const {
-
 			std::string buf;
 			// Pre-calculating a safe minimum size prevents multiple reallocations during append
 			buf.reserve(128 + path.size());
 
 			auto appendError = [&](std::string_view tag) {
-
 				appendText(buf, {tc.error, "✗ ", tc.warning, path, tc.label, " {", tag, "}", tc.reset});
 			};
 
@@ -61,10 +58,8 @@ namespace {
 			else if (messageType == "cancel")     appendError("cxl");
 
 			return buf;
-
 		}
 	};
-
 } // namespace
 
 namespace fs = std::filesystem;
@@ -78,12 +73,10 @@ namespace fs = std::filesystem;
  * @return True if the directory exists and contains no entries, false otherwise.
  */
 static bool isDirectoryEmpty(const std::string& path) {
-
 	if (!std::filesystem::exists(path)) return false;
 
 	return std::filesystem::directory_iterator(path) ==
 		std::filesystem::directory_iterator();
-
 }
 
 /**
@@ -96,7 +89,6 @@ static bool isDirectoryEmpty(const std::string& path) {
  * @return A fully constructed, styled string ready for display.
  */
 static std::string formatDirText(const std::string& isoDir) {
-
 	auto dirParts = parseMountPointComponents(isoDir);
 
 	std::string formattedDir{std::get<1>(dirParts)};
@@ -111,7 +103,6 @@ static std::string formatDirText(const std::string& isoDir) {
 	}
 
 	return formattedDir;
-
 }
 
 /**
@@ -123,9 +114,7 @@ static std::string formatDirText(const std::string& isoDir) {
  * @return Styled verbose message.
  */
 static std::string formatDirForDisplay(const std::string& isoDir, VerboseMessageFormatter& fmt, const char* messageKey) {
-
 	return fmt.format(messageKey, formatDirText(isoDir));
-
 }
 
 /**
@@ -133,7 +122,6 @@ static std::string formatDirForDisplay(const std::string& isoDir, VerboseMessage
  * @return True on successful unmount or if the directory is already empty.
  */
 static bool tryUnmountISO(const std::string& isoDir) {
-
 	// Allocate an isolated libmount context for this mount point.
 	libmnt_context* ctx = mnt_new_context();
 	if (!ctx) return false;
@@ -150,7 +138,6 @@ static bool tryUnmountISO(const std::string& isoDir) {
 		return true;
 	}
 	return false;
-
 }
 
 /**
@@ -173,9 +160,7 @@ void unmountISO(
 	std::atomic<std::size_t>* completedTasks,
 	std::atomic<std::size_t>* failedTasks,
 	bool silentMode,
-	std::atomic<std::size_t>* cancelledTasks)
-{
-
+	std::atomic<std::size_t>* cancelledTasks) {
 	const bool hasRoot = (posix::geteuid() == 0);
 	// Results are kept as compact records (directory + message key) and turned into
 	// lines only when they are printed; see forEachUmountLine().
@@ -183,21 +168,15 @@ void unmountISO(
 	constexpr std::size_t kBatchSize = 50;
 	if (!silentMode) tempRecords.reserve(kBatchSize);
 	auto flushTemporaryBuffers = [&]() {
-
 		if (silentMode || tempRecords.empty()) return;
 		verboseResults.publish(tempRecords);
 		tempRecords.clear();
-
 	};
 	auto record = [&](const std::string& isoDir, const char* messageKey, bool completed) {
-
 		if (!silentMode) tempRecords.push_back({isoDir, messageKey, completed});
-
 	};
 	auto maybeFlush = [&]() {
-
 		if (!silentMode && tempRecords.size() >= kBatchSize) flushTemporaryBuffers();
-
 	};
 
 	if (!hasRoot) {
@@ -227,7 +206,6 @@ void unmountISO(
 		maybeFlush();
 	}
 	flushTemporaryBuffers();
-
 }
 
 // ---------------------------------------------------------------------------
@@ -237,12 +215,10 @@ void unmountISO(
  * @brief Emit sorted unmount messages for the selected outcome.
  */
 void forEachUmountLine(bool completed, const std::function<void(std::string_view)>& fn) {
-
 	VerboseMessageFormatter formatter;
 	mount_records::emitSorted(
 		verboseResults.view().umountRecords, [completed](const UmountRecord& r) { return r.completed == completed; },
 		[](const UmountRecord& r) { return formatDirText(r.mountPoint); },
 		[&](const UmountRecord& r) { return formatDirForDisplay(r.mountPoint, formatter, r.messageKey); },
 		fn);
-
 }

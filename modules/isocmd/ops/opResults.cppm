@@ -144,5 +144,4 @@ export {
 	 * completed, failed, and skipped operations, plus unique error messages.
 	 */
 	void clearGlobalVerboseSets();
-
 }

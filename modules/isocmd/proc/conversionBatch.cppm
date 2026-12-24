@@ -12,11 +12,9 @@ import std;
 import isocmd.converters.shared.imageFormat;
 
 export {
-
 	/**
 	 * @brief Processes a user selection for converting images to ISO.
 	 */
 	void processInputForConversions(const std::string& input, std::vector<std::string>& fileList,
 		ImageFormat mode, bool& verbose);
-
 }

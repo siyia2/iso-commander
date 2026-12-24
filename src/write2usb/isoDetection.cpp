@@ -11,14 +11,12 @@ import std;
 import isocmd.platform.posix;
 
 namespace {
-
 	// ===========================================================================
 	// ISO detection
 	// ===========================================================================
 
 	//---- ISO 9660 / UDF volume recognition ----------------------
 	namespace iso_layout {
-
 		constexpr std::size_t kSectorSize  = 2048;
 		constexpr std::size_t kVrsStart    = 16 * kSectorSize;   // 0x8000: first volume descriptor.
 		constexpr int         kVrsSectors  = 8;                  // Sectors 16–23 are examined.
@@ -32,10 +30,8 @@ namespace {
 		 * Accepts ISO 9660 primary descriptors (type 0x01, CD001) and UDF NSR02/NSR03.
 		 */
 		constexpr bool isAcceptedDescriptor(std::uint8_t type, std::string_view id) {
-
 			return (type == kTypePrimary && id == "CD001") ||
 				id == "NSR02" || id == "NSR03";
-
 		}
 
 		/**
@@ -43,23 +39,18 @@ namespace {
 		 * searching for a UDF volume descriptor. An unknown identifier ends the scan.
 		 */
 		constexpr bool isRecognitionSequenceId(std::string_view id) {
-
 			return id == "CD001" || id == "BEA01" || id == "TEA01";
-
 		}
 
 		/**
 		 * @brief Checks the descriptor at sector 16, if the mapped region contains it.
 		 */
 		bool hasValidVolumeHeader(const char* addr, std::size_t mapSize) {
-
 			if (mapSize < kVrsStart + kHeaderSize) return false;
 			const auto type = static_cast<std::uint8_t>(addr[kVrsStart]);
 			const std::string_view id(addr + kVrsStart + kIdOffset, kIdLength);
 			return isAcceptedDescriptor(type, id);
-
 		}
-
 	} // namespace iso_layout
 
 	/**
@@ -77,7 +68,6 @@ namespace {
 		 * @brief Compile ASCII, UTF-16LE and UTF-16BE patterns at build time.
 		 */
 		consteval explicit Signature(std::string_view name) {
-
 			if (name.empty() || name.size() > 12) throw "Invalid signature length";
 			std::uint64_t bit = 1;
 			auto add = [&](unsigned char byte) {
@@ -98,17 +88,14 @@ namespace {
 				ends |= bit >> 1;
 				bit <<= 1;
 			}
-
 		}
 
 		/**
 		 * @brief Advance all partial matches and start new ones at this byte.
 		 */
 		bool advance(std::uint64_t& state, unsigned char byte) const {
-
 			state = ((state << 1) | starts) & matches[byte];
 			return state & ends;
-
 		}
 	};
 
@@ -116,7 +103,6 @@ namespace {
 	 * @brief Find both signatures in any order. The bootmgr prefix also covers bootmgr.efi.
 	 */
 	bool hasWindowsFiles(std::string_view bytes) {
-
 		static constexpr Signature image("boot.wim"), manager("bootmgr");
 		std::uint64_t imageState = 0, managerState = 0;
 		bool foundImage = false, foundManager = false;
@@ -126,13 +112,10 @@ namespace {
 			if (foundImage && foundManager) return true;
 		}
 		return false;
-
 	}
-
 } // namespace
 
 namespace iso_detect {
-
 	/**
 	 * @brief Recognizes accepted ISO 9660 or UDF volume descriptors.
 	 *
@@ -151,7 +134,6 @@ namespace iso_detect {
 	 * @note Acceptance does not validate the full filesystem or imply bootability.
 	 */
 	bool hasIso9660OrUdfDescriptor(int fd) {
-
 		using namespace iso_layout;
 
 		for (int i = 0; i < kVrsSectors; ++i) {
@@ -165,7 +147,6 @@ namespace iso_detect {
 			if (!isRecognitionSequenceId(id))   return false;
 		}
 		return false;
-
 	}
 
 	/**
@@ -189,7 +170,6 @@ namespace iso_detect {
 	 *       establish the Windows version or bootability.
 	 */
 	bool hasWindowsInstallSignatures(int fd, posix::off_t fileSize) {
-
 		constexpr posix::off_t       kMinFileSize = 0x9000;
 		constexpr std::size_t kMaxWindow   = 8 * 1024 * 1024;
 		constexpr std::size_t kEagerBytes  = 4 * 1024 * 1024;
@@ -206,7 +186,5 @@ namespace iso_detect {
 		posix::madvise(addr, length, posix::kMADV_SEQUENTIAL);
 		const auto* data = static_cast<const char*>(addr);
 		return iso_layout::hasValidVolumeHeader(data, length) && hasWindowsFiles({data, length});
-
 	}
-
 } // namespace iso_detect

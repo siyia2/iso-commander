@@ -39,7 +39,6 @@ const std::string MOUNTED_ISO_PATH = "/mnt/ISOs";
 // =============================================================================
 
 namespace {
-
 	using Paths = std::vector<std::string>;
 
 	/**
@@ -98,21 +97,16 @@ namespace {
 	 *       SyncOutput scope for atomic presentation with the repaint.
 	 */
 	void handleEmptyIsoDatabase() {
-
 		auto render = [] {
-
 			const PrintListTheme c = getListColors();
 			SyncOutput sync;
 			clearScrollBuffer();
 			std::cout << c.num << "\nISO database is empty. Choose 'ImportISO' from the Main Menu."
 			          << c.dir << "\n";
-
 		};
 
 		pressEnterToReturnWithRepaint(render);
-
 	}
-
 } // namespace
 
 /**
@@ -142,7 +136,6 @@ bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state) {
 // =============================================================================
 
 namespace {
-
 	/**
 	 * @brief Scans and case-insensitively sorts subdirectories under @c MOUNTED_ISO_PATH.
 	 *
@@ -152,7 +145,6 @@ namespace {
 	 * @return Sorted list of mounted ISO directory paths.
 	 */
 	std::vector<std::string> scanAndSortMountedIsoDirs() {
-
 		std::vector<std::string> dirs;
 		std::error_code ec;
 
@@ -165,7 +157,6 @@ namespace {
 
 		sortFilesCaseInsensitive(dirs);
 		return dirs;
-
 	}
 
 	/**
@@ -186,7 +177,6 @@ namespace {
 	 */
 	bool refreshMountedIsoCache(posix::Stat& lastDirStat,
 		std::vector<std::string>& lastSortedDirs) {
-
 		posix::Stat currentDirStat{};
 		if (posix::stat(MOUNTED_ISO_PATH.c_str(), &currentDirStat) != 0) {
 			lastSortedDirs.clear();
@@ -207,7 +197,6 @@ namespace {
 		}
 
 		return false;
-
 	}
 
 	/**
@@ -224,7 +213,6 @@ namespace {
 	 * @param[in,out] lastSortedDirs Static cached directory list to swap-clear.
 	 */
 	void handleEmptyMountedIsos(std::vector<std::string>& lastSortedDirs) {
-
 		const MainTheme* theme = getActiveTheme();
 		const bool isOriginal = (globalTheme == "original");
 
@@ -232,29 +220,24 @@ namespace {
 		const std::string_view reset = UI::Palette::BoldReset;
 
 		auto render = [&] {
-
 			SyncOutput sync;
 			clearScrollBuffer();
 			std::cerr << "\n" << warnColor
 			          << "No paths matching the '/mnt/ISOs/{isoDirName}' pattern found."
 			          << reset << "\n";
-
 		};
 
 		pressEnterToReturnWithRepaint(render);
 
 		std::vector<std::string>().swap(lastSortedDirs);
 		GlobalCaches::cachedParsesForUmount.clear();
-
 	}
-
 } // namespace
 
 /**
  * @brief Refresh the mounted-directory cache, retaining the current page on filter reset.
  */
 bool loadAndDisplayMountedISOs(Paths& isoDirs, const std::shared_ptr<RefreshState>& state) {
-
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
@@ -275,7 +258,6 @@ bool loadAndDisplayMountedISOs(Paths& isoDirs, const std::shared_ptr<RefreshStat
 	}
 	renderIsoView(state, isoDirs, true, dirsChanged);
 	return true;
-
 }
 
 // =============================================================================
@@ -287,7 +269,6 @@ bool loadAndDisplayMountedISOs(Paths& isoDirs, const std::shared_ptr<RefreshStat
  */
 void loadAndDisplayImageFiles(Paths& files, const std::string& fileType, bool& needsSorting,
 	bool isFiltered, bool list, const PrintListContext& context) {
-
 	const auto kind = ImageCacheStore::kindFor(fileType);
 	auto* entry = kind ? &imageCaches.entry(*kind) : nullptr;
 	// Discovery has joined before the UI reads the cache.

@@ -38,7 +38,6 @@ struct ThreadPool::TaskQueue::Slot {
 	 * @brief Defer reclamation of an unlinked node and periodically free unprotected nodes.
 	 */
 	void retire(Node* node, Slot* all) {
-
 		node->retiredNext = retired;
 		retired = node;
 		if (++count < 128) return;
@@ -58,7 +57,6 @@ struct ThreadPool::TaskQueue::Slot {
 				--count;
 			}
 		}
-
 	}
 };
 
@@ -70,7 +68,6 @@ struct ThreadPool::TaskQueue::Guard {
 	 * @brief Borrow an idle hazard slot or publish a new slot in the queue.
 	 */
 	explicit Guard(TaskQueue& queue) {
-
 		for (slot = queue.slots.load(); slot; slot = slot->next) {
 			if (!slot->busy.load(std::memory_order_relaxed) && !slot->busy.exchange(true)) return;
 		}
@@ -78,18 +75,15 @@ struct ThreadPool::TaskQueue::Guard {
 		slot->next = queue.slots.load();
 		while (!queue.slots.compare_exchange_weak(slot->next, slot)) {
 		}
-
 	}
 
 	/**
 	 * @brief Clear both hazard pointers before making the slot available for reuse.
 	 */
 	~Guard() {
-
 		slot->successor.store(nullptr);
 		slot->current.store(nullptr);
 		slot->busy.store(false);
-
 	}
 
 	Guard(const Guard&) = delete;
@@ -101,14 +95,12 @@ struct ThreadPool::TaskQueue::Guard {
 	 * @brief Publish a hazard pointer and retry until the queue root is stable.
 	 */
 	Node* protect(const std::atomic<Node*>& root) {
-
 		Node* node;
 		do {
 			node = root.load();
 			slot->current.store(node);
 		} while (node != root.load());
 		return node;
-
 	}
 };
 
@@ -122,7 +114,6 @@ ThreadPool::TaskQueue::TaskQueue() : head(new Node), tail(head.load()) {
  * @brief Reclaim live and retired nodes after all queue users have stopped.
  */
 ThreadPool::TaskQueue::~TaskQueue() {
-
 	// All workers and submitters have finished.
 	for (auto node = head.load(); node;) {
 		auto next = node->next.load();
@@ -138,14 +129,12 @@ ThreadPool::TaskQueue::~TaskQueue() {
 		delete slot;
 		slot = next;
 	}
-
 }
 
 /**
  * @brief Link a prepared job at the tail, helping advance a lagging tail pointer.
  */
 void ThreadPool::TaskQueue::enqueuePrepared(MoveOnlyTask&& value) {
-
 	Guard guard(*this);
 	auto node = new Node{std::move(value)};
 	for (;;) {
@@ -157,14 +146,12 @@ void ThreadPool::TaskQueue::enqueuePrepared(MoveOnlyTask&& value) {
 		}
 		tail.compare_exchange_strong(last, next);
 	}
-
 }
 
 /**
  * @brief Claim the next job while protecting both queue nodes and return false for an empty queue.
  */
 bool ThreadPool::TaskQueue::dequeue(MoveOnlyTask& result) {
-
 	Guard guard(*this);
 	for (;;) {
 		auto first = guard.protect(head);
@@ -181,7 +168,6 @@ bool ThreadPool::TaskQueue::dequeue(MoveOnlyTask& result) {
 			return true;
 		}
 	}
-
 }
 
 /**
@@ -191,11 +177,9 @@ bool ThreadPool::TaskQueue::dequeue(MoveOnlyTask& result) {
  * compile the lock-free queue insertion and atomic notification machinery.
  */
 void ThreadPool::submitTask(MoveOnlyTask task) {
-
 	task_queue.enqueuePrepared(std::move(task));
 	task_state.fetch_add(PENDING_ONE, std::memory_order_release);
 	task_state.notify_one();
-
 }
 
 /**
@@ -214,7 +198,6 @@ void ThreadPool::submitTask(MoveOnlyTask task) {
  *      in @c task_state for this task.
  */
 void ThreadPool::runTask(MoveOnlyTask &task) {
-
 	if (task) {
 		try {
 			task();
@@ -227,7 +210,6 @@ void ThreadPool::runTask(MoveOnlyTask &task) {
 	if (activeFromState(prev) == 1 && pendingFromState(prev) == 0) {
 		task_state.notify_all();
 	}
-
 }
 
 /**
@@ -247,7 +229,6 @@ void ThreadPool::runTask(MoveOnlyTask &task) {
  * Scheduling uses the packed atomic state; idle workers may block in atomic wait.
  */
 void ThreadPool::workerThread() {
-
 	while (true) {
 		std::uint64_t current_state = task_state.load(std::memory_order_acquire);
 
@@ -284,7 +265,6 @@ void ThreadPool::workerThread() {
 			std::this_thread::yield();
 		}
 	}
-
 }
 
 /**
@@ -294,7 +274,6 @@ void ThreadPool::workerThread() {
  * @throws std::invalid_argument if @p n is zero.
  */
 ThreadPool::ThreadPool(std::size_t n) : num_threads(n) {
-
 	if (n == 0) throw std::invalid_argument("ThreadPool: n > 0 required");
 	workers.reserve(n);
 	try {
@@ -310,16 +289,13 @@ ThreadPool::ThreadPool(std::size_t n) : num_threads(n) {
 			worker.join();
 		throw;
 	}
-
 }
 
 /**
  * @brief Stops the pool: calls shutdown(), joining all workers.
  */
 ThreadPool::~ThreadPool() {
-
 	shutdown();
-
 }
 
 /**
@@ -332,13 +308,11 @@ ThreadPool::~ThreadPool() {
  *       enqueued concurrently by other threads may still arrive later.
  */
 void ThreadPool::waitAllTasksCompleted() {
-
 	std::uint64_t current_state = task_state.load(std::memory_order_acquire);
 	while (pendingFromState(current_state) != 0 || activeFromState(current_state) != 0) {
 		task_state.wait(current_state, std::memory_order_relaxed);
 		current_state = task_state.load(std::memory_order_acquire);
 	}
-
 }
 
 /**
@@ -350,7 +324,6 @@ void ThreadPool::waitAllTasksCompleted() {
  * futures become ready with broken_promise. Sequential calls are safe.
  */
 void ThreadPool::shutdown() {
-
 	task_state.fetch_or(STOP_BIT, std::memory_order_release);
 	task_state.notify_all();
 
@@ -366,7 +339,6 @@ void ThreadPool::shutdown() {
 		task_state.fetch_sub(PENDING_ONE, std::memory_order_acq_rel);
 	}
 	task_state.notify_all();
-
 }
 
 /**
@@ -379,10 +351,8 @@ void ThreadPool::shutdown() {
  * @return Reference to the shared pool; valid until program exit.
  */
 ThreadPool &getStaticThreadPool() {
-
 	unsigned int maxThreads = std::max(2u, std::thread::hardware_concurrency());
 	static ThreadPool instance(
 		std::min({static_cast<std::size_t>(maxThreads), GlobalThreadCaps::MAX_USEFUL_THREADS}));
 	return instance;
-
 }

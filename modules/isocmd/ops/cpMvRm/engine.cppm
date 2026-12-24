@@ -13,7 +13,6 @@ import isocmd.ui.info.verbose;
 import isocmd.platform.posix;
 
 export {
-
 	namespace fs = std::filesystem;
 
 	/** @brief Select copy, move or removal for the entire batch. */
@@ -234,5 +233,4 @@ export {
 		std::string_view srcFile,
 		std::size_t fileSize
 	);
-
 }

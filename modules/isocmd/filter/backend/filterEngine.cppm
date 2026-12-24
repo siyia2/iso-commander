@@ -10,7 +10,6 @@ export module isocmd.filter.backend.filterEngine;
 import std;
 
 export {
-
 	/**
 	 * @brief The current committed filter and its source-list indices.
 	 */
@@ -64,5 +63,4 @@ export {
 		const std::vector<std::string>& globalIsoFileList,
 		std::optional<FilteringState>& activeFilter,
 		std::vector<std::string>& filteredFiles);
-
 }

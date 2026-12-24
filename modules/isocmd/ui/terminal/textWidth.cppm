@@ -10,7 +10,6 @@ export module isocmd.ui.terminal.textWidth;
 import std;
 
 export {
-
 	/**
 	 * @brief Visible columns of a string that may contain ANSI CSI escapes.
 	 *
@@ -94,5 +93,4 @@ export {
 	 * @return Prefix of @p s within the approximate width budget.
 	 */
 	std::string clipToWidth(std::string_view s, std::size_t maxCols);
-
 }

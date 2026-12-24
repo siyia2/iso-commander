@@ -25,7 +25,6 @@ import isocmd.util.stringManipulation;
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 namespace {
-
 	using Paths = std::vector<std::string>;
 	using Indices = std::vector<std::size_t>;
 
@@ -250,7 +249,6 @@ namespace {
 	};
 
 	LivePreview preview;
-
 } // namespace
 
 /**

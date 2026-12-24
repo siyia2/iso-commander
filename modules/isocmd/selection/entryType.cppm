@@ -11,7 +11,6 @@ import std;
 import isocmd.infra.refreshState;
 
 export {
-
 	/**
 	 * @brief Opens the interactive ISO selection screen.
 	 */
@@ -24,5 +23,4 @@ export {
 	 */
 	void selectForImageFiles(const std::string& fileType, std::vector<std::string>& files,
 		bool& list, std::shared_ptr<RefreshState> state);
-
 }

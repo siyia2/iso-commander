@@ -20,7 +20,6 @@ export module isocmd.ui.interaction.pausePrompts;
 import std;
 
 export {
-
 	/**
 	 * @brief Waits for the user to retry, repainting on resize.
 	 *
@@ -51,5 +50,4 @@ export {
 	 * @brief Moves the cursor up one row, returns to column one and clears the row.
 	 */
 	void rewindToPromptRow();
-
 }

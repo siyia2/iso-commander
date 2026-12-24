@@ -12,10 +12,7 @@ import isocmd.write2usb.state.task;
 import isocmd.write2usb.state.telemetry;
 
 export {
-
 	namespace usb_verify {
-
-
 		/**
 		 * @brief Incremental CRC-64/ECMA-182 accumulator.
 		 * Uses four-lane polynomial folding for complete 64-byte blocks and carry-less multiplication for tails.
@@ -134,6 +131,5 @@ export {
 		 */
 		bool verifyFile(const std::filesystem::path& path, std::uint64_t size, std::uint64_t expected,
 			char* buffer, std::size_t bufferSize, ReadbackProgress& progress);
-
 	} // namespace usb_verify
 }

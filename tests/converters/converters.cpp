@@ -51,7 +51,6 @@ namespace isocmd_tests {
 	 * @brief Check mixed results across a full message buffer and a partial tail.
 	 */
 	static void checkConversionBatch() {
-
 		TempDir tmp;
 		std::string sector(2352, 'x');
 		sector[15] = 1;
@@ -81,7 +80,6 @@ namespace isocmd_tests {
 		CHECK(verboseResults.view().operationFailed.begin()->contains("MissingFile"));
 		CHECK(verboseResults.view().operationSkipped.begin()->contains("ISOalrExists"));
 		clearGlobalVerboseSets();
-
 	}
 
 	/** @brief Exercise full batches, partial tails and markers on either side of a boundary. */
@@ -120,7 +118,6 @@ namespace isocmd_tests {
 	 * @brief Run the conversion fixtures and compare the extracted ISO contents.
 	 */
 	void conversion() {
-
 		TempDir tmp;
 		const auto input = (tmp.path / "image.img").string();
 		const auto output = (tmp.path / "converted.iso").string();
@@ -130,17 +127,13 @@ namespace isocmd_tests {
 		checkCcdBatches(input, output);
 		checkUifReuse(tmp.path / "reuse.uif", output);
 		const auto write = [&](const std::string& data) {
-
 			std::ofstream out(input, std::ios::binary | std::ios::trunc);
 			out.write(data.data(), data.size()); CHECK(out.good());
-
 		};
 		const auto read = [&] {
-
 			std::ifstream in(output, std::ios::binary);
 			CHECK(in.good());
 			return std::string(std::istreambuf_iterator<char>(in), {});
-
 		};
 		std::string raw(2352 * 2, '\0');
 		raw[15] = 1; raw[2352 + 15] = 2;
@@ -229,15 +222,12 @@ namespace isocmd_tests {
 		checkLegacyCdiVolumeBoundaries(tmp.path, output);
 		checkLegacyDescriptors(tmp.path, output);
 		checkConversionOutputNames(tmp.path);
-
-
 	}
 
 	/**
 	 * @brief Checks estimator dispatch, sector rounding, and batch totals.
 	 */
 	void conversionSizeEstimation() {
-
 		TempDir tmp;
 		const auto bin = (tmp.path / "raw.BIN").string();
 		const auto img = (tmp.path / "raw.img").string();
@@ -296,8 +286,5 @@ namespace isocmd_tests {
 		}
 		writeFile(daa, "short DAA");
 		CHECK(estimateConversionBatchBytes({daa}, ImageFormat::Daa) == 0);
-
 	}
-
-
 } // namespace isocmd_tests

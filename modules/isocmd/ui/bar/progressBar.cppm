@@ -11,7 +11,6 @@ import std;
 import isocmd.ops.opResults;
 
 export {
-
 	/**
 	 * @brief Progress inputs; borrowed counters and flags must outlive the renderer.
 	 */

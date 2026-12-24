@@ -12,7 +12,6 @@ import isocmd.ops.opResults;
 import isocmd.converters.shared.imageFormat;
 
 export {
-
 	/** @brief Pair an input path with its selected conversion backend. */
 	struct ConversionTask {
 		std::string path;
@@ -70,5 +69,4 @@ export {
 		const std::vector<std::string>& imageFiles,
 		ImageFormat mode,
 		const ConversionBatchData& batchData);
-
 }

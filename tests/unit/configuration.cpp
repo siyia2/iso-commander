@@ -11,12 +11,10 @@ import isocmd.config.settings;
 import isocmd.config.display;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Validate default settings, numeric limits and accepted enumeration values.
 	 */
 	static void validateConfigDefaults() {
-
 		CHECK(isNum("0", 0, 10) && isNum("10", 0, 10));
 		for (const std::string bad : {"", "00", "01", "-1", "+1", "1.0", " 1", "1 ", "11", "999999999999999999999"})
 			CHECK(!isNum(bad, 0, 10));
@@ -34,14 +32,12 @@ namespace isocmd_tests {
 		CHECK(buffered && buffered->defaultValue == "on");
 		CHECK(buffered->validate("on") && buffered->validate("off"));
 		CHECK(!buffered->validate("yes") && !buffered->validate(""));
-
 	}
 
 	/**
 	 * @brief Check that the USB options appear in the intended configuration section.
 	 */
 	static void verifyUsbSettingsSection() {
-
 		std::string section;
 		std::vector<std::string> usbKeys;
 		for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
@@ -50,14 +46,12 @@ namespace isocmd_tests {
 			if (entry.key == "write2usb_list") CHECK(section == "Display Modes");
 		}
 		CHECK(usbKeys == std::vector<std::string>{"verify_checksum", "buffered_writes"});
-
 	}
 
 	/**
 	 * @brief Verify that invalid and missing settings are repaired without losing valid entries.
 	 */
 	static void verifyConfigRepair(const std::string& file) {
-
 		{ std::ofstream out(file); out << "pagination = 000\nauto_update = on\ntheme = invalid\n"; }
 		syncCache(file);
 		CHECK(configCache.values().at("pagination") == "25");
@@ -70,14 +64,12 @@ namespace isocmd_tests {
 		for (const auto& e : CONFIG_ORDERED_DEFAULTS) CHECK(e.validate(configCache.values().at(e.key)));
 		CHECK(paginationSet(file));
 		CHECK(GlobalState::ITEMS_PER_PAGE == 25);
-
 	}
 
 	/**
 	 * @brief Compare persisted keys with the canonical configuration order.
 	 */
 	static void verifyConfigOrder(const std::string& file) {
-
 		std::ifstream in(file);
 		std::string line;
 		std::vector<std::string> diskKeys;
@@ -88,14 +80,12 @@ namespace isocmd_tests {
 		CHECK(diskKeys.size() == CONFIG_ORDERED_DEFAULTS.size());
 		for (std::size_t i = 0; i < diskKeys.size(); ++i) CHECK(diskKeys[i] == CONFIG_ORDERED_DEFAULTS[i].key);
 		in.close();
-
 	}
 
 	/**
 	 * @brief Reload the saved USB options and verify invalid values fall back to defaults.
 	 */
 	static void verifyUsbSettingsPersistence(const std::string& file) {
-
 		configCache.set("verify_checksum", "on");
 		configCache.set("buffered_writes", "off");
 		CHECK(write2usbChecksumEnabled());
@@ -120,7 +110,6 @@ namespace isocmd_tests {
 		configCache.clear();
 		CHECK(!write2usbChecksumEnabled());
 		CHECK(write2usbBufferedEnabled());
-
 	}
 
 	/**
@@ -151,7 +140,6 @@ namespace isocmd_tests {
 	 * @brief Exercise configuration and self-repair.
 	 */
 	void configuration() {
-
 		validateConfigDefaults();
 		verifyUsbSettingsSection();
 		TempDir tmp;
@@ -161,7 +149,5 @@ namespace isocmd_tests {
 		verifyConfigOrder(file);
 		CHECK(readFile(file).find("# --- Write2USB Settings ---\n") != std::string::npos);
 		verifyUsbSettingsPersistence(file);
-
 	}
-
 } // namespace isocmd_tests

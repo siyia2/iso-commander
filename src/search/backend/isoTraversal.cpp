@@ -18,7 +18,6 @@ import isocmd.util.stringManipulation;
 void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string>& isoFiles,
 	std::atomic<std::size_t>& totalFiles, std::mutex& traverseFilesMutex,
 	int maxDepth, bool collectDetails, const SearchCallbacks& callbacks) {
-
 	const std::size_t BATCH_SIZE = 100;
 	std::vector<std::string> localIsoFiles;
 	SearchFileCounter fileCounter(totalFiles, callbacks);
@@ -27,7 +26,6 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 		auto options = std::filesystem::directory_options::none;
 		for (auto it = std::filesystem::recursive_directory_iterator(path, options);
 			it != std::filesystem::recursive_directory_iterator(); ++it) {
-
 			if (GlobalState::g_operationCancelled.load()) {
 				fileCounter.flush();
 				if (callbacks.cancelled) callbacks.cancelled();
@@ -63,11 +61,9 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 			isoFiles.insert(isoFiles.end(), std::make_move_iterator(localIsoFiles.begin()),
 				std::make_move_iterator(localIsoFiles.end()));
 		}
-
 	} catch (const std::filesystem::filesystem_error& e) {
 		fileCounter.flush();
 		if (collectDetails && callbacks.error) callbacks.error(path.string(), e.what());
 	}
 	fileCounter.flush();
-
 }

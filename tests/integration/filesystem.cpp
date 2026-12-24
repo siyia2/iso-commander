@@ -17,12 +17,10 @@ import isocmd.search.backend.isoTraversal;
 import isocmd.search.backend.reporting;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Exercise copy error reporting and cleanup for failed destinations.
 	 */
 	static void checkCopyFailures(const fs::path& directory, const fs::path& src, const fs::path& dst, const std::string& payload, std::atomic<std::size_t>& bytes) {
-
 		std::error_code ec;
 		CHECK(!bufferedCopyWithProgress(directory/"missing", dst, &bytes, ec) && ec);
 		CHECK(!fs::exists(dst) && copyPartials(dst.parent_path()).empty());
@@ -30,28 +28,24 @@ namespace isocmd_tests {
 		fs::create_directory(dst); writeFile(dst/"keep", "sentinel"); ec.clear();
 		CHECK(!bufferedCopyWithProgress(src, dst, nullptr, ec) && ec);
 		CHECK(readFile(src) == payload && readFile(dst/"keep") == "sentinel" && copyPartials(dst.parent_path()).empty());
-
 	}
 
 	/**
 	 * @brief Check source removal and the resulting destination files.
 	 */
 	static void checkMoveAndDelete(OperationContext& ctx, const fs::path& dst, const fs::path& moved, const std::string& payload, const std::atomic<std::size_t>& done, const std::atomic<std::size_t>& failed, const std::atomic<std::size_t>& bytes, const std::atomic<bool>& ok) {
-
 		CHECK(performMoveOperation(ctx, {dst, moved, "test", "copy.iso", "test/", "moved.iso"}, payload.size()));
 		CHECK(!fs::exists(dst) && readFile(moved) == payload && done == 2 && bytes == 2*payload.size());
 		performDeleteOperation(ctx, moved, "test", "moved.iso", payload.size());
 		CHECK(!fs::exists(moved) && done == 3 && bytes == 3*payload.size());
 		performDeleteOperation(ctx, moved, "test", "moved.iso", payload.size());
 		CHECK(failed == 1 && !ok && bytes == 3*payload.size());
-
 	}
 
 	/**
 	 * @brief Check abbreviated source and destination labels in transfer errors.
 	 */
 	static void checkCompactTransferErrors() {
-
 		std::unordered_set<std::string> successes, errors; std::mutex mutex;
 		BatchReporter reporter(successes, errors, mutex);
 		std::atomic<std::size_t> done{0}, failed{0}; std::atomic<bool> ok{true};
@@ -77,7 +71,6 @@ namespace isocmd_tests {
 		}
 		CHECK(successes.empty() && errors.size() == std::size(cases) &&
 			done == 0 && failed == std::size(cases) && !ok);
-
 	}
 
 	/**
@@ -114,7 +107,6 @@ namespace isocmd_tests {
 	 * @brief Exercise copy, move, delete and failure cleanup.
 	 */
 	void filesystemOperations() {
-
 		TempDir tmp;
 		const auto src = tmp.path / "source.iso", dst = tmp.path / "copy.iso", moved = tmp.path / "moved.iso";
 		std::string payload(4*1024*1024+37, '\0');
@@ -135,7 +127,6 @@ namespace isocmd_tests {
 		checkCopyFailures(tmp.path, src, dst, payload, bytes);
 		checkCompactTransferErrors();
 		checkLongCopyPath();
-
 	}
 
 	struct TransferResult {
@@ -589,7 +580,6 @@ namespace isocmd_tests {
 	 * @brief Exercise directory traversal and depth.
 	 */
 	void directoryTraversal() {
-
 		TempDir tmp; fs::create_directories(tmp.path/"nested/deeper");
 		writeFile(tmp.path/"a.ISO", "a"); writeFile(tmp.path/"ignore.txt", "x");
 		writeFile(tmp.path/"nested/b.iso", "b"); writeFile(tmp.path/"nested/deeper/c.iso", "c");
@@ -606,6 +596,5 @@ namespace isocmd_tests {
 			std::sort(files.begin(), files.end()); std::sort(expected.begin(), expected.end());
 			CHECK(files == expected && errors.empty() && total == 0);
 		}
-
 	}
 }

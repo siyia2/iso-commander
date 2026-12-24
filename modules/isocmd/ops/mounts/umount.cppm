@@ -10,7 +10,6 @@ export module isocmd.ops.mounts.umount;
 import std;
 
 export {
-
 	/**
 	 * @brief Performs unmount operations on a list of ISO mount points.
 	 */
@@ -20,5 +19,4 @@ export {
 	 * @brief Like forEachMountLine(), for unmount results. Defined in umount.cpp.
 	 */
 	void forEachUmountLine(bool completed, const std::function<void(std::string_view)>& fn);
-
 }

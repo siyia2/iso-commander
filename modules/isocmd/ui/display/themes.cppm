@@ -10,10 +10,8 @@ export module isocmd.ui.display.themes;
 import std;
 
 export {
-
 	namespace UI {
 		namespace Palette {
-
 			inline constexpr std::string_view Reset    = "\033[0m";
 			inline constexpr std::string_view Dim      = "\033[0;38;2;110;110;110m";
 			inline constexpr std::string_view DimGray  = "\033[1;38;2;110;110;110m";
@@ -191,5 +189,4 @@ export {
 	 * @brief Resolves the current theme structure based on the globalTheme string.
 	 */
 	const UI::MainTheme* getActiveTheme();
-
 }

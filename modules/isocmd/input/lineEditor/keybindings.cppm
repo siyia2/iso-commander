@@ -10,7 +10,6 @@ export module isocmd.input.lineEditor.keybindings;
 import std;
 
 export {
-
 	// Keybinding utility functions
 	/**
 	 * @brief Dummy function to intercept and disable specific keypresses in the line editor.
@@ -154,5 +153,4 @@ export {
 	 * @brief Submit the next-page command while retaining typed input.
 	 */
 	int pgdn_handler(int, int);
-
 }

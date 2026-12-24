@@ -210,5 +210,4 @@ namespace isocmd_tests {
 		CHECK(!convertUifToIso(input.string(), output.string(), nullptr));
 		CHECK(!fs::exists(output));
 	}
-
 } // namespace isocmd_tests

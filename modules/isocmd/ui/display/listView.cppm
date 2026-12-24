@@ -10,7 +10,6 @@ export module isocmd.ui.display.listView;
 import std;
 
 export {
-
 	/**
 	 * @brief Non-owning, zero-copy view over a std::vector<std::string>,
 	 * optionally restricted (and reordered) by a subset of indices.
@@ -49,9 +48,7 @@ export {
 		 * @brief Return the source string corresponding to a visible index.
 		 */
 		const std::string& operator[](std::size_t i) const noexcept {
-
 			return base_[subset_ ? (*subset_)[i] : i];
-
 		}
 
 		/**
@@ -68,5 +65,4 @@ export {
 		std::span<const std::string> base_;
 		std::optional<std::span<const std::size_t>> subset_;
 	};
-
 }

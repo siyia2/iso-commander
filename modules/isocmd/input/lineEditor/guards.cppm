@@ -72,6 +72,4 @@ export {
 		 */
 		~EditorStartupHookGuard();
 	};
-
-
 }

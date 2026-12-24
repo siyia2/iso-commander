@@ -10,7 +10,6 @@ export module isocmd.input.lineEditor.lineEditor;
 import std;
 
 export {
-
 	// Editor callback types
 	using EditorCommand = int(int, int);
 	using EditorHook = int();
@@ -206,5 +205,4 @@ export {
 	 * @brief Removes the oldest queued typeahead byte.
 	 */
 	int editorTakePendingInput() noexcept;
-
 }

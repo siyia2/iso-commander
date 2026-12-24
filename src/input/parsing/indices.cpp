@@ -10,7 +10,6 @@ module isocmd.input.parsing.indices;
 import std;
 
 namespace index_parsing {
-
 	/**
 	 * @brief Strictly parses a positive decimal index.
 	 * @details Accepts digits only: no sign, no whitespace, no leading zero, no
@@ -21,7 +20,6 @@ namespace index_parsing {
 	 * @return Ok, Malformed (bad format), or OutOfRange (too large for int).
 	 */
 	ParseResult parseIndex(std::string_view s, int& out) {
-
 		if (s.empty() || s.front() == '0') return ParseResult::Malformed;
 
 		for (unsigned char c : s) {
@@ -33,14 +31,12 @@ namespace index_parsing {
 		if (ec == std::errc::result_out_of_range) return ParseResult::OutOfRange;
 
 		return ec == std::errc{} && ptr == s.data() + s.size() ? ParseResult::Ok : ParseResult::Malformed;
-
 	}
 
 	/**
 	 * @brief Parse the two endpoints of a selection range and validate their bounds.
 	 */
 	ParseResult parseIndexRange(std::string_view token, int& lo, int& hi) {
-
 		const auto dash = token.find('-');
 		if (dash == std::string_view::npos) {
 			const auto result = parseIndex(token, lo);
@@ -56,7 +52,5 @@ namespace index_parsing {
 		if (a == ParseResult::OutOfRange || b == ParseResult::OutOfRange) return ParseResult::OutOfRange;
 		if (lo > hi) std::swap(lo, hi);
 		return ParseResult::Ok;
-
 	}
-
 } // namespace index_parsing

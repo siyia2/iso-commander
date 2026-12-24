@@ -32,5 +32,4 @@ export {
 	 *         otherwise the shortened form, preserving the original extension case.
 	 */
 	std::string truncateIsoName(const std::string& name, std::size_t maxCols);
-
 }

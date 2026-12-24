@@ -19,12 +19,10 @@ import isocmd.util.sort;
  * The sorting setting still sizes the chunks. Only the pool limits concurrent execution.
  */
 static void runToggleJobs(std::size_t count, const std::function<void(std::size_t)>& job) {
-
 	WorkerGroup<void> group(getStaticThreadPool(), count);
 	for (std::size_t i = 0; i < count; ++i)
 		group.submit([&job, i] { job(i); });
 	group.collect();
-
 }
 
 /**
@@ -35,12 +33,9 @@ static void runToggleJobs(std::size_t count, const std::function<void(std::size_
  * data consistency before the UI refreshes.
  */
 void sortAfterFilenamesOnlyFlag() {
-
 	auto sortJob = [](std::vector<std::string>& list, std::mutex& mtx) {
-
 		std::lock_guard<std::mutex> lock(mtx);
 		sortFileList(list, runToggleJobs);
-
 	};
 
 	std::vector<std::jthread> workers;
@@ -71,5 +66,4 @@ void sortAfterFilenamesOnlyFlag() {
 	for (auto& t : workers) {
 		if (t.joinable()) t.join();
 	}
-
 }

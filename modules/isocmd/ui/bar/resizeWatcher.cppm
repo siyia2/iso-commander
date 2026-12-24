@@ -11,7 +11,6 @@ import std;
 import isocmd.ui.terminal.terminalSize;
 
 export {
-
 	/**
 	 * @brief Tracks terminal dimensions and wakes the progress render loop
 	 *        immediately when SIGWINCH is received.

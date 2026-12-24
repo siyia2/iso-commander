@@ -18,12 +18,10 @@ using namespace IsoCli;
  * @brief Check the filename extension for an ISO image without regard to case.
  */
 static bool acceptsIso(const fs::path& path) {
-
 	auto ext = path.extension().string();
 	for (char& ch : ext)
 		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
 	return ext == ".iso";
-
 }
 
 /**
@@ -53,7 +51,6 @@ static bool acceptsIso(const fs::path& path) {
  *         root privileges were missing, or the operation was cancelled.
  */
 int handleMount(const ParsedArgs& args) {
-
 	if (posix::geteuid() != 0) {
 		errMsg("Root privileges required for mounting ISOs.");
 		return 1;

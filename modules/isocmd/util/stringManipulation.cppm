@@ -10,7 +10,6 @@ export module isocmd.util.stringManipulation;
 import std;
 
 export {
-
 	/**
 	 * @brief Append non-aliasing text fragments to an existing display buffer.
 	 */
@@ -64,5 +63,4 @@ export {
 	 * @brief Converts bytes to lowercase using the fixed startup LC_CTYPE mapping.
 	 */
 	void toLowerInPlace(std::string& str);
-
 }

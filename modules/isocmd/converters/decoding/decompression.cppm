@@ -69,7 +69,6 @@ import std;
 // Export only the decoder interface; implementation details remain unexported.
 export {
 	namespace isocmd_decompression {
-
 		inline constexpr unsigned LZMA_PROPS_SIZE = 5;
 		inline constexpr int SZ_OK = 0;
 		inline constexpr int TINF_OK = 0;
@@ -144,12 +143,10 @@ export {
 		 * @brief Reverse the x86 branch conversion filter on the decoded data.
 		 */
 		void decodeX86Bcj(std::span<std::uint8_t> data);
-
 	} // namespace isocmd_decompression
 } // export
 
 namespace isocmd_decompression {
-
 	using u8 = std::uint8_t;
 	using u16 = std::uint16_t;
 	using u32 = std::uint32_t;
@@ -168,7 +165,6 @@ namespace isocmd_decompression {
 	using SRes = int;
 	using CLzmaProb = std::uint16_t;
 	namespace {
-
 		constexpr unsigned kNumBitModelTotalBits = 11;
 		constexpr unsigned kBitModelTotal = 1u << kNumBitModelTotalBits;
 		constexpr unsigned kNumMoveBits = 5;
@@ -209,7 +205,6 @@ namespace isocmd_decompression {
 
 		/** @brief Signal that the LZMA decoder exhausted its input. */
 		struct LzmaInputError {};
-
 	} // namespace
 
 	/**
@@ -490,19 +485,16 @@ namespace isocmd_decompression {
 	 * @brief Populate extra-bit counts and base values for DEFLATE codes.
 	 */
 	static void tinf_build_bits_base(u8 *bits, u16 *base, int delta, int first) {
-
 		int i, sum;
 		for (i = 0; i < delta; ++i) bits[i] = 0;
 		for (i = 0; i < 30 - delta; ++i) bits[i+delta] = i/delta;
 		for (sum = first, i = 0; i < 30; ++i) { base[i] = sum; sum += 1 << bits[i]; }
-
 	}
 
 	/**
 	 * @brief Construct the fixed literal and distance Huffman tables.
 	 */
 	static void tinf_build_fixed_trees(TINF_TREE *lt, TINF_TREE *dt) {
-
 		int i;
 		for (i = 0; i < 7; ++i) lt->table[i] = 0;
 		lt->table[7] = 24; lt->table[8] = 152; lt->table[9] = 112;
@@ -513,14 +505,12 @@ namespace isocmd_decompression {
 		for (i = 0; i < 5; ++i)  dt->table[i] = 0;
 		dt->table[5] = 32;
 		for (i = 0; i < 32; ++i) dt->trans[i] = i;
-
 	}
 
 	/**
 	 * @brief Build a canonical Huffman decoding table from code lengths.
 	 */
 	static bool tinf_build_tree(TINF_TREE *t, const u8 *lengths, unsigned num) {
-
 		unsigned short offs[16];
 		unsigned i, sum;
 		for (i = 0; i < 16; ++i) t->table[i] = 0;
@@ -535,26 +525,22 @@ namespace isocmd_decompression {
 		for (sum = 0, i = 0; i < 16; ++i) { offs[i] = sum; sum += t->table[i]; }
 		for (i = 0; i < num; ++i) if (lengths[i]) t->trans[offs[lengths[i]]++] = i;
 		return true;
-
 	}
 
 	/**
 	 * @brief Prepare the fixed Huffman tables and DEFLATE length and distance codes.
 	 */
 	void tinf_init(TinfTables &tt) {
-
 		tinf_build_fixed_trees(&tt.sltree, &tt.sdtree);
 		tinf_build_bits_base(tt.length_bits, tt.length_base, 4, 3);
 		tinf_build_bits_base(tt.dist_bits,   tt.dist_base,   2, 1);
 		tt.length_bits[28] = 0; tt.length_base[28] = 258;
-
 	}
 
 	/**
 	 * @brief Consume the next bit of the compressed input.
 	 */
 	static int tinf_getbit(TINF_DATA *d) {
-
 		if (!d->bitcount) {
 			if (d->sourceLen >= d->sourceSize) {
 				d->inputExhausted = true;
@@ -564,28 +550,24 @@ namespace isocmd_decompression {
 		}
 		--d->bitcount;
 		int bit = d->tag & 1; d->tag >>= 1; return bit;
-
 	}
 
 	/**
 	 * @brief Read a bit field and apply the specified base value.
 	 */
 	static unsigned int tinf_read_bits(TINF_DATA *d, int num, int base) {
-
 		unsigned val = 0;
 		if (num) {
 			unsigned limit = 1u << num, mask;
 			for (mask = 1; mask < limit; mask <<= 1) if (tinf_getbit(d)) val += mask;
 		}
 		return val + base;
-
 	}
 
 	/**
 	 * @brief Decode a symbol using a DEFLATE Huffman table.
 	 */
 	static int tinf_decode_symbol(TINF_DATA *d, TINF_TREE *t) {
-
 		int sum = 0, cur = 0;
 		// DEFLATE codes are at most 15 bits long. An incomplete or invalid
 		// tree must not let the lookup run past the code-length table.
@@ -596,14 +578,12 @@ namespace isocmd_decompression {
 			if (cur < 0) return t->trans[sum + cur];
 		}
 		return TINF_DATA_ERROR;
-
 	}
 
 	/**
 	 * @brief Read the dynamic literal and distance tables for a DEFLATE block.
 	 */
 	static int tinf_decode_trees(TINF_DATA *d, TINF_TREE *lt, TINF_TREE *dt) {
-
 		TINF_TREE code_tree;
 		u8 lengths[288+32];
 		unsigned hlit = tinf_read_bits(d,5,257);
@@ -643,7 +623,6 @@ namespace isocmd_decompression {
 		if (!lengths[256] || !tinf_build_tree(lt, lengths, hlit) ||
 			!tinf_build_tree(dt, lengths+hlit, hdist)) return TINF_DATA_ERROR;
 		return TINF_OK;
-
 	}
 
 	/**
@@ -651,7 +630,6 @@ namespace isocmd_decompression {
 	 */
 	static int tinf_inflate_block_data(TINF_DATA *d, TINF_TREE *lt, TINF_TREE *dt,
 		const TinfTables &tt) {
-
 		while (1) {
 			int sym = tinf_decode_symbol(d, lt);
 			if (sym < 0) return TINF_DATA_ERROR;
@@ -673,14 +651,12 @@ namespace isocmd_decompression {
 			}
 		}
 		return TINF_OK;
-
 	}
 
 	/**
 	 * @brief Validate the stored block length and copy its uncompressed bytes.
 	 */
 	static int tinf_inflate_uncompressed_block(TINF_DATA *d) {
-
 		if ((d->sourceLen+4) > d->sourceSize) return TINF_DATA_ERROR;
 		unsigned length    = (unsigned)d->source[1]<<8 | d->source[0];
 		unsigned invlength = (unsigned)d->source[3]<<8 | d->source[2];
@@ -691,7 +667,6 @@ namespace isocmd_decompression {
 		for (unsigned i = length; i; --i) *d->dest++ = *d->source++;
 		d->bitcount = 0; d->sourceLen += length; *d->destLen += length;
 		return TINF_OK;
-
 	}
 
 	/**
@@ -701,7 +676,6 @@ namespace isocmd_decompression {
 		void *dest, std::size_t *destLen, // Changed to std::size_t
 		const void *source, std::size_t sourceLen, // Changed to std::size_t
 		const unsigned swapped_btype[3]) {
-
 		TINF_DATA d;
 		d.source     = (const u8 *)source;
 		d.bitcount   = 0;
@@ -727,7 +701,6 @@ namespace isocmd_decompression {
 			if (res != TINF_OK) return TINF_DATA_ERROR;
 		} while (!bfinal);
 		return TINF_OK;
-
 	}
 
 	// Standard zlib framing around raw DEFLATE.
@@ -735,7 +708,6 @@ namespace isocmd_decompression {
 	 * @brief Validate the zlib wrapper and inflate its compressed payload.
 	 */
 	bool decodeZlib(std::span<const std::uint8_t> input, std::span<std::uint8_t> output) {
-
 		if (input.size() < 6 || (input[0] & 15) != 8 || (input[0] >> 4) > 7 ||
 			((unsigned(input[0]) << 8) | input[1]) % 31 != 0 || (input[1] & 32)) return false;
 		TinfTables tables{};
@@ -761,7 +733,6 @@ namespace isocmd_decompression {
 		for (std::size_t i = input.size() - 4; i < input.size(); ++i)
 			expected = (expected << 8) | input[i];
 		return expected == ((b << 16) | a);
-
 	}
 
 	// x86 BCJ decoder adapted from Igor Pavlov's public-domain LZMA SDK
@@ -801,5 +772,4 @@ namespace isocmd_decompression {
 			pos += 5;
 		}
 	}
-
 } // namespace isocmd_decompression

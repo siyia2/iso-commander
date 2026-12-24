@@ -11,7 +11,6 @@ import std;
 import isocmd.platform.posix;
 
 export {
-
 	/**
 	 * @brief Owns an aligned I/O buffer and releases it on scope exit.
 	 *
@@ -41,11 +40,9 @@ export {
 		 * @note Check ok() before using data; allocation failure leaves the pointer null.
 		 */
 		AlignedBuffer(std::size_t size, std::size_t alignment) : size(size) {
-
 			std::size_t remainder    = size % alignment;
 			std::size_t adjustedSize = (remainder == 0) ? size : (size + alignment - remainder);
 			data = static_cast<char*>(std::aligned_alloc(alignment, adjustedSize));
-
 		}
 
 		/**
@@ -72,9 +69,7 @@ export {
 		 * @brief Frees the allocation, including a null pointer after allocation failure.
 		 */
 		~AlignedBuffer() {
-
 			std::free(data);
-
 		}
 
 		/**
@@ -89,12 +84,10 @@ export {
 	};
 
 	namespace usb_io {
-
 		inline constexpr posix::ssize_t cancelledRead = -2;
 
 		/** @brief Fill a buffer, distinguishing EOF, errors and cancellation. */
 		posix::ssize_t readChunk(int fd, char* data, std::size_t size, auto cancelled) {
-
 			std::size_t total = 0;
 			while (total < size) {
 				if (cancelled()) return cancelledRead;
@@ -105,7 +98,6 @@ export {
 				total += static_cast<std::size_t>(n);
 			}
 			return static_cast<posix::ssize_t>(total);
-
 		}
 
 		/**
@@ -116,7 +108,6 @@ export {
 		 */
 		bool writeChunk(std::size_t length, std::size_t alignment, auto writeAt,
 			auto advance, auto rewind, auto cancelled) {
-
 			std::size_t done = 0, highWater = 0;
 			unsigned restarts = 0;
 			while (done < length) {
@@ -142,7 +133,6 @@ export {
 				done = 0;
 			}
 			return true;
-
 		}
 	}
 }

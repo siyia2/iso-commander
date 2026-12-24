@@ -39,19 +39,15 @@ namespace fs = std::filesystem;
  * @param version The version string to display.
  */
 static void printVersionNumber(const std::string& version) {
-
 	std::cout << UI::Palette::BoldReset << "Iso Commander v" << version << UI::Palette::Reset << "\n";
-
 }
 
 namespace {
-
 	/**
 	 * @brief Handles version queries and non-interactive commands.
 	 * @return The command's exit code, or std::nullopt to start the interactive menu.
 	 */
 	std::optional<int> tryExecuteCliMode(int argc, char *argv[]) {
-
 		const std::string arg1 = (argc >= 2) ? argv[1] : "";
 
 		if (argc == 2 && (arg1 == "--version" || arg1 == "-v")) {
@@ -68,7 +64,6 @@ namespace {
 	 * Ctrl+C is ignored at the main prompt; SIGTERM is handled by signalHandler.
 	 */
 	void initializeEnvironment() {
-
 		GlobalState::isNonInteractive.store(false);
 
 		// Generous reserves for future lists.
@@ -94,8 +89,6 @@ namespace {
 		std::signal(posix::kSIGTERM, signalHandler);
 
 		paginationSet(GlobalState::configPath);
-
-
 	}
 
 	/**
@@ -104,7 +97,6 @@ namespace {
 	 * the open descriptor on success; closing it releases the advisory lock.
 	 */
 	bool acquireSingleInstanceLock(int& lockFd, const PrintListTheme& c, const char* lockFile) {
-
 		lockFd = posix::open(lockFile, posix::kO_CREAT | posix::kO_RDWR, 0666);
 		posix::FileLock fl = { posix::kF_WRLCK, posix::kSEEK_SET, 0, 0, 0 };
 		if (posix::fcntl(lockFd, posix::kF_SETLK, &fl) == -1) {
@@ -116,7 +108,6 @@ namespace {
 			return false;
 		}
 		return true;
-
 	}
 
 	/**
@@ -131,17 +122,13 @@ namespace {
 	void initializeBackgroundImport(std::atomic<bool>& search,
 		std::shared_ptr<RefreshState>& importState,
 		std::vector<std::thread>& backgroundThreads) {
-
 		if (search.load() && (!(isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath)))) {
 			importState->workers.isImportRunning.store(true);
 			backgroundThreads.emplace_back([importState, &search] {
-
 				backgroundDatabaseImport(importState);
 				search.store(false);
-
 			});
 		}
-
 	}
 
 	/**
@@ -157,7 +144,6 @@ namespace {
 		std::vector<std::thread>& backgroundThreads,
 		bool& messagePrinted,
 		std::string& statusLine) {
-
 		if (search.load() && !isHistoryFileEmpty(GlobalState::historyFilePath) &&
 			importState && importState->workers.isImportRunning.load()) {
 			statusLine.clear();
@@ -179,7 +165,6 @@ namespace {
 				importState, std::ref(messageActive),
 				std::ref(stopMessage));
 		}
-
 	}
 
 	/**
@@ -192,7 +177,6 @@ namespace {
 		std::atomic<bool>& isAtISOList,
 		std::shared_ptr<RefreshState>& importState,
 		std::vector<std::thread>& backgroundThreads) {
-
 		if (choice == "1") {
 			isAtMain.store(false);
 			isAtISOList.store(false);
@@ -222,7 +206,6 @@ namespace {
 				default: break;
 			}
 		}
-
 	}
 
 	/**
@@ -242,7 +225,6 @@ namespace {
 		std::atomic<bool>& stopMessage,
 		int lockFd,
 		const char* lockFile) {
-
 		// Publish the stop request under the mutex used by import waiters.
 		{
 			std::lock_guard lock(importState->workers.importMutex);
@@ -264,9 +246,7 @@ namespace {
 		std::cout << UI::Palette::Reset << std::flush;
 		posix::close(lockFd);
 		posix::unlink(lockFile);
-
 	}
-
 } // namespace
 
 /**
@@ -295,7 +275,6 @@ namespace {
  * @return 0 on success, 1 on failure (e.g. lock acquisition failure).
  */
 int main(int argc, char *argv[]) {
-
 	editorInitializeLocale();
 
 	// User-defined folder paths and settings.
@@ -385,14 +364,12 @@ int main(int argc, char *argv[]) {
 		// Used for both the normal draw and the resize repaint; runs on the
 		// Line editor thread and must not call editLine().
 		auto drawMain = [&] {
-
 			SyncOutput sync;
 			clearScrollBuffer();
 			printAsciiLogo();
 			if (!statusLine.empty() && messageActive.load())
 				std::cout << statusLine;
 			printMenu();
-
 		};
 
 		SyncOutput promptFrame;
@@ -432,5 +409,4 @@ int main(int argc, char *argv[]) {
 	cleanupAndExit(backgroundThreads, importState, stopMessage,
 		GlobalState::lockFileDescriptor, lockFile);
 	return 0;
-
 }

@@ -11,7 +11,6 @@ import std;
 import isocmd.ops.mounts.records;
 
 export {
-
 	/**
 	 * @brief Mount a worker's image batch and record completed, skipped, failed and cancelled outcomes.
 	 */
@@ -25,5 +24,4 @@ export {
 	 * the previous line is retained to suppress exact duplicates.
 	 */
 	void forEachMountLine(MountRecKind kind, const std::function<void(std::string_view)>& fn);
-
 }

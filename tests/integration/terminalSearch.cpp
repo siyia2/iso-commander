@@ -14,7 +14,6 @@ namespace isocmd_tests {
 	 * @brief Drive the pseudo-terminal scenario for database import and history.
 	 */
 	int importWorkflowTest(const char* binary) {
-
 		try {
 			const auto home = workflowHome();
 			const auto dbDir = home/".local/share/isocmd/database";
@@ -33,7 +32,6 @@ namespace isocmd_tests {
 			writeFile(source/"ignored.txt", "ignore");
 			const std::vector<std::string> expected = {(source/"alpha.iso").string(), (nested/"beta.ISO").string()};
 			runMenuWorkflow(binary, [&](TerminalSession& term) {
-
 				step(term, "3\n", inputPrompt);
 				expectStep(term, "?\n", returnPrompt, "Cleanup/Display Commands");
 				step(term, "\n", inputPrompt);
@@ -81,7 +79,6 @@ namespace isocmd_tests {
 				CHECK(readFile(db).empty());
 				step(term, "\n", inputPrompt);
 				step(term, "\x1b", mainPrompt);
-
 			});
 			CHECK(readFile(db).empty() && readFile(paths).empty() && readFile(filters).empty());
 			CHECK(readFile(source/"alpha.iso") == "alpha" && readFile(nested/"beta.ISO") == "beta");
@@ -90,7 +87,6 @@ namespace isocmd_tests {
 		} catch (const std::exception& e) {
 			std::cerr << "FAIL: interactive import: " << e.what() << '\n'; return 1;
 		}
-
 	}
 
 	namespace {
@@ -98,7 +94,6 @@ namespace isocmd_tests {
 		 * @brief Search the fixture directory for legacy disc images.
 		 */
 		void discoverConversionImages(TerminalSession& term, const fs::path& source) {
-
 			expectStep(term, "2\n", mainPrompt, "Convert2ISO");
 			step(term, "1\n", inputPrompt);
 			expectStep(term, "ls\n", continuePrompt, "entries to display.");
@@ -110,14 +105,12 @@ namespace isocmd_tests {
 			CHECK(has(frame, "3 {.bin/.img} files found"));
 			frame = step(term, "\n", selectionPrompt);
 			CHECK(has(frame, "alpha.img") && has(frame, "beta.img") && has(frame, "broken.img"));
-
 		}
 
 		/**
 		 * @brief Stage images from a filtered view for batch conversion.
 		 */
 		void stageFilteredConversion(TerminalSession& term) {
-
 			expectStep(term, "1;\n", selectionPrompt, "Pending Indices");
 			auto frame = step(term, "clr\n", selectionPrompt);
 			CHECK(!has(frame, "Pending Indices"));
@@ -128,14 +121,12 @@ namespace isocmd_tests {
 			CHECK(has(frame, "beta.img") && !has(frame, "alpha.img"));
 			frame = step(term, "\n", selectionPrompt);
 			CHECK(has(frame, "beta.img") && !has(frame, "alpha.img"));
-
 		}
 
 		/**
 		 * @brief Check the expected ISO outputs after processing the staged images.
 		 */
 		void checkSuccessfulConversions(TerminalSession& term, const fs::path& source, const std::string& alpha, const std::string& beta) {
-
 			// Execute the staged source index while another image is visible.
 			expectStep(term, "P", inputPrompt, "COMPLETED");
 			const auto raw = rawStep(term, "y\n", continuePrompt);
@@ -152,28 +143,24 @@ namespace isocmd_tests {
 			CHECK(!has(frame, "→ ISO"));
 			CHECK(readFile(source/"beta_img.iso") == beta);
 			step(term, "\x1b", selectionPrompt);
-
 		}
 
 		/**
 		 * @brief Verify the failure report and output cleanup for an invalid image.
 		 */
 		void checkFailedConversion(TerminalSession& term, const fs::path& source, const fs::path& db) {
-
 			expectStep(term, "3\n", inputPrompt, "FAILED");
 			const auto frame = step(term, "Y\n", continuePrompt);
 			CHECK(has(frame, "✗ ccd2iso: ") && has(frame, "broken.img: Failed") && !has(frame, "→ ISO"));
 			step(term, "\x1b", selectionPrompt);
 			CHECK(!fs::exists(source/"broken_img.iso"));
 			CHECK(fileLines(db) == (std::vector<std::string>{(source/"alpha_img.iso").string(), (source/"beta_img.iso").string()}));
-
 		}
 
 		/**
 		 * @brief Verify how a pre-existing output is reported and retained.
 		 */
 		void checkSkippedConversion(TerminalSession& term, const fs::path& source, const fs::path& db) {
-
 			// Existing output is a skip and must never be overwritten.
 			writeFile(source/"alpha_img.iso", "keep existing ISO");
 			writeFile(db, (source/"beta_img.iso").string()+"\n");
@@ -186,14 +173,12 @@ namespace isocmd_tests {
 			CHECK(readFile(source/"alpha_img.iso") == "keep existing ISO");
 			const auto entries = fileLines(db);
 			CHECK(entries.size() == 2 && std::ranges::find(entries, (source/"alpha_img.iso").string()) != entries.end());
-
 		}
 
 		/**
 		 * @brief Exercise commands shared by the ISO and image search prompts.
 		 */
 		void checkImageSearchSharedCommands(TerminalSession& term, const fs::path& db) {
-
 			const auto filters = db.parent_path()/"iso_commander_filter_database.txt";
 			const auto paths = db.parent_path()/"iso_commander_path_database.txt";
 			const auto originalDb = readFile(db);
@@ -208,14 +193,12 @@ namespace isocmd_tests {
 			CHECK(readFile(filters).empty());
 			step(term, "\n", inputPrompt);
 			CHECK(readFile(db) == originalDb && readFile(paths) == originalPaths);
-
 		}
 
 		/**
 		 * @brief Check which image paths remain cached after conversion.
 		 */
 		void checkConversionCache(TerminalSession& term, const fs::path& db) {
-
 			step(term, "\x1b", inputPrompt);
 			checkImageSearchSharedCommands(term, db);
 			const auto frame = step(term, "ls\n", selectionPrompt);
@@ -229,14 +212,12 @@ namespace isocmd_tests {
 			step(term, "\x1b", mainPrompt); // main menu
 
 		}
-
 	}
 
 	/**
 	 * @brief Drive the pseudo-terminal scenario for image discovery and conversion.
 	 */
 	int conversionWorkflowTest(const char* binary) {
-
 		try {
 			const auto home = workflowHome();
 			const auto db = home/".local/share/isocmd/database/iso_commander_database.txt";
@@ -252,16 +233,13 @@ namespace isocmd_tests {
 			writeFile(paths, importHistory);
 			const std::string alpha(2048, 'A'), beta(2048, 'B');
 			auto rawSector = [](const std::string& payload, char mode) {
-
 				std::string data(2352, '\0'); data[15] = mode;
 				data.replace(16, payload.size(), payload); return data;
-
 			};
 			writeFile(source/"alpha.img", rawSector(alpha, 1));
 			writeFile(source/"beta.img", rawSector(beta, 1));
 			writeFile(source/"broken.img", rawSector(alpha, 3));
 			runMenuWorkflow(binary, [&](TerminalSession& term) {
-
 				discoverConversionImages(term, source);
 				CHECK(readFile(paths) == expectedHistory);
 				stageFilteredConversion(term);
@@ -270,7 +248,6 @@ namespace isocmd_tests {
 				checkSkippedConversion(term, source, db);
 				checkConversionCache(term, db);
 				CHECK(readFile(paths) == expectedHistory);
-
 			});
 			CHECK(readFile(paths) == expectedHistory);
 			CHECK(readFile(source/"alpha.img") == rawSector(alpha, 1));
@@ -281,8 +258,5 @@ namespace isocmd_tests {
 		} catch (const std::exception& e) {
 			std::cerr << "FAIL: interactive conversion: " << e.what() << '\n'; return 1;
 		}
-
 	}
-
-
 } // namespace isocmd_tests

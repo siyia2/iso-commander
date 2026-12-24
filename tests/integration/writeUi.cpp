@@ -22,7 +22,6 @@ import isocmd.write2usb.state.task;
 import isocmd.write2usb.state.draining;
 
 namespace isocmd_tests {
-
 	namespace {
 		using Pairs = std::vector<std::pair<IsoInfo, std::string>>;
 		using namespace std::chrono_literals;
@@ -31,9 +30,7 @@ namespace isocmd_tests {
 		 * @brief Supply deterministic device names without enumerating hardware.
 		 */
 		std::vector<std::string> fakeDevices() {
-
 			return {"/dev/null", "/dev/zero", "/dev/full"};
-
 		}
 
 		/**
@@ -41,7 +38,6 @@ namespace isocmd_tests {
 		 */
 		Pairs fakeValidate(const std::vector<std::pair<std::size_t, std::string>>& map,
 			const std::vector<IsoInfo>& isos, bool denied, std::vector<std::string>& errors) {
-
 			Pairs result;
 			const auto devices = fakeDevices();
 			for (const auto& [index, device] : map) {
@@ -51,7 +47,6 @@ namespace isocmd_tests {
 				result.emplace_back(isos[index-1], device);
 			}
 			return result;
-
 		}
 
 		// Release a simulated drain at validation, after the mapping list was drawn.
@@ -70,7 +65,6 @@ namespace isocmd_tests {
 		 * @brief Record the row association and simulate write and verification progress.
 		 */
 		bool fakeWriter(const std::string& source, const std::string& device, std::size_t index, std::vector<ProgressInfo>& progress) {
-
 			// Never open a device. A wrong row association is recorded as a failed call.
 			{
 				std::lock_guard lock(recordMutex);
@@ -91,7 +85,6 @@ namespace isocmd_tests {
 			}
 			if (mode == 1 && device == "/dev/zero") return false;
 			return true;
-
 		}
 
 		/**
@@ -175,9 +168,7 @@ namespace isocmd_tests {
 		 * @brief Wait for the test driver to acknowledge the current display.
 		 */
 		void waitInput() {
-
 			CHECK(std::cin.get() == '\n');
-
 		}
 
 		// A blocking std::cin.get() can defer SIGWINCH under TSan (libc's internal
@@ -188,7 +179,6 @@ namespace isocmd_tests {
 		 * @brief Wait for the driver's next progress-screen command.
 		 */
 		void waitProgressInput() {
-
 			const auto deadline = std::chrono::steady_clock::now() + 90s;
 			while (std::chrono::steady_clock::now() < deadline) {
 				posix::pollfd pfd{posix::kSTDIN_FILENO, posix::kPOLLIN, 0};
@@ -206,7 +196,6 @@ namespace isocmd_tests {
 				}
 			}
 			throw std::runtime_error("timed out waiting for progress fixture input");
-
 		}
 
 		/**
@@ -227,14 +216,12 @@ namespace isocmd_tests {
 			CHECK(!g_drainingManager.isDeviceDraining("/dev/zero"));
 			std::cout << "TEST-LIVE-DEVICES-DONE\n" << std::flush;
 		}
-
 	}
 
 	/**
 	 * @brief Exercises mapping and write progress using injected device and writer functions.
 	 */
 	int writeUiChild() {
-
 		try {
 			setupLineEditorToIgnoreCtrlC(); editorBindKeySequence("\033", exit_handler);
 			updateSkinColor(); UI::Palette::updateDefaultColors();
@@ -281,7 +268,6 @@ namespace isocmd_tests {
 			std::cout<<"TEST-WRITE-UI-PASS\n"<<std::flush;
 			return 0;
 		} catch (const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }
-
 	}
 
 	/**
@@ -310,7 +296,6 @@ namespace isocmd_tests {
 	 * @brief Exercises progress and result rendering with simulated write and verification states.
 	 */
 	int progressScreenChild() {
-
 		try {
 			updateSkinColor(); UI::Palette::updateDefaultColors();
 			auto rows = std::make_shared<std::vector<ProgressInfo>>();
@@ -353,6 +338,5 @@ namespace isocmd_tests {
 			std::cout<<"TEST-PROGRESS-PASS\n"<<std::flush;
 			return 0;
 		} catch (const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }
-
 	}
 } // namespace isocmd_tests

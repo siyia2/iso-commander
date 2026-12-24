@@ -17,7 +17,6 @@ import std;
 import isocmd.threadpool.moveOnlyTask;
 
 export {
-
 	/**
 	 * @brief Runs submitted jobs on a fixed number of worker threads.
 	 *
@@ -108,18 +107,14 @@ export {
 		 * @brief Extract the number of queued tasks from the packed worker state.
 		 */
 		static std::uint32_t pendingFromState(std::uint64_t s) noexcept {
-
 			return static_cast<std::uint32_t>(s >> 32);
-
 		}
 
 		/**
 		 * @brief Extract the number of running tasks from the packed worker state.
 		 */
 		static std::uint32_t activeFromState(std::uint64_t s) noexcept {
-
 			return static_cast<std::uint32_t>(s & ACTIVE_MASK);
-
 		}
 
 		/**
@@ -159,14 +154,12 @@ export {
 		 */
 		template <class F>
 		auto enqueue(F&& f) -> std::future<std::invoke_result_t<F>> {
-
 			// The packaged task owns the result and propagates exceptions through the future.
 			std::packaged_task<std::invoke_result_t<F>()> job(
 				[func = std::forward<F>(f)]() mutable -> decltype(auto) { return std::move(func)(); });
 			auto result = job.get_future();
 			submitTask(std::move(job));
 			return result;
-
 		}
 
 		/**
@@ -184,10 +177,8 @@ export {
 		 * @brief Report whether both the queued and running task counts are zero.
 		 */
 		bool isIdle() const {
-
 			std::uint64_t s = task_state.load(std::memory_order_acquire);
 			return pendingFromState(s) == 0 && activeFromState(s) == 0;
-
 		}
 
 		/**
@@ -199,18 +190,14 @@ export {
 		 * @brief Return the current number of queued tasks.
 		 */
 		std::uint64_t pendingCount() const {
-
 			return pendingFromState(task_state.load(std::memory_order_acquire));
-
 		}
 
 		/**
 		 * @brief Return the current number of running tasks.
 		 */
 		std::uint64_t activeCount() const {
-
 			return activeFromState(task_state.load(std::memory_order_acquire));
-
 		}
 	};
 
@@ -219,5 +206,4 @@ export {
 	 *        Defined in src/threadpool/threadpool.cpp.
 	 */
 	ThreadPool& getStaticThreadPool();
-
 }

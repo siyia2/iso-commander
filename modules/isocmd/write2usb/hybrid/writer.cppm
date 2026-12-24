@@ -21,6 +21,4 @@ export {
 	 * @return True on successful writing and requested verification; false on failure or cancellation.
 	 */
 	bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std::size_t progressIndex, std::vector<ProgressInfo>& progressData);
-
-
 }

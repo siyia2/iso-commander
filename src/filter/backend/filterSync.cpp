@@ -23,9 +23,7 @@ static std::vector<std::size_t> refreshedMatches(
 	const std::vector<std::string>& files,
 	const std::unordered_set<std::string>& oldPaths,
 	const FilteringState& filter,
-	const std::vector<std::string>& displayed)
-{
-
+	const std::vector<std::string>& displayed) {
 	std::unordered_set<std::string_view> retained(displayed.begin(), displayed.end(), displayed.size());
 	std::vector<bool> matched(files.size());
 	std::vector<std::size_t> candidates;
@@ -50,7 +48,6 @@ static std::vector<std::size_t> refreshedMatches(
 		if (matched[i]) result.push_back(i);
 	}
 	return result;
-
 }
 
 /**
@@ -72,9 +69,7 @@ void refreshFilterKeepingResults(
 	const std::unordered_set<std::string>& oldPaths,
 	std::optional<FilteringState>& activeFilter,
 	std::vector<std::string>& filteredFiles,
-	bool& isFiltered)
-{
-
+	bool& isFiltered) {
 	if (!isFiltered || !activeFilter.has_value()) return;
 
 	auto result = refreshedMatches(newGlobal, oldPaths, *activeFilter, filteredFiles);
@@ -91,7 +86,6 @@ void refreshFilterKeepingResults(
 	}
 
 	activeFilter->originalIndices = std::move(result);
-
 }
 
 /**
@@ -102,9 +96,7 @@ void refreshFilterKeepingResults(
 void refreshFilteredSourceIndices(
 	const std::vector<std::string>& globalIsoFileList,
 	std::optional<FilteringState>& activeFilter,
-	std::vector<std::string>& filteredFiles)
-{
-
+	std::vector<std::string>& filteredFiles) {
 	if (!activeFilter || filteredFiles.empty()) return;
 
 	std::unordered_set<std::string_view> wanted(filteredFiles.begin(), filteredFiles.end());
@@ -120,5 +112,4 @@ void refreshFilteredSourceIndices(
 	for (auto i : indices) ordered.push_back(globalIsoFileList[i]);
 	filteredFiles.swap(ordered);
 	activeFilter->originalIndices = std::move(indices);
-
 }

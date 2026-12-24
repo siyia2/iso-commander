@@ -38,7 +38,6 @@ using namespace IsoCli;
  *        Unless silentMode is set, print BoldReset and a newline before the message.
  */
 void IsoCli::verboseInfo(bool silentMode, std::string_view msg) {
-
 	if (silentMode) return;
 	std::cout << UI::Palette::BoldReset << "\n" << msg;
 }
@@ -56,7 +55,6 @@ void IsoCli::verboseInfo(bool silentMode, std::initializer_list<std::string_view
  *        Gated by silentMode.
  */
 void IsoCli::verboseWarn(bool silentMode, std::string_view msg) {
-
 	if (silentMode) return;
 	const PrintListTheme c = getListColors();
 	std::cout << c.num << "\n\n" << msg << UI::Palette::Reset << "\n\n";
@@ -70,7 +68,6 @@ void IsoCli::verboseWarn(bool silentMode, std::string_view msg) {
  * Adds a terminating period if the reason does not already have one.
  */
 void IsoCli::warnMsg(bool silentMode, std::string_view reason, std::string_view path) {
-
 	if (silentMode) return;
 	const PrintListTheme c = getListColors();
 	std::cerr << c.num << "\n" << "Warning: ";
@@ -96,7 +93,6 @@ void IsoCli::warnFilesystemError(bool silentMode, std::string_view prefix,
  *        Always shown regardless of silentMode.
  */
 void IsoCli::errMsg(std::string_view msg) {
-
 	const PrintListTheme c = getListColors();
 	std::cerr << c.indexA << "\n" << "Error: " << msg << UI::Palette::Reset << "\n\n";
 }
@@ -128,7 +124,6 @@ static void scanDirectory(const fs::path& dir, const ParsedArgs& args, int depth
  */
 bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErrors,
 	bool (*accept)(const fs::path&), std::string_view invalid, bool* noScanDir) {
-
 	std::unordered_set<std::string_view> seen;
 	for (const auto& raw : args.paths) {
 		if (GlobalState::g_operationCancelled.load()) {
@@ -166,14 +161,12 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 		hasErrors = true;
 	}
 	return false;
-
 }
 
 /**
  * @brief Schedule sorted mount or unmount requests and account for unclaimed paths on cancellation.
  */
 static void runMountBatch(const InputSet& inputs, bool mounting, bool silent, OperationBatchResults& r) {
-
 	std::vector<std::string> paths(inputs.begin(), inputs.end());
 	sortStringsLexically(paths);
 	auto process = [&](const std::vector<std::string>& batch) {
@@ -203,7 +196,6 @@ static void runMountBatch(const InputSet& inputs, bool mounting, bool silent, Op
 	const auto first = next.load();
 	if (GlobalState::g_operationCancelled.load() && first < paths.size())
 		process(std::vector<std::string>(paths.begin() + first, paths.end()));
-
 }
 
 /**

@@ -8,7 +8,6 @@
 export module isocmd.input.lineEditor.inputHandling;
 
 export {
-
 	// --- Line Editor Interface & UI Customization ---
 	// High-level wrapper functions for the line editor interactive prompt.
 
@@ -21,5 +20,4 @@ export {
 	 * @brief Disable completion and history navigation during a confirmation prompt.
 	 */
 	void disableLineEditorForConfirmation();
-
 }

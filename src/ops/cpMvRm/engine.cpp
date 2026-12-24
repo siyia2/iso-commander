@@ -103,7 +103,6 @@ bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
 }
 
 namespace {
-
 	using Destinations = std::vector<fs::path>;
 
 	/**
@@ -147,12 +146,9 @@ namespace {
 	/**
 	 * @brief Check whether the last destination can receive the source by rename.
 	 */
-	bool canRenameMultiDestSource(const fs::path& srcPath, posix::Stat& st)
-	{
-
+	bool canRenameMultiDestSource(const fs::path& srcPath, posix::Stat& st) {
 		return posix::lstat(srcPath.c_str(), &st) == 0 &&
 			posix::isRegular(st.st_mode) && st.st_nlink == 1;
-
 	}
 
 	// Prefer the last eligible destination on the source filesystem. st_dev
@@ -164,9 +160,7 @@ namespace {
 		const fs::path& srcPath,
 		const Destinations& destDirs,
 		bool overwriteExisting
-	)
-	{
-
+	) {
 		posix::Stat sourceStat {};
 		if (!canRenameMultiDestSource(srcPath, sourceStat)) return std::nullopt;
 
@@ -189,7 +183,6 @@ namespace {
 			return i - 1;
 		}
 		return std::nullopt;
-
 	}
 
 	// Unlike a single-destination move, leave a failed rename to the normal
@@ -306,7 +299,6 @@ namespace {
 				reportErrorCpMvRm(ctx, TransferError::RemoveSource, dir, name);
 		}
 	};
-
 } // namespace
 
 /** @brief Record selected paths and symlink targets before any worker can replace a destination. */
@@ -335,9 +327,7 @@ void executeFileOperationChunk(
 	const FileOperationOptions& options,
 	const std::vector<int>& chunk,
 	FileOperationProgress& progress
-)
-{
-
+) {
 	// Thread-local batched reporter.
 	BatchReporter reporter;
 
@@ -352,9 +342,7 @@ void executeFileOperationChunk(
 		.failedTasks = &progress.failedTasks,
 		.operationSuccessful = operationSuccessful,
 		.changeOwnership = [&](const fs::path& path) {
-
 			posix::chown(path.c_str(), real_uid, real_gid);
-
 		},
 		.completedBytes = &progress.completedBytes,
 		.cancelledTasks = progress.cancelledTasks,
@@ -383,5 +371,4 @@ void executeFileOperationChunk(
 
 	// Flush any remaining batched messages.
 	reporter.flush();
-
 }

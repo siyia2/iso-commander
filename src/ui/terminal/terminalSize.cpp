@@ -14,18 +14,15 @@ import isocmd.platform.posix;
  * @brief Return an unknown size if stdout has no usable terminal dimensions.
  */
 TermSize queryTerminalSize() {
-
 	posix::winsize ws{};
 	if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) != 0) return {};
 	return {ws.ws_col, ws.ws_row};
-
 }
 
 /**
  * @brief Retain the last valid pair atomically for callers on different threads.
  */
 TermSize terminalSize() {
-
 	static std::atomic<std::uint64_t> lastGood{0};
 	const auto size = queryTerminalSize();
 	if (size.known()) {
@@ -35,7 +32,6 @@ TermSize terminalSize() {
 
 	const auto packed = lastGood.load(std::memory_order_relaxed);
 	return {static_cast<std::size_t>(packed >> 32), static_cast<std::size_t>(packed & 0xFFFFFFFFu)};
-
 }
 
 /**
@@ -48,7 +44,6 @@ TermSize terminalSize() {
  * @return Header without its final newline, or empty if no newline exists.
  */
 std::string promptHeaderForRepaint(std::string_view prompt) {
-
 	const std::size_t nl = prompt.rfind('\n');
 
 	if (nl == std::string_view::npos) return {};
@@ -65,5 +60,4 @@ std::string promptHeaderForRepaint(std::string_view prompt) {
 	}
 
 	return out;
-
 }

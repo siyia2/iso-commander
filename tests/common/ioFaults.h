@@ -13,7 +13,6 @@
 // A rule matches one explicitly registered file/device identity,
 // never an arbitrary descriptor or a path prefix.
 namespace isocmd_tests::io_faults {
-
 	enum class Call { Read, Write, Pwrite, Fsync, SyncRange, Fallocate, Truncate, Close, Count };
 	enum class Kind { Pass, Error, Zero, Short, CancelAfterShort, UnalignedShort, CorruptRead };
 	struct Step {
@@ -28,36 +27,28 @@ namespace isocmd_tests::io_faults {
 	 * @brief Create a failing syscall step with the requested error number.
 	 */
 	inline Step error(int code) {
-
 		return {Kind::Error, code};
-
 	}
 
 	/**
 	 * @brief Simulate a transfer that makes no progress.
 	 */
 	inline Step zero() {
-
 		return {Kind::Zero};
-
 	}
 
 	/**
 	 * @brief Arrange to alter the data returned by a read.
 	 */
 	inline Step corruptRead() {
-
 		return {Kind::CorruptRead};
-
 	}
 
 	/**
 	 * @brief Limit the next transfer to the requested byte count.
 	 */
 	inline Step shortTransfer(std::size_t n) {
-
 		return {Kind::Short, 0, n};
-
 	}
 
 	// Emulate a kernel reporting an unaligned count from an aligned O_DIRECT
@@ -68,29 +59,23 @@ namespace isocmd_tests::io_faults {
 	 * @brief Simulate a direct transfer ending off a sector boundary.
 	 */
 	inline Step unalignedDirectShort(std::size_t sector) {
-
 		return {Kind::UnalignedShort, 0, sector};
-
 	}
 
 	/**
 	 * @brief Request cancellation immediately after a partial transfer.
 	 */
 	inline Step cancelAfterShort(std::size_t n, void (*cancel)()) {
-
 		return {Kind::CancelAfterShort, 0, n, cancel};
-
 	}
 
 	/**
 	 * @brief Run the observation callback just before the intercepted operation.
 	 */
 	inline Step observeBefore(void (*observe)()) {
-
 		Step step;
 		step.before = observe;
 		return step;
-
 	}
 
 	struct Identity {
@@ -100,11 +85,9 @@ namespace isocmd_tests::io_faults {
 		 * @brief Capture the descriptor identity used to restrict fault injection.
 		 */
 		explicit Identity(int fd) {
-
 			if (posix::fstat(fd, &value) != 0) throw std::runtime_error("fault target fstat failed");
 			if (!posix::isRegular(value.st_mode) && !posix::isBlock(value.st_mode))
 				throw std::runtime_error("fault target must be a regular file or verified block device");
-
 		}
 
 		/**
@@ -128,23 +111,19 @@ namespace isocmd_tests::io_faults {
 		 * @brief Install an ordered sequence of faults for a specific file.
 		 */
 		void set(const Identity& identity, std::initializer_list<Step> sequence) {
-
 			target = identity;
 			steps = sequence;
 			calls = 0;
 			statusFlags = -1;
 			descriptorFlags = -1;
 			effects = 0;
-
 		}
 
 		/**
 		 * @brief Report whether the planned fault steps have all run.
 		 */
 		bool consumed() const {
-
 			return calls.load() >= steps.size();
-
 		}
 	};
 
@@ -155,9 +134,7 @@ namespace isocmd_tests::io_faults {
 		 * @brief Return the injection plan for a particular system call.
 		 */
 		Rule& operator[](Call op) {
-
 			return rules[static_cast<std::size_t>(op)];
-
 		}
 	};
 
@@ -185,5 +162,4 @@ namespace isocmd_tests::io_faults {
 		 */
 		Scope& operator=(const Scope&) = delete;
 	};
-
 } // namespace isocmd_tests::io_faults

@@ -26,7 +26,6 @@ import isocmd.ui.display.themes;
  * @brief Construct the source label for a transfer result using the active display mode.
  */
 std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile) {
-
 	if (!displayConfig::toggleNamesOnly) {
 		std::string s;
 		s.reserve(srcDir.size() + srcFile.size() + 1);
@@ -34,7 +33,6 @@ std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile) {
 		return s;
 	}
 	return std::string(srcFile);
-
 }
 
 /**
@@ -46,7 +44,6 @@ std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile) {
  * remain unchanged. All status markers are followed by a space.
  */
 std::string formatVerboseLine(std::string_view operation, std::string_view line) {
-
 	if (line.empty()) return {};
 
 	// Result producers prefix their text with theme SGR sequences.
@@ -78,7 +75,6 @@ std::string formatVerboseLine(std::string_view operation, std::string_view line)
 	appendText(result, {theme.error, "✗ ", operationColor, operation, theme.label, ": ", theme.error, line});
 	if (!offset) result.append(theme.reset);
 	return result;
-
 }
 
 /**
@@ -109,7 +105,6 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
 					std::cerr << vt.red << line << vt.reset << "\n";
 				else
 					std::cout << line << "\n";
-
 			};
 
 			std::vector<std::string_view> views(messages.begin(), messages.end());
@@ -137,13 +132,11 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
  * Used to surface verbose input errors produced by dry-runs (cp/mv/rm).
  */
 void displayErrors() {
-
 	auto& errors = verboseResults.view().uniqueErrorTokenMessages;
 	if (errors.empty()) return;
 	std::cout << "\n";
 	for (const auto& error : errors) std::cout << error << "\n";
 	verboseResults.clearInputErrors();
-
 }
 
 /**
@@ -155,14 +148,12 @@ void displayErrors() {
  *         mountRecords, and umountRecords are all empty; false otherwise.
  */
 static bool hasNoValidInput() {
-
 	return !verboseResults.view().uniqueErrorTokenMessages.empty() &&
 		verboseResults.view().operationFailed.empty() &&
 		verboseResults.view().operationSkipped.empty() &&
 		verboseResults.view().operationCompleted.empty() &&
 		verboseResults.view().mountRecords.empty() &&
 		verboseResults.view().umountRecords.empty();
-
 }
 
 /**
@@ -170,7 +161,6 @@ static bool hasNoValidInput() {
  *        notice, and waits for the user to press Enter before repainting.
  */
 static void renderNoValidInputNotice() {
-
 	const auto c = getVerboseTheme();
 
 	pressEnterToReturnWithRepaint([&] {
@@ -178,7 +168,6 @@ static void renderNoValidInputNotice() {
 		clearScrollBuffer();
 		std::cout << "\n" << c.red << "No valid input provided." << UI::Palette::BoldReset << "\n";
 	});
-
 }
 
 /**
@@ -195,10 +184,8 @@ static void renderNoValidInputNotice() {
 static bool shouldClearLineEditorHistory(std::string_view operation,
 	bool isFiltered,
 	bool resetFilterAfterOperation) {
-
 	constexpr std::string_view destructive[] = {"mv", "rm", "umount"};
 	return isFiltered && resetFilterAfterOperation && std::ranges::contains(destructive, operation);
-
 }
 
 /**
@@ -228,7 +215,6 @@ static bool shouldClearLineEditorHistory(std::string_view operation,
  */
 void handleSelectIsoFilesResults(std::string_view operation, bool& verbose,
 	bool& isFiltered, bool& resetFilterAfterOperation) {
-
 	if (hasNoValidInput()) {
 		renderNoValidInputNotice();
 	} else if (verbose) {
@@ -239,22 +225,18 @@ void handleSelectIsoFilesResults(std::string_view operation, bool& verbose,
 	if (shouldClearLineEditorHistory(operation, isFiltered, resetFilterAfterOperation)) {
 		editorClearHistory();
 	}
-
 }
 
 namespace {
-
 	/** @brief Format the same path diagnostics for image and ISO searches. */
 	void appendInvalidPaths(std::string& output, const std::unordered_set<std::string>& paths,
 		const VerboseAndDatabaseTheme& vt) {
-
 		appendText(output, {color, "Invalid paths omitted from search: ", vt.red});
 		for (auto it = paths.begin(); it != paths.end(); ++it) {
 			if (it != paths.begin()) output += ' ';
 			appendText(output, {"'", *it, "'"});
 		}
 		output += color;
-
 	}
 
 	/**
@@ -263,14 +245,12 @@ namespace {
 	 * @param uniqueErrorMessages Deduplicated system-level I/O errors encountered during scanning.
 	 */
 	void printUniqueErrorMessages(const std::unordered_set<std::string>& uniqueErrorMessages) {
-
 		if (uniqueErrorMessages.empty()) return;
 
 		for (const auto& error : uniqueErrorMessages) {
 			std::cout << error;
 		}
 		std::cout << "\n";
-
 	}
 
 	/**
@@ -298,12 +278,10 @@ namespace {
 		} else if (report.hasIsoFiles && report.saveSuccess && report.newISOFound) {
 			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.magenta << report.deltaCount << " ISO imported" << vt.green << "]" << vt.bold << "\n";
 		}
-
 	}
 
 	/** @brief Show the zero total only for an all-invalid search with no processed files. */
 	void printScanTotals(const DatabaseRefreshReport& report, const VerboseAndDatabaseTheme& vt) {
-
 		if (report.hasValidPaths)
 			std::cout << "\r" << color << "Total files processed: " << report.totalProcessed << "\n";
 		if (report.invalidPaths.empty()) return;
@@ -312,7 +290,6 @@ namespace {
 		std::string paths("\n");
 		appendInvalidPaths(paths, report.invalidPaths, vt);
 		std::cout << paths << "\n";
-
 	}
 
 	/**
@@ -329,7 +306,6 @@ namespace {
 	void renderDatabaseRefreshReport(const DatabaseRefreshReport& report,
 		const VerboseAndDatabaseTheme& vt, bool cancelled,
 		const std::function<void()>& repaintCallerHeader = {}) {
-
 		SyncOutput sync;
 		clearScrollBuffer();
 
@@ -342,9 +318,7 @@ namespace {
 		          << report.totalElapsed << "s\n";
 
 		printDatabaseRefreshOutcome(report, vt, cancelled);
-
 	}
-
 } // namespace
 
 /**
@@ -353,11 +327,9 @@ namespace {
 void displayDatabaseRefreshReport(const DatabaseRefreshReport& report,
 	const VerboseAndDatabaseTheme& vt,
 	const std::function<void()>& repaintCallerHeader) {
-
 	pressEnterToContinueWithRepaint([&] {
 		renderDatabaseRefreshReport(report, vt, GlobalState::g_operationCancelled.load(), repaintCallerHeader);
 	});
-
 }
 
 /**
@@ -396,7 +368,6 @@ static std::string formatSearchDiagnostics(ImageSearchReportContext& req,
 static void printDiscoveryStatusBlocks(const ImageSearchReportContext& req,
 	const VerboseAndDatabaseTheme& vt,
 	const bool hasFindContent) {
-
 	if (GlobalState::g_operationCancelled.load()) return;
 
 	const char* const sectionPrefix = hasFindContent ? "\n\n" : "\n";
@@ -431,7 +402,6 @@ static void printDiscoveryStatusBlocks(const ImageSearchReportContext& req,
 		          << vt.yellow << "cached entries\n"
 		          << vt.reset << vt.bold << "\n";
 	}
-
 }
 
 /**
@@ -439,7 +409,6 @@ static void printDiscoveryStatusBlocks(const ImageSearchReportContext& req,
  */
 void verboseImageSearchResults(ImageSearchReportContext& req,
 	const std::function<void()>& repaintCallerHeader) {
-
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 

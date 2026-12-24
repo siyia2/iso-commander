@@ -12,7 +12,6 @@ import isocmd.ui.terminal.terminalSize;
 import isocmd.input.lineEditor.lineEditor;
 
 export {
-
 	/**
 	 * @brief Repaints a screen when the terminal size changes while a line editor
 	 *        prompt waits.
@@ -116,5 +115,4 @@ export {
 	/** @brief Read a prompt using an existing resize pipe and its repaint callback. */
 	EditorLine editWithResizePipe(const std::string& prompt, int fd,
 		const std::function<void()>& repaint, bool safetyCheck);
-
 }

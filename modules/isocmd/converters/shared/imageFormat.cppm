@@ -10,7 +10,6 @@ export module isocmd.converters.shared.imageFormat;
 import std;
 
 export {
-
 	/**
 	 * @brief One conversion backend; aliases such as GBI and BWI share their backend.
 	 */

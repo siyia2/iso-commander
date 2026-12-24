@@ -11,7 +11,6 @@ import std;
 import isocmd.infra.refreshState;
 
 export {
-
 	/**
 	 * @brief Binds the native editor's event hook to one interactive refresh session.
 	 * Construct and destroy on the editor thread, with the session still alive.
@@ -98,5 +97,4 @@ export {
 		std::atomic<bool>& messageActive,
 		std::atomic<bool>& stopSignal
 	);
-
 }

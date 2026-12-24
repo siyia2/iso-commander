@@ -28,7 +28,6 @@ namespace fs = std::filesystem;
  * @return Model name, or "Unknown Drive" if the file is absent or empty.
  */
 std::string getDriveName(const std::string& device, const DeviceDiscoveryPaths& paths) {
-
 	std::string deviceName = device.substr(device.find_last_of('/') + 1);
 	const auto sysfsPath = paths.sysBlock / deviceName / "device/model";
 
@@ -42,11 +41,9 @@ std::string getDriveName(const std::string& device, const DeviceDiscoveryPaths& 
 	}
 
 	return driveName.empty() ? "Unknown Drive" : driveName;
-
 }
 
 namespace {
-
 	/** @brief Borrow the first whitespace-delimited field of a mount-table line. */
 	static std::string_view mountSource(std::string_view line) {
 		constexpr std::string_view whitespace = " \t\r\n\v\f";
@@ -63,7 +60,6 @@ namespace {
 	 * @return Trimmed string contents of the first line, or std::nullopt on read failure.
 	 */
 	static std::optional<std::string> readTrimmedSysfsAttribute(const fs::path& attributePath) {
-
 		std::ifstream file(attributePath);
 		std::string value;
 		if (!file || !std::getline(file, value)) return std::nullopt;
@@ -74,7 +70,6 @@ namespace {
 		}
 
 		return value;
-
 	}
 
 	/**
@@ -90,7 +85,6 @@ namespace {
 	 */
 	static std::optional<fs::path> resolveSysBlockPath(const std::string& devicePath,
 		std::error_code& ec, const DeviceDiscoveryPaths& paths) {
-
 		const auto prefix = paths.dev.string() + "/";
 		if (devicePath.size() <= prefix.size() || devicePath.rfind(prefix, 0) != 0) {
 			return std::nullopt;
@@ -106,7 +100,6 @@ namespace {
 		if (!fs::exists(sysPath, ec) || ec) return std::nullopt;
 
 		return sysPath;
-
 	}
 
 	/**
@@ -120,16 +113,13 @@ namespace {
 	 * @return true if an ancestor directory contains "idVendor", false otherwise.
 	 */
 	static bool hasUsbVendorAncestor(const fs::path& canonicalSysPath, std::error_code& ec) {
-
 		for (fs::path p = canonicalSysPath; p != p.root_path(); p = p.parent_path()) {
 			if (fs::exists(p / "idVendor", ec)) return true;
 			ec.clear();
 		}
 
 		return false;
-
 	}
-
 } // namespace
 
 /**
@@ -143,7 +133,6 @@ namespace {
  */
 std::vector<DeviceIdentity> captureDeviceIdentities(
 	const std::vector<std::string>& devices, const DeviceDiscoveryPaths& paths) {
-
 	std::vector<DeviceIdentity> identities;
 	identities.reserve(devices.size());
 	for (const auto& device : devices) {
@@ -158,7 +147,6 @@ std::vector<DeviceIdentity> captureDeviceIdentities(
 		identities.emplace_back(device, sequence);
 	}
 	return identities;
-
 }
 
 /**
@@ -174,7 +162,6 @@ std::vector<DeviceIdentity> captureDeviceIdentities(
  * @return true if the device is a removable USB block device.
  */
 bool isRemovableUsbDevice(const std::string& devicePath, const DeviceDiscoveryPaths& paths) {
-
 	try {
 		std::error_code ec;
 
@@ -191,7 +178,6 @@ bool isRemovableUsbDevice(const std::string& devicePath, const DeviceDiscoveryPa
 	} catch (...) {
 		return false;
 	}
-
 }
 
 /**
@@ -205,7 +191,6 @@ bool isRemovableUsbDevice(const std::string& devicePath, const DeviceDiscoveryPa
  * @return Device paths under paths.dev (normally /dev).
  */
 std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& paths) {
-
 	std::vector<std::string> devices;
 
 	try {
@@ -247,7 +232,6 @@ std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& path
 	}
 
 	return devices;
-
 }
 
 /**
@@ -263,7 +247,6 @@ std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& path
  *         table cannot be opened.
  */
 bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& paths) {
-
 	std::ifstream mountsFile(paths.mounts);
 	if (!mountsFile.is_open()) return false;
 
@@ -286,7 +269,6 @@ bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& path
 	}
 
 	return false;
-
 }
 
 /** @brief Read the source column of the mount table for a single batch. */
@@ -348,7 +330,6 @@ bool isDeviceMounted(const std::string& device) { return isDeviceMounted(device,
  * @return Size in bytes, or @c 0 on failure or if the sysfs entry is absent.
  */
 std::uint64_t getBlockDeviceSize(const std::string& device, const DeviceDiscoveryPaths& paths) {
-
 	std::string deviceName = device.substr(device.find_last_of('/') + 1);
 	std::ifstream sizeFile(paths.sysBlock / deviceName / "size");
 
@@ -358,15 +339,12 @@ std::uint64_t getBlockDeviceSize(const std::string& device, const DeviceDiscover
 	// sysfs /size is always in 512-byte units regardless of
 	// the drive's physical sector size
 	return sectors * 512ULL;
-
 }
 
 /**
  * @brief Read the device capacity in bytes, returning zero if unavailable.
  */
 std::uint64_t getBlockDeviceSize(const std::string& device) {
-
 	return getBlockDeviceSize(device, {});
-
 }
 

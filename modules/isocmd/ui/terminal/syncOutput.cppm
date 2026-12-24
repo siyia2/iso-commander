@@ -10,7 +10,6 @@ export module isocmd.ui.terminal.syncOutput;
 import std;
 
 export {
-
 	/**
 	 * @brief Synchronized-output (DEC mode 2026) control sequences, kept as named
 	 * constants so callers that write the sequences by hand stay in sync
@@ -65,5 +64,4 @@ export {
 	private:
 		std::size_t generation_;
 	};
-
 }

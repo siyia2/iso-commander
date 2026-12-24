@@ -34,7 +34,6 @@ import isocmd.ui.display.themes;
  * @return Number of non-empty lines, or -1 if the file cannot be opened.
  */
 static int countNonEmptyLines(const std::string& filePath) {
-
 	std::ifstream file(filePath);
 
 	if (!file.is_open()) {
@@ -54,7 +53,6 @@ static int countNonEmptyLines(const std::string& filePath) {
 
 	file.close();
 	return nonEmptyLineCount;
-
 }
 
 /**
@@ -166,7 +164,6 @@ static void displayStatistics(
 				if (const auto kind = ImageCacheStore::kindFor(info.key))
 					printCache(info.label, path, imageCaches.entry(*kind).files.size());
 			}
-
 		} catch (const std::filesystem::filesystem_error& e) {
 			std::cerr
 				<< "\n" << error
@@ -223,7 +220,6 @@ static void clearIsoDatabaseCommand(const std::function<void()>& repaintHeader) 
 
 	if (!clearIsoDatabase()) {
 		auto render = [&] {
-
 			SyncOutput sync;
 			clearScrollBuffer();
 
@@ -237,7 +233,6 @@ static void clearIsoDatabaseCommand(const std::function<void()>& repaintHeader) 
 				<< "Error clearing ISO database: "
 				<< db.warning << "File missing or inaccessible"
 				<< db.error << ".\033[J" << std::endl;
-
 		};
 
 		pressEnterToContinueWithRepaint(render);
@@ -245,7 +240,6 @@ static void clearIsoDatabaseCommand(const std::function<void()>& repaintHeader) 
 		bool firstDraw = true;
 
 		auto render = [&] {
-
 			SyncOutput sync;
 
 			if (!firstDraw && repaintHeader) {
@@ -258,7 +252,6 @@ static void clearIsoDatabaseCommand(const std::function<void()>& repaintHeader) 
 				<< "\n" << db.highlight
 				<< "ISO database cleared successfully."
 				<< "\033[J" << std::endl;
-
 		};
 
 		pressEnterToContinueWithRepaint(render);
@@ -272,14 +265,12 @@ static void clearIsoDatabaseCommand(const std::function<void()>& repaintHeader) 
  */
 bool dispatchIsoSearchCommand(const std::string& input,
 	const std::function<void()>& repaintHeader) {
-
 	if (dispatchSharedSearchCommand(input, true, repaintHeader)) return true;
 	if (input == "!clr") {
 		clearIsoDatabaseCommand(repaintHeader);
 		return true;
 	}
 	return input.find_first_not_of(" \t\n\r") == std::string::npos;
-
 }
 
 /**
@@ -306,7 +297,6 @@ static void ramCacheList(std::vector<std::string>& files,
 	const std::string& fileExtension,
 	ImageFormat kind,
 	const std::function<void()>& repaintHeader) {
-
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
@@ -319,7 +309,6 @@ static void ramCacheList(std::vector<std::string>& files,
 		bool firstDraw = true;
 
 		auto render = [&] {
-
 			SyncOutput sync;
 
 			if (!firstDraw && repaintHeader) repaintHeader();
@@ -328,7 +317,6 @@ static void ramCacheList(std::vector<std::string>& files,
 			std::cout << "\n" << dt.yellow << "No cached " << fileExtension
 			          << " entries to display.\033[J"
 			          << dt.reset << "\n";
-
 		};
 		pressEnterToContinueWithRepaint(render);
 
@@ -338,7 +326,6 @@ static void ramCacheList(std::vector<std::string>& files,
 	}
 
 	files = activeCache;
-
 }
 
 /**
@@ -350,7 +337,6 @@ static void ramCacheList(std::vector<std::string>& files,
  */
 static void clearRamCache(ImageFormat kind, std::string_view cacheType,
 	const std::function<void()>& repaintHeader) {
-
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
@@ -362,7 +348,6 @@ static void clearRamCache(ImageFormat kind, std::string_view cacheType,
 	bool firstDraw = true;
 
 	auto render = [&, cacheType, cacheIsEmpty] {
-
 		SyncOutput sync;
 
 		if (!firstDraw && repaintHeader) repaintHeader();
@@ -377,13 +362,11 @@ static void clearRamCache(ImageFormat kind, std::string_view cacheType,
 			          << " cache cleared.\033[J"
 			          << dt.reset << "\n";
 		}
-
 	};
 
 	pressEnterToContinueWithRepaint(render);
 
 	clearScrollBuffer();
-
 }
 
 /**
@@ -414,7 +397,6 @@ bool dispatchImageSearchCommand(const std::string& input,
 	bool& list,
 	std::shared_ptr<RefreshState> state,
 	const std::function<void()>& repaintHeader) {
-
 	if (dispatchSharedSearchCommand(input, false, repaintHeader)) return true;
 	if (input == "!clr") {
 		clearRamCache(kind, formatLabel, repaintHeader);
@@ -429,5 +411,4 @@ bool dispatchImageSearchCommand(const std::string& input,
 		return true;
 	}
 	return false;
-
 }

@@ -59,20 +59,16 @@ PageAction navigatePage(std::string_view command, std::size_t total, std::size_t
 }
 
 namespace {
-
 	/** @brief Leave list mode while displaying selection help. */
 	void handleHelpCommand(bool isUnmount, bool isMount, std::atomic<bool>* atList,
 		std::atomic<bool>* filtering) {
-
 		bool wasAtList = atList && atList->exchange(false);
 		helpSelections(wasAtList, isUnmount, isMount);
 		if (filtering) filtering->store(false);
-
 	}
 
 	/** @brief Rebuild filtered indices after switching the filename sort key. */
 	void toggleNames(bool filtered, std::vector<std::string>& files, const ImageFormatInfo* conversion) {
-
 		displayConfig::toggleNamesOnly = !displayConfig::toggleNamesOnly;
 		sortAfterFilenamesOnlyFlag();
 		if (!filtered || !activeFilter) return;
@@ -84,24 +80,20 @@ namespace {
 			auto lock = isoListStore.lock();
 			refreshFilteredSourceIndices(isoListStore.view(), activeFilter, files);
 		}
-
 	}
 
 	/** @brief Select the layout setting that belongs to the current operation. */
 	bool& listLayout(std::string_view operation, bool conversion) {
-
 		if (operation == "umount") return displayConfig::toggleFullListUmount;
 		if (operation == "mount") return displayConfig::toggleFullListMount;
 		if (operation == "write2usb") return displayConfig::toggleFullListWrite2usb;
 		if (conversion) return displayConfig::toggleFullListConvert2iso;
 		return displayConfig::toggleFullListCpMvRm;
-
 	}
 
 	/** @brief Apply one of the two display switches, preserving disabled commands. */
 	bool changeLayout(std::string_view command, std::string_view operation,
 		bool filtered, bool& needsSorting, std::vector<std::string>& files) {
-
 		const bool unmount = operation == "umount";
 		const auto format = std::ranges::find(imageFormats, operation, &ImageFormatInfo::operation);
 		const bool conversion = format != std::end(imageFormats);
@@ -117,9 +109,7 @@ namespace {
 			return false;
 		}
 		return true;
-
 	}
-
 } // namespace
 
 /**
@@ -145,7 +135,6 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
 	bool& isFiltered, bool& needsScreenClear, const std::string& operation,
 	bool& needsSorting, std::atomic<bool>* isAtISOList,
 	std::vector<std::string>& filteredFiles, std::atomic<bool>* filteringIndicator) {
-
 	auto& [totalPages, currentPage] = position;
 
 	if (command.find("//") != std::string::npos)
@@ -166,7 +155,6 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
 		return false;
 	needsScreenClear = true;
 	return true;
-
 }
 
 /**
@@ -174,7 +162,6 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
  * Keep the arrow and filename visible before allocating space to the directory.
  */
 static std::string selectedPathRow(std::string_view path, std::size_t usableCols, const CpMvRmColors& colors) {
-
 	const auto slash = path.rfind('/');
 	const auto name = slash == path.npos ? path : path.substr(slash + 1);
 	std::string row;
@@ -195,7 +182,6 @@ static std::string selectedPathRow(std::string_view path, std::size_t usableCols
 	if (usableCols) fitRowToWidth(row, 0, usableCols);
 	appendText(row, {UI::Palette::BoldReset, "\n"});
 	return row;
-
 }
 
 /**
@@ -217,7 +203,6 @@ static void drawPaginatedPage(const std::vector<std::string>& entries,
 	std::size_t totalPages,
 	const PrintListTheme& c,
 	bool withErrors) {
-
 	const std::size_t totalEntries = entries.size();
 	const std::size_t start = disablePagination ? 0 : (currentPage * GlobalState::ITEMS_PER_PAGE);
 	const std::size_t end = disablePagination ? totalEntries : std::min(start + GlobalState::ITEMS_PER_PAGE, totalEntries);
@@ -257,7 +242,6 @@ static void drawPaginatedPage(const std::vector<std::string>& entries,
 		if (currentPage < totalPages - 1)  std::cout << "[PgDn] Next | ";
 		std::cout << "[g#] ↵ GoTo" << UI::Palette::BoldReset << "\n";
 	}
-
 }
 
 /**
@@ -285,7 +269,6 @@ std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
 	const std::function<void(bool)>& setupEnvironmentFn,
 	std::size_t& currentPage,
 	bool disableTabCompletion) {
-
 	const PrintListTheme c = getListColors();
 
 	bool disablePagination = (GlobalState::ITEMS_PER_PAGE <= 0 || entries.size() <= GlobalState::ITEMS_PER_PAGE);
@@ -294,9 +277,7 @@ std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
 
 	bool isPageTurn = false;
 	auto drawPage = [&](bool withErrors) {
-
 		drawPaginatedPage(entries, currentPage, disablePagination, totalPages, c, withErrors);
-
 	};
 
 	while (true) {
@@ -308,12 +289,10 @@ std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
 
 
 		const auto repaint = [&] {
-
 			drawPage(false);
 			std::cout << promptHeaderForRepaint(finalPrompt) << "\n";
 			repaintCompletionListing();
 			std::cout << "\033[A";
-
 		};
 
 		EditorLine input = editLineWithResize(
@@ -328,5 +307,4 @@ std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
 		if (action == PageAction::Selected) isPageTurn = true;
 		if (action == PageAction::Input) return userInput;
 	}
-
 }

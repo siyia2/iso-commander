@@ -17,7 +17,6 @@ import isocmd.infra.stringCaches;
  * @return A tuple of {DirectoryISOs/Part, FilenamePart, ~HashPart}.
  */
 std::tuple<std::string_view, std::string_view, std::string_view> parseMountPointComponents(std::string_view dir) {
-
 	static constexpr std::string_view kDelim = "ISOs/";
 
 	auto& cache = GlobalCaches::cachedParsesForUmount;
@@ -30,6 +29,5 @@ std::tuple<std::string_view, std::string_view, std::string_view> parseMountPoint
 	auto [it, inserted] = cache.try_emplace(std::string(dir), dir.substr(0, start),
 	                                      dir.substr(start, split - start), dir.substr(split));
 	return it->second;
-
 }
 

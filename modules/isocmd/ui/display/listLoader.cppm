@@ -13,7 +13,6 @@ import isocmd.infra.refreshState;
 import isocmd.ui.display.printList;
 
 export {
-
 	/**
 	 * @brief Reload the database when dirty and render the current ISO view.
 	 */
@@ -29,5 +28,4 @@ export {
 	 */
 	void loadAndDisplayImageFiles(std::vector<std::string>& files, const std::string& key,
 		bool& needsSorting, bool filtered, bool list, const PrintListContext& context);
-
 }

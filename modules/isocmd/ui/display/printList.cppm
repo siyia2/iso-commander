@@ -12,7 +12,6 @@ import isocmd.ui.display.listView;
 import isocmd.infra.refreshState;
 
 export {
-
 	/**
 	 * @brief Holds the state and options required for printList.
 	 */
@@ -42,5 +41,4 @@ export {
 		const std::string& listType,
 		const std::string& listSubType,
 		const PrintListContext& ctx);
-
 }

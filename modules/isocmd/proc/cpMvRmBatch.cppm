@@ -11,7 +11,6 @@ export module isocmd.proc.cpMvRmBatch;
 import std;
 
 export {
-
 	/**
 	 * @brief Processes a user selection for Copy, Move, or Remove.
 	 */
@@ -23,5 +22,4 @@ export {
 		bool &filterHistory,
 		bool &verbose
 	);
-
 }

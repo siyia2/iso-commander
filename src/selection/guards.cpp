@@ -15,28 +15,22 @@ import isocmd.input.lineEditor.completion;
  * @brief Installs the custom line-editor keybindings used during selection.
  */
 LineEditorKeybindingGuard::LineEditorKeybindingGuard() {
-
 	setup_custom_keybindingsForSelect();
-
 }
 
 /**
  * @brief Resets selection keybindings and clears retained pending editor text.
  */
 LineEditorKeybindingGuard::~LineEditorKeybindingGuard() {
-
 	reset_custom_keybindingsForSelect();
 	RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
-
 }
 
 /**
  * @brief Reinstalls the custom selection keybindings after a temporary reset.
  */
 void LineEditorKeybindingGuard::restore() {
-
 	setup_custom_keybindingsForSelect();
-
 }
 
 /**
@@ -45,11 +39,9 @@ void LineEditorKeybindingGuard::restore() {
  * Always clears the session filtering indicator when leaving the guarded scope.
  */
 IsoListStateGuard::~IsoListStateGuard() {
-
 	if (!isUnmountCheck_()) {
 		isAtISOList_.store(wasAtList_, std::memory_order_release);
 	}
 
 	filteringIndicator_.store(false, std::memory_order_release);
-
 }

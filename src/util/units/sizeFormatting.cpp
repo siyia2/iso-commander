@@ -15,7 +15,6 @@ import std;
  * @return Formatted size with two decimal places and a spaced IEC unit suffix.
  */
 std::string formatFileSize(double bytes) {
-
 	constexpr const char* units[] = {"B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"};
 	std::size_t unit = 0;
 	while (bytes >= 1024 && unit < 6) {
@@ -25,7 +24,6 @@ std::string formatFileSize(double bytes) {
 	std::ostringstream oss;
 	oss << std::fixed << std::setprecision(2) << bytes << " " << units[unit];
 	return oss.str();
-
 }
 
 /**
@@ -35,10 +33,8 @@ std::string formatFileSize(double bytes) {
  *         with a space before the unit and no decimal places.
  */
 std::string formatDatabaseSize(std::uintmax_t bytes) {
-
 	if (bytes < 1024) return std::to_string(bytes) + " B";
 	std::ostringstream oss;
 	oss << std::fixed << std::setprecision(0) << bytes / 1024.0 << " KiB";
 	return oss.str();
-
 }

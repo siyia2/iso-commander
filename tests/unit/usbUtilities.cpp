@@ -14,21 +14,17 @@ import isocmd.write2usb.util.checksum;
 import isocmd.infra.cancellation;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Exercise ISO signature detection.
 	 */
 	void isoType() {
-
 		TempDir tmp;
 		const auto path = tmp.path / "fixture.iso";
 		const auto check = [&](const std::string& bytes, bool optical, bool windows) {
-
 			{ std::ofstream out(path, std::ios::binary | std::ios::trunc); out.write(bytes.data(), bytes.size()); CHECK(out.good()); }
 			ReadFd f(path);
 			CHECK(iso_detect::hasIso9660OrUdfDescriptor(f.fd) == optical);
 			CHECK(iso_detect::hasWindowsInstallSignatures(f.fd, static_cast<posix::off_t>(bytes.size())) == windows);
-
 		};
 		check("tiny", false, false);
 		std::string bytes(65536, '\0');
@@ -51,11 +47,9 @@ namespace isocmd_tests {
 			std::string encoded(65536, '\0');
 			encoded.replace(32768, 6, "\001CD001", 6);
 			const auto encode = [little](std::string_view s) {
-
 				std::string result;
 				for (char c : s) { result += little ? c : '\0'; result += little ? '\0' : c; }
 				return result;
-
 			};
 			encoded.replace(40000, 16, encode("BOOT.WIM"));
 			encoded.replace(41000, 14, encode("bootmgr"));
@@ -75,12 +69,10 @@ namespace isocmd_tests {
 		boundary.replace(window - 7, 8, std::string(8, '\0'));
 		boundary.replace(window, 8, "boot.wim");
 		check(boundary, true, false);
-
 	}
 
 	/** @brief Independent bitwise CRC-64/ECMA-182 reference. */
 	static std::uint64_t referenceChecksum(const char* data, std::size_t size) {
-
 		std::uint64_t reference = 0;
 		for (std::size_t i = 0; i < size; ++i) {
 			reference ^= static_cast<std::uint64_t>(static_cast<unsigned char>(data[i])) << 56;
@@ -88,12 +80,10 @@ namespace isocmd_tests {
 				reference = (reference << 1) ^ ((reference >> 63) ? 0x42F0E1EBA9EA3693ULL : 0);
 		}
 		return reference;
-
 	}
 
 	/** @brief Compare whole and incremental hardware updates with the bitwise oracle. */
 	static void checkChecksumInput(const char* data, std::size_t size) {
-
 		const auto reference = referenceChecksum(data, size);
 		usb_verify::Checksum64 whole, pieces;
 		whole.update(data, size);
@@ -105,12 +95,10 @@ namespace isocmd_tests {
 		pieces.update(data, 0);
 		CHECK(whole.value == reference);
 		CHECK(pieces.value == reference);
-
 	}
 
 	/** @brief Exercise folding boundaries, all alignment offsets and USB-sized buffers. */
 	static void checkChecksumFolding() {
-
 		constexpr std::size_t bufferSize = 4 * 1024 * 1024;
 		std::string payload(bufferSize + 16, '\0');
 		for (std::size_t i = 0; i < payload.size(); ++i)
@@ -122,14 +110,12 @@ namespace isocmd_tests {
 			checkChecksumInput(payload.data(), n);
 		checkChecksumInput(payload.data(), bufferSize);
 		checkChecksumInput(payload.data() + 1, bufferSize + 1);
-
 	}
 
 	/**
 	 * @brief Checks CRC-64 calculation and readback verification outcomes.
 	 */
 	void checksumVerification() {
-
 		using namespace usb_verify;
 		Checksum64 crc;
 		crc.update("123456789", 9);
@@ -181,14 +167,11 @@ namespace isocmd_tests {
 			 * @brief Clear the temporary test overrides on scope exit.
 			 */
 			~Reset() {
-
 				GlobalState::g_operationCancelled = false;
-
 			} } reset;
 
 		GlobalState::g_operationCancelled = true;
 		CHECK(!verifyFile(path, 0, 0, buffer, sizeof buffer, badProgress));
-
 	}
 
 	/**
@@ -225,7 +208,6 @@ namespace isocmd_tests {
 	 * @brief Check initial row fields and write-completion flags.
 	 */
 	static void checkProgressRows(const std::vector<ProgressInfo>& progress) {
-
 		for (int i = 0; i < 4096; ++i) {
 			const auto& p = progress[i];
 			CHECK(p.filename == std::to_string(i) && p.device == "fake-device" && p.sourcePath == "source.iso" && p.totalSize == "4 MiB");
@@ -236,14 +218,12 @@ namespace isocmd_tests {
 			CHECK(p.bytesWritten.load() == i * 4096u && p.progress.load() == i % 101 && p.speed.load() == i * 0.5);
 			CHECK(p.verificationSpeed.load() == i * 0.25);
 		}
-
 	}
 
 	/**
 	 * @brief Verify that moving an inactive row preserves its counters and metadata.
 	 */
 	static void checkProgressMove(std::vector<ProgressInfo>& progress) {
-
 		ProgressInfo target("", "", "", "");
 		target = std::move(progress.back());
 		CHECK(target.filename == "4095" && target.bytesWritten.load() == 4095u * 4096u);
@@ -252,14 +232,12 @@ namespace isocmd_tests {
 		CHECK(target.writeCompleted && target.verificationSpeed == 4095 * 0.25);
 		auto& alias = target; target = std::move(alias);
 		CHECK(target.filename == "4095" && target.progress.load() == 4095 % 101);
-
 	}
 
 	/**
 	 * @brief Exercise progress state and aligned buffers.
 	 */
 	void progressAndBuffer() {
-
 		CHECK(makeIsoInfo("test.iso", "test.iso", 0).sizeStr == "0.00 B");
 		CHECK(makeIsoInfo("test.iso", "test.iso", 1280ULL << 20).sizeStr == "1.25 GiB");
 
@@ -283,7 +261,5 @@ namespace isocmd_tests {
 			CHECK(std::all_of(buffer.data, buffer.data + buffer.size,
 				[](char value) { return value == 0x5a; }));
 		}
-
 	}
-
 } // namespace isocmd_tests

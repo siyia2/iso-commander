@@ -10,7 +10,6 @@ export module isocmd.infra.stringCaches;
 import std;
 
 export {
-
 	/** @brief Allow cache lookups by string view without allocating a temporary string. */
 	struct StringViewHash {
 		using is_transparent = void;
@@ -43,5 +42,4 @@ export {
 			std::equal_to<>
 		> cachedParsesForUmount;
 	}
-
 }

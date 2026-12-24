@@ -14,9 +14,7 @@ import isocmd.ui.bar.progressBar;
 import isocmd.ui.display.themes;
 
 namespace isocmd_tests {
-
 	namespace {
-
 		/**
 		 * @brief Simulate a background editor event during progress reporting.
 		 */
@@ -27,19 +25,16 @@ namespace isocmd_tests {
 		 * @brief Runs inside the native editor after the verbose prompt hooks are installed.
 		 */
 		int checkVerboseResizeSetup() {
-
 			CHECK(editorResizeHook && editorResizeWakeFd >= 0);
 			CHECK(!editorEventHook && !editorCatchSigwinch && editorResizeSafetyCheck);
 			++verbosePromptChecks;
 			return 0;
-
 		}
 
 		/**
 		 * @brief Changes worker counters after SIGINT, while the bar is still running.
 		 */
 		void interruptedProgress(bool trackBytes) {
-
 			GlobalState::g_operationCancelled = false;
 			setupSignalHandlerCancellations();
 			std::atomic<std::size_t> completed{3}, failed{2}, skipped{1}, bytes{200}, cancelled{0};
@@ -77,14 +72,12 @@ namespace isocmd_tests {
 			worker.join();
 			CHECK(!verbose && GlobalState::g_operationCancelled);
 			CHECK(completed == 4 && failed == 4 && skipped == 2 && bytes == 900);
-
 		}
 
 		/**
 		 * @brief Exercises completion before the first live frame, with and without cancellation.
 		 */
 		void immediateProgress(bool cancelled) {
-
 			GlobalState::g_operationCancelled = cancelled;
 			setupSignalHandlerCancellations();
 			std::atomic<std::size_t> completed{cancelled ? 2u : 10u}, failed{cancelled ? 8u : 0u}, cancelledTasks{cancelled ? 8u : 0u};
@@ -105,14 +98,12 @@ namespace isocmd_tests {
 				.skippedTasks = nullptr,
 				.cancelledTasks = &cancelledTasks});
 			CHECK(!verbose);
-
 		}
 
 		/**
 		 * @brief A late SIGINT must not turn real outcomes into cancellations.
 		 */
 		void lateSignalProgress(std::size_t successes, std::size_t failures, std::size_t skips) {
-
 			GlobalState::g_operationCancelled = true;
 			setupSignalHandlerCancellations();
 			std::atomic<std::size_t> completed{successes}, failed{failures}, skipped{skips}, cancelled{0}, bytes{10};
@@ -133,14 +124,12 @@ namespace isocmd_tests {
 				.skippedTasks = &skipped,
 				.cancelledTasks = &cancelled});
 			CHECK(!verbose);
-
 		}
 
 		/**
 		 * @brief A no-op conversion must reach 100% without claiming successful work or bytes.
 		 */
 		void skippedProgress() {
-
 			GlobalState::g_operationCancelled = false;
 			setupSignalHandlerCancellations();
 			std::atomic<std::size_t> completed{0}, failed{0}, skipped{10}, bytes{0};
@@ -160,30 +149,25 @@ namespace isocmd_tests {
 				.header = header,
 				.skippedTasks = &skipped});
 			CHECK(!verbose);
-
 		}
 
 		/**
 		 * @brief Suppress SIGWINCH so the final report must detect dimension changes itself.
 		 */
 		void skippedProgressWithoutResizeSignals() {
-
 			posix::sigset_t mask{}, previous{};
 			posix::sigemptyset(&mask);
 			posix::sigaddset(&mask, posix::kSIGWINCH);
 			CHECK(posix::sigprocmask(posix::kSIG_BLOCK, &mask, &previous) == 0);
 			skippedProgress();
 			CHECK(posix::sigprocmask(posix::kSIG_SETMASK, &previous, nullptr) == 0);
-
 		}
-
 	}
 
 	/**
 	 * @brief Run the child process for batch progress and final reports.
 	 */
 	int sharedProgressChild() {
-
 		try {
 			updateSkinColor(); UI::Palette::updateDefaultColors();
 			editorClearHistory();
@@ -218,7 +202,5 @@ namespace isocmd_tests {
 			std::cout << "TEST-SHARED-PROGRESS-PASS\n" << std::flush;
 			return 0;
 		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
-
 	}
-
 } // namespace isocmd_tests

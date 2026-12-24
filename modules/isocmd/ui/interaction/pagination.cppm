@@ -10,7 +10,6 @@ export module isocmd.ui.interaction.pagination;
 import std;
 
 export {
-
 	/**
 	 * @brief Distinguish invalid jumps and page boundaries from ordinary input.
 	 */
@@ -54,5 +53,4 @@ export {
 		std::vector<std::string>& filteredFiles,
 		std::atomic<bool>* filteringIndicator = nullptr
 	);
-
 }

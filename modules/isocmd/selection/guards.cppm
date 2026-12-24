@@ -10,7 +10,6 @@ export module isocmd.selection.guards;
 import std;
 
 export {
-
 	// Scope guards restore selection keybindings and UI flags on exit.
 
 	/**
@@ -85,5 +84,4 @@ export {
 		bool wasAtList_;
 		std::function<bool()> isUnmountCheck_;
 	};
-
 }

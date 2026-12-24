@@ -13,7 +13,6 @@ export module isocmd.converters.mdf2iso;
 import std;
 
 export {
-
 	// Special thanks to the original author of mdf2iso:
 
 	// Salvatore Santagati (mdf2iso).
@@ -98,5 +97,4 @@ export {
 	 * @return @c true on success; @c false on conversion failure or cancellation.
 	 */
 	bool convertMdfToIso(const std::string& mdfPath, const std::string& isoPath, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
-
 }

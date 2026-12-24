@@ -22,10 +22,8 @@ using namespace IsoCli;
  * @brief Print an argument diagnostic and return false to stop parsing.
  */
 static bool rejectOption(std::string_view message) {
-
 	errMsg(message);
 	return false;
-
 }
 
 /** @brief Assemble an argument diagnostic without chained temporary strings. */
@@ -44,7 +42,6 @@ static bool isOptionLike(std::string_view arg) { return arg.size() > 1 && arg.fr
  * @brief Recognize a supported conversion extension flag.
  */
 static bool isConversionFlag(std::string_view arg) {
-
 	return arg.starts_with("--") && conversionFormat(arg.substr(2)).has_value();
 }
 
@@ -52,16 +49,13 @@ static bool isConversionFlag(std::string_view arg) {
  * @brief Recognize silent, verification, depth and conversion format options.
  */
 static bool isFlag(std::string_view arg) {
-
 	return arg == "--silent" || arg == "--verify" || arg.starts_with("-d") || isConversionFlag(arg);
-
 }
 
 /**
  * @brief Normalize the action name and select its mode before parsing options.
  */
 static bool parseAction(const std::string& arg, ParsedArgs& out) {
-
 	if (isFlag(arg)) return rejectOption("Option '", arg, "' must follow the action keyword.");
 	if (isOptionLike(arg)) return rejectOption("Unknown option '", arg, "'.");
 	if (arg == "c2iso") out.action = CliAction::Convert;
@@ -71,14 +65,12 @@ static bool parseAction(const std::string& arg, ParsedArgs& out) {
 	else
 		return rejectOption("Unknown action: '", arg, "'.");
 	return true;
-
 }
 
 /**
  * @brief Validate a depth argument against the selected action and store the parsed limit.
  */
 static bool parseDepthOption(const std::string& arg, ParsedArgs& out) {
-
 	if (out.action == CliAction::WriteUsb || out.action == CliAction::Umount)
 		return rejectOption("Option '", arg, "' is only supported by mount and c2iso.");
 	const auto value = arg.substr(2);
@@ -95,14 +87,12 @@ static bool parseDepthOption(const std::string& arg, ParsedArgs& out) {
 		return rejectOption("Invalid depth option: '", arg, "'.");
 	}
 	return true;
-
 }
 
 /**
  * @brief Apply one option or report why the selected action rejects it.
  */
 static bool parseOption(const std::string& arg, ParsedArgs& out) {
-
 	if (!isFlag(arg)) return rejectOption("Unknown option '", arg, "'.");
 	if (!out.paths.empty()) return rejectOption("Option '", arg, "' must precede all paths.");
 	if (arg == "--silent") return true;
@@ -123,7 +113,6 @@ static bool parseOption(const std::string& arg, ParsedArgs& out) {
  * @brief The caller checks argc. Only the leading option group may silence depth warnings.
  */
 static bool parseArgs(int argc, char* argv[], ParsedArgs& out) {
-
 	if (!parseAction(argv[1], out)) return false;
 	for (int i = 2; i < argc && isOptionLike(argv[i]); ++i)
 		if (std::string_view(argv[i]) == "--silent")
@@ -141,7 +130,6 @@ static bool parseArgs(int argc, char* argv[], ParsedArgs& out) {
 	}
 
 	return true;
-
 }
 
 // ─── Entry point ─────────────────────────────────────────────────────────────
@@ -157,7 +145,6 @@ static bool parseArgs(int argc, char* argv[], ParsedArgs& out) {
  * @return int 0 on success, 1 on error.
  */
 int handleCliOps(int argc, char* argv[]) {
-
 	setupSignalHandlerCancellations();
 	GlobalState::g_operationCancelled.store(false);
 	GlobalState::isNonInteractive.store(true);

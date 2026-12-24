@@ -16,21 +16,17 @@ import isocmd.write2usb.state.task;
 import isocmd.ui.display.themes;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Exercise USB speed, stall and progress telemetry.
 	 */
 	void writeTelemetry() {
-
 		using namespace write_telemetry;
 		using namespace std::chrono_literals;
 		static_assert(Clock::is_steady, "Transfer timing requires a monotonic clock");
 		constexpr std::uint64_t MiB = 1024*1024;
 		const Clock::time_point start{};
 		const auto near = [](std::optional<double> value, double expected) {
-
 			CHECK(value && std::abs(*value-expected)<1e-9);
-
 		};
 		CHECK(rawStallTimeoutSeconds == 60 && windowsStallTimeoutSeconds == 300);
 		for (int timeout : {rawStallTimeoutSeconds, windowsStallTimeoutSeconds}) {
@@ -74,14 +70,12 @@ namespace isocmd_tests {
 		CHECK(formatSpeed(9999.0 * decimalToMiB) == "10.0 GB/s");
 		CHECK(formatSpeed(10000.0 * decimalToMiB) == "10.0 GB/s");
 		CHECK(formatSpeed(99999.1 * decimalToMiB) == "100.0 GB/s");
-
 	}
 
 	/**
 	 * @brief Exercise USB mapping assignment-aware completion.
 	 */
 	void usbMappingCompletion() {
-
 		std::vector<IsoInfo> isos(2);
 		std::vector<std::string> devices{"/dev/sde", "/dev/sdc"};
 		struct Restore {
@@ -141,14 +135,12 @@ namespace isocmd_tests {
 		devices = {"/dev/null", "/dev/zero"};
 		CHECK(tail("1>/dev/../dev/null") == std::vector<std::string>{"1>/dev/../dev/null;2>/dev/zero"});
 		CHECK(tail("1>/dev/../dev/null;") == std::vector<std::string>{"2>/dev/zero"});
-
 	}
 
 	/**
 	 * @brief Exercise USB mapping grammar and validation.
 	 */
 	void usbMappingValidation() {
-
 		const std::vector<std::string> files{"one.iso", "two.iso"};
 		std::vector<std::string> errors;
 		const auto null = fs::canonical("/dev/null").string();
@@ -158,10 +150,8 @@ namespace isocmd_tests {
 		CHECK(errors.empty());
 		CHECK(map == std::vector<std::pair<std::size_t, std::string>>({{2, zero}, {1, null}, {1, full}}));
 		auto rejected = [&](std::string_view input, std::string_view expected) {
-
 			parseDeviceMappings(std::string(input), files.size(), errors);
 			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& e) {return e.find(expected) != std::string::npos;}));
-
 		};
 		rejected("1>/dev/null;2>/dev/null", "used multiple times");
 		rejected("1>/dev/null;2>/dev/../dev/null", "used multiple times");
@@ -189,6 +179,5 @@ namespace isocmd_tests {
 		const auto theme = getWriteTheme();
 		CHECK(!WriteValidation::checkCapacity(theme, isos[0], null, 100));
 		CHECK(WriteValidation::checkCapacity(theme, isos[0], null, 99).has_value());
-
 	}
 } // namespace isocmd_tests

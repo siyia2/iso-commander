@@ -39,7 +39,6 @@ module;
 export module isocmd.platform.posix;
 
 export namespace posix {
-
 	// Native types; aliases preserve the original ABI and layout.
 	using dev_t = ::dev_t;
 	using gid_t = ::gid_t;
@@ -374,5 +373,4 @@ export namespace posix {
 	 * @brief Combine major and minor numbers into a device identifier.
 	 */
 	inline auto makeDevice(unsigned int majorId, unsigned int minorId) noexcept { return makedev(majorId, minorId); }
-
 } // namespace posix

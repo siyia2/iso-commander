@@ -11,7 +11,6 @@ import std;
 export import isocmd.selection.state;
 
 export {
-
 	/**
 	 * @brief Only the editor thread consumes refresh requests and renders the terminal.
 	 */
@@ -45,5 +44,4 @@ export {
 		IsoListViewState list;
 		WorkerCoordination workers;
 	};
-
 }

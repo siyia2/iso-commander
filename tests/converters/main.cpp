@@ -8,7 +8,6 @@
 #include "../common/testHarness.h"
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Run the conversion fixtures and compare the extracted ISO contents.
 	 */
@@ -24,11 +23,9 @@ namespace isocmd_tests {
  * @brief Run the converter tests and return their exit status.
  */
 int main() {
-
 	using namespace isocmd_tests;
 	return runTests("converter", {
 		{"image converter regression tests", conversion},
 		{"conversion size estimation", conversionSizeEstimation},
 	});
-
 }

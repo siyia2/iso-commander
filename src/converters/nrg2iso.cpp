@@ -37,7 +37,6 @@ namespace fs = std::filesystem;
 // NRG chunk layout reference: https://psx-spx.consoledev.net/dev/ps1/cdr/cdromfileformats/diskimages/
 // libcdio nrg.h also documents the 32-byte ETN2 variant and cooked mode 2.
 namespace {
-
 	/** @brief Locate the payload by byte offset and length within the NRG image. */
 	struct NrgRange { std::uint64_t offset, size; };
 	constexpr std::uint64_t legacyOffset = 307200;
@@ -46,32 +45,26 @@ namespace {
 	 * @brief Decode a big-endian integer from an NRG metadata field.
 	 */
 	std::uint64_t nrgBe(std::span<const unsigned char> bytes) {
-
 		std::uint64_t value = 0;
 		for (std::size_t i = 0; i < bytes.size(); ++i) value = (value << 8) | bytes[i];
 		return value;
-
 	}
 
 	/**
 	 * @brief Read an exact byte range from the NRG stream at a specified offset.
 	 */
 	bool nrgRead(std::ifstream& in, std::uint64_t offset, std::span<unsigned char> bytes) {
-
 		return in.seekg(static_cast<std::streamoff>(offset)) &&
 			in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-
 	}
 
 	/**
 	 * @brief Check for an ISO volume signature in a candidate data track.
 	 */
 	bool nrgIsoSignature(std::ifstream& in, std::uint64_t offset) {
-
 		std::array<unsigned char, 8> bytes{};
 		return nrgRead(in, offset + 16 * 2048, bytes) &&
 			std::memcmp(bytes.data(), "\x01" "CD001" "\x01\x00", 8) == 0;
-
 	}
 
 	// Read one cooked data track; raw/audio/multitrack layouts cannot be copied as ISO.
@@ -79,7 +72,6 @@ namespace {
 	 * @brief Extract the data range described by a disc-at-once track record.
 	 */
 	std::optional<NrgRange> nrgDao(std::ifstream& in, std::uint64_t pos, std::uint64_t size, std::size_t width) {
-
 		if (size != 22 + 18 + 3 * width) return {};
 		std::array<unsigned char, 64> bytes{};
 		if (!nrgRead(in, pos, std::span(bytes).first(size))) return {};
@@ -91,14 +83,12 @@ namespace {
 		const auto end = nrgBe(entry.subspan(18 + 2 * width, width));
 		if (pregap > start || end <= start) return {};
 		return NrgRange{start, end - start};
-
 	}
 
 	/**
 	 * @brief Extract the data range described by a track-at-once record.
 	 */
 	std::optional<NrgRange> nrgTao(std::ifstream& in, std::uint64_t pos, std::uint64_t size, std::string_view id) {
-
 		const std::size_t width = id == "ETN2" ? 8 : 4;
 		if (id == "ETN2" ? (size != 28 && size != 32) : size != (id == "TINF" ? 12 : 20)) return {};
 		std::array<unsigned char, 32> bytes{};
@@ -107,16 +97,13 @@ namespace {
 		const auto mode = nrgBe(entry.subspan(2 * width, 4));
 		if (mode != 0 && mode != 2) return {};
 		return NrgRange{nrgBe(entry.first(width)), nrgBe(entry.subspan(width, width))};
-
 	}
 
 	/**
 	 * @brief Recognize supported NRG track metadata tags.
 	 */
 	bool isNrgTrackChunk(std::string_view id) {
-
 		return id == "DAOI" || id == "DAOX" || id == "ETNF" || id == "ETN2" || id == "TINF";
-
 	}
 
 	/**
@@ -124,20 +111,17 @@ namespace {
 	 */
 	std::optional<NrgRange> nrgTrack(std::ifstream& in, std::uint64_t pos, std::uint64_t size,
 		std::string_view id, std::uint64_t metadata) {
-
 		const auto track = (id == "DAOI" || id == "DAOX")
 			? nrgDao(in, pos, size, id == "DAOX" ? 8 : 4) : nrgTao(in, pos, size, id);
 		if (!track || !track->size || track->size % 2048 || track->offset > metadata ||
 			track->size > metadata - track->offset) return {};
 		return track;
-
 	}
 
 	/**
 	 * @brief Walk the NRG metadata chunks to locate a usable data track.
 	 */
 	std::optional<NrgRange> nrgChunks(std::ifstream& in, std::uint64_t pos, std::uint64_t end) {
-
 		const auto metadata = pos;
 		std::optional<NrgRange> track;
 		while (pos <= end && end - pos >= 8) {
@@ -156,14 +140,12 @@ namespace {
 			pos += size;
 		}
 		return {};
-
 	}
 
 	/**
 	 * @brief Resolve the extractable payload boundaries for an NRG image.
 	 */
 	std::optional<NrgRange> nrgRange(std::ifstream& in) {
-
 		in.seekg(0, std::ios::end);
 		const auto end = in.tellg();
 		if (end < 12) return {};
@@ -179,7 +161,6 @@ namespace {
 		if (size < legacyOffset + 16 * 2048 + 8 || nrgIsoSignature(in, 0) ||
 			!nrgIsoSignature(in, legacyOffset)) return {};
 		return NrgRange{legacyOffset, size - legacyOffset};
-
 	}
 
 	/**
@@ -187,7 +168,6 @@ namespace {
 	 */
 	bool copyNrg(std::ifstream& in, std::ofstream& out, NrgRange track,
 		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
-
 		if (!in.seekg(static_cast<std::streamoff>(track.offset))) return false;
 		std::vector<char> buffer(1024 * 1024);
 		while (track.size) {
@@ -199,22 +179,18 @@ namespace {
 			if (completed) completed->fetch_add(static_cast<std::size_t>(n), std::memory_order_relaxed);
 		}
 		return true;
-
 	}
-
 } // namespace
 
 /**
  * @brief Estimate the ISO payload length from the NRG track boundaries.
  */
 std::size_t estimateNrgIsoBytes(const std::string& path) {
-
 	std::ifstream in(path, std::ios::binary);
 	if (!in) return 0;
 	const auto track = nrgRange(in);
 	return track && track->size <= std::numeric_limits<std::size_t>::max()
 		? static_cast<std::size_t>(track->size) : 0;
-
 }
 
 /**
@@ -222,7 +198,6 @@ std::size_t estimateNrgIsoBytes(const std::string& path) {
  */
 bool convertNrgToIso(const std::string& inputFile, const std::string& outputFile,
 	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
-
 	if (GlobalState::observeCancellation(cancelled)) return false;
 	std::error_code ec;
 	if (fs::equivalent(inputFile, outputFile, ec)) return false;
@@ -244,5 +219,4 @@ bool convertNrgToIso(const std::string& inputFile, const std::string& outputFile
 	}
 	if (created) fs::remove(outputFile, ec);
 	return false;
-
 }

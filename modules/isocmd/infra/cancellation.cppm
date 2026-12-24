@@ -10,9 +10,7 @@ export module isocmd.infra.cancellation;
 import std;
 
 export {
-
 	namespace GlobalState {
-
 		/**
 		 * @brief Set (e.g. by the SIGINT handler) to ask long-running operations to stop.
 		 */
@@ -26,7 +24,6 @@ export {
 			if (observed) observed->store(true, std::memory_order_relaxed);
 			return true;
 		}
-
 	} // namespace GlobalState
 
 }

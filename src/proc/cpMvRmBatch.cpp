@@ -30,7 +30,6 @@ import isocmd.ui.info.verbose;
  */
 
 namespace {
-
 	/**
 	 * @brief Groups file indices into chunks for parallel processing, preventing
 	 *        race conditions by grouping identical filenames.
@@ -88,7 +87,6 @@ namespace {
 	 */
 	std::size_t calculateTotalBytes(const std::vector<std::vector<int>>& indexChunks,
 		const std::vector<std::string>& isoFiles) {
-
 		std::size_t totalBytes = 0;
 		for (const auto& chunk : indexChunks) {
 			for (int idx : chunk) {
@@ -98,7 +96,6 @@ namespace {
 			}
 		}
 		return totalBytes;
-
 	}
 
 	/**
@@ -118,18 +115,15 @@ namespace {
 		const std::vector<std::vector<int>>& indexChunks,
 		const FileOperationOptions& options,
 		FileOperationProgress& progress) {
-
 		WorkerGroup<void> batchExecution(pool, indexChunks.size());
 
 		for (const auto& chunk : indexChunks) {
 			batchExecution.submit([&chunk, &options, &progress]() {
 				executeFileOperationChunk(options, chunk, progress);
-
 			});
 		}
 
 		batchExecution.wait();
-
 	}
 
 	/**
@@ -144,12 +138,9 @@ namespace {
 	 * @return Worker thread count to allocate for chunking.
 	 */
 	std::size_t computeTargetThreadCount(std::size_t taskCount, bool isDelete, std::size_t poolSize) {
-
 		const std::size_t cap = isDelete ? GlobalThreadCaps::RM_THREAD_CAP : GlobalThreadCaps::CPMV_THREAD_CAP;
 		return std::max(std::size_t(2), std::min({taskCount, cap, poolSize}));
-
 	}
-
 } // namespace
 
 /**
@@ -178,7 +169,6 @@ void processInputForCpMvRm(const std::string& input,
 	const std::string& process,
 	bool& resetFilterAfterOperation, bool& filterHistory,
 	bool& verbose) {
-
 	setupSignalHandlerCancellations();
 
 	const bool isDelete = process == "rm";

@@ -10,7 +10,6 @@ export module isocmd.config.settings;
 import std;
 
 export {
-
 	// DATA STRUCTURES
 
 	/**
@@ -162,7 +161,6 @@ export {
 	 * @brief Validate and apply the configured page size.
 	 */
 	bool paginationSet(const std::string& filePath);
-
 }
 
 /**

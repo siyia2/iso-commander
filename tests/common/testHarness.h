@@ -11,7 +11,6 @@ import std;
 import isocmd.platform.posix;
 
 namespace isocmd_tests {
-
 	namespace fs = std::filesystem;
 	using Indices = std::vector<std::size_t>;
 
@@ -29,21 +28,17 @@ namespace isocmd_tests {
 		 * @brief Create an isolated directory for test files.
 		 */
 		TempDir() {
-
 			auto pattern = (fs::temp_directory_path() / "isocmd-unit-XXXXXX").string();
 			const char* p = posix::mkdtemp(pattern.data());
 			if (!p) throw std::runtime_error("mkdtemp failed");
 			path = p;
-
 		}
 
 		/**
 		 * @brief Remove the temporary test directory and its contents.
 		 */
 		~TempDir() {
-
 			std::error_code ec; fs::remove_all(path, ec);
-
 		}
 
 		/**
@@ -67,18 +62,14 @@ namespace isocmd_tests {
 		 * @brief Open a fixture file for reading.
 		 */
 		explicit ReadFd(const fs::path& p) : fd(posix::open(p.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC)) {
-
 			CHECK(fd >= 0);
-
 		}
 
 		/**
 		 * @brief Close the fixture's read descriptor.
 		 */
 		~ReadFd() {
-
 			posix::close(fd);
-
 		}
 
 		/**
@@ -94,7 +85,6 @@ namespace isocmd_tests {
 
 	/** @brief List reserved copy partials, including non-regular directory entries. */
 	inline std::vector<fs::path> copyPartials(const fs::path& directory) {
-
 		std::vector<fs::path> result;
 		for (const auto& entry : fs::directory_iterator(directory)) {
 			const auto name = entry.path().filename().string();
@@ -102,7 +92,6 @@ namespace isocmd_tests {
 				result.push_back(entry.path());
 		}
 		return result;
-
 	}
 
 	using Test = std::pair<const char*, void(*)()>;
@@ -112,7 +101,6 @@ namespace isocmd_tests {
 	 * failure.
 	 */
 	inline int runTests(std::string_view suite, std::initializer_list<Test> tests) {
-
 		int failures = 0;
 		for (const auto& [name, test] : tests) {
 			try { test(); std::cout << "PASS: " << name << std::endl; }
@@ -121,28 +109,23 @@ namespace isocmd_tests {
 		}
 		std::cout << tests.size() - failures << '/' << tests.size() << ' ' << suite << " groups passed\n";
 		return failures ? 1 : 0;
-
 	}
 
 	/**
 	 * @brief Writes fixture bytes to a binary file and checks the final stream state.
 	 */
 	inline void writeFile(const fs::path& path, std::string_view data) {
-
 		std::ofstream out(path, std::ios::binary | std::ios::trunc);
 		out.write(data.data(), static_cast<std::streamsize>(data.size()));
 		out.close(); CHECK(out.good());
-
 	}
 
 	/**
 	 * @brief Reads a binary fixture into a string.
 	 */
 	inline std::string readFile(const fs::path& path) {
-
 		std::ifstream in(path, std::ios::binary);
 		CHECK(in.good());
 		return {std::istreambuf_iterator<char>(in), {}};
-
 	}
 } // namespace isocmd_tests

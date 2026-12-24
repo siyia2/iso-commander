@@ -16,7 +16,6 @@ import std;
 import isocmd.converters.decoding.legacySector;
 
 namespace {
-
 	using namespace isocmd_legacy_sector;
 
 
@@ -68,7 +67,6 @@ namespace {
 		}
 		return {};
 	}
-
 } // namespace
 
 /**

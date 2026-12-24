@@ -28,12 +28,10 @@ import isocmd.config.display;
 import isocmd.util.scopeGuards;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Checks fixed IDX inline labels, themed colon colors and original body colors.
 	 */
 	static void checkOperationColors() {
-
 		using namespace UI::Palette;
 		// Result separators use the same label color as the operation prefix.
 		CHECK(getConversionThemeStrings().okLabel == resolveVerboseTheme().label);
@@ -61,7 +59,6 @@ namespace isocmd_tests {
 		}
 		CHECK(getOperationColor("unknown") == BoldReset);
 		CHECK(formatVerboseLine("mount", "").empty());
-
 	}
 
 	// Exercise a chained signal, nested progress fallback and restoration without a terminal.
@@ -112,14 +109,12 @@ namespace isocmd_tests {
 		CHECK(clipToWidth("αβ\033[0m", 2) == "αβ\033[0m");
 		for (std::size_t w = 0; w < 40; ++w)
 			CHECK(visibleWidth(clipToWidth("\033[31mαβ日本語abcdefghijklmnop\033[0m", w)) <= w);
-
 	}
 
 	/**
 	 * @brief Check the cursor movement used to return to the input row.
 	 */
 	static void checkPromptRewind() {
-
 		std::ostringstream out;
 		struct Redirect {
 			std::streambuf* old;
@@ -131,14 +126,12 @@ namespace isocmd_tests {
 		} redirect{std::cout.rdbuf(out.rdbuf())};
 		rewindToPromptRow();
 		CHECK(out.str() == "\033[1A\r\033[K");
-
 	}
 
 	/**
 	 * @brief Exercise text width edge cases.
 	 */
 	void textWidthEdges() {
-
 		checkPromptRewind();
 
 		CHECK(visibleWidth("prefix\033[31mαβ\033[0m", 6) == 2);
@@ -152,14 +145,12 @@ namespace isocmd_tests {
 		CHECK(tailColumns("αβ日本語", 2) == "本語");
 		CHECK(tailColumns("αβ", 0).empty());
 		CHECK(tailColumns("αβ", 5) == "αβ");
-
 	}
 
 	/**
 	 * @brief Exercise USB ISO filename width and binary size formatting.
 	 */
 	void isoNameWidth() {
-
 		CHECK(formatDatabaseSize(0) == "0 B");
 		CHECK(formatDatabaseSize(51) == "51 B");
 		CHECK(formatDatabaseSize(1023) == "1023 B");
@@ -189,14 +180,12 @@ namespace isocmd_tests {
 		CHECK(truncateIsoName("abcdefghijk.iso", 0) == "abcd….iso");
 		CHECK(truncateIsoName("abcdef", 2) == "abcd…");
 		CHECK(truncateIsoName("abc.ISO", 2) == "abc.ISO");
-
 	}
 
 	/**
 	 * @brief Exercise list row width.
 	 */
 	void rowWidth() {
-
 		std::string row = "prefix\033[31mαβγδ\033[0m";
 		fitRowToWidth(row, 6, 3);
 		CHECK(row == "prefix\033[31mαβ…");
@@ -211,14 +200,12 @@ namespace isocmd_tests {
 		row = "α\033[31mβγδ";
 		fitRowToWidth(row, 0, 2);
 		CHECK(row == "α\033[31m…");
-
 	}
 
 	/**
 	 * @brief Exercise themes.
 	 */
 	void themes() {
-
 		using namespace UI::Palette;
 		for (const auto& base : ConfigValues::base) {
 			defaultColor = base;
@@ -240,14 +227,12 @@ namespace isocmd_tests {
 		globalTheme = "original"; const auto* original = getActiveTheme();
 		globalTheme = "invalid"; CHECK(getActiveTheme() == original);
 		globalTheme = "original"; defaultColor = "white"; skin = "white"; updateDefaultColors(); updateSkinColor();
-
 	}
 
 	/**
 	 * @brief Verify page boundaries and displayed item numbers.
 	 */
 	static void checkListPages(const auto& render, const auto& has, const std::vector<std::string>& files, std::size_t& page) {
-
 		GlobalState::ITEMS_PER_PAGE = 2;
 		auto first = render(files);
 		CHECK(has(first, "alpha.iso") && has(first, "beta.iso") && !has(first, "gamma.iso"));
@@ -256,14 +241,12 @@ namespace isocmd_tests {
 		CHECK(has(last, "gamma.iso") && !has(last, "alpha.iso") && has(last, "[PgUp] Prev") && !has(last, "[PgDn] Next"));
 		GlobalState::ITEMS_PER_PAGE = 0; auto all = render(files);
 		CHECK(has(all, "alpha.iso") && has(all, "gamma.iso") && !has(all, "[PgUp]") && !has(all, "[PgDn]"));
-
 	}
 
 	/**
 	 * @brief Check visible indices and pending indicators in the filtered list.
 	 */
 	static void checkFilteredList(const auto& render, const auto& has, const std::vector<std::string>& files, PrintListContext& context) {
-
 		const std::vector<std::size_t> indices{1, 2};
 		const StringListView projection(files, indices);
 		CHECK(&projection.window(1, 1)[0] == &files[2]);
@@ -278,7 +261,6 @@ namespace isocmd_tests {
 		CHECK(!has(hidden, "Pending Indices") && !has(hidden, "2^") && !has(hidden, "3^"));
 		auto empty = render(StringListView(files, std::vector<std::size_t>{}));
 		CHECK(!has(empty, "alpha.iso") && !has(empty, "beta.iso"));
-
 	}
 
 	/**
@@ -304,7 +286,6 @@ namespace isocmd_tests {
 	 * @brief Exercise list rendering, pagination and pending indices.
 	 */
 	void listRendering() {
-
 		checkDisplayPaths();
 
 		struct Restore {
@@ -315,9 +296,7 @@ namespace isocmd_tests {
 			 * @brief Restore the state saved before the fixture ran.
 			 */
 			~Restore() {
-
 				GlobalState::ITEMS_PER_PAGE = pageSize; activeFilter = std::move(savedFilter);
-
 			}
 		} restore;
 		activeFilter.reset();
@@ -326,7 +305,6 @@ namespace isocmd_tests {
 		std::size_t page = 0; auto state = std::make_shared<RefreshState>();
 		PrintListContext context{pending, hasPending, page, state}; context.clearFirst = false;
 		auto render = [&](const StringListView& view) {
-
 			std::ostringstream out;
 
 			struct Redirect { std::streambuf* old;
@@ -335,14 +313,11 @@ namespace isocmd_tests {
 				 * @brief Restore the stream buffer used before output capture.
 				 */
 				~Redirect() {
-
 					std::cout.rdbuf(old);
-
 				} } redirect{std::cout.rdbuf(out.rdbuf())};
 
 			printList(view, "ISO_FILES", "cp", context);
 			return out.str();
-
 		};
 		auto has = [](const std::string& s, std::string_view text) { return s.find(text) != std::string::npos; };
 		checkListPages(render, has, files, page);
@@ -356,12 +331,10 @@ namespace isocmd_tests {
 		CHECK(!has(render(files), "gamma.iso"));
 		GlobalState::ITEMS_PER_PAGE = 0;
 		checkFilteredList(render, has, files, context);
-
 	}
 
 	/** @brief Toggle a committed filter in both directions without changing membership. */
 	static void checkFilteredToggle(std::vector<std::string>& source, const std::string& operation) {
-
 		const std::vector<std::string> byPath{"/a/game10.iso", "/b/game2.iso", "/c/other.iso", "/z/Game2.iso"};
 		struct Restore {
 			std::vector<std::string>& source;
@@ -387,14 +360,12 @@ namespace isocmd_tests {
 			for (std::size_t i = 0; i < files.size(); ++i)
 				CHECK(source.at(activeFilter->originalIndices[i]) == files[i]);
 		}
-
 	}
 
 	/**
 	 * @brief Exercise pagination command boundaries and jumps.
 	 */
 	void paginationCommands() {
-
 		checkFilteredToggle(isoListStore.mutableView(), "cp");
 		checkFilteredToggle(imageCaches.entry(ImageFormat::Ccd).files, "ccd2iso");
 
@@ -402,11 +373,9 @@ namespace isocmd_tests {
 		bool filtered = false, redraw = false, sort = false;
 		std::vector<std::string> files;
 		auto command = [&](const std::string& cmd) {
-
 			redraw = false;
 			return processPaginationHelpAndDisplay(cmd, PaginationPosition{total, page},
 				filtered, redraw, "cp", sort, nullptr, files);
-
 		};
 		struct PageCase {
 			const char* input;
@@ -441,7 +410,5 @@ namespace isocmd_tests {
 				throw std::runtime_error(std::string(test.input) + ": " + e.what());
 			}
 		}
-
 	}
-
 } // namespace isocmd_tests

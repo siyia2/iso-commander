@@ -10,7 +10,6 @@ export module isocmd.database.refresh;
 import std;
 
 export {
-
 	/** @brief Return scan totals, persistence status and diagnostics to the report renderer. */
 	struct DatabaseRefreshReport {
 		std::size_t totalProcessed = 0;
@@ -75,5 +74,4 @@ export {
 	 * @brief Reconciles and persists a scan result, then prepares its presentation data.
 	 */
 	DatabaseRefreshReport finalizeDatabaseRefresh(DatabaseRefreshResult& result);
-
 }

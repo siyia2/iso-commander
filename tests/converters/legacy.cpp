@@ -414,6 +414,4 @@ namespace isocmd_tests {
 		convertToISO({upperCdi.string()}, ImageFormat::Cdi, data);
 		CHECK(done == 4 && readFile(dir / "collision_CDI.iso") == cdiExpected);
 	}
-
-
 } // namespace isocmd_tests

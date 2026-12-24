@@ -10,9 +10,7 @@ export module isocmd.write2usb.isoDetection;
 import isocmd.platform.posix;
 
 export {
-
 	namespace iso_detect {
-
 		/**
 		 * @brief Probes sectors 16–23 for accepted ISO 9660 or UDF descriptors.
 		 *
@@ -35,7 +33,6 @@ export {
 		 *       the Windows version, file existence or bootability.
 		 */
 		bool hasWindowsInstallSignatures(int fd, posix::off_t fileSize);
-
 	} // namespace iso_detect
 
 }

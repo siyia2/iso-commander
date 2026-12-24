@@ -21,31 +21,25 @@ using ProgressWake = ResizeChannel<ResizeOwner::Progress>;
  * @brief Initialize the dimension cache and attempt to install resize notifications.
  */
 ProgressBarResizeWatcher::ProgressBarResizeWatcher() {
-
 	update();
 
 	wakeFd_ = ProgressWake::start() ? ProgressWake::fd() : -1;
-
 }
 
 /**
  * @brief Restore signal handling and release the progress wake channel.
  */
 ProgressBarResizeWatcher::~ProgressBarResizeWatcher() {
-
 	stop();
-
 }
 
 /**
  * @brief Keep the session fallback independent of other screens.
  */
 TermSize ProgressBarResizeWatcher::update() {
-
 	const auto size = queryTerminalSize();
 	if (size.known()) size_ = size;
 	return size_;
-
 }
 
 /**
@@ -56,13 +50,11 @@ TermSize ProgressBarResizeWatcher::update() {
  * @return Latest cached dimensions, retained if the query fails.
  */
 TermSize ProgressBarResizeWatcher::get() {
-
 	if (wakeFd_ < 0 || ProgressWake::pending()) {
 		update();
 	}
 
 	return size_;
-
 }
 
 /**
@@ -71,11 +63,9 @@ TermSize ProgressBarResizeWatcher::get() {
  * @return Latest cached dimensions, retained if the query fails.
  */
 TermSize ProgressBarResizeWatcher::refresh() {
-
 	ProgressWake::pending();
 
 	return update();
-
 }
 
 /**
@@ -85,14 +75,12 @@ TermSize ProgressBarResizeWatcher::refresh() {
  * flag is managed separately by get() and refresh().
  */
 void ProgressBarResizeWatcher::drainWake() const {
-
 	if (wakeFd_ < 0) return;
 
 	char buf[64];
 
 	while (posix::read(wakeFd_, buf, sizeof buf) > 0) {
 	}
-
 }
 
 /**
@@ -102,7 +90,6 @@ void ProgressBarResizeWatcher::drainWake() const {
  * notification was installed. Repeated calls have no effect.
  */
 void ProgressBarResizeWatcher::stop() {
-
 	if (std::exchange(wakeFd_, -1) >= 0)
 		ProgressWake::stop();
 }

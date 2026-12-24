@@ -30,7 +30,6 @@ import isocmd.ui.display.themes;
  *               least one line starting with '/'.
  */
 bool isHistoryFileEmpty(const std::string& filePath) {
-
 	posix::Stat fileInfo;
 	if (posix::stat(filePath.c_str(), &fileInfo) != 0 || !fileInfo.st_size) return true;
 
@@ -39,23 +38,18 @@ bool isHistoryFileEmpty(const std::string& filePath) {
 	while (std::getline(file, line))
 		if (line.starts_with('/')) return false;
 	return true;
-
 }
 
 namespace {
-
 	/** @brief Select the history file and its configured entry limit as a pair. */
 	auto historySettings(HistoryKind kind) {
-
 		using namespace GlobalState;
 		if (kind == HistoryKind::FolderPath) return std::tie(historyFilePath, MAX_HISTORY_LINES);
 		return std::tie(filterHistoryFilePath, MAX_HISTORY_PATTERN_LINES);
-
 	}
 
 	/** @brief Share the lock and stream lifetime. Only truncate after exclusive acquisition. */
 	void withHistoryFile(const std::string& path, bool writing, auto process) {
-
 		const int flags = writing ? posix::kO_WRONLY | posix::kO_CREAT : posix::kO_RDONLY;
 		const int fd = posix::open(path.c_str(), flags, 0644);
 		if (fd < 0) return;
@@ -76,9 +70,7 @@ namespace {
 		process(file);
 		if (writing) std::fflush(file);
 		posix::flock(fd, posix::kLOCK_UN);
-
 	}
-
 }
 
 /**
@@ -98,7 +90,6 @@ namespace {
  * @param kind Selects folder-path or filter-term history.
  */
 void loadHistory(HistoryKind kind) {
-
 	editorClearHistory();
 	const auto [path, limit] = historySettings(kind);
 	if (!limit || !std::filesystem::exists(path)) return;
@@ -110,7 +101,6 @@ void loadHistory(HistoryKind kind) {
 			if (!line.empty()) editorAddHistory(line);
 		}
 	});
-
 }
 
 /**
@@ -127,7 +117,6 @@ void loadHistory(HistoryKind kind) {
  * @return Vector of history lines ordered from oldest to newest.
  */
 static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std::size_t maxLines) {
-
 	std::vector<std::string> finalLines;
 	const auto& histList = editorHistoryList();
 	if (histList.empty() || maxLines == 0) return finalLines;
@@ -151,7 +140,6 @@ static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std:
 
 	std::reverse(finalLines.begin(), finalLines.end());
 	return finalLines;
-
 }
 
 /**
@@ -175,7 +163,6 @@ static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std:
  * @param kind Selects folder-path or filter-term history.
  */
 void saveHistory(HistoryKind kind) {
-
 	const auto [path, limit] = historySettings(kind);
 	if (!limit) return editorClearHistory();
 
@@ -185,7 +172,6 @@ void saveHistory(HistoryKind kind) {
 		for (const auto& line : collectUniqueHistoryLines(kind, limit))
 			std::fprintf(file, "%s\n", line.c_str());
 	});
-
 }
 
 /**
@@ -219,7 +205,6 @@ void saveHistory(HistoryKind kind) {
  */
 void clearHistory(const std::string& inputSearch,
 	const std::function<void()>& repaintHeader) {
-
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
@@ -262,5 +247,4 @@ void clearHistory(const std::string& inputSearch,
 			std::cerr << "\n" << hc.error << "Error clearing " << historyType << " database: "
 			          << hc.warning << "File missing or inaccessible" << hc.error << ".\033[J" << std::endl;
 	});
-
 }

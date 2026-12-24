@@ -12,16 +12,13 @@ import isocmd.selection.state;
 import isocmd.infra.refreshState;
 
 export {
-
 	namespace select_shared {
-
 		// Store staged selections as paths, not row numbers, so sorting, filtering
 		// and refreshes cannot change which files are selected. Bare numbers refer
 		// to visible rows; a '^' suffix refers to the source list. P resolves paths
 		// against the current source list and drops missing paths. The displayed
 		// pending indices are rebuilt from those paths before each list redraw.
 		namespace pending {
-
 			/**
 			 * @brief Maps staged paths to sorted, unique 1-based indices in @p source.
 			 *        Returns immediately when nothing is staged (no lookup map is built).
@@ -80,20 +77,16 @@ export {
 				 */
 				IsoPendingScope(PendingIsoSelection& selection, const std::vector<std::string>* source)
 					: pending(selection) {
-
 					pending.paths.clear();
 					pending.source = source;
-
 				}
 
 				/**
 				 * @brief Release the session's pending selection state.
 				 */
 				~IsoPendingScope() {
-
 					pending.paths.clear();
 					pending.source = nullptr;
-
 				}
 
 				/**
@@ -106,7 +99,6 @@ export {
 				 */
 				IsoPendingScope& operator=(const IsoPendingScope&) = delete;
 			};
-
 		} // namespace pending
 
 	} // namespace select_shared
@@ -119,5 +111,4 @@ export {
 	 * loaders right before they print.
 	 */
 	bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning);
-
 }

@@ -13,9 +13,7 @@ import isocmd.threadpool.threadpool;
 import isocmd.threadpool.moveOnlyTask;
 
 namespace isocmd_tests {
-
 	namespace {
-
 		// A move-constructed callable remains a live object until its destructor runs.
 		// Exercise both storage paths, independently of sanitizer instrumentation.
 		template <std::size_t Padding>
@@ -28,9 +26,7 @@ namespace isocmd_tests {
 			 * @brief Track construction and destruction of a callable with the selected storage size.
 			 */
 			LifetimeCallable(int& a, int& c) noexcept : alive(a), calls(c) {
-
 				++alive;
-
 			}
 
 			/**
@@ -38,9 +34,7 @@ namespace isocmd_tests {
 			 */
 			LifetimeCallable(LifetimeCallable&& other) noexcept
 				: alive(other.alive), calls(other.calls) {
-
 				++alive;
-
 			}
 
 			/**
@@ -52,18 +46,14 @@ namespace isocmd_tests {
 			 * @brief Decrement the fixture's count of live callable instances.
 			 */
 			~LifetimeCallable() {
-
 				--alive;
-
 			}
 
 			/**
 			 * @brief Run the test callable and record the invocation.
 			 */
 			void operator()() {
-
 				++calls;
-
 			}
 		};
 
@@ -86,9 +76,7 @@ namespace isocmd_tests {
 			 * @brief Run the test callable and record the invocation.
 			 */
 			void operator()() {
-
 				++*owner;
-
 			}
 		};
 
@@ -106,9 +94,7 @@ namespace isocmd_tests {
 			 * @brief Detect an unexpected additional relocation of the stored callable.
 			 */
 			ThrowingMoveCallable(ThrowingMoveCallable&& other) : moves(other.moves) {
-
 				if (++moves > 1) throw std::runtime_error("unexpected callable relocation");
-
 			}
 
 			/**
@@ -122,7 +108,6 @@ namespace isocmd_tests {
 		 */
 		template <std::size_t Padding>
 		void checkTaskLifetime() {
-
 			int alive = 0, calls = 0;
 			{
 				MoveOnlyTask first{LifetimeCallable<Padding>{alive, calls}};
@@ -140,16 +125,13 @@ namespace isocmd_tests {
 				third.reset();
 			}
 			CHECK(alive == 0);
-
 		}
-
 	} // namespace
 
 	/**
 	 * @brief Exercise move-only task ownership and lifetime.
 	 */
 	void taskLifetime() {
-
 		checkTaskLifetime<1>();   // inline storage
 		checkTaskLifetime<256>(); // heap storage
 
@@ -181,14 +163,12 @@ namespace isocmd_tests {
 			pool.enqueue([indices] { CHECK(indices.size() == 3 && indices[2] == 3); }).get();
 		}
 		pool.shutdown();
-
 	}
 
 	/**
 	 * @brief Verify that concurrent producers execute each submitted job exactly once.
 	 */
 	static void checkConcurrentSubmission(ThreadPool& pool) {
-
 		constexpr int producers = 4, perProducer = 2000;
 
 		std::vector<std::atomic<int>> visits(producers * perProducer);
@@ -197,17 +177,13 @@ namespace isocmd_tests {
 
 		for (int p = 0; p < producers; ++p) {
 			submitters.emplace_back([&, p] {
-
 				for (int j = 0; j < perProducer; ++j) {
 					int id = p * perProducer + j;
 					futures[p].push_back(pool.enqueue([&, id] {
-
 						++visits[id];
 						return id;
-
 					}));
 				}
-
 			});
 		}
 
@@ -225,37 +201,29 @@ namespace isocmd_tests {
 		CHECK(pool.isIdle() &&
 			pool.pendingCount() == 0 &&
 			pool.activeCount() == 0);
-
 	}
 
 	/**
 	 * @brief Exercise result and exception delivery for different task return types.
 	 */
 	static void checkFutureTypes(ThreadPool& pool) {
-
 		// Transfer a move-only argument to a bound callable.
 		CHECK(pool.enqueue(
 			[p = std::make_unique<int>(42)]() mutable {
-
 				auto consume = [](std::unique_ptr<int> value) { return *value; };
 				return consume(std::move(p));
-
 			}).get() == 42);
 
 		// Move-only callable captures.
 		CHECK(pool.enqueue(
 			[p = std::make_unique<int>(17)] {
-
 				return *p;
-
 			}).get() == 17);
 
 		// Reference-returning futures.
 		int value = 5;
 		CHECK(&pool.enqueue([&]() -> int& {
-
 			return value;
-
 		}).get() == &value);
 
 		// Void-returning futures.
@@ -282,30 +250,22 @@ namespace isocmd_tests {
 
 		// Nested task submission.
 		auto nested = pool.enqueue([&] {
-
 			return pool.enqueue([] { return 123; });
-
 		});
 		CHECK(nested.get().get() == 123);
-
 	}
 
 	/**
 	 * @brief Check future exceptions and repeated shutdown after workers finish.
 	 */
 	static void checkExceptionShutdown(ThreadPool& pool) {
-
 		// Exception propagation for non-void and void futures.
 		auto err = pool.enqueue([]() -> int {
-
 			throw std::runtime_error("test exception");
-
 		});
 
 		auto voidErr = pool.enqueue([] {
-
 			throw std::logic_error("void exception");
-
 		});
 
 		// Ensure both exceptions have been published before shutdown.
@@ -339,14 +299,12 @@ namespace isocmd_tests {
 		CHECK(thrown);
 
 		CHECK(pool.isIdle());
-
 	}
 
 	/**
 	 * @brief Check that queued futures become ready or broken when the pool stops.
 	 */
 	static void checkPendingShutdown() {
-
 		// After shutdown all queued futures must be either completed or broken,
 		// never left waiting indefinitely. Running work may finish before STOP_BIT.
 		for (int round = 0; round < 20; ++round) {
@@ -372,7 +330,6 @@ namespace isocmd_tests {
 				}
 			}
 		}
-
 	}
 
 	/** @brief Idle after shutdown implies abandoned futures are ready. */
@@ -427,7 +384,6 @@ namespace isocmd_tests {
 	 * @brief Exercise thread pool stress and shutdown.
 	 */
 	void threadPool() {
-
 		bool rejected = false;
 		try {
 			ThreadPool invalid(0);
@@ -472,7 +428,5 @@ namespace isocmd_tests {
 		const auto counts = results.snapshot();
 		CHECK(counts.successful == 1 && counts.failed == 1 &&
 			counts.skipped == 1 && counts.cancelled == 1);
-
 	}
-
 } // namespace isocmd_tests

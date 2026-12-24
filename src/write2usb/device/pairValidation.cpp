@@ -26,7 +26,6 @@ namespace fs = std::filesystem;
 // --------------------------------------------------------------------------- //
 
 namespace WriteValidation {
-
 	/**
 	 * @brief Builds a themed error message that has no associated path.
 	 *
@@ -36,11 +35,9 @@ namespace WriteValidation {
 	 *         with a colour reset.
 	 */
 	std::string plainErr(const WriteTheme& wt, const std::string& msg) {
-
 		std::string result;
 		appendText(result, {wt.errLabel, msg, wt.editorResetCol});
 		return result;
-
 	}
 
 	/**
@@ -55,11 +52,9 @@ namespace WriteValidation {
 	 * @return The fully coloured message string.
 	 */
 	std::string pathErr(const WriteTheme& wt, const std::string& path, const std::string& msg) {
-
 		std::string s;
 		appendText(s, {wt.errPath, "'", path, "'", wt.editorResetCol, wt.errLabel, msg, wt.editorResetCol});
 		return s;
-
 	}
 
 	/**
@@ -74,7 +69,6 @@ namespace WriteValidation {
 	 * - @p errs Pre-formatted error messages.
 	 */
 	void printValidationErrors(const WriteTheme& wt, const std::vector<std::string>& errs) {
-
 		std::cerr << "\n" << wt.errLabel << "Validation errors:" << wt.editorResetCol << wt.bold << "\n";
 		const bool nonInteractive = GlobalState::isNonInteractive.load();
 		for (const auto& e : errs) {
@@ -94,7 +88,6 @@ namespace WriteValidation {
 			std::cerr << wt.bold << "\n";
 		}
 		std::cerr << wt.editorResetCol << (nonInteractive ? "\n" : "");
-
 	}
 
 	/**
@@ -109,28 +102,23 @@ namespace WriteValidation {
 	 * @return true if one or more write requests are still pending.
 	 */
 	bool isDeviceBusy(const std::string& device, const DeviceDiscoveryPaths& paths) {
-
 		const std::string name = std::filesystem::path(device).filename().string();
 		std::ifstream in(paths.sysBlock / name / "inflight");
 		unsigned long reads = 0, writes = 0;
 		if (!(in >> reads >> writes)) return false;
 		return writes > 0;
-
 	}
 
 	/**
 	 * @brief Return the mounted or busy indicator for a candidate device.
 	 */
 	std::string_view deviceStatusLabel(const std::string& device, const DeviceDiscoveryPaths& paths) {
-
 		return deviceStatusLabel(device, paths, readMountSources(paths));
-
 	}
 
 	/** @brief Same indicator, judged against a caller-supplied mount snapshot. */
 	std::string_view deviceStatusLabel(const std::string& device, const DeviceDiscoveryPaths& paths,
 		const std::vector<std::string>& mountSources) {
-
 		if (isDeviceMounted(device, paths, mountSources)) return "[MOUNTED]";
 		if (g_drainingManager.isDeviceDraining(device) || isDeviceBusy(device, paths)) return "[BUSY]";
 		return {};
@@ -161,7 +149,6 @@ namespace WriteValidation {
 		const std::string& shown, std::uint64_t& size,
 		const DeviceDiscoveryPaths& paths, const std::vector<std::string>* mounts,
 		std::optional<std::uint64_t> confirmedSize) {
-
 		if (!isRemovableUsbDevice(device, paths))
 			return pathErr(wt, shown, " is not a removable USB block device");
 
@@ -182,7 +169,6 @@ namespace WriteValidation {
 			return e;
 		}
 		return std::nullopt;
-
 	}
 
 	/** @brief Validate a device using live metadata and mount information. */
@@ -204,7 +190,6 @@ namespace WriteValidation {
 	 */
 	std::optional<std::string> checkCapacity(const WriteTheme& wt, const IsoInfo& iso,
 		const std::string& device, std::uint64_t deviceSize) {
-
 		if (iso.size <= deviceSize) return std::nullopt;
 
 		std::string e;
@@ -219,9 +204,7 @@ namespace WriteValidation {
 		appendText(e, {wt.warnLabel, device, wt.infoLabel, " <", getDriveName(device), ">",
 			UI::Palette::DimGray, ")", wt.editorResetCol});
 		return e;
-
 	}
-
 } // namespace WriteValidation
 
 // --------------------------------------------------------------------------- //
@@ -257,7 +240,6 @@ static std::vector<std::pair<IsoInfo, std::string>> validateDeviceBatch(
 	bool noPermissions,
 	std::vector<std::string>& validationErrors,
 	const std::vector<std::pair<std::string, std::uint64_t>>* confirmedSizes) {
-
 	using namespace WriteValidation;
 	const WriteTheme wt = getWriteTheme();
 
@@ -302,7 +284,6 @@ static std::vector<std::pair<IsoInfo, std::string>> validateDeviceBatch(
 	}
 
 	return validPairs;
-
 }
 
 /** @brief Validate mappings using live per-device checks. */
@@ -358,7 +339,6 @@ std::vector<std::pair<IsoInfo, std::string>> validateConfirmedDevices(
  */
 std::vector<std::pair<std::size_t, std::string>> parseDeviceMappings(const std::string& pairString,
 	std::size_t isoCount, std::vector<std::string>& errors) {
-
 	std::vector<std::pair<std::size_t, std::string>> deviceMap;
 	std::unordered_set<std::string> usedDevices;
 	std::vector<bool> mapped(isoCount);
@@ -402,5 +382,4 @@ std::vector<std::pair<std::size_t, std::string>> parseDeviceMappings(const std::
 		if (!mapped[i]) error("Missing mapping for ISO ", std::to_string(i + 1));
 
 	return deviceMap;
-
 }

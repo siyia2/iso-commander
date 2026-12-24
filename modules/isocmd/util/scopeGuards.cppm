@@ -10,7 +10,6 @@ export module isocmd.util.scopeGuards;
 import std;
 
 export {
-
 	/**
 	 * @brief Temporarily override a UI-thread scalar or callback and restore it on unwind.
 	 */
@@ -60,29 +59,23 @@ export {
 			: flag_(flag),
 			  restoreValue_(flag.load(std::memory_order_acquire)),
 			  released_(false) {
-
 			flag_.store(activeValue, std::memory_order_release);
-
 		}
 
 		/**
 		 * @brief Restore the previous atomic flag value unless the guard was released.
 		 */
 		~AtomicFlagGuard() {
-
 			if (!released_) {
 				flag_.store(restoreValue_, std::memory_order_release);
 			}
-
 		}
 
 		/**
 		 * @brief Leave the flag at @p activeValue on destruction instead of restoring.
 		 */
 		void release() {
-
 			released_ = true;
-
 		}
 
 		/**
@@ -100,5 +93,4 @@ export {
 		bool restoreValue_;
 		bool released_;
 	};
-
 }

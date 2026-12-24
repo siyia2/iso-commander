@@ -14,12 +14,10 @@ import isocmd.write2usb.windows.engine;
 import isocmd.write2usb.util.checksum;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Exercise USB writer validation and Windows copy engine.
 	 */
 	void usbWriter() {
-
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", target = tmp.path/"regular-file";
 		writeFile(target, "sentinel"); writeFile(src, "invalid");
@@ -64,15 +62,11 @@ namespace isocmd_tests {
 			 * @brief Clear the temporary test overrides on scope exit.
 			 */
 			~Reset() {
-
 				GlobalState::g_operationCancelled = false;
-
 			} } reset;
 
 		GlobalState::g_operationCancelled = true;
 		CHECK(!processEntries({{src, fat/"cancelled", image.size(), false}}, IsoType::FatOnly, "", buf.size(), buf.data(), total));
 		CHECK(total == 0 && !fs::exists(fat/"cancelled"));
-
 	}
-
 }

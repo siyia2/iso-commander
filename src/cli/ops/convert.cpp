@@ -29,7 +29,6 @@ using namespace IsoCli;
  * @brief Extract a lowercase file extension without its leading dot.
  */
 static std::string conversionExtension(const fs::path& p) {
-
 	std::string ext = p.extension().string();
 	for (char& ch : ext)
 		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
@@ -40,7 +39,6 @@ static std::string conversionExtension(const fs::path& p) {
  * @brief Map a normalized extension to its conversion backend.
  */
 static std::optional<ImageFormat> classifyImage(const fs::path& p) {
-
 	return conversionFormat(conversionExtension(p));
 }
 
@@ -99,7 +97,6 @@ static std::vector<ConversionTask> planConversions(const InputSet& images, std::
  *         failed, or the operation was cancelled.
  */
 int handleConvert(const ParsedArgs& args) {
-
 	std::unordered_set<std::string> images;
 	bool hasErrors = false;
 

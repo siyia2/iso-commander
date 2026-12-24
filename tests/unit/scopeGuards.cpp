@@ -18,7 +18,6 @@ import isocmd.input.lineEditor.completion;
 import isocmd.input.lineEditor.guards;
 
 namespace isocmd_tests {
-
 	namespace {
 		struct Unwind {};
 
@@ -26,20 +25,17 @@ namespace isocmd_tests {
 		 * @brief Exercise temporary atomic flag changes through the specified exit path.
 		 */
 		void changeFlag(std::atomic<bool>& flag, bool early, bool fail) {
-
 			AtomicFlagGuard guard(flag);
 			CHECK(flag.load());
 			if (fail) throw Unwind{};
 			if (early) return;
 			CHECK(flag.load());
-
 		}
 
 		/**
 		 * @brief Exercise selection guard cleanup on the chosen exit path.
 		 */
 		void leaveSelection(RefreshState& state, bool unmount, bool early, bool fail) {
-
 			using namespace RetainAndRestoreLineEditorBuffer;
 			const std::vector<std::string> paths{"/first.iso"};
 			bool nowUnmounting = false;
@@ -57,7 +53,6 @@ namespace isocmd_tests {
 			if (fail) throw Unwind{};
 			if (early) return;
 			CHECK(state.list.isoPending.paths == paths);
-
 		}
 	}
 
@@ -65,7 +60,6 @@ namespace isocmd_tests {
 	 * @brief Checks restoration on normal exit, early return, exceptions, nesting and release.
 	 */
 	void atomicScopeGuards() {
-
 		std::atomic<bool> flag{false};
 		changeFlag(flag, false, false); CHECK(!flag.load());
 		changeFlag(flag, true, false); CHECK(!flag.load());
@@ -96,7 +90,6 @@ namespace isocmd_tests {
 			CHECK(!flag.load());
 		}
 		CHECK(flag.load());
-
 	}
 
 	/**
@@ -159,6 +152,5 @@ namespace isocmd_tests {
 		state.refresh.isAtISOList = false;
 		{ IsoListStateGuard guard(state.refresh.isAtISOList, state.refresh.filteringIndicator, [] { return false; }); state.refresh.isAtISOList = true; }
 		CHECK(!state.refresh.isAtISOList.load());
-
 	}
 }

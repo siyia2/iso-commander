@@ -8,7 +8,6 @@
 export module isocmd.write2usb.ui.guards;
 
 export {
-
 	/**
 	 * @brief Configures the write-mapping prompt and restores standard editor bindings.
 	 *
@@ -75,5 +74,4 @@ export {
 		 */
 		static void setupLineEditor();
 	};
-
 }

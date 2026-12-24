@@ -11,7 +11,6 @@ import std;
 import isocmd.write2usb.state.task;
 
 export {
-
 	// ------------------- Windows ISO writer (writer.cpp) -------------------
 
 	/**
@@ -22,5 +21,4 @@ export {
 		const std::string& device,
 		std::size_t             progressIndex,
 		std::vector<ProgressInfo>& progressData);
-
 }

@@ -18,7 +18,6 @@ namespace isocmd_tests {
 	 */
 	static void checkMdfBatchLayouts(const fs::path& input, const fs::path& output,
 		std::size_t sectorCount) {
-
 		for (const auto& [sectorSize, offset, dataSize] : std::array<std::array<std::size_t, 3>, 3>{{
 			{2352, 16, 2048}, {2448, 16, 2048}, {2448, 0, 2352},
 		}}) {
@@ -54,7 +53,6 @@ namespace isocmd_tests {
 	 * @brief Exercises all MDF layouts and checks cancellation and invalid inputs.
 	 */
 	void checkMdfFixtures(const fs::path& input, const fs::path& output) {
-
 		for (const auto count : {20, 63, 64, 65, 128, 259})
 			checkMdfBatchLayouts(input, output, count);
 		fs::remove(output);
@@ -74,14 +72,12 @@ namespace isocmd_tests {
 		CHECK(estimateConversionBatchBytes({truncated.string()}, ImageFormat::Mdf) == 0);
 		CHECK(!convertMdfToIso(input.string(), output.string(), nullptr) && !fs::exists(output));
 		CHECK(!convertMdfToIso(truncated.string(), output.string(), nullptr) && !fs::exists(output));
-
 	}
 
 	/**
 	 * @brief Rejects unknown MDF layouts before producing output or counting bytes.
 	 */
 	void checkMdfInvalidLayouts(const fs::path& input, const fs::path& output) {
-
 		const std::string blank(2448 * 20, '\0');
 		std::string firstSync = blank;
 		firstSync.replace(0, mdfSync.size(), mdfSync);
@@ -98,14 +94,12 @@ namespace isocmd_tests {
 			CHECK(!convertMdfToIso(input.string(), output.string(), &completed));
 			CHECK(completed.load() == 0 && !fs::exists(output));
 		}
-
 	}
 
 	/**
 	 * @brief Requires the complete original ISO signature, not just CD001.
 	 */
 	void checkMdfIsoSignature(const fs::path& input, const fs::path& output) {
-
 		std::string fixture(2352 * 20, '\0');
 		for (std::size_t offset = 0; offset < fixture.size(); offset += 2352)
 			fixture.replace(offset, mdfSync.size(), mdfSync);
@@ -120,8 +114,5 @@ namespace isocmd_tests {
 		CHECK(convertMdfToIso(input.string(), output.string(), nullptr));
 		CHECK(readFile(output) == expected);
 		fs::remove(output);
-
 	}
-
-
 } // namespace isocmd_tests

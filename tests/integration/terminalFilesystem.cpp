@@ -16,11 +16,9 @@ namespace isocmd_tests {
 		 * @brief Send one workflow action and wait for its expected screen.
 		 */
 		std::string workflowStep(TerminalSession& term, std::string_view input, Prompt prompt) {
-
 			const auto start = term.output.size(); term.send(input);
 			const auto end = waitForStepPrompt(term, prompt, start);
 			return listFrame(term, start, end);
-
 		}
 
 		/**
@@ -28,27 +26,22 @@ namespace isocmd_tests {
 		 */
 		void checkWorkflowPage(TerminalSession& term, std::string_view input, std::string_view title,
 			std::string_view first, std::string_view absent) {
-
 			const auto frame = workflowStep(term, input, selectPrompt);
 			CHECK(has(frame, title) && has(frame, first) && !has(frame, absent));
-
 		}
 
 		/**
 		 * @brief Drive a live filter preview and inspect the resulting list.
 		 */
 		std::string workflowPreview(TerminalSession& term, std::string_view key, std::string_view query) {
-
 			const auto start = term.output.size(); term.send(key);
 			return queryFrame(term, start, query);
-
 		}
 
 		/**
 		 * @brief Navigate between list pages and check the displayed entries.
 		 */
 		void checkWorkflowPagination(TerminalSession& term) {
-
 			CHECK(has(listFrame(term, 0, waitForNewInput(term)), "Main Menu"));
 			workflowStep(term, "1\n", inputPrompt);
 			checkWorkflowPage(term, "5\n", "Page 1/4", "groupalpha1.iso", "groupalpha3.iso");
@@ -62,14 +55,12 @@ namespace isocmd_tests {
 			checkWorkflowPage(term, "g4\n", "Page 4/4", "groupbeta1.iso", "groupalpha1.iso");
 			checkWorkflowPage(term, "\x1b[6~", "Page 4/4", "groupbeta1.iso", "groupalpha1.iso");
 			checkWorkflowPage(term, "g1\n", "Page 1/4", "groupalpha1.iso", "groupbeta1.iso");
-
 		}
 
 		/**
 		 * @brief Verify cursor placement when the filter exceeds the visible row.
 		 */
 		void checkLongFilterInput(TerminalSession& term) {
-
 			// A long no-match query must scroll only the input, not the Filter label.
 			const std::string query = "FILTER-START!" + std::string(2400, 'z') + "FILTER-TAIL!";
 			auto begin = term.output.size();
@@ -93,14 +84,12 @@ namespace isocmd_tests {
 			CHECK(has(queryFrame(term, begin, "FILTER-TAIL!", true), term.filterLabel));
 			frame = workflowPreview(term, "\x15zzzz-no-fixture", "zzzz-no-fixture");
 			CHECK(has(frame, "No filter results"));
-
 		}
 
 		/**
 		 * @brief Inspect the live match list before committing the query.
 		 */
 		void checkWorkflowFilterPreview(TerminalSession& term) {
-
 			// Stage a selection before preview; cancellation must retain it.
 			CHECK(has(workflowStep(term, "1;\n", selectPrompt), "Pending Indices"));
 			workflowStep(term, "/", filterPrompt);
@@ -125,14 +114,12 @@ namespace isocmd_tests {
 			workflowStep(term, "\n", filterPrompt);
 			CHECK(term.filterLabel == label);
 			CHECK(has(workflowStep(term, "\x1b", selectPrompt), "Pending Indices"));
-
 		}
 
 		/**
 		 * @brief Verify that committing a filter updates the list and keeps staged paths.
 		 */
 		void checkWorkflowCommittedFilters(TerminalSession& term) {
-
 			// Commit a non-overlapping filter, then replace it from the source.
 			workflowStep(term, "/", filterPrompt); auto frame = workflowPreview(term, "groupbeta", "groupbeta");
 			CHECK(has(frame, "groupbeta1.iso"));
@@ -151,7 +138,6 @@ namespace isocmd_tests {
 		 * @brief Check directory clipping and restoration without leaving the prompt.
 		 */
 		void checkFilePreviewResize(TerminalSession& term, const std::string& filename) {
-
 			const auto start = term.output.size();
 			term.resize(24, 32);
 			const auto end = waitForRepaintedInput(term, start);
@@ -163,7 +149,6 @@ namespace isocmd_tests {
 			const auto next = waitForRepaintedInput(term, restore);
 			const auto wide = listFrame(term, restore, next);
 			CHECK(has(wide, "-> /") && has(wide, "/" + filename + "\n"));
-
 		}
 
 		/** @brief Read actual ownership, independently of the production resolver. */
@@ -200,7 +185,6 @@ namespace isocmd_tests {
 		 * @brief Drive a copy from the interactive selection screen and check its destination.
 		 */
 		void checkWorkflowCopy(TerminalSession& term, const fs::path& source, const fs::path& dest) {
-
 			// Execute the original staged path, regardless of filter history.
 			workflowStep(term, "P", inputPrompt);
 			checkFilePreviewResize(term, "groupalpha1.iso");
@@ -243,14 +227,12 @@ namespace isocmd_tests {
 			CHECK(fs::status(other).permissions() == fs::status(modeReference).permissions());
 			frame = workflowStep(term, "\n", selectPrompt);
 			CHECK(!has(frame, "✓ cp: "));
-
 		}
 
 		/**
 		 * @brief Confirm deletion through the menu and inspect the remaining files.
 		 */
 		void checkWorkflowDelete(TerminalSession& term, const fs::path& source) {
-
 			// Return to menu; exercise delete rejection followed by confirmation.
 			workflowStep(term, "\x1b", inputPrompt);
 			workflowStep(term, "3\n", selectPrompt);
@@ -264,14 +246,12 @@ namespace isocmd_tests {
 			frame = workflowStep(term, "\x1b", selectPrompt);
 			CHECK(!has(frame, "✓ rm: ") && !fs::exists(source/"groupalpha1.iso"));
 			CHECK(fs::exists(source/"groupalpha2.iso"));
-
 		}
 
 		/**
 		 * @brief Transfer a staged path through the move prompt and check the filesystem.
 		 */
 		void checkWorkflowMove(TerminalSession& term, const fs::path& source, const fs::path& dest) {
-
 			// The source directory sorts before the destination; the deleted
 			// first row is now replaced by alpha2. Move it to a new nested dir.
 			workflowStep(term, "\x1b", inputPrompt);
@@ -290,7 +270,6 @@ namespace isocmd_tests {
 			checkTransferOwner(dest.parent_path(), true);
 			checkTransferOwner(dest, true);
 			checkTransferOwner(dest/"groupalpha2.iso");
-
 		}
 
 		/**
@@ -298,7 +277,6 @@ namespace isocmd_tests {
 		 */
 		void checkWorkflowDestinationConflict(TerminalSession& term, const fs::path& src,
 			const fs::path& dest, const fs::path& db) {
-
 			// With no successful transfers, the existing destination must still be imported.
 			fs::create_directories(dest);
 			const auto dst = dest/src.filename();
@@ -319,30 +297,25 @@ namespace isocmd_tests {
 			checkOwner(dest, originalDirectoryOwner.st_uid, originalDirectoryOwner.st_gid);
 			CHECK(has("\n" + readFile(db), entry));
 			workflowStep(term, "\n", selectPrompt);
-
 		}
 
 		/**
 		 * @brief Leave the interactive workflow and verify child termination.
 		 */
 		void finishWorkflow(TerminalSession& term) {
-
 			workflowStep(term, "\x1b", inputPrompt); workflowStep(term, "\x1b", inputPrompt);
 			// Observe the exit action's clear-screen sequence before waiting
 			// for shutdown, distinguishing lost input from a cleanup hang.
 			const auto begin = term.output.size(); term.send("5\n");
 			term.waitFor("\033[2J\033[3J\033[H", begin);
 			term.waitForExit();
-
 		}
-
 	}
 
 	/**
 	 * @brief Drive the pseudo-terminal scenario for interactive selection and file operations.
 	 */
 	int workflowTest(const char* binary) {
-
 		try {
 			const char* sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
 			const char* home = std::getenv("HOME");
@@ -389,8 +362,5 @@ namespace isocmd_tests {
 			std::cout<<"PASS: interactive pagination, filtering and file operations\n";
 			return 0;
 		} catch (const std::exception& e) { std::cerr<<"FAIL: interactive workflows: "<<e.what()<<'\n'; return 1; }
-
 	}
-
-
 } // namespace isocmd_tests

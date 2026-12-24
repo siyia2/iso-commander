@@ -39,7 +39,6 @@ namespace fs = std::filesystem;
 static bool validatePrerequisitesAndArgs(const ParsedArgs& args, const WriteTheme& wt,
 	std::vector<std::string>& isoArgs,
 	std::vector<std::string>& devArgs) {
-
 	using namespace WriteValidation;
 
 	if (posix::geteuid() != 0) {
@@ -68,7 +67,6 @@ static bool validatePrerequisitesAndArgs(const ParsedArgs& args, const WriteThem
 		return false;
 	}
 	return true;
-
 }
 
 /**
@@ -86,7 +84,6 @@ static bool validatePrerequisitesAndArgs(const ParsedArgs& args, const WriteThem
 static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs,
 	const WriteTheme& wt,
 	std::vector<std::string>& errors) {
-
 	using namespace WriteValidation;
 
 	std::vector<IsoInfo> isos;
@@ -113,7 +110,6 @@ static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs
 		isos.push_back(makeIsoInfo(full, fs::path(full), size));
 	}
 	return isos;
-
 }
 
 /**
@@ -134,7 +130,6 @@ static void validateDevices(const std::vector<std::string>& devArgs,
 	std::vector<std::string>& errors,
 	std::vector<std::string>& devices,
 	std::vector<std::uint64_t>& deviceSizes) {
-
 	using namespace WriteValidation;
 	std::unordered_set<std::string> seen;
 	for (const auto& raw : devArgs) {
@@ -154,7 +149,6 @@ static void validateDevices(const std::vector<std::string>& devArgs,
 		devices.push_back(dev);
 		deviceSizes.push_back(size);
 	}
-
 }
 
 /**
@@ -171,7 +165,6 @@ static void validateDevices(const std::vector<std::string>& devArgs,
 static bool checkWriteJobsFitThreadPool(const WriteTheme& wt,
 	std::size_t jobCount,
 	const ThreadPool& pool) {
-
 	if (jobCount <= pool.threadCount()) return true;
 
 	std::cerr << "\n" << wt.colorFailure << "Error: "
@@ -199,7 +192,6 @@ static bool checkWriteJobsFitThreadPool(const WriteTheme& wt,
  *             write failure, thread pool capacity overflow, or user cancellation.
  */
 int handleWriteUsb(const ParsedArgs& args) {
-
 	using namespace WriteValidation;
 	const WriteTheme wt = getWriteTheme();
 

@@ -8,7 +8,6 @@
 export module isocmd.input.terminalControl;
 
 export {
-
 	// --- 1. Signal & OS Interrupt Handling ---
 	// Should be initialized first to ensure app stability.
 	/**
@@ -59,5 +58,4 @@ export {
 	 * @brief Re-enables EOF (Ctrl+D) processing.
 	 */
 	void enable_ctrl_d();
-
 }

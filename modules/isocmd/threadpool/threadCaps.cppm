@@ -10,10 +10,8 @@ export module isocmd.threadpool.threadCaps;
 import std;
 
 export {
-
 	/** @brief Global concurrency limits for worker threads. */
 	namespace GlobalThreadCaps {
-
 		/** @brief Global upper limit on worker thread usage. */
 		inline std::size_t MAX_USEFUL_THREADS = 16;
 
@@ -48,7 +46,5 @@ export {
 
 		/** @brief Thread cap for filtering operations. */
 		inline std::size_t FILTER_THREAD_CAP = 2;
-
 	}
-
 }

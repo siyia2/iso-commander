@@ -17,20 +17,15 @@ import isocmd.config.display;
  * @brief Share the ordinary string sort across discovery and CLI callers.
  */
 void sortStringsLexically(std::vector<std::string>& files) {
-
 	std::sort(files.begin(), files.end());
-
 }
 
 namespace {
-
 	/**
 	 * @brief Tests whether a byte is an ASCII decimal digit.
 	 */
 	constexpr bool isDecimalDigit(char c) noexcept {
-
 		return static_cast<unsigned int>(static_cast<unsigned char>(c)) - '0' < 10;
-
 	}
 
 	/**
@@ -39,7 +34,6 @@ namespace {
 	 */
 	int compareSignificantDigits(std::string_view a, std::string_view b,
 		std::size_t& i, std::size_t& j) {
-
 		const std::size_t size_a = a.size(), size_b = b.size();
 		int digit_cmp = 0;
 		while (i < size_a && j < size_b &&
@@ -52,7 +46,6 @@ namespace {
 		if (i < size_a && isDecimalDigit(a[i])) return 1;
 		if (j < size_b && isDecimalDigit(b[j])) return -1;
 		return digit_cmp;
-
 	}
 
 	/**
@@ -61,7 +54,6 @@ namespace {
 	 */
 	int compareDecimalRuns(std::string_view a, std::string_view b,
 		std::size_t& i, std::size_t& j) {
-
 		const std::size_t size_a = a.size(), size_b = b.size();
 		const std::size_t begin_a = i, begin_b = j;
 		while (i < size_a && a[i] == '0') ++i;
@@ -72,9 +64,7 @@ namespace {
 		if (digit_cmp != 0) return digit_cmp;
 		if (zeros_a != zeros_b) return zeros_a < zeros_b ? -1 : 1;
 		return 0;
-
 	}
-
 } // namespace
 
 /**
@@ -86,7 +76,6 @@ namespace {
  * tie-break retain the existing ordering at the first differing character.
  */
 int naturalCompare(std::string_view a, std::string_view b) {
-
 	std::size_t i = 0, j = 0;
 	const std::size_t size_a = a.size(), size_b = b.size();
 
@@ -108,7 +97,6 @@ int naturalCompare(std::string_view a, std::string_view b) {
 	}
 
 	return i < size_a ? 1 : j < size_b ? -1 : 0;
-
 }
 
 /**
@@ -118,7 +106,6 @@ int naturalCompare(std::string_view a, std::string_view b) {
  * The reservation outlives the worker group even when submission or a comparison throws.
  */
 void runSortJobs(std::size_t count, const std::function<void(std::size_t)>& job) {
-
 	if (!count) return;
 	auto& pool = getStaticThreadPool();
 	const auto limit = std::min(pool.threadCount(), GlobalThreadCaps::SORT_THREAD_CAP);
@@ -161,7 +148,6 @@ void runSortJobs(std::size_t count, const std::function<void(std::size_t)>& job)
 		});
 	}
 	group.collect();
-
 }
 
 /**
@@ -224,7 +210,6 @@ static std::size_t commonDirectoryLength(const std::vector<std::string>& files) 
  *          only during individual comparator invocations.
  */
 void sortFileList(std::vector<std::string>& files, SortRound runRound) {
-
 	if (files.empty()) return;
 
 	const bool namesOnly = displayConfig::toggleNamesOnly;
@@ -253,7 +238,6 @@ void sortFileList(std::vector<std::string>& files, SortRound runRound) {
 		}
 
 		return naturalCompare(a, b) < 0;
-
 	};
 
 	const auto first = files.begin();
@@ -272,15 +256,12 @@ void sortFileList(std::vector<std::string>& files, SortRound runRound) {
 			std::inplace_merge(first + start, first + start + width, first + end, comparator);
 		});
 	}
-
 }
 
 /**
  * @brief Apply the shared sorting limit to ordinary lists in either display mode.
  */
 void sortFilesCaseInsensitive(std::vector<std::string>& files) {
-
 	sortFileList(files, runSortJobs);
-
 }
 

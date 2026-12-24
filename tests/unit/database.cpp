@@ -14,12 +14,10 @@ import isocmd.database.refresh;
 import isocmd.database.ops;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Verify that the serialized database fits its byte budget.
 	 */
 	static void testDatabaseByteLimit() {
-
 		// Each synthetic path occupies exactly 1024 serialized bytes, including
 		// the newline. The UTF-8 character must count as bytes, not code points.
 		std::vector<std::string> paths;
@@ -46,14 +44,12 @@ namespace isocmd_tests {
 			GlobalState::maxDatabaseSize - 1024 + added.size() + 1);
 		CHECK(!saveToDatabase({added}, nullptr));
 		fs::remove(GlobalState::databaseFilePath);
-
 	}
 
 	/**
 	 * @brief Check which entries survive cleanup of an oversized database.
 	 */
 	static void testOversizedDatabaseCleanup() {
-
 		TempDir tmp;
 		const std::string oldest = (tmp.path / "oldest.iso").string();
 		const std::string newest = (tmp.path / "newest.iso").string();
@@ -75,7 +71,6 @@ namespace isocmd_tests {
 		loadFromDatabase(persisted);
 		CHECK(persisted == loaded);
 		fs::remove(GlobalState::databaseFilePath);
-
 	}
 
 	/**
@@ -140,7 +135,6 @@ namespace isocmd_tests {
 	 * @brief Exercise database persistence and concurrent updates.
 	 */
 	void database() {
-
 		// The runner sets HOME before process startup. Refuse to touch any other DB.
 		const char* home = std::getenv("HOME");
 		const char* sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
@@ -171,9 +165,7 @@ namespace isocmd_tests {
 		}
 		std::vector<std::jthread> workers;
 		for (int w = 0; w<4; ++w) workers.emplace_back([&, w] {
-
 			for (int j = 0; j<8; ++j) saveToDatabase({a, expected[2+w*8+j]}, nullptr);
-
 		});
 		workers.clear();
 		loadFromDatabase(loaded);
@@ -199,7 +191,5 @@ namespace isocmd_tests {
 		testOversizedDatabaseCleanup();
 		testRefreshReport();
 		testDatabaseLockFailure();
-
 	}
-
 }

@@ -20,9 +20,7 @@ static std::vector<std::size_t> collectFilterMatches(
 	const std::vector<std::string>& sourceList,
 	const std::string& searchString,
 	bool useNameOnly,
-	bool useUnmountKey)
-{
-
+	bool useUnmountKey) {
 	if (!useNameOnly && !useUnmountKey) return filterFilesIndices(sourceList, searchString);
 
 	std::vector<std::string_view> derived;
@@ -31,7 +29,6 @@ static std::vector<std::size_t> collectFilterMatches(
 		derived.push_back(filterTargetView(path, useNameOnly, useUnmountKey));
 
 	return filterViewIndices(derived, searchString);
-
 }
 
 /**
@@ -60,7 +57,6 @@ static std::vector<std::size_t> collectFilterMatches(
  */
 bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
 	bool useNameOnly, bool useUnmountKey) {
-
 	if (searchString.empty()) return false;
 
 	const std::vector<std::string>& sourceList =
@@ -86,5 +82,4 @@ bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
 	activeFilter = FilteringState{std::move(tempIndices), searchString, useNameOnly};
 	ctx.isFiltered = true;
 	return true;
-
 }

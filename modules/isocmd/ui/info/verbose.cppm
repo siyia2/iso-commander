@@ -14,7 +14,6 @@ import isocmd.database.refresh;
 import isocmd.ui.display.themes;
 
 export {
-
 	/**
 	 * @brief Builds the display source path respecting the user's display preference.
 	 *
@@ -177,5 +176,4 @@ export {
 		bool &isFiltered,
 		bool &resetFilterAfterOperation
 	);
-
 }

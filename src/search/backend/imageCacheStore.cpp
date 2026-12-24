@@ -14,20 +14,16 @@ import std;
  * @brief Copy the cached paths into a lookup set for concurrent discovery.
  */
 std::unordered_set<std::string> ImageCacheStore::lookupSnapshot(ImageFormat kind) {
-
 	auto& cache = entry(kind);
 	std::lock_guard lock(cache.mutex);
 	return {cache.files.begin(), cache.files.end()};
-
 }
 
 /**
  * @brief Remove a cached path from the image store.
  */
 void ImageCacheStore::erasePath(ImageFormat kind, const std::string& path) {
-
 	auto& cache = entry(kind);
 	std::lock_guard lock(cache.mutex);
 	std::erase(cache.files, path);
-
 }

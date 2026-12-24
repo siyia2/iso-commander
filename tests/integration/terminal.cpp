@@ -14,7 +14,6 @@ import isocmd.input.terminalControl;
 import isocmd.search.ui.prompts;
 
 namespace isocmd_tests {
-
 	namespace {
 		int backgroundChecks = 0;
 
@@ -22,17 +21,14 @@ namespace isocmd_tests {
 		 * @brief Provide a prior editor callback for restoration checks.
 		 */
 		int previousHook() {
-
 			++backgroundChecks;
 			return 0;
-
 		}
 
 		/**
 		 * @brief Exercise horizontal scrolling with a long prompt and editable input.
 		 */
 		void longInputPrompt() {
-
 			// Exercise the fixed-row renderer with bracketed paste.
 			const std::string prompt = "HEADER\n\001\033[32m\002LONG> \001\033[0m\002";
 			auto line = editLineWithResize(prompt, [] {
@@ -44,42 +40,35 @@ namespace isocmd_tests {
 			CHECK(line && std::string_view(*line) == expected);
 
 			std::cout << "TEST-LONG-INPUT-PASS\n" << std::flush;
-
 		}
 
 		/**
 		 * @brief Exercise cursor positioning at the input overflow boundary.
 		 */
 		void overflowSpacePrompt() {
-
 			const std::string prompt = "\001\033[32m\002" + std::string(29, 'p') + "> \001\033[0m\002";
 			auto line = editLineWithResize(prompt);
 			const std::string expected = "X" + std::string(160, 'a') + " " + std::string(84, 'b');
 			CHECK(line && std::string_view(*line) == expected);
 			std::cout << "TEST-OVERFLOW-SPACE-PASS\n" << std::flush;
-
 		}
 
 		/**
 		 * @brief Exercise the input style while a resize clips the prompt label.
 		 */
 		void clippedPromptColor() {
-
 			// The last escape sets the input style, past any clipping point.
 			const std::string prompt = "\001\033[32m\002" + std::string(40, 'p') + "> \001\033[1;35m\002";
 			auto line = editLineWithResize(prompt);
 			CHECK(line && std::string_view(*line) == "xyz");
 			std::cout << "TEST-CLIPPED-PROMPT-PASS\n" << std::flush;
-
 		}
-
 	}
 
 	/**
 	 * @brief Run the child process for input rendering and resizing.
 	 */
 	int terminalChild() {
-
 		try {
 			editorEventHook = previousHook;
 			const auto oldTab = editorKeySequenceHandler("\t");
@@ -114,14 +103,12 @@ namespace isocmd_tests {
 			CHECK(editorRedisplayHook == oldRedisplay);
 			return 0;
 		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
-
 	}
 
 	/**
 	 * @brief Holds a stable count during resize, then finishes on explicit PTY input.
 	 */
 	static void runSearchProgressFixture(const char* label) {
-
 		std::atomic<std::size_t> count{500};
 		const auto uiThread = std::this_thread::get_id();
 		disableInput();
@@ -141,14 +128,12 @@ namespace isocmd_tests {
 		} catch (...) { restoreInput(); throw; }
 		restoreInput();
 		CHECK(count == 900);
-
 	}
 
 	/**
 	 * @brief Run the child process for search progress and clipping.
 	 */
 	int searchProgressChild() {
-
 		try {
 			posix::SignalAction before{}, after{};
 			CHECK(posix::sigaction(posix::kSIGWINCH, nullptr, &before) == 0);
@@ -160,7 +145,5 @@ namespace isocmd_tests {
 			std::cout << "\nTEST-SEARCH-PROGRESS-PASS\n" << std::flush;
 			return 0;
 		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
-
 	}
-
 }

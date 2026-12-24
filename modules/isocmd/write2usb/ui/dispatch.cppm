@@ -42,5 +42,4 @@ export {
 	 * @brief Entry point for the write-to-USB workflow.
 	 */
 	void writeToUsb(const std::string& input, const std::vector<std::string>& isoFiles);
-
 }

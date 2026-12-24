@@ -48,7 +48,6 @@ namespace fs = std::filesystem;
  */
 static bool cancelCcdOutput(std::ofstream& isoFile, const std::string& isoPath,
                             std::atomic<bool>* cancelled) {
-
 	if (!GlobalState::observeCancellation(cancelled)) return false;
 	isoFile.close();
 	fs::remove(isoPath);
@@ -57,7 +56,6 @@ static bool cancelCcdOutput(std::ofstream& isoFile, const std::string& isoPath,
 }
 
 namespace {
-
 	/** @brief Reuse sector and payload buffers and retain the read size after an I/O retry. */
 	struct CcdBatch {
 		static constexpr std::size_t capacity = 64;
@@ -114,7 +112,6 @@ namespace {
 			return !cancelCcdOutput(output, path, cancelled);
 		}
 	};
-
 } // namespace
 
 /**
@@ -144,7 +141,6 @@ bool convertCcdToIso(
 	const std::string& ccdPath,
 	const std::string& isoPath,
 	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
-
 	if (GlobalState::observeCancellation(cancelled)) {
 		GlobalState::g_operationCancelled.store(true);
 		return false;

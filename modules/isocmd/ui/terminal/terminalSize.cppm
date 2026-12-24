@@ -10,7 +10,6 @@ export module isocmd.ui.terminal.terminalSize;
 import std;
 
 export {
-
 	/**
 	 * @brief Terminal size in columns and rows; {0, 0} if it has never been known.
 	 *
@@ -78,5 +77,4 @@ export {
 	 * @return Header text, or empty if the prompt contains no newline.
 	 */
 	std::string promptHeaderForRepaint(std::string_view prompt);
-
 }

@@ -14,7 +14,6 @@ import isocmd.write2usb.device.pairValidation;
 import isocmd.write2usb.state.draining;
 
 namespace isocmd_tests {
-
 	namespace {
 		struct BusyFixture {
 			TempDir tmp;

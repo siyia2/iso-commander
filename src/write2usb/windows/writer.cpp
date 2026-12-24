@@ -47,10 +47,8 @@ namespace {
 		 * @brief Restore the previous Windows cancellation state.
 		 */
 		~WindowsCancelScope() {
-
 			windowsCancelToken = std::move(previous);
 			windowsCancelObserved = previousObserved;
-
 		}
 	};
 
@@ -58,9 +56,7 @@ namespace {
 	 * @brief Check the current Windows write for cancellation.
 	 */
 	bool windowsCancelled() noexcept {
-
 		return observeUsbWriteCancellation(windowsCancelToken, windowsCancelObserved);
-
 	}
 } // namespace
 
@@ -72,19 +68,16 @@ namespace {
  * @brief Checks if a block device is accessible and ready for I/O operations.
  */
 bool isDeviceReady(const std::string& path) {
-
 	int fd = posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_NONBLOCK | posix::kO_CLOEXEC);
 	if (fd == -1) return false;
 	posix::close(fd);
 	return true;
-
 }
 
 /**
  * @brief Waits for a device node to appear and become ready within a timeout.
  */
 bool waitForDevice(const std::string& path, int timeout_seconds = 30) {
-
 	auto start = std::chrono::steady_clock::now();
 
 	while (std::chrono::steady_clock::now() - start <
@@ -99,7 +92,6 @@ bool waitForDevice(const std::string& path, int timeout_seconds = 30) {
 	}
 
 	return false;
-
 }
 
 // ---------------------------------------------------------------------------
@@ -107,18 +99,15 @@ bool waitForDevice(const std::string& path, int timeout_seconds = 30) {
 // ---------------------------------------------------------------------------
 
 namespace {
-
 	// ===========================================================================
 	// retry:: jittered, cancellable backoff
 	// ===========================================================================
 
 	namespace retry {
-
 		/**
 		 * @brief Sleeps for a randomized backoff interval, waking early on cancel.
 		 */
 		void sleepWithJitter(int baseMs) {
-
 			static thread_local std::mt19937 rng{std::random_device{}()};
 			const int total =
 				baseMs + std::uniform_int_distribution<int>(0, baseMs)(rng);
@@ -131,7 +120,6 @@ namespace {
 				if (windowsCancelled()) return;
 				std::this_thread::sleep_for(std::chrono::milliseconds(50));
 			}
-
 		}
 
 		/**
@@ -139,7 +127,6 @@ namespace {
 		 */
 		template <class Fn>
 		int withBackoff(Fn&& fn, int attempts = 3, int baseDelayMs = 500) {
-
 			int rc = -1;
 
 			for (int i = 0; i < attempts; ++i) {
@@ -153,9 +140,7 @@ namespace {
 			}
 
 			return rc;
-
 		}
-
 	} // namespace retry
 
 	// ===========================================================================
@@ -163,12 +148,10 @@ namespace {
 	// ===========================================================================
 
 	namespace proc {
-
 		/**
 		 * @brief Runs an external command with stdout/stderr suppressed.
 		 */
 		int runCommand(const std::vector<std::string>& args) {
-
 			if (args.empty() || windowsCancelled()) return -1;
 
 			std::vector<char*> argv;
@@ -235,7 +218,6 @@ namespace {
 			if (terminated) return -1;
 
 			return posix::exited(status) ? posix::exitStatus(status) : -1;
-
 		}
 
 		/**
@@ -244,12 +226,9 @@ namespace {
 		int runCommandRetry(const std::vector<std::string>& args,
 			int attempts = 3,
 			int baseDelayMs = 500) {
-
 			return retry::withBackoff(
 				[&] { return runCommand(args); }, attempts, baseDelayMs);
-
 		}
-
 	} // namespace proc
 
 	// ===========================================================================
@@ -257,13 +236,11 @@ namespace {
 	// ===========================================================================
 
 	namespace mnt {
-
 		/**
 		 * @brief Mount @p src at @p target using libmnt_context.
 		 */
 		int libMount(const char* src, const char* target, const char* options,
 			const char* kernelDriver) {
-
 			libmnt_context* ctx = mnt_new_context();
 			if (!ctx) return -1;
 
@@ -284,7 +261,6 @@ namespace {
 			mnt_free_context(ctx);
 
 			return rc;
-
 		}
 
 		/**
@@ -299,9 +275,7 @@ namespace {
 		 * A raw umount2() sweep then removes any remaining stacked mount layers.
 		 */
 		void safeUmount(const char* path) {
-
 			auto runLibmntUmount = [&](bool lazy, bool noHelpers) -> bool {
-
 				libmnt_context* ctx = mnt_new_context();
 				if (!ctx) return false;
 
@@ -317,7 +291,6 @@ namespace {
 				const int rc = mnt_context_umount(ctx);
 				mnt_free_context(ctx);
 				return rc == 0;
-
 			};
 
 			const bool cancelled = windowsCancelled();
@@ -332,7 +305,6 @@ namespace {
 			for (int i = 0; i < 8; ++i) {
 				if (posix::umount2(path, posix::kMNT_DETACH | posix::kUMOUNT_NOFOLLOW) != 0) break;
 			}
-
 		}
 
 		/**
@@ -363,26 +335,21 @@ namespace {
 			 * @brief Arm cleanup only after a successful mount, including retries.
 			 */
 			bool mount(const std::string& source, const char* options, const char* kernelDriver = nullptr) {
-
 				active = retry::withBackoff([&] {
 					return libMount(source.c_str(), path.c_str(), options, kernelDriver);
 				}) == 0;
 				return active;
-
 			}
 
 			/**
 			 * @brief Release the temporary mount if still active.
 			 */
 			~ScopedMount() {
-
 				if (path.empty()) return;
 				if (active) safeUmount(path.c_str());
 				(void)posix::rmdir(path.c_str());
-
 			}
 		};
-
 	} // namespace mnt
 
 	// ===========================================================================
@@ -390,7 +357,6 @@ namespace {
 	// ===========================================================================
 
 	namespace iso {
-
 		// Shared definitions live in the write2usb utility modules.
 		using IsoType = write2usb_detail::IsoType;
 		using IsoCopyEntry = write2usb_detail::IsoCopyEntry;
@@ -399,19 +365,16 @@ namespace {
 		 * @brief Classify a mounted ISO as a full Windows install or FAT-only disk.
 		 */
 		IsoType detectIsoType(const std::string& isoMnt) {
-
 			return (fs::exists(isoMnt + "/sources/install.wim") ||
 			           fs::exists(isoMnt + "/sources/install.esd"))
 				? IsoType::WindowsInstall
 				: IsoType::FatOnly;
-
 		}
 
 		/**
 		 * @brief Decide whether an ISO entry belongs on the ESP partition.
 		 */
 		bool isEspEntry(const fs::path& rel, IsoType isoType) {
-
 			if (isoType == IsoType::FatOnly) return true;
 
 			std::string top = rel.begin()->string();
@@ -426,7 +389,6 @@ namespace {
 				[](unsigned char c) { return std::tolower(c); });
 
 			return relStr == "sources/boot.wim";
-
 		}
 
 		/**
@@ -439,7 +401,6 @@ namespace {
 			std::vector<IsoCopyEntry>& ntfsEntries,
 			std::vector<IsoCopyEntry>& espEntries,
 			std::uint64_t& totalBytes) {
-
 			try {
 				for (const auto& entry :
 					fs::recursive_directory_iterator(isoMnt)) {
@@ -465,9 +426,7 @@ namespace {
 			}
 
 			return totalBytes != 0;
-
 		}
-
 	} // namespace iso
 
 	// IsoType is used throughout the remaining namespaces and public entry point.
@@ -481,13 +440,11 @@ namespace {
 	// ===========================================================================
 
 	namespace disk {
-
 		/**
 		 * @brief Probes /sys/module to determine the best available write-capable
 		 *        NTFS kernel driver currently active on the host platform.
 		 */
 		std::string getBestNtfsDriver() {
-
 			if (std::filesystem::exists("/sys/module/ntfs")) return "ntfs";
 
 			proc::runCommand({"modprobe", "ntfs"});
@@ -497,7 +454,6 @@ namespace {
 			if (std::filesystem::exists("/sys/module/ntfs3")) return "ntfs3";
 
 			return {};
-
 		}
 
 		/**
@@ -507,7 +463,6 @@ namespace {
 		 * released on return, before subsequent partitioning.
 		 */
 		bool wipeDeviceSignatures(const std::string& device) {
-
 			if (windowsCancelled()) return false;
 
 			// O_EXCL: refuse to wipe a disk that is mounted or otherwise claimed.
@@ -525,10 +480,8 @@ namespace {
 				 * @brief Release signature probing resources and close the device descriptor.
 				 */
 				~WipeResources() {
-
 					if (probe) blkid_free_probe(probe);
 					posix::close(fd);
-
 				}
 			} resources{fd, pr};
 
@@ -549,7 +502,6 @@ namespace {
 			}
 
 			return false;
-
 		}
 
 		/**
@@ -560,7 +512,6 @@ namespace {
 			IsoType isoType,
 			std::string& fatPart,
 			std::string& ntfsPart) {
-
 			if (!wipeDeviceSignatures(device)) return false;
 
 			int partResult = -1;
@@ -588,10 +539,8 @@ namespace {
 			if (!waitForDevice(device)) return false;
 
 			auto derive = [&](int n) -> std::string {
-
 				std::string t = device + std::to_string(n);
 				return waitForDevice(t, 30) ? t : std::string{};
-
 			};
 
 			fatPart = derive(1);
@@ -604,7 +553,6 @@ namespace {
 			if (isoType == IsoType::WindowsInstall && ntfsPart.empty()) return false;
 
 			return true;
-
 		}
 
 		/**
@@ -613,7 +561,6 @@ namespace {
 		bool formatTargetPartitions(const std::string& fatPart,
 			const std::string& ntfsPart,
 			IsoType isoType) {
-
 			if (proc::runCommandRetry({
 					"mkfs.fat", "-F", "32", "-n",
 					(isoType == IsoType::WindowsInstall ? "WINBOOT" : "WINPE"),
@@ -632,7 +579,6 @@ namespace {
 			}
 
 			return true;
-
 		}
 
 		/**
@@ -641,7 +587,6 @@ namespace {
 		bool mountTargetFilesystems(IsoType isoType, const std::string& fatPart,
 			const std::string& ntfsPart, mnt::ScopedMount& fatScope,
 			mnt::ScopedMount& ntfsScope, std::string& ntfsDriver) {
-
 			if (!fatScope.mount(fatPart, "noatime")) return false;
 			if (isoType == IsoType::WindowsInstall) {
 				ntfsDriver = getBestNtfsDriver();
@@ -649,7 +594,6 @@ namespace {
 				if (!ntfsScope.mount(ntfsPart, "noatime", ntfsDriver.c_str())) return false;
 			}
 			return !windowsCancelled();
-
 		}
 
 		/**
@@ -662,16 +606,13 @@ namespace {
 		 * @return true if the filesystem was opened and flushed successfully.
 		 */
 		bool syncMount(const std::string& mountPath) {
-
 			const int fd = posix::open(mountPath.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC);
 			if (fd < 0) return false;
 
 			const bool ok = (posix::syncfs(fd) == 0);
 			posix::close(fd);
 			return ok;
-
 		}
-
 	} // namespace disk
 
 	// ===========================================================================
@@ -679,7 +620,6 @@ namespace {
 	// ===========================================================================
 
 	namespace win_iso_steps {
-
 		using EntryVec = std::vector<iso::IsoCopyEntry>;
 
 		/**
@@ -689,10 +629,8 @@ namespace {
 			IsoType isoType,
 			std::string& fatPart,
 			std::string& ntfsPart) {
-
 			return disk::setupPartitionedDevice(device, isoType, fatPart, ntfsPart) &&
 				disk::formatTargetPartitions(fatPart, ntfsPart, isoType) && !windowsCancelled();
-
 		}
 
 		// The NTFS temp dir only exists for WindowsInstall images.
@@ -700,10 +638,8 @@ namespace {
 		 * @brief Create the supplementary NTFS mount directory when the layout requires it.
 		 */
 		bool makeNtfsDirIfNeeded(IsoType isoType, char* ntfsMntBuf) {
-
 			return isoType != IsoType::WindowsInstall ||
 				posix::mkdtemp(ntfsMntBuf) != nullptr;
-
 		}
 
 		// Flushes every target filesystem (both are attempted even if the first
@@ -714,7 +650,6 @@ namespace {
 		bool finalFlush(IsoType isoType,
 			const std::string& ntfsMnt,
 			const std::string& fatMnt) {
-
 			if (windowsCancelled()) return false;
 
 			bool ok = true;
@@ -727,7 +662,6 @@ namespace {
 			ok = disk::syncMount(fatMnt) && ok;
 
 			return ok && !windowsCancelled();
-
 		}
 
 		// Non-owning references to the prepared target filesystems. The writer
@@ -748,12 +682,10 @@ namespace {
 		bool runCopyPasses(auto runPass, const MountedTargets& targets,
 			EntryVec& payload, EntryVec& esp, std::vector<std::uint64_t>& payloadChecksums,
 			std::vector<std::uint64_t>& espChecksums) {
-
 			if (!runPass(payload, payloadChecksums, copy::kBufferSize)) return false;
 			if (!runPass(esp, espChecksums, copy::kFatBufferSize)) return false;
 			if (windowsCancelled()) return false;
 			return finalFlush(targets.isoType, targets.ntfsScope.path, targets.fatScope.path);
-
 		}
 
 		// Verification must not read dirty or still-cached file data from the
@@ -762,7 +694,6 @@ namespace {
 		 * @brief Reopen the target filesystems read-only for verification.
 		 */
 		bool reopenReadOnly(const std::string& partition, mnt::ScopedMount& scope, const char* filesystemType) {
-
 			if (windowsCancelled()) return false;
 			int rc;
 			do { rc = posix::umount2(scope.path.c_str(), posix::kUMOUNT_NOFOLLOW); }
@@ -779,14 +710,11 @@ namespace {
 			// The writer already selected and loaded the kernel filesystem
 			// drivers. Readback needs no mount helper or external command.
 			if (retry::withBackoff([&] {
-
 					return posix::mount(partition.c_str(), scope.path.c_str(), filesystemType,
 						posix::kMS_RDONLY | posix::kMS_NOATIME, nullptr);
-
 				}) != 0) return false;
 			scope.active = true;
 			return !windowsCancelled();
-
 		}
 
 		/**
@@ -794,7 +722,6 @@ namespace {
 		 */
 		bool verifyEntries(const EntryVec& entries, const std::vector<std::uint64_t>& checksums,
 			char* buffer, std::size_t bufferSize, usb_verify::ReadbackProgress& progress) {
-
 			std::size_t index = 0;
 			for (const auto& entry : entries) {
 				if (windowsCancelled()) return false;
@@ -807,7 +734,6 @@ namespace {
 				}
 			}
 			return index == checksums.size();
-
 		}
 
 		/**
@@ -819,7 +745,6 @@ namespace {
 			const std::vector<std::uint64_t>& espChecksums,
 			const AlignedBuffer& ioBuf,
 			usb_verify::ReadbackProgress& readback) {
-
 			if (targets.isoType == IsoType::WindowsInstall &&
 				!reopenReadOnly(targets.ntfsPart, targets.ntfsScope, targets.ntfsDriver.c_str()))
 				return false;
@@ -828,22 +753,18 @@ namespace {
 				verifyEntries(ntfsEntries, ntfsChecksums, ioBuf.data, ioBuf.size, readback) &&
 				verifyEntries(espEntries, espChecksums, ioBuf.data, ioBuf.size, readback) &&
 				readback.finish();
-
 		}
 
 		/** @brief Sample the Windows copy using its longer stall threshold. */
 		void monitorCopy(std::stop_token stop, ProgressInfo& slot,
 			const std::atomic<std::uint64_t>& written, std::uint64_t totalBytes) {
-
 			write_telemetry::SpeedEstimator estimator(write_telemetry::Clock::now(),
 				write_telemetry::windowsStallTimeoutSeconds);
 			while (!stop.stop_requested()) {
 				std::this_thread::sleep_for(std::chrono::milliseconds(500));
 				write_telemetry::update(slot, estimator, written, totalBytes);
 			}
-
 		}
-
 	} // namespace win_iso_steps
 
 } // namespace
@@ -863,7 +784,6 @@ static bool copyAndVerifyWindowsIso(
 	const std::string& isoMnt,
 	const win_iso_steps::MountedTargets& targets,
 	ProgressInfo& slot) {
-
 	namespace steps = win_iso_steps;
 
 	std::vector<iso::IsoCopyEntry> ntfsEntries, espEntries;
@@ -925,7 +845,6 @@ static bool copyAndVerifyWindowsIso(
 	slot.complete();
 
 	return true;
-
 }
 
 /**
@@ -944,7 +863,6 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
 	const std::string& device,
 	std::size_t progressIndex,
 	std::vector<ProgressInfo>& progressData) {
-
 	namespace steps = win_iso_steps;
 
 	ProgressInfo& slot = progressData[progressIndex];
@@ -981,5 +899,4 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
 
 	const steps::MountedTargets targets{isoType, fatPart, ntfsPart, fatScope, ntfsScope, ntfsDriver};
 	return copyAndVerifyWindowsIso(isoMnt, targets, slot);
-
 }

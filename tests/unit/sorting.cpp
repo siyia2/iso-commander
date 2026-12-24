@@ -19,7 +19,6 @@ import isocmd.ui.display.listView;
 import isocmd.util.sort;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Check the mapping between image formats, extensions and conversion operations.
 	 */
@@ -94,7 +93,6 @@ namespace isocmd_tests {
 	 * @brief A display toggle can refresh caches while the ordinary sorting slot is busy.
 	 */
 	static void checkToggleScheduling() {
-
 		if (getStaticThreadPool().threadCount() == 1) {
 			sortAfterFilenamesOnlyFlag();
 			return;
@@ -164,7 +162,6 @@ namespace isocmd_tests {
 	 * @brief Concurrent callers share the limit, including after a worker throws.
 	 */
 	static void checkSortLimit(std::size_t cap) {
-
 		ScopedOverride<std::size_t> limit(GlobalThreadCaps::SORT_THREAD_CAP, cap);
 		bool caught = false;
 		try {
@@ -194,14 +191,12 @@ namespace isocmd_tests {
 		first.get();
 		second.get();
 		CHECK(!exceeded.load());
-
 	}
 
 	/**
 	 * @brief Exercise natural sorting and views.
 	 */
 	void sortingAndViews() {
-
 		std::vector<std::string> lexical{"disk2", "disk10", "Disk2", "disk2"};
 		sortStringsLexically(lexical);
 		CHECK(lexical == std::vector<std::string>({"Disk2", "disk10", "disk2", "disk2"}));
@@ -260,7 +255,5 @@ namespace isocmd_tests {
 		checkSortLimit(1);
 		checkSortLimit(2);
 		checkCacheSorting();
-
 	}
-
 } // namespace isocmd_tests

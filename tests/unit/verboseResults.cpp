@@ -15,14 +15,11 @@ import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 
 namespace isocmd_tests {
-
 	namespace {
-
 		/**
 		 * @brief Removes theme SGR sequences while retaining UTF-8 status symbols and paths.
 		 */
 		std::string plainResult(std::string_view line) {
-
 			std::string text;
 			for (std::size_t i = 0; i < line.size(); ++i) {
 				if (line[i] == '\033' && i + 1 < line.size() && line[i+1] == '[') {
@@ -34,7 +31,6 @@ namespace isocmd_tests {
 				}
 			}
 			return text;
-
 		}
 
 		/**
@@ -65,33 +61,28 @@ namespace isocmd_tests {
 		 * @brief Collects the distinct rendered lines for a mount outcome category.
 		 */
 		std::vector<std::string> mountLines(MountRecKind kind) {
-
 			std::vector<std::string> lines;
 			forEachMountLine(kind, [&](std::string_view line) {
 				lines.push_back(plainResult(formatVerboseLine("mount", line)));
 			});
 			return lines;
-
 		}
 
 		/**
 		 * @brief Collects the distinct rendered lines for successful or failed unmounts.
 		 */
 		std::vector<std::string> umountLines(bool completed) {
-
 			std::vector<std::string> lines;
 			forEachUmountLine(completed, [&](std::string_view line) {
 				lines.push_back(plainResult(formatVerboseLine("umount", line)));
 			});
 			return lines;
-
 		}
 
 		/**
 		 * @brief Verifies all reported filesystem types, case-insensitive ordering and deduplication.
 		 */
 		void checkMountSuccessLines() {
-
 			std::vector<MountRecord> records = {
 				{"/images/zeta.iso", "udf", MountRecKind::Completed},
 				{"/images/Beta.iso", "hfsplus", MountRecKind::Completed},
@@ -115,14 +106,12 @@ namespace isocmd_tests {
 			displayConfig::toggleNamesOnly = true;
 			CHECK(mountLines(MountRecKind::Completed).front().starts_with("✓ mount: alpha disk.iso → "));
 			displayConfig::toggleNamesOnly = false;
-
 		}
 
 		/**
 		 * @brief Checks that every mount error code is emitted verbatim inside braces.
 		 */
 		void checkMountErrorLines() {
-
 			std::vector<MountRecord> records;
 			for (const char* code : {"badFS", "cxl", "missingISO", "mkdirFailed", "needsRoot", "needsHFS", "needsHFSPlus"}) {
 				records.push_back({"/images/broken.iso", code, MountRecKind::Failed});
@@ -134,14 +123,12 @@ namespace isocmd_tests {
 				const auto expected = "✗ mount: /images/broken.iso {" + std::string(code) + "}";
 				CHECK(std::find(lines.begin(), lines.end(), expected) != lines.end());
 			}
-
 		}
 
 		/**
 		 * @brief Checks compact unmount results with full paths and the names-only display.
 		 */
 		void checkUmountLines() {
-
 			std::vector<UmountRecord> records = {
 				{"/mnt/ISOs/alpha~abcde", "success", true},
 				{"/mnt/ISOs/beta~abcde", "error", false},
@@ -157,16 +144,13 @@ namespace isocmd_tests {
 			}));
 			displayConfig::toggleFullListUmount = false;
 			CHECK(umountLines(true) == std::vector<std::string>{"✓ umount: alpha"});
-
 		}
-
 	} // namespace
 
 	/**
 	 * @brief Runs the pure rendering checks without performing any mount operations.
 	 */
 	void compactVerboseResults() {
-
 		VerboseResultGuard guard;
 		displayConfig::toggleNamesOnly = false;
 		displayConfig::toggleFullListMount = true;
@@ -174,7 +158,5 @@ namespace isocmd_tests {
 		checkMountSuccessLines();
 		checkMountErrorLines();
 		checkUmountLines();
-
 	}
-
 } // namespace isocmd_tests

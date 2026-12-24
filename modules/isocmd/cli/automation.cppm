@@ -46,7 +46,6 @@ struct ParsedArgs {
 };
 
 namespace IsoCli {
-
 	/**
 	 * @brief Prints an informational message unless silent mode is enabled.
 	 *
@@ -82,7 +81,6 @@ namespace IsoCli {
 	 * @param msg Error message to print.
 	 */
 	void errMsg(std::string_view msg);
-
 } // namespace IsoCli
 
 /**

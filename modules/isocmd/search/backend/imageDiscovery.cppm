@@ -12,7 +12,6 @@ import isocmd.search.backend.imageCacheStore;
 import isocmd.search.backend.reporting;
 
 export {
-
 	/**
 	 * @brief Scans paths in parallel and returns the selected cache after merging.
 	 *
@@ -29,5 +28,4 @@ export {
 		int& previousCacheSize, ImageFormat kind,
 		const SearchCallbacks& callbacks,
 		std::atomic<std::size_t>& totalFiles);
-
 }

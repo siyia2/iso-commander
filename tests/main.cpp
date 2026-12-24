@@ -8,7 +8,6 @@
 #include "common/testHarness.h"
 
 namespace isocmd_tests {
-
 	int ownershipEnvironmentTest(const char* uid, const char* gid);
 
 	/**
@@ -204,5 +203,4 @@ int main(int argc, char** argv) {
 								{"atomic scope guards, nesting and release", atomicScopeGuards},
 								{"selection scope cleanup and unwinding", selectionScopeGuards},
 							});
-
 }

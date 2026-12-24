@@ -16,12 +16,10 @@ namespace isocmd_tests {
 		 * @brief Verify that horizontal scrolling keeps the input on one terminal row.
 		 */
 		void checkSingleRowInput(std::string_view output, std::string_view label) {
-
 			CHECK(has(plain(output), label)); // The fixed label survives scrolling.
 			CHECK(!has(output, "\n"));
 			CHECK(!has(output, "\033[A") && !has(output, "\033[B"));
 			CHECK(!has(plain(output), std::string(2400, 'b')));
-
 		}
 
 		// Check that the gap is exactly one visible, non-space cell, not a
@@ -30,19 +28,16 @@ namespace isocmd_tests {
 		 * @brief Check the spacing left beside an input overflow marker.
 		 */
 		void checkOverflowGap(std::string_view row, std::string_view label, std::string_view tail) {
-
 			CHECK(row.starts_with(label) && row.ends_with(tail));
 			CHECK(row.size() >= label.size() + tail.size());
 			const auto gap = row.substr(label.size(), row.size() - label.size() - tail.size());
 			CHECK(visibleWidth(std::string(gap)) == 1 && gap != " ");
-
 		}
 
 		/**
 		 * @brief Check scrolling and cursor movement with an overlong input line.
 		 */
 		void checkLongInput(TerminalSession& term, std::size_t start) {
-
 			const auto prompt = waitForNewInput(term, start);
 			const auto label = inputRow(term, prompt);
 			CHECK(!label.empty());
@@ -71,14 +66,12 @@ namespace isocmd_tests {
 			CHECK(visibleWidth(row) <= 119);
 			term.send("X\033[F\n");
 			term.waitFor("TEST-LONG-INPUT-PASS", right);
-
 		}
 
 		/**
 		 * @brief Verify the display of spaces at the scrolling boundary.
 		 */
 		void checkOverflowSpace(TerminalSession& term, std::size_t start) {
-
 			// The fixture has a fixed-width label. The viewport starts at a space.
 			const auto prompt = waitForNewInput(term, start);
 			const auto label = inputRow(term, prompt);
@@ -87,14 +80,12 @@ namespace isocmd_tests {
 			checkOverflowGap(inputRow(term, tail), label, std::string(84, 'b'));
 			term.send("\033[HX\033[F\n");
 			term.waitFor("TEST-OVERFLOW-SPACE-PASS", tail);
-
 		}
 
 		/**
 		 * @brief Verify that clipping the prompt label does not change the input style.
 		 */
 		void checkClippedPromptColor(TerminalSession& term, std::size_t start) {
-
 			const std::string labelStyle = "\033[32m", inputStyle = "\033[1;35m";
 			const auto prompt = waitForNewInput(term, start);
 			// At 20 columns only 15 label cells fit, and none of its trailing text.
@@ -109,16 +100,12 @@ namespace isocmd_tests {
 			CHECK(rawInputRow(term.output, wide) == labelStyle + std::string(40, 'p') + "> " + inputStyle + "xyz");
 			term.send("\n");
 			term.waitFor("TEST-CLIPPED-PROMPT-PASS", wide);
-
 		}
-
-
 	} // namespace
 	/**
 	 * @brief Drive the pseudo-terminal scenario for input rendering and resizing.
 	 */
 	int terminalTest(const char* binary) {
-
 		try {
 			TerminalSession terminal(binary);
 			try {
@@ -162,14 +149,12 @@ namespace isocmd_tests {
 			std::cerr << "FAIL: PTY resize: " << e.what() << '\n';
 			return 1;
 		}
-
 	}
 
 	/**
 	 * @brief Drive the pseudo-terminal scenario for editor hook and terminal restoration.
 	 */
 	int lineEditorGuardsTest(const char* binary) {
-
 		try {
 			TerminalSession terminal(binary, "--editor-guards-child");
 			try {
@@ -197,7 +182,6 @@ namespace isocmd_tests {
 		} catch (const std::exception& e) {
 			std::cerr << "FAIL: RAII restoration: " << e.what() << '\n'; return 1;
 		}
-
 	}
 
 	// Drive the real application entry point, linked with a sandbox-only lock.
@@ -205,16 +189,13 @@ namespace isocmd_tests {
 	 * @brief Drive the pseudo-terminal scenario for menu navigation.
 	 */
 	int menuTest(const char* binary) {
-
 		try {
 			TerminalSession terminal(binary, nullptr);
 			try {
 				auto menu = [&](std::string_view title, std::size_t start) {
-
 					const auto end = waitForAtomicPrompt(terminal, start);
 					CHECK(has(listFrame(terminal, start, end), title));
 					return end;
-
 				};
 				auto start = menu("Main Menu", 0);
 				// Queue blank submissions together: every new menu must include its prompt.
@@ -276,8 +257,5 @@ namespace isocmd_tests {
 		} catch (const std::exception& e) {
 			std::cerr << "FAIL: interactive navigation: " << e.what() << '\n'; return 1;
 		}
-
 	}
-
-
 } // namespace isocmd_tests

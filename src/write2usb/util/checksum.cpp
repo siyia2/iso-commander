@@ -17,7 +17,6 @@ import isocmd.write2usb.state.task;
 import isocmd.write2usb.state.telemetry;
 
 namespace usb_verify {
-
 	namespace {
 		inline constexpr std::uint64_t crcPolynomial = 0x42F0E1EBA9EA3693ULL;
 
@@ -105,7 +104,6 @@ namespace usb_verify {
 	 */
 	[[gnu::target("pclmul,ssse3")]]
 	void Checksum64::update(const char* data, std::size_t size) noexcept {
-
 		const auto* bytes = reinterpret_cast<const unsigned char*>(data);
 		const auto blocks = size / 64;
 		if (blocks) {
@@ -129,16 +127,13 @@ namespace usb_verify {
 			value = crcReduce(_mm_clmulepi64_si128(_mm_set_epi64x(0, value ^ word),
 				_mm_set_epi64x(0, std::uint64_t{1} << (8 * size)), 0));
 		}
-
 	}
 
 	/**
 	 * @brief Report whether the readback operation has observed cancellation.
 	 */
 	bool ReadbackProgress::cancelled() const noexcept {
-
 		return observeUsbWriteCancellation(slot_.cancelToken, &slot_.cancelObserved);
-
 	}
 
 	/**
@@ -147,39 +142,33 @@ namespace usb_verify {
 	ReadbackProgress::ReadbackProgress(ProgressInfo& slot, std::uint64_t total)
 		: slot_(slot), total_(total),
 		  estimator_(write_telemetry::Clock::now(), write_telemetry::windowsStallTimeoutSeconds) {
-
 		slot_.progress.store(0);
 		slot_.verificationSpeed.store(0);
 		slot_.bytesVerified.store(0);
 		slot_.readbackComplete.store(false);
 		slot_.verifying.store(true);
-
 	}
 
 	/**
 	 * @brief Updates cumulative readback bytes, percentage and sampled speed.
 	 */
 	void ReadbackProgress::record(std::size_t bytes) {
-
 		done_ += bytes;
 		slot_.bytesVerified.store(done_);
 		if (done_ == total_) slot_.readbackComplete.store(true);
 		if (total_) slot_.progress.store(write_telemetry::transferPercent(done_, total_));
 		if (auto speed = estimator_.sample(done_, write_telemetry::Clock::now()))
 			slot_.verificationSpeed.store(*speed);
-
 	}
 
 	/**
 	 * @brief Publishes successful completion after caller-side checksum validation.
 	 */
 	bool ReadbackProgress::finish() {
-
 		if (done_ != total_ || cancelled()) return false;
 		slot_.progress.store(100);
 		slot_.completed.store(true);
 		return true;
-
 	}
 
 	/**
@@ -189,7 +178,6 @@ namespace usb_verify {
 	 */
 	bool readChecksum(int fd, std::uint64_t size, char* buffer, std::size_t bufferSize,
 		std::size_t alignment, ReadbackProgress& progress, std::uint64_t& result) {
-
 		if (!buffer || !bufferSize || !alignment ||
 			bufferSize % alignment || size % alignment ||
 			reinterpret_cast<std::uintptr_t>(buffer) % alignment)
@@ -209,7 +197,6 @@ namespace usb_verify {
 		}
 		result = checksum.value;
 		return !progress.cancelled();
-
 	}
 
 	/**
@@ -218,7 +205,6 @@ namespace usb_verify {
 	 */
 	bool verifyFile(const std::filesystem::path& path, std::uint64_t size, std::uint64_t expected,
 		char* buffer, std::size_t bufferSize, ReadbackProgress& progress) {
-
 		if (progress.cancelled()) return false;
 		const int fd = posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC | posix::kO_NOFOLLOW | posix::kO_NONBLOCK);
 		if (fd < 0) return false;
@@ -229,6 +215,5 @@ namespace usb_verify {
 			readChecksum(fd, size, buffer, bufferSize, 1, progress, actual) && actual == expected;
 		if (posix::close(fd) != 0) ok = false;
 		return ok;
-
 	}
 } // namespace usb_verify

@@ -14,12 +14,10 @@ import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Exercise valid and malformed list indices.
 	 */
 	static void strictIndexParsing() {
-
 		using namespace index_parsing;
 		int lo = 0, hi = 0;
 		CHECK(parseIndexRange("7-3", lo, hi) == ParseResult::Ok && lo == 3 && hi == 7);
@@ -33,14 +31,12 @@ namespace isocmd_tests {
 		CHECK(parseIndexRange("x-" + overflow, lo, hi) == ParseResult::Malformed);
 		for (std::string_view token : {"", "0", "01", "-1", "+1", "1-", "1-2-3", "1^", "1-02", "1x"})
 			CHECK(parseIndexRange(token, lo, hi) == ParseResult::Malformed);
-
 	}
 
 	/**
 	 * @brief Verify that staged paths retain their identity as the view changes.
 	 */
 	static void pendingSelection() {
-
 		using namespace select_shared::pending;
 		const std::vector<std::string> source{"a.iso", "b.iso", "c.iso", "d.iso"};
 		const std::vector<std::string> view{"d.iso", "b.iso"};
@@ -60,14 +56,12 @@ namespace isocmd_tests {
 		CHECK(paths.size() == 4);
 		CHECK(joinTokens(compressRuns(resolveIndices(paths, reordered, true))) == "1-2 4");
 		CHECK(paths == std::vector<std::string>({"d.iso", "c.iso", "a.iso"}));
-
 	}
 
 	/**
 	 * @brief Exercise selection parsing.
 	 */
 	void selection() {
-
 		strictIndexParsing();
 		pendingSelection();
 
@@ -95,7 +89,5 @@ namespace isocmd_tests {
 		CHECK(selected.empty());
 		CHECK(verboseResults.view().uniqueErrorTokenMessages.size() == 1);
 		verboseResults.clearInputErrors();
-
 	}
-
 } // namespace isocmd_tests

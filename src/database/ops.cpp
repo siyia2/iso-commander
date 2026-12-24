@@ -26,7 +26,6 @@ bool isValidDirectory(const std::string& path) { return std::filesystem::is_dire
  * @brief Normalize a search root while preserving the original filesystem target.
  */
 std::optional<std::string> normalizeIsoSearchPath(std::string_view path) {
-
 	namespace fs = std::filesystem;
 	// A plain absolute path needs only trailing-slash removal. Keep dot
 	// components and repeated separators on the filesystem-aware path below.
@@ -55,7 +54,6 @@ std::optional<std::string> normalizeIsoSearchPath(std::string_view path) {
 	std::string result = normalized.string();
 	if (result.size() > 1 && result.back() == '/') result.pop_back();
 	return result;
-
 }
 
 // Local ISO Database mutex
@@ -77,7 +75,6 @@ static std::size_t checkPathsParallel(
 	const std::vector<std::string>& cache,
 	std::vector<int>& pathExists
 ) {
-
 	std::size_t existingCount = 0;
 	processChunks(
 		cache.size(), GlobalThreadCaps::CLEAN_THREAD_CAP,
@@ -92,7 +89,6 @@ static std::size_t checkPathsParallel(
 		},
 		[&](std::size_t n) { existingCount += n; });
 	return existingCount;
-
 }
 
 /**
@@ -100,7 +96,6 @@ static std::size_t checkPathsParallel(
  * @return Serialized size, including one newline per retained path.
  */
 static std::size_t trimCacheToByteLimit(std::vector<std::string>& cache) {
-
 	std::size_t remaining = GlobalState::maxDatabaseSize;
 	auto first = cache.end();
 	while (first != cache.begin()) {
@@ -112,11 +107,9 @@ static std::size_t trimCacheToByteLimit(std::vector<std::string>& cache) {
 
 	cache.erase(cache.begin(), first);
 	return GlobalState::maxDatabaseSize - remaining;
-
 }
 
 namespace {
-
 	using DatabaseRows = std::vector<std::string>;
 
 	/**
@@ -241,7 +234,6 @@ namespace {
 		std::fclose(stream);
 		return rows;
 	}
-
 } // namespace
 
 /**
@@ -270,7 +262,6 @@ void removeNonExistentPathsFromDatabase(DatabaseRows& displayed) {
 }
 
 namespace {
-
 	/**
 	 * @brief Ensures the database directory exists and is a valid directory.
 	 *
@@ -281,13 +272,11 @@ namespace {
 	 * @return false if creation failed or the path exists but is not a directory.
 	 */
 	bool ensureDatabaseDirectory(const std::filesystem::path& dir) {
-
 		std::error_code ec;
 		std::filesystem::create_directories(dir, ec);
 		if (ec) return false;
 
 		return std::filesystem::is_directory(dir, ec);
-
 	}
 
 	/**
@@ -320,7 +309,6 @@ namespace {
 		}
 		paths = std::move(loaded);
 	}
-
 } // namespace
 
 /**
@@ -341,7 +329,6 @@ bool saveToDatabase(
 	const std::vector<std::string>& discoveredISO,
 	bool* newISOFound
 ) {
-
 	if (newISOFound) {
 		*newISOFound = false;
 	}
@@ -388,7 +375,6 @@ bool saveToDatabase(
 
 	isoListStore.markDirty();
 	return true;
-
 }
 
 /**
@@ -403,7 +389,6 @@ bool saveToDatabase(
  * - @p outList Reference to vector that will receive the loaded ISO paths.
  */
 void loadFromDatabase(std::vector<std::string>& outList) {
-
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
 	readExistingCache(GlobalState::databaseFilePath, outList);
 }
@@ -412,7 +397,6 @@ void loadFromDatabase(std::vector<std::string>& outList) {
  * @brief Truncates the persistent ISO database and invalidates transformed entries.
  */
 bool clearIsoDatabase() {
-
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
 	Snapshot writer{lockDatabaseWriter()};
 	if (writer.fd < 0) return false;
@@ -428,14 +412,11 @@ bool clearIsoDatabase() {
 	if (!closed) return false;
 	GlobalCaches::transformationCache.clear();
 	return true;
-
 }
 
 /**
  * @brief Clear the in-memory ISO list under its synchronization policy.
  */
 void clearIsoDatabaseList() {
-
 	isoListStore.release();
-
 }

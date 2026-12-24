@@ -22,7 +22,6 @@ import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;
 
 namespace {
-
 	/**
 	 * @brief Keep the converter and cache for each format together.
 	 */
@@ -35,7 +34,6 @@ namespace {
 	 * @brief Resolve once per batch, retaining the CCD fallback for unknown formats.
 	 */
 	Backend backendFor(ImageFormat format) {
-
 		using Kind = ImageFormat;
 		switch (format) {
 			case ImageFormat::Mdf: return {convertMdfToIso, Kind::Mdf};
@@ -47,7 +45,6 @@ namespace {
 			case ImageFormat::Pdi: return {convertPdiToIso, Kind::Pdi};
 			default: return {convertCcdToIso, Kind::Ccd};
 		}
-
 	}
 
 	/**
@@ -57,7 +54,6 @@ namespace {
 	 * @return A view into static storage, or "Image" for an unknown extension.
 	 */
 	std::string_view getFileType(std::string_view fileNameOnly) {
-
 		const auto dotPos = fileNameOnly.find_last_of('.');
 		if (dotPos == std::string_view::npos) return "Image";
 		const auto ext = fileNameOnly.substr(dotPos + 1);
@@ -73,7 +69,6 @@ namespace {
 		};
 		const auto it = std::ranges::find_if(types, matches, &std::pair<std::string_view, std::string_view>::first);
 		return it != std::end(types) ? it->second : std::string_view{"Image"};
-
 	}
 
 	/**
@@ -88,7 +83,6 @@ namespace {
 	 *         checking that it does not already exist.
 	 */
 	std::string deriveOutputPath(const std::string& inputPath) {
-
 		std::string outputPath = inputPath;
 		const auto dotPos = outputPath.find_last_of('.');
 		const auto slashPos = outputPath.find_last_of('/');
@@ -98,7 +92,6 @@ namespace {
 		}
 		outputPath.append(".iso");
 		return outputPath;
-
 	}
 
 	/**
@@ -116,7 +109,6 @@ namespace {
 		 * @brief Validate one source and only clean up outputs after backend dispatch.
 		 */
 		void process(const std::string& input) {
-
 			const auto [dir, name] = extractDirectoryAndFilename(input, "conversions");
 			const auto display = buildDisplaySrc(dir, name);
 			if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed))
@@ -147,7 +139,6 @@ namespace {
 			if (std::filesystem::exists(output)) std::filesystem::remove(output);
 			if (cancelled.load(std::memory_order_relaxed)) return cancel(display);
 			fail(display, "Failed", themes.errLabel);
-
 		}
 
 		BatchReporter results;
@@ -162,11 +153,9 @@ namespace {
 		 * @brief Register a successful output or an existing regular ISO for import.
 		 */
 		void collect(const std::string& output) const {
-
 			if (!batch.importableOutputPaths || !batch.outPathsMutex) return;
 			std::lock_guard lock(*batch.outPathsMutex);
 			batch.importableOutputPaths->push_back(output);
-
 		}
 
 		/**
@@ -174,7 +163,6 @@ namespace {
 		 */
 		void record(std::vector<std::string>& messages, std::atomic<std::size_t>* counter,
 			std::initializer_list<std::string_view> parts) {
-
 			auto& message = messages.emplace_back();
 			std::size_t length = UI::Palette::BoldReset.size();
 			for (auto part : parts) length += part.size();
@@ -183,53 +171,43 @@ namespace {
 			message.append(UI::Palette::BoldReset);
 			counter->fetch_add(1, std::memory_order_acq_rel);
 			if (messages.size() >= results.batchLimit()) results.flush();
-
 		}
 
 		/**
 		 * @brief Report a source, destination or backend failure.
 		 */
 		void fail(std::string_view path, std::string_view reason, std::string_view reasonColor) {
-
 			record(results.failed, batch.failedTasks, {themes.errLabel, "✗ ", themes.errPath, path,
 				themes.okLabel, ": ", reasonColor, reason});
-
 		}
 
 		/**
 		 * @brief Count observed cancellations as a subset of failures.
 		 */
 		void cancel(std::string_view path) {
-
 			if (batch.cancelledTasks) batch.cancelledTasks->fetch_add(1, std::memory_order_relaxed);
 			fail(path, "Cancelled", themes.errLabel);
-
 		}
 
 		/**
 		 * @brief Report a destination conflict without replacing the entry.
 		 */
 		void skip(std::string_view path) {
-
 			record(results.skipped, batch.skippedTasks, {themes.skipLabel, "– ", themes.skipPath, path,
 				themes.okLabel, ": ", themes.skipLabel, "ISOalrExists"});
-
 		}
 
 		/**
 		 * @brief Restore ownership, register the output and report its source type.
 		 */
 		void success(const std::string& output, std::string_view type) {
-
 			const auto& [uid, gid] = owner;
 			[[maybe_unused]] int ret = posix::chown(output.c_str(), uid, gid);
 			collect(output);
 			record(results.completed, batch.completedTasks, {themes.okPath, "✓ ", themes.okPath,
 				output, themes.okLabel, ": ", type, " → ISO"});
-
 		}
 	};
-
 } // namespace
 
 /**
@@ -237,11 +215,9 @@ namespace {
  */
 static void convertToISO(std::span<const std::string> paths, ImageFormat mode,
 	const ConversionBatchData& data) {
-
 	ConversionBatch batch(data, mode);
 	for (const auto& input : paths) batch.process(input);
 	batch.results.flush();
-
 }
 
 /**
@@ -285,9 +261,7 @@ void convertToISO(
 	const std::vector<std::string>& imageFiles,
 	ImageFormat mode,
 	const ConversionBatchData& batchData) {
-
 	convertToISO(std::span{imageFiles}, mode, batchData);
-
 }
 
 /**
@@ -295,7 +269,6 @@ void convertToISO(
  */
 void runConvertWorkers(const std::vector<ConversionTask>& tasks, std::size_t workers,
 	OperationBatchResults& r, std::vector<std::string>& outputs) {
-
 	auto& pool = getStaticThreadPool();
 	std::mutex mutex;
 	const ConversionBatchData data{&r.completedBytes, &r.completedTasks, &r.failedTasks,
@@ -315,5 +288,4 @@ void runConvertWorkers(const std::vector<ConversionTask>& tasks, std::size_t wor
 		});
 	}
 	jobs.wait();
-
 }

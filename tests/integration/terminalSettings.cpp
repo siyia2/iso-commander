@@ -13,14 +13,12 @@ namespace isocmd_tests {
 	 * @brief Drive the pseudo-terminal scenario for settings validation and persistence.
 	 */
 	int settingsWorkflowTest(const char* binary) {
-
 		try {
 			const auto home = workflowHome();
 			const auto config = home/".config/isocmd/config";
 			fs::create_directories(config.parent_path());
 			writeFile(config, "pagination = 2\nauto_update = off\nfilenames_only = off\n");
 			runMenuWorkflow(binary, [&](TerminalSession& term) {
-
 				const auto frame = step(term, "4\n", selectionPrompt);
 				CHECK(has(frame, "Settings Editor"));
 				CHECK(has(frame, "--- Write2USB Settings ---"));
@@ -72,11 +70,9 @@ namespace isocmd_tests {
 				CHECK(has(readFile(config), "write2usb_list = full\n"));
 				step(term, "\n", selectionPrompt);
 				step(term, "\x1b", mainPrompt);
-
 			});
 			// New process must load the persisted value, not just the old cache.
 			runMenuWorkflow(binary, [&](TerminalSession& term) {
-
 				step(term, "4\n", selectionPrompt);
 				expectStep(term, "6\n", valuePrompt, "Current: 3");
 				step(term, "\x1b", selectionPrompt);
@@ -96,14 +92,12 @@ namespace isocmd_tests {
 				expectStep(term, "6\n", valuePrompt, "Current: 25");
 				step(term, "\x1b", selectionPrompt);
 				step(term, "\x1b", mainPrompt);
-
 			});
 			std::cout << "PASS: interactive settings, validation and persistence\n";
 			return 0;
 		} catch (const std::exception& e) {
 			std::cerr << "FAIL: interactive settings: " << e.what() << '\n'; return 1;
 		}
-
 	}
 
 	namespace {
@@ -125,17 +119,14 @@ namespace isocmd_tests {
 		 * @brief Check the menu colors after applying the selected theme.
 		 */
 		void checkMenuAppearance(std::string_view frame, const Appearance& a) {
-
 			CHECK(has(frame, std::string(a.skin)+"+----------------------+"));
 			CHECK(has(rawInputRow(frame, frame.size()), a.prompt));
-
 		}
 
 		/**
 		 * @brief Check the list colors after changing the appearance settings.
 		 */
 		void checkListAppearance(std::string_view frame, const Appearance& a, std::size_t cols) {
-
 			const auto row = frame.find(std::string(a.accent)+"theme-fixture.iso");
 			CHECK(row != std::string_view::npos);
 			const auto end = frame.find('\n', row);
@@ -147,14 +138,12 @@ namespace isocmd_tests {
 			CHECK(visibleWidth(line) < cols);
 			if (cols == 80) CHECK(has(line, "…"));
 			CHECK(has(rawInputRow(frame, frame.size()), a.prompt));
-
 		}
 
 		/**
 		 * @brief Compare the active menu and list palettes with the selected appearance.
 		 */
 		void checkAppearance(TerminalSession& term, const Appearance& a) {
-
 			auto frame = rawStep(term, "1\n", inputPrompt);
 			CHECK(has(frame, "ManageISO"));
 			checkMenuAppearance(frame, a);
@@ -170,7 +159,6 @@ namespace isocmd_tests {
 			frame = rawStep(term, "\x1b", mainPrompt);
 			CHECK(has(frame, "Main Menu"));
 			checkMenuAppearance(frame, a);
-
 		}
 
 		/**
@@ -178,22 +166,18 @@ namespace isocmd_tests {
 		 */
 		void setAppearanceValue(TerminalSession& term, const fs::path& config,
 			std::string_view index, std::string_view key, std::string_view value) {
-
 			expectStep(term, std::string(index)+"\n", valuePrompt, std::string("Setting: ")+std::string(key));
 			expectStep(term, std::string(value)+"\n", continuePrompt, "Updated and saved to:");
 			CHECK(has(readFile(config), std::string(key)+" = "+std::string(value)+"\n"));
 			step(term, "\n", selectionPrompt);
-
 		}
 
 		/**
 		 * @brief Navigate to the settings used for appearance tests.
 		 */
 		void enterAppearanceSettings(TerminalSession& term, const Appearance& a) {
-
 			const auto frame = rawStep(term, "4\n", selectionPrompt);
 			CHECK(has(frame, std::string(a.settingsAccent)+"=== Settings Editor ==="));
-
 		}
 	}
 
@@ -201,7 +185,6 @@ namespace isocmd_tests {
 	 * @brief Drive the pseudo-terminal scenario for theme changes and palette restoration.
 	 */
 	int themeWorkflowTest(const char* binary) {
-
 		try {
 			const auto home = workflowHome();
 			const auto config = home/".config/isocmd/config";
@@ -215,7 +198,6 @@ namespace isocmd_tests {
 			writeFile(config, "base = white\nskin = white\ntheme = original\nauto_update = off\nfilenames_only = off\ncp_mv_rm_list = full\n");
 			writeFile(db, iso.string()+"\n");
 			runMenuWorkflow(binary, [&](TerminalSession& term) {
-
 				checkAppearance(term, originalAppearance);
 				enterAppearanceSettings(term, originalAppearance);
 				setAppearanceValue(term, config, "1", "base", "steel");
@@ -227,11 +209,9 @@ namespace isocmd_tests {
 				setAppearanceValue(term, config, "3", "theme", "ocean");
 				step(term, "\x1b", mainPrompt);
 				checkAppearance(term, oceanAppearance);
-
 			});
 			// A fresh process must reproduce the selected palette before any edit.
 			runMenuWorkflow(binary, [&](TerminalSession& term) {
-
 				checkAppearance(term, oceanAppearance);
 				enterAppearanceSettings(term, oceanAppearance);
 				step(term, "r", inputPrompt);
@@ -241,7 +221,6 @@ namespace isocmd_tests {
 				step(term, "\n", selectionPrompt);
 				step(term, "\x1b", mainPrompt);
 				checkAppearance(term, originalAppearance);
-
 			});
 			CHECK(readFile(iso) == "appearance fixture");
 			std::cout << "PASS: interactive themes, palette, resize and persistence\n";
@@ -249,7 +228,5 @@ namespace isocmd_tests {
 		} catch (const std::exception& e) {
 			std::cerr << "FAIL: interactive appearance: " << e.what() << '\n'; return 1;
 		}
-
 	}
-
 } // namespace isocmd_tests

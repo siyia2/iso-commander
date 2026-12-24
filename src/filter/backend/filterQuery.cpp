@@ -23,7 +23,6 @@ import isocmd.util.stringManipulation;
  * @note The returned view must not outlive the source path.
  */
 std::string_view filterTargetView(std::string_view path, bool namesOnly, bool unmountKey) {
-
 	if (!namesOnly && !unmountKey) return path;
 
 	const auto slash = path.find_last_of('/');
@@ -37,7 +36,6 @@ std::string_view filterTargetView(std::string_view path, bool namesOnly, bool un
 	}
 
 	return path;
-
 }
 
 // ─── SIMD Search Implementation (SSE2) ───────────────────────────────────────
@@ -76,9 +74,7 @@ std::string_view filterTargetView(std::string_view path, bool namesOnly, bool un
  * @return true if @p pattern occurs in @p text. An empty @p pattern, or one
  *         longer than @p text, never matches.
  */
-static bool simdSearchExists(std::string_view text, std::string_view pattern)
-{
-
+static bool simdSearchExists(std::string_view text, std::string_view pattern) {
 	const std::size_t n = text.size();
 	const std::size_t m = pattern.size();
 	if (m == 0 || m > n) return false;
@@ -111,7 +107,6 @@ static bool simdSearchExists(std::string_view text, std::string_view pattern)
 	}
 
 	return false;
-
 }
 
 // ─── Query parsing ───────────────────────────────────────────────────────────
@@ -123,12 +118,10 @@ static bool simdSearchExists(std::string_view text, std::string_view pattern)
  * dangling.
  */
 bool hasDanglingBackslash(const std::string& query) {
-
 	std::size_t run = 0;
 	for (std::size_t i = query.size(); i > 0 && query[i - 1] == '\\'; --i)
 		++run;
 	return (run % 2) == 1;
-
 }
 
 /**
@@ -138,9 +131,7 @@ bool hasDanglingBackslash(const std::string& query) {
  * @return True if the character can be escaped by a backslash, false otherwise.
  */
 static inline bool isEscapableChar(char c) {
-
 	return c == '&' || c == ';' || c == '!' || c == '\\';
-
 }
 
 /**
@@ -151,7 +142,6 @@ static inline bool isEscapableChar(char c) {
  * @param group Reference to the active QueryGroup being built.
  */
 static void finishTerm(std::string& term, bool& negate, QueryGroup& group) {
-
 	const bool wasNegated = negate;
 	negate = false;    // reset even when the term is empty (a lone "!")
 	if (term.empty()) return;
@@ -170,7 +160,6 @@ static void finishTerm(std::string& term, bool& negate, QueryGroup& group) {
 
 	group.push_back(std::move(qt));
 	term.clear();
-
 }
 
 /**
@@ -183,13 +172,11 @@ static void finishTerm(std::string& term, bool& negate, QueryGroup& group) {
  * @param groups Reference to the vector of QueryGroups.
  */
 static void finishGroup(std::string& term, bool& negate, QueryGroup& group, std::vector<QueryGroup>& groups) {
-
 	finishTerm(term, negate, group);
 	if (!group.empty()) {
 		groups.push_back(std::move(group));
 		group.clear();
 	}
-
 }
 
 /**
@@ -206,7 +193,6 @@ static void finishGroup(std::string& term, bool& negate, QueryGroup& group, std:
 static void processQueryChar(const std::string& query, std::size_t& i,
 	std::string& term, bool& negate, bool& sawOr,
 	QueryGroup& group, std::vector<QueryGroup>& groups) {
-
 	const char c = query[i];
 
 	// A backslash with nothing after it is a dangling escape (mid-typing,
@@ -230,7 +216,6 @@ static void processQueryChar(const std::string& query, std::size_t& i,
 	} else {
 		term.push_back(c);
 	}
-
 }
 
 /**
@@ -278,7 +263,6 @@ static void processQueryChar(const std::string& query, std::size_t& i,
  */
 std::vector<QueryGroup> buildQueryGroups(const std::string& query,
 	bool* trailingEmptyGroup) {
-
 	std::vector<QueryGroup> groups;
 	QueryGroup group;
 	std::string term;
@@ -298,7 +282,6 @@ std::vector<QueryGroup> buildQueryGroups(const std::string& query,
 
 	finishGroup(term, negate, group, groups);
 	return groups;
-
 }
 
 /**
@@ -306,12 +289,10 @@ std::vector<QueryGroup> buildQueryGroups(const std::string& query,
  * lowercased copy of each entry is needed to evaluate the query.
  */
 static bool groupsNeedLower(const std::vector<QueryGroup>& groups) {
-
 	for (const auto& group : groups)
 		for (const auto& qt : group)
 			if (!qt.isCaseSensitive) return true;
 	return false;
-
 }
 
 /**
@@ -323,12 +304,10 @@ static bool groupsNeedLower(const std::vector<QueryGroup>& groups) {
  * therefore never narrows incrementally from a negated query.
  */
 bool groupsHaveNegation(const std::vector<QueryGroup>& groups) {
-
 	for (const auto& group : groups)
 		for (const auto& qt : group)
 			if (qt.negated) return true;
 	return false;
-
 }
 
 /**
@@ -352,15 +331,11 @@ bool groupsHaveNegation(const std::vector<QueryGroup>& groups) {
  */
 static bool matchesAnyGroup(const std::vector<QueryGroup>& groups,
 	std::string_view file,
-	const std::string* fileLower)
-{
-
+	const std::string* fileLower) {
 	const auto termHit = [&](const QueryToken& qt) {
-
 		return qt.isCaseSensitive
 			? simdSearchExists(file, qt.original)
 			: simdSearchExists(*fileLower, qt.lower);
-
 	};
 
 	// Pass 1: global exclusions. Also notes whether any positive term exists.
@@ -391,7 +366,6 @@ static bool matchesAnyGroup(const std::vector<QueryGroup>& groups,
 		if (groupHasPositive && allMatch) return true;
 	}
 	return false;
-
 }
 
 // ─── Core filter engine ──────────────────────────────────────────────────────
@@ -408,7 +382,6 @@ namespace {
 		template <class Entry, class Index>
 		Indices filterRange(const std::vector<Entry>& files, const std::string& query, const LowerCache* cache,
 			std::size_t count, Index index) {
-
 			if (files.empty() || !count || query.empty()) return {};
 
 			const auto groups = buildQueryGroups(query);
@@ -458,9 +431,7 @@ namespace {
  */
 Indices filterFilesIndices(const std::vector<std::string>& files, const std::string& query,
 	const LowerCache* cache) {
-
 	return filterRange(files, query, cache, files.size(), std::identity{});
-
 }
 
 /**
@@ -468,9 +439,7 @@ Indices filterFilesIndices(const std::vector<std::string>& files, const std::str
  */
 Indices filterViewIndices(const std::vector<std::string_view>& files, const std::string& query,
 	const LowerCache* cache) {
-
 	return filterRange(files, query, cache, files.size(), std::identity{});
-
 }
 
 /**
@@ -478,9 +447,7 @@ Indices filterViewIndices(const std::vector<std::string_view>& files, const std:
  */
 Indices filterFilesIndicesSubset(const std::vector<std::string>& files, const Indices& candidates,
 	const std::string& query, const LowerCache* cache) {
-
 	return filterRange(files, query, cache, candidates.size(), [&](auto i) { return candidates[i]; });
-
 }
 
 /**
@@ -488,7 +455,5 @@ Indices filterFilesIndicesSubset(const std::vector<std::string>& files, const In
  */
 Indices filterViewIndicesSubset(const std::vector<std::string_view>& files, const Indices& candidates,
 	const std::string& query, const LowerCache* cache) {
-
 	return filterRange(files, query, cache, candidates.size(), [&](auto i) { return candidates[i]; });
-
 }

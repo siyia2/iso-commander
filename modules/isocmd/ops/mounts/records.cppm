@@ -10,7 +10,6 @@ export module isocmd.ops.mounts.records;
 import std;
 
 export {
-
 	/** @brief Parse a mount point into directory prefix, filename and hash suffix. */
 	std::tuple<std::string_view, std::string_view, std::string_view> parseMountPointComponents(std::string_view dir);
 
@@ -56,7 +55,6 @@ export {
 		 * @brief Case-insensitive three-way compare, the same ordering verbosePrint() uses.
 		 */
 		inline int compareIgnoreCase(std::string_view a, std::string_view b) {
-
 			const std::size_t n = std::min(a.size(), b.size());
 			for (std::size_t i = 0; i < n; ++i) {
 				const int x = std::tolower(static_cast<unsigned char>(a[i]));

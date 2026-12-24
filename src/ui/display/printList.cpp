@@ -44,7 +44,6 @@ constexpr std::size_t kPerRowOverhead = 96;
 constexpr std::size_t kMaxRetainedCapacity = 4u << 20; // 4 MiB
 
 namespace {
-
 	/**
 	 * @brief Which list a frame is being rendered for. Each kind owns its own retained buffer.
 	 */
@@ -65,10 +64,8 @@ namespace {
 	 * @return std::string& Reference to the retained thread-local buffer.
 	 */
 	std::string& bufferFor(ListKind kind) {
-
 		static thread_local std::array<std::string, static_cast<std::size_t>(ListKind::Count)> buffers;
 		return buffers[static_cast<std::size_t>(kind)];
-
 	}
 
 	/**
@@ -78,11 +75,9 @@ namespace {
 	 * @return std::size_t The digit count (value 0 evaluates to 1 digit).
 	 */
 	std::size_t digitCount(std::size_t value) noexcept {
-
 		std::size_t d = 1;
 		while (value >= 10) { value /= 10; ++d; }
 		return d;
-
 	}
 
 	/**
@@ -96,13 +91,11 @@ namespace {
 	 * @param width The minimum formatting column width.
 	 */
 	void appendNum(std::string& out, std::size_t value, std::size_t width = 0) {
-
 		char buf[20];
 		const auto res = std::to_chars(buf, buf + sizeof(buf), value);
 		const std::size_t len = static_cast<std::size_t>(res.ptr - buf);
 		if (len < width) out.append(width - len, ' ');
 		out.append(buf, len);
-
 	}
 
 	/**
@@ -127,7 +120,6 @@ namespace {
 	 * @return std::string The styled sync banner, or an empty string if not syncing.
 	 */
 	std::string prepareSyncLine(bool isIsoMode, bool noFilterResults, const std::shared_ptr<RefreshState>& state, bool disablePagination) {
-
 		const bool wantSync = isIsoMode && !noFilterResults && !isoListStore.view().empty();
 		const bool maybeSyncing = wantSync && state->workers.isImportRunning.load(std::memory_order_acquire);
 
@@ -154,7 +146,6 @@ namespace {
 		}
 		syncLine.append(UI::Palette::BoldReset);
 		return syncLine;
-
 	}
 
 	/**
@@ -329,7 +320,6 @@ namespace {
 			std::cout.flush();
 		}
 	};
-
 } // namespace
 
 /**

@@ -11,7 +11,6 @@ import std;
 import isocmd.infra.refreshState;
 
 export {
-
 	/**
 	 * @brief Optional live list rendering inputs; all referenced objects must remain
 	 * valid until the preview guard restores the editor and releases the session.
@@ -91,5 +90,4 @@ export {
 		 */
 		LivePreviewLineEditorGuard& operator=(const LivePreviewLineEditorGuard&) = delete;
 	};
-
 }

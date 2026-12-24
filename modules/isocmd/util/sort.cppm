@@ -10,7 +10,6 @@ export module isocmd.util.sort;
 import std;
 
 export {
-
 	/**
 	 * @brief Compares two strings using case-insensitive natural ordering.
 	 */
@@ -37,5 +36,4 @@ export {
 
 	/** @brief Sort a file list using the supplied round scheduler. */
 	void sortFileList(std::vector<std::string>& files, SortRound runRound);
-
 }

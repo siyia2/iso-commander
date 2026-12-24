@@ -11,7 +11,6 @@ import std;
 import isocmd.platform.posix;
 
 namespace {
-
 	/**
 	 * @brief Parse a decimal sudo ID with the original strtoul semantics.
 	 */
@@ -22,7 +21,6 @@ namespace {
 		if (posix::error() || end == text || *end) return std::nullopt;
 		return id;
 	}
-
 } // namespace
 
 /**

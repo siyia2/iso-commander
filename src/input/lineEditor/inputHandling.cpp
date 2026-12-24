@@ -24,7 +24,6 @@ import isocmd.input.lineEditor.completion;
  *       @c completePrompt for prompts that support completion.
  */
 void restoreLineEditor() {
-
 	editorCompletionDisplayHook = displayCompletionMatches;
 	editorCompletionHook = nullptr;
 	editorBindKeySequence("\033[A", editorPreviousHistory);
@@ -33,19 +32,16 @@ void restoreLineEditor() {
 	editorBindKeySequence("\033[6~", editorNextHistory);
 	editorBindKey('\f', ignoreEditorKeybinding);
 	editorBindKey('\t', ignoreEditorKeybinding);
-
 }
 
 /**
  * @brief Disables standard completion and history navigation for confirmation prompts.
  */
 void disableLineEditorForConfirmation() {
-
 	editorBindKey('\f', ignoreEditorKeybinding);
 	editorBindKey('\t', ignoreEditorKeybinding);
 	editorBindKeySequence("\033[A", ignoreEditorKeybinding);
 	editorBindKeySequence("\033[B", ignoreEditorKeybinding);
 	editorBindKeySequence("\033[5~", ignoreEditorKeybinding);
 	editorBindKeySequence("\033[6~", ignoreEditorKeybinding);
-
 }

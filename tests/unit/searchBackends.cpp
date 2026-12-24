@@ -15,9 +15,7 @@ import isocmd.search.backend.reporting;
 import isocmd.util.stringManipulation;
 
 namespace isocmd_tests {
-
 	namespace {
-
 		using Kind = ImageFormat;
 
 		/** @brief Preserve filesystem extension semantics and case-insensitive matching. */
@@ -113,7 +111,6 @@ namespace isocmd_tests {
 		 * @brief Compare discovered image paths with the fixtures for each supported format.
 		 */
 		void testImageFormatDiscovery(SearchBackendFixture& f) {
-
 			const std::vector<std::string> paths{f.tmp.path.string(), f.nested.string(), f.tmp.path.string() + "/."};
 			for (const auto& [kind, names] : f.formats) {
 				std::unordered_set<std::string> expected;
@@ -131,7 +128,6 @@ namespace isocmd_tests {
 			f.resetScan();
 			CHECK(discoverAndCacheImageFiles({}, f.discovered, f.oldSize, Kind::Uif, f.callbacks, f.total).size() == 1);
 			CHECK(f.progress.empty() && f.total == 0 && f.oldSize == 1);
-
 		}
 
 		/**
@@ -300,7 +296,6 @@ namespace isocmd_tests {
 		 * @brief Check traversal error, progress and cancellation callbacks.
 		 */
 		void testImageSearchNotifications(SearchBackendFixture& f) {
-
 			discoverAndCacheImageFiles({f.missing}, f.discovered, f.oldSize, Kind::Uif, f.callbacks, f.total);
 			CHECK(f.errors.size() == 1 && f.errors.front().first == f.missing && !f.errors.front().second.empty());
 			CHECK(f.progress == std::vector<std::size_t>({0}));
@@ -310,7 +305,6 @@ namespace isocmd_tests {
 			CHECK(f.cancellations == 1 && f.discovered.empty() && f.total == 0 && f.errors.empty());
 			CHECK(GlobalState::g_operationCancelled.load());
 			GlobalState::g_operationCancelled.store(false);
-
 		}
 
 		/**
@@ -351,7 +345,6 @@ namespace isocmd_tests {
 		 * @brief Check which ISO paths are discovered at each permitted depth.
 		 */
 		void testIsoTraversal(SearchBackendFixture& f) {
-
 			std::vector<std::string> isoFiles;
 			std::mutex filesMutex;
 			f.progress.clear(); f.total = 0;
@@ -369,7 +362,6 @@ namespace isocmd_tests {
 			GlobalState::g_operationCancelled.store(true);
 			discoverIsoFiles(f.tmp.path, isoFiles, f.total, filesMutex, -1, false, f.callbacks);
 			CHECK(isoFiles.empty() && f.cancellations == 2 && f.total == 0);
-
 		}
 
 		/**
@@ -386,14 +378,12 @@ namespace isocmd_tests {
 			CHECK(cache.files.size() == 1 && paths.contains(removed));
 			CHECK(imageCaches.lookupSnapshot(Kind::Uif).size() == 1);
 		}
-
 	} // namespace
 
 	/**
 	 * @brief Exercise headless search backends and notifications.
 	 */
 	void searchBackends() {
-
 		testExtensionMatching();
 		testInterleavedNestedPaths();
 		testExplicitSymlinkPaths();
@@ -408,7 +398,5 @@ namespace isocmd_tests {
 		testImageSearchNotifications(fixture);
 		testIsoTraversal(fixture);
 		testCacheOwnership(fixture);
-
 	}
-
 } // namespace isocmd_tests

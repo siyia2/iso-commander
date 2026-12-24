@@ -10,7 +10,6 @@ export module isocmd.write2usb.state.draining;
 import std;
 
 export {
-
 	/**
 	 * @brief Tracks unfinished USB writes and their device reservations.
 	 *
@@ -89,5 +88,4 @@ export {
 	 * @brief Indicates whether any device reservations remain in the manager.
 	 */
 	inline std::atomic<bool> g_drainingCancelled{false};
-
 }

@@ -14,7 +14,6 @@ export import isocmd.converters.daa2iso;
 export import isocmd.converters.mdf2iso;
 
 export {
-
 	/**
 	 * @brief Converts a binary sector image (BIN/IMG) into ISO by extracting sector payloads.
 	 *
@@ -152,5 +151,4 @@ export {
 	 * @return @c true on success; @c false on conversion failure or cancellation.
 	 */
 	bool convertPdiToIso(const std::string& path, const std::string& destination, std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled = nullptr);
-
 }

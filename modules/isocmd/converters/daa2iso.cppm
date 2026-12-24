@@ -13,7 +13,6 @@ export module isocmd.converters.daa2iso;
 import std;
 
 export {
-
 	/*
 	    Copyright 2007,2008,2009 Luigi Auriemma
 
@@ -117,5 +116,4 @@ export {
 	 * @return @c true on success; @c false on conversion failure or cancellation.
 	 */
 	bool convertDaaToIso(const std::string &inputFile, const std::string &outputFile, std::atomic<std::size_t> *completedBytes, std::atomic<bool>* cancelled = nullptr);
-
 }

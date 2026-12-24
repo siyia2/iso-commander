@@ -39,6 +39,4 @@ export {
 			const std::vector<IsoInfo>&, Discover, Validate, bool noPermissions,
 			ValidateConfirmed validateConfirmed = nullptr);
 	}
-
-
 }

@@ -24,7 +24,6 @@ import isocmd.infra.cancellation;
 namespace uif_codec = isocmd_decompression;
 
 namespace {
-
 	using UifBytes = std::vector<std::uint8_t>;
 	constexpr std::uint64_t uifSector = 2048;
 	// Upstream represents decoded block and index lengths as unsigned 32-bit values.
@@ -102,7 +101,6 @@ namespace {
 	 */
 	bool decodeUifLzma(uif_codec::CLzmaDec& decoder,
 		std::span<const std::uint8_t> input, std::span<std::uint8_t> output) {
-
 		// UIF stores a filter byte, five LZMA properties and eight size bytes.
 		// Filter 1 is the x86 BCJ filter; other filter identifiers are unsupported.
 		if (input.size() < 19 || input[0] > 1 || output.empty()) return false;
@@ -112,7 +110,6 @@ namespace {
 				output.data(), output.size()) != output.size()) return false;
 		if (input[0] == 1) uif_codec::decodeX86Bcj(output);
 		return true;
-
 	}
 
 	/**
@@ -301,7 +298,6 @@ namespace {
 		}
 		return true;
 	}
-
 } // namespace
 
 /**

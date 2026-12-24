@@ -47,7 +47,6 @@ export {
 	 * Defined in pairValidation.cpp alongside validateDevices().
 	 */
 	namespace WriteValidation {
-
 		/**
 		 * @brief Builds a themed error message that has no associated path.
 		 *
@@ -123,8 +122,6 @@ export {
 		 */
 		std::optional<std::string> checkCapacity(const UI::WriteTheme& wt, const IsoInfo& iso,
 			const std::string& device, std::uint64_t deviceSize);
-
 	} // namespace WriteValidation
-
 
 }

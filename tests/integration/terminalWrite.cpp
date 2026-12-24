@@ -13,7 +13,6 @@ namespace isocmd_tests {
 	 * @brief Check the elapsed time reported for the USB batch.
 	 */
 	static void checkWriteElapsed(const std::string& frame, int i) {
-
 		// The slowest device takes 200 ms to write and another 400 ms
 		// to verify, even when verification fails. The summary must
 		// not stop at write completion or another device finishing.
@@ -22,26 +21,22 @@ namespace isocmd_tests {
 		CHECK(elapsedPos != std::string::npos);
 		const double elapsed = std::stod(frame.substr(elapsedPos+elapsedLabel.size()));
 		CHECK(elapsed >= (i<2 ? 0.6 : 0.2));
-
 	}
 
 	/**
 	 * @brief Verify the reported USB transfer speed and its units.
 	 */
 	static void checkWriteSpeed(const std::string& frame, int i) {
-
 		if (i == 1) CHECK(has(frame, "[⠶⠶⠶⠶⠶] FAIL"));
 		if (i == 2) CHECK(has(frame, "[▇▇░░░] FAIL"));
 		if (i == 0) CHECK(has(frame, "[⠶⠶⠶⠶⠶] PASS") && has(frame, "21.0 MB/s (avg)") && !has(frame, "104.9 MB/s (avg)"));
 		if (i == 3) CHECK(has(frame, "[▇▇▇▇▇] DONE") && !has(frame, "PASS") && has(frame, "21.0 MB/s (avg)"));
-
 	}
 
 	/**
 	 * @brief Compare the aggregate USB outcome with the simulated device results.
 	 */
 	static void checkWriteResult(const std::string& frame, int i) {
-
 		const bool successful = i == 0 || i == 3;
 		CHECK(has(frame, successful?"COMPLETED":i == 1?"PARTIAL":"FAILED"));
 		CHECK(has(frame, i == 2?"Written: 0/3":"Written: 3/3"));
@@ -51,14 +46,12 @@ namespace isocmd_tests {
 		CHECK(has(frame, "iso2.iso") && has(frame, "iso10.iso"));
 		checkWriteSpeed(frame, i);
 		CHECK(has(frame, "/dev/full") && has(frame, "/dev/zero") && has(frame, "/dev/null"));
-
 	}
 
 	/**
 	 * @brief Check that selected ISO paths shrink and expand during the same prompt.
 	 */
 	static std::size_t checkSelectedIsoResize(TerminalSession& term, unsigned short restoreCols) {
-
 		constexpr auto full = " 1> /fixture/selected/images/collection/playstation/samples/iso2.iso (200.00 B)";
 		const auto start = term.output.size();
 		term.resize(24, 60);
@@ -71,14 +64,12 @@ namespace isocmd_tests {
 		const auto next = waitForRepaintedInput(term, restored);
 		CHECK(has(listFrame(term, restored, next), full));
 		return next;
-
 	}
 
 	/**
 	 * @brief Drive the pseudo-terminal scenario for USB mapping and confirmation.
 	 */
 	int writeUiTest(const char* binary) {
-
 		try {
 			TerminalSession term(binary, "--write-ui-child", 120);
 			try {
@@ -165,8 +156,5 @@ namespace isocmd_tests {
 			std::cout<<"PASS: USB mapping, confirmation and task results\n";
 			return 0;
 		} catch (const std::exception& e) { std::cerr<<"FAIL: USB write UI: "<<e.what()<<'\n'; return 1; }
-
 	}
-
-
 } // namespace isocmd_tests

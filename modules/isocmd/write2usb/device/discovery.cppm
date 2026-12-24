@@ -83,6 +83,4 @@ export {
 	 * @brief Read the device capacity in bytes, returning zero if unavailable.
 	 */
 	std::uint64_t getBlockDeviceSize(const std::string& device, const DeviceDiscoveryPaths& paths);
-
-
 }

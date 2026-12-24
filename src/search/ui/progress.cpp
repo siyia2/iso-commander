@@ -18,13 +18,11 @@ import isocmd.ui.terminal.textWidth;
 import isocmd.ui.display.themes;
 
 namespace {
-
 	/**
 	 * @brief Rebuilds the prompt after terminal reflow; otherwise updates only the counter.
 	 */
 	void paintSearchProgress(const std::function<void()>& repaintPrompt,
 		TermSize size, std::size_t count, bool rebuild) {
-
 		const std::string text = "Total files processed: " + std::to_string(count);
 		const auto line = clipToWidth(text, size.cols ? size.cols - 1 : text.size());
 		// Disable autowrap for the counter itself: the terminal may shrink
@@ -39,22 +37,18 @@ namespace {
 			std::cout << '\n';
 		}
 		std::cout << frame;
-
 	}
 
 	/**
 	 * @brief Notices resize bursts even when the final dimensions are unchanged.
 	 */
 	bool consumeSearchResize(ProgressBarResizeWatcher& watcher) {
-
 		if (watcher.wakeFd() < 0) return false;
 		posix::pollfd fd{watcher.wakeFd(), posix::kPOLLIN, 0};
 		if (posix::poll(&fd, 1, 0) <= 0 || !(fd.revents & posix::kPOLLIN)) return false;
 		watcher.drainWake();
 		return true;
-
 	}
-
 } // namespace
 
 /**
@@ -63,7 +57,6 @@ namespace {
 void runSearchWithProgress(const std::function<void()>& operation,
 	const std::atomic<std::size_t>& totalFiles,
 	const std::function<void()>& repaintPrompt) {
-
 	ProgressBarResizeWatcher watcher;
 	TermSize lastSize = watcher.refresh();
 	auto lastCount = totalFiles.load(std::memory_order_relaxed);
@@ -87,5 +80,4 @@ void runSearchWithProgress(const std::function<void()>& operation,
 	pending.get();
 	// Always rebuild the last frame: a resize can race with completion.
 	paintSearchProgress(repaintPrompt, watcher.refresh(), totalFiles.load(), true);
-
 }

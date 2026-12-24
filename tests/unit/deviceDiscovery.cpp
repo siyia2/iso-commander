@@ -10,18 +10,15 @@
 import isocmd.write2usb.device.discovery;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Exercise USB discovery and mount classification.
 	 */
 	void deviceDiscovery() {
-
 		TempDir tmp;
 		const DeviceDiscoveryPaths paths{tmp.path/"sys/block", tmp.path/"dev", tmp.path/"mounts"};
 		fs::create_directories(paths.sysBlock);
 		fs::create_directories(paths.dev/"disk/by-id");
 		auto device = [&](const std::string& name, const std::string& removable, bool usb) {
-
 			const auto parent = tmp.path/"devices"/name;
 			const auto node = parent/"block"/name;
 			fs::create_directories(node/"device");
@@ -90,6 +87,5 @@ namespace isocmd_tests {
 		fs::remove(paths.mounts); CHECK(!isDeviceMounted(a, paths));
 		CHECK(isDeviceMounted(a, paths, mountSources));
 		CHECK(readMountSources(paths).empty());
-
 	}
 }

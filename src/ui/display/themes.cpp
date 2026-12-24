@@ -62,10 +62,8 @@ namespace {
 	template <class T, std::size_t N>
 	T lookup(const std::pair<std::string_view, T> (&table)[N], std::string_view name,
 		std::type_identity_t<T> fallback) {
-
 		const auto it = std::ranges::lower_bound(table, name, {}, &std::pair<std::string_view, T>::first);
 		return it != std::end(table) && it->first == name ? it->second : fallback;
-
 	}
 } // namespace
 
@@ -77,7 +75,6 @@ namespace {
  * sequence in non-printing markers for the native line editor.
  */
 void UI::Palette::updateDefaultColors() {
-
 	using namespace UI::Palette;
 
 	static constexpr std::pair<std::string_view, std::string_view> colorMap[] = {
@@ -102,7 +99,6 @@ void UI::Palette::updateDefaultColors() {
  * @return ANSI color sequence for the selected skin, or Reset if unrecognized.
  */
 std::string_view updateSkinColor() {
-
 	using namespace UI::Palette;
 	static constexpr std::pair<std::string_view, std::string_view> skinMap[] = {
 		{"amber",    Amber},
@@ -116,7 +112,6 @@ std::string_view updateSkinColor() {
 	};
 	color = lookup(skinMap, skin, Reset);
 	return color;
-
 }
 
 /**
@@ -125,7 +120,6 @@ std::string_view updateSkinColor() {
  * @return Pointer to the matching static theme, or OriginalTheme if unrecognized.
  */
 const UI::MainTheme* getActiveTheme() {
-
 	static constexpr std::pair<std::string_view, const UI::MainTheme*> themeTable[] = {
 		{"classic",       &ClassicTheme},
 		{"crimson",       &CrimsonTheme},
@@ -157,7 +151,6 @@ const UI::MainTheme* getActiveTheme() {
  * @return ANSI color sequence, or the default bold color for an unmatched name.
  */
 std::string_view getOperationColor(std::string_view operation) {
-
 	using namespace UI::Palette;
 
 	static constexpr std::pair<std::string_view, std::string_view> colors[] = {
@@ -169,37 +162,31 @@ std::string_view getOperationColor(std::string_view operation) {
 	};
 	const auto it = std::ranges::find(colors, operation, &std::pair<std::string_view, std::string_view>::first);
 	return it != std::end(colors) ? it->second : std::string_view{BoldReset};
-
 }
 
 /**
  * @brief Mark an escape sequence as nonprinting for the line editor.
  */
 static std::string promptColor(std::string_view code) {
-
 	std::string marked;
 	appendText(marked, {"\001", code, "\002"});
 	return marked;
-
 }
 
 /**
  * @brief Resolve the active colors for ordinary input prompts.
  */
 LineEditorAndPromptTheme getPromptTheme() {
-
 	using namespace UI::Palette;
 	const auto primary = globalTheme == "original" ? Blue : getActiveTheme()->muted;
 	return {promptColor(primary),   promptColor(Cyan),  promptColor(Orange),
 		promptColor(BoldReset), promptColor(Green), promptColor(Green)};
-
 }
 
 /**
  * @brief Resolve the filter prompt colors for the selected operation.
  */
 LineEditorAndPromptTheme getFilterTheme(std::string_view operationColor, bool includeIso) {
-
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
 	const bool orig = globalTheme == "original";
@@ -210,14 +197,12 @@ LineEditorAndPromptTheme getFilterTheme(std::string_view operationColor, bool in
 		promptColor(BoldReset),
 		includeIso ? promptColor(orig ? Green : t.accent) : "",
 		std::string(orig ? Brown : t.muted)};
-
 }
 
 /**
  * @brief Resolve colors for completion headings, files and directory entries.
  */
 LineEditorColors resolveLineEditorTheme() {
-
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
 	if (globalTheme == "original")
@@ -225,7 +210,6 @@ LineEditorColors resolveLineEditorTheme() {
 			Reset.data(), Yellow.data(), Purple.data()};
 	return {t.muted.data(), t.accent.data(),  t.accent.data(), DimGray.data(),
 		Reset.data(),   t.warning.data(), t.accent.data()};
-
 }
 
 /**
@@ -234,7 +218,6 @@ LineEditorColors resolveLineEditorTheme() {
  * @return List rendering colors derived from the active theme or original palette.
  */
 PrintListTheme getListColors() {
-
 	using namespace UI::Palette;
 	if (globalTheme == "original")
 		return {DarkCyan, Brown, Yellow, Magenta, Orange, Blue, DimGray,
@@ -242,7 +225,6 @@ PrintListTheme getListColors() {
 	const auto& t = *getActiveTheme();
 	return {t.accent, t.muted, t.warning, t.accent, t.highlight, t.background, DimGray,
 		t.secondary, t.indexDouble, t.muted, t.background, t.accent};
-
 }
 
 // ============================================================
@@ -255,7 +237,6 @@ PrintListTheme getListColors() {
  * @return Color sequences for paths, status labels and interactive prompts.
  */
 CpMvRmColors getCpMvRmColors() {
-
 	using namespace UI::Palette;
 	if (globalTheme == "original")
 		return {BoldReset, BoldReset, Magenta, Red, Yellow, BoldReset,
@@ -263,7 +244,6 @@ CpMvRmColors getCpMvRmColors() {
 	const auto& t = *getActiveTheme();
 	return {BoldReset, t.muted, t.accent, t.secondary, t.warning, t.muted,
 		t.primary, t.accent, t.warning, t.accent, t.muted};
-
 }
 
 /**
@@ -272,13 +252,11 @@ CpMvRmColors getCpMvRmColors() {
  * @return Color sequences for error, missing, successful and skipped results.
  */
 ConversionThemeStrings getConversionThemeStrings() {
-
 	using namespace UI::Palette;
 	if (globalTheme == "original")
 		return {Red, Yellow, Purple, BoldReset, Green, Yellow, Green};
 	const auto& t = *getActiveTheme();
 	return {t.secondary, t.warning, t.secondary, t.muted, t.primary, t.warning, t.primary};
-
 }
 
 /**
@@ -290,7 +268,6 @@ ConversionThemeStrings getConversionThemeStrings() {
  * @return USB writing and prompt color configuration.
  */
 WriteTheme getWriteTheme() {
-
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
 	const bool orig = globalTheme == "original";
@@ -316,7 +293,6 @@ WriteTheme getWriteTheme() {
  * @brief Build the active message palette for database or operation reports.
  */
 static VerboseAndDatabaseTheme messageColors(bool database) {
-
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
 	const bool orig = globalTheme == "original";
@@ -332,7 +308,6 @@ static VerboseAndDatabaseTheme messageColors(bool database) {
 	colors.bold = orig ? BoldReset : t.muted;
 	colors.reset = BoldReset;
 	return colors;
-
 }
 
 /**
@@ -349,20 +324,17 @@ VerboseAndDatabaseTheme getVerboseTheme() { return messageColors(false); }
  * @brief Resolve the semantic colors used by the settings editor.
  */
 SemanticUIColors resolveOptionsTheme() {
-
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
 	if (globalTheme == "original")
 		return {BoldReset, Blue, Yellow, Red, BoldReset, Blue, Green, BoldReset, Brown};
 	return {t.muted, t.accent, t.warning, t.secondary, BoldReset, t.muted, t.accent, t.accent, t.muted};
-
 }
 
 /**
  * @brief Resolve the semantic colors used in database screens.
  */
 SemanticUIColors resolveDatabaseTheme() {
-
 	using namespace UI::Palette;
 	auto colors = resolveOptionsTheme();
 	if (globalTheme == "original")
@@ -370,31 +342,26 @@ SemanticUIColors resolveDatabaseTheme() {
 	colors.path = globalTheme == "original" ? Orange : colors.warning;
 	colors.str = Cyan;
 	return colors;
-
 }
 
 /**
  * @brief Resolve status and path colors for verbose result lines.
  */
 SemanticUIColors resolveVerboseTheme() {
-
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
 	if (globalTheme == "original")
 		return {BoldReset, {}, Yellow, Red, BoldReset, Green, Blue, {}, {}};
 	return {t.muted, {}, t.warning, t.secondary, BoldReset, t.primary, t.accent, {}, {}};
-
 }
 
 /**
  * @brief Resolve the colors of progress bars and completion statuses.
  */
 ProgressBarColors resolveProgressTheme() {
-
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
 	if (globalTheme == "original")
 		return {Green.data(), Red.data(), Yellow.data(), BoldReset.data(), BoldReset.data()};
 	return {t.primary.data(), t.secondary.data(), t.warning.data(), t.muted.data(), BoldReset.data()};
-
 }

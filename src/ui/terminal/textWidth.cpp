@@ -10,7 +10,6 @@ module isocmd.ui.terminal.textWidth;
 import std;
 
 namespace {
-
 	/**
 	 * @brief Finds the end of a CSI escape sequence.
 	 *
@@ -18,7 +17,6 @@ namespace {
 	 * otherwise returns i.
 	 */
 	std::size_t textWidthCsiEnd(std::string_view s, std::size_t i) {
-
 		if (!s.substr(i).starts_with("\x1b[")) return i;
 
 		auto j = i + 2;
@@ -27,14 +25,12 @@ namespace {
 			if (byte >= 0x40 && byte <= 0x7E) break;
 		}
 		return j;
-
 	}
 
 	/**
 	 * @brief Returns the byte length of the UTF-8 character starting at s[i].
 	 */
 	std::size_t textWidthCharLength(std::string_view s, std::size_t i) {
-
 		std::size_t len = 1;
 
 		while (i + len < s.size() &&
@@ -43,7 +39,6 @@ namespace {
 		}
 
 		return len;
-
 	}
 
 	// Count leading bytes outside CSI sequences. Record the byte offset of the
@@ -52,7 +47,6 @@ namespace {
 	 * @brief Scan display cells to determine text width and the last fitting byte boundary.
 	 */
 	std::pair<std::size_t, std::size_t> measure(std::string_view s, std::size_t from, std::size_t limit) {
-
 		std::size_t width = 0, cut = s.npos;
 		for (auto i = from; i < s.size();) {
 			const auto end = textWidthCsiEnd(s, i);
@@ -65,9 +59,7 @@ namespace {
 			++i;
 		}
 		return {width, cut};
-
 	}
-
 } // namespace
 
 /**
@@ -84,7 +76,6 @@ namespace {
 std::size_t visibleWidth(
 	std::string_view s,
 	std::size_t from) {
-
 	return measure(s, from, 0).first;
 }
 
@@ -98,11 +89,9 @@ std::size_t visibleWidth(
  * @return Number of code points, assuming valid UTF-8 input.
  */
 std::size_t utf8Cols(std::string_view s) noexcept {
-
 	return std::ranges::count_if(s, [](unsigned char byte) {
 		return (byte & 0xC0) != 0x80;
 	});
-
 }
 
 /**
@@ -118,7 +107,6 @@ std::size_t utf8Cols(std::string_view s) noexcept {
 std::string_view tailColumns(
 	std::string_view s,
 	std::size_t cols) noexcept {
-
 	if (cols == 0) return {};
 
 	std::size_t seen = 0;
@@ -133,7 +121,6 @@ std::string_view tailColumns(
 	}
 
 	return s;
-
 }
 
 /**
@@ -153,7 +140,6 @@ void fitRowToWidth(
 	std::string& out,
 	std::size_t from,
 	std::size_t maxCols) {
-
 	if (maxCols < 2) return;
 
 	const auto [w, cutAt] = measure(out, from, maxCols);
@@ -161,14 +147,12 @@ void fitRowToWidth(
 		out.resize(cutAt);
 		out.append("\u2026");
 	}
-
 }
 
 /**
  * @brief Clips one line to maxCols visible columns, keeping ANSI escapes intact.
  */
 std::string clipToWidth(std::string_view s, std::size_t maxCols) {
-
 	std::size_t i = 0;
 	while (i < s.size()) {
 		const auto end = textWidthCsiEnd(s, i);
@@ -181,7 +165,6 @@ std::string clipToWidth(std::string_view s, std::size_t maxCols) {
 		i += textWidthCharLength(s, i);
 	}
 	return std::string(s.substr(0, i));
-
 }
 
 /**
@@ -190,7 +173,6 @@ std::string clipToWidth(std::string_view s, std::size_t maxCols) {
  */
 std::optional<std::string_view> fitListDirectory(
 	std::string_view directory, std::size_t reservedCols, std::size_t usableCols) {
-
 	if (!usableCols) return directory;
 	if (usableCols <= reservedCols) return std::nullopt;
 
@@ -198,5 +180,4 @@ std::optional<std::string_view> fitListDirectory(
 	if (utf8Cols(directory) <= budget) return directory;
 	if (budget < 2) return std::nullopt;
 	return tailColumns(directory, budget - 1);
-
 }

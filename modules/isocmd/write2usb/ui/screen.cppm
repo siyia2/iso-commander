@@ -12,7 +12,6 @@ import isocmd.ui.display.themes;
 import isocmd.write2usb.state.task;
 
 export {
-
 	/**
 	 * @brief Live progress/result screen for a write2usb operation.
 	 *
@@ -82,5 +81,4 @@ export {
 	 */
 	std::optional<std::string> readWriteConfirmation(const std::string& prompt,
 		ConfirmationPainter paint, std::size_t drawnCols, std::vector<std::size_t> drawnWidths);
-
 }

@@ -22,7 +22,6 @@ import isocmd.infra.cancellation;
  *         @p globalIsoFileList.
  */
 static int countDifferentEntries(const std::vector<std::string>& allIsoFiles, const std::vector<std::string>& globalIsoFileList) {
-
 	std::unordered_set<std::string_view> globalSet;
 	globalSet.reserve(globalIsoFileList.size());
 
@@ -38,14 +37,12 @@ static int countDifferentEntries(const std::vector<std::string>& allIsoFiles, co
 	}
 
 	return count;
-
 }
 
 /**
  * @brief Reconcile scan results with the database and prepare the refresh report.
  */
 DatabaseRefreshReport finalizeDatabaseRefresh(DatabaseRefreshResult& result) {
-
 	if (result.newISOFound) {
 		loadFromDatabase(isoListStore.mutableView());
 	}
@@ -68,5 +65,4 @@ DatabaseRefreshReport finalizeDatabaseRefresh(DatabaseRefreshResult& result) {
 		.invalidPaths = result.invalidPaths,
 		.uniqueErrorMessages = result.uniqueErrorMessages,
 	};
-
 }

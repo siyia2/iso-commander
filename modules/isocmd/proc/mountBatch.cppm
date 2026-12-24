@@ -11,7 +11,6 @@ export module isocmd.proc.mountBatch;
 import std;
 
 export {
-
 	/**
 	 * @brief Processes a user selection for Mount or Unmount.
 	 */
@@ -22,5 +21,4 @@ export {
 		bool &verbose,
 		bool isUnmount
 	);
-
 }

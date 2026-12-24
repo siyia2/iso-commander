@@ -22,7 +22,6 @@ namespace fs = std::filesystem;
  * @brief Matches the selected format's extensions case-insensitively.
  */
 static bool matchesImageFormat(const fs::path& entry, ImageFormat kind) {
-
 	const auto extension = filenameExtension(entry.native());
 
 	using Kind = ImageFormat;
@@ -37,7 +36,6 @@ static bool matchesImageFormat(const fs::path& entry, ImageFormat kind) {
 		case Kind::Ccd: return matchesExtension(extension, ".bin") || matchesExtension(extension, ".img");
 	}
 	return false;
-
 }
 
 /**
@@ -48,7 +46,6 @@ static std::unordered_set<std::string> scanImageDirectory(const std::string& pat
 	const SearchCallbacks& callbacks,
 	std::atomic<std::size_t>& totalFiles,
 	std::unordered_set<std::string>& pendingPaths) {
-
 	std::unordered_set<std::string> coveredPaths;
 	std::unordered_set<std::string> localFileNames;
 	SearchFileCounter fileCounter(totalFiles, callbacks);
@@ -88,7 +85,6 @@ static std::unordered_set<std::string> scanImageDirectory(const std::string& pat
 	fileCounter.flush();
 
 	return localFileNames;
-
 }
 
 /**
@@ -103,7 +99,6 @@ struct ImageSearchGroup {
  * @brief Group search roots with descendants that still require explicit coverage checks.
  */
 static std::vector<ImageSearchGroup> groupSearchPaths(const std::vector<std::string>& inputPaths) {
-
 	std::vector<std::string> paths;
 	for (const auto& original : inputPaths) {
 		auto path = fs::path(original).lexically_normal().string();
@@ -134,7 +129,6 @@ static std::vector<ImageSearchGroup> groupSearchPaths(const std::vector<std::str
 		}
 	}
 	return groups;
-
 }
 
 /**
@@ -163,7 +157,6 @@ static void scanPathsParallel(std::vector<ImageSearchGroup> groups,
 	const SearchCallbacks& callbacks,
 	std::atomic<std::size_t>& totalFiles,
 	std::unordered_set<std::string>& discoveredImagePaths) {
-
 	// The snapshot outlives every task, including on partial submission failure.
 	const auto cacheSet = imageCaches.lookupSnapshot(kind);
 	auto& pool = getStaticThreadPool();
@@ -182,7 +175,6 @@ static void scanPathsParallel(std::vector<ImageSearchGroup> groups,
  */
 static void updateImageSearchCache(std::vector<std::string>& currentCache,
 	const std::unordered_set<std::string>& discoveredImagePaths) {
-
 	if (discoveredImagePaths.empty()) return;
 
 	std::unordered_set<std::string> currentCacheSet(currentCache.begin(), currentCache.end());
@@ -194,7 +186,6 @@ static void updateImageSearchCache(std::vector<std::string>& currentCache,
 
 	if (!newFiles.empty()) currentCache.insert(currentCache.end(),
 		std::make_move_iterator(newFiles.begin()), std::make_move_iterator(newFiles.end()));
-
 }
 
 /**
@@ -205,7 +196,6 @@ std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::strin
 	int& previousCacheSize, ImageFormat kind,
 	const SearchCallbacks& callbacks,
 	std::atomic<std::size_t>& totalFiles) {
-
 	auto& entry = imageCaches.entry(kind);
 	{
 		std::lock_guard lock(entry.mutex);
@@ -229,5 +219,4 @@ std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::strin
 	}
 
 	return entry.files;
-
 }

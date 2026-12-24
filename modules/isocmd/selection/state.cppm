@@ -32,5 +32,4 @@ export {
 		bool resetFilterAfterOperation = false;
 		std::string listSubtype;
 	};
-
 }

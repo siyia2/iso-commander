@@ -60,12 +60,10 @@ namespace {
 		 * @brief Bind the conversion list to its cache and format metadata.
 		 */
 		ImageList(const std::string& key, Paths& files, bool& list) : key(key), files(files), list(list) {
-
 			if (auto kind = ImageCacheStore::kindFor(key))
 				cache = &imageCaches.entry(*kind).files;
 			if (auto info = imageInfoForKey(key))
 				operation = info->operation;
-
 		}
 
 		/**
@@ -89,7 +87,6 @@ namespace {
 		const std::vector<std::string>& filteredFiles, std::vector<std::string>& isoDirs,
 		const std::string& operation, bool& resetFilterAfterOperation, bool& filterHistory,
 		bool useSourceList) {
-
 		clearScrollBuffer();
 		bool verbose = false;
 
@@ -111,14 +108,12 @@ namespace {
 		}
 
 		handleSelectIsoFilesResults(operation, verbose, isFiltered, resetFilterAfterOperation);
-
 	}
 
 	/**
 	 * @brief Wait for background import to finish before requesting a list refresh.
 	 */
 	void refreshListAfterAutoUpdate(const std::shared_ptr<RefreshState>& state) {
-
 		{
 			std::unique_lock<std::mutex> lock(state->workers.importMutex);
 			state->workers.importCV.wait(lock, [&] {
@@ -129,7 +124,6 @@ namespace {
 			state->refresh.pendingRefreshKind.store(PendingRefreshKind::IsoList);
 		}
 		state->refresh.filteringIndicator.store(false);
-
 	}
 
 	// Session dispatch is shared. Only ISO sessions borrow the database lock,
@@ -147,30 +141,25 @@ namespace {
 		 * @brief Return the session's working vector for the current view.
 		 */
 		Paths& visible() {
-
 			if constexpr (iso)
 				return v.filteredFiles;
 			else
 				return list.files;
-
 		}
 
 		/**
 		 * @brief Discard staged paths and clear the corresponding selection markers.
 		 */
 		void clearPending() {
-
 			v.isoPending.paths.clear();
 			v.pendingIndices.clear();
 			v.hasPendingSelection = false;
-
 		}
 
 		/**
 		 * @brief Leave the filtered view and restore its pagination state.
 		 */
 		void resetFilter(bool escape) {
-
 			if constexpr (!iso) {
 				if (escape && list.cache)
 					list.files = *list.cache;
@@ -180,14 +169,12 @@ namespace {
 			activeFilter.reset();
 			v.currentPage = v.originalPage;
 			redraw = true;
-
 		}
 
 		/**
 		 * @brief Render the active list and report whether selection can continue.
 		 */
 		bool draw(bool repaint) {
-
 			if constexpr (iso) {
 				const bool ok = list.unmount ? loadAndDisplayMountedISOs(list.dirs, state) : loadAndDisplayIso(state);
 				if (ok && !repaint) v.resetFilterAfterOperation = false;
@@ -202,14 +189,12 @@ namespace {
 					list.list, context);
 				return true;
 			}
-
 		}
 
 		/**
 		 * @brief Prepare the editor and list state for the next command.
 		 */
 		void begin() {
-
 			clearGlobalVerboseSets();
 			enable_ctrl_d();
 			setupSignalHandlerCancellations();
@@ -224,7 +209,6 @@ namespace {
 					state->refresh.isAtISOList.store(true);
 				}
 			}
-
 		}
 
 		/**
@@ -233,7 +217,6 @@ namespace {
 		void watch()
 			requires iso
 		{
-
 			if (list.unmount || !state->workers.isImportRunning.load()) return;
 			bool expected = false;
 			if (!state->workers.isWatcherRunning.compare_exchange_strong(expected, true)) return;
@@ -241,7 +224,6 @@ namespace {
 				refreshListAfterAutoUpdate(owner);
 				owner->workers.isWatcherRunning.store(false);
 			}).detach();
-
 		}
 
 		/**
@@ -250,7 +232,6 @@ namespace {
 		bool refresh(const std::string& input)
 			requires iso
 		{
-
 			if (input != "R" || list.unmount || isoListStore.view().empty() ||
 				state->workers.isImportRunning.load())
 				return false;
@@ -266,14 +247,12 @@ namespace {
 				owner->workers.isWatcherRunning.store(false);
 			});
 			return true;
-
 		}
 
 		/**
 		 * @brief Read a selection command while preserving the active view during resizing.
 		 */
 		EditorLine prompt() {
-
 			const auto pt = getPromptTheme();
 			setup_custom_keybindingsForSelect();
 			if constexpr (iso) {
@@ -290,27 +269,23 @@ namespace {
 			auto input = editLineWithResize(text, [this] { draw(true); });
 			editorStartupHook = nullptr;
 			return input;
-
 		}
 
 		/**
 		 * @brief Return the number of entries available to the selection loop.
 		 */
 		std::size_t count() {
-
 			if constexpr (iso) {
 				auto lock = isoListStore.lock();
 				return v.isFiltered ? v.filteredFiles.size() : v.isoPending.source->size();
 			} else
 				return list.files.size();
-
 		}
 
 		/**
 		 * @brief Handle navigation and display commands for the current list.
 		 */
 		bool paginate(const std::string& input) {
-
 			const auto size = count(), perPage = static_cast<std::size_t>(GlobalState::ITEMS_PER_PAGE);
 			auto pages = perPage ? (size + perPage - 1) / perPage : 0;
 			bool unused = false;
@@ -320,14 +295,12 @@ namespace {
 			return processPaginationHelpAndDisplay(
 				input, PaginationPosition{pages, v.currentPage}, v.isFiltered, redraw, list.operation, *sort,
 				iso ? &state->refresh.isAtISOList : nullptr, visible(), state ? &state->refresh.filteringIndicator : nullptr);
-
 		}
 
 		/**
 		 * @brief Apply a requested filter and update the active selection view.
 		 */
 		bool filter(const std::string& input) {
-
 			if (!input.starts_with('/')) return false;
 			// A conversion command beginning with '/' is consumed even if it
 			// isn't the exact prompt command. ISO selection passes it on.
@@ -360,14 +333,12 @@ namespace {
 			}
 			keys.restore();
 			return true;
-
 		}
 
 		/**
 		 * @brief Record pending selections by path so sorting cannot change their targets.
 		 */
 		bool stage(const std::string& input) {
-
 			if (input.find(';') == std::string::npos) return false;
 			if constexpr (iso) {
 				auto lock = isoListStore.lock();
@@ -379,17 +350,14 @@ namespace {
 					list.source());
 				return true;
 			}
-
 		}
 
 		/**
 		 * @brief Map staged paths back to indices in the current source list.
 		 */
 		std::string resolve(const Paths& source) {
-
 			return pending::joinTokens(
 				pending::compressRuns(pending::resolveIndices(v.isoPending.paths, source, true)));
-
 		}
 
 		/**
@@ -398,7 +366,6 @@ namespace {
 		void runIso(const std::string& input)
 			requires iso
 		{
-
 			AtomicFlagGuard processing(state->refresh.isAtISOList, false), filtering(state->refresh.filteringIndicator, true);
 			std::string batch;
 			if (input == "P") {
@@ -409,16 +376,13 @@ namespace {
 			processOperation(input == "P" ? batch : input, v.isFiltered, v.filteredFiles, list.dirs,
 				list.operation, v.resetFilterAfterOperation, history, input == "P");
 			clearPending();
-
 		}
 
 		/**
 		 * @brief Convert the selected images and display any requested verbose results.
 		 */
 		void runImage(const std::string& input)
-			requires(!iso)
-		{
-
+			requires(!iso) {
 			const bool staged = input == "P";
 			const bool useCache = staged && v.isFiltered && list.cache;
 			Paths snapshot;
@@ -442,14 +406,12 @@ namespace {
 				verbosePrint(list.operation, VerboseLayout::Conversion);
 			if (!staged)
 				restore();
-
 		}
 
 		/**
 		 * @brief Interpret editing and selection commands and report whether to continue the loop.
 		 */
 		bool dispatch(const std::string& input) {
-
 			if (input == "\x1b") {
 				if constexpr (!iso)
 					clearScrollBuffer();
@@ -476,14 +438,12 @@ namespace {
 				submit(input);
 			}
 			return true;
-
 		}
 
 		/**
 		 * @brief Route a submitted line through navigation, filtering and staging before execution.
 		 */
 		void submit(const std::string& input) {
-
 			if (paginate(input) || filter(input) || stage(input)) return;
 			redraw = true;
 			if constexpr (iso) {
@@ -491,7 +451,6 @@ namespace {
 				keys.restore();
 			} else
 				runImage(input);
-
 		}
 
 	public:
@@ -500,17 +459,14 @@ namespace {
 		 */
 		Selection(List& list, View& view, const std::shared_ptr<RefreshState>& state)
 			: list(list), v(view), state(state) {
-
 			editorBindKey('\f', ignoreEditorKeybinding);
 			editorBindKey('\t', ignoreEditorKeybinding);
-
 		}
 
 		/**
 		 * @brief Drive the selection prompt until the user exits or no entries remain.
 		 */
 		void run() {
-
 			for (;;) {
 				begin();
 				SyncOutput frame;
@@ -530,7 +486,6 @@ namespace {
 				}
 				if (!dispatch(*input)) break;
 			}
-
 		}
 	};
 }
@@ -540,7 +495,6 @@ namespace {
  */
 void selectForIsoFiles(const std::string& operation, std::vector<std::thread>& threads,
 	std::shared_ptr<RefreshState> state) {
-
 	static Paths dirs;
 	dirs.reserve(1000);
 	if (!state)
@@ -556,7 +510,6 @@ void selectForIsoFiles(const std::string& operation, std::vector<std::thread>& t
 		list.unmount ? &dirs : &isoListStore.view());
 	IsoListStateGuard guard(state->refresh.isAtISOList, state->refresh.filteringIndicator, [&] { return list.unmount; });
 	session.run();
-
 }
 
 /**
@@ -564,8 +517,6 @@ void selectForIsoFiles(const std::string& operation, std::vector<std::thread>& t
  */
 void selectForImageFiles(const std::string& fileType, Paths& files, bool& showList,
 	std::shared_ptr<RefreshState> state) {
-
 	ImageList list(fileType, files, showList);
 	Selection<ImageList>(list, list, state).run();
-
 }

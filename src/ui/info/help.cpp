@@ -15,7 +15,6 @@ import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
 
 namespace {
-
 	/**
 	 * @brief Theme color roles used to pick a fallback color from MainTheme.
 	 *
@@ -44,7 +43,6 @@ namespace {
 	    bool isOriginal,
 	    std::string_view originalColor,
 	    ColorRole role) noexcept {
-
 		if (isOriginal || theme == nullptr) {
 			return originalColor;
 		}
@@ -94,20 +92,17 @@ namespace {
 		      head      (resolveColor(theme, isOriginal, UI::Palette::Green,  ColorRole::Accent)),
 		      keysYellow(resolveColor(theme, isOriginal, UI::Palette::Yellow, ColorRole::Highlight)),
 		      keysBlue  (resolveColor(theme, isOriginal, UI::Palette::Blue,   ColorRole::Primary)),
-		      keysPurple(resolveColor(theme, isOriginal, UI::Palette::Purple, ColorRole::Muted))
-		{}
+		      keysPurple(resolveColor(theme, isOriginal, UI::Palette::Purple, ColorRole::Muted)) {}
 	};
 
 	/** @brief Print a section from non-owning text fragments, preserving its final flush. */
 	void printSection(const ThemeColors& tc, std::string_view head,
 	                  std::initializer_list<std::string_view> body) {
-
 		std::cout << tc.head << head << UI::Palette::BoldReset << "\n";
 		for (auto part : body) {
 			if (!part.empty()) std::cout << part;
 		}
 		std::cout << std::endl;
-
 	}
 
 	void printSection(const ThemeColors& tc, std::string_view head, std::string_view body) {
@@ -123,7 +118,6 @@ namespace {
 
 	/** @brief Render the common hotkey rows, retaining each screen's reset sequences. */
 	void printHotkeys(const ThemeColors& tc, HotkeyOptions options) {
-
 		const std::string_view reset = UI::Palette::BoldReset;
 		printSection(tc, "\n1. Hotkeys:", {
 		    options.leadingReset ? std::string_view(reset) : std::string_view{},
@@ -138,7 +132,6 @@ namespace {
 		    options.showClearScreen ? "\n" : "", options.showClearScreen ? std::string_view(reset) : std::string_view{},
 		    options.showClearScreen ? "   • Clear Screen     : " : "", options.showClearScreen ? tc.keysYellow : std::string_view{},
 		    options.showClearScreen ? "Ctrl+l" : ""});
-
 	}
 
 	/** @brief Render selection-specific shortcuts, including optional rows. */
@@ -159,7 +152,6 @@ namespace {
 		row("'PgDn'|'PgUp'|'g#' ", ": Pagination Next|Previous|GoTo page");
 		std::cout << std::endl;
 	}
-
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -197,9 +189,7 @@ namespace {
  *                           label and '00' alternative).
  */
 void helpSelections(bool& isAtISOListForHelp, const bool& isUnmount, const bool& isMount) {
-
 	auto render = [&] {
-
 		const ThemeColors tc;
 		SyncOutput sync;
 		clearScrollBuffer();
@@ -215,11 +205,9 @@ void helpSelections(bool& isAtISOListForHelp, const bool& isUnmount, const bool&
 		printSection(tc, "\n4. Tips:",
 		    "   • Indices^ always refer to the source list\n"
 		    "   • Filtering is unconstrained by pagination");
-
 	};
 
 	pressEnterToReturnWithRepaint(render);
-
 }
 
 /**
@@ -235,9 +223,7 @@ void helpSelections(bool& isAtISOListForHelp, const bool& isUnmount, const bool&
  * Blocks until the user presses Enter, then returns.
  */
 void helpSettingsEditor() {
-
 	auto render = [&] {
-
 		const ThemeColors tc;
 		SyncOutput sync;
 		clearScrollBuffer();
@@ -251,11 +237,9 @@ void helpSettingsEditor() {
 		    "   • On reset defaults are auto-saved to disk\n"
 		    "   • Successful edits are auto-saved to disk\n"
 		    "   • Falls back to memory if config is unavailable");
-
 	};
 
 	pressEnterToReturnWithRepaint(render);
-
 }
 
 /**
@@ -287,9 +271,7 @@ void helpSettingsEditor() {
  * @param isCopy     True for copy (cp); ignored unless @p isCpMv is true.
  */
 void helpSearches(bool isCpMv, bool ImportISO, bool isCopy) {
-
 	auto render = [&] {
-
 		const ThemeColors tc;
 		SyncOutput sync;
 		clearScrollBuffer();
@@ -325,11 +307,9 @@ void helpSearches(bool isCpMv, bool ImportISO, bool isCopy) {
 			    "   • ", reset, "Tab completion supports ! and * command prefixes\n",
 			    "   • ", reset, "Invalid paths => non-existent FolderPaths"});
 		}
-
 	};
 
 	pressEnterToReturnWithRepaint(render);
-
 }
 
 /**
@@ -341,9 +321,7 @@ void helpSearches(bool isCpMv, bool ImportISO, bool isCopy) {
  * is fixed. Section numbering is contiguous (1, 2, 3).
  */
 void helpMappings() {
-
 	auto render = [&] {
-
 		const ThemeColors tc;
 		SyncOutput sync;
 		clearScrollBuffer();
@@ -357,9 +335,7 @@ void helpMappings() {
 		printSection(tc, "\n3. Tips:",
 		    "   • Tab-complete INDEX>DEVICE pairs for faster assignment\n"
 		    "   • Only unmounted parent devices are eligible for write2usb");
-
 	};
 
 	pressEnterToReturnWithRepaint(render);
-
 }

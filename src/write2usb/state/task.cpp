@@ -90,12 +90,10 @@ ProgressInfo::ProgressInfo(ProgressInfo&& other) noexcept
  * @note Handles self-assignment; not intended for concurrent use on active rows.
  */
 ProgressInfo& ProgressInfo::operator=(ProgressInfo&& other) noexcept {
-
 	if (this != &other) {
 		// Reuse the noexcept move constructor for the complete telemetry snapshot.
 		std::destroy_at(this);
 		std::construct_at(this, std::move(other));
 	}
 	return *this;
-
 }

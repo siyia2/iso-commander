@@ -13,7 +13,6 @@ import isocmd.infra.cancellation;
 
 using namespace isocmd_tests;
 namespace isocmd_tests {
-
 	/**
 	 * @brief Checks a real mount and unmount using the private namespace fixture.
 	 */
@@ -32,9 +31,7 @@ namespace {
 	 * @brief Request cancellation during a raw write fixture.
 	 */
 	void cancelRawWrite() {
-
 		GlobalState::g_operationCancelled = true;
-
 	}
 
 	// The raw writer must stop even if the UI flag is reset inside an I/O
@@ -54,7 +51,6 @@ namespace {
 	 * @brief Compare the target bytes with the original image payload.
 	 */
 	static void checkRawTransfers(const auto& run, const Identity& input, const Identity& output, std::size_t sector, std::size_t chunk, const std::string& paddedImage) {
-
 		{
 			Plan p;
 			p[Call::Read].set(input, {error(posix::kEINTR), shortTransfer(137), shortTransfer(901)});
@@ -93,14 +89,12 @@ namespace {
 			p[Call::Write].set(output, {cancelAfterShort(sector, cancelRawWrite)});
 			run("cancellation during an active write", p, false, true, sector);
 		}
-
 	}
 
 	/**
 	 * @brief Check recovery after a partial direct write requires a restart.
 	 */
 	static void checkDirectWriteRestarts(const auto& run, const Identity& output, std::size_t sector, const std::string& paddedImage) {
-
 		{
 			Plan p;
 			p[Call::Write].set(output, {unalignedDirectShort(sector)});
@@ -122,14 +116,12 @@ namespace {
 				unalignedDirectShort(sector), unalignedDirectShort(sector), unalignedDirectShort(sector)});
 			run("unaligned O_DIRECT restart limit", p, false, false, sector, 0, 9);
 		}
-
 	}
 
 	/**
 	 * @brief Verify resource cleanup on raw transfer failures.
 	 */
 	static void checkRawCleanup(const auto& run, const Identity& output, std::size_t sector, const std::string& paddedImage) {
-
 		{
 			Plan p;
 			p[Call::Fsync].set(output, {error(posix::kEINTR), error(posix::kEINTR), {}});
@@ -150,14 +142,12 @@ namespace {
 			Plan clean;
 			run("clean write after injected failures", clean, true, false, paddedImage.size());
 		}
-
 	}
 
 	/**
 	 * @brief Verify detection of readback corruption on the disposable target.
 	 */
 	static void checkRawVerification(const auto& run, const Identity& output, std::size_t sector, const std::string& paddedImage) {
-
 		{
 			Plan p;
 			p[Call::Read].set(output, {error(posix::kEINTR), shortTransfer(sector)});
@@ -178,14 +168,12 @@ namespace {
 			p[Call::Read].set(output, {cancelAfterShort(sector, cancelRawWrite)});
 			run("cancellation during verification", p, false, true, paddedImage.size(), 1, 0, 0, true);
 		}
-
 	}
 
 	/**
 	 * @brief Check the final flags for each raw write outcome.
 	 */
 	static void checkRawStatus(const ProgressInfo& row, bool success, bool cancelled, bool verify, std::size_t written, std::size_t paddedSize) {
-
 		CHECK(row.completed.load() == success);
 		CHECK(row.writeCompleted.load() == (success || (verify && written == paddedSize)));
 		CHECK(row.failed.load() == (!success && !cancelled));
@@ -194,14 +182,12 @@ namespace {
 			CHECK(row.verifying);
 			if (success) CHECK(row.bytesVerified == paddedSize);
 		}
-
 	}
 
 	/**
 	 * @brief Check reported transfer counts against the raw bytes written.
 	 */
 	static void checkRawAccounting(Plan& plan, const ProgressInfo& row, bool success, bool cancelled, std::size_t written, std::size_t paddedSize, std::size_t actualSize, std::optional<std::size_t> syncCalls) {
-
 		CHECK(plan[Call::Fsync].calls.load() == syncCalls.value_or(
 			written == paddedSize && !cancelled ? 1u : 0u));
 		CHECK(row.bytesWritten.load() <= std::min(written, actualSize));
@@ -210,7 +196,6 @@ namespace {
 			CHECK(row.bytesWritten.load() == actualSize);
 		}
 		else CHECK(row.progress.load() < 100);
-
 	}
 
 	/**
@@ -241,18 +226,15 @@ namespace {
 
 	/** @brief Append nonzero bytes after the writer has captured the source size. */
 	void growRawSource() {
-
 		std::ofstream out("source.iso", std::ios::binary | std::ios::app);
 		const std::string extra(8192, '\x7f');
 		out.write(extra.data(), static_cast<std::streamsize>(extra.size()));
 		out.close();
 		CHECK(out.good());
-
 	}
 
 	/** @brief Restore the disposable target sentinel before each fault case. */
 	static void resetRawDevice(int fd, const std::string& sentinel) {
-
 		std::size_t done = 0;
 		while (done < sentinel.size()) {
 			const auto n = posix::pwrite(fd, sentinel.data() + done, sentinel.size() - done, done);
@@ -260,12 +242,10 @@ namespace {
 			CHECK(n > 0); done += static_cast<std::size_t>(n);
 		}
 		CHECK(posix::fsync(fd) == 0);
-
 	}
 
 	/** @brief Check written bytes and the untouched sentinel tail. */
 	static void checkRawDevice(int fd, const std::string& sentinel, const std::string& paddedImage, std::size_t written) {
-
 		CHECK(written <= paddedImage.size());
 		std::string actual(sentinel.size(), '\0');
 		std::size_t done = 0;
@@ -277,7 +257,6 @@ namespace {
 		std::string expected = sentinel;
 		expected.replace(0, written, paddedImage, 0, written);
 		CHECK(actual == expected);
-
 	}
 
 	// Called only after the existing privileged fixture has pinned the loop device
@@ -287,7 +266,6 @@ namespace {
 	 */
 	void rawIoFaults(const fs::path& src, const std::string& device, int pinned,
 		std::size_t sector, const std::string& paddedImage) {
-
 		ReadFd inputFd(src);
 		const Identity input(inputFd.fd), output(pinned);
 		struct WritableFd {
@@ -297,9 +275,7 @@ namespace {
 			 * @brief Close the writable test descriptor.
 			 */
 			~WritableFd() {
-
 				if (fd >= 0) posix::close(fd);
-
 			}
 		} seedFd{posix::open(device.c_str(), posix::kO_RDWR | posix::kO_CLOEXEC | posix::kO_NOFOLLOW)};
 		CHECK(seedFd.fd >= 0 && output.matches(seedFd.fd));
@@ -313,16 +289,13 @@ namespace {
 		auto run = [&](const char* name, Plan& plan, bool success, bool cancelled, std::size_t written,
 		               std::optional<std::size_t> syncCalls = {}, std::size_t unalignedEffects = 0,
 		               std::size_t closeEffects = 0, bool verify = false) {
-
 			try {
 				struct Reset {
 					/**
 					 * @brief Clear the temporary test overrides on scope exit.
 					 */
 					~Reset() {
-
 						GlobalState::g_operationCancelled = false;
-
 					} } reset;
 
 				GlobalState::g_operationCancelled = false;
@@ -349,7 +322,6 @@ namespace {
 				++failures;
 				std::cerr << "FAIL: raw I/O: " << name << ": " << e.what() << '\n';
 			}
-
 		};
 		{
 			Plan p;
@@ -376,7 +348,6 @@ namespace {
 			fs::resize_file(src, actualSize);
 		}
 		CHECK(failures == 0);
-
 	}
 } // namespace
 
@@ -384,7 +355,6 @@ namespace {
  * @brief Validates the disposable target and its backing-file metadata before any raw write.
  */
 static void checkDisposableDevice(const fs::path& sandbox, const fs::path& backing, const std::string& backingName, const std::string& device, bool verifyOnly, posix::Stat& bs) {
-
 	CHECK(fs::current_path() == sandbox);
 	posix::Stat ds{}, ss{};
 	CHECK(posix::lstat(sandbox.c_str(), &ss) == 0 && posix::isDirectory(ss.st_mode) && ss.st_uid == 0 && (ss.st_mode&077) == 0);
@@ -396,14 +366,12 @@ static void checkDisposableDevice(const fs::path& sandbox, const fs::path& backi
 			std::all_of(device.begin()+9, device.end(), [](char c) {return c >= '0'&&c <= '9';}));
 	}
 	CHECK(posix::lstat(device.c_str(), &ds) == 0 && posix::isBlock(ds.st_mode) && posix::deviceMajor(ds.st_rdev) == 7);
-
 }
 
 /**
  * @brief Verify the raw writer against a disposable loop-backed target.
  */
 static void checkRawWrite(const fs::path& sandbox, const std::string& device, int pinnedFd, int sector) {
-
 	// Synthetic valid signature, deliberately not sector-aligned, crosses a 4 MiB chunk boundary.
 	std::string image(5*1024*1024+37, '\0');
 	for (std::size_t i = 0;i<image.size();++i) image[i] = static_cast<char>(i%251);
@@ -422,14 +390,12 @@ static void checkRawWrite(const fs::path& sandbox, const std::string& device, in
 	char tail = 1; CHECK(posix::pread(pinnedFd, &tail, 1, padded) == 1 && tail == 0);
 	std::cout << "PASS: Linux writer on disposable loop device (data and padding)\n";
 	rawIoFaults(src, device, pinnedFd, static_cast<std::size_t>(sector), image);
-
 }
 
 /**
  * @brief Checks the pinned loop descriptor against the expected backing file.
  */
 static int checkRawLoop(int fd, const posix::Stat& bs) {
-
 	posix::loop_info64 info{};
 	CHECK(posix::ioctl(fd, posix::kLOOP_GET_STATUS64, &info) == 0 && info.lo_inode == bs.st_ino &&
 		info.lo_device == static_cast<std::uint64_t>(bs.st_dev) && info.lo_offset == 0 && info.lo_sizelimit == 0);
@@ -438,14 +404,12 @@ static int checkRawLoop(int fd, const posix::Stat& bs) {
 	std::uint64_t capacity = 0; CHECK(posix::ioctl(fd, posix::kBLKGETSIZE64, &capacity) == 0 && capacity == static_cast<std::uint64_t>(bs.st_size));
 	CHECK(capacity == 16*1024*1024);
 	return sector;
-
 }
 
 /**
  * @brief Run the privileged USB tests and return their exit status.
  */
 int main(int argc, char** argv) {
-
 	// The namespace runner can verify aliases without performing any writes.
 	if (posix::geteuid() != 0) return 2;
 	if (argc == 2 && std::string_view(argv[1]) == "--mount-test") return mountTest();
@@ -468,5 +432,4 @@ int main(int argc, char** argv) {
 		checkRawWrite(sandbox, device, pinned.fd, sector);
 		return 0;
 	} catch (const std::exception& e) { std::cerr << "FAIL: privileged: " << e.what() << '\n'; return 1; }
-
 }

@@ -14,20 +14,16 @@ import isocmd.input.lineEditor.keybindings;
  * @brief Restore the inactive form-feed binding when the prompt exits.
  */
 EditorFormFeedGuard::~EditorFormFeedGuard() {
-
 	editorBindKey('\f', ignoreEditorKeybinding);
-
 }
 
 /**
  * @brief Restore the selection bindings for form feed, Tab and Escape.
  */
 EditorKeyBindGuard::~EditorKeyBindGuard() {
-
 	editorBindKey('\f', ignoreEditorKeybinding);
 	editorBindKey('\t', ignoreEditorKeybinding);
 	editorBindKeySequence("\033", exit_handler);
-
 }
 
 /**
@@ -39,17 +35,13 @@ EditorCompletionModeGuard::EditorCompletionModeGuard() : saved(RetainAndRestoreL
  * @brief Restore the completion mode saved on entry.
  */
 EditorCompletionModeGuard::~EditorCompletionModeGuard() {
-
 	RetainAndRestoreLineEditorBuffer::g_editorCompletionMode = saved;
-
 }
 
 /**
  * @brief Clear the temporary editor startup callback.
  */
 EditorStartupHookGuard::~EditorStartupHookGuard() {
-
 	editorStartupHook = nullptr;
-
 }
 

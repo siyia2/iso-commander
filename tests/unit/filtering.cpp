@@ -12,12 +12,10 @@ import isocmd.filter.backend.filterQuery;
 import isocmd.util.stringManipulation;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Checks caller-selected projections without reading display globals.
 	 */
 	static void filterProjectionCommit() {
-
 		const std::vector<std::string> source{
 			"/iso/Alpha/Game.iso", "/iso/Beta/Other.iso", "/iso/Gamma/Game~old~hash"};
 		std::vector<std::string> displayed = source;
@@ -42,7 +40,6 @@ namespace isocmd_tests {
 		CHECK(activeFilter->originalIndices == Indices{2});
 		CHECK(!activeFilter->namesOnly);
 		activeFilter.reset();
-
 	}
 
 	/**
@@ -92,13 +89,11 @@ namespace isocmd_tests {
 	 * @brief Checks deterministic filter grammar and matching cases.
 	 */
 	void filterGrammar() {
-
 		const std::vector<std::string> files{
 			"Ubuntu-22.iso", "ubuntu-24.iso", "Fedora boot.iso", "Fedora.iso",
 			"a&b.iso", "a;b.iso", "!bang.iso", "path\\name.iso", "Ubuntu boot.iso"};
 		std::vector<std::string_view> views(files.begin(), files.end());
 		const auto match = [&](const std::string& q, Indices expected) {
-
 			CHECK(filterFilesIndices(files, q) == expected);
 			CHECK(filterViewIndices(views, q) == expected);
 			auto lower = files;
@@ -108,7 +103,6 @@ namespace isocmd_tests {
 			const std::vector<std::string> wrongSize{"not the cache"};
 			CHECK(filterFilesIndices(files, q, &wrongSize) == expected);
 			CHECK(filterViewIndices(views, q, &wrongSize) == expected);
-
 		};
 		match("ubuntu", {0, 1, 8});
 		match("Ubuntu", {0, 8});
@@ -183,14 +177,12 @@ namespace isocmd_tests {
 		filterProjectionCommit();
 		filterRefreshPreservesSelection();
 		filterRefreshBorrowedPathIndex();
-
 	}
 
 	/**
 	 * @brief Compares randomized filter results with a scalar reference implementation.
 	 */
 	void filterRandom() {
-
 		// Independent scalar oracle for simple terms, including SIMD boundary lengths.
 		std::mt19937 rng(0x49534f);
 		std::vector<std::string> files;
@@ -215,7 +207,5 @@ namespace isocmd_tests {
 			}
 			CHECK(filterFilesIndices(files, q) == expected);
 		}
-
 	}
-
 } // namespace isocmd_tests

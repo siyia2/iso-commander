@@ -28,7 +28,6 @@ import isocmd.ui.display.themes;
 import isocmd.ui.display.promptResize;
 
 namespace {
-
 	// ============================================================================
 	// Progress-bar terminal input handling
 	// ============================================================================
@@ -45,24 +44,20 @@ namespace {
 		 * @brief Save the input mode before suppressing echo and canonical reads.
 		 */
 		InputBlocker() {
-
 			posix::tcgetattr(fd, &saved);
 			auto mode = saved;
 			mode.c_lflag &= ~(posix::kICANON | posix::kECHO);
 			posix::tcsetattr(fd, posix::kTCSANOW, &mode);
 			flags = posix::fcntl(fd, posix::kF_GETFL, 0);
 			posix::fcntl(fd, posix::kF_SETFL, flags | posix::kO_NONBLOCK);
-
 		}
 
 		/**
 		 * @brief Restore both terminal attributes and file status flags.
 		 */
 		~InputBlocker() {
-
 			posix::tcsetattr(fd, posix::kTCSANOW, &saved);
 			posix::fcntl(fd, posix::kF_SETFL, flags);
-
 		}
 
 		InputBlocker(const InputBlocker&) = delete;
@@ -80,11 +75,9 @@ namespace {
 	 * @brief Render a decimal value with the requested precision.
 	 */
 	std::string formatFixed(double value, int precision) {
-
 		std::ostringstream o;
 		o << std::fixed << std::setprecision(precision) << value;
 		return o.str();
-
 	}
 
 	/**
@@ -134,7 +127,6 @@ namespace {
 		 * @brief Render the batch until completion, then display its final status.
 		 */
 		void run() {
-
 			std::cout << "\033[?25l" << std::flush;
 
 			posix::pollfd pfds[2] = {
@@ -148,7 +140,6 @@ namespace {
 			finish();
 
 			std::cout << '\n';
-
 		}
 
 	private:
@@ -166,25 +157,21 @@ namespace {
 		 * @brief Drop buffered editor input and pending terminal bytes while the operation runs.
 		 */
 		static void drainStdin() {
-
 			editorDiscardPendingInput();
 
 			char ch;
 
 			while (posix::read(posix::kSTDIN_FILENO, &ch, 1) > 0) {
 			}
-
 		}
 
 		/**
 		 * @brief Wait for input, a resize notification or the next progress update.
 		 */
 		void waitForEvents(posix::pollfd* pfds) {
-
 			if (posix::poll(pfds, 2, 100) <= 0) return;
 			if (pfds[0].revents & posix::kPOLLIN) drainStdin();
 			if (pfds[1].revents & posix::kPOLLIN) watcher_.drainWake();
-
 		}
 
 		/**
@@ -193,7 +180,6 @@ namespace {
 		 * @return true when the operation is complete.
 		 */
 		bool paintFrame() {
-
 			const auto size = watcher_.get();
 			const bool resized = hasDrawn_ && size != lastSize_;
 			lastSize_ = size;
@@ -219,7 +205,6 @@ namespace {
 			std::cout << frame << std::flush;
 
 			return done;
-
 		}
 
 		/**
@@ -231,9 +216,7 @@ namespace {
 		 * @brief Clip the operation header to the available width after a resize.
 		 */
 		std::string resizeHeaderText() const {
-
 			return job_.header.empty() ? std::string("\n") : clipText(job_.header, usableCols());
-
 		}
 
 		// ---- rendering ------------------------------------------------------
@@ -242,12 +225,10 @@ namespace {
 		 * @brief Snapshot the task outcomes and optional byte count for rendering.
 		 */
 		Counters readCounters() const {
-
 			return {job_.completedTasks->load(std::memory_order_acquire),
 				job_.failedTasks->load(std::memory_order_acquire),
 				job_.skippedTasks ? job_.skippedTasks->load(std::memory_order_acquire) : 0,
 				job_.completedBytes ? job_.completedBytes->load(std::memory_order_acquire) : 0};
-
 		}
 
 		/**
@@ -255,32 +236,27 @@ namespace {
 		 * both sides of the counter reads to reject updates made during cleanup.
 		 */
 		void captureLiveCounters() {
-
 			if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) return;
 			const Counters next = readCounters();
 			if (!GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
 				visibleCounters_ = next;
 			}
-
 		}
 
 		/**
 		 * @brief Return the elapsed duration used by the current progress frame.
 		 */
 		double elapsedSeconds() const {
-
 			if (frozenElapsedSeconds_ >= 0.0) return frozenElapsedSeconds_;
 
 			return std::chrono::duration_cast<std::chrono::milliseconds>(
 			           std::chrono::steady_clock::now() - startTime_).count() / 1000.0;
-
 		}
 
 		/**
 		 * @brief Uses the same progress metric for live and interrupted reports.
 		 */
 		double overallProgress(const Counters& c, bool forceFull) const {
-
 			if (forceFull) return 1.0;
 
 			const double tasksProgress =
@@ -292,7 +268,6 @@ namespace {
 				: 0.0;
 
 			return std::clamp(std::max(tasksProgress, bytesProgress), 0.0, 1.0);
-
 		}
 
 		/**
@@ -385,7 +360,6 @@ namespace {
 		 * @brief Capture the final outcome and elapsed time for subsequent repaints.
 		 */
 		void freezeFinalState() {
-
 			frozenElapsedSeconds_ = elapsedSeconds();
 
 			// Workers have joined. Use their final task and byte counters, not a
@@ -404,14 +378,12 @@ namespace {
 			}
 
 			finalSnapTo100_ = (!finalCancelled_ && visibleCounters_.failed == 0);
-
 		}
 
 		/**
 		 * @brief Append the outcome label chosen from the final task counts.
 		 */
 		void appendStatusLabel(std::string& s) const {
-
 			const bool anyCompleted = visibleCounters_.completed > 0;
 
 			if (finalCancelled_) {
@@ -425,7 +397,6 @@ namespace {
 			} else {
 				appendText(s, {pc_.success, "COMPLETED"});
 			}
-
 		}
 
 		/**
@@ -445,7 +416,6 @@ namespace {
 		 * @brief Finalize the progress display and restore the editor.
 		 */
 		void finish() {
-
 			std::signal(posix::kSIGINT, posix::ignoreSignal());
 
 			const auto size = watcher_.refresh();
@@ -468,7 +438,6 @@ namespace {
 			watcher_.stop();
 
 			restoreLineEditor();
-
 		}
 
 		// ---- verbose prompt -------------------------------------------------
@@ -477,7 +446,6 @@ namespace {
 		 * @brief Select interactive confirmation or automatic verbose reporting.
 		 */
 		void askVerbose() {
-
 			if (!GlobalState::isNonInteractive.load()) {
 				*job_.verbose = promptVerbose();
 				return;
@@ -492,25 +460,21 @@ namespace {
 			std::cout << "\033[?25h" << std::flush;
 
 			*job_.verbose = true;
-
 		}
 
 		/**
 		 * @brief Wrap the prompt text in editor-safe color sequences.
 		 */
 		std::string makePrompt(std::string_view text) const {
-
 			std::string prompt("\001");
 			appendText(prompt, {color, "\002", text, "\001", pc_.reset, "\002"});
 			return prompt;
-
 		}
 
 		/**
 		 * @brief Choose a confirmation prompt that fits the terminal width.
 		 */
 		std::string promptFor(int cols) const {
-
 			using namespace std::string_view_literals;
 
 			static constexpr auto fullText = "Display verbose output? (y/n): "sv;
@@ -522,14 +486,12 @@ namespace {
 			if (cols >= static_cast<int>(shortText.size()) + 2) return makePrompt(shortText);
 
 			return makePrompt(tinyText);
-
 		}
 
 		/**
 		 * @brief Asks "Display verbose output?" and returns true for y/Y.
 		 */
 		bool promptVerbose() {
-
 			std::cout << "\033[?25h" << std::flush;
 
 			// Keep the dimensions of the final painted report. A resize between
@@ -538,14 +500,12 @@ namespace {
 			const auto answer = editWithResizePipe(prompt, watcher_.wakeFd(),
 				[&] { onPromptResize(prompt); }, true);
 			return answer == "y" || answer == "Y";
-
 		}
 
 		/**
 		 * @brief Repaints the frozen final report and prompt when dimensions change.
 		 */
 		void onPromptResize(std::string& prompt) {
-
 			// A safety check can run without a signal or dirty flag, so always
 			// query the actual size. Unchanged dimensions need no repaint.
 			const TermSize now = watcher_.refresh();
@@ -575,7 +535,6 @@ namespace {
 			SyncOutput sync;
 			std::cout << finalReport(true) << "\n\n" << std::flush;
 			editorForcedUpdateDisplay();
-
 		}
 
 		// ---- data -----------------------------------------------------------
@@ -611,7 +570,6 @@ namespace {
 		bool finalCancelled_ = false;
 		bool finalSnapTo100_ = false;
 	};
-
 } // namespace
 
 /**
@@ -694,9 +652,7 @@ void displayProgressBarWithSize(const ProgressBarContext& context) {
  * @brief Start the progress renderer with its own copy of the batch context.
  */
 std::thread launchProgressBar(ProgressBarContext context) {
-
 	return std::thread(displayProgressBarWithSize, std::move(context));
-
 }
 
 /**
@@ -705,7 +661,6 @@ std::thread launchProgressBar(ProgressBarContext context) {
 BatchProgress::BatchProgress(ProgressMode mode, std::string_view operation, std::size_t count,
 	std::size_t bytes, bool& verbose, bool silent)
 	: interactive(mode != ProgressMode::Cli) {
-
 	if (silent) return;
 	const bool mountList = mode == ProgressMode::MountList;
 	const bool synthetic = !interactive && operation != "c2iso";
@@ -736,18 +691,15 @@ BatchProgress::BatchProgress(ProgressMode mode, std::string_view operation, std:
 			.skippedTasks = skips ? &results.skippedTasks : nullptr,
 			.cancelledTasks = &results.cancelledTasks,
 			.syntheticTaskBytes = synthetic});
-
 }
 
 /**
  * @brief Signal completion and join the progress renderer.
  */
 void BatchProgress::finish() {
-
 	if (!renderer.joinable()) return;
 	complete.store(true);
 	if (interactive)
 		std::signal(posix::kSIGINT, posix::ignoreSignal());
 	renderer.join();
-
 }

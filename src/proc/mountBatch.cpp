@@ -37,7 +37,6 @@ namespace fs = std::filesystem;
  */
 static std::vector<int> resolveSelectedIndices(const std::string& input,
 	const std::vector<std::string>& files) {
-
 	std::unordered_set<int> indicesToProcess;
 
 	if (input == "00") {
@@ -46,7 +45,6 @@ static std::vector<int> resolveSelectedIndices(const std::string& input,
 		}
 	} else {
 		tokenizeInput(input, files, indicesToProcess);
-
 	}
 
 	return {indicesToProcess.begin(), indicesToProcess.end()};
@@ -78,7 +76,6 @@ static void runWorkerChunks(ThreadPool& pool, const std::vector<int>& indices,
 		});
 	}
 	jobs.wait();
-
 }
 
 /**
@@ -108,7 +105,6 @@ void processInputForMountOrUmount(const std::string& input,
 	bool& resetFilterAfterOperation,
 	bool& verbose,
 	bool isUnmount) {
-
 	setupSignalHandlerCancellations();
 	GlobalState::g_operationCancelled.store(false);
 
@@ -130,5 +126,4 @@ void processInputForMountOrUmount(const std::string& input,
 
 	std::error_code ec;
 	fs::remove("/mnt/ISOs", ec);
-
 }

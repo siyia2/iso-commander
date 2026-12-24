@@ -16,7 +16,6 @@ import std;
 import isocmd.infra.cancellation;
 
 export namespace isocmd_legacy_sector {
-
 	inline constexpr std::size_t legacyPayload = 2048;
 	inline constexpr std::uint64_t legacyPregap = 150;
 
@@ -220,5 +219,4 @@ export namespace isocmd_legacy_sector {
 		std::filesystem::remove(destination, ec);
 		return false;
 	}
-
 } // namespace isocmd_legacy_sector

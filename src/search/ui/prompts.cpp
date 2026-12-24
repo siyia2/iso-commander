@@ -50,14 +50,12 @@ SearchLineEditorGuard::SearchLineEditorGuard()
  * removes search-specific keybindings.
  */
 SearchLineEditorGuard::~SearchLineEditorGuard() {
-
 	editorCompletionHook = oldCompletion_;
 	editorBindKey('\t', ignoreEditorKeybinding);
 	editorBindKey('\f', editorInsertKey);
 	editorClearHistory();
 	resetLineEditorPagination();
 	reset_custom_keybindingsForSearches();
-
 }
 
 /**
@@ -65,7 +63,6 @@ SearchLineEditorGuard::~SearchLineEditorGuard() {
  */
 void printRepaintedCallerPrompt(const std::string& header, const std::string& typedLine,
 	const std::string& resetColor) {
-
 	std::cout << header;
 
 	// Make sure the typed line starts on a new line: find the last
@@ -91,7 +88,6 @@ void printRepaintedCallerPrompt(const std::string& header, const std::string& ty
 		std::cout << "\n";
 
 	std::cout << UI::Palette::BoldReset << typedLine << resetColor << "\n";
-
 }
 
 namespace {
@@ -107,7 +103,6 @@ namespace {
 		 * @brief Read a folder query, retaining the original line for resize repaints.
 		 */
 		EditorLine read(const std::string& prompt) {
-
 			loadHistory(HistoryKind::FolderPath);
 			restoreLineEditorBuffer();
 			header = promptHeaderForRepaint(prompt);
@@ -125,16 +120,13 @@ namespace {
 			auto input = trimWhitespace(typed);
 			if (input == "\x1b") return std::nullopt;
 			return input;
-
 		}
 
 		/**
 		 * @brief Redraw the submitted folder prompt above the search report.
 		 */
 		void operator()() const {
-
 			printRepaintedCallerPrompt(header, typed, theme.reset);
-
 		}
 	};
 
@@ -142,7 +134,6 @@ namespace {
 	 * @brief Configure cancellation, editing and completion for the next folder query.
 	 */
 	void prepareSearch() {
-
 		enable_ctrl_d();
 		setupSignalHandlerCancellations();
 		setup_custom_keybindingsForSearches();
@@ -150,7 +141,6 @@ namespace {
 		GlobalState::g_operationCancelled.store(false);
 		RetainAndRestoreLineEditorBuffer::g_editorCompletionMode = 1;
 		clearScrollBuffer();
-
 	}
 
 	/** @brief Suspend terminal input for the duration of a traversal. */
@@ -159,19 +149,15 @@ namespace {
 		 * @brief Disable terminal input during traversal.
 		 */
 		InputBlock() {
-
 			disableInput();
-
 		}
 
 		/**
 		 * @brief Discard queued input and restore terminal editing after traversal.
 		 */
 		~InputBlock() {
-
 			flushStdin();
 			restoreInput();
-
 		}
 	};
 
@@ -187,7 +173,6 @@ namespace {
 		 * @brief Split the folder query and collect valid roots, rejected paths and history text.
 		 */
 		void parse(const std::string& input, bool iso) {
-
 			Names seen;
 			std::string_view remaining(input), token;
 			while (nextSemicolonPath(remaining, token)) {
@@ -213,14 +198,12 @@ namespace {
 					history += ';';
 				history += path;
 			}
-
 		}
 
 		/**
 		 * @brief Normalize and sort ISO roots, then suppress redundant descendants.
 		 */
 		void prepareIsoRoots(const std::string& input) {
-
 			parse(input, true);
 			if (!history.empty())
 				editorAddHistory(history);
@@ -230,14 +213,12 @@ namespace {
 				if (filtered.empty() || !root.starts_with(filtered.back() + "/"))
 					filtered.push_back(std::move(root));
 			roots.swap(filtered);
-
 		}
 
 		/**
 		 * @brief Build synchronized traversal error and cancellation callbacks for this scan.
 		 */
 		SearchCallbacks callbacks(const VerboseAndDatabaseTheme& dt, const std::string& label = {}) {
-
 			std::string prefix, message;
 			if (label.empty()) {
 				appendText(prefix, {"\n", dt.red, "Error: "});
@@ -261,14 +242,12 @@ namespace {
 						errors.clear();
 						errors.insert(message);
 					}};
-
 		}
 
 		/**
 		 * @brief Submit one ISO traversal per root and wait before releasing the output buffers.
 		 */
 		void discover(Paths& files, const SearchPrompt& prompt) {
-
 			auto& pool = getStaticThreadPool();
 			std::mutex results;
 			const auto scanCallbacks = callbacks(prompt.theme);
@@ -277,7 +256,6 @@ namespace {
 				jobs.submit(
 					[&, path] { discoverIsoFiles(path, files, total, results, -1, true, scanCallbacks); });
 			}
-
 		}
 	};
 
@@ -285,7 +263,6 @@ namespace {
 	 * @brief Scan the submitted folders and report changes to the ISO database.
 	 */
 	void importFolders(const std::string& input, const SearchPrompt& prompt, bool& found) {
-
 		Scan scan;
 		Paths files;
 		std::int64_t start;
@@ -311,7 +288,6 @@ namespace {
 		disable_ctrl_d();
 		const auto theme = getVerboseTheme();
 		displayDatabaseRefreshReport(finalizeDatabaseRefresh(result), theme, prompt);
-
 	}
 }
 
@@ -319,33 +295,28 @@ namespace {
  * @brief Build the themed prompt for importing ISO paths into the database.
  */
 static std::string constructDatabasePrompt(const VerboseAndDatabaseTheme& dt) {
-
 	std::string prompt("\001");
 	appendText(prompt, {dt.green, "\002FolderPaths\001", dt.blue, "\002 ↵ to search for ", dt.green,
 						"\002.iso\001", dt.blue, "\002 entries and import into \001", dt.green,
 						"\002local\001", dt.blue, "\002 DB, ? for help:\n\001", dt.reset, "\002"});
 	return prompt;
-
 }
 
 /**
  * @brief Build the folder prompt for caching the selected image format in memory.
  */
 static std::string buildSearchPrompt(const VerboseAndDatabaseTheme& dt, const std::string& fileExtension) {
-
 	std::string prompt("\001");
 	appendText(prompt, {dt.green, "\002FolderPaths\001", dt.blue, "\002 ↵ to search for \001", dt.orange,
 						"\002", fileExtension, "\001", dt.blue, "\002 entries and cache in \001", dt.yellow,
 						"\002RAM\001", dt.blue, "\002, ? for help:\n\001", dt.reset, "\002"});
 	return prompt;
-
 }
 
 /**
  * @brief Run the interactive folder search and database import loop.
  */
 void refreshForDatabase() {
-
 	PendingLineEditorTextClearGuard pendingTextGuard;
 	bool found = false;
 	for (;;) {
@@ -368,14 +339,12 @@ void refreshForDatabase() {
 			});
 		}
 	}
-
 }
 
 /**
  * @brief Collect search roots, populate the image cache and offer the discovered files for conversion.
  */
 void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state) {
-
 	PendingLineEditorTextClearGuard pendingTextGuard;
 
 	const auto* info = imageInfoForKey(fileTypeChoice);
@@ -449,5 +418,4 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		if (found && !files.empty() && !GlobalState::g_operationCancelled.load())
 			selectForImageFiles(fileType, files, list, state);
 	}
-
 }

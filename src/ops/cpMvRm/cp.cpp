@@ -13,7 +13,6 @@ import isocmd.infra.cancellation;
 import isocmd.platform.posix;
 
 namespace {
-
 	constexpr std::size_t bufferSize = 4 * 1024 * 1024;
 
 	/**
@@ -161,7 +160,6 @@ namespace {
 		if (failure) posix::unlinkat(dirFd, tmp.c_str(), 0);
 		return failure;
 	}
-
 } // namespace
 
 /**

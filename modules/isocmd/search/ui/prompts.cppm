@@ -12,7 +12,6 @@ import isocmd.infra.refreshState;
 import isocmd.search.backend.imageCacheStore;
 
 export {
-
 	/**
 	 * @brief Interactive recursive import using FolderPath history.
 	 */
@@ -106,5 +105,4 @@ export {
 	 * @brief Collect search roots, populate the image cache and offer the discovered files for conversion.
 	 */
 	void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state);
-
 }

@@ -10,17 +10,14 @@ export module isocmd.write2usb.state.task;
 import std;
 
 export {
-
 	/**
 	 * @brief Remove ASCII whitespace from an ISO index or device path.
 	 */
 	inline std::string_view trimMappingPart(std::string_view part) {
-
 		constexpr std::string_view whitespace = " \t\n\r\f\v";
 		const auto first = part.find_first_not_of(whitespace);
 		if (first == std::string_view::npos) return {};
 		return part.substr(first, part.find_last_not_of(whitespace) - first + 1);
-
 	}
 
 
@@ -168,25 +165,19 @@ export {
 
 		/** @brief Report a failed task, returning the corresponding operation result. */
 		bool fail() noexcept {
-
 			failed.store(true);
 			return false;
-
 		}
 
 		/** @brief Preserve an observed cancellation instead of reporting an I/O failure. */
 		bool failUnlessCancelled() noexcept {
-
 			return cancelObserved.load() ? false : fail();
-
 		}
 
 		/** @brief Publish completion only after a successful flush or verification. */
 		void complete() noexcept {
-
 			progress.store(100);
 			completed.store(true);
-
 		}
 
 
@@ -261,5 +252,4 @@ export {
 		 */
 		std::condition_variable cv;
 	};
-
 }

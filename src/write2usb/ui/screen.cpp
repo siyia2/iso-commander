@@ -27,7 +27,6 @@ import isocmd.write2usb.state.task;
 namespace fs = std::filesystem;
 
 namespace write_screen_detail {
-
 	using WriteWake = ResizeChannel<ResizeOwner::Writer>;
 
 	/**
@@ -43,7 +42,6 @@ namespace write_screen_detail {
 	 * waiters, then pokes the same self-pipe as SIGWINCH (byte 'c').
 	 */
 	inline void onWriteInt(int sig, posix::siginfo_t* info, void* ctx) {
-
 		const int savedErrno = posix::error();
 
 		if (g_prevInt.sa_flags & posix::kSA_SIGINFO) {
@@ -54,9 +52,7 @@ namespace write_screen_detail {
 
 		WriteWake::notify('c');
 		posix::error() = savedErrno;
-
 	}
-
 } // namespace write_screen_detail
 
 // ------------------------------------------------------------------------- //
@@ -67,12 +63,10 @@ namespace write_screen_detail {
  * @brief Count physical terminal rows, including empty lines.
  */
 static std::size_t wrappedRows(const std::vector<std::size_t>& widths, std::size_t cols) {
-
 	std::size_t rows = 0;
 	for (auto width : widths)
 		rows += std::max<std::size_t>(1, (width + cols - 1) / cols);
 	return rows;
-
 }
 
 using ConfirmWake = ResizeChannel<ResizeOwner::Confirmation>;
@@ -80,7 +74,6 @@ using ConfirmWake = ResizeChannel<ResizeOwner::Confirmation>;
 /** @brief Repaint the warning only when it fits above the input row. */
 static void repaintConfirmation(const ConfirmationPainter& paint,
 	std::size_t& drawnCols, std::vector<std::size_t>& drawnWidths) {
-
 	ConfirmWake::drain();
 	const auto size = terminalSize();
 	if (!size.known() || size.cols == drawnCols) return;
@@ -92,7 +85,6 @@ static void repaintConfirmation(const ConfirmationPainter& paint,
 	drawnWidths = paint(drawnCols);
 	std::cout.flush();
 	redisplayPrompt();
-
 }
 
 /**
@@ -100,7 +92,6 @@ static void repaintConfirmation(const ConfirmationPainter& paint,
  */
 std::optional<std::string> readWriteConfirmation(const std::string& prompt,
 	ConfirmationPainter paint, std::size_t drawnCols, std::vector<std::size_t> drawnWidths) {
-
 	if (!ConfirmWake::start()) return editLineWithResize(prompt);
 	/** @brief Detach the confirmation wake handler when the prompt closes. */
 	struct WakeGuard {
@@ -110,7 +101,6 @@ std::optional<std::string> readWriteConfirmation(const std::string& prompt,
 
 	const auto repaint = [&] { repaintConfirmation(paint, drawnCols, drawnWidths); };
 	return editWithResizePipe(prompt, ConfirmWake::fd(), repaint, false);
-
 }
 
 /**
@@ -233,9 +223,7 @@ public:
 	 * @brief Stop the USB display threads and restore signal handling.
 	 */
 	~WriteScreen() {
-
 		stop();
-
 	}
 
 	/**
@@ -253,7 +241,6 @@ public:
 	 * data, installs the resize signal relay and starts the keeper thread.
 	 */
 	void start() {
-
 		{
 			std::lock_guard<std::mutex> rl(renderMutex_);
 			std::cout << headerText(false) << "\033[?25l" << std::flush;
@@ -261,7 +248,6 @@ public:
 		computeConstants();
 		installResizeSignal();
 		thread_ = std::thread([this] { keeperLoop(); });
-
 	}
 
 	/**
@@ -269,7 +255,6 @@ public:
 	 * for completion / cancellation. The keeper keeps running afterwards.
 	 */
 	bool finish(std::chrono::steady_clock::duration elapsed) {
-
 		std::lock_guard<std::mutex> rl(renderMutex_);
 
 		freezeRows();
@@ -315,7 +300,6 @@ public:
 		phase_ = Phase::Finished;
 		renderLocked();
 		return completed == finalRows_.size();
-
 	}
 
 	/**
@@ -324,10 +308,8 @@ public:
 	 * repaint() instead and line editor redraws the prompt and typed input.
 	 */
 	void setPrompt(std::string prompt) {
-
 		std::lock_guard<std::mutex> rl(renderMutex_);
 		promptText_ = std::move(prompt);
-
 	}
 
 	/**
@@ -344,10 +326,8 @@ public:
 	 * after finish(); takes the same lock the keeper uses.
 	 */
 	void repaint() {
-
 		std::lock_guard<std::mutex> rl(renderMutex_);
 		renderLocked();
-
 	}
 
 	/**
@@ -355,7 +335,6 @@ public:
 	 * SIGWINCH handler. Safe to call more than once.
 	 */
 	void stop() {
-
 		if (!thread_.joinable()) return;
 		stop_.store(true, std::memory_order_release);
 
@@ -368,17 +347,14 @@ public:
 		thread_.join();
 
 		uninstallResizeSignal();
-
 	}
 
 private:
 	/** @brief Select the final status in cancellation, failure, success order. */
 	std::string resultLabel(std::size_t completed, std::size_t failed) const {
-
 		if (finalCancelled_) return wt_.colorWarning + "INTERRUPTED";
 		if (!failed) return wt_.colorSuccess + "COMPLETED";
 		return completed ? wt_.colorWarning + "PARTIAL" : wt_.colorFailure + "FAILED";
-
 	}
 
 	/** @brief Distinguish live progress from the final screen retained for repainting. */
@@ -395,10 +371,8 @@ private:
 	 * @brief Pad the displayed text to its target width.
 	 */
 	static std::string padRight(std::string s, std::size_t target) {
-
 		if (s.size() < target) s.append(target - s.size(), ' ');
 		return s;
-
 	}
 
 	// ---- Resize signal relay -------------------------------------------------
@@ -407,7 +381,6 @@ private:
 	 * @brief Connect terminal resize notifications to the USB screen relay.
 	 */
 	void installResizeSignal() {
-
 		using namespace write_screen_detail;
 		if (!WriteWake::start()) {
 			pollFallback_ = true;
@@ -416,7 +389,6 @@ private:
 		relay_ = std::thread([this] { relayLoop(); });
 
 		installCancelSignal();
-
 	}
 
 	// Chains SIGINT in front of the program's cancellation handler so Ctrl+C
@@ -428,7 +400,6 @@ private:
 	 * @brief Arrange for cancellation to wake the USB progress waiters.
 	 */
 	void installCancelSignal() {
-
 		using namespace write_screen_detail;
 
 		posix::SignalAction cur {};
@@ -445,14 +416,12 @@ private:
 		if (posix::sigaction(posix::kSIGINT, &sa, nullptr) != 0) return;
 
 		cancelChained_ = true;
-
 	}
 
 	/**
 	 * @brief Stop the signal relay and restore the previous signal dispositions.
 	 */
 	void uninstallResizeSignal() {
-
 		using namespace write_screen_detail;
 		if (cancelChained_) {
 			// Restore only if our handler is still the active one; after
@@ -466,7 +435,6 @@ private:
 		}
 		if (!pollFallback_)
 			WriteWake::stop();
-
 	}
 
 	// Blocks in read() until the handler (or stop()) writes a byte. Zero CPU
@@ -475,7 +443,6 @@ private:
 	 * @brief Forward resize and cancellation notifications to the screen coordinator.
 	 */
 	void relayLoop() {
-
 		char buf[64];
 		for (;;) {
 			const posix::ssize_t n = posix::read(write_screen_detail::WriteWake::fd(), buf, sizeof buf);
@@ -489,7 +456,6 @@ private:
 			{ std::lock_guard<std::mutex> lk(syncPtr_->mutex); }   // pairs with the keeper's predicate check
 			syncPtr_->cv.notify_all();
 		}
-
 	}
 
 	// ---- Layout --------------------------------------------------------------
@@ -501,7 +467,6 @@ private:
 	 * @brief Measure the fixed display fields needed to align device rows.
 	 */
 	void computeConstants() {
-
 		std::unordered_map<std::string, std::string> deviceNames;
 		rowShortNames_.reserve(progressData_.size());
 		for (const auto& prog : progressData_) {
@@ -511,7 +476,6 @@ private:
 			maxDeviceLen_ = std::max(maxDeviceLen_, prog.device.size());
 			maxNameWidth_ = std::max(maxNameWidth_, utf8Cols(rowShortNames_.back()));
 		}
-
 	}
 
 	// Header text: reprinted after every full-screen wipe. While running it is
@@ -520,7 +484,6 @@ private:
 	 * @brief Format the USB progress heading for the current batch phase.
 	 */
 	std::string headerText(bool finished) const {
-
 		std::string h;
 		if (!finished) {
 			appendText(h, {"\n", color, "Processing ", progressData_.size() > 1 ? "tasks" : "task",
@@ -530,14 +493,12 @@ private:
 			appendText(h, {"\n", statusLine_, "\n\n"});
 		}
 		return h;
-
 	}
 
 	/**
 	 * @brief Update the live USB display when progress or timing requires a repaint.
 	 */
 	void handleActivePhase(bool completion, std::chrono::steady_clock::time_point& lastDraw) {
-
 		const auto size = terminalSize();
 		if (!size.known()) {
 			lastDraw = std::chrono::steady_clock::now();            // size unknown: skip, don't spin
@@ -549,14 +510,12 @@ private:
 			renderLocked(size, sizeChanged);
 			lastDraw = std::chrono::steady_clock::now();
 		}
-
 	}
 
 	/**
 	 * @brief Repaint the completed batch when the terminal changes size.
 	 */
 	void handleFinishedPhaseResize(bool resizeEvt) {
-
 		if (!((resizeEvt || pollFallback_) && promptText_.empty())) return;
 		// Finished and no prompt registered: the keeper owns resize
 		// repaints. With a prompt, the resize hook calls repaint().
@@ -564,14 +523,12 @@ private:
 		if (size.known() && lastSize_.known() && size != lastSize_) {
 			renderLocked(size, true);
 		}
-
 	}
 
 	/**
 	 * @brief Coordinate timed refreshes, completion and resize events for the USB display.
 	 */
 	void keeperLoop() {
-
 		using clock = std::chrono::steady_clock;
 		clock::time_point lastDraw{};
 		std::size_t seenFinished = static_cast<std::size_t>(-1);
@@ -597,11 +554,9 @@ private:
 
 			std::unique_lock<std::mutex> lk(syncPtr_->mutex);
 			const auto pred = [&] {
-
 				return stop_.load(std::memory_order_acquire) ||
 					resizeSignalled_.load(std::memory_order_acquire) ||
 					syncPtr_->finishedTasks.load() != seenFinished;
-
 			};
 
 			// Running: wake for the pulse. Finished: sleep until an event.
@@ -614,7 +569,6 @@ private:
 				syncPtr_->cv.wait(lk, pred);
 			}
 		}
-
 	}
 
 	// Convenience overload: queries the terminal size and derives the resize
@@ -624,19 +578,16 @@ private:
 	 * @brief Render the current USB screen while holding the display lock.
 	 */
 	void renderLocked() {
-
 		const auto size = terminalSize();
 		if (!size.known()) return;       // size unknown: skip
 		const bool resized = lastSize_.known() && size != lastSize_;
 		renderLocked(size, resized);
-
 	}
 
 	/**
 	 * @brief Compose the screen header and cursor positioning for a USB repaint.
 	 */
 	std::string buildHeaderFrame(bool finished, bool resized, std::size_t cols, std::size_t rows) {
-
 		std::string frame;
 		if (finished || resized) {
 			// The result screen is always painted from scratch, and a resized
@@ -656,7 +607,6 @@ private:
 		}
 		lastSize_ = {cols, rows};
 		return frame;
-
 	}
 
 	// Keep the results immutable while cancelled device workers drain asynchronously.
@@ -664,7 +614,6 @@ private:
 	 * @brief Capture final device rows for subsequent resize repaints.
 	 */
 	void freezeRows() {
-
 		finalRows_.clear();
 		finalRows_.reserve(progressData_.size());
 		for (const auto& source : progressData_) {
@@ -679,7 +628,6 @@ private:
 			row.speed = source.speed.load();
 			row.verificationSpeed = source.verificationSpeed.load();
 		}
-
 	}
 
 	/** @brief Cache the formatted rate and status used to align a device row. */
@@ -701,7 +649,6 @@ private:
 	 * @return Filled and empty portions, kept separate for coloring.
 	 */
 	static std::pair<std::string, std::string> buildProgressBar(int pct, bool showReadback) {
-
 		int steps = (pct * BAR_STEPS) / 100;
 		int full  = steps / 2;
 		bool half = (steps % 2) != 0;
@@ -712,7 +659,6 @@ private:
 		for (int j = 0; j < BAR_WIDTH - full - (half ? 1 : 0); ++j) empty += (showReadback ? " " : "░");
 
 		return {std::move(bar), std::move(empty)};
-
 	}
 
 	/**
@@ -726,7 +672,6 @@ private:
 		else if (speed.cancelled) row.append(wt_.colorWarning);
 		else                     row.append(color);
 		row.append(speed.status);
-
 	}
 
 	// Completed and failed tasks retain their outcome even after cancellation.
@@ -734,15 +679,12 @@ private:
 	 * @brief Determine whether an unfinished row should display cancellation.
 	 */
 	bool isRowCancelled(const ProgressInfo& prog, bool completed, bool failed) const {
-
 		return !completed && !failed && (phase_ == Phase::Finished
 			? finalCancelled_ : isUsbWriteCancelled(prog.cancelToken));
-
 	}
 
 	/** @brief Capture the status, bar and speed once for consistent frame sizing. */
 	RowSpeed captureRowSpeed(const ProgressInfo& prog) const {
-
 		const bool completed = prog.completed.load();
 		const bool failed = prog.failed.load();
 		const bool cancelled = isRowCancelled(prog, completed, failed);
@@ -756,7 +698,6 @@ private:
 		std::string status = completed ? (showReadback ? "PASS" : "DONE")
 			: failed ? "FAIL" : cancelled ? "CXL" : std::to_string(pct) + "%";
 		return {formatSpeed(speed), std::move(status), completed, failed, cancelled, showReadback, pct};
-
 	}
 
 	/**
@@ -764,8 +705,6 @@ private:
 	 */
 	std::string buildRowString(std::size_t i, const ProgressInfo& prog, const std::string& shortFile, const RowSpeed& speed,
 		std::size_t maxFilenameWidth, std::size_t maxStatusSpeedWidth, std::size_t usableCols) {
-
-
 		std::string paddedFilename = shortFile;
 		paddedFilename.append(maxFilenameWidth - utf8Cols(shortFile), ' ');
 
@@ -789,7 +728,6 @@ private:
 		// Last line of defense: if the terminal is too narrow even for the
 		// truncated row, cut the row instead of letting it wrap.
 		return clipToWidth(row, usableCols);
-
 	}
 
 	// Builds the whole frame body before opening the synchronized update.
@@ -800,7 +738,6 @@ private:
 	 * @brief Render the current USB screen while holding the display lock.
 	 */
 	void renderLocked(TermSize termSize, bool resized) {
-
 		if (!termSize.known()) return;   // also guards the division below
 
 		const bool finished = (phase_ == Phase::Finished);
@@ -857,7 +794,6 @@ private:
 		// On the UI thread, join any enclosing pause-prompt repaint.
 		SyncOutput sync;
 		std::cout << frame << std::flush;
-
 	}
 
 	std::shared_ptr<std::vector<ProgressInfo>> progressDataPtr_;
@@ -905,27 +841,21 @@ private:
 std::shared_ptr<WriteScreen> createWriteScreen(
 	std::shared_ptr<std::vector<ProgressInfo>> progressData,
 	std::shared_ptr<WriteSync> sync, WriteTheme theme) {
-
 	return std::make_shared<WriteScreen>(std::move(progressData), std::move(sync), std::move(theme));
-
 }
 
 /**
  * @brief Start rendering progress and monitoring terminal events.
  */
 void startWriteScreen(WriteScreen& screen) {
-
 	screen.start();
-
 }
 
 /**
  * @brief Show the final USB results and return whether every write succeeded.
  */
 bool finishWriteScreen(WriteScreen& screen, std::chrono::steady_clock::duration elapsed) {
-
 	return screen.finish(elapsed);
-
 }
 
 /**
@@ -937,25 +867,19 @@ bool writeScreenCancelWakeable(const WriteScreen& screen) { return screen.cancel
  * @brief Set the prompt to redraw below the final USB results.
  */
 void setWriteScreenPrompt(WriteScreen& screen, std::string prompt) {
-
 	screen.setPrompt(std::move(prompt));
-
 }
 
 /**
  * @brief Redraw the USB display at the current terminal size.
  */
 void repaintWriteScreen(WriteScreen& screen) {
-
 	screen.repaint();
-
 }
 
 /**
  * @brief Stop the USB display and release its terminal resources.
  */
 void stopWriteScreen(WriteScreen& screen) {
-
 	screen.stop();
-
 }

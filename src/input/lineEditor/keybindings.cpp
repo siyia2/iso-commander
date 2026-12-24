@@ -28,10 +28,8 @@ import isocmd.input.lineEditor.lineEditor;
  * @brief Retain the current input before a hotkey replaces the editor buffer.
  */
 static void stashTypedInput() {
-
 	RetainAndRestoreLineEditorBuffer::g_editorPendingText.assign(
 		editorLineBuffer ? editorLineBuffer : "", editorBufferEnd);
-
 }
 
 /**
@@ -42,11 +40,9 @@ static void stashTypedInput() {
  *              armPendingInputRestore on the next prompt).
  */
 static int submitHotkey(const char* command, bool stash) {
-
 	if (stash) stashTypedInput();
 	editorReplaceLine(command);
 	return editorSubmit(1, '\n');
-
 }
 
 /* --- Navigation & View Handlers --- */
@@ -120,7 +116,6 @@ int exit_handler(int, int) { return submitHotkey("\x1b", false); }
  * list view), Esc (exit), and `?` (help).
  */
 void setup_custom_keybindingsForSelect(void) {
-
 	// Navigation
 	editorBindKeySequence("\033[5~", pgup_handler);
 	editorBindKeySequence("\033[6~", pgdn_handler);
@@ -134,31 +129,26 @@ void setup_custom_keybindingsForSelect(void) {
 	editorBindKeySequence("~", toggleList_handler);
 	editorBindKeySequence("\033", exit_handler);
 	editorBindKeySequence("?", help_handler);
-
 }
 
 /**
  * @brief Keybindings for the Settings Editor.
  */
 void setup_custom_keybindingsForSettingsEditor(void) {
-
 	editorBindKeySequence("r", reset_handler);
 	editorBindKeySequence("?", help_handler);
 	editorBindKeySequence("\033", exit_handler);
-
 }
 
 /**
  * @brief Keybindings for the Search Prompts.
  */
 void setup_custom_keybindingsForSearches(void) {
-
 	editorBindKeySequence("\033[5~", editorPreviousHistory);
 	editorBindKeySequence("\033[6~", editorNextHistory);
 
 	editorBindKeySequence("?", help_handler);
 	editorBindKeySequence("\033", exit_handler);
-
 }
 
 /**
@@ -173,51 +163,41 @@ static void restoreInsertKeys(std::string_view keys) {
  * @brief Restore history navigation and ordinary character insertion after selection.
  */
 void reset_custom_keybindingsForSelect() {
-
 	editorBindKeySequence("\033[5~", editorPreviousHistory);
 	editorBindKeySequence("\033[6~", editorNextHistory);
 
 	reset_custom_keybindingsForRm();
-
 }
 
 /**
  * @brief Restore text insertion for keys reserved by the selection screen.
  */
 void reset_custom_keybindingsForCpMvWrite2Usb() {
-
 	restoreInsertKeys("*/PRC~");
-
 }
 
 /**
  * @brief Release selection and search shortcuts before the removal prompt.
  */
 void reset_custom_keybindingsForRm() {
-
 	restoreInsertKeys("*/PCR~");
 	reset_custom_keybindingsForSearches();
-
 }
 
 /**
  * @brief Restore ordinary input for reset and help keys after settings editing.
  */
 void reset_custom_keybindingsForSettingsEditor() {
-
 	editorBindKey('r', editorInsertKey);
 	reset_custom_keybindingsForSearches();
-
 }
 
 /**
  * @brief Restore question-mark insertion and the standard Escape handler.
  */
 void reset_custom_keybindingsForSearches() {
-
 	editorBindKey('?', editorInsertKey);
 	editorBindKeySequence("\033", exit_handler);
-
 }
 
 /**
@@ -233,9 +213,7 @@ namespace RetainAndRestoreLineEditorBuffer {
  * Prevents pending text from leaking into subsequent input sessions.
  */
 PendingLineEditorTextClearGuard::~PendingLineEditorTextClearGuard() {
-
 	RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
-
 }
 
 /**
@@ -248,19 +226,16 @@ int ignoreEditorKeybinding(int, int) { return 0; }
  * @brief Insert the saved text at startup and consume it once.
  */
 static void insertPendingText() {
-
 	using namespace RetainAndRestoreLineEditorBuffer;
 	editorInsertText(g_editorPendingText);
 	editorCursor = editorBufferEnd;
 	g_editorPendingText.clear();
-
 }
 
 /**
  * @brief Clear any prior startup hook and restore retained text on the next completion prompt.
  */
 void prepareCompletionInputRestore() {
-
 	using namespace RetainAndRestoreLineEditorBuffer;
 	editorStartupHook = nullptr;
 	if (!g_editorPendingText.empty()) {
@@ -269,7 +244,6 @@ void prepareCompletionInputRestore() {
 			return 0;
 		};
 	}
-
 }
 
 /**
@@ -292,14 +266,10 @@ void prepareCompletionInputRestore() {
  * @see restoreLineEditorBuffer()
  */
 void armPendingInputRestore() {
-
 	if (RetainAndRestoreLineEditorBuffer::g_editorPendingText.empty()) return;
 	editorStartupHook = []() -> int {
-
 		insertPendingText();
 		editorStartupHook = nullptr;   // one-shot
 		return 0;
-
 	};
-
 }

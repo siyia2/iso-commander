@@ -10,7 +10,6 @@ export module isocmd.input.history;
 import std;
 
 export {
-
 	/** @brief Choose the shared folder history or the separate filter history. */
 	enum class HistoryKind { FolderPath, FilterTerm };
 
@@ -35,5 +34,4 @@ export {
 	 * @brief Validates whether a folder-path history file is effectively empty.
 	 */
 	bool isHistoryFileEmpty(const std::string& filePath);
-
 }

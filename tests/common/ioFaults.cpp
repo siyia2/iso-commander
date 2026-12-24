@@ -9,7 +9,6 @@
 #include "ioFaults.h"
 
 namespace isocmd_tests::io_faults {
-
 	namespace {
 		std::atomic<Plan*> active{nullptr};
 
@@ -17,7 +16,6 @@ namespace isocmd_tests::io_faults {
 		 * @brief Select the next scripted I/O action for the matching descriptor.
 		 */
 		Step next(Call op, int fd) noexcept {
-
 			auto* plan = active.load(std::memory_order_acquire);
 			if (!plan) return {};
 			auto& rule = (*plan)[op];
@@ -34,17 +32,14 @@ namespace isocmd_tests::io_faults {
 			}
 			const auto i = rule.calls.fetch_add(1, std::memory_order_relaxed);
 			return i < rule.steps.size() ? rule.steps[i] : Step{};
-
 		}
 
 		/**
 		 * @brief Record the effect of an intercepted system call.
 		 */
 		void recordEffect(Call op) noexcept {
-
 			if (auto* plan = active.load(std::memory_order_acquire))
 				(*plan)[op].effects.fetch_add(1, std::memory_order_relaxed);
-
 		}
 
 		/**
@@ -52,7 +47,6 @@ namespace isocmd_tests::io_faults {
 		 */
 		template<class Invoke>
 		posix::ssize_t transferStep(const Step& step, std::size_t count, Invoke invoke) {
-
 			if (step.before) step.before();
 			if (step.kind == Kind::Error) { posix::error() = step.error; return -1; }
 			if (step.kind == Kind::Zero) return 0;
@@ -61,7 +55,6 @@ namespace isocmd_tests::io_faults {
 			const posix::ssize_t result = invoke(count);
 			if (step.kind == Kind::CancelAfterShort && result > 0 && step.cancel) step.cancel();
 			return result;
-
 		}
 
 		/**
@@ -69,9 +62,7 @@ namespace isocmd_tests::io_faults {
 		 */
 		template<class Invoke>
 		posix::ssize_t transfer(Call op, int fd, std::size_t count, Invoke invoke) {
-
 			return transferStep(next(op, fd), count, invoke);
-
 		}
 	} // namespace
 
@@ -79,7 +70,6 @@ namespace isocmd_tests::io_faults {
 	 * @brief Compare a descriptor's filesystem identity with the fixture target.
 	 */
 	bool Identity::matches(int fd) const noexcept {
-
 		posix::Stat actual{};
 		const int saved = posix::error();
 		const bool match = posix::fstat(fd, &actual) == 0 && actual.st_dev == value.st_dev &&
@@ -87,27 +77,22 @@ namespace isocmd_tests::io_faults {
 			actual.st_rdev == value.st_rdev;
 		posix::error() = saved;
 		return match;
-
 	}
 
 	/**
 	 * @brief Install the fault injection plan for the lifetime of this scope.
 	 */
 	Scope::Scope(Plan& plan) {
-
 		Plan* expected = nullptr;
 		if (!active.compare_exchange_strong(expected, &plan))
 			throw std::logic_error("nested I/O fault injection");
-
 	}
 
 	/**
 	 * @brief Restore the previous fault injection state.
 	 */
 	Scope::~Scope() {
-
 		active.store(nullptr, std::memory_order_release);
-
 	}
 } // namespace isocmd_tests::io_faults
 
@@ -159,21 +144,18 @@ extern "C" {
 	 * @brief Intercept read to apply the fixture’s scripted behavior.
 	 */
 	posix::ssize_t __wrap_read(int fd, void* buf, std::size_t n) {
-
 		const auto step = next(Call::Read, fd);
 		const auto result = transferStep(step, n, [&](std::size_t count) { return __real_read(fd, buf, count); });
 		if (step.kind == Kind::CorruptRead && result > 0) {
 			static_cast<unsigned char*>(buf)[0] ^= 1;
 		}
 		return result;
-
 	}
 
 	/**
 	 * @brief Intercept write to apply the fixture’s scripted behavior.
 	 */
 	posix::ssize_t __wrap_write(int fd, const void* buf, std::size_t n) {
-
 		const auto step = next(Call::Write, fd);
 		if (step.kind == Kind::UnalignedShort) {
 			const auto sector = step.bytes;
@@ -193,14 +175,12 @@ extern "C" {
 			return written - 1;
 		}
 		return transferStep(step, n, [&](std::size_t count) { return __real_write(fd, buf, count); });
-
 	}
 
 	/**
 	 * @brief Intercept pwrite to apply the fixture’s scripted behavior.
 	 */
 	posix::ssize_t __wrap_pwrite(int fd, const void* buf, std::size_t n, posix::off_t off) {
-
 		const auto step = next(Call::Pwrite, fd);
 		if (step.kind == Kind::UnalignedShort) {
 			const auto sector = step.bytes;
@@ -217,59 +197,49 @@ extern "C" {
 			return written - 1;
 		}
 		return transferStep(step, n, [&](std::size_t count) { return __real_pwrite(fd, buf, count, off); });
-
 	}
 
 	/**
 	 * @brief Intercept fsync to apply the fixture’s scripted behavior.
 	 */
 	int __wrap_fsync(int fd) {
-
 		const auto step = next(Call::Fsync, fd);
 		if (step.kind == Kind::Error) { posix::error() = step.error; return -1; }
 		return __real_fsync(fd);
-
 	}
 
 	/**
 	 * @brief Intercept sync_file_range to apply the fixture’s scripted behavior.
 	 */
 	int __wrap_sync_file_range(int fd, posix::off_t off, posix::off_t len, unsigned int flags) {
-
 		const auto step = next(Call::SyncRange, fd);
 		if (step.kind == Kind::Error) { posix::error() = step.error; return -1; }
 		return __real_sync_file_range(fd, off, len, flags);
-
 	}
 
 	/**
 	 * @brief Intercept posix_fallocate to apply the fixture’s scripted behavior.
 	 */
 	int __wrap_posix_fallocate(int fd, posix::off_t off, posix::off_t len) {
-
 		const auto step = next(Call::Fallocate, fd);
 		// Unlike write/fsync, posix_fallocate returns the error number itself.
 		if (step.kind == Kind::Error) return step.error;
 		return __real_posix_fallocate(fd, off, len);
-
 	}
 
 	/**
 	 * @brief Intercept ftruncate to apply the fixture’s scripted behavior.
 	 */
 	int __wrap_ftruncate(int fd, posix::off_t len) {
-
 		const auto step = next(Call::Truncate, fd);
 		if (step.kind == Kind::Error) { posix::error() = step.error; return -1; }
 		return __real_ftruncate(fd, len);
-
 	}
 
 	/**
 	 * @brief Intercept close to apply the fixture’s scripted behavior.
 	 */
 	int __wrap_close(int fd) {
-
 		const auto step = next(Call::Close, fd);
 		// Linux releases the descriptor even when close reports EIO/EINTR.
 		// Always close the actual fixture fd; never simulate a leaked descriptor.
@@ -280,6 +250,5 @@ extern "C" {
 			return -1;
 		}
 		return result;
-
 	}
 }

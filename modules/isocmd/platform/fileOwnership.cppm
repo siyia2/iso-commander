@@ -11,10 +11,8 @@ import std;
 import isocmd.platform.posix;
 
 export {
-
 	/**
 	 * @brief Resolves the invoking user's numeric ownership IDs.
 	 */
 	std::pair<posix::uid_t, posix::gid_t> invokingOwner();
-
 }

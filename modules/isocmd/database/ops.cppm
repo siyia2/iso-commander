@@ -11,7 +11,6 @@ import std;
 import isocmd.infra.refreshState;
 
 export {
-
 	/**
 	 * @brief Checks whether a path exists and refers to a directory.
 	 *
@@ -92,5 +91,4 @@ export {
 	 *              information.
 	 */
 	void backgroundDatabaseImport(std::shared_ptr<RefreshState> state);
-
 }

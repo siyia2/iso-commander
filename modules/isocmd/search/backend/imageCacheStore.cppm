@@ -11,7 +11,6 @@ import std;
 export import isocmd.converters.shared.imageFormat;
 
 export {
-
 	/** @brief Cached image paths and their associated synchronization mutex. */
 	struct ImageCacheEntry {
 		std::vector<std::string> files;
@@ -50,5 +49,4 @@ export {
 
 	/** @brief Shared image cache store. */
 	inline ImageCacheStore imageCaches;
-
 }

@@ -19,7 +19,6 @@ import std;
  * @return Formatted string such as @c "45.3 MB/s" or @c "98.4 kB/s".
  */
 std::string formatSpeed(double mibPerSec) {
-
 	const double mbPerSec = mibPerSec * (1048576.0 / 1000000.0);
 
 	std::ostringstream oss;
@@ -32,5 +31,4 @@ std::string formatSpeed(double mibPerSec) {
 		oss << mbPerSec << " MB/s";
 	}
 	return oss.str();
-
 }

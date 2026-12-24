@@ -45,7 +45,6 @@ namespace fs = std::filesystem;
  * @note The input stream position is modified during detection.
  */
 bool MdfTypeInfo::determineMdfType(std::ifstream& mdfFile) {
-
 	static constexpr char kSyncPattern[] =
 		"\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00";
 	static constexpr char kMdfDataPattern[] =
@@ -81,25 +80,21 @@ bool MdfTypeInfo::determineMdfType(std::ifstream& mdfFile) {
 	}
 
 	return true;
-
 }
 
 namespace {
-
 	/**
 	 * @brief Checks and latches the global operation cancellation flag.
 	 *
 	 * @return true if cancellation was requested, false otherwise.
 	 */
 	bool consumeCancellationFlag(std::atomic<bool>* cancelled) {
-
 		if (GlobalState::observeCancellation(cancelled)) {
 			GlobalState::g_operationCancelled.store(true);
 			return true;
 		}
 
 		return false;
-
 	}
 
 	/**
@@ -110,12 +105,10 @@ namespace {
 	 * @return Always returns false to indicate an aborted conversion.
 	 */
 	bool abortConversion(std::ofstream& isoFile, const std::string& isoPath) {
-
 		isoFile.close();
 		fs::remove(isoPath);
 		GlobalState::g_operationCancelled.store(true);
 		return false;
-
 	}
 
 	/**
@@ -125,14 +118,12 @@ namespace {
 	 * @return true if the header check passes, false on read failure or matched signature.
 	 */
 	bool validateHeaderOffset(std::ifstream& mdfFile) {
-
 		mdfFile.seekg(32768);
 
 		char buf[8];
 
 		return mdfFile.read(buf, sizeof(buf)) &&
 			std::memcmp("\x01" "CD001" "\x01\x00", buf, sizeof(buf)) != 0;
-
 	}
 
 	/**
@@ -154,7 +145,6 @@ namespace {
 		const MdfTypeInfo& layout,
 		std::size_t sectorCount,
 		std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
-
 		constexpr std::size_t sectorsPerBatch = 64;
 		std::vector<char> rawBuffer(sectorsPerBatch * layout.sector_size);
 		std::vector<char> payloadBuffer(sectorsPerBatch * layout.sector_data);
@@ -189,9 +179,7 @@ namespace {
 		}
 
 		return true;
-
 	}
-
 } // namespace
 
 /**
@@ -204,7 +192,6 @@ bool convertMdfToIso(
 	const std::string& mdfPath,
 	const std::string& isoPath,
 	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
-
 	if (consumeCancellationFlag(cancelled)) return false;
 
 	std::ifstream mdfFile(mdfPath, std::ios::binary);
@@ -236,5 +223,4 @@ bool convertMdfToIso(
 		sourceLength,
 		completedBytes, cancelled
 	);
-
 }
