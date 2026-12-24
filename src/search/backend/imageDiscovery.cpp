@@ -23,19 +23,18 @@ namespace fs = std::filesystem;
  */
 static bool matchesImageFormat(const fs::path& entry, ImageFormat kind) {
 
-	std::string extLower = entry.extension().string();
-	toLowerInPlace(extLower);
+	const auto extension = filenameExtension(entry.native());
 
 	using Kind = ImageFormat;
 	switch (kind) {
-		case Kind::Daa: return extLower == ".daa" || extLower == ".gbi";
-		case Kind::Mdf: return extLower == ".mdf";
-		case Kind::Nrg: return extLower == ".nrg";
-		case Kind::Uif: return extLower == ".uif";
-		case Kind::B5i: return extLower == ".b5i" || extLower == ".bwi";
-		case Kind::Cdi: return extLower == ".cdi";
-		case Kind::Pdi: return extLower == ".pdi";
-		case Kind::Ccd: return extLower == ".bin" || extLower == ".img";
+		case Kind::Daa: return matchesExtension(extension, ".daa") || matchesExtension(extension, ".gbi");
+		case Kind::Mdf: return matchesExtension(extension, ".mdf");
+		case Kind::Nrg: return matchesExtension(extension, ".nrg");
+		case Kind::Uif: return matchesExtension(extension, ".uif");
+		case Kind::B5i: return matchesExtension(extension, ".b5i") || matchesExtension(extension, ".bwi");
+		case Kind::Cdi: return matchesExtension(extension, ".cdi");
+		case Kind::Pdi: return matchesExtension(extension, ".pdi");
+		case Kind::Ccd: return matchesExtension(extension, ".bin") || matchesExtension(extension, ".img");
 	}
 	return false;
 
@@ -183,6 +182,8 @@ static void scanPathsParallel(std::vector<ImageSearchGroup> groups,
  */
 static void updateImageSearchCache(std::vector<std::string>& currentCache,
 	const std::unordered_set<std::string>& discoveredImagePaths) {
+
+	if (discoveredImagePaths.empty()) return;
 
 	std::unordered_set<std::string> currentCacheSet(currentCache.begin(), currentCache.end());
 	std::vector<std::string> newFiles;

@@ -299,7 +299,10 @@ entry when accessing the live cache. Worker result sets transfer nodes
 into the discovered-path set after all workers join, without copying unique path
 strings. The live cache is merged only if cancellation has not been requested
 at the commit boundary; cancelled discoveries are discarded while existing cache
-entries and processed-file counts are preserved.
+entries and processed-file counts are preserved. Empty discovery results skip
+rebuilding the live-cache lookup set; nonempty results still deduplicate under
+the entry mutex. ISO and legacy-image traversal match filename extensions using
+non-owning views of native Linux paths.
 
 `IsoListStore` in
 `isocmd.database.isoList` owns the in-memory ISO list and its mutex.

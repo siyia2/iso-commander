@@ -10,6 +10,7 @@ module isocmd.search.backend.isoTraversal;
 import std;
 import isocmd.infra.cancellation;
 import isocmd.search.backend.reporting;
+import isocmd.util.stringManipulation;
 
 /**
  * @brief Traverses ISO files without formatting output or managing terminal state.
@@ -21,17 +22,6 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 	const std::size_t BATCH_SIZE = 100;
 	std::vector<std::string> localIsoFiles;
 	SearchFileCounter fileCounter(totalFiles, callbacks);
-
-	auto iequals = [](const std::string_view& a, const std::string_view& b) {
-
-		return std::equal(a.begin(), a.end(), b.begin(), b.end(),
-			[](unsigned char a, unsigned char b) {
-
-				return std::tolower(a) == std::tolower(b);
-
-			});
-
-	};
 
 	try {
 		auto options = std::filesystem::directory_options::none;
@@ -56,7 +46,7 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 
 			const auto& filePath = entry.path();
 
-			if (!iequals(filePath.extension().string(), ".iso")) continue;
+			if (!matchesExtension(filenameExtension(filePath.native()), ".iso")) continue;
 
 			localIsoFiles.push_back(filePath.string());
 

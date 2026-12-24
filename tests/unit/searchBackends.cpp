@@ -12,12 +12,25 @@ import isocmd.search.backend.imageCacheStore;
 import isocmd.search.backend.imageDiscovery;
 import isocmd.search.backend.isoTraversal;
 import isocmd.search.backend.reporting;
+import isocmd.util.stringManipulation;
 
 namespace isocmd_tests {
 
 	namespace {
 
 		using Kind = ImageFormat;
+
+		/** @brief Preserve filesystem extension semantics and case-insensitive matching. */
+		void testExtensionMatching() {
+			for (const std::string_view path : {"", ".", "..", "...", ".iso", "a.ISO",
+				".hidden.ISO", "dir.iso/file", "dir.iso/file.", "dir.iso/.iso", "a.iso/",
+				"/a/b.tar.gz", "a..iso", "a.iso.extra", "//a.ISO", "a.verylongextension"}) {
+				const auto expected = fs::path(path).extension().string();
+				CHECK(filenameExtension(path) == expected);
+				const bool iso = expected == ".iso" || expected == ".ISO";
+				CHECK(matchesExtension(filenameExtension(path), ".iso") == iso);
+			}
+		}
 
 		struct SearchCacheRestore {
 			bool cancelled = GlobalState::g_operationCancelled.exchange(false);
@@ -381,6 +394,7 @@ namespace isocmd_tests {
 	 */
 	void searchBackends() {
 
+		testExtensionMatching();
 		testInterleavedNestedPaths();
 		testExplicitSymlinkPaths();
 		testWorkerMergeDeduplication();

@@ -33,6 +33,26 @@ export {
 	 */
 	std::pair<std::string_view, std::string_view> extractDirectoryAndFilename(std::string_view path, const std::string& location);
 
+	/** @brief View the Linux filename extension without constructing a path or string. */
+	inline std::string_view filenameExtension(std::string_view path) {
+		const auto dot = path.find_last_of('.');
+		if (dot == std::string_view::npos || dot == 0 || path[dot - 1] == '/') return {};
+		if (path.find('/', dot) != std::string_view::npos) return {};
+		if (path[dot - 1] == '.' && dot + 1 == path.size() &&
+			(dot == 1 || path[dot - 2] == '/')) return {};
+		return path.substr(dot);
+	}
+
+	/** @brief Compare an extension with a lowercase format suffix. */
+	inline bool matchesExtension(std::string_view extension, std::string_view suffix) {
+		if (extension.size() != suffix.size()) return false;
+		for (std::size_t i = 0; i < extension.size(); ++i) {
+			const unsigned char c = extension[i];
+			if (c != static_cast<unsigned char>(suffix[i]) && std::tolower(c) != suffix[i]) return false;
+		}
+		return true;
+	}
+
 	// --- Content Cleaning & Transformation ---
 
 	/**
