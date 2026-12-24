@@ -462,6 +462,19 @@ namespace isocmd_tests::terminal_detail {
 
 		}
 
+		// Use raw PTY output: stripping CSI would hide stale or incorrect palettes.
+		/**
+		 * @brief Send a workflow action and retain the unstripped terminal response.
+		 */
+		inline std::string rawStep(TerminalSession& term, std::string_view input, Prompt marker) {
+
+			const auto start = term.output.size();
+			term.send(input);
+			const auto end = waitForStepPrompt(term, marker, start);
+			return term.output.substr(start, end-start);
+
+		}
+
 		/**
 		 * @brief Wait for the expected state of a workflow step.
 		 */
