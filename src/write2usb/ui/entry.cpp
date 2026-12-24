@@ -224,9 +224,9 @@ namespace MappingPrompt {
 			appendText(text, {selectedIsoRow(sortedIsos[i], i + 1, usableCols, wt), "\n"});
 		}
 
-		appendText(text, {"\n", color, "Removable USB Flash Devices:", wt.editorResetCol, "\n\n"});
+		appendText(text, {"\n", color, "Removable USB Drives:", wt.editorResetCol, "\n\n"});
 		if (deviceInfos.empty()) {
-			appendText(text, {" ", wt.colorFailure, "No USB flash drives detected!", wt.editorResetCol, "\n"});
+			appendText(text, {" ", wt.colorFailure, "No drives detected!", wt.editorResetCol, "\n"});
 		} else {
 			// One mount table snapshot for all rows of this render.
 			const DeviceDiscoveryPaths paths{};

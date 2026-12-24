@@ -1766,7 +1766,7 @@ namespace isocmd_tests {
 				const auto confirmStart = end;
 				term.send(mapping+"\n"); end = waitForNewInput(term, end);
 				const auto confirmation = listFrame(term, confirmStart, end);
-				CHECK(has(confirmation, "Removable USB Flash Devices:"));
+				CHECK(has(confirmation, "Removable USB Drives:"));
 				CHECK(!has(confirmation, "[BUSY]"));
 				const auto resizeStart = end;
 				end = checkSelectedIsoResize(term, 100);

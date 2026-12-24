@@ -95,7 +95,7 @@ export {
 		/**
 		 * @brief Runs the device-level checks, independent of which ISO is paired with it.
 		 *
-		 * Checks that the device is a removable USB flash drive, is not reserved by
+		 * Checks that the device is a removable USB drive, is not reserved by
 		 * the drain manager, is not mounted, has no write I/O in flight, and has
 		 * a determinable size. These checks apply in both interactive and CLI modes.
 		 *

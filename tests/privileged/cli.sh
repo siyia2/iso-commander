@@ -28,13 +28,13 @@ if [ "$1" = validation ]; then
         cli_run "w2usb: $mode mismatched counts" 1 w2usb "$@" "$PWD/valid-name.iso" "$PWD/empty.iso" /dev/null
         cli_line stderr ' • Got 2 ISOs and 1 devices; use 1 ISO for all devices, or one device per ISO.'; cli_empty stdout; cli_pass
         cli_run "w2usb: $mode invalid device" 1 w2usb "$@" "$PWD/valid-name.iso" /dev/null
-        cli_line stderr " • '/dev/null' is not a removable USB flash device."; cli_empty stdout; cli_pass
+        cli_line stderr " • '/dev/null' is not a removable USB device."; cli_empty stdout; cli_pass
         cli_run "w2usb: $mode aggregated validation and duplicate target" 1 w2usb "$@" "$PWD/missing.iso" "$PWD/wrong.txt" "$PWD/empty.iso" /dev/null /dev/null /dev/null
         cli_has stderr 'Validation errors:'
         cli_line stderr " • '$PWD/missing.iso' is not a regular file."
         cli_line stderr " • '$PWD/wrong.txt' is not an ISO file."
         cli_line stderr " • '$PWD/empty.iso' is empty or unreadable."
-        cli_line stderr " • '/dev/null' is not a removable USB flash device."
+        cli_line stderr " • '/dev/null' is not a removable USB device."
         cli_line stderr " • '/dev/null' is listed more than once."
         [ "$(grep -Fxc -- " • '/dev/null' is listed more than once." cli.stderr)" -eq 1 ] || cli_fail 'duplicate target diagnostic repeated'
         cli_empty stdout; cli_pass
@@ -42,7 +42,7 @@ if [ "$1" = validation ]; then
         expected=$(printf '%s\n' \
             " • '$PWD/missing.iso' is not a regular file." \
             " • '$PWD/wrong.txt' is not an ISO file." \
-            " • '/dev/null' is not a removable USB flash device." \
+            " • '/dev/null' is not a removable USB device." \
             " • '/dev/null' is listed more than once.")
         [ "$(grep -F ' • ' cli.stderr)" = "$expected" ] || cli_fail 'unexpected USB diagnostics or order'
         cli_empty stdout; cli_pass
