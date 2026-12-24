@@ -47,6 +47,15 @@ std::string getDriveName(const std::string& device, const DeviceDiscoveryPaths& 
 
 namespace {
 
+	/** @brief Borrow the first whitespace-delimited field of a mount-table line. */
+	static std::string_view mountSource(std::string_view line) {
+		constexpr std::string_view whitespace = " \t\r\n\v\f";
+		const auto first = line.find_first_not_of(whitespace);
+		if (first == std::string_view::npos) return {};
+		line.remove_prefix(first);
+		return line.substr(0, line.find_first_of(whitespace));
+	}
+
 	/**
 	 * @brief Reads and right-trims the first line of a sysfs attribute file.
 	 *
@@ -190,7 +199,7 @@ bool isRemovableUsbDevice(const std::string& devicePath, const DeviceDiscoveryPa
  *
  * Skips loop devices, RAM disks, zram devices, and any name ending in a
  * digit. A device is included only when its removable sysfs
- * attribute reads "1" and isRemovableUsbDevice() confirms it is USB-attached.
+ * attribute reads "1" and its canonical sysfs ancestry confirms it is USB-attached.
  *
  * @param paths Filesystem roots for device discovery.
  * @return Device paths under paths.dev (normally /dev).
@@ -213,13 +222,23 @@ std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& path
 				continue;
 			}
 
-			std::ifstream removableFile(entry.path() / "removable");
-			std::string removable;
-			if (!(removableFile >> removable) || removable != "1") continue;
+			const auto removable = readTrimmedSysfsAttribute(entry.path() / "removable");
+			if (!removable || *removable != "1") continue;
 
 			const std::string devPath = (paths.dev / deviceName).string();
 
-			if (isRemovableUsbDevice(devPath, paths)) {
+			std::error_code ec;
+			const auto devNode = fs::canonical(devPath, ec);
+			if (ec) continue;
+
+			// Unexpected aliases retain the full independent validation path.
+			if (devNode.filename() != entry.path().filename()) {
+				if (isRemovableUsbDevice(devPath, paths)) devices.push_back(devPath);
+				continue;
+			}
+
+			const auto resolved = fs::canonical(entry.path(), ec);
+			if (!ec && hasUsbVendorAncestor(resolved, ec)) {
 				devices.push_back(devPath);
 			}
 		}
@@ -249,31 +268,23 @@ bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& path
 	if (!mountsFile.is_open()) return false;
 
 	std::string line;
-	std::string deviceName = device;
+	std::string_view deviceName = device;
 
 	const auto prefix = paths.dev.string() + "/";
-	if (deviceName.rfind(prefix, 0) == 0) {
-		deviceName = deviceName.substr(prefix.size());
-	}
+	if (deviceName.starts_with(prefix)) deviceName.remove_prefix(prefix.size());
 
 	while (std::getline(mountsFile, line)) {
-		std::istringstream iss(line);
-		std::string mountDevice;
-		iss >> mountDevice;
-
-		if (mountDevice.rfind(prefix, 0) == 0) {
-			mountDevice = mountDevice.substr(prefix.size());
-		}
+		auto mountDevice = mountSource(line);
+		if (mountDevice.empty()) continue;
+		if (mountDevice.starts_with(prefix)) mountDevice.remove_prefix(prefix.size());
 
 		if (mountDevice == deviceName ||
-			(mountDevice.find(deviceName) == 0 &&
-				std::isdigit(static_cast<unsigned char>(mountDevice[deviceName.length()])))) {
-			mountsFile.close();
+			(mountDevice.starts_with(deviceName) &&
+				std::isdigit(static_cast<unsigned char>(mountDevice[deviceName.size()])))) {
 			return true;
 		}
 	}
 
-	mountsFile.close();
 	return false;
 
 }
@@ -284,9 +295,8 @@ std::vector<std::string> readMountSources(const DeviceDiscoveryPaths& paths) {
 	std::vector<std::string> sources;
 	std::string line;
 	while (std::getline(mountsFile, line)) {
-		std::istringstream iss(line);
-		std::string source;
-		if (iss >> source) sources.push_back(std::move(source));
+		const auto source = mountSource(line);
+		if (!source.empty()) sources.emplace_back(source);
 	}
 	return sources;
 }

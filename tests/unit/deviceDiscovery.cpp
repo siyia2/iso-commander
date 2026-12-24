@@ -50,6 +50,15 @@ namespace isocmd_tests {
 		CHECK(getBlockDeviceSize((paths.dev / "missing").string(), paths) == 0);
 		CHECK(getDriveName((paths.dev/"missing").string(), paths) == "Unknown Drive");
 		CHECK(getRemovableUsbDevices(paths) == std::vector<std::string>{a});
+		// A malformed removable attribute must not pass the discovery fast path.
+		writeFile(paths.sysBlock/"sdd"/"removable", "1 junk\n");
+		CHECK(getRemovableUsbDevices(paths) == std::vector<std::string>{a});
+		// An unexpected device alias must still validate its resolved target.
+		fs::remove(paths.dev/"sda");
+		fs::create_symlink(paths.dev/"sdb", paths.dev/"sda");
+		CHECK(getRemovableUsbDevices(paths).empty());
+		fs::remove(paths.dev/"sda");
+		writeFile(paths.dev/"sda", "");
 		const std::vector<std::string> discovered{a};
 		const auto diskseq = paths.sysBlock / "sda" / "diskseq";
 		const auto unavailable = captureDeviceIdentities(discovered, paths);
@@ -69,10 +78,11 @@ namespace isocmd_tests {
 		fs::remove(diskseq);
 		CHECK(captureDeviceIdentities(discovered, paths) == unavailable);
 
-		writeFile(paths.mounts, a+"1 /mnt/test ext4 rw 0 0\n"+(paths.dev/"sdbx").string()+" /other ext4 rw 0 0\n");
+		writeFile(paths.mounts, "\n \t\n\t"+a+"1\t/mnt/test ext4 rw 0 0\n"+(paths.dev/"sdbx").string()+" /other ext4 rw 0 0\n");
 		CHECK(isDeviceMounted(a, paths));
 		CHECK(!isDeviceMounted((paths.dev/"sdb").string(), paths));
 		const auto mountSources = readMountSources(paths);
+		CHECK(mountSources == std::vector<std::string>{a+"1", (paths.dev/"sdbx").string()});
 		CHECK(isDeviceMounted(a, paths, mountSources));
 		CHECK(!isDeviceMounted((paths.dev/"sdb").string(), paths, mountSources));
 		writeFile(paths.mounts, a+" /mnt/test ext4 rw 0 0\n");
