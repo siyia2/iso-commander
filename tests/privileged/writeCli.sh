@@ -184,7 +184,7 @@ esac
 case "$scenario" in
     capacity)
         cli_capture 'w2usb: oversized image' w2usb "$PWD/oversized.iso" "$a"
-        validation_result; cli_has stderr 'ISO exceeds target drive capacity:'
+        validation_result; cli_has stderr 'ISO exceeds target device capacity:'
         cli_has stderr 'oversized.iso'; cli_has stderr "$a"; cli_expect_rc 1 ;;
     duplicate)
         cli_capture 'w2usb: duplicate valid target' w2usb "$PWD/a.iso" "$a" "$a"

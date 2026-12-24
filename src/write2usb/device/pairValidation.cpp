@@ -163,7 +163,7 @@ namespace WriteValidation {
 		std::optional<std::uint64_t> confirmedSize) {
 
 		if (!isRemovableUsbDevice(device, paths))
-			return pathErr(wt, shown, " is not a removable USB device");
+			return pathErr(wt, shown, " is not a removable USB block device");
 
 		if (g_drainingManager.isDeviceDraining(device))
 			return pathErr(wt, shown, " is still draining a cancelled write");
@@ -208,14 +208,14 @@ namespace WriteValidation {
 		if (iso.size <= deviceSize) return std::nullopt;
 
 		std::string e;
-		appendText(e, {wt.errLabel, "ISO exceeds target drive capacity:\n"});
+		appendText(e, {wt.errLabel, "ISO exceeds target device capacity:\n"});
 		auto sizeLabel = [&](std::string_view label, std::string_view size) {
 			appendText(e, {wt.errLabel, label, wt.sizeCol, size, " ", wt.editorResetCol,
 				UI::Palette::DimGray, "("});
 		};
-		sizeLabel("    ISO   = ", iso.sizeStr);
+		sizeLabel("    ISO    = ", iso.sizeStr);
 		appendText(e, {wt.fileCol, iso.filename, UI::Palette::DimGray, ")\n"});
-		sizeLabel("    Drive = ", formatFileSize(deviceSize));
+		sizeLabel("    Device = ", formatFileSize(deviceSize));
 		appendText(e, {wt.warnLabel, device, wt.infoLabel, " <", getDriveName(device), ">",
 			UI::Palette::DimGray, ")", wt.editorResetCol});
 		return e;
