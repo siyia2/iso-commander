@@ -16,8 +16,9 @@ namespace isocmd_tests {
 	 */
 	static void validateConfigDefaults() {
 		CHECK(isNum("0", 0, 10) && isNum("10", 0, 10));
-		for (const std::string bad : {"", "00", "01", "-1", "+1", "1.0", " 1", "1 ", "11", "999999999999999999999"})
+		for (const std::string bad : {"", "00", "01", "-1", "+1", "1.0", " 1", "1 ", "11", "999999999999999999999"}) {
 			CHECK(!isNum(bad, 0, 10));
+		}
 		CHECK(trim(" \t test \t") == "test");
 		std::unordered_set<std::string> keys;
 		for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
@@ -41,9 +42,15 @@ namespace isocmd_tests {
 		std::string section;
 		std::vector<std::string> usbKeys;
 		for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
-			if (!entry.section.empty()) section = entry.section;
-			if (section == "Write2USB Settings") usbKeys.push_back(entry.key);
-			if (entry.key == "write2usb_list") CHECK(section == "Display Modes");
+			if (!entry.section.empty()) {
+				section = entry.section;
+			}
+			if (section == "Write2USB Settings") {
+				usbKeys.push_back(entry.key);
+			}
+			if (entry.key == "write2usb_list") {
+				CHECK(section == "Display Modes");
+			}
 		}
 		CHECK(usbKeys == std::vector<std::string>{"verify_checksum", "buffered_writes"});
 	}
@@ -61,7 +68,9 @@ namespace isocmd_tests {
 		CHECK(!write2usbChecksumEnabled());
 		CHECK(configCache.values().at("buffered_writes") == "on");
 		CHECK(write2usbBufferedEnabled());
-		for (const auto& e : CONFIG_ORDERED_DEFAULTS) CHECK(e.validate(configCache.values().at(e.key)));
+		for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
+			CHECK(e.validate(configCache.values().at(e.key)));
+		}
 		CHECK(paginationSet(file));
 		CHECK(GlobalState::ITEMS_PER_PAGE == 25);
 	}
@@ -74,11 +83,14 @@ namespace isocmd_tests {
 		std::string line;
 		std::vector<std::string> diskKeys;
 		while (std::getline(in, line)) {
-			if (!line.empty() && line[0] != '#' && line.find('=') != std::string::npos)
+			if (!line.empty() && line[0] != '#' && line.find('=') != std::string::npos) {
 				diskKeys.push_back(trim(line.substr(0, line.find('='))));
+			}
 		}
 		CHECK(diskKeys.size() == CONFIG_ORDERED_DEFAULTS.size());
-		for (std::size_t i = 0; i < diskKeys.size(); ++i) CHECK(diskKeys[i] == CONFIG_ORDERED_DEFAULTS[i].key);
+		for (std::size_t i = 0; i < diskKeys.size(); ++i) {
+			CHECK(diskKeys[i] == CONFIG_ORDERED_DEFAULTS[i].key);
+		}
 		in.close();
 	}
 

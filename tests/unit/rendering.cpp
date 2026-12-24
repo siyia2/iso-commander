@@ -107,8 +107,9 @@ namespace isocmd_tests {
 		CHECK(clipToWidth("abc", 0).empty());
 		CHECK(clipToWidth("\033[31mabc", 0) == "\033[31m");
 		CHECK(clipToWidth("αβ\033[0m", 2) == "αβ\033[0m");
-		for (std::size_t w = 0; w < 40; ++w)
+		for (std::size_t w = 0; w < 40; ++w) {
 			CHECK(visibleWidth(clipToWidth("\033[31mαβ日本語abcdefghijklmnop\033[0m", w)) <= w);
+		}
 	}
 
 	/**
@@ -357,8 +358,9 @@ namespace isocmd_tests {
 				: std::vector<std::string>{byPath[0], byPath[1]}));
 			CHECK(activeFilter->query == "saved" && !activeFilter->namesOnly);
 			CHECK(activeFilter->originalIndices.size() == files.size());
-			for (std::size_t i = 0; i < files.size(); ++i)
+			for (std::size_t i = 0; i < files.size(); ++i) {
 				CHECK(source.at(activeFilter->originalIndices[i]) == files[i]);
+			}
 		}
 	}
 

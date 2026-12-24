@@ -27,5 +27,4 @@ export {
 		 */
 		ParseResult parseIndexRange(std::string_view token, int& lo, int& hi);
 	} // namespace index_parsing
-
 }

@@ -68,7 +68,9 @@ namespace {
  * @brief Byte-swap all multi-byte fields of a daa_t header
  */
 void swap_daa_if_be(daa_t *d, int endian) {
-	if (!endian) return;
+	if (!endian) {
+		return;
+	}
 	d->size_offset = __builtin_bswap32(d->size_offset);
 	d->version = __builtin_bswap32(d->version);
 	d->data_offset = __builtin_bswap32(d->data_offset);
@@ -113,13 +115,19 @@ static unsigned daa2iso_read_bits(unsigned bits, const u8 *in, unsigned in_bits,
 	unsigned lame, u32 index) {
 	unsigned seek_bits, rem, seek = 0, ret = 0;
 	u32 mask = 0xffffffff;
-	if (bits > 32) return 0;
-	if (bits < 32) mask = (1u << bits) - 1;
+	if (bits > 32) {
+		return 0;
+	}
+	if (bits < 32) {
+		mask = (1u << bits) - 1;
+	}
 	for (;;) {
 		seek_bits = in_bits & 7;
 		ret |= ((in[in_bits >> 3] >> seek_bits)) << seek;
 		rem = 8 - seek_bits;
-		if (rem >= bits) break;
+		if (rem >= bits) {
+			break;
+		}
 		bits    -= rem;
 		in_bits += rem;
 		seek    += rem;
@@ -138,7 +146,9 @@ static unsigned daa2iso_read_bits(unsigned bits, const u8 *in, unsigned in_bits,
  * @brief Check the volume filename for the expected extension.
  */
 static bool find_ext(std::string_view filename, std::string_view ext) {
-	if (filename.size() < ext.size()) return false;
+	if (filename.size() < ext.size()) {
+		return false;
+	}
 	return std::ranges::equal(filename.substr(filename.size() - ext.size()), ext,
 		[](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
 }
@@ -214,24 +224,32 @@ struct DaaError {
  * @brief Opens and validates the next continuation volume using RAII.
  */
 static std::ifstream ctx_next_volume(DaaContext &ctx) {
-	if (!ctx.multi_filename || ctx.multinum == std::numeric_limits<int>::max())
+	if (!ctx.multi_filename || ctx.multinum == std::numeric_limits<int>::max()) {
 		throw DaaError("invalid volume filename");
+	}
 	std::string number = std::to_string(ctx.multinum);
 	const std::size_t width = ctx.multi == 1 ? 3 : 2;
-	if (number.size() < width) number.insert(0, width - number.size(), '0');
+	if (number.size() < width) {
+		number.insert(0, width - number.size(), '0');
+	}
 	const std::string filename = *ctx.multi_filename +
 		(ctx.multi == 3 ? ".d" + number : number + ".daa");
 	std::ifstream fd(filename, std::ios::binary);
-	if (!fd) throw DaaError("cannot open next volume");
+	if (!fd) {
+		throw DaaError("cannot open next volume");
+	}
 
 	daa_t daa;
-	if (!fd.read(reinterpret_cast<char*>(&daa), sizeof(daa)))
+	if (!fd.read(reinterpret_cast<char*>(&daa), sizeof(daa))) {
 		throw DaaError("volume header read error");
+	}
 	swap_daa_if_be(&daa, std::endian::native == std::endian::big);
 	if (std::strncmp(reinterpret_cast<const char*>(daa.sign), "DAA VOL", 16) &&
 		std::strncmp(reinterpret_cast<const char*>(daa.sign), "GBI VOL", 16))
 		throw DaaError("wrong DAA VOL signature");
-	if (!fd.seekg(daa.size_offset)) throw DaaError("seek on volume");
+	if (!fd.seekg(daa.size_offset)) {
+		throw DaaError("seek on volume");
+	}
 	++ctx.multinum;
 	return fd;
 }
@@ -244,8 +262,12 @@ static void ctx_read(DaaContext &ctx, void *data, unsigned size) {
 	while (size != 0) {
 		ctx.fdi.read(dest, size);
 		const auto len = static_cast<unsigned>(ctx.fdi.gcount());
-		if (len == size) return;
-		if (ctx.fdi.bad() || !ctx.multi) throw DaaError("incomplete input file");
+		if (len == size) {
+			return;
+		}
+		if (ctx.fdi.bad() || !ctx.multi) {
+			throw DaaError("incomplete input file");
+		}
 		ctx.fdi = ctx_next_volume(ctx);
 		dest += len;
 		size -= len;
@@ -256,9 +278,13 @@ static void ctx_read(DaaContext &ctx, void *data, unsigned size) {
  * @brief Close and remove the incomplete image and report failure.
  */
 static bool daa_fail(DaaContext &ctx) {
-	if (ctx.fdo.is_open()) ctx.fdo.close();
+	if (ctx.fdo.is_open()) {
+		ctx.fdo.close();
+	}
 	std::error_code ec;
-	if (!ctx.outputPath.empty()) fs::remove(ctx.outputPath, ec);
+	if (!ctx.outputPath.empty()) {
+		fs::remove(ctx.outputPath, ec);
+	}
 	return false;
 }
 
@@ -274,18 +300,22 @@ static bool daa_fail(DaaContext &ctx) {
  * @throws DaaError If the signature is unknown, a multi-volume file is selected, or the version is unsupported.
  */
 static void validateDaaHeader(const daa_t &daa, DaaContext &ctx) {
-	if (!std::strncmp((char*)daa.sign, "DAA", 16) || !std::strncmp((char*)daa.sign, "\xb8\xbd\xb6", 3))
+	if (!std::strncmp((char*)daa.sign, "DAA", 16) || !std::strncmp((char*)daa.sign, "\xb8\xbd\xb6", 3)) {
 		ctx.daagbi = TYPE_DAA;
-	else if (!std::strncmp((char*)daa.sign, "GBI", 16))
+	}
+	else if (!std::strncmp((char*)daa.sign, "GBI", 16)) {
 		ctx.daagbi = TYPE_GBI;
+	}
 	else {
-		if (!std::strncmp((char*)daa.sign, "DAA VOL", 16) || !std::strncmp((char*)daa.sign, "GBI VOL", 16))
+		if (!std::strncmp((char*)daa.sign, "DAA VOL", 16) || !std::strncmp((char*)daa.sign, "GBI VOL", 16)) {
 			throw DaaError("must choose the first DAA file, not a volume");
+		}
 		throw DaaError("unknown DAA signature");
 	}
 
-	if ((daa.version != 0x100 && daa.version != 0x110) || daa.b1 != 1)
+	if ((daa.version != 0x100 && daa.version != 0x110) || daa.b1 != 1) {
 		throw DaaError("unsupported DAA version");
+	}
 }
 
 /** @brief Describe version-specific chunk counts and index field widths. */
@@ -314,7 +344,9 @@ static void setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
 	};
 
 	if (daa.version == 0x100) {
-		if (daa.data_offset < daa.size_offset) throw DaaError("invalid index offsets");
+		if (daa.data_offset < daa.size_offset) {
+			throw DaaError("invalid index offsets");
+		}
 		out.daas_mem = daa.data_offset - daa.size_offset;
 		out.daas = out.daas_mem / 3;
 		return;
@@ -325,16 +357,22 @@ static void setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
 
 		out.bittype = daa.hdata[5] & 7;
 		out.bitsize = daa.hdata[5] >> 3;
-		if (out.bitsize) out.bitsize += 10;
+		if (out.bitsize) {
+			out.bitsize += 10;
+		}
 		if (!out.bitsize) {
 			u32 len = daa.chunksize;
 			for (out.bitsize = 0; len > (unsigned)out.bittype; out.bitsize++, len >>= 1);
 		}
-		if (daa.data_offset < daa.size_offset) throw DaaError("invalid index offsets");
+		if (daa.data_offset < daa.size_offset) {
+			throw DaaError("invalid index offsets");
+		}
 		out.daas_mem = daa.data_offset - daa.size_offset;
 
 		u32 bits_per_entry = (u32)(out.bittype + out.bitsize);
-		if (bits_per_entry == 0) throw DaaError("invalid header bits");
+		if (bits_per_entry == 0) {
+			throw DaaError("invalid header bits");
+		}
 		out.daas = (u32)(((u64)out.daas_mem << 3) / bits_per_entry);
 
 		if (ver110_y & 0x4000) {
@@ -350,12 +388,15 @@ static void setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
 		out.dolame     = (ver110_y & 0x8000000) ? 1 : 0;
 
 		auto ver110_btype = (ver110_y >> 0x17) & 3;
-		if (ctx.daagbi == TYPE_GBI) ver110_btype ^= 1;
+		if (ctx.daagbi == TYPE_GBI) {
+			ver110_btype ^= 1;
+		}
 
 		if (ver110_y & 0x100000) {
 			out.lzma_filter = daa.hdata[6];
-			if (daa_codec::LzmaDec_Allocate(&ctx.lzma, daa.hdata + 7, daa_codec::LZMA_PROPS_SIZE) != daa_codec::SZ_OK)
+			if (daa_codec::LzmaDec_Allocate(&ctx.lzma, daa.hdata + 7, daa_codec::LZMA_PROPS_SIZE) != daa_codec::SZ_OK) {
 				throw DaaError("LZMA property allocation failed");
+			}
 		}
 
 		std::ranges::copy(blockTypes[ver110_btype], ctx.swapped_btype);
@@ -382,14 +423,23 @@ static u32 readRecordField(DaaContext& ctx) {
 static void processPreDataRecords(DaaContext &ctx, const daa_t &daa) {
 	while (true) {
 		const auto pos = ctx.fdi.tellg();
-		if (pos == std::streampos(-1)) throw DaaError("tell on pre-data record");
-		if (static_cast<u64>(pos) >= daa.size_offset) break;
+		if (pos == std::streampos(-1)) {
+			throw DaaError("tell on pre-data record");
+		}
+		if (static_cast<u64>(pos) >= daa.size_offset) {
+			break;
+		}
 		const auto rec_type = readRecordField(ctx);
 		const auto rec_len = readRecordField(ctx);
-		if (rec_type == 1) ctx.multi = 1;
-		else if (rec_type == 3) throw DaaError("password-protected DAA not supported");
-		if (rec_len < 8 || !ctx.fdi.seekg(rec_len - 8, std::ios::cur))
+		if (rec_type == 1) {
+			ctx.multi = 1;
+		}
+		else if (rec_type == 3) {
+			throw DaaError("password-protected DAA not supported");
+		}
+		if (rec_len < 8 || !ctx.fdi.seekg(rec_len - 8, std::ios::cur)) {
 			throw DaaError("seek on pre-data record");
+		}
 	}
 }
 
@@ -401,9 +451,13 @@ static void processPreDataRecords(DaaContext &ctx, const daa_t &daa) {
  * @param daa Reference to the header structure.
  */
 static void setupMultiPartFiles(DaaContext &ctx, const std::string &inputFile, const daa_t &daa) {
-	if (!ctx.fdi.seekg(0, std::ios::end)) throw DaaError("seek to end");
+	if (!ctx.fdi.seekg(0, std::ios::end)) {
+		throw DaaError("seek to end");
+	}
 	const auto pos = ctx.fdi.tellg();
-	if (pos == std::streampos(-1)) throw DaaError("tell at end");
+	if (pos == std::streampos(-1)) {
+		throw DaaError("tell at end");
+	}
 	if (ctx.multi || static_cast<u64>(pos) != daa.daasize) {
 		if (find_ext(inputFile, "001.daa")) {
 			ctx.multi = 1; ctx.multinum = 2;
@@ -431,8 +485,9 @@ static void readAndDecompressIndexTable(DaaContext &ctx, void *daa_data, Version
 		ctx.in.prepare(layout.daa_dataz);
 		ctx_read(ctx, ctx.in.data(), layout.daa_dataz);
 		std::size_t destLen = layout.daas_mem;
-		if (daa_codec::tinf_uncompress(ctx.tinf, (u8*)daa_data, &destLen, ctx.in.data(), layout.daa_dataz, ctx.swapped_btype) != daa_codec::TINF_OK)
+		if (daa_codec::tinf_uncompress(ctx.tinf, (u8*)daa_data, &destLen, ctx.in.data(), layout.daa_dataz, ctx.swapped_btype) != daa_codec::TINF_OK) {
 			throw DaaError("failed to decompress index table");
+		}
 		// Scrambling filters still traverse the full declared extent. Otherwise
 		// only initialize the padding immediately after the decoded index.
 		const auto unused = layout.daas_mem - destLen;
@@ -457,8 +512,12 @@ static void readAndDecompressIndexTable(DaaContext &ctx, void *daa_data, Version
  * @param dolame Flag specifying whether PowerISO Lame transformation is requested.
  */
 static void applyLameFilters(DaaContext &ctx, const daa_t &daa, void *daa_data, u32 daas_mem, int dolame) {
-	if (ctx.daagbi == TYPE_GBI) gburner_lame((u8*)daa_data, daas_mem, daa.crc & 0xff);
-	if (dolame) poweriso_lame((u8*)daa_data, daas_mem, daa.isosize);
+	if (ctx.daagbi == TYPE_GBI) {
+		gburner_lame((u8*)daa_data, daas_mem, daa.crc & 0xff);
+	}
+	if (dolame) {
+		poweriso_lame((u8*)daa_data, daas_mem, daa.isosize);
+	}
 }
 
 /**
@@ -476,7 +535,9 @@ static std::pair<u32, int> decodeChunkEntry(const u8* data, const daa_t& header,
 	const u32 offset = index * (layout.bitsize + layout.bittype);
 	const auto length = daa2iso_read_bits(layout.bitsize, data, offset, layout.dolamebits, index)
 		+ daa_codec::LZMA_PROPS_SIZE;
-	if (length >= header.chunksize) return {length, -1};
+	if (length >= header.chunksize) {
+		return {length, -1};
+	}
 	const auto type = daa2iso_read_bits(layout.bittype, data, offset + layout.bitsize, layout.dolamebits, index);
 	return {length, static_cast<int>(type)};
 }
@@ -516,7 +577,9 @@ static u32 decompressChunk(DaaContext &ctx, u32 chunksize, u32 in_len,
 			outlen = daa_codec::lzma_decode_full(
 				&ctx.lzma, ctx.in.data(), in_len, ctx.out_buf.data(), expected);
 		}
-		if (outlen == 0) throw DaaError("LZMA decompression failed");
+		if (outlen == 0) {
+			throw DaaError("LZMA decompression failed");
+		}
 		if (lzma_filter) {
 			daa_codec::decodeX86Bcj({ctx.out_buf.data(), outlen});
 		}
@@ -580,10 +643,14 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, const u8* data,
 	u64 tot = 0;
 	const u32 last_chunk = layout.daas - 1;
 	for (u32 i = 0; i < layout.daas; ++i) {
-		if (GlobalState::observeCancellation(ctx.cancelled)) return false;
+		if (GlobalState::observeCancellation(ctx.cancelled)) {
+			return false;
+		}
 
 		const auto [len, ztype] = decodeChunkEntry(data, daa, layout, i);
-		if (len > 0x1000000) throw DaaError("excessive chunk length");
+		if (len > 0x1000000) {
+			throw DaaError("excessive chunk length");
+		}
 
 		ctx.in.prepare(len);
 		ctx_read(ctx, ctx.in.data(), len);
@@ -597,7 +664,9 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, const u8* data,
 			daa.isosize, tot);
 	}
 
-	if (tot != daa.isosize) throw DaaError("output size mismatch");
+	if (tot != daa.isosize) {
+		throw DaaError("output size mismatch");
+	}
 	return true;
 }
 
@@ -636,7 +705,9 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, const u8* data,
 bool convertDaaToIso(const std::string &inputFile,
 	const std::string &outputFile,
 	std::atomic<std::size_t> *completedBytes, std::atomic<bool>* cancelled) {
-	if (GlobalState::observeCancellation(cancelled)) return false;
+	if (GlobalState::observeCancellation(cancelled)) {
+		return false;
+	}
 
 	DaaContext ctx;
 	ctx.outputPath     = outputFile;
@@ -646,10 +717,14 @@ bool convertDaaToIso(const std::string &inputFile,
 	daa_codec::tinf_init(ctx.tinf);
 
 	ctx.fdi.open(inputFile, std::ios::binary);
-	if (!ctx.fdi) return false;
+	if (!ctx.fdi) {
+		return false;
+	}
 
 	ctx.fdo.open(outputFile, std::ios::binary | std::ios::trunc);
-	if (!ctx.fdo) return false;
+	if (!ctx.fdo) {
+		return false;
+	}
 
 	try {
 		daa_t daa;
@@ -677,19 +752,27 @@ bool convertDaaToIso(const std::string &inputFile,
 		indexBuffer.prepare(layout.daas_mem);
 		auto* daa_data = indexBuffer.data();
 
-		if (!ctx.fdi.seekg(daa.size_offset)) throw DaaError("seek to size_offset");
+		if (!ctx.fdi.seekg(daa.size_offset)) {
+			throw DaaError("seek to size_offset");
+		}
 
 		readAndDecompressIndexTable(ctx, daa_data, layout);
 		applyLameFilters(ctx, daa, daa_data, layout.daas_mem, layout.dolame);
 
-		if (!ctx.fdi.seekg(daa.data_offset)) throw DaaError("seek to data_offset");
+		if (!ctx.fdi.seekg(daa.data_offset)) {
+			throw DaaError("seek to data_offset");
+		}
 
 		// Cancellation returns false silently; indexBuffer releases the table
 		// on every exit path, including exceptions.
-		if (!processAllChunks(ctx, daa, daa_data, layout)) return daa_fail(ctx);
+		if (!processAllChunks(ctx, daa, daa_data, layout)) {
+			return daa_fail(ctx);
+		}
 
 		ctx.fdo.close();
-		if (ctx.fdo.fail()) return daa_fail(ctx);
+		if (ctx.fdo.fail()) {
+			return daa_fail(ctx);
+		}
 		return true;
 	} catch (const DaaError&) {
 		return daa_fail(ctx);

@@ -180,7 +180,9 @@ namespace {
 		CHECK(GlobalState::g_operationCancelled.load() == cancelled);
 		if (verify && written == paddedSize) {
 			CHECK(row.verifying);
-			if (success) CHECK(row.bytesVerified == paddedSize);
+			if (success) {
+				CHECK(row.bytesVerified == paddedSize);
+			}
 		}
 	}
 
@@ -238,7 +240,9 @@ namespace {
 		std::size_t done = 0;
 		while (done < sentinel.size()) {
 			const auto n = posix::pwrite(fd, sentinel.data() + done, sentinel.size() - done, done);
-			if (n < 0 && posix::error() == posix::kEINTR) continue;
+			if (n < 0 && posix::error() == posix::kEINTR) {
+				continue;
+			}
 			CHECK(n > 0); done += static_cast<std::size_t>(n);
 		}
 		CHECK(posix::fsync(fd) == 0);
@@ -251,7 +255,9 @@ namespace {
 		std::size_t done = 0;
 		while (done < actual.size()) {
 			const auto n = posix::pread(fd, actual.data() + done, actual.size() - done, done);
-			if (n < 0 && posix::error() == posix::kEINTR) continue;
+			if (n < 0 && posix::error() == posix::kEINTR) {
+				continue;
+			}
 			CHECK(n > 0); done += static_cast<std::size_t>(n);
 		}
 		std::string expected = sentinel;
@@ -275,7 +281,9 @@ namespace {
 			 * @brief Close the writable test descriptor.
 			 */
 			~WritableFd() {
-				if (fd >= 0) posix::close(fd);
+				if (fd >= 0) {
+					posix::close(fd);
+				}
 			}
 		} seedFd{posix::open(device.c_str(), posix::kO_RDWR | posix::kO_CLOEXEC | posix::kO_NOFOLLOW)};
 		CHECK(seedFd.fd >= 0 && output.matches(seedFd.fd));
@@ -301,7 +309,9 @@ namespace {
 				GlobalState::g_operationCancelled = false;
 				resetDevice();
 				// Count real final flushes even in cases that do not inject a sync fault.
-				if (!plan[Call::Fsync].target) plan[Call::Fsync].set(output, {});
+				if (!plan[Call::Fsync].target) {
+					plan[Call::Fsync].set(output, {});
+				}
 				std::vector<ProgressInfo> progress;
 				progress.emplace_back("source.iso", device, "test", src.string());
 				progress[0].verifyRequested = verify;
@@ -313,7 +323,9 @@ namespace {
 				CHECK(plan[Call::Write].effects.load() == unalignedEffects);
 				CHECK(plan[Call::Close].effects.load() == closeEffects);
 				CHECK(result == success);
-				for (const auto& rule : plan.rules) CHECK(rule.consumed());
+				for (const auto& rule : plan.rules) {
+					CHECK(rule.consumed());
+				}
 				checkRawStatus(progress[0], success, cancelled, verify, written, paddedImage.size());
 				checkRawAccounting(plan, progress[0], success, cancelled, written, paddedImage.size(), actualSize, syncCalls);
 				checkDevice(written);
@@ -374,7 +386,9 @@ static void checkDisposableDevice(const fs::path& sandbox, const fs::path& backi
 static void checkRawWrite(const fs::path& sandbox, const std::string& device, int pinnedFd, int sector) {
 	// Synthetic valid signature, deliberately not sector-aligned, crosses a 4 MiB chunk boundary.
 	std::string image(5*1024*1024+37, '\0');
-	for (std::size_t i = 0;i<image.size();++i) image[i] = static_cast<char>(i%251);
+	for (std::size_t i = 0;i<image.size();++i) {
+		image[i] = static_cast<char>(i%251);
+	}
 	image.replace(32768, 6, "\001CD001", 6);
 	const auto src = sandbox/"source.iso"; CHECK(!fs::exists(src)); writeFile(src, image);
 	std::vector<ProgressInfo> progress; progress.emplace_back("source.iso", device, "test", src.string());
@@ -400,7 +414,9 @@ static int checkRawLoop(int fd, const posix::Stat& bs) {
 	CHECK(posix::ioctl(fd, posix::kLOOP_GET_STATUS64, &info) == 0 && info.lo_inode == bs.st_ino &&
 		info.lo_device == static_cast<std::uint64_t>(bs.st_dev) && info.lo_offset == 0 && info.lo_sizelimit == 0);
 	int sector = 0, physical = 0; CHECK(posix::ioctl(fd, posix::kBLKSSZGET, &sector) == 0 && sector>0);
-	if (posix::ioctl(fd, posix::kBLKPBSZGET, &physical) == 0) sector = std::max(sector, physical);
+	if (posix::ioctl(fd, posix::kBLKPBSZGET, &physical) == 0) {
+		sector = std::max(sector, physical);
+	}
 	std::uint64_t capacity = 0; CHECK(posix::ioctl(fd, posix::kBLKGETSIZE64, &capacity) == 0 && capacity == static_cast<std::uint64_t>(bs.st_size));
 	CHECK(capacity == 16*1024*1024);
 	return sector;
@@ -411,11 +427,19 @@ static int checkRawLoop(int fd, const posix::Stat& bs) {
  */
 int main(int argc, char** argv) {
 	// The namespace runner can verify aliases without performing any writes.
-	if (posix::geteuid() != 0) return 2;
-	if (argc == 2 && std::string_view(argv[1]) == "--mount-test") return mountTest();
-	if (argc == 5 && std::string_view(argv[1]) == "--windows-test") return windowsWriterTest(argv[2], argv[3], argv[4]);
+	if (posix::geteuid() != 0) {
+		return 2;
+	}
+	if (argc == 2 && std::string_view(argv[1]) == "--mount-test") {
+		return mountTest();
+	}
+	if (argc == 5 && std::string_view(argv[1]) == "--windows-test") {
+		return windowsWriterTest(argv[2], argv[3], argv[4]);
+	}
 	const bool verifyOnly = argc == 4 && std::string_view(argv[1]) == "--verify-loop";
-	if (argc != 2 && !verifyOnly) return 2;
+	if (argc != 2 && !verifyOnly) {
+		return 2;
+	}
 	try {
 		const char* env = std::getenv("ISOCMD_TEST_SANDBOX"); CHECK(env);
 		const auto sandbox = fs::canonical(env);
@@ -428,7 +452,9 @@ int main(int argc, char** argv) {
 		// Keep an open descriptor to prevent automatic loop teardown/reuse.
 		ReadFd pinned(device);
 		const int sector = checkRawLoop(pinned.fd, bs);
-		if (verifyOnly) return 0;
+		if (verifyOnly) {
+			return 0;
+		}
 		checkRawWrite(sandbox, device, pinned.fd, sector);
 		return 0;
 	} catch (const std::exception& e) { std::cerr << "FAIL: privileged: " << e.what() << '\n'; return 1; }

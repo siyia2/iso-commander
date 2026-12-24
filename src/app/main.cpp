@@ -47,16 +47,17 @@ namespace {
 	 * @brief Handles version queries and non-interactive commands.
 	 * @return The command's exit code, or std::nullopt to start the interactive menu.
 	 */
-	std::optional<int> tryExecuteCliMode(int argc, char *argv[]) {
+	std::optional<int> tryExecuteCliMode(int argc, char* argv[]) {
 		const std::string arg1 = (argc >= 2) ? argv[1] : "";
 
 		if (argc == 2 && (arg1 == "--version" || arg1 == "-v")) {
 			printVersionNumber("8.0.121");
 			return 0;
 		}
-		if (argc >= 2) return handleCliOps(argc, argv);
+		if (argc >= 2) {
+			return handleCliOps(argc, argv);
+		}
 		return std::nullopt; // interactive mode
-
 	}
 
 	/**
@@ -274,14 +275,16 @@ namespace {
  * @param argv Array of null-terminated argument strings.
  * @return 0 on success, 1 on failure (e.g. lock acquisition failure).
  */
-int main(int argc, char *argv[]) {
+int main(int argc, char* argv[]) {
 	editorInitializeLocale();
 
 	// User-defined folder paths and settings.
 	std::map<std::string, std::string> config = readUserConfigLists(GlobalState::configPath);
 
 	// --- Version & Utility Command Dispatch ---
-	if (auto cliExitCode = tryExecuteCliMode(argc, argv)) return *cliExitCode;
+	if (auto cliExitCode = tryExecuteCliMode(argc, argv)) {
+		return *cliExitCode;
+	}
 
 	/**
 	 * @brief Application State Flags.
@@ -306,13 +309,17 @@ int main(int argc, char *argv[]) {
 #ifdef ISOCMD_TEST_PRIVATE_LOCK
 	const char* sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
 	const char* home = std::getenv("HOME");
-	if (!sandbox || !home || fs::path(home) != fs::path(sandbox) / "home") return 1;
+	if (!sandbox || !home || fs::path(home) != fs::path(sandbox) / "home") {
+		return 1;
+	}
 	const std::string privateLock = (fs::path(sandbox) / "isocmd.lock").string();
 	const char* lockFile = privateLock.c_str();
 #else
 	const char* lockFile = "/tmp/isocmd.lock";
 #endif
-	if (!acquireSingleInstanceLock(GlobalState::lockFileDescriptor, c, lockFile)) return 1;
+	if (!acquireSingleInstanceLock(GlobalState::lockFileDescriptor, c, lockFile)) {
+		return 1;
+	}
 
 	bool exitProgram = false;
 	std::atomic<bool> search{readUserConfigUpdates(GlobalState::configPath)};
@@ -367,8 +374,9 @@ int main(int argc, char *argv[]) {
 			SyncOutput sync;
 			clearScrollBuffer();
 			printAsciiLogo();
-			if (!statusLine.empty() && messageActive.load())
+			if (!statusLine.empty() && messageActive.load()) {
 				std::cout << statusLine;
+			}
 			printMenu();
 		};
 
@@ -386,7 +394,9 @@ int main(int argc, char *argv[]) {
 		/**
 		 * @brief EOF (Ctrl+D)
 		 */
-		if (!input) break;
+		if (!input) {
+			break;
+		}
 
 		/**
 		 * @brief Menu dispatch.

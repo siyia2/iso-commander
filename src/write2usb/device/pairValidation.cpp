@@ -79,8 +79,9 @@ namespace WriteValidation {
 				message.ends_with(wt.editorResetCol)) {
 				message.remove_suffix(wt.editorResetCol.size());
 				std::cerr << message;
-				if (!message.empty() && message.back() != '.')
+				if (!message.empty() && message.back() != '.') {
 					std::cerr << '.';
+				}
 				std::cerr << wt.editorResetCol;
 			} else {
 				std::cerr << e;
@@ -105,7 +106,9 @@ namespace WriteValidation {
 		const std::string name = std::filesystem::path(device).filename().string();
 		std::ifstream in(paths.sysBlock / name / "inflight");
 		unsigned long reads = 0, writes = 0;
-		if (!(in >> reads >> writes)) return false;
+		if (!(in >> reads >> writes)) {
+			return false;
+		}
 		return writes > 0;
 	}
 
@@ -119,8 +122,12 @@ namespace WriteValidation {
 	/** @brief Same indicator, judged against a caller-supplied mount snapshot. */
 	std::string_view deviceStatusLabel(const std::string& device, const DeviceDiscoveryPaths& paths,
 		const std::vector<std::string>& mountSources) {
-		if (isDeviceMounted(device, paths, mountSources)) return "[MOUNTED]";
-		if (g_drainingManager.isDeviceDraining(device) || isDeviceBusy(device, paths)) return "[BUSY]";
+		if (isDeviceMounted(device, paths, mountSources)) {
+			return "[MOUNTED]";
+		}
+		if (g_drainingManager.isDeviceDraining(device) || isDeviceBusy(device, paths)) {
+			return "[BUSY]";
+		}
 		return {};
 	}
 
@@ -149,17 +156,21 @@ namespace WriteValidation {
 		const std::string& shown, std::uint64_t& size,
 		const DeviceDiscoveryPaths& paths, const std::vector<std::string>* mounts,
 		std::optional<std::uint64_t> confirmedSize) {
-		if (!isRemovableUsbDevice(device, paths))
+		if (!isRemovableUsbDevice(device, paths)) {
 			return pathErr(wt, shown, " is not a removable USB block device");
+		}
 
-		if (g_drainingManager.isDeviceDraining(device))
+		if (g_drainingManager.isDeviceDraining(device)) {
 			return pathErr(wt, shown, " is still draining a cancelled write");
+		}
 
-		if (mounts ? isDeviceMounted(device, paths, *mounts) : isDeviceMounted(device, paths))
+		if (mounts ? isDeviceMounted(device, paths, *mounts) : isDeviceMounted(device, paths)) {
 			return pathErr(wt, shown, " or its partitions are mounted");
+		}
 
-		if (isDeviceBusy(device, paths))
+		if (isDeviceBusy(device, paths)) {
 			return pathErr(wt, shown, " has pending kernel-level tasks");
+		}
 
 		size = confirmedSize ? *confirmedSize : getBlockDeviceSize(device, paths);
 		if (size == 0) {
@@ -190,7 +201,9 @@ namespace WriteValidation {
 	 */
 	std::optional<std::string> checkCapacity(const WriteTheme& wt, const IsoInfo& iso,
 		const std::string& device, std::uint64_t deviceSize) {
-		if (iso.size <= deviceSize) return std::nullopt;
+		if (iso.size <= deviceSize) {
+			return std::nullopt;
+		}
 
 		std::string e;
 		appendText(e, {wt.errLabel, "ISO exceeds target device capacity:\n"});
@@ -272,12 +285,16 @@ static std::vector<std::pair<IsoInfo, std::string>> validateDeviceBatch(
 		if (auto err = checkDeviceWithSnapshot(wt, device, device, deviceSize, {},
 			confirmedSizes ? &mounts : nullptr, size)) {
 			validationErrors.push_back(std::move(*err));
-			if (confirmedSizes) return {};
+			if (confirmedSizes) {
+				return {};
+			}
 			continue;
 		}
 		if (auto err = checkCapacity(wt, iso, device, deviceSize)) {
 			validationErrors.push_back(std::move(*err));
-			if (confirmedSizes) return {};
+			if (confirmedSizes) {
+				return {};
+			}
 			continue;
 		}
 		validPairs.emplace_back(iso, device);
@@ -352,23 +369,36 @@ std::vector<std::pair<std::size_t, std::string>> parseDeviceMappings(const std::
 
 	auto parse = [&](std::string_view pair) {
 		const auto sep = pair.find('>');
-		if (sep == pair.npos) return error("Invalid pair format: ", pair);
+		if (sep == pair.npos) {
+			return error("Invalid pair format: ", pair);
+		}
 		const auto indexStr = trimMappingPart(pair.substr(0, sep));
-		if (indexStr.empty()) return error("Invalid index: ", indexStr);
+		if (indexStr.empty()) {
+			return error("Invalid index: ", indexStr);
+		}
 
 		std::size_t index = 0;
 		const auto [end, status] = std::from_chars(indexStr.data(), indexStr.data() + indexStr.size(), index);
-		if (status != std::errc{} || end != indexStr.data() + indexStr.size())
+		if (status != std::errc{} || end != indexStr.data() + indexStr.size()) {
 			return error("Invalid index: ", indexStr);
-		if (!index || index > isoCount) return error("Invalid index ", indexStr);
+		}
+		if (!index || index > isoCount) {
+			return error("Invalid index ", indexStr);
+		}
 
 		const auto device = trimMappingPart(pair.substr(sep + 1));
-		if (!device.starts_with("/dev/")) return error("Invalid device path: ", device);
+		if (!device.starts_with("/dev/")) {
+			return error("Invalid device path: ", device);
+		}
 
 		std::error_code ec;
 		auto path = fs::canonical(device, ec).string();
-		if (ec) return error("Device not found: ", device);
-		if (!usedDevices.insert(path).second) return error("Device ", path, " used multiple times");
+		if (ec) {
+			return error("Device not found: ", device);
+		}
+		if (!usedDevices.insert(path).second) {
+			return error("Device ", path, " used multiple times");
+		}
 		deviceMap.emplace_back(index, std::move(path));
 		mapped[index - 1] = true;
 	};
@@ -376,10 +406,14 @@ std::vector<std::pair<std::size_t, std::string>> parseDeviceMappings(const std::
 	std::string_view remaining(pairString), part;
 	while (nextSemicolonPath(remaining, part)) {
 		auto pair = trimMappingPart(part);
-		if (!pair.empty()) parse(pair);
+		if (!pair.empty()) {
+			parse(pair);
+		}
 	}
 	for (std::size_t i = 0; i < isoCount; ++i)
-		if (!mapped[i]) error("Missing mapping for ISO ", std::to_string(i + 1));
+		if (!mapped[i]) {
+			error("Missing mapping for ISO ", std::to_string(i + 1));
+		}
 
 	return deviceMap;
 }

@@ -55,7 +55,9 @@ namespace {
 	 */
 	std::string_view getFileType(std::string_view fileNameOnly) {
 		const auto dotPos = fileNameOnly.find_last_of('.');
-		if (dotPos == std::string_view::npos) return "Image";
+		if (dotPos == std::string_view::npos) {
+			return "Image";
+		}
 		const auto ext = fileNameOnly.substr(dotPos + 1);
 		static constexpr std::pair<std::string_view, std::string_view> types[] = {
 			{"bin", "BIN"}, {"img", "IMG"}, {"mdf", "MDF"}, {"nrg", "NRG"},
@@ -111,33 +113,45 @@ namespace {
 		void process(const std::string& input) {
 			const auto [dir, name] = extractDirectoryAndFilename(input, "conversions");
 			const auto display = buildDisplaySrc(dir, name);
-			if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed))
+			if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) {
 				return cancel(display);
+			}
 
 			if (!std::filesystem::exists(input)) {
 				imageCaches.erasePath(backend.cache, input);
 				return fail(display, "MissingFile", themes.missingLabel);
 			}
-			if (!std::ifstream(input)) return fail(display, "NoAccess", themes.errLabel);
+			if (!std::ifstream(input)) {
+				return fail(display, "NoAccess", themes.errLabel);
+			}
 
 			const auto output = deriveOutputPath(input);
 			std::error_code ec;
 			const auto status = std::filesystem::symlink_status(output, ec);
 			if (std::filesystem::exists(status)) {
-				if (std::filesystem::is_regular_file(status)) collect(output);
+				if (std::filesystem::is_regular_file(status)) {
+					collect(output);
+				}
 				return skip(display);
 			}
-			if (status.type() != std::filesystem::file_type::not_found)
+			if (status.type() != std::filesystem::file_type::not_found) {
 				return fail(display, "Failed", themes.errLabel);
-			if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed))
+			}
+			if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) {
 				return cancel(display);
+			}
 
 			std::atomic<bool> cancelled{false};
-			if (backend.convert(input, output, batch.completedBytes, &cancelled))
+			if (backend.convert(input, output, batch.completedBytes, &cancelled)) {
 				return success(output, getFileType(name));
+			}
 
-			if (std::filesystem::exists(output)) std::filesystem::remove(output);
-			if (cancelled.load(std::memory_order_relaxed)) return cancel(display);
+			if (std::filesystem::exists(output)) {
+				std::filesystem::remove(output);
+			}
+			if (cancelled.load(std::memory_order_relaxed)) {
+				return cancel(display);
+			}
 			fail(display, "Failed", themes.errLabel);
 		}
 
@@ -153,7 +167,9 @@ namespace {
 		 * @brief Register a successful output or an existing regular ISO for import.
 		 */
 		void collect(const std::string& output) const {
-			if (!batch.importableOutputPaths || !batch.outPathsMutex) return;
+			if (!batch.importableOutputPaths || !batch.outPathsMutex) {
+				return;
+			}
 			std::lock_guard lock(*batch.outPathsMutex);
 			batch.importableOutputPaths->push_back(output);
 		}
@@ -165,12 +181,16 @@ namespace {
 			std::initializer_list<std::string_view> parts) {
 			auto& message = messages.emplace_back();
 			std::size_t length = UI::Palette::BoldReset.size();
-			for (auto part : parts) length += part.size();
+			for (auto part : parts) {
+				length += part.size();
+			}
 			message.reserve(length);
 			appendText(message, parts);
 			message.append(UI::Palette::BoldReset);
 			counter->fetch_add(1, std::memory_order_acq_rel);
-			if (messages.size() >= results.batchLimit()) results.flush();
+			if (messages.size() >= results.batchLimit()) {
+				results.flush();
+			}
 		}
 
 		/**
@@ -185,7 +205,9 @@ namespace {
 		 * @brief Count observed cancellations as a subset of failures.
 		 */
 		void cancel(std::string_view path) {
-			if (batch.cancelledTasks) batch.cancelledTasks->fetch_add(1, std::memory_order_relaxed);
+			if (batch.cancelledTasks) {
+				batch.cancelledTasks->fetch_add(1, std::memory_order_relaxed);
+			}
 			fail(path, "Cancelled", themes.errLabel);
 		}
 
@@ -216,7 +238,9 @@ namespace {
 static void convertToISO(std::span<const std::string> paths, ImageFormat mode,
 	const ConversionBatchData& data) {
 	ConversionBatch batch(data, mode);
-	for (const auto& input : paths) batch.process(input);
+	for (const auto& input : paths) {
+		batch.process(input);
+	}
 	batch.results.flush();
 }
 
@@ -281,7 +305,9 @@ void runConvertWorkers(const std::vector<ConversionTask>& tasks, std::size_t wor
 			// Keep dispatching after cancellation so the converter accounts for every item.
 			for (;;) {
 				const auto i = next.fetch_add(1);
-				if (i >= tasks.size()) break;
+				if (i >= tasks.size()) {
+					break;
+				}
 				const auto& task = tasks[i];
 				convertToISO(std::span{&task.path, 1}, task.kind, data);
 			}

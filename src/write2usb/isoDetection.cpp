@@ -46,7 +46,9 @@ namespace {
 		 * @brief Checks the descriptor at sector 16, if the mapped region contains it.
 		 */
 		bool hasValidVolumeHeader(const char* addr, std::size_t mapSize) {
-			if (mapSize < kVrsStart + kHeaderSize) return false;
+			if (mapSize < kVrsStart + kHeaderSize) {
+				return false;
+			}
 			const auto type = static_cast<std::uint8_t>(addr[kVrsStart]);
 			const std::string_view id(addr + kVrsStart + kIdOffset, kIdLength);
 			return isAcceptedDescriptor(type, id);
@@ -68,11 +70,15 @@ namespace {
 		 * @brief Compile ASCII, UTF-16LE and UTF-16BE patterns at build time.
 		 */
 		consteval explicit Signature(std::string_view name) {
-			if (name.empty() || name.size() > 12) throw "Invalid signature length";
+			if (name.empty() || name.size() > 12) {
+				throw "Invalid signature length";
+			}
 			std::uint64_t bit = 1;
 			auto add = [&](unsigned char byte) {
 				matches[byte] |= bit;
-				if (byte >= 'a' && byte <= 'z') matches[byte - 'a' + 'A'] |= bit;
+				if (byte >= 'a' && byte <= 'z') {
+					matches[byte - 'a' + 'A'] |= bit;
+				}
 				bit <<= 1;
 			};
 
@@ -81,9 +87,13 @@ namespace {
 			for (auto encoding : {Ascii, LittleEndian, BigEndian}) {
 				starts |= bit;
 				for (auto byte : name) {
-					if (encoding == BigEndian) add(0);
+					if (encoding == BigEndian) {
+						add(0);
+					}
 					add(byte);
-					if (encoding == LittleEndian) add(0);
+					if (encoding == LittleEndian) {
+						add(0);
+					}
 				}
 				ends |= bit >> 1;
 				bit <<= 1;
@@ -109,7 +119,9 @@ namespace {
 		for (unsigned char byte : bytes) {
 			foundImage |= image.advance(imageState, byte);
 			foundManager |= manager.advance(managerState, byte);
-			if (foundImage && foundManager) return true;
+			if (foundImage && foundManager) {
+				return true;
+			}
 		}
 		return false;
 	}
@@ -139,12 +151,17 @@ namespace iso_detect {
 		for (int i = 0; i < kVrsSectors; ++i) {
 			std::uint8_t d[kHeaderSize];
 			const posix::off_t offset = static_cast<posix::off_t>(kVrsStart + i * kSectorSize);
-			if (posix::pread(fd, d, sizeof(d), offset) != static_cast<posix::ssize_t>(sizeof(d)))
+			if (posix::pread(fd, d, sizeof(d), offset) != static_cast<posix::ssize_t>(sizeof(d))) {
 				return false;
+			}
 
 			const std::string_view id(reinterpret_cast<const char*>(d) + kIdOffset, kIdLength);
-			if (isAcceptedDescriptor(d[0], id)) return true;
-			if (!isRecognitionSequenceId(id))   return false;
+			if (isAcceptedDescriptor(d[0], id)) {
+				return true;
+			}
+			if (!isRecognitionSequenceId(id)) {
+				return false;
+			}
 		}
 		return false;
 	}
@@ -174,11 +191,15 @@ namespace iso_detect {
 		constexpr std::size_t kMaxWindow   = 8 * 1024 * 1024;
 		constexpr std::size_t kEagerBytes  = 4 * 1024 * 1024;
 
-		if (fileSize < kMinFileSize) return false;
+		if (fileSize < kMinFileSize) {
+			return false;
+		}
 
 		const auto length = std::min(static_cast<std::size_t>(fileSize), kMaxWindow);
 		auto* addr = posix::mmap(nullptr, length, posix::kPROT_READ, posix::kMAP_PRIVATE, fd, 0);
-		if (addr == posix::mapFailed()) return false;
+		if (addr == posix::mapFailed()) {
+			return false;
+		}
 		const auto unmap = [length](void* data) { posix::munmap(data, length); };
 		std::unique_ptr<void, decltype(unmap)> mapping(addr, unmap);
 

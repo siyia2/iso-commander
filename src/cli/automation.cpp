@@ -56,12 +56,24 @@ static bool isFlag(std::string_view arg) {
  * @brief Normalize the action name and select its mode before parsing options.
  */
 static bool parseAction(const std::string& arg, ParsedArgs& out) {
-	if (isFlag(arg)) return rejectOption("Option '", arg, "' must follow the action keyword.");
-	if (isOptionLike(arg)) return rejectOption("Unknown option '", arg, "'.");
-	if (arg == "c2iso") out.action = CliAction::Convert;
-	else if (arg == "w2usb") out.action = CliAction::WriteUsb;
-	else if (arg == "mount") out.action = CliAction::Mount;
-	else if (arg == "umount" || arg == "unmount") out.action = CliAction::Umount;
+	if (isFlag(arg)) {
+		return rejectOption("Option '", arg, "' must follow the action keyword.");
+	}
+	if (isOptionLike(arg)) {
+		return rejectOption("Unknown option '", arg, "'.");
+	}
+	if (arg == "c2iso") {
+		out.action = CliAction::Convert;
+	}
+	else if (arg == "w2usb") {
+		out.action = CliAction::WriteUsb;
+	}
+	else if (arg == "mount") {
+		out.action = CliAction::Mount;
+	}
+	else if (arg == "umount" || arg == "unmount") {
+		out.action = CliAction::Umount;
+	}
 	else
 		return rejectOption("Unknown action: '", arg, "'.");
 	return true;
@@ -71,13 +83,16 @@ static bool parseAction(const std::string& arg, ParsedArgs& out) {
  * @brief Validate a depth argument against the selected action and store the parsed limit.
  */
 static bool parseDepthOption(const std::string& arg, ParsedArgs& out) {
-	if (out.action == CliAction::WriteUsb || out.action == CliAction::Umount)
+	if (out.action == CliAction::WriteUsb || out.action == CliAction::Umount) {
 		return rejectOption("Option '", arg, "' is only supported by mount and c2iso.");
+	}
 	const auto value = arg.substr(2);
 	try {
 		std::size_t parsed = 0;
 		const int depth = std::stoi(value, &parsed);
-		if (parsed != value.size()) throw std::invalid_argument("invalid depth");
+		if (parsed != value.size()) {
+			throw std::invalid_argument("invalid depth");
+		}
 
 		if (depth < 0)
 			warnMsg(out.silentMode,
@@ -93,18 +108,28 @@ static bool parseDepthOption(const std::string& arg, ParsedArgs& out) {
  * @brief Apply one option or report why the selected action rejects it.
  */
 static bool parseOption(const std::string& arg, ParsedArgs& out) {
-	if (!isFlag(arg)) return rejectOption("Unknown option '", arg, "'.");
-	if (!out.paths.empty()) return rejectOption("Option '", arg, "' must precede all paths.");
-	if (arg == "--silent") return true;
+	if (!isFlag(arg)) {
+		return rejectOption("Unknown option '", arg, "'.");
+	}
+	if (!out.paths.empty()) {
+		return rejectOption("Option '", arg, "' must precede all paths.");
+	}
+	if (arg == "--silent") {
+		return true;
+	}
 	if (isConversionFlag(arg)) {
-		if (out.action != CliAction::Convert)
+		if (out.action != CliAction::Convert) {
 			return rejectOption("Option '", arg, "' is only supported by c2iso.");
+		}
 		out.conversionExtensions.insert(arg.substr(2));
 		return true;
 	}
-	if (arg != "--verify") return parseDepthOption(arg, out);
-	if (out.action != CliAction::WriteUsb)
+	if (arg != "--verify") {
+		return parseDepthOption(arg, out);
+	}
+	if (out.action != CliAction::WriteUsb) {
 		return rejectOption("Option '--verify' is only supported by w2usb.");
+	}
 	out.verifyUsb = true;
 	return true;
 }
@@ -113,14 +138,19 @@ static bool parseOption(const std::string& arg, ParsedArgs& out) {
  * @brief The caller checks argc. Only the leading option group may silence depth warnings.
  */
 static bool parseArgs(int argc, char* argv[], ParsedArgs& out) {
-	if (!parseAction(argv[1], out)) return false;
+	if (!parseAction(argv[1], out)) {
+		return false;
+	}
 	for (int i = 2; i < argc && isOptionLike(argv[i]); ++i)
-		if (std::string_view(argv[i]) == "--silent")
+		if (std::string_view(argv[i]) == "--silent") {
 			out.silentMode = true;
+		}
 	for (int i = 2; i < argc; ++i) {
 		const std::string_view arg = argv[i];
 		if (isOptionLike(arg)) {
-			if (!parseOption(argv[i], out)) return false;
+			if (!parseOption(argv[i], out)) {
+				return false;
+			}
 		} else {
 			if (out.action == CliAction::WriteUsb && !out.paths.empty() && !arg.starts_with("/dev/") &&
 				out.paths.back().starts_with("/dev/"))
@@ -155,10 +185,16 @@ int handleCliOps(int argc, char* argv[]) {
 	}
 
 	ParsedArgs args;
-	if (!parseArgs(argc, argv, args)) return 1;
-	if (args.action == CliAction::Convert) return handleConvert(args);
+	if (!parseArgs(argc, argv, args)) {
+		return 1;
+	}
+	if (args.action == CliAction::Convert) {
+		return handleConvert(args);
+	}
 
-	if (args.action == CliAction::WriteUsb) return handleWriteUsb(args);
+	if (args.action == CliAction::WriteUsb) {
+		return handleWriteUsb(args);
+	}
 
 	return args.action == CliAction::Mount ? handleMount(args) : handleUmount(args);
 }

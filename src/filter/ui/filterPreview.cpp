@@ -33,9 +33,15 @@ namespace {
 	 */
 	posix::winsize previewSize() {
 		posix::winsize size{};
-		if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &size) != 0) size = {};
-		if (!size.ws_row) size.ws_row = 24;
-		if (!size.ws_col) size.ws_col = 80;
+		if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &size) != 0) {
+			size = {};
+		}
+		if (!size.ws_row) {
+			size.ws_row = 24;
+		}
+		if (!size.ws_col) {
+			size.ws_col = 80;
+		}
 		return size;
 	}
 
@@ -94,11 +100,15 @@ namespace {
 			labels.clear();
 			lower.clear();
 			const bool derived = namesOnly || unmountKey;
-			if (derived) labels.reserve(files.size());
+			if (derived) {
+				labels.reserve(files.size());
+			}
 			lower.reserve(files.size());
 			for (const auto& file : files) {
 				const auto label = filterTargetView(file, namesOnly, unmountKey);
-				if (derived) labels.push_back(label);
+				if (derived) {
+					labels.push_back(label);
+				}
 				lower.emplace_back(label);
 				toLowerInPlace(lower.back());
 			}
@@ -163,20 +173,26 @@ namespace {
 		std::size_t layout(std::size_t count, const posix::winsize& size) {
 			cursor = count ? std::min(cursor, count - 1) : 0;
 			rows = GlobalState::ITEMS_PER_PAGE;
-			if (rows) return fit(count);
+			if (rows) {
+				return fit(count);
+			}
 
 			const bool status = count && count != source->size();
 			std::size_t tallest = 1;
-			for (std::size_t i = 0; i < std::min<std::size_t>(count, 64); ++i)
+			for (std::size_t i = 0; i < std::min<std::size_t>(count, 64); ++i) {
 				tallest = std::max(tallest, itemRows(i, size.ws_col));
+			}
 
 			const auto extra = status ? statusOverflow(count, size) : 0;
 			rows = availableRows(size.ws_row, status, extra + 2 * (tallest - 1));
 			const auto visible = fit(count);
 			std::size_t physical = 0;
-			for (auto i = offset; i < offset + visible; ++i)
+			for (auto i = offset; i < offset + visible; ++i) {
 				physical += itemRows(i, size.ws_col);
-			if (physical <= rows) return visible;
+			}
+			if (physical <= rows) {
+				return visible;
+			}
 
 			rows = std::max<std::size_t>(1, rows / (physical / visible));
 			return fit(count);
@@ -186,7 +202,9 @@ namespace {
 		 * @brief Print only the directions in which the user can scroll.
 		 */
 		void hints(bool down) const {
-			if (!offset && !down) return;
+			if (!offset && !down) {
+				return;
+			}
 			const auto text = !offset ? "[PgDn] ↓" : down ? "[PgUp] ↑ | [PgDn] ↓" : "[PgUp] ↑";
 			std::cout << "\r\033[K" << getListColors().head << "\n" << text << "\n";
 		}
@@ -217,11 +235,14 @@ namespace {
 		 * @brief Suppress unchanged queries and incomplete forward escapes.
 		 */
 		void redisplay(bool forced = false) {
-			if (!enabled()) return redisplayPrompt();
+			if (!enabled()) {
+				return redisplayPrompt();
+			}
 			const std::string query(editorLineBuffer ? editorLineBuffer : "");
 			const bool repeat = std::exchange(primed, true) && query == previous;
-			if (!forced && (repeat || (extends(query) && hasDanglingBackslash(query))))
+			if (!forced && (repeat || (extends(query) && hasDanglingBackslash(query)))) {
 				return redisplayPrompt();
+			}
 
 			SyncOutput sync;
 			paint(query);
@@ -233,10 +254,16 @@ namespace {
 		 * @brief Move cursor and window by a page, saturating at either end.
 		 */
 		int move(bool forward) {
-			if (!enabled()) return 0;
+			if (!enabled()) {
+				return 0;
+			}
 			const auto count = matches ? matches->size() : source->size();
-			if (!count) cursor = offset = 0;
-			if (count <= rows) return 0;
+			if (!count) {
+				cursor = offset = 0;
+			}
+			if (count <= rows) {
+				return 0;
+			}
 			const auto step = [&](std::size_t value, std::size_t limit) {
 				value = std::min(value, limit);
 				return forward ? value + std::min(rows, limit - value) : value - std::min(value, rows);
@@ -271,7 +298,9 @@ void configureLivePreview(const FilterPreviewContext& context, const std::vector
  * @brief Update the list on resize even if the query has not changed.
  */
 bool repaintLivePreviewOnResizeIfConfigured() {
-	if (!preview.enabled()) return false;
+	if (!preview.enabled()) {
+		return false;
+	}
 	preview.paint(editorLineBuffer ? editorLineBuffer : "");
 	return true;
 }
@@ -284,7 +313,9 @@ void resetLivePreviewIteration() {
 	preview.matches.reset();
 	preview.cursor = preview.offset = 0;
 	preview.rows = GlobalState::ITEMS_PER_PAGE;
-	if (!preview.rows) preview.rows = availableRows(previewSize().ws_row, true);
+	if (!preview.rows) {
+		preview.rows = availableRows(previewSize().ws_row, true);
+	}
 	preview.primed = false;
 	preview.active = true;
 }

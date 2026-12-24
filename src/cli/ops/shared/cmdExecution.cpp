@@ -38,13 +38,17 @@ using namespace IsoCli;
  *        Unless silentMode is set, print BoldReset and a newline before the message.
  */
 void IsoCli::verboseInfo(bool silentMode, std::string_view msg) {
-	if (silentMode) return;
+	if (silentMode) {
+		return;
+	}
 	std::cout << UI::Palette::BoldReset << "\n" << msg;
 }
 
 /** @brief Assemble the message fragments only when output is enabled. */
 void IsoCli::verboseInfo(bool silentMode, std::initializer_list<std::string_view> parts) {
-	if (silentMode) return;
+	if (silentMode) {
+		return;
+	}
 	std::string message;
 	appendText(message, parts);
 	verboseInfo(silentMode, message);
@@ -55,7 +59,9 @@ void IsoCli::verboseInfo(bool silentMode, std::initializer_list<std::string_view
  *        Gated by silentMode.
  */
 void IsoCli::verboseWarn(bool silentMode, std::string_view msg) {
-	if (silentMode) return;
+	if (silentMode) {
+		return;
+	}
 	const PrintListTheme c = getListColors();
 	std::cout << c.num << "\n\n" << msg << UI::Palette::Reset << "\n\n";
 }
@@ -68,21 +74,27 @@ void IsoCli::verboseWarn(bool silentMode, std::string_view msg) {
  * Adds a terminating period if the reason does not already have one.
  */
 void IsoCli::warnMsg(bool silentMode, std::string_view reason, std::string_view path) {
-	if (silentMode) return;
+	if (silentMode) {
+		return;
+	}
 	const PrintListTheme c = getListColors();
 	std::cerr << c.num << "\n" << "Warning: ";
-	if (!path.empty())
+	if (!path.empty()) {
 		std::cerr << "'" << c.indexA << path << c.num << "' ";
+	}
 	std::cerr << reason;
-	if (!reason.empty() && reason.back() != '.')
+	if (!reason.empty() && reason.back() != '.') {
 		std::cerr << '.';
+	}
 	std::cerr << UI::Palette::Reset;
 }
 
 /** @brief Report a filesystem exception using the shared CLI warning format. */
 void IsoCli::warnFilesystemError(bool silentMode, std::string_view prefix,
 	const fs::filesystem_error& error, std::string_view path) {
-	if (silentMode) return;
+	if (silentMode) {
+		return;
+	}
 	std::string reason;
 	appendText(reason, {prefix, error.what()});
 	warnMsg(silentMode, reason, path);
@@ -104,11 +116,16 @@ static void scanDirectory(const fs::path& dir, const ParsedArgs& args, int depth
 	bool& hasErrors, bool (*accept)(const fs::path&)) {
 	try {
 		for (const auto& entry : fs::directory_iterator(dir)) {
-			if (GlobalState::g_operationCancelled.load()) return;
-			if (entry.is_symlink()) continue;
+			if (GlobalState::g_operationCancelled.load()) {
+				return;
+			}
+			if (entry.is_symlink()) {
+				continue;
+			}
 			if (entry.is_regular_file()) {
-				if (accept(entry.path()))
+				if (accept(entry.path())) {
 					files.insert(fs::canonical(entry.path()).string());
+				}
 			} else if (entry.is_directory() && (args.maxDepth == -1 || depth < args.maxDepth)) {
 				scanDirectory(entry.path(), args, depth + 1, files, hasErrors, accept);
 			}
@@ -130,7 +147,9 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 			verboseWarn(args.silentMode, "Operation cancelled by user.");
 			return true;
 		}
-		if (!seen.insert(raw).second) continue;
+		if (!seen.insert(raw).second) {
+			continue;
+		}
 		fs::path path(raw);
 		try {
 			if (!fs::exists(path)) {
@@ -149,8 +168,9 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 					verboseInfo(false, {"Scanning directory ", path.native(), " (", depth, ")..."});
 				}
 				scanDirectory(path, args, 0, files, hasErrors, accept);
-				if (noScanDir)
+				if (noScanDir) {
 					*noScanDir = false;
+				}
 				continue;
 			} else {
 				warnMsg(args.silentMode, "is not a valid file or directory, skipping.", raw);
@@ -185,7 +205,9 @@ static void runMountBatch(const InputSet& inputs, bool mounting, bool silent, Op
 		jobs.submit([&] {
 			while (!GlobalState::g_operationCancelled.load()) {
 				const auto i = next.fetch_add(1);
-				if (i >= paths.size()) break;
+				if (i >= paths.size()) {
+					break;
+				}
 				process({paths[i]});
 				r.completedBytes.fetch_add(1);
 			}
@@ -194,8 +216,9 @@ static void runMountBatch(const InputSet& inputs, bool mounting, bool silent, Op
 	jobs.wait();
 	// The backend records unclaimed paths as cancelled after workers drain.
 	const auto first = next.load();
-	if (GlobalState::g_operationCancelled.load() && first < paths.size())
+	if (GlobalState::g_operationCancelled.load() && first < paths.size()) {
 		process(std::vector<std::string>(paths.begin() + first, paths.end()));
+	}
 }
 
 /**
@@ -210,34 +233,42 @@ void IsoCli::printSummary(std::string_view operation, const OperationResultCount
 	auto group = [&](const auto& messages, MountRecKind kind) {
 		bool first = true;
 		auto emit = [&](std::string_view line) {
-			if (first && printedGroup)
+			if (first && printedGroup) {
 				std::cout << "\n";
+			}
 			first = false;
 			printedGroup = true;
 			std::cout << formatVerboseLine(operation, line) << UI::Palette::BoldReset << "\n";
 		};
-		for (const auto& line : messages)
+		for (const auto& line : messages) {
 			emit(line);
-		if (operation == "mount")
+		}
+		if (operation == "mount") {
 			forEachMountLine(kind, emit);
-		if (unmount)
+		}
+		if (unmount) {
 			forEachUmountLine(kind == MountRecKind::Completed, emit);
+		}
 	};
 	group(verboseResults.view().operationCompleted, MountRecKind::Completed);
-	if (!unmount)
+	if (!unmount) {
 		group(verboseResults.view().operationSkipped, MountRecKind::Skipped);
+	}
 	group(verboseResults.view().operationFailed, MountRecKind::Failed);
 
 	const auto title = unmount ? "Unmount" : operation == "mount" ? "Mount" : "Conversion";
 	std::cout << "\n" << title << " summary:\n Successful: " << counts.successful << "\n";
-	if (!unmount)
+	if (!unmount) {
 		std::cout << " Skipped:    " << counts.skipped << "\n";
+	}
 	std::cout << " Failed:     " << counts.failed << UI::Palette::Reset << "\n\n";
 }
 
 /** @brief Report the validated input count and requested operation unless silent. */
 void IsoCli::announceBatch(bool silent, std::size_t count, std::string_view item, std::string_view verb) {
-	if (silent) return;
+	if (silent) {
+		return;
+	}
 	verboseInfo(silent, {"Located ", std::to_string(count), " ", item, count == 1 ? "" : "s",
 	                     "; Attempting to ", verb, "...\n"});
 }
@@ -250,7 +281,9 @@ void IsoCli::announceBatch(bool silent, std::size_t count, std::string_view item
 int IsoCli::executeMountBatch(const ParsedArgs& args, const InputSet& paths, bool hasErrors,
 	const char* emptyMessage) {
 	if (paths.empty()) {
-		if (GlobalState::g_operationCancelled.load()) return 1;
+		if (GlobalState::g_operationCancelled.load()) {
+			return 1;
+		}
 		verboseWarn(args.silentMode, emptyMessage);
 		return hasErrors ? 1 : 0;
 	}
@@ -267,6 +300,8 @@ int IsoCli::executeMountBatch(const ParsedArgs& args, const InputSet& paths, boo
 	std::error_code ec;
 	fs::remove("/mnt/ISOs", ec);
 	const auto counts = progress.results.snapshot();
-	if (!args.silentMode && verbose) printSummary(operation, counts);
+	if (!args.silentMode && verbose) {
+		printSummary(operation, counts);
+	}
 	return counts.failed || hasErrors ? 1 : 0;
 }

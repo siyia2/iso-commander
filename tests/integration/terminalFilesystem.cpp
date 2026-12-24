@@ -49,7 +49,9 @@ namespace isocmd_tests {
 			const auto burstStart = term.output.size();
 			term.send("\n\n\n\n");
 			auto row = burstStart;
-			for (int i = 0; i < 4; ++i) row = waitForAtomicPrompt(term, row);
+			for (int i = 0; i < 4; ++i) {
+				row = waitForAtomicPrompt(term, row);
+			}
 			checkWorkflowPage(term, "\x1b[5~", "Page 1/4", "groupalpha1.iso", "groupalpha3.iso");
 			checkWorkflowPage(term, "\x1b[6~", "Page 2/4", "groupalpha3.iso", "groupalpha1.iso");
 			checkWorkflowPage(term, "g4\n", "Page 4/4", "groupbeta1.iso", "groupalpha1.iso");
@@ -131,7 +133,6 @@ namespace isocmd_tests {
 			CHECK(has(frame, "Pending Indices"));
 			checkWorkflowPage(term, "\x1b[6~", "Page 2/3", "groupalpha3.iso", "groupalpha1.iso");
 			workflowStep(term, "\x1b", selectPrompt); // clear committed filter
-
 		}
 
 		/**
@@ -178,7 +179,9 @@ namespace isocmd_tests {
 			const auto expectedGroup = directory && setgidFixture ? posix::gid_t{23457}
 				: directory && (parent.st_mode & 02000) ? parent.st_gid : gid;
 			checkOwner(path, uid, expectedGroup);
-			if (directory && setgidFixture) CHECK(ownershipStat(path).st_mode & 02000);
+			if (directory && setgidFixture) {
+				CHECK(ownershipStat(path).st_mode & 02000);
+			}
 		}
 
 		/**
@@ -220,7 +223,9 @@ namespace isocmd_tests {
 			CHECK(fs::status(existingParent).permissions() == parentMode);
 			checkOwner(existingParent, parentOwner.st_uid, parentOwner.st_gid);
 			checkOwner(source/"groupalpha1.iso", sourceOwner.st_uid, sourceOwner.st_gid);
-			for (const auto& dir : {dest.parent_path(), dest, other}) checkTransferOwner(dir, true);
+			for (const auto& dir : {dest.parent_path(), dest, other}) {
+				checkTransferOwner(dir, true);
+			}
 			checkTransferOwner(dest/"groupalpha1.iso");
 			checkTransferOwner(other/"groupalpha1.iso");
 			CHECK(fs::status(dest).permissions() == fs::status(modeReference).permissions());

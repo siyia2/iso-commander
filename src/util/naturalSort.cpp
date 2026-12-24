@@ -38,13 +38,18 @@ namespace {
 		int digit_cmp = 0;
 		while (i < size_a && j < size_b &&
 			isDecimalDigit(a[i]) && isDecimalDigit(b[j])) {
-			if (digit_cmp == 0 && a[i] != b[j])
+			if (digit_cmp == 0 && a[i] != b[j]) {
 				digit_cmp = a[i] < b[j] ? -1 : 1;
+			}
 			++i;
 			++j;
 		}
-		if (i < size_a && isDecimalDigit(a[i])) return 1;
-		if (j < size_b && isDecimalDigit(b[j])) return -1;
+		if (i < size_a && isDecimalDigit(a[i])) {
+			return 1;
+		}
+		if (j < size_b && isDecimalDigit(b[j])) {
+			return -1;
+		}
 		return digit_cmp;
 	}
 
@@ -56,13 +61,21 @@ namespace {
 		std::size_t& i, std::size_t& j) {
 		const std::size_t size_a = a.size(), size_b = b.size();
 		const std::size_t begin_a = i, begin_b = j;
-		while (i < size_a && a[i] == '0') ++i;
-		while (j < size_b && b[j] == '0') ++j;
+		while (i < size_a && a[i] == '0') {
+			++i;
+		}
+		while (j < size_b && b[j] == '0') {
+			++j;
+		}
 		const std::size_t zeros_a = i - begin_a, zeros_b = j - begin_b;
 
 		const int digit_cmp = compareSignificantDigits(a, b, i, j);
-		if (digit_cmp != 0) return digit_cmp;
-		if (zeros_a != zeros_b) return zeros_a < zeros_b ? -1 : 1;
+		if (digit_cmp != 0) {
+			return digit_cmp;
+		}
+		if (zeros_a != zeros_b) {
+			return zeros_a < zeros_b ? -1 : 1;
+		}
 		return 0;
 	}
 } // namespace
@@ -83,12 +96,16 @@ int naturalCompare(std::string_view a, std::string_view b) {
 		const char ca = a[i], cb = b[j];
 		if (isDecimalDigit(ca) && isDecimalDigit(cb)) {
 			const int cmp = compareDecimalRuns(a, b, i, j);
-			if (cmp != 0) return cmp;
+			if (cmp != 0) {
+				return cmp;
+			}
 		} else {
 			if (ca != cb) {
 				const char folded_a = static_cast<char>(std::tolower(static_cast<unsigned char>(ca)));
 				const char folded_b = static_cast<char>(std::tolower(static_cast<unsigned char>(cb)));
-				if (folded_a != folded_b) return folded_a < folded_b ? -1 : 1;
+				if (folded_a != folded_b) {
+					return folded_a < folded_b ? -1 : 1;
+				}
 				return ca < cb ? -1 : 1;
 			}
 			++i;
@@ -106,7 +123,9 @@ int naturalCompare(std::string_view a, std::string_view b) {
  * The reservation outlives the worker group even when submission or a comparison throws.
  */
 void runSortJobs(std::size_t count, const std::function<void(std::size_t)>& job) {
-	if (!count) return;
+	if (!count) {
+		return;
+	}
 	auto& pool = getStaticThreadPool();
 	const auto limit = std::min(pool.threadCount(), GlobalThreadCaps::SORT_THREAD_CAP);
 	static std::atomic<std::size_t> reserved{0};
@@ -120,7 +139,9 @@ void runSortJobs(std::size_t count, const std::function<void(std::size_t)>& job)
 			continue;
 		}
 		workers = std::min(count, limit - used);
-		if (reserved.compare_exchange_weak(used, used + workers)) break;
+		if (reserved.compare_exchange_weak(used, used + workers)) {
+			break;
+		}
 	}
 
 	/** @brief Release the worker slots reserved for a sort or merge round on scope exit. */
@@ -142,7 +163,9 @@ void runSortJobs(std::size_t count, const std::function<void(std::size_t)>& job)
 		group.submit([&] {
 			for (;;) {
 				const auto index = next.fetch_add(1, std::memory_order_relaxed);
-				if (index >= count) break;
+				if (index >= count) {
+					break;
+				}
 				job(index);
 			}
 		});
@@ -158,8 +181,12 @@ static std::size_t commonDirectoryLength(const std::vector<std::string>& files) 
 	std::string_view prefix = files.front();
 	prefix = prefix.substr(0, prefix.rfind('/') + 1);
 	for (const auto& file : files) {
-		if (prefix.empty()) break;
-		if (file.starts_with(prefix)) continue;
+		if (prefix.empty()) {
+			break;
+		}
+		if (file.starts_with(prefix)) {
+			continue;
+		}
 		const auto end = std::mismatch(prefix.begin(), prefix.end(), file.begin(), file.end()).first;
 		prefix = prefix.substr(0, end - prefix.begin());
 		prefix = prefix.substr(0, prefix.rfind('/') + 1);
@@ -210,7 +237,9 @@ static std::size_t commonDirectoryLength(const std::vector<std::string>& files) 
  *          only during individual comparator invocations.
  */
 void sortFileList(std::vector<std::string>& files, SortRound runRound) {
-	if (files.empty()) return;
+	if (files.empty()) {
+		return;
+	}
 
 	const bool namesOnly = displayConfig::toggleNamesOnly;
 	ThreadPool& pool = getStaticThreadPool();

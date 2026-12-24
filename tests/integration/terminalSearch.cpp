@@ -210,7 +210,6 @@ namespace isocmd_tests {
 			step(term, "\n", inputPrompt);
 			step(term, "\x1b", mainPrompt); // Convert2ISO submenu
 			step(term, "\x1b", mainPrompt); // main menu
-
 		}
 	}
 

@@ -53,9 +53,15 @@ namespace {
 			if (messageType == "success") {
 				appendText(buf, {tc.path, "✓ ", path, tc.reset});
 			}
-			else if (messageType == "root_error") appendError("needsRoot");
-			else if (messageType == "error")      appendError("notAnISO");
-			else if (messageType == "cancel")     appendError("cxl");
+			else if (messageType == "root_error") {
+				appendError("needsRoot");
+			}
+			else if (messageType == "error") {
+				appendError("notAnISO");
+			}
+			else if (messageType == "cancel") {
+				appendError("cxl");
+			}
 
 			return buf;
 		}
@@ -73,7 +79,9 @@ namespace fs = std::filesystem;
  * @return True if the directory exists and contains no entries, false otherwise.
  */
 static bool isDirectoryEmpty(const std::string& path) {
-	if (!std::filesystem::exists(path)) return false;
+	if (!std::filesystem::exists(path)) {
+		return false;
+	}
 
 	return std::filesystem::directory_iterator(path) ==
 		std::filesystem::directory_iterator();
@@ -124,7 +132,9 @@ static std::string formatDirForDisplay(const std::string& isoDir, VerboseMessage
 static bool tryUnmountISO(const std::string& isoDir) {
 	// Allocate an isolated libmount context for this mount point.
 	libmnt_context* ctx = mnt_new_context();
-	if (!ctx) return false;
+	if (!ctx) {
+		return false;
+	}
 
 	mnt_context_set_target(ctx, isoDir.c_str());
 	mnt_context_enable_lazy(ctx, 1);    // Matches MNT_DETACH
@@ -166,22 +176,32 @@ void unmountISO(
 	// lines only when they are printed; see forEachUmountLine().
 	std::vector<UmountRecord> tempRecords;
 	constexpr std::size_t kBatchSize = 50;
-	if (!silentMode) tempRecords.reserve(kBatchSize);
+	if (!silentMode) {
+		tempRecords.reserve(kBatchSize);
+	}
 	auto flushTemporaryBuffers = [&]() {
-		if (silentMode || tempRecords.empty()) return;
+		if (silentMode || tempRecords.empty()) {
+			return;
+		}
 		verboseResults.publish(tempRecords);
 		tempRecords.clear();
 	};
 	auto record = [&](const std::string& isoDir, const char* messageKey, bool completed) {
-		if (!silentMode) tempRecords.push_back({isoDir, messageKey, completed});
+		if (!silentMode) {
+			tempRecords.push_back({isoDir, messageKey, completed});
+		}
 	};
 	auto maybeFlush = [&]() {
-		if (!silentMode && tempRecords.size() >= kBatchSize) flushTemporaryBuffers();
+		if (!silentMode && tempRecords.size() >= kBatchSize) {
+			flushTemporaryBuffers();
+		}
 	};
 
 	if (!hasRoot) {
 		if (!silentMode) {
-			for (const auto& isoDir : isoDirs) record(isoDir, "root_error", false);
+			for (const auto& isoDir : isoDirs) {
+				record(isoDir, "root_error", false);
+			}
 			flushTemporaryBuffers();
 		}
 		failedTasks->fetch_add(isoDirs.size(), std::memory_order_relaxed);
@@ -190,7 +210,9 @@ void unmountISO(
 	for (const auto& isoDir : isoDirs) {
 		if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) {
 			record(isoDir, "cancel", false);
-			if (cancelledTasks) cancelledTasks->fetch_add(1, std::memory_order_relaxed);
+			if (cancelledTasks) {
+				cancelledTasks->fetch_add(1, std::memory_order_relaxed);
+			}
 			failedTasks->fetch_add(1, std::memory_order_relaxed);
 			maybeFlush();
 			continue;

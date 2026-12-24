@@ -60,7 +60,9 @@ void DrainingThreadManager::reserveDevice(const std::string& device) {
 void DrainingThreadManager::releaseDevice(const std::string& device) {
 	std::lock_guard lock(devicesMutex);
 	const auto it = drainingDevices.find(device);
-	if (it != drainingDevices.end()) drainingDevices.erase(it);
+	if (it != drainingDevices.end()) {
+		drainingDevices.erase(it);
+	}
 	g_drainingCancelled.store(!drainingDevices.empty(), std::memory_order_release);
 }
 

@@ -20,13 +20,16 @@ import isocmd.ui.display.themes;
  */
 void applyDisplaySettings(const std::map<std::string, std::string>& cache, const std::string& onlyKey) {
 	auto value = [&](const char* key) -> const std::string* {
-		if (!onlyKey.empty() && onlyKey != key) return nullptr;
+		if (!onlyKey.empty() && onlyKey != key) {
+			return nullptr;
+		}
 		auto it = cache.find(key);
 		return it == cache.end() ? nullptr : &it->second;
 	};
 	auto toggle = [&](const char* key, bool& flag, std::string_view enabled = "full") {
-		if (auto v = value(key))
+		if (auto v = value(key)) {
 			flag = *v == enabled;
+		}
 	};
 	toggle("mount_list", displayConfig::toggleFullListMount);
 	toggle("umount_list", displayConfig::toggleFullListUmount);
@@ -38,8 +41,9 @@ void applyDisplaySettings(const std::map<std::string, std::string>& cache, const
 		skin = *v;
 		color = updateSkinColor();
 	}
-	if (auto v = value("theme"))
+	if (auto v = value("theme")) {
 		globalTheme = *v;
+	}
 	if (auto v = value("base")) {
 		UI::Palette::defaultColor = *v;
 		UI::Palette::updateDefaultColors();
@@ -64,7 +68,9 @@ void printConfigError(const std::string& configPath) {
  * @return `true` if the configuration was written; `false` otherwise.
  */
 bool flushCache(const std::string& configPath) {
-	if (writeConfig(configPath, configCache.values())) return true;
+	if (writeConfig(configPath, configCache.values())) {
+		return true;
+	}
 	printConfigError(configPath);
 	return false;
 }
@@ -105,7 +111,9 @@ void applyConfigEffects(const std::map<std::string, std::string>& cache,
  */
 const ConfigEntry* findConfigEntry(std::string_view key) {
 	for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
-		if (e.key == key) return &e;
+		if (e.key == key) {
+			return &e;
+		}
 	}
 	return nullptr;
 }

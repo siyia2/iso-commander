@@ -50,7 +50,9 @@ namespace {
 			 * @brief Close the descriptor if ownership has not been released.
 			 */
 			~FdGuard() {
-				if (fd != -1) posix::close(fd);
+				if (fd != -1) {
+					posix::close(fd);
+				}
 			}
 
 			/**
@@ -75,9 +77,12 @@ namespace {
 			int logical  = 0;
 			int physical = 0;
 
-			if (posix::ioctl(devFd, posix::kBLKSSZGET, &logical) < 0 || logical <= 0) return false;
-			if (posix::ioctl(devFd, posix::kBLKPBSZGET, &physical) < 0 || physical <= 0)
+			if (posix::ioctl(devFd, posix::kBLKSSZGET, &logical) < 0 || logical <= 0) {
+				return false;
+			}
+			if (posix::ioctl(devFd, posix::kBLKPBSZGET, &physical) < 0 || physical <= 0) {
 				physical = logical;
+			}
 
 			sectorSize = std::max(logical, physical);
 			return true;
@@ -164,13 +169,19 @@ namespace {
 
 				shutdownThreads();
 
-				if (row_.failed.load()) return false;
+				if (row_.failed.load()) {
+					return false;
+				}
 
 				posix::posix_fadvise(isoFd_, 0, 0, posix::kPOSIX_FADV_DONTNEED);
 
 				while (!aborted()) {
-					if (posix::fsync(devFd_) == 0) return finishIfComplete();
-					if (posix::error() == posix::kEINTR) continue;
+					if (posix::fsync(devFd_) == 0) {
+						return finishIfComplete();
+					}
+					if (posix::error() == posix::kEINTR) {
+						continue;
+					}
 					return row_.fail();
 				}
 
@@ -214,12 +225,18 @@ namespace {
 			 * from the owning thread are harmless.
 			 */
 			void shutdownThreads() {
-				if (std::exchange(threadsStopped_, true)) return;
+				if (std::exchange(threadsStopped_, true)) {
+					return;
+				}
 				stopReader_.store(true);
 				freeSlots_.release();
-				if (readerThread_.joinable()) readerThread_.join();
+				if (readerThread_.joinable()) {
+					readerThread_.join();
+				}
 				stopMonitor_.set_value();
-				if (monitorThread_.joinable()) monitorThread_.join();
+				if (monitorThread_.joinable()) {
+					monitorThread_.join();
+				}
 			}
 
 			/**
@@ -234,11 +251,15 @@ namespace {
 			 * @return true if the transfer completed; false if aborted or incomplete.
 			 */
 			bool finishIfComplete() {
-				if (localBytesWritten_ < geometry_.paddedSize) return false;
+				if (localBytesWritten_ < geometry_.paddedSize) {
+					return false;
+				}
 
 				// The complete image was written and fsynced independently of readback.
 				row_.writeCompleted.store(true);
-				if (verify_ && aborted()) return false;
+				if (verify_ && aborted()) {
+					return false;
+				}
 
 				row_.speed.store(write_telemetry::averageSpeed(geometry_.fileSize, startTime_));
 				row_.bytesWritten.store(directBytesWritten_.load());
@@ -281,7 +302,9 @@ namespace {
 				const auto size = std::min<std::uint64_t>(geometry_.bufferSize, geometry_.paddedSize - offset);
 				const auto logicalSize = std::min<std::uint64_t>(size, geometry_.fileSize - offset);
 				const auto n = usb_io::readChunk(isoFd_, data, logicalSize, [this] { return isCancelled(); });
-				if (n == usb_io::cancelledRead) return 0;
+				if (n == usb_io::cancelledRead) {
+					return 0;
+				}
 				if (n < 0 || static_cast<std::uint64_t>(n) != logicalSize) {
 					row_.fail();
 					return 0;
@@ -295,11 +318,15 @@ namespace {
 				std::uint64_t offset = 0;
 				for (std::size_t i = 0; offset < geometry_.paddedSize; i ^= 1) {
 					freeSlots_.acquire();
-					if (stopReader_.load()) return;
+					if (stopReader_.load()) {
+						return;
+					}
 					const auto length = fillSlot(buffers_[i].data, offset);
 					lengths_[i] = length;
 					ready_.release();
-					if (!length) return;
+					if (!length) {
+						return;
+					}
 					offset += length;
 				}
 			}
@@ -309,8 +336,12 @@ namespace {
 				const auto start = static_cast<posix::off_t>(localBytesWritten_);
 				while (!aborted()) {
 					const auto position = posix::lseek(devFd_, start, posix::kSEEK_SET);
-					if (position == start) return true;
-					if (position != -1 || posix::error() != posix::kEINTR) return false;
+					if (position == start) {
+						return true;
+					}
+					if (position != -1 || posix::error() != posix::kEINTR) {
+						return false;
+					}
 				}
 				return false;
 			}
@@ -328,8 +359,12 @@ namespace {
 					return writerCancelled_ ? false : row_.fail();
 
 				localBytesWritten_ += length;
-				if (aborted()) return false;
-				if (verify_) checksum_.update(data, length);
+				if (aborted()) {
+					return false;
+				}
+				if (verify_) {
+					checksum_.update(data, length);
+				}
 				return true;
 			}
 
@@ -338,7 +373,9 @@ namespace {
 				for (std::size_t i = 0; localBytesWritten_ < geometry_.paddedSize; i ^= 1) {
 					ready_.acquire();
 					const auto length = lengths_[i];
-					if (!length || !writeBuffer(buffers_[i].data, length)) return;
+					if (!length || !writeBuffer(buffers_[i].data, length)) {
+						return;
+					}
 					freeSlots_.release();
 				}
 			}
@@ -369,7 +406,6 @@ namespace {
 			bool threadsStopped_ = false;
 		};
 	} // namespace stream
-
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -426,37 +462,56 @@ namespace {
 bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std::size_t progressIndex, std::vector<ProgressInfo>& progressData) {
 	auto& row = progressData[progressIndex];
 	const auto& token = row.cancelToken;
-	if (observeUsbWriteCancellation(token, &row.cancelObserved)) return false;
+	if (observeUsbWriteCancellation(token, &row.cancelObserved)) {
+		return false;
+	}
 
 	io::FdGuard iso(posix::open(isoPath.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC));
-	if (iso.fd == -1) return row.fail();
+	if (iso.fd == -1) {
+		return row.fail();
+	}
 
 	posix::Stat sb;
-	if (!io::prepareIso(iso.fd, sb)) return row.fail();
+	if (!io::prepareIso(iso.fd, sb)) {
+		return row.fail();
+	}
 
-	if (iso_detect::hasWindowsInstallSignatures(iso.fd, sb.st_size))
+	if (iso_detect::hasWindowsInstallSignatures(iso.fd, sb.st_size)) {
 		return writeWindowsIsoToDevice(isoPath, device, progressIndex, progressData);
+	}
 
-	if (posix::lseek(iso.fd, 0, posix::kSEEK_SET) == -1) return row.fail();
+	if (posix::lseek(iso.fd, 0, posix::kSEEK_SET) == -1) {
+		return row.fail();
+	}
 	posix::posix_fadvise(iso.fd, 0, 0, posix::kPOSIX_FADV_SEQUENTIAL);
 
-	if (observeUsbWriteCancellation(token, &row.cancelObserved)) return false;
+	if (observeUsbWriteCancellation(token, &row.cancelObserved)) {
+		return false;
+	}
 	io::FdGuard dev(posix::open(device.c_str(),
 		(row.verifyRequested ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT | posix::kO_EXCL | posix::kO_CLOEXEC));
-	if (dev.fd == -1) return row.fail();
+	if (dev.fd == -1) {
+		return row.fail();
+	}
 
 	int sectorSize = 0;
-	if (!io::queryEffectiveSectorSize(dev.fd, sectorSize)) return row.fail();
+	if (!io::queryEffectiveSectorSize(dev.fd, sectorSize)) {
+		return row.fail();
+	}
 
 	const std::uint64_t fileSize = static_cast<std::uint64_t>(sb.st_size);
-	if (fileSize == 0) return row.fail();
+	if (fileSize == 0) {
+		return row.fail();
+	}
 
 	const std::uint64_t paddedSize = ((fileSize + sectorSize - 1) / sectorSize) * sectorSize;
 
 	const auto alignment = static_cast<std::size_t>(sectorSize);
 	const auto bufferSize = std::max(alignment, io::kDesiredBuffer / alignment * alignment);
 	io::IsoBufferPool buffers{AlignedBuffer(bufferSize, alignment), AlignedBuffer(bufferSize, alignment)};
-	if (!std::ranges::all_of(buffers, &AlignedBuffer::ok)) return row.fail();
+	if (!std::ranges::all_of(buffers, &AlignedBuffer::ok)) {
+		return row.fail();
+	}
 
 	const stream::StreamGeometry geometry{fileSize, paddedSize, bufferSize, alignment};
 	stream::IsoStreamer streamer(iso.fd, dev.fd, geometry, buffers, row);

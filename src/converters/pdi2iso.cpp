@@ -34,12 +34,19 @@ namespace {
 	 */
 	std::optional<LegacySectorLayout> detectPdiLayout(std::ifstream& input) {
 		const auto bytes = legacyLength(input);
-		if (legacyMatches(input, 32768, std::string_view("\x01" "CD001\x01\x00", 8))) return {};
-		if (!legacyMatches(input, 0, legacyPdiMagic)) return {};
-		if (legacyMatches(input, legacyPdiHeader, legacyPdiRaw))
+		if (legacyMatches(input, 32768, std::string_view("\x01" "CD001\x01\x00", 8))) {
+			return {};
+		}
+		if (!legacyMatches(input, 0, legacyPdiMagic)) {
+			return {};
+		}
+		if (legacyMatches(input, legacyPdiHeader, legacyPdiRaw)) {
 			return legacyLayout(input, bytes, 0, 2352, legacyPdiHeader);
+		}
 		// Other raw sync patterns (including upstream's RAW16) are not cooked data.
-		if (legacyMatches(input, legacyPdiHeader, legacySync)) return {};
+		if (legacyMatches(input, legacyPdiHeader, legacySync)) {
+			return {};
+		}
 		return legacyLayout(input, bytes, 0, legacyPayload, legacyPdiHeader);
 	}
 } // namespace

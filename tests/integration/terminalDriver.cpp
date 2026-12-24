@@ -200,7 +200,9 @@ namespace isocmd_tests {
 				auto start = menu("Main Menu", 0);
 				// Queue blank submissions together: every new menu must include its prompt.
 				terminal.send("\n\n\n\n");
-				for (int i = 0; i < 4; ++i) start = menu("Main Menu", start);
+				for (int i = 0; i < 4; ++i) {
+					start = menu("Main Menu", start);
+				}
 				terminal.send("invalid");
 				waitForInputRow(terminal, terminal.waitFor("invalid", start));
 				start = terminal.output.size(); terminal.resize(18, 55);

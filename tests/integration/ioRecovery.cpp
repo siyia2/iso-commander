@@ -31,7 +31,9 @@ namespace isocmd_tests {
 			 * @brief Prepare source and destination files for the transfer recovery tests.
 			 */
 			CopyFixture() {
-				for (std::size_t i = 0; i < data.size(); ++i) data[i] = static_cast<char>(i % 251);
+				for (std::size_t i = 0; i < data.size(); ++i) {
+					data[i] = static_cast<char>(i % 251);
+				}
 				writeFile(src, data);
 				writeFile(dst, "sentinel");
 			}
@@ -62,7 +64,9 @@ namespace isocmd_tests {
 					expected.update(data.data(), data.size());
 					CHECK(checksums == std::vector<std::uint64_t>{expected.value});
 				}
-				for (const auto& rule : plan.rules) CHECK(rule.consumed());
+				for (const auto& rule : plan.rules) {
+					CHECK(rule.consumed());
+				}
 				CHECK(total == expectedBytes);
 				CHECK(readFile(src) == data);
 				CHECK(readFile(dst) == (success ? data : data.substr(0, remaining)));
@@ -232,7 +236,9 @@ namespace isocmd_tests {
 	 * @brief Checks that Windows copy cancellation survives a UI flag reset.
 	 */
 	void windowsLatchedCancellation() {
-		for (bool buffered : {false, true}) checkLatchedWindowsCancellation(buffered);
+		for (bool buffered : {false, true}) {
+			checkLatchedWindowsCancellation(buffered);
+		}
 	}
 
 	/**
@@ -605,14 +611,18 @@ namespace isocmd_tests {
 			}
 			{
 				Plan p;
-				if (ntfs) p[Call::Truncate].set(output, {error(posix::kEINTR), {}});
+				if (ntfs) {
+					p[Call::Truncate].set(output, {error(posix::kEINTR), {}});
+				}
 				else p[Call::Truncate].set(output, {{}, {}, error(posix::kEINTR), {}});
 				f.run(p, true, f.data.size(), ntfs);
 				CHECK(p[Call::Truncate].calls.load() == (ntfs ? 2 : 4));
 			}
 			{
 				Plan p;
-				if (ntfs) p[Call::Truncate].set(output, {error(posix::kEIO), {}});
+				if (ntfs) {
+					p[Call::Truncate].set(output, {error(posix::kEIO), {}});
+				}
 				else p[Call::Truncate].set(output, {{}, {}, error(posix::kEIO), {}});
 				f.run(p, false, f.data.size(), ntfs);
 				CHECK(p[Call::Truncate].calls.load() == (ntfs ? 2 : 4));

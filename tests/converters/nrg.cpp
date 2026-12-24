@@ -17,7 +17,9 @@ namespace isocmd_tests {
 	 * @brief Generates NRG metadata independently from the production parser.
 	 */
 	static void nrgFixtureBe(std::string& bytes, std::uint64_t value, unsigned width) {
-		while (width) bytes.push_back(static_cast<char>(value >> (8 * --width)));
+		while (width) {
+			bytes.push_back(static_cast<char>(value >> (8 * --width)));
+		}
 	}
 
 	/**
@@ -70,7 +72,9 @@ namespace isocmd_tests {
 			for (bool dao : {false, true}) {
 				for (std::size_t offset : {0, 4096, 307200}) {
 					const auto fixture = makeNrgFixture(payload, offset, wide, dao);
-					if (wide && dao) CHECK(fixture.size() == offset + payload.size() + 156);
+					if (wide && dao) {
+						CHECK(fixture.size() == offset + payload.size() + 156);
+					}
 					writeFile(input, fixture);
 					std::atomic<std::size_t> completed{0};
 					CHECK(estimateConversionBatchBytes({input.string()}, ImageFormat::Nrg) == payload.size());

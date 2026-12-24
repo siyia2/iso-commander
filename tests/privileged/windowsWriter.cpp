@@ -32,7 +32,9 @@ namespace isocmd_tests {
 			 * @brief Unmount the temporary volume on scope exit.
 			 */
 			~Mounted() {
-				if (active) posix::umount2(path.c_str(), posix::kMNT_DETACH);
+				if (active) {
+					posix::umount2(path.c_str(), posix::kMNT_DETACH);
+				}
 				std::error_code ec;
 				fs::remove(path, ec);
 			}
@@ -116,15 +118,21 @@ namespace isocmd_tests {
 					CHECK(entry.is_regular_file());
 					CHECK(fs::is_regular_file(target));
 					CHECK(readFile(target) == readFile(entry.path()));
-					if (onFat) fatFiles.insert(rel);
-					if (full) CHECK(!fs::exists((onFat ? ntfs : fat) / rel));
+					if (onFat) {
+						fatFiles.insert(rel);
+					}
+					if (full) {
+						CHECK(!fs::exists((onFat ? ntfs : fat) / rel));
+					}
 				}
 			}
 			// FAT has no extra regular files. NTFS may expose filesystem metadata
 			// depending on its kernel driver, so check the exact placement of every
 			// fixture file above instead of assuming an empty metadata namespace.
 			for (const auto& entry : fs::recursive_directory_iterator(fat)) {
-				if (entry.is_regular_file()) CHECK(fatFiles.contains(entry.path().lexically_relative(fat)));
+				if (entry.is_regular_file()) {
+					CHECK(fatFiles.contains(entry.path().lexically_relative(fat)));
+				}
 			}
 		}
 	} // namespace
@@ -175,7 +183,9 @@ namespace isocmd_tests {
 			const auto target = loop + "p" + std::to_string(n);
 			posix::Stat existing{};
 			CHECK(posix::lstat(target.c_str(), &existing) == -1 && posix::error() == posix::kENOENT);
-			if (n == 1 || full) fs::create_symlink(target, n == 1 ? fatPart : ntfsPart);
+			if (n == 1 || full) {
+				fs::create_symlink(target, n == 1 ? fatPart : ntfsPart);
+			}
 		}
 	}
 
@@ -191,7 +201,9 @@ namespace isocmd_tests {
 		CHECK(fs::exists(second) == full);
 		std::size_t partitions = 0;
 		for (const auto& entry : fs::directory_iterator(sys))
-			if (fs::exists(entry.path() / "partition")) ++partitions;
+			if (fs::exists(entry.path() / "partition")) {
+				++partitions;
+			}
 		CHECK(partitions == (full ? 2u : 1u));
 	}
 
@@ -210,7 +222,9 @@ namespace isocmd_tests {
 			ntfs.open(ntfsPart, driver);
 		}
 		checkTree(source, fat.path, ntfs.path, full);
-		if (full) ntfs.close();
+		if (full) {
+			ntfs.close();
+		}
 		fat.close();
 		CHECK(readFile("/proc/self/mountinfo") == before);
 	}
@@ -272,7 +286,9 @@ namespace isocmd_tests {
 			createPartitionAliases(loop, device, fatPart, ntfsPart, full);
 			std::uint64_t total = 0;
 			for (const auto& entry : fs::recursive_directory_iterator(source))
-				if (entry.is_regular_file()) total += entry.file_size();
+				if (entry.is_regular_file()) {
+					total += entry.file_size();
+				}
 			CHECK(total > 4 * 1024 * 1024);
 			const auto before = readFile("/proc/self/mountinfo");
 			// Each invocation runs in its own process with isolated configuration.

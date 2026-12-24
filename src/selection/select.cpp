@@ -60,10 +60,12 @@ namespace {
 		 * @brief Bind the conversion list to its cache and format metadata.
 		 */
 		ImageList(const std::string& key, Paths& files, bool& list) : key(key), files(files), list(list) {
-			if (auto kind = ImageCacheStore::kindFor(key))
+			if (auto kind = ImageCacheStore::kindFor(key)) {
 				cache = &imageCaches.entry(*kind).files;
-			if (auto info = imageInfoForKey(key))
+			}
+			if (auto info = imageInfoForKey(key)) {
 				operation = info->operation;
+			}
 		}
 
 		/**
@@ -96,8 +98,9 @@ namespace {
 			(isFiltered && !useSourceList) ? filteredFiles : sourceList;
 
 		if (operation == "mount" || isUnmount) {
-			if (isUnmount)
+			if (isUnmount) {
 				resetFilterAfterOperation = true;
+			}
 			processInputForMountOrUmount(inputString, activeList, resetFilterAfterOperation, verbose,
 				isUnmount);
 		} else if (operation == "write2usb") {
@@ -161,8 +164,9 @@ namespace {
 		 */
 		void resetFilter(bool escape) {
 			if constexpr (!iso) {
-				if (escape && list.cache)
+				if (escape && list.cache) {
 					list.files = *list.cache;
+				}
 				list.sort = false;
 			}
 			v.isFiltered = false;
@@ -177,7 +181,9 @@ namespace {
 		bool draw(bool repaint) {
 			if constexpr (iso) {
 				const bool ok = list.unmount ? loadAndDisplayMountedISOs(list.dirs, state) : loadAndDisplayIso(state);
-				if (ok && !repaint) v.resetFilterAfterOperation = false;
+				if (ok && !repaint) {
+					v.resetFilterAfterOperation = false;
+				}
 				return ok;
 			} else {
 				bool noSort = false;
@@ -200,8 +206,9 @@ namespace {
 			setupSignalHandlerCancellations();
 			GlobalState::g_operationCancelled.store(false);
 			editorClearHistory();
-			if (!v.isFiltered)
+			if (!v.isFiltered) {
 				v.originalPage = v.currentPage;
+			}
 			if constexpr (iso) {
 				history = false;
 				if (!list.unmount) {
@@ -217,9 +224,13 @@ namespace {
 		void watch()
 			requires iso
 		{
-			if (list.unmount || !state->workers.isImportRunning.load()) return;
+			if (list.unmount || !state->workers.isImportRunning.load()) {
+				return;
+			}
 			bool expected = false;
-			if (!state->workers.isWatcherRunning.compare_exchange_strong(expected, true)) return;
+			if (!state->workers.isWatcherRunning.compare_exchange_strong(expected, true)) {
+				return;
+			}
 			std::thread([owner = state] {
 				refreshListAfterAutoUpdate(owner);
 				owner->workers.isWatcherRunning.store(false);
@@ -236,7 +247,9 @@ namespace {
 				state->workers.isImportRunning.load())
 				return false;
 			std::erase_if(list.threads, [](std::thread& t) {
-				if (!t.joinable()) return false;
+				if (!t.joinable()) {
+					return false;
+				}
 				t.join();
 				return true;
 			});
@@ -301,7 +314,9 @@ namespace {
 		 * @brief Apply a requested filter and update the active selection view.
 		 */
 		bool filter(const std::string& input) {
-			if (!input.starts_with('/')) return false;
+			if (!input.starts_with('/')) {
+				return false;
+			}
 			// A conversion command beginning with '/' is consumed even if it
 			// isn't the exact prompt command. ISO selection passes it on.
 			auto lock = isoListStore.deferredLock();
@@ -314,7 +329,9 @@ namespace {
 					redraw = true;
 					return true;
 				}
-				if (input != "/") return false;
+				if (input != "/") {
+					return false;
+				}
 				lock.lock();
 				ctx.commit.sourceOverride = v.isoPending.source;
 				ctx.preview.listType = list.unmount ? "MOUNTED_ISOS" : "ISO_FILES";
@@ -339,7 +356,9 @@ namespace {
 		 * @brief Record pending selections by path so sorting cannot change their targets.
 		 */
 		bool stage(const std::string& input) {
-			if (input.find(';') == std::string::npos) return false;
+			if (input.find(';') == std::string::npos) {
+				return false;
+			}
 			if constexpr (iso) {
 				auto lock = isoListStore.lock();
 				const auto& source = *v.isoPending.source;
@@ -371,7 +390,9 @@ namespace {
 			if (input == "P") {
 				auto lock = isoListStore.lock();
 				batch = resolve(*v.isoPending.source);
-				if (batch.empty()) return clearPending();
+				if (batch.empty()) {
+					return clearPending();
+				}
 			}
 			processOperation(input == "P" ? batch : input, v.isFiltered, v.filteredFiles, list.dirs,
 				list.operation, v.resetFilterAfterOperation, history, input == "P");
@@ -386,13 +407,16 @@ namespace {
 			const bool staged = input == "P";
 			const bool useCache = staged && v.isFiltered && list.cache;
 			Paths snapshot;
-			if (useCache)
+			if (useCache) {
 				snapshot = *list.cache;
+			}
 			auto& files = useCache ? snapshot : list.files;
 			std::string batch;
 			if (staged) {
 				batch = resolve(files);
-				if (batch.empty()) return clearPending();
+				if (batch.empty()) {
+					return clearPending();
+				}
 			}
 			bool verbose = false;
 			processInputForConversions(staged ? batch : input, files, imageFormatForKey(list.key), verbose);
@@ -400,12 +424,15 @@ namespace {
 				keys.restore();
 				clearPending();
 			};
-			if (staged)
+			if (staged) {
 				restore();
-			if (verbose)
+			}
+			if (verbose) {
 				verbosePrint(list.operation, VerboseLayout::Conversion);
-			if (!staged)
+			}
+			if (!staged) {
 				restore();
+			}
 		}
 
 		/**
@@ -433,7 +460,9 @@ namespace {
 						redraw = false;
 						return true;
 					}
-					if (refresh(input)) return true;
+					if (refresh(input)) {
+						return true;
+					}
 				}
 				submit(input);
 			}
@@ -444,7 +473,9 @@ namespace {
 		 * @brief Route a submitted line through navigation, filtering and staging before execution.
 		 */
 		void submit(const std::string& input) {
-			if (paginate(input) || filter(input) || stage(input)) return;
+			if (paginate(input) || filter(input) || stage(input)) {
+				return;
+			}
 			redraw = true;
 			if constexpr (iso) {
 				runIso(input);
@@ -470,21 +501,27 @@ namespace {
 			for (;;) {
 				begin();
 				SyncOutput frame;
-				if (!redraw)
+				if (!redraw) {
 					rewindToPromptRow();
+				}
 				else {
-					if (!draw(false)) break;
+					if (!draw(false)) {
+						break;
+					}
 					std::cout << "\n";
 				}
 				if constexpr (iso)
 					watch();
 				auto input = prompt();
 				if (!input) {
-					if (v.isFiltered)
+					if (v.isFiltered) {
 						resetFilter(false);
+					}
 					break;
 				}
-				if (!dispatch(*input)) break;
+				if (!dispatch(*input)) {
+					break;
+				}
 			}
 		}
 	};
@@ -497,8 +534,9 @@ void selectForIsoFiles(const std::string& operation, std::vector<std::thread>& t
 	std::shared_ptr<RefreshState> state) {
 	static Paths dirs;
 	dirs.reserve(1000);
-	if (!state)
+	if (!state) {
 		state = std::make_shared<RefreshState>();
+	}
 	IsoList list{operation, dirs, threads};
 	Selection<IsoList> session(list, state->list, state);
 	state->list.filteredFiles.reserve(1000);

@@ -44,13 +44,17 @@ std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile) {
  * remain unchanged. All status markers are followed by a space.
  */
 std::string formatVerboseLine(std::string_view operation, std::string_view line) {
-	if (line.empty()) return {};
+	if (line.empty()) {
+		return {};
+	}
 
 	// Result producers prefix their text with theme SGR sequences.
 	std::size_t offset = 0;
 	while (line.substr(offset).starts_with("\033[")) {
 		const auto end = line.find('m', offset + 2);
-		if (end == std::string_view::npos) break;
+		if (end == std::string_view::npos) {
+			break;
+		}
 		offset = end + 1;
 	}
 
@@ -62,7 +66,9 @@ std::string formatVerboseLine(std::string_view operation, std::string_view line)
 
 	const auto body = line.substr(offset);
 	for (std::string_view status : {"✓ ", "– ", "✗ "}) {
-		if (!body.starts_with(status)) continue;
+		if (!body.starts_with(status)) {
+			continue;
+		}
 		result.append(line.substr(0, offset + status.size()))
 			.append(operationColor).append(operation)
 			.append(theme.label).append(": ")
@@ -73,7 +79,9 @@ std::string formatVerboseLine(std::string_view operation, std::string_view line)
 
 	// Token and destination validation messages have no preexisting status.
 	appendText(result, {theme.error, "✗ ", operationColor, operation, theme.label, ": ", theme.error, line});
-	if (!offset) result.append(theme.reset);
+	if (!offset) {
+		result.append(theme.reset);
+	}
 	return result;
 }
 
@@ -96,13 +104,15 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
 		auto group = [&](const auto& messages, std::optional<MountRecKind> kind, bool error = false) {
 			bool first = true;
 			auto emit = [&](std::string_view message) {
-				if (first && printed)
+				if (first && printed) {
 					std::cout << "\n";
+				}
 				first = false;
 				printed = true;
 				const auto line = formatVerboseLine(operation, message);
-				if (error)
+				if (error) {
 					std::cerr << vt.red << line << vt.reset << "\n";
+				}
 				else
 					std::cout << line << "\n";
 			};
@@ -110,17 +120,23 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
 			std::vector<std::string_view> views(messages.begin(), messages.end());
 			std::sort(views.begin(), views.end(),
 				[](auto a, auto b) { return mount_records::compareIgnoreCase(a, b) < 0; });
-			for (auto item : views)
+			for (auto item : views) {
 				emit(item);
-			if (!kind) return;
-			if (mount)
+			}
+			if (!kind) {
+				return;
+			}
+			if (mount) {
 				forEachMountLine(*kind, emit);
-			else if (layout == VerboseLayout::Basic)
+			}
+			else if (layout == VerboseLayout::Basic) {
 				forEachUmountLine(*kind == MountRecKind::Completed, emit);
+			}
 		};
 		group(verboseResults.view().operationCompleted, MountRecKind::Completed);
-		if (layout != VerboseLayout::Basic)
+		if (layout != VerboseLayout::Basic) {
 			group(verboseResults.view().operationSkipped, MountRecKind::Skipped);
+		}
 		group(verboseResults.view().operationFailed, MountRecKind::Failed, mount);
 		group(verboseResults.view().uniqueErrorTokenMessages, std::nullopt, mount);
 	});
@@ -133,9 +149,13 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
  */
 void displayErrors() {
 	auto& errors = verboseResults.view().uniqueErrorTokenMessages;
-	if (errors.empty()) return;
+	if (errors.empty()) {
+		return;
+	}
 	std::cout << "\n";
-	for (const auto& error : errors) std::cout << error << "\n";
+	for (const auto& error : errors) {
+		std::cout << error << "\n";
+	}
 	verboseResults.clearInputErrors();
 }
 
@@ -233,7 +253,9 @@ namespace {
 		const VerboseAndDatabaseTheme& vt) {
 		appendText(output, {color, "Invalid paths omitted from search: ", vt.red});
 		for (auto it = paths.begin(); it != paths.end(); ++it) {
-			if (it != paths.begin()) output += ' ';
+			if (it != paths.begin()) {
+				output += ' ';
+			}
 			appendText(output, {"'", *it, "'"});
 		}
 		output += color;
@@ -245,7 +267,9 @@ namespace {
 	 * @param uniqueErrorMessages Deduplicated system-level I/O errors encountered during scanning.
 	 */
 	void printUniqueErrorMessages(const std::unordered_set<std::string>& uniqueErrorMessages) {
-		if (uniqueErrorMessages.empty()) return;
+		if (uniqueErrorMessages.empty()) {
+			return;
+		}
 
 		for (const auto& error : uniqueErrorMessages) {
 			std::cout << error;
@@ -282,11 +306,15 @@ namespace {
 
 	/** @brief Show the zero total only for an all-invalid search with no processed files. */
 	void printScanTotals(const DatabaseRefreshReport& report, const VerboseAndDatabaseTheme& vt) {
-		if (report.hasValidPaths)
+		if (report.hasValidPaths) {
 			std::cout << "\r" << color << "Total files processed: " << report.totalProcessed << "\n";
-		if (report.invalidPaths.empty()) return;
-		if (!report.totalProcessed && !report.hasValidPaths)
+		}
+		if (report.invalidPaths.empty()) {
+			return;
+		}
+		if (!report.totalProcessed && !report.hasValidPaths) {
 			std::cout << "\r" << color << "Total files processed: 0\n" << std::flush;
+		}
 		std::string paths("\n");
 		appendInvalidPaths(paths, report.invalidPaths, vt);
 		std::cout << paths << "\n";
@@ -309,7 +337,9 @@ namespace {
 		SyncOutput sync;
 		clearScrollBuffer();
 
-		if (repaintCallerHeader) repaintCallerHeader();
+		if (repaintCallerHeader) {
+			repaintCallerHeader();
+		}
 		std::cout << "\n";
 		printScanTotals(report, vt);
 		printUniqueErrorMessages(report.uniqueErrorMessages);
@@ -352,7 +382,9 @@ static std::string formatSearchDiagnostics(ImageSearchReportContext& req,
 	}
 	req.searchErrors.clear();
 	req.invalidDirectoryPaths.clear();
-	if (!req.directoryPaths.empty() && output.starts_with("\n\n\n")) output.erase(0, 1);
+	if (!req.directoryPaths.empty() && output.starts_with("\n\n\n")) {
+		output.erase(0, 1);
+	}
 	return output;
 }
 
@@ -368,7 +400,9 @@ static std::string formatSearchDiagnostics(ImageSearchReportContext& req,
 static void printDiscoveryStatusBlocks(const ImageSearchReportContext& req,
 	const VerboseAndDatabaseTheme& vt,
 	const bool hasFindContent) {
-	if (GlobalState::g_operationCancelled.load()) return;
+	if (GlobalState::g_operationCancelled.load()) {
+		return;
+	}
 
 	const char* const sectionPrefix = hasFindContent ? "\n\n" : "\n";
 
@@ -421,7 +455,9 @@ void verboseImageSearchResults(ImageSearchReportContext& req,
 	pressEnterToContinueWithRepaint([&] {
 		SyncOutput sync;
 		clearScrollBuffer();
-		if (repaintCallerHeader) repaintCallerHeader();
+		if (repaintCallerHeader) {
+			repaintCallerHeader();
+		}
 		if (hadDirectories) {
 			std::cout << "\n\r" << color << "Total files processed: " << totalProcessed << vt.reset;
 		}

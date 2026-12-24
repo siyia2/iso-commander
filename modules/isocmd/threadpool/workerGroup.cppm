@@ -54,8 +54,9 @@ public:
 	 */
 	template <class F> void submit(F&& fn) {
 		// If capacity was underestimated, allocate before starting another job.
-		if (jobs.size() == jobs.capacity())
+		if (jobs.size() == jobs.capacity()) {
 			jobs.reserve(jobs.size() * 2 + 1);
+		}
 		jobs.push_back(pool.enqueue(std::forward<F>(fn)));
 	}
 
@@ -64,8 +65,9 @@ public:
 	 */
 	void wait() noexcept {
 		for (auto& job : jobs)
-			if (job.valid())
+			if (job.valid()) {
 				job.wait();
+			}
 	}
 
 	/**
@@ -74,8 +76,9 @@ public:
 	void collect()
 		requires std::is_void_v<Result>
 	{
-		for (auto& job : jobs)
+		for (auto& job : jobs) {
 			job.get();
+		}
 	}
 
 	/**
@@ -98,7 +101,9 @@ public:
  */
 export template <class Work, class Sink>
 void processChunks(std::size_t count, std::size_t cap, Work work, Sink consume) {
-	if (!count || !cap) return;
+	if (!count || !cap) {
+		return;
+	}
 	auto& pool = getStaticThreadPool();
 	const auto workers = std::min({pool.threadCount(), cap, count});
 	const auto step = 1 + (count - 1) / workers;

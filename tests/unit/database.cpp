@@ -61,7 +61,9 @@ namespace isocmd_tests {
 		// Simulate an oversized file created by an older release. A repeated
 		// valid path keeps the fixture small while exercising the cleanup writer.
 		std::string seed = oldest + '\n' + missing + '\n';
-		for (std::size_t i = 0; i < count + 1; ++i) seed += line;
+		for (std::size_t i = 0; i < count + 1; ++i) {
+			seed += line;
+		}
 		writeFile(GlobalState::databaseFilePath, seed);
 		std::vector<std::string> loaded;
 		removeNonExistentPathsFromDatabase(loaded);
@@ -165,7 +167,9 @@ namespace isocmd_tests {
 		}
 		std::vector<std::jthread> workers;
 		for (int w = 0; w<4; ++w) workers.emplace_back([&, w] {
-			for (int j = 0; j<8; ++j) saveToDatabase({a, expected[2+w*8+j]}, nullptr);
+			for (int j = 0; j<8; ++j) {
+				saveToDatabase({a, expected[2+w*8+j]}, nullptr);
+			}
 		});
 		workers.clear();
 		loadFromDatabase(loaded);

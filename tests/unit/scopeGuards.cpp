@@ -27,8 +27,12 @@ namespace isocmd_tests {
 		void changeFlag(std::atomic<bool>& flag, bool early, bool fail) {
 			AtomicFlagGuard guard(flag);
 			CHECK(flag.load());
-			if (fail) throw Unwind{};
-			if (early) return;
+			if (fail) {
+				throw Unwind{};
+			}
+			if (early) {
+				return;
+			}
 			CHECK(flag.load());
 		}
 
@@ -50,8 +54,12 @@ namespace isocmd_tests {
 			g_editorPendingText = "stashed input";
 			g_editorCompletionMode = 1;
 			nowUnmounting = unmount; // destructor must check the current state
-			if (fail) throw Unwind{};
-			if (early) return;
+			if (fail) {
+				throw Unwind{};
+			}
+			if (early) {
+				return;
+			}
 			CHECK(state.list.isoPending.paths == paths);
 		}
 	}

@@ -100,7 +100,6 @@ export {
 				IsoPendingScope& operator=(const IsoPendingScope&) = delete;
 			};
 		} // namespace pending
-
 	} // namespace select_shared
 
 	/**

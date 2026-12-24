@@ -45,7 +45,9 @@ import isocmd.ui.display.themes;
  * @brief Redraw the active preview or restore the caller's list and filter input.
  */
 static void repaintOnResize(FilterPrompt& ctx, const std::vector<std::string>& previewSource) {
-	if (repaintLivePreviewOnResizeIfConfigured()) return;
+	if (repaintLivePreviewOnResizeIfConfigured()) {
+		return;
+	}
 
 	if (ctx.preview.pendingIndices &&
 		ctx.preview.hasPendingSelection &&
@@ -84,8 +86,9 @@ static void repaintOnResize(FilterPrompt& ctx, const std::vector<std::string>& p
  */
 void runFilterPrompt(FilterPrompt ctx) {
 	std::optional<AtomicFlagGuard> suppress;
-	if (ctx.preview.state)
+	if (ctx.preview.state) {
 		suppress.emplace(ctx.preview.state->refresh.suppressPendingRefresh);
+	}
 	reset_custom_keybindingsForSelect(); // history navigation and Escape
 	const auto theme = getFilterTheme("", false);
 	const auto prompt = theme.filter + "Filter: " + theme.reset;
@@ -103,19 +106,24 @@ void runFilterPrompt(FilterPrompt ctx) {
 		auto query = editLineWithResize(prompt, [&] { repaintOnResize(ctx, source); });
 		deactivateLivePreview();
 		if (!query || query->starts_with('\x1b')) {
-			if (!query)
+			if (!query) {
 				std::cout << "\n";
+			}
 
-			if (livePreviewWasRepainted())
+			if (livePreviewWasRepainted()) {
 				ctx.commit.needsScreenClear = true;
+			}
 
 			break;
 		}
-		if (!applyFilterCore(*query, ctx.commit, names, unmountKey)) continue;
+		if (!applyFilterCore(*query, ctx.commit, names, unmountKey)) {
+			continue;
+		}
 		editorAddHistory(*query);
 		saveHistory(HistoryKind::FilterTerm);
-		if (ctx.sortAfterCommit)
+		if (ctx.sortAfterCommit) {
 			*ctx.sortAfterCommit = true;
+		}
 		break;
 	}
 	editorClearHistory();

@@ -37,7 +37,9 @@ namespace {
 	Entries selectedEntries(const FileOperationOptions& options, const std::vector<std::vector<int>>& chunks) {
 		Entries entries;
 		for (int index : chunks | std::views::join) {
-			if (index <= 0 || std::size_t(index) > options.isoFiles.size()) continue;
+			if (index <= 0 || std::size_t(index) > options.isoFiles.size()) {
+				continue;
+			}
 			auto [dir, name] = extractDirectoryAndFilename(options.isoFiles[index - 1], "cp_mv_rm");
 			entries.push_back(buildDisplaySrc(dir, name));
 		}
@@ -86,7 +88,9 @@ namespace {
 		for (;;) {
 			EditorKeyBindGuard guard;
 			const auto answer = handlePaginatedDisplay(entries, prompt, setup, page, true);
-			if (!answer.empty()) return answer == "Y" || answer == "y";
+			if (!answer.empty()) {
+				return answer == "Y" || answer == "y";
+			}
 		}
 	}
 } // namespace
@@ -118,21 +122,33 @@ static std::string validateDestinationPath(const std::string& path, bool allowMi
 	};
 	auto denied = [&] { return error("Permission denied accessing path ", "."); };
 
-	if (!path.starts_with('/')) return error("Path ", " must be absolute (start with '/').");
+	if (!path.starts_with('/')) {
+		return error("Path ", " must be absolute (start with '/').");
+	}
 	for (unsigned char c : path)
-		if (std::iscntrl(c)) return error("Control characters in path ", ".");
+		if (std::iscntrl(c)) {
+			return error("Control characters in path ", ".");
+		}
 
 	posix::Stat pathStat{};
 	if (posix::stat(path.c_str(), &pathStat) != 0) {
 		const int code = posix::error();
-		if (allowMissing && code == posix::kENOENT) return {};
-		if (code == posix::kEACCES || code == posix::kEPERM) return denied();
+		if (allowMissing && code == posix::kENOENT) {
+			return {};
+		}
+		if (code == posix::kEACCES || code == posix::kEPERM) {
+			return denied();
+		}
 		const auto reason = std::error_code(code, std::generic_category()).message();
 		return error("Path ", " cannot be accessed: " + reason + ".");
 	}
 
-	if (!posix::isDirectory(pathStat.st_mode)) return error("", " is not a directory.");
-	if (posix::access(path.c_str(), posix::kR_OK | posix::kX_OK) != 0) return denied();
+	if (!posix::isDirectory(pathStat.st_mode)) {
+		return error("", " is not a directory.");
+	}
+	if (posix::access(path.c_str(), posix::kR_OK | posix::kX_OK) != 0) {
+		return denied();
+	}
 	return {};
 }
 
@@ -161,7 +177,9 @@ static std::error_code setNewDestinationOwner(const fs::path& path,
 
 	const int fd = posix::open(path.c_str(),
 		posix::kO_RDONLY | posix::kO_DIRECTORY | posix::kO_NOFOLLOW | posix::kO_CLOEXEC);
-	if (fd < 0) return {posix::error(), std::generic_category()};
+	if (fd < 0) {
+		return {posix::error(), std::generic_category()};
+	}
 
 	std::error_code ec;
 	posix::Stat st{};
@@ -191,8 +209,12 @@ static std::error_code createDestinationDirectories(const fs::path& path,
 	std::error_code ec;
 	for (auto current = path; ; current = current.parent_path()) {
 		const auto status = fs::status(current, ec);
-		if (fs::is_directory(status)) break;
-		if (ec && ec != std::errc::no_such_file_or_directory) return ec;
+		if (fs::is_directory(status)) {
+			break;
+		}
+		if (ec && ec != std::errc::no_such_file_or_directory) {
+			return ec;
+		}
 		if (fs::exists(status) || current.empty() || current == current.parent_path()) {
 			return std::make_error_code(std::errc::not_a_directory);
 		}
@@ -204,7 +226,9 @@ static std::error_code createDestinationDirectories(const fs::path& path,
 
 	for (auto it = missing.rbegin(); it != missing.rend(); ++it) {
 		const bool created = fs::create_directory(*it, ec);
-		if (ec) return ec;
+		if (ec) {
+			return ec;
+		}
 		if (created) {
 			if (auto ownerError = setNewDestinationOwner(*it, uid, gid); ownerError) {
 				return ownerError;
@@ -220,23 +244,32 @@ static std::error_code createDestinationDirectories(const fs::path& path,
  */
 static std::string prepareDestinations(std::string input, FileOperationOptions& options) {
 	const bool overwrite = input.ends_with(" -o");
-	if (overwrite) input.resize(input.size() - 3);
+	if (overwrite) {
+		input.resize(input.size() - 3);
+	}
 	Entries paths;
 	std::string_view remaining(input), token;
 	while (nextSemicolonPath(remaining, token)) {
 		std::string path(token);
 		trimPathToken(path);
-		if (auto error = validateDestinationPath(path, true); !error.empty()) return error;
+		if (auto error = validateDestinationPath(path, true); !error.empty()) {
+			return error;
+		}
 		paths.push_back(std::move(path));
 	}
 
 	const auto [uid, gid] = invokingOwner();
 	std::string normalized;
 	for (const auto& path : paths) {
-		if (const auto ec = createDestinationDirectories(path, uid, gid); ec)
+		if (const auto ec = createDestinationDirectories(path, uid, gid); ec) {
 			return destinationError(path, "Cannot create destination ", ": " + ec.message() + ".");
-		if (auto error = validateDestinationPath(path); !error.empty()) return error;
-		if (!normalized.empty()) normalized += ';';
+		}
+		if (auto error = validateDestinationPath(path); !error.empty()) {
+			return error;
+		}
+		if (!normalized.empty()) {
+			normalized += ';';
+		}
 		normalized += path;
 	}
 	options.destinationInput = std::move(normalized);
@@ -255,7 +288,9 @@ static bool chooseDestination(const Entries& entries, const std::string& prompt,
 		setupSignalHandlerCancellations();
 		restoreLineEditorBuffer();
 		editorBindKeySequence("\033", exit_handler);
-		if (!copy) resetFilter = true;
+		if (!copy) {
+			resetFilter = true;
+		}
 		if (!turning) {
 			filterHistory = false;
 			loadHistory(HistoryKind::FolderPath);
@@ -272,7 +307,9 @@ static bool chooseDestination(const Entries& entries, const std::string& prompt,
 			EditorStartupHookGuard startup;
 			input = handlePaginatedDisplay(entries, prompt, setup, page);
 		}
-		if (input == "EOF_SIGNAL") return false;
+		if (input == "EOF_SIGNAL") {
+			return false;
+		}
 		if (input == "\x1b") {
 			resetFilter = false;
 			return false;
@@ -281,10 +318,16 @@ static bool chooseDestination(const Entries& entries, const std::string& prompt,
 			helpSearches(true, false, copy);
 			continue;
 		}
-		if (input.empty()) continue;
+		if (input.empty()) {
+			continue;
+		}
 		auto error = prepareDestinations(std::move(input), options);
-		if (!error.empty()) verboseResults.addInputError(std::move(error));
-		else if (!options.destinationInput.empty()) return true;
+		if (!error.empty()) {
+			verboseResults.addInputError(std::move(error));
+		}
+		else if (!options.destinationInput.empty()) {
+			return true;
+		}
 	}
 }
 

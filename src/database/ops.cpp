@@ -31,7 +31,9 @@ std::optional<std::string> normalizeIsoSearchPath(std::string_view path) {
 	// components and repeated separators on the filesystem-aware path below.
 	if (path.starts_with('/') && !path.contains("/.") && !path.contains("//")) {
 		std::string result(path);
-		if (result.size() > 1 && result.back() == '/') result.pop_back();
+		if (result.size() > 1 && result.back() == '/') {
+			result.pop_back();
+		}
 		return result;
 	}
 	const fs::path original(path);
@@ -45,14 +47,20 @@ std::optional<std::string> normalizeIsoSearchPath(std::string_view path) {
 		std::error_code ec;
 		if (!fs::equivalent(original, normalized, ec)) {
 			normalized = fs::canonical(original, ec);
-			if (ec) return std::nullopt;
+			if (ec) {
+				return std::nullopt;
+			}
 		}
 	}
 
-	if (normalized.has_root_directory() && !normalized.has_relative_path()) return "/";
+	if (normalized.has_root_directory() && !normalized.has_relative_path()) {
+		return "/";
+	}
 
 	std::string result = normalized.string();
-	if (result.size() > 1 && result.back() == '/') result.pop_back();
+	if (result.size() > 1 && result.back() == '/') {
+		result.pop_back();
+	}
 	return result;
 }
 
@@ -81,7 +89,9 @@ static std::size_t checkPathsParallel(
 		[&](std::size_t begin, std::size_t end) {
 			std::size_t local = 0;
 			for (auto i = begin; i < end; ++i) {
-				if (posix::access(cache[i].c_str(), posix::kF_OK) != 0) continue;
+				if (posix::access(cache[i].c_str(), posix::kF_OK) != 0) {
+					continue;
+				}
 				pathExists[i] = 1;
 				++local;
 			}
@@ -100,7 +110,9 @@ static std::size_t trimCacheToByteLimit(std::vector<std::string>& cache) {
 	auto first = cache.end();
 	while (first != cache.begin()) {
 		const auto previous = std::prev(first);
-		if (previous->size() >= remaining) break;
+		if (previous->size() >= remaining) {
+			break;
+		}
 		remaining -= previous->size() + 1;
 		first = previous;
 	}
@@ -122,7 +134,9 @@ namespace {
 		 * @brief Unlock the database before closing the original descriptor.
 		 */
 		~Snapshot() {
-			if (fd < 0) return;
+			if (fd < 0) {
+				return;
+			}
 			posix::flock(fd, posix::kLOCK_UN);
 			posix::close(fd);
 		}
@@ -133,9 +147,13 @@ namespace {
 		const auto path = GlobalState::databaseFilePath + ".lock";
 		const int fd = posix::open(path.c_str(), posix::kO_RDWR | posix::kO_CREAT |
 			posix::kO_CLOEXEC | posix::kO_NOFOLLOW, 0600);
-		if (fd < 0) return -1;
+		if (fd < 0) {
+			return -1;
+		}
 		while (posix::flock(fd, posix::kLOCK_EX) != 0) {
-			if (posix::error() == posix::kEINTR) continue;
+			if (posix::error() == posix::kEINTR) {
+				continue;
+			}
 			posix::close(fd);
 			return -1;
 		}
@@ -150,13 +168,18 @@ namespace {
 	 * and partial writes during imports.
 	 */
 	bool writeRows(int fd, std::string_view data, DatabaseWrite mode) {
-		if (mode == DatabaseWrite::Prune)
+		if (mode == DatabaseWrite::Prune) {
 			return posix::write(fd, data.data(), data.size()) == static_cast<posix::ssize_t>(data.size());
+		}
 
 		while (!data.empty()) {
 			const auto n = posix::write(fd, data.data(), data.size());
-			if (n < 0 && posix::error() == posix::kEINTR) continue;
-			if (n <= 0) return false;
+			if (n < 0 && posix::error() == posix::kEINTR) {
+				continue;
+			}
+			if (n <= 0) {
+				return false;
+			}
 			data.remove_prefix(n);
 		}
 		return true;
@@ -167,7 +190,9 @@ namespace {
 	 */
 	bool syncDirectory(const std::filesystem::path& directory) {
 		const int fd = posix::open(directory.c_str(), posix::kO_RDONLY | posix::kO_DIRECTORY);
-		if (fd < 0) return false;
+		if (fd < 0) {
+			return false;
+		}
 		const bool synced = posix::fsync(fd) == 0;
 		posix::close(fd);
 		return synced;
@@ -188,7 +213,9 @@ namespace {
 		const auto parent = path.parent_path();
 		auto temp = (parent / "iso_commander_database_saved_XXXXXX").string();
 		const int fd = posix::mkstemp(temp.data());
-		if (fd < 0) return false;
+		if (fd < 0) {
+			return false;
+		}
 		const bool written = posix::fchmod(fd, 0644) == 0 &&
 			writeRows(fd, output, mode) && posix::fsync(fd) == 0;
 		const bool closed = posix::close(fd) == 0;
@@ -213,9 +240,13 @@ namespace {
 			}
 			return {};
 		}
-		if (posix::flock(file.fd, posix::kLOCK_SH) < 0) return {};
+		if (posix::flock(file.fd, posix::kLOCK_SH) < 0) {
+			return {};
+		}
 		const int copy = posix::dup(file.fd);
-		if (copy < 0) return {};
+		if (copy < 0) {
+			return {};
+		}
 		auto* stream = posix::fdopen(copy, "r");
 		if (!stream) {
 			posix::close(copy);
@@ -227,8 +258,12 @@ namespace {
 		std::size_t size = 0;
 		while (posix::getline(&buffer, &size, stream) != -1) {
 			std::string_view line(buffer);
-			if (line.ends_with('\n')) line.remove_suffix(1);
-			if (!line.empty()) rows.emplace_back(line);
+			if (line.ends_with('\n')) {
+				line.remove_suffix(1);
+			}
+			if (!line.empty()) {
+				rows.emplace_back(line);
+			}
 		}
 		std::free(buffer);
 		std::fclose(stream);
@@ -244,17 +279,27 @@ void removeNonExistentPathsFromDatabase(DatabaseRows& displayed) {
 	{
 		std::lock_guard fileLock(dbFileMutex);
 		Snapshot writer{lockDatabaseWriter()};
-		if (writer.fd < 0) return;
+		if (writer.fd < 0) {
+			return;
+		}
 		auto rows = readPruningSnapshot(displayed);
-		if (rows.empty()) return;
+		if (rows.empty()) {
+			return;
+		}
 		std::vector<int> exists(rows.size());
 		const auto count = checkPathsParallel(rows, exists);
-		if (count == rows.size()) return;
+		if (count == rows.size()) {
+			return;
+		}
 		retained.reserve(count);
 		for (std::size_t i = 0; i < rows.size(); ++i) {
-			if (exists[i]) retained.push_back(std::move(rows[i]));
+			if (exists[i]) {
+				retained.push_back(std::move(rows[i]));
+			}
 		}
-		if (!atomicWriteCache(GlobalState::databaseFilePath, retained, DatabaseWrite::Prune)) return;
+		if (!atomicWriteCache(GlobalState::databaseFilePath, retained, DatabaseWrite::Prune)) {
+			return;
+		}
 		isoListStore.markDirty();
 	}
 	auto lock = isoListStore.lock();
@@ -274,7 +319,9 @@ namespace {
 	bool ensureDatabaseDirectory(const std::filesystem::path& dir) {
 		std::error_code ec;
 		std::filesystem::create_directories(dir, ec);
-		if (ec) return false;
+		if (ec) {
+			return false;
+		}
 
 		return std::filesystem::is_directory(dir, ec);
 	}
@@ -289,7 +336,9 @@ namespace {
 		std::string buffer;
 		{
 			Snapshot file{posix::open(path.c_str(), posix::kO_RDONLY)};
-			if (file.fd < 0 || posix::flock(file.fd, posix::kLOCK_SH) != 0) return;
+			if (file.fd < 0 || posix::flock(file.fd, posix::kLOCK_SH) != 0) {
+				return;
+			}
 			posix::Stat info{};
 			if (posix::fstat(file.fd, &info) != 0 || info.st_size <= 0) {
 				paths.clear();
@@ -297,15 +346,21 @@ namespace {
 			}
 			buffer.resize(info.st_size);
 			const auto bytes = posix::read(file.fd, buffer.data(), buffer.size());
-			if (bytes <= 0 || bytes > info.st_size) return;
+			if (bytes <= 0 || bytes > info.st_size) {
+				return;
+			}
 			buffer.resize(bytes);
 		}
 
 		std::vector<std::string> loaded;
 		for (auto row : std::views::split(buffer, '\n')) {
 			std::string_view line(row.begin(), row.end());
-			if (line.ends_with('\r')) line.remove_suffix(1);
-			if (!line.empty()) loaded.emplace_back(line);
+			if (line.ends_with('\r')) {
+				line.remove_suffix(1);
+			}
+			if (!line.empty()) {
+				loaded.emplace_back(line);
+			}
 		}
 		paths = std::move(loaded);
 	}
@@ -336,12 +391,16 @@ bool saveToDatabase(
 	std::filesystem::path cachePath = GlobalState::databaseDirectory;
 	cachePath /= GlobalState::databaseFilename;
 
-	if (!ensureDatabaseDirectory(GlobalState::databaseDirectory)) return false;
+	if (!ensureDatabaseDirectory(GlobalState::databaseDirectory)) {
+		return false;
+	}
 
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
 
 	Snapshot writer{lockDatabaseWriter()};
-	if (writer.fd < 0) return false;
+	if (writer.fd < 0) {
+		return false;
+	}
 
 	std::vector<std::string> combinedCache;
 	readExistingCache(cachePath, combinedCache);
@@ -365,9 +424,13 @@ bool saveToDatabase(
 		}
 	}
 
-	if (combinedCache.size() == oldSize) return false;
+	if (combinedCache.size() == oldSize) {
+		return false;
+	}
 
-	if (!atomicWriteCache(cachePath, combinedCache, DatabaseWrite::Import)) return false;
+	if (!atomicWriteCache(cachePath, combinedCache, DatabaseWrite::Import)) {
+		return false;
+	}
 
 	if (newISOFound) {
 		*newISOFound = true;
@@ -399,17 +462,27 @@ void loadFromDatabase(std::vector<std::string>& outList) {
 bool clearIsoDatabase() {
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
 	Snapshot writer{lockDatabaseWriter()};
-	if (writer.fd < 0) return false;
+	if (writer.fd < 0) {
+		return false;
+	}
 	Snapshot file{posix::open(GlobalState::databaseFilePath.c_str(),
 		posix::kO_WRONLY | posix::kO_CREAT | posix::kO_CLOEXEC, 0666)};
-	if (file.fd < 0) return false;
-	while (posix::flock(file.fd, posix::kLOCK_EX) != 0) {
-		if (posix::error() != posix::kEINTR) return false;
+	if (file.fd < 0) {
+		return false;
 	}
-	if (posix::ftruncate(file.fd, 0) != 0) return false;
+	while (posix::flock(file.fd, posix::kLOCK_EX) != 0) {
+		if (posix::error() != posix::kEINTR) {
+			return false;
+		}
+	}
+	if (posix::ftruncate(file.fd, 0) != 0) {
+		return false;
+	}
 	const bool closed = posix::close(file.fd) == 0;
 	file.fd = -1;
-	if (!closed) return false;
+	if (!closed) {
+		return false;
+	}
 	GlobalCaches::transformationCache.clear();
 	return true;
 }

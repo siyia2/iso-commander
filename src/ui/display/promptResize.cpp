@@ -55,7 +55,9 @@ namespace {
 			return {1, 1, column, "?"};
 		}
 		const int width = posix::wcwidth(wc);
-		if (width < 0) return {len, 1, column, "?"};
+		if (width < 0) {
+			return {len, 1, column, "?"};
+		}
 		return {len, static_cast<std::size_t>(width), column,
 			std::string(input.substr(pos, len))};
 	}
@@ -83,7 +85,9 @@ namespace {
 			auto cell = inputCell(input, pos, layout.width, state);
 			pos += cell.length;
 			layout.width += cell.width;
-			if (pos <= point) layout.cursor = layout.cells.size() + 1;
+			if (pos <= point) {
+				layout.cursor = layout.cells.size() + 1;
+			}
 			layout.cells.push_back(std::move(cell));
 		}
 		return layout;
@@ -107,7 +111,9 @@ namespace {
 		for (std::size_t pos = 0; pos < prompt.size();) {
 			if (prompt[pos] == '\001') {
 				const auto end = prompt.find('\002', pos + 1);
-				if (end == std::string_view::npos) break;
+				if (end == std::string_view::npos) {
+					break;
+				}
 				out.append(prompt.substr(pos + 1, end - pos - 1));
 				pos = end + 1;
 				continue;
@@ -118,7 +124,9 @@ namespace {
 			// Once clipped, drop the remaining text but keep scanning: the
 			// escapes that color the editable input are at the end of the prompt.
 			clipped = clipped || cell.width > budget - width;
-			if (clipped) continue;
+			if (clipped) {
+				continue;
+			}
 			out += cell.text;
 			width += cell.width;
 		}
@@ -151,10 +159,16 @@ namespace {
 	 * @return Adjusted first cell, or the original index if no suitable cell follows.
 	 */
 	std::size_t skipClippedSpaces(const InputLayout& layout, std::size_t first) {
-		if (!first) return first;
+		if (!first) {
+			return first;
+		}
 		auto next = first;
-		while (next < layout.cursor && layout.cells[next].text == " ") ++next;
-		if (next < layout.cells.size() && layout.cells[next].text != " ") return next;
+		while (next < layout.cursor && layout.cells[next].text == " ") {
+			++next;
+		}
+		if (next < layout.cells.size() && layout.cells[next].text != " ") {
+			return next;
+		}
 		return first;
 	}
 
@@ -170,22 +184,27 @@ namespace {
 	 * @return Visible cell range and clipping indicators.
 	 */
 	InputWindow inputWindow(const InputLayout& layout, std::size_t budget, std::size_t previous) {
-		if (layout.width < budget) return {0, layout.cells.size(), false, false};
+		if (layout.width < budget) {
+			return {0, layout.cells.size(), false, false};
+		}
 		std::size_t first = std::min(previous, layout.cursor);
 		const auto cursorCol = columnAt(layout, layout.cursor);
 		// Reserve space for the cursor and for both overflow indicators.
-		while (first < layout.cursor && cursorCol - columnAt(layout, first) + 2 >= budget)
+		while (first < layout.cursor && cursorCol - columnAt(layout, first) + 2 >= budget) {
 			++first;
+		}
 		// Recover more of the prefix when widening or returning towards the start.
-		while (first && layout.width - columnAt(layout, first - 1) + 2 < budget)
+		while (first && layout.width - columnAt(layout, first - 1) + 2 < budget) {
 			--first;
+		}
 		first = skipClippedSpaces(layout, first);
 		const bool left = first != 0;
 		const auto room = budget - static_cast<std::size_t>(left);
 		std::size_t last = first;
 		const auto startCol = columnAt(layout, first);
-		while (last < layout.cells.size() && columnAt(layout, last + 1) - startCol < room)
+		while (last < layout.cells.size() && columnAt(layout, last + 1) - startCol < room) {
 			++last;
+		}
 		return {first, last, left, last < layout.cells.size()};
 	}
 
@@ -197,8 +216,12 @@ namespace {
 	 * @param window Selected horizontal viewport.
 	 */
 	void appendWindow(std::string& out, const InputLayout& layout, const InputWindow& window) {
-		for (std::size_t i = window.first; i < window.last; ++i) out += layout.cells[i].text;
-		if (window.right) out += "»";
+		for (std::size_t i = window.first; i < window.last; ++i) {
+			out += layout.cells[i].text;
+		}
+		if (window.right) {
+			out += "»";
+		}
 	}
 
 	/**
@@ -243,7 +266,9 @@ namespace {
 	 * @brief Redisplays the active fixed prompt when installed as the editor hook.
 	 */
 	void fixedPromptRedisplay() {
-		if (activePrompt) activePrompt->draw();
+		if (activePrompt) {
+			activePrompt->draw();
+		}
 	}
 
 	/**
@@ -252,17 +277,23 @@ namespace {
 	FixedPrompt::FixedPrompt() {
 		// Keep the live Filter preview hook in charge of list repainting.
 		// It delegates the actual input row to redisplayPrompt().
-		if (!posix::isatty(posix::kSTDOUT_FILENO)) return;
+		if (!posix::isatty(posix::kSTDOUT_FILENO)) {
+			return;
+		}
 		enabled = true;
 		activePrompt = this;
-		if (previous == editorRedisplay) editorRedisplayHook = fixedPromptRedisplay;
+		if (previous == editorRedisplay) {
+			editorRedisplayHook = fixedPromptRedisplay;
+		}
 	}
 
 	/**
 	 * @brief Restores the saved redisplay hook and clears the active prompt pointer.
 	 */
 	FixedPrompt::~FixedPrompt() {
-		if (!enabled) return;
+		if (!enabled) {
+			return;
+		}
 		editorRedisplayHook = previous;
 		activePrompt = nullptr;
 	}
@@ -300,7 +331,9 @@ namespace {
 		const auto tail = split == std::string_view::npos ? 0 : split + 1;
 		if (initial && tail) {
 			for (const char c : prompt.substr(0, tail))
-				if (c != '\001' && c != '\002') std::fputc(c, stream);
+				if (c != '\001' && c != '\002') {
+					std::fputc(c, stream);
+				}
 		}
 		initial = false;
 		return prompt.substr(tail);
@@ -319,12 +352,16 @@ namespace {
 		const InputLayout& layout, const InputWindow& window) {
 		std::string out;
 		appendText(out, {"\r", label});
-		if (window.left) out += "«";
+		if (window.left) {
+			out += "«";
+		}
 		appendWindow(out, layout, window);
 		out += "\033[K\r";
 		const auto cursor = labelWidth + static_cast<std::size_t>(window.left) +
 			columnAt(layout, layout.cursor) - columnAt(layout, window.first);
-		if (cursor) appendText(out, {"\033[", std::to_string(cursor), "C"});
+		if (cursor) {
+			appendText(out, {"\033[", std::to_string(cursor), "C"});
+		}
 		return out;
 	}
 
@@ -363,7 +400,9 @@ namespace {
  * @brief Redraws the fixed prompt when active, otherwise delegates to the native editor.
  */
 void redisplayPrompt() {
-	if (activePrompt) activePrompt->draw();
+	if (activePrompt) {
+		activePrompt->draw();
+	}
 	else editorRedisplay();
 }
 
@@ -430,7 +469,9 @@ EditorLine editLineWithResize(
 		editorBindKey('\t', [](int, int) { return 0; });
 	}
 
-	if (!repaint) return fixedPrompt.read(prompt);
+	if (!repaint) {
+		return fixedPrompt.read(prompt);
+	}
 
 	/**
 	 * @brief Temporarily disables native resize handling while the list watcher owns it.
@@ -453,13 +494,19 @@ namespace {
  * @brief Repaint the active list and input on the UI thread after a size change.
  */
 void ListResizeWatcher::listResizeHook() {
-	if (!g_activeListWatcher) return;
+	if (!g_activeListWatcher) {
+		return;
+	}
 	auto& watcher = *g_activeListWatcher;
 	const bool pending = ListWake::pending();
-	if (ListWake::installed() && !pending) return;
+	if (ListWake::installed() && !pending) {
+		return;
+	}
 
 	const TermSize sz = terminalSize();
-	if (!sz.known() || sz == watcher.last_) return;
+	if (!sz.known() || sz == watcher.last_) {
+		return;
+	}
 	watcher.last_ = sz;
 
 	// Keep the line editor's horizontal viewport in sync with the dimensions used by the list renderer.
@@ -492,7 +539,9 @@ ListResizeWatcher::ListResizeWatcher(Repaint repaint)
 	: repaint_(std::move(repaint)), last_(terminalSize()),
 	  prevHook_(editorResizeHook), prevWakeFd_(editorResizeWakeFd) {
 	// Only one watcher may be active at a time: resize hook and signal state are process-global.
-	if (g_activeListWatcher != nullptr) std::terminate();
+	if (g_activeListWatcher != nullptr) {
+		std::terminate();
+	}
 
 	g_activeListWatcher = this;
 	editorResizeHook = listResizeHook;
@@ -517,7 +566,9 @@ ListResizeWatcher::~ListResizeWatcher() {
  * retained for the process lifetime.
  */
 void ListResizeWatcher::stop() {
-	if (g_activeListWatcher != this) return;
+	if (g_activeListWatcher != this) {
+		return;
+	}
 
 	ListWake::stop();
 	g_activeListWatcher = nullptr;

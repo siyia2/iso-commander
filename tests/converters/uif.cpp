@@ -31,8 +31,9 @@ namespace isocmd_tests {
 		fixtureLE(table, 60, 2, 4);
 		fixtureLE(table, 64, 1, 4);
 		fixtureLE(table, 68, 5, 4);
-		if (compressIndex)
+		if (compressIndex) {
 			table = version < 3 ? fixtureHex("789c636080801428cd08c5c80026c68ca44e1c8899a0e2ac400c00255000ef") : fixtureHex("005d00008000ffffffffffffffff00006a977ab16d8d921df00113487964e3fa1bf3456c6bf3a8ffff19900000");
+		}
 		std::string header(16, '\0');
 		header.replace(0, 4, "blhr");
 		fixtureLE(header, 4, table.size() + 8, 4);
@@ -167,8 +168,9 @@ namespace isocmd_tests {
 		// Python/liblzma raw X86 + LZMA1 chain, independent of production decoder.
 		const auto payload = fixtureHex("015d00008000ffffffffffffffff0074053c193e10516df9c09ac992053b4600de3c4005825bc2d12638c6732476bc141bf7fd02faef66175aaf7774f89b8ca1c71ffee810c50389c67155a900f3c92f3b61ca0de06e59bf067c17652c7b9f6a2127103d72d2c6f592f634d0ddc4186e3c95b3f42cb82a4636c6d3bfa3202cfb0ac67b725579d4b07a2758de8be6ef90c61b684b042e5347149c555d1ca5aab735ed64ccc94f69d7f6ad8aa31a1b15a12e57fa2ee691e379bfa6e3868f44339d2655fc1627faa948c62ccfc9480b9e0751ac9e710d7a32f3041411c5b52b04b13457c5a02d59bb4492ba68426f4313bd58148c6ab319bb8afaaf289ba1655e001399ff3b91e20eb32f419e8e1a6c0099fa2f57979cf667f419ed7cc32cf109660d9c7e99ae597838360c02424d00b793c799459722b4032c255257be70b94dc0cf3918753091f25a6b487fed734933ec992f582818f3e24cc55e60933493bc0051b7495a0214264535e90700cdfffbfb2440");
 		std::string expected;
-		for (unsigned i = 0; i < 128; ++i)
+		for (unsigned i = 0; i < 128; ++i) {
 			expected += fixtureHex("e810000000e9f0ffffff909090909090");
+		}
 		writeFile(input, makeUifSingleBlock(payload, 3, 1, 5));
 		CHECK(convertUifToIso(input.string(), output.string(), nullptr));
 		CHECK(readFile(output) == expected);

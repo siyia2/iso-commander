@@ -97,7 +97,9 @@ namespace isocmd_tests {
 			CHECK(filterFilesIndices(files, q) == expected);
 			CHECK(filterViewIndices(views, q) == expected);
 			auto lower = files;
-			for (auto& f : lower) toLowerInPlace(f);
+			for (auto& f : lower) {
+				toLowerInPlace(f);
+			}
 			CHECK(filterFilesIndices(files, q, &lower) == expected);
 			CHECK(filterViewIndices(views, q, &lower) == expected);
 			const std::vector<std::string> wrongSize{"not the cache"};
@@ -121,7 +123,9 @@ namespace isocmd_tests {
 		CHECK(filterFilesIndicesSubset(files, {8, 1, 3, 0}, "ubuntu", nullptr) == Indices({8, 1, 0}));
 		CHECK(filterViewIndicesSubset(views, {8, 1, 3, 0}, "ubuntu", nullptr) == Indices({8, 1, 0}));
 		auto lower = files;
-		for (auto& f : lower) toLowerInPlace(f);
+		for (auto& f : lower) {
+			toLowerInPlace(f);
+		}
 		CHECK(filterViewIndicesSubset(views, {8, 1, 3, 0}, "ubuntu", &lower) == Indices({8, 1, 0}));
 
 		const Indices repeated{8, 8, 3, 0, 1, 0};
@@ -131,10 +135,13 @@ namespace isocmd_tests {
 
 		// Every possible byte must retain the active locale's original mapping.
 		std::string bytes;
-		for (int i = 0; i < 256; ++i) bytes.push_back(static_cast<char>(i));
+		for (int i = 0; i < 256; ++i) {
+			bytes.push_back(static_cast<char>(i));
+		}
 		auto expectedLower = bytes;
-		for (auto& c : expectedLower)
+		for (auto& c : expectedLower) {
 			c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		}
 		toLowerInPlace(bytes);
 		CHECK(bytes == expectedLower);
 
@@ -188,22 +195,30 @@ namespace isocmd_tests {
 		std::vector<std::string> files;
 		for (int i = 0; i < 2048; ++i) {
 			std::string s;
-			for (unsigned n = rng() % 100; n; --n) s += "aBcDeF"[rng() % 6];
+			for (unsigned n = rng() % 100; n; --n) {
+				s += "aBcDeF"[rng() % 6];
+			}
 			files.push_back(std::move(s));
 		}
 		for (int i = 0; i < 180; ++i) {
 			std::string q;
-			for (unsigned n = 1 + rng() % 36; n; --n) q += "abcdef"[rng() % 6];
+			for (unsigned n = 1 + rng() % 36; n; --n) {
+				q += "abcdef"[rng() % 6];
+			}
 			if (i % 2 == 0) {
 				const auto& s = files[rng() % files.size()];
-				if (!s.empty()) q = s.substr(rng() % s.size(), 1 + rng() % 35);
+				if (!s.empty()) {
+					q = s.substr(rng() % s.size(), 1 + rng() % 35);
+				}
 			}
 			bool smart = std::any_of(q.begin(), q.end(), [](char c) { return c >= 'A' && c <= 'Z'; });
 			Indices expected;
 			for (std::size_t j = 0; j < files.size(); ++j) {
 				auto text = files[j];
 				if (!smart) for (auto& c : text) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-				if (text.find(q) != std::string::npos) expected.push_back(j);
+				if (text.find(q) != std::string::npos) {
+					expected.push_back(j);
+				}
 			}
 			CHECK(filterFilesIndices(files, q) == expected);
 		}

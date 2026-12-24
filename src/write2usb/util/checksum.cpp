@@ -23,8 +23,9 @@ namespace usb_verify {
 		/** @brief x^exponent modulo the ECMA polynomial. */
 		constexpr std::uint64_t crcXPow(unsigned exponent) noexcept {
 			std::uint64_t v = 1;
-			while (exponent--)
+			while (exponent--) {
 				v = (v << 1) ^ ((v >> 63) ? crcPolynomial : 0);
+			}
 			return v;
 		}
 
@@ -122,8 +123,9 @@ namespace usb_verify {
 		// Multiply by x^(8*n) for the final partial word, without padding the CRC.
 		if (size) {
 			std::uint64_t word = 0;
-			for (std::size_t i = 0; i < size; ++i)
+			for (std::size_t i = 0; i < size; ++i) {
 				word |= static_cast<std::uint64_t>(bytes[i]) << (56 - 8 * i);
+			}
 			value = crcReduce(_mm_clmulepi64_si128(_mm_set_epi64x(0, value ^ word),
 				_mm_set_epi64x(0, std::uint64_t{1} << (8 * size)), 0));
 		}
@@ -155,17 +157,24 @@ namespace usb_verify {
 	void ReadbackProgress::record(std::size_t bytes) {
 		done_ += bytes;
 		slot_.bytesVerified.store(done_);
-		if (done_ == total_) slot_.readbackComplete.store(true);
-		if (total_) slot_.progress.store(write_telemetry::transferPercent(done_, total_));
-		if (auto speed = estimator_.sample(done_, write_telemetry::Clock::now()))
+		if (done_ == total_) {
+			slot_.readbackComplete.store(true);
+		}
+		if (total_) {
+			slot_.progress.store(write_telemetry::transferPercent(done_, total_));
+		}
+		if (auto speed = estimator_.sample(done_, write_telemetry::Clock::now())) {
 			slot_.verificationSpeed.store(*speed);
+		}
 	}
 
 	/**
 	 * @brief Publishes successful completion after caller-side checksum validation.
 	 */
 	bool ReadbackProgress::finish() {
-		if (done_ != total_ || cancelled()) return false;
+		if (done_ != total_ || cancelled()) {
+			return false;
+		}
 		slot_.progress.store(100);
 		slot_.completed.store(true);
 		return true;
@@ -185,12 +194,17 @@ namespace usb_verify {
 		Checksum64 checksum;
 		std::uint64_t done = 0;
 		while (done < size) {
-			if (progress.cancelled()) return false;
+			if (progress.cancelled()) {
+				return false;
+			}
 			const std::size_t count = static_cast<std::size_t>(std::min<std::uint64_t>(size - done, bufferSize));
 			const posix::ssize_t n = posix::read(fd, buffer, count);
-			if (n < 0 && posix::error() == posix::kEINTR) continue;
-			if (n <= 0 || static_cast<std::size_t>(n) > count || static_cast<std::size_t>(n) % alignment)
+			if (n < 0 && posix::error() == posix::kEINTR) {
+				continue;
+			}
+			if (n <= 0 || static_cast<std::size_t>(n) > count || static_cast<std::size_t>(n) % alignment) {
 				return false;
+			}
 			checksum.update(buffer, static_cast<std::size_t>(n));
 			done += static_cast<std::size_t>(n);
 			progress.record(static_cast<std::size_t>(n));
@@ -205,15 +219,21 @@ namespace usb_verify {
 	 */
 	bool verifyFile(const std::filesystem::path& path, std::uint64_t size, std::uint64_t expected,
 		char* buffer, std::size_t bufferSize, ReadbackProgress& progress) {
-		if (progress.cancelled()) return false;
+		if (progress.cancelled()) {
+			return false;
+		}
 		const int fd = posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC | posix::kO_NOFOLLOW | posix::kO_NONBLOCK);
-		if (fd < 0) return false;
+		if (fd < 0) {
+			return false;
+		}
 		posix::Stat st{};
 		std::uint64_t actual = 0;
 		bool ok = posix::fstat(fd, &st) == 0 && posix::isRegular(st.st_mode) && st.st_size >= 0 &&
 			static_cast<std::uint64_t>(st.st_size) == size &&
 			readChecksum(fd, size, buffer, bufferSize, 1, progress, actual) && actual == expected;
-		if (posix::close(fd) != 0) ok = false;
+		if (posix::close(fd) != 0) {
+			ok = false;
+		}
 		return ok;
 	}
 } // namespace usb_verify

@@ -17,12 +17,16 @@ namespace {
 	 * otherwise returns i.
 	 */
 	std::size_t textWidthCsiEnd(std::string_view s, std::size_t i) {
-		if (!s.substr(i).starts_with("\x1b[")) return i;
+		if (!s.substr(i).starts_with("\x1b[")) {
+			return i;
+		}
 
 		auto j = i + 2;
 		while (j < s.size()) {
 			const auto byte = s[j++];
-			if (byte >= 0x40 && byte <= 0x7E) break;
+			if (byte >= 0x40 && byte <= 0x7E) {
+				break;
+			}
 		}
 		return j;
 	}
@@ -54,8 +58,9 @@ namespace {
 				i = end;
 				continue;
 			}
-			if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80 && ++width == limit)
+			if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80 && ++width == limit) {
 				cut = i;
+			}
 			++i;
 		}
 		return {width, cut};
@@ -107,7 +112,9 @@ std::size_t utf8Cols(std::string_view s) noexcept {
 std::string_view tailColumns(
 	std::string_view s,
 	std::size_t cols) noexcept {
-	if (cols == 0) return {};
+	if (cols == 0) {
+		return {};
+	}
 
 	std::size_t seen = 0;
 
@@ -140,7 +147,9 @@ void fitRowToWidth(
 	std::string& out,
 	std::size_t from,
 	std::size_t maxCols) {
-	if (maxCols < 2) return;
+	if (maxCols < 2) {
+		return;
+	}
 
 	const auto [w, cutAt] = measure(out, from, maxCols);
 	if (w > maxCols && cutAt != std::string::npos) {
@@ -160,7 +169,9 @@ std::string clipToWidth(std::string_view s, std::size_t maxCols) {
 			i = end;
 			continue;
 		}
-		if (!maxCols) break;
+		if (!maxCols) {
+			break;
+		}
 		--maxCols;
 		i += textWidthCharLength(s, i);
 	}
@@ -173,11 +184,19 @@ std::string clipToWidth(std::string_view s, std::size_t maxCols) {
  */
 std::optional<std::string_view> fitListDirectory(
 	std::string_view directory, std::size_t reservedCols, std::size_t usableCols) {
-	if (!usableCols) return directory;
-	if (usableCols <= reservedCols) return std::nullopt;
+	if (!usableCols) {
+		return directory;
+	}
+	if (usableCols <= reservedCols) {
+		return std::nullopt;
+	}
 
 	const auto budget = usableCols - reservedCols - 1;
-	if (utf8Cols(directory) <= budget) return directory;
-	if (budget < 2) return std::nullopt;
+	if (utf8Cols(directory) <= budget) {
+		return directory;
+	}
+	if (budget < 2) {
+		return std::nullopt;
+	}
 	return tailColumns(directory, budget - 1);
 }

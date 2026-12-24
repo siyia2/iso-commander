@@ -25,7 +25,9 @@ namespace {
 	 */
 	std::uint32_t legacyLe32(const unsigned char* bytes) {
 		std::uint32_t value = 0;
-		for (unsigned i = 0; i < 4; ++i) value |= std::uint32_t(bytes[i]) << (8 * i);
+		for (unsigned i = 0; i < 4; ++i) {
+			value |= std::uint32_t(bytes[i]) << (8 * i);
+		}
 		return value;
 	}
 
@@ -39,17 +41,29 @@ namespace {
 	 * @brief Locates known CDI track boundaries; unknown footers require volume-bounded extraction.
 	 */
 	std::optional<CdiDataRange> cdiDataEnd(std::ifstream& input, std::uint64_t bytes) {
-		if (bytes < 8) return {};
+		if (bytes < 8) {
+			return {};
+		}
 		std::array<unsigned char, 8> footer{};
 		input.seekg(static_cast<std::streamoff>(bytes - footer.size()));
-		if (!input.read(reinterpret_cast<char*>(footer.data()), footer.size())) return {};
+		if (!input.read(reinterpret_cast<char*>(footer.data()), footer.size())) {
+			return {};
+		}
 		const auto version = legacyLe32(footer.data());
-		if (version < 0x80000004 || version > 0x80000006) return CdiDataRange{bytes, false};
+		if (version < 0x80000004 || version > 0x80000006) {
+			return CdiDataRange{bytes, false};
+		}
 		const auto offset = legacyLe32(footer.data() + 4);
-		if (!offset || offset > bytes) return {};
+		if (!offset || offset > bytes) {
+			return {};
+		}
 		const auto end = version == 0x80000006 ? bytes - offset : offset;
-		if (end > bytes - 8 || bytes - 8 - end < 4) return {};
-		if (!legacyMatches(input, end, std::string_view("\x01\x00\x01\x00", 4))) return {};
+		if (end > bytes - 8 || bytes - 8 - end < 4) {
+			return {};
+		}
+		if (!legacyMatches(input, end, std::string_view("\x01\x00\x01\x00", 4))) {
+			return {};
+		}
 		return CdiDataRange{end, true};
 	}
 
@@ -58,11 +72,17 @@ namespace {
 	 */
 	std::optional<LegacySectorLayout> detectCdiLayout(std::ifstream& input) {
 		const auto bytes = cdiDataEnd(input, legacyLength(input));
-		if (!bytes) return {};
-		if (!legacyMatches(input, 0, legacySync)) return legacyLayout(input, bytes->end, legacyPregap, 2048, 0, !bytes->hasFooter);
+		if (!bytes) {
+			return {};
+		}
+		if (!legacyMatches(input, 0, legacySync)) {
+			return legacyLayout(input, bytes->end, legacyPregap, 2048, 0, !bytes->hasFooter);
+		}
 		for (const auto stride : {2352u, 2368u, 2448u}) {
 			if (legacyMatches(input, stride, legacySync)) {
-				if (auto layout = legacyLayout(input, bytes->end, legacyPregap, stride, 0, !bytes->hasFooter)) return layout;
+				if (auto layout = legacyLayout(input, bytes->end, legacyPregap, stride, 0, !bytes->hasFooter)) {
+					return layout;
+				}
 			}
 		}
 		return {};

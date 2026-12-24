@@ -20,7 +20,9 @@ namespace isocmd_tests {
 		std::uint32_t crc = 0xffffffffu;
 		for (const unsigned char byte : header) {
 			crc ^= byte;
-			for (int bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
+			for (int bit = 0; bit < 8; ++bit) {
+				crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
+			}
 		}
 		return crc ^ 0xffffffffu;
 	}
@@ -59,7 +61,9 @@ namespace isocmd_tests {
 		if (modern) {
 			fixture[61] = (4 << 3) | 2; // 14 length bits + 2 type bits.
 			fixture.replace(63, 5, "\x5d\x00\x00\x01\x00", 5); // LZMA1, 64 KiB dictionary.
-			if (invalidLzmaProperties) fixture[63] = static_cast<char>(0xff);
+			if (invalidLzmaProperties) {
+				fixture[63] = static_cast<char>(0xff);
+			}
 		}
 		for (std::size_t i = 0; i < chunks.size(); ++i) {
 			const auto& [data, type] = chunks[i];
@@ -70,8 +74,9 @@ namespace isocmd_tests {
 		const auto crc = daaFixtureHeaderCrc(std::string_view(fixture).substr(0, 72));
 		fixtureLE(fixture, 72, crc, 4);
 		if (gbi) {
-			for (std::size_t i = headerSize; i < headerSize + indexSize; ++i)
+			for (std::size_t i = headerSize; i < headerSize + indexSize; ++i) {
 				fixture[i] = static_cast<char>((static_cast<unsigned char>(fixture[i]) ^ (indexSize >> 2)) + (crc & 0xff));
+			}
 		}
 		return fixture;
 	}
@@ -119,7 +124,9 @@ namespace isocmd_tests {
 			if (line.starts_with("VmHWM:")) {
 				std::istringstream value(line.substr(6));
 				std::size_t kib;
-				if (value >> kib) return kib;
+				if (value >> kib) {
+					return kib;
+				}
 				break;
 			}
 		}
@@ -141,7 +148,9 @@ namespace isocmd_tests {
 			const auto after = peakResidentKiB();
 			// Allow ample room for allocator and sanitizer overhead, but catch
 			// eagerly touching all 128 MiB of a malformed header-sized buffer.
-			if (before && after) CHECK(*after <= *before + 96u * 1024);
+			if (before && after) {
+				CHECK(*after <= *before + 96u * 1024);
+			}
 		};
 		// No actual index bytes, despite the large declared extent.
 		auto index = makeDaaFixture(false, false, {}, 16384);
@@ -261,7 +270,9 @@ namespace isocmd_tests {
 				CHECK(completed.load() == 0 && !fs::exists(output));
 			}
 			const auto after = peakResidentKiB();
-			if (before && after) CHECK(*after <= *before + 12u * 1024);
+			if (before && after) {
+				CHECK(*after <= *before + 12u * 1024);
+			}
 		}
 	}
 

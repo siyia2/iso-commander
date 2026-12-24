@@ -39,7 +39,9 @@ import isocmd.util.stringManipulation;
 static std::uint64_t getDaaIsoSize(const std::string& path) {
 	std::ifstream f(path, std::ios::binary);
 	daa_t daa;
-	if (!f.read(reinterpret_cast<char*>(&daa), sizeof(daa))) return 0;
+	if (!f.read(reinterpret_cast<char*>(&daa), sizeof(daa))) {
+		return 0;
+	}
 
 	swap_daa_if_be(&daa, std::endian::native == std::endian::big);
 
@@ -64,14 +66,20 @@ static std::uint64_t getDaaIsoSize(const std::string& path) {
  */
 static std::size_t estimateMdfBytes(const std::string& file) {
 	std::ifstream mdf(file, std::ios::binary);
-	if (!mdf) return 0;
+	if (!mdf) {
+		return 0;
+	}
 
 	MdfTypeInfo info;
-	if (!info.determineMdfType(mdf)) return 0;
+	if (!info.determineMdfType(mdf)) {
+		return 0;
+	}
 
 	mdf.seekg(0, std::ios::end);
 	std::streampos pos = mdf.tellg();
-	if (pos < 0) return 0;
+	if (pos < 0) {
+		return 0;
+	}
 
 	std::size_t fileSize = static_cast<std::size_t>(pos);
 	std::size_t sectors = fileSize / info.sector_size;
@@ -102,9 +110,13 @@ static std::size_t estimateDaaBytes(const std::string& file) {
  */
 static std::size_t estimateBinBytes(const std::string& file) {
 	std::ifstream ccd(file, std::ios::binary | std::ios::ate);
-	if (!ccd) return 0;
+	if (!ccd) {
+		return 0;
+	}
 	std::streampos pos = ccd.tellg();
-	if (pos <= 0) return 0;
+	if (pos <= 0) {
+		return 0;
+	}
 	return (static_cast<std::size_t>(pos) / sizeof(CcdSector)) * DATA_SIZE;
 }
 
@@ -119,11 +131,14 @@ static std::size_t estimateBinBytes(const std::string& file) {
 static std::string extractLowerExtension(const std::string& filePath) {
 	std::string_view filename(filePath);
 	const auto slashPos = filename.find_last_of('/');
-	if (slashPos != std::string_view::npos)
+	if (slashPos != std::string_view::npos) {
 		filename.remove_prefix(slashPos + 1);
+	}
 
 	const auto dotPos = filename.find_last_of('.');
-	if (dotPos == std::string_view::npos) return {};
+	if (dotPos == std::string_view::npos) {
+		return {};
+	}
 
 	std::string ext(filename.substr(dotPos + 1));
 	toLowerInPlace(ext);
@@ -144,7 +159,9 @@ using FormatEstimatorFn = std::size_t (*)(const std::string& file);
 static FormatEstimatorFn resolveFormatEstimator(std::string_view ext,
 	std::initializer_list<ImageFormat> formats) {
 	const auto kind = conversionFormat(ext);
-	if (!kind || std::find(formats.begin(), formats.end(), *kind) == formats.end()) return nullptr;
+	if (!kind || std::find(formats.begin(), formats.end(), *kind) == formats.end()) {
+		return nullptr;
+	}
 	// Indexed by ImageFormat, independently of menu order.
 	static constexpr FormatEstimatorFn estimators[]{
 		estimateBinBytes,    estimateMdfBytes,    estimateNrgIsoBytes, estimateDaaBytes,
@@ -160,7 +177,9 @@ std::size_t estimateConversionBatchBytes(const std::vector<std::string>& files,
 	std::size_t totalBytes = 0;
 	for (const auto& file : files) {
 		const auto estimator = resolveFormatEstimator(extractLowerExtension(file), formats);
-		if (estimator) totalBytes += estimator(file);
+		if (estimator) {
+			totalBytes += estimator(file);
+		}
 	}
 	return totalBytes;
 }

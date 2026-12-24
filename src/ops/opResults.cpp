@@ -15,18 +15,24 @@ VerboseResultStore verboseResults;
 /** @brief Flush all worker messages when one category reaches its threshold. */
 void BatchReporter::addSuccess(std::string message) {
 	completed.push_back(std::move(message));
-	if (completed.size() >= limit) flush();
+	if (completed.size() >= limit) {
+		flush();
+	}
 }
 
 /** @brief Buffer a failed transfer for batched publication. */
 void BatchReporter::addError(std::string message) {
 	failed.push_back(std::move(message));
-	if (failed.size() >= limit) flush();
+	if (failed.size() >= limit) {
+		flush();
+	}
 }
 
 /** @brief Move the worker's strings into their deduplicated output sets. */
 void BatchReporter::flush() {
-	if (completed.empty() && failed.empty() && skipped.empty()) return;
+	if (completed.empty() && failed.empty() && skipped.empty()) {
+		return;
+	}
 	std::lock_guard lock(mutex);
 	auto publish = [](auto& local, auto& shared) {
 		shared.insert(std::make_move_iterator(local.begin()), std::make_move_iterator(local.end()));
@@ -34,7 +40,9 @@ void BatchReporter::flush() {
 	};
 	publish(completed, successes);
 	publish(failed, errors);
-	if (!skipped.empty()) publish(skipped, skips);
+	if (!skipped.empty()) {
+		publish(skipped, skips);
+	}
 }
 
 /**

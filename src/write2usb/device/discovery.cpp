@@ -48,7 +48,9 @@ namespace {
 	static std::string_view mountSource(std::string_view line) {
 		constexpr std::string_view whitespace = " \t\r\n\v\f";
 		const auto first = line.find_first_not_of(whitespace);
-		if (first == std::string_view::npos) return {};
+		if (first == std::string_view::npos) {
+			return {};
+		}
 		line.remove_prefix(first);
 		return line.substr(0, line.find_first_of(whitespace));
 	}
@@ -62,7 +64,9 @@ namespace {
 	static std::optional<std::string> readTrimmedSysfsAttribute(const fs::path& attributePath) {
 		std::ifstream file(attributePath);
 		std::string value;
-		if (!file || !std::getline(file, value)) return std::nullopt;
+		if (!file || !std::getline(file, value)) {
+			return std::nullopt;
+		}
 
 		while (!value.empty() &&
 			std::isspace(static_cast<unsigned char>(value.back()))) {
@@ -91,13 +95,19 @@ namespace {
 		}
 
 		const fs::path devNode = fs::canonical(devicePath, ec);
-		if (ec) return std::nullopt;
+		if (ec) {
+			return std::nullopt;
+		}
 
 		const std::string name = devNode.filename().string();
-		if (name.empty()) return std::nullopt;
+		if (name.empty()) {
+			return std::nullopt;
+		}
 
 		const fs::path sysPath = paths.sysBlock / name;
-		if (!fs::exists(sysPath, ec) || ec) return std::nullopt;
+		if (!fs::exists(sysPath, ec) || ec) {
+			return std::nullopt;
+		}
 
 		return sysPath;
 	}
@@ -114,7 +124,9 @@ namespace {
 	 */
 	static bool hasUsbVendorAncestor(const fs::path& canonicalSysPath, std::error_code& ec) {
 		for (fs::path p = canonicalSysPath; p != p.root_path(); p = p.parent_path()) {
-			if (fs::exists(p / "idVendor", ec)) return true;
+			if (fs::exists(p / "idVendor", ec)) {
+				return true;
+			}
 			ec.clear();
 		}
 
@@ -142,7 +154,9 @@ std::vector<DeviceIdentity> captureDeviceIdentities(
 			std::uint64_t number = 0;
 			const auto end = value->data() + value->size();
 			const auto result = std::from_chars(value->data(), end, number);
-			if (result.ec == std::errc{} && result.ptr == end) sequence = number;
+			if (result.ec == std::errc{} && result.ptr == end) {
+				sequence = number;
+			}
 		}
 		identities.emplace_back(device, sequence);
 	}
@@ -166,13 +180,19 @@ bool isRemovableUsbDevice(const std::string& devicePath, const DeviceDiscoveryPa
 		std::error_code ec;
 
 		const auto sysPath = resolveSysBlockPath(devicePath, ec, paths);
-		if (!sysPath) return false;
+		if (!sysPath) {
+			return false;
+		}
 
 		const auto removableValue = readTrimmedSysfsAttribute(*sysPath / "removable");
-		if (!removableValue || *removableValue != "1") return false;
+		if (!removableValue || *removableValue != "1") {
+			return false;
+		}
 
 		const fs::path resolved = fs::canonical(*sysPath, ec);
-		if (ec) return false;
+		if (ec) {
+			return false;
+		}
 
 		return hasUsbVendorAncestor(resolved, ec);
 	} catch (...) {
@@ -208,17 +228,23 @@ std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& path
 			}
 
 			const auto removable = readTrimmedSysfsAttribute(entry.path() / "removable");
-			if (!removable || *removable != "1") continue;
+			if (!removable || *removable != "1") {
+				continue;
+			}
 
 			const std::string devPath = (paths.dev / deviceName).string();
 
 			std::error_code ec;
 			const auto devNode = fs::canonical(devPath, ec);
-			if (ec) continue;
+			if (ec) {
+				continue;
+			}
 
 			// Unexpected aliases retain the full independent validation path.
 			if (devNode.filename() != entry.path().filename()) {
-				if (isRemovableUsbDevice(devPath, paths)) devices.push_back(devPath);
+				if (isRemovableUsbDevice(devPath, paths)) {
+					devices.push_back(devPath);
+				}
 				continue;
 			}
 
@@ -248,18 +274,26 @@ std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& path
  */
 bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& paths) {
 	std::ifstream mountsFile(paths.mounts);
-	if (!mountsFile.is_open()) return false;
+	if (!mountsFile.is_open()) {
+		return false;
+	}
 
 	std::string line;
 	std::string_view deviceName = device;
 
 	const auto prefix = paths.dev.string() + "/";
-	if (deviceName.starts_with(prefix)) deviceName.remove_prefix(prefix.size());
+	if (deviceName.starts_with(prefix)) {
+		deviceName.remove_prefix(prefix.size());
+	}
 
 	while (std::getline(mountsFile, line)) {
 		auto mountDevice = mountSource(line);
-		if (mountDevice.empty()) continue;
-		if (mountDevice.starts_with(prefix)) mountDevice.remove_prefix(prefix.size());
+		if (mountDevice.empty()) {
+			continue;
+		}
+		if (mountDevice.starts_with(prefix)) {
+			mountDevice.remove_prefix(prefix.size());
+		}
 
 		if (mountDevice == deviceName ||
 			(mountDevice.starts_with(deviceName) &&
@@ -278,7 +312,9 @@ std::vector<std::string> readMountSources(const DeviceDiscoveryPaths& paths) {
 	std::string line;
 	while (std::getline(mountsFile, line)) {
 		const auto source = mountSource(line);
-		if (!source.empty()) sources.emplace_back(source);
+		if (!source.empty()) {
+			sources.emplace_back(source);
+		}
 	}
 	return sources;
 }
@@ -288,9 +324,13 @@ bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& path
 	const std::vector<std::string>& mountSources) {
 	const auto prefix = paths.dev.string() + "/";
 	std::string_view deviceName = device;
-	if (deviceName.starts_with(prefix)) deviceName.remove_prefix(prefix.size());
+	if (deviceName.starts_with(prefix)) {
+		deviceName.remove_prefix(prefix.size());
+	}
 	for (std::string_view source : mountSources) {
-		if (source.starts_with(prefix)) source.remove_prefix(prefix.size());
+		if (source.starts_with(prefix)) {
+			source.remove_prefix(prefix.size());
+		}
 		if (source == deviceName || (source.starts_with(deviceName) &&
 			std::isdigit(static_cast<unsigned char>(source[deviceName.size()])))) return true;
 	}
@@ -334,7 +374,9 @@ std::uint64_t getBlockDeviceSize(const std::string& device, const DeviceDiscover
 	std::ifstream sizeFile(paths.sysBlock / deviceName / "size");
 
 	std::uint64_t sectors = 0;
-	if (!(sizeFile >> sectors)) return 0;
+	if (!(sizeFile >> sectors)) {
+		return 0;
+	}
 
 	// sysfs /size is always in 512-byte units regardless of
 	// the drive's physical sector size

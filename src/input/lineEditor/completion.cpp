@@ -47,7 +47,9 @@ static std::string last_common_prefix;
 static std::vector<std::string> matchingValues(std::string_view text, const auto& values) {
 	std::vector<std::string> matches;
 	for (std::string_view value : values)
-		if (value.starts_with(text)) matches.emplace_back(value);
+		if (value.starts_with(text)) {
+			matches.emplace_back(value);
+		}
 	return editorCompletionMatches(std::move(matches));
 }
 
@@ -68,7 +70,9 @@ static std::vector<std::string> matchingValues(std::string_view text, const auto
  */
 std::vector<std::string> completeSpecialCommands(std::string_view text, int /*start*/, int /*end*/) {
 	static constexpr std::string_view commands[]{"!clr", "!clr_paths", "!clr_filter", "*stats"};
-	if (text.empty() || (text.front() != '!' && text.front() != '*')) return {};
+	if (text.empty() || (text.front() != '!' && text.front() != '*')) {
+		return {};
+	}
 	return matchingValues(text, commands);
 }
 
@@ -132,10 +136,12 @@ namespace {
 	 * @brief Choose command, setting or filesystem presentation for a completion list.
 	 */
 	CompletionKind classify(std::string_view first) {
-		if (!first.empty() && std::string_view("!?*").contains(first.front()))
+		if (!first.empty() && std::string_view("!?*").contains(first.front())) {
 			return CompletionKind::Special;
-		if (g_activeSettingValues && !g_activeSettingValues->empty())
+		}
+		if (g_activeSettingValues && !g_activeSettingValues->empty()) {
 			return CompletionKind::SettingValue;
+		}
 		return CompletionKind::File;
 	}
 
@@ -144,7 +150,9 @@ namespace {
 	 * @brief Fit a match to its byte budget, retaining a short extension when possible.
 	 */
 	std::string truncateMatch(std::string_view text, std::size_t width) {
-		if (text.size() <= width || width <= 3) return std::string(text.substr(0, width));
+		if (text.size() <= width || width <= 3) {
+			return std::string(text.substr(0, width));
+		}
 		const auto dot = text.rfind('.');
 		const auto body = width - 3;
 		const auto tail = dot != text.npos && dot && text.size() - dot < body ? text.size() - dot : body / 2;
@@ -174,8 +182,9 @@ namespace {
 			const bool slash = directory && width >= 2;
 			const auto text = truncateMatch(name, width - slash);
 			std::printf("%s%s%s%s", color, text.c_str(), slash ? "/" : "", rc.reset);
-			if (pad)
+			if (pad) {
 				std::printf("%*s", width + 4 - static_cast<int>(text.size()) - slash, "");
+			}
 		}
 	};
 
@@ -184,8 +193,9 @@ namespace {
 	 */
 	Cell cellFor(const CompletionSnapshot& view, int index, const LineEditorColors& rc) {
 		const auto& match = view.matches[index];
-		if (view.kind == CompletionKind::SettingValue)
+		if (view.kind == CompletionKind::SettingValue) {
 			return {match, UI::Palette::BoldReset.c_str()};
+		}
 		if (view.kind == CompletionKind::Special) {
 			const bool special = !match.empty() && std::string_view("!?*").contains(match.front());
 			return {match, !special ? rc.reset : match.front() == '!' ? rc.warning : rc.accent};
@@ -202,7 +212,9 @@ namespace {
 	int dimension(unsigned short posix::winsize::* field, int fallback) {
 		for (int fd : {posix::kSTDOUT_FILENO, posix::kSTDERR_FILENO}) {
 			posix::winsize w{};
-			if (posix::ioctl(fd, posix::kTIOCGWINSZ, &w) != -1 && w.*field) return w.*field;
+			if (posix::ioctl(fd, posix::kTIOCGWINSZ, &w) != -1 && w.*field) {
+				return w.*field;
+			}
 		}
 		return fallback;
 	}
@@ -255,8 +267,9 @@ namespace {
 			constexpr const char* labels[] = {"CMD Completion Matches", "Value Completion Matches",
 				"Tab Completion Matches"};
 			std::printf("\n%s%s", rc.label, labels[static_cast<int>(view.kind)]);
-			if (page.pages > 1)
+			if (page.pages > 1) {
 				std::printf(" [page %d/%d%s]", view.page + 1, page.pages, rc.label);
+			}
 			std::printf(":%s\n\n", rc.reset);
 		}
 		return header;
@@ -300,8 +313,9 @@ namespace {
 		const bool header = printHeader(view, page, rc, space);
 		const int visible = std::min(page.count, rows * columns);
 		for (int row = 0; row < rows; ++row) {
-			for (int i = row; i < visible; i += rows)
+			for (int i = row; i < visible; i += rows) {
 				cells[i].print(width, i + rows < rows * columns && i < visible - 1, rc);
+			}
 			std::printf("\033[0m\r\n");
 		}
 		if (page.pages > 1 && space - (header ? 3 : 0) - rows >= 2)
@@ -317,7 +331,9 @@ namespace {
  * @brief Redraw the saved completion page at the current cursor position without advancing it.
  */
 void repaintCompletionListing() {
-	if (!lastCompletion) return;
+	if (!lastCompletion) {
+		return;
+	}
 	const int row = editorQueryCursorRow();
 	renderListing(*lastCompletion, row > 0 ? row : lastCompletion->cursor);
 }
@@ -326,7 +342,9 @@ void repaintCompletionListing() {
  * @brief Capture the matches, display the current page and advance the next Tab action.
  */
 void displayCompletionMatches(const std::vector<std::string>& matches, int count, int /*maxLength*/) {
-	if (count <= 0 || matches.size() <= static_cast<std::size_t>(count)) return;
+	if (count <= 0 || matches.size() <= static_cast<std::size_t>(count)) {
+		return;
+	}
 	const auto cursor = editorQueryCursorRow();
 	list_shown_during_completion = true;
 	installCompletionEscapeBinding();
@@ -338,8 +356,9 @@ void displayCompletionMatches(const std::vector<std::string>& matches, int count
 	const auto base = kind == CompletionKind::File ? matches[1].rfind('/') + 1 : 0;
 	lastCompletion.emplace(matches, kind, count, current_page, cursor, base);
 	const int pages = renderListing(*lastCompletion, cursor);
-	if (pages > 1 && ++current_page >= pages)
+	if (pages > 1 && ++current_page >= pages) {
 		current_page = 0;
+	}
 }
 
 CompleterData g_completerData = {nullptr, nullptr};
@@ -365,7 +384,9 @@ CompleterData g_completerData = {nullptr, nullptr};
  *       settingsEditor.cpp); this function only consumes it.
  */
 std::vector<std::string> completeSettingValue(std::string_view text, int /*start*/, int /*end*/) {
-	if (!g_activeSettingValues || g_activeSettingValues->empty()) return {};
+	if (!g_activeSettingValues || g_activeSettingValues->empty()) {
+		return {};
+	}
 	editorCompletionHandled = 1;
 	editorCompletionAppendCharacter = ' ';
 	return matchingValues(text, *g_activeSettingValues);
@@ -393,22 +414,34 @@ struct MappingAssignments {
  */
 static bool recordMapping(std::string_view token, MappingAssignments& assignments) {
 	const auto sep = token.find('>');
-	if (sep == std::string_view::npos) return false;
+	if (sep == std::string_view::npos) {
+		return false;
+	}
 	const auto indexText = trimMappingPart(token.substr(0, sep));
-	if (indexText.empty()) return false;
+	if (indexText.empty()) {
+		return false;
+	}
 	std::size_t index = 0;
 	const auto [end, ec] = std::from_chars(indexText.data(), indexText.data() + indexText.size(), index);
-	if (ec != std::errc{} || end != indexText.data() + indexText.size() || index == 0 || index > assignments.mapped.size()) return false;
+	if (ec != std::errc{} || end != indexText.data() + indexText.size() || index == 0 || index > assignments.mapped.size()) {
+		return false;
+	}
 
 	std::string device(trimMappingPart(token.substr(sep + 1)));
-	if (!device.starts_with("/dev/")) return false;
+	if (!device.starts_with("/dev/")) {
+		return false;
+	}
 	const auto& devices = *g_completerData.usbDevices;
 	if (std::find(devices.begin(), devices.end(), device) == devices.end()) {
 		std::error_code error;
 		device = std::filesystem::canonical(device, error).string();
-		if (error || std::find(devices.begin(), devices.end(), device) == devices.end()) return false;
+		if (error || std::find(devices.begin(), devices.end(), device) == devices.end()) {
+			return false;
+		}
 	}
-	if (std::find(assignments.used.begin(), assignments.used.end(), device) != assignments.used.end()) return false;
+	if (std::find(assignments.used.begin(), assignments.used.end(), device) != assignments.used.end()) {
+		return false;
+	}
 	assignments.mapped[index - 1] = true;
 	assignments.used.push_back(std::move(device));
 	return true;
@@ -423,16 +456,22 @@ static bool recordMapping(std::string_view token, MappingAssignments& assignment
  */
 static MappingAssignments collectMappingAssignments(std::string_view line, std::size_t start) {
 	MappingAssignments assignments;
-	if (!g_completerData.sortedIsos || !g_completerData.usbDevices) return assignments;
+	if (!g_completerData.sortedIsos || !g_completerData.usbDevices) {
+		return assignments;
+	}
 	assignments.mapped.resize(g_completerData.sortedIsos->size());
 	for (std::size_t pos = 0; pos < line.size();) {
 		const auto sep = line.find(';', pos);
 		const auto finish = sep == std::string_view::npos ? line.size() : sep;
 		if (start < pos || start > finish) {
 			const auto token = trimMappingPart(line.substr(pos, finish - pos));
-			if (!token.empty() && !recordMapping(token, assignments)) assignments.valid = false;
+			if (!token.empty() && !recordMapping(token, assignments)) {
+				assignments.valid = false;
+			}
 		}
-		if (sep == std::string_view::npos) break;
+		if (sep == std::string_view::npos) {
+			break;
+		}
 		pos = sep + 1;
 	}
 	return assignments;
@@ -446,7 +485,9 @@ static MappingAssignments collectMappingAssignments(std::string_view line, std::
  * @return A unique replacement including the separator, or no match if ambiguous.
  */
 static std::vector<std::string> appendRemainingMapping(std::string_view text, MappingAssignments assignments) {
-	if (!assignments.valid || !g_completerData.usbDevices || !recordMapping(text, assignments)) return {};
+	if (!assignments.valid || !g_completerData.usbDevices || !recordMapping(text, assignments)) {
+		return {};
+	}
 	const auto& devices = *g_completerData.usbDevices;
 	if (std::count(assignments.mapped.begin(), assignments.mapped.end(), false) != 1 ||
 		assignments.used.size() + 1 != devices.size()) return {};
@@ -455,7 +496,9 @@ static std::vector<std::string> appendRemainingMapping(std::string_view text, Ma
 	const auto device = std::find_if(devices.begin(), devices.end(), [&](const auto& path) {
 		return std::find(assignments.used.begin(), assignments.used.end(), path) == assignments.used.end();
 	});
-	if (device == devices.end()) return {};
+	if (device == devices.end()) {
+		return {};
+	}
 
 	editorCompletionAppendCharacter = '\0';
 	return {std::string(text) + ";" + std::to_string(iso - assignments.mapped.begin() + 1) + ">" + *device};
@@ -478,15 +521,20 @@ static std::vector<std::string> mappingMatches(std::vector<std::string> options,
  */
 static std::vector<std::string> completeIsoIndex(std::string_view text, int start, std::string_view line,
 	const MappingAssignments& assignments) {
-	if (!g_completerData.sortedIsos) return {};
+	if (!g_completerData.sortedIsos) {
+		return {};
+	}
 	std::vector<std::string> options;
 	const bool preferUnused =
 		text.empty() && std::ranges::find(assignments.mapped, false) != assignments.mapped.end();
 	for (std::size_t i = 0; i < g_completerData.sortedIsos->size(); ++i) {
-		if (preferUnused && assignments.mapped[i]) continue;
+		if (preferUnused && assignments.mapped[i]) {
+			continue;
+		}
 		auto option = std::to_string(i + 1) + ">";
-		if (option.starts_with(text))
+		if (option.starts_with(text)) {
 			options.push_back(std::move(option));
+		}
 	}
 	return mappingMatches(std::move(options), line, start);
 }
@@ -496,7 +544,9 @@ static std::vector<std::string> completeIsoIndex(std::string_view text, int star
  */
 static std::vector<std::string> completeUsbDevice(std::string_view text, int start, std::string_view line,
 	const MappingAssignments& assignments) {
-	if (!g_completerData.usbDevices) return {};
+	if (!g_completerData.usbDevices) {
+		return {};
+	}
 	const auto sep = text.rfind('>');
 	const auto offset = sep == text.npos ? 0 : sep + 1;
 	const std::string prefix(text.substr(0, offset));
@@ -539,7 +589,9 @@ std::vector<std::string> completeUsbMapping(std::string_view text, int start, in
 	if (text.contains('>')) {
 		if (static_cast<std::size_t>(end) == full_line.size()) {
 			auto remaining = appendRemainingMapping(text, assignments);
-			if (!remaining.empty()) return remaining;
+			if (!remaining.empty()) {
+				return remaining;
+			}
 		}
 		return completeUsbDevice(text, start, full_line, assignments);
 	}
@@ -549,7 +601,9 @@ std::vector<std::string> completeUsbMapping(std::string_view text, int start, in
 	// Keep the index-only match when there are no available devices.
 	if (matches.size() == 1) {
 		auto devices = completeUsbDevice(matches.front(), start, full_line, assignments);
-		if (!devices.empty()) return devices;
+		if (!devices.empty()) {
+			return devices;
+		}
 	}
 	return matches;
 }
@@ -634,8 +688,9 @@ int clearScreenAndBuffer(int, int) {
 	//
 	// Ordinary screen clears invalidate the snapshot. Explicit dismissal
 	// clears it before reaching this function via dismissCompletionListAndClearScreen().
-	if (!list_shown_during_completion)
+	if (!list_shown_during_completion) {
 		lastCompletion.reset();
+	}
 
 	// Always restore the default Esc binding when clearing. If a completion
 	// list is currently visible, completePrompt() re-installs the hijack
@@ -681,7 +736,9 @@ int dismissCompletionListAndClearScreen(int a, int b) {
  * @brief Append a slash when the active editor buffer names a directory.
  */
 static void finishDirectory() {
-	if (!editorBufferEnd || editorLineBuffer[editorBufferEnd - 1] == '/') return;
+	if (!editorBufferEnd || editorLineBuffer[editorBufferEnd - 1] == '/') {
+		return;
+	}
 	posix::Stat st;
 	if (posix::stat(editorLineBuffer, &st) == 0 && posix::isDirectory(st.st_mode)) {
 		editorCursor = editorBufferEnd;
@@ -740,15 +797,18 @@ int completePrompt(int /*ignore*/, int /*invoking_key*/) {
 	const std::string_view updated(editorLineBuffer ? editorLineBuffer : "", editorBufferEnd);
 	const bool changed = editorCursor != old_point || old_text != updated;
 
-	if (changed) finishDirectory();
+	if (changed) {
+		finishDirectory();
+	}
 
 	if (changed || (had_previous_listing && !list_shown_during_completion)) {
 		clearScreenAndBuffer(0, 0);
 
 		// The redraw restores the default Esc binding. Reinstate the
 		// completion-list binding only if this attempt displayed a list.
-		if (list_shown_during_completion)
+		if (list_shown_during_completion) {
 			installCompletionEscapeBinding();
+		}
 	}
 
 	list_shown_during_completion = false;

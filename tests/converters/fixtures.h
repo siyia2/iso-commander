@@ -11,7 +11,9 @@ namespace isocmd_tests {
 	inline std::string repeatPayload(std::string_view pattern, std::size_t size) {
 		std::string payload;
 		payload.reserve(size);
-		while (payload.size() < size) payload.append(pattern.substr(0, size - payload.size()));
+		while (payload.size() < size) {
+			payload.append(pattern.substr(0, size - payload.size()));
+		}
 		return payload;
 	}
 
@@ -21,8 +23,9 @@ namespace isocmd_tests {
 	inline std::string fixtureHex(std::string_view hex) {
 		const auto digit = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
 		std::string bytes;
-		for (std::size_t i = 0; i < hex.size(); i += 2)
+		for (std::size_t i = 0; i < hex.size(); i += 2) {
 			bytes.push_back(static_cast<char>(digit(hex[i]) * 16 + digit(hex[i + 1])));
+		}
 		return bytes;
 	}
 

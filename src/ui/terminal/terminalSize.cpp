@@ -15,7 +15,9 @@ import isocmd.platform.posix;
  */
 TermSize queryTerminalSize() {
 	posix::winsize ws{};
-	if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) != 0) return {};
+	if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) != 0) {
+		return {};
+	}
 	return {ws.ws_col, ws.ws_row};
 }
 
@@ -46,7 +48,9 @@ TermSize terminalSize() {
 std::string promptHeaderForRepaint(std::string_view prompt) {
 	const std::size_t nl = prompt.rfind('\n');
 
-	if (nl == std::string_view::npos) return {};
+	if (nl == std::string_view::npos) {
+		return {};
+	}
 
 	std::string out;
 	out.reserve(nl);

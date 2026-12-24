@@ -38,16 +38,18 @@ namespace isocmd_tests {
 			 * @brief Save the image cache state before discovery tests.
 			 */
 			SearchCacheRestore() {
-				for (std::size_t i = 0; i < saved.size(); ++i)
+				for (std::size_t i = 0; i < saved.size(); ++i) {
 					saved[i].swap(imageCaches.entry(static_cast<Kind>(i)).files);
+				}
 			}
 
 			/**
 			 * @brief Restore cached paths after the search fixture finishes.
 			 */
 			~SearchCacheRestore() {
-				for (std::size_t i = 0; i < saved.size(); ++i)
+				for (std::size_t i = 0; i < saved.size(); ++i) {
 					saved[i].swap(imageCaches.entry(static_cast<Kind>(i)).files);
+				}
 				GlobalState::g_operationCancelled.store(cancelled);
 			}
 		};
@@ -114,7 +116,9 @@ namespace isocmd_tests {
 			const std::vector<std::string> paths{f.tmp.path.string(), f.nested.string(), f.tmp.path.string() + "/."};
 			for (const auto& [kind, names] : f.formats) {
 				std::unordered_set<std::string> expected;
-				for (const auto& name : names) expected.insert((f.nested / name).string());
+				for (const auto& name : names) {
+					expected.insert((f.nested / name).string());
+				}
 				f.resetScan();
 				const auto cache = discoverAndCacheImageFiles(paths, f.discovered, f.oldSize, kind, f.callbacks, f.total);
 				CHECK(f.oldSize == 0 && f.discovered == expected && f.total == f.count);
@@ -228,7 +232,9 @@ namespace isocmd_tests {
 				writeFile(fresh, "image");
 				entry.files.push_back(cached.string());
 				expected.insert(fresh.string());
-				for (int i = 0; i < 98; ++i) writeFile(dir / (std::to_string(i) + ".txt"), "x");
+				for (int i = 0; i < 98; ++i) {
+					writeFile(dir / (std::to_string(i) + ".txt"), "x");
+				}
 			}
 			std::once_flag changed;
 			const SearchCallbacks callbacks{.progress = [&](std::size_t) {
@@ -273,7 +279,9 @@ namespace isocmd_tests {
 			// Interrupt during traversal and again at final progress, before cache commit.
 			for (const std::size_t cancelAt : {100u, 150u}) {
 				const SearchCallbacks callbacks{.progress = [cancelAt](std::size_t count) {
-					if (count >= cancelAt) GlobalState::g_operationCancelled.store(true);
+					if (count >= cancelAt) {
+						GlobalState::g_operationCancelled.store(true);
+					}
 				}};
 				const auto cache = discoverAndCacheImageFiles(paths, discovered, oldSize, kind, callbacks, total);
 				CHECK(GlobalState::g_operationCancelled.load());

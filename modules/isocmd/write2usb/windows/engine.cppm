@@ -76,5 +76,4 @@ export {
 			std::atomic<std::uint64_t>& totalAccumulator,
 			const CopyOptions& options = {});
 	} // namespace windowsWriter_engine::copy
-
 }

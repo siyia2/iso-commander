@@ -84,8 +84,9 @@ void printRepaintedCallerPrompt(const std::string& header, const std::string& ty
 		}
 		break;
 	}
-	if (end == 0 || header[end - 1] != '\n')
+	if (end == 0 || header[end - 1] != '\n') {
 		std::cout << "\n";
+	}
 
 	std::cout << UI::Palette::BoldReset << typedLine << resetColor << "\n";
 }
@@ -113,12 +114,16 @@ namespace {
 				repaintCompletionListing();
 				std::cout << "\033[A";
 			});
-			if (!line) return std::nullopt;
+			if (!line) {
+				return std::nullopt;
+			}
 			typed = std::move(*line);
 			armPendingInputRestore();
 			editorStartupHook = nullptr;
 			auto input = trimWhitespace(typed);
-			if (input == "\x1b") return std::nullopt;
+			if (input == "\x1b") {
+				return std::nullopt;
+			}
 			return input;
 		}
 
@@ -177,9 +182,12 @@ namespace {
 			std::string_view remaining(input), token;
 			while (nextSemicolonPath(remaining, token)) {
 				std::string path(token);
-				if (iso)
+				if (iso) {
 					path = trimWhitespace(path);
-				if (path.empty() || (!iso && !seen.insert(path).second)) continue;
+				}
+				if (path.empty() || (!iso && !seen.insert(path).second)) {
+					continue;
+				}
 				if (!isValidDirectory(path)) {
 					invalid.insert(path);
 					continue;
@@ -190,12 +198,14 @@ namespace {
 						invalid.insert(path);
 						continue;
 					}
-					if (seen.insert(*normalized).second)
+					if (seen.insert(*normalized).second) {
 						roots.push_back(std::move(*normalized));
+					}
 				} else
 					roots.push_back(path);
-				if (!history.empty())
+				if (!history.empty()) {
 					history += ';';
+				}
 				history += path;
 			}
 		}
@@ -205,13 +215,15 @@ namespace {
 		 */
 		void prepareIsoRoots(const std::string& input) {
 			parse(input, true);
-			if (!history.empty())
+			if (!history.empty()) {
 				editorAddHistory(history);
+			}
 			sortStringsLexically(roots);
 			Paths filtered;
 			for (auto& root : roots)
-				if (filtered.empty() || !root.starts_with(filtered.back() + "/"))
+				if (filtered.empty() || !root.starts_with(filtered.back() + "/")) {
 					filtered.push_back(std::move(root));
+				}
 			roots.swap(filtered);
 		}
 
@@ -277,7 +289,9 @@ namespace {
 		}
 		resetLineEditorPagination();
 		if (scan.roots.empty()) {
-			if (scan.invalid.empty()) return;
+			if (scan.invalid.empty()) {
+				return;
+			}
 			GlobalState::g_operationCancelled.store(false);
 		} else {
 			std::cout << "\n";
@@ -327,9 +341,12 @@ void refreshForDatabase() {
 			const auto dt = getDatabaseTheme();
 			SearchPrompt prompt{dt, {}, {}};
 			auto input = prompt.read(constructDatabasePrompt(dt));
-			if (!input) return;
-			if (!dispatchIsoSearchCommand(*input, prompt))
+			if (!input) {
+				return;
+			}
+			if (!dispatchIsoSearchCommand(*input, prompt)) {
 				importFolders(*input, prompt, found);
+			}
 		} catch (const std::exception& e) {
 			const auto dt = getDatabaseTheme();
 			pressEnterToContinueWithRepaint([&] {
@@ -361,7 +378,9 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 	const std::string& fileType = fileTypeChoice;
 	const std::string fileExtension(info->extensions);
 	const auto kind = ImageCacheStore::kindFor(fileType);
-	if (!kind) return;
+	if (!kind) {
+		return;
+	}
 	const std::string formatLabel(info->label);
 
 	std::vector<std::string> files;
@@ -373,8 +392,12 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		SearchLineEditorGuard guard;
 		SearchPrompt prompt{dt, {}, {}};
 		auto input = prompt.read(buildSearchPrompt(dt, fileExtension));
-		if (!input) return;
-		if (input->find_first_not_of(" \t\n\r") == std::string::npos) continue;
+		if (!input) {
+			return;
+		}
+		if (input->find_first_not_of(" \t\n\r") == std::string::npos) {
+			continue;
+		}
 		bool list = false;
 		if (dispatchImageSearchCommand(*input, *kind, formatLabel, fileExtension, files, fileType, list,
 				state, prompt))
@@ -394,8 +417,9 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 				files = discoverAndCacheImageFiles(scan.roots, discovered, previous, *kind, callbacks,
 					scan.total);
 			};
-			if (scan.roots.empty())
+			if (scan.roots.empty()) {
 				discover();
+			}
 			else
 				runSearchWithProgress(discover, scan.total, prompt);
 			std::cout << '\n';
@@ -415,7 +439,8 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 			scan.roots,    files,      found,        list,
 			previous,      scan.total, start};
 		verboseImageSearchResults(report, prompt);
-		if (found && !files.empty() && !GlobalState::g_operationCancelled.load())
+		if (found && !files.empty() && !GlobalState::g_operationCancelled.load()) {
 			selectForImageFiles(fileType, files, list, state);
+		}
 	}
 }

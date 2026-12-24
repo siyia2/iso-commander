@@ -30,7 +30,9 @@ namespace isocmd_tests {
 		TempDir() {
 			auto pattern = (fs::temp_directory_path() / "isocmd-unit-XXXXXX").string();
 			const char* p = posix::mkdtemp(pattern.data());
-			if (!p) throw std::runtime_error("mkdtemp failed");
+			if (!p) {
+				throw std::runtime_error("mkdtemp failed");
+			}
 			path = p;
 		}
 
@@ -88,8 +90,9 @@ namespace isocmd_tests {
 		std::vector<fs::path> result;
 		for (const auto& entry : fs::directory_iterator(directory)) {
 			const auto name = entry.path().filename().string();
-			if (name.starts_with(".isocmd-copy-v3-") && name.ends_with(".part"))
+			if (name.starts_with(".isocmd-copy-v3-") && name.ends_with(".part")) {
 				result.push_back(entry.path());
+			}
 		}
 		return result;
 	}

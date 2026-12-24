@@ -54,7 +54,9 @@ static std::unordered_set<std::string> scanImageDirectory(const std::string& pat
 		for (const auto& entry : fs::recursive_directory_iterator(path)) {
 			if (GlobalState::g_operationCancelled.load()) {
 				fileCounter.flush();
-				if (callbacks.cancelled) callbacks.cancelled();
+				if (callbacks.cancelled) {
+					callbacks.cancelled();
+				}
 				break;
 			}
 
@@ -65,22 +67,30 @@ static std::unordered_set<std::string> scanImageDirectory(const std::string& pat
 				coveredPaths.insert(entry.path().native());
 			}
 
-			if (!entry.is_regular_file()) continue;
+			if (!entry.is_regular_file()) {
+				continue;
+			}
 
 			fileCounter.recordFile();
 
 			if (matchesImageFormat(entry.path(), kind)) {
 				auto fileName = entry.path().string();
-				if (!cacheSet.contains(fileName)) localFileNames.insert(std::move(fileName));
+				if (!cacheSet.contains(fileName)) {
+					localFileNames.insert(std::move(fileName));
+				}
 			}
 		}
 		// A failed traversal cannot establish coverage of any deferred root.
 		if (!GlobalState::g_operationCancelled.load()) {
-			for (const auto& covered : coveredPaths) pendingPaths.erase(covered);
+			for (const auto& covered : coveredPaths) {
+				pendingPaths.erase(covered);
+			}
 		}
 	} catch (const fs::filesystem_error& e) {
 		fileCounter.flush();
-		if (callbacks.error) callbacks.error(path, e.what());
+		if (callbacks.error) {
+			callbacks.error(path, e.what());
+		}
 	}
 	fileCounter.flush();
 
@@ -102,7 +112,9 @@ static std::vector<ImageSearchGroup> groupSearchPaths(const std::vector<std::str
 	std::vector<std::string> paths;
 	for (const auto& original : inputPaths) {
 		auto path = fs::path(original).lexically_normal().string();
-		if (path.size() > 1 && path.back() == '/') path.pop_back();
+		if (path.size() > 1 && path.back() == '/') {
+			path.pop_back();
+		}
 		paths.push_back(std::move(path));
 	}
 	sortStringsLexically(paths);
@@ -141,8 +153,12 @@ static std::unordered_set<std::string> scanImageGroup(ImageSearchGroup group,
 	std::vector<std::string> remaining(group.descendants.begin(), group.descendants.end());
 	sortStringsLexically(remaining);
 	for (const auto& path : remaining) {
-		if (GlobalState::g_operationCancelled.load()) break;
-		if (!group.descendants.erase(path)) continue;
+		if (GlobalState::g_operationCancelled.load()) {
+			break;
+		}
+		if (!group.descendants.erase(path)) {
+			continue;
+		}
 		auto extra = scanImageDirectory(path, kind, cacheSet, callbacks, totalFiles, group.descendants);
 		result.merge(extra);
 	}
@@ -175,13 +191,17 @@ static void scanPathsParallel(std::vector<ImageSearchGroup> groups,
  */
 static void updateImageSearchCache(std::vector<std::string>& currentCache,
 	const std::unordered_set<std::string>& discoveredImagePaths) {
-	if (discoveredImagePaths.empty()) return;
+	if (discoveredImagePaths.empty()) {
+		return;
+	}
 
 	std::unordered_set<std::string> currentCacheSet(currentCache.begin(), currentCache.end());
 	std::vector<std::string> newFiles;
 
 	for (const auto& fileName : discoveredImagePaths) {
-		if (currentCacheSet.insert(fileName).second) newFiles.push_back(fileName);
+		if (currentCacheSet.insert(fileName).second) {
+			newFiles.push_back(fileName);
+		}
 	}
 
 	if (!newFiles.empty()) currentCache.insert(currentCache.end(),
@@ -209,7 +229,9 @@ std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::strin
 	}
 
 	scanPathsParallel(std::move(groups), kind, callbacks, totalFiles, discoveredImagePaths);
-	if (callbacks.progress) callbacks.progress(totalFiles.load());
+	if (callbacks.progress) {
+		callbacks.progress(totalFiles.load());
+	}
 	std::lock_guard lock(entry.mutex);
 	// Do not commit discoveries from a cancelled scan.
 	if (GlobalState::g_operationCancelled.load()) {

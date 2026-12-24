@@ -72,8 +72,9 @@ namespace isocmd_tests {
 		CHECK(done == 51 && skipped == 1 && failed == 1);
 		CHECK(bytes == 51 * 2048 && outputs.size() == 52);
 		CHECK(outputs.front() == outputs.back());
-		for (const auto& path : outputs)
+		for (const auto& path : outputs) {
 			CHECK(readFile(path) == std::string(2048, 'x'));
+		}
 		CHECK(verboseResults.view().operationCompleted.size() == 51);
 		CHECK(verboseResults.view().operationSkipped.size() == 1);
 		CHECK(verboseResults.view().operationFailed.size() == 1);

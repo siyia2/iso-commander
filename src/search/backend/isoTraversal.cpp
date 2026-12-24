@@ -28,7 +28,9 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 			it != std::filesystem::recursive_directory_iterator(); ++it) {
 			if (GlobalState::g_operationCancelled.load()) {
 				fileCounter.flush();
-				if (callbacks.cancelled) callbacks.cancelled();
+				if (callbacks.cancelled) {
+					callbacks.cancelled();
+				}
 				break;
 			}
 
@@ -39,12 +41,18 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 
 			const auto& entry = *it;
 
-			if (!entry.is_regular_file()) continue;
-			if (collectDetails) fileCounter.recordFile();
+			if (!entry.is_regular_file()) {
+				continue;
+			}
+			if (collectDetails) {
+				fileCounter.recordFile();
+			}
 
 			const auto& filePath = entry.path();
 
-			if (!matchesExtension(filenameExtension(filePath.native()), ".iso")) continue;
+			if (!matchesExtension(filenameExtension(filePath.native()), ".iso")) {
+				continue;
+			}
 
 			localIsoFiles.push_back(filePath.string());
 
@@ -63,7 +71,9 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 		}
 	} catch (const std::filesystem::filesystem_error& e) {
 		fileCounter.flush();
-		if (collectDetails && callbacks.error) callbacks.error(path.string(), e.what());
+		if (collectDetails && callbacks.error) {
+			callbacks.error(path.string(), e.what());
+		}
 	}
 	fileCounter.flush();
 }

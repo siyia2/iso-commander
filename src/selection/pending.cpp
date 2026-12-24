@@ -30,9 +30,13 @@ namespace select_shared {
 			bool parseIndexToken(std::string_view token, IndexToken& out) {
 				out = {};
 				const bool source = !token.empty() && token.back() == '^';
-				if (source) token.remove_suffix(1);
+				if (source) {
+					token.remove_suffix(1);
+				}
 				int lo = 0, hi = 0;
-				if (index_parsing::parseIndexRange(token, lo, hi) != index_parsing::ParseResult::Ok) return false;
+				if (index_parsing::parseIndexRange(token, lo, hi) != index_parsing::ParseResult::Ok) {
+					return false;
+				}
 				out = {static_cast<std::size_t>(lo), static_cast<std::size_t>(hi), source};
 				return true;
 			}
@@ -51,11 +55,14 @@ namespace select_shared {
 		 */
 		std::vector<std::size_t> resolveIndices(std::vector<std::string> &paths,
 			const std::vector<std::string> &source, bool prune) {
-			if (paths.empty()) return {};
+			if (paths.empty()) {
+				return {};
+			}
 			std::unordered_map<std::string_view, std::size_t> indexOf;
 			indexOf.reserve(source.size());
-			for (std::size_t i = 0; i < source.size(); ++i)
+			for (std::size_t i = 0; i < source.size(); ++i) {
 				indexOf.emplace(source[i], i + 1); // first occurrence wins
+			}
 
 			std::vector<std::size_t> idx;
 			idx.reserve(paths.size());
@@ -65,7 +72,9 @@ namespace select_shared {
 				kept.reserve(paths.size());
 				for (auto &p : paths) {
 					const auto it = indexOf.find(p);
-					if (it == indexOf.end()) continue;
+					if (it == indexOf.end()) {
+						continue;
+					}
 					idx.push_back(it->second);
 					kept.push_back(std::move(p));
 				}
@@ -73,8 +82,9 @@ namespace select_shared {
 			} else {
 				for (const auto &p : paths) {
 					const auto it = indexOf.find(p);
-					if (it != indexOf.end())
+					if (it != indexOf.end()) {
 						idx.push_back(it->second);
+					}
 				}
 			}
 
@@ -93,8 +103,9 @@ namespace select_shared {
 			std::vector<std::string> out;
 			for (std::size_t i = 0; i < idx.size();) {
 				std::size_t j = i;
-				while (j + 1 < idx.size() && idx[j + 1] == idx[j] + 1)
+				while (j + 1 < idx.size() && idx[j + 1] == idx[j] + 1) {
 					++j;
+				}
 				out.push_back(i == j ? std::to_string(idx[i])
 				                     : std::to_string(idx[i]) + "-" + std::to_string(idx[j]));
 				i = j + 1;
@@ -111,8 +122,9 @@ namespace select_shared {
 		std::string joinTokens(const std::vector<std::string> &tokens) {
 			std::string s;
 			for (const auto &t : tokens) {
-				if (!s.empty())
+				if (!s.empty()) {
 					s += ' ';
+				}
 				s += t;
 			}
 			return s;
@@ -139,8 +151,9 @@ namespace select_shared {
 			const std::vector<std::string> &viewList,
 			const std::vector<std::string> &sourceList) {
 			const std::size_t semi = inputString.find(';');
-			if (semi == std::string::npos || inputString.find('/') != std::string::npos)
+			if (semi == std::string::npos || inputString.find('/') != std::string::npos) {
 				return false;
+			}
 
 			std::istringstream iss(inputString.substr(0, semi));
 			std::unordered_set<std::string> seen(paths.begin(), paths.end());
@@ -148,30 +161,38 @@ namespace select_shared {
 			std::string tok;
 			while (iss >> tok) {
 				IndexToken t;
-				if (!parseIndexToken(tok, t)) continue;
+				if (!parseIndexToken(tok, t)) {
+					continue;
+				}
 
 				const std::vector<std::string> &list = t.source ? sourceList : viewList;
 
 				// Match tokenizeInput(): reject the entire token if either
 				// endpoint exceeds the available list size.
-				if (t.lo > list.size() || t.hi > list.size()) continue;
+				if (t.lo > list.size() || t.hi > list.size()) {
+					continue;
+				}
 
 				for (std::size_t n = t.lo;; ++n) {
 					const std::string &path = list[n - 1];
-					if (seen.insert(path).second)
+					if (seen.insert(path).second) {
 						paths.push_back(path);
+					}
 
-					if (n == t.hi) break;
+					if (n == t.hi) {
+						break;
+					}
 				}
 			}
 
-			if (paths.empty()) return false;
+			if (paths.empty()) {
+				return false;
+			}
 			hasPendingSelection = true;
 			needsScreenClear = true;
 			return true;
 		}
 	} // namespace pending
-
 } // namespace select_shared
 
 /**
@@ -192,12 +213,18 @@ namespace select_shared {
  *         handles its own pending state.
  */
 bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning) {
-	if (!state.isoPending.source) return false;
+	if (!state.isoPending.source) {
+		return false;
+	}
 	auto& selection = state.isoPending;
-	if (importRunning) return true;
+	if (importRunning) {
+		return true;
+	}
 	// A momentarily empty source list right after an import is still being
 	// repopulated; keep the last good display. (Vanished paths are pruned by "P".)
-	if (selection.source->empty() && !selection.paths.empty()) return true;
+	if (selection.source->empty() && !selection.paths.empty()) {
+		return true;
+	}
 	state.pendingIndices =
 		select_shared::pending::compressRuns(select_shared::pending::resolveIndices(selection.paths, *selection.source, false));
 	state.hasPendingSelection = !state.pendingIndices.empty();

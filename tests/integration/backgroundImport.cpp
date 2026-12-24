@@ -64,8 +64,9 @@ namespace isocmd_tests {
 
 		// Repeated multi-root histories must not widen a single deep root to its parent.
 		std::string repeated;
-		for (int i = 0; i < 128; ++i)
+		for (int i = 0; i < 128; ++i) {
 			repeated += root + "/nested;" + root + "/nested/;" + root + "/nested/.\n";
+		}
 		fs::remove(GlobalState::databaseFilePath);
 		writeFile(GlobalState::historyFilePath, repeated);
 		run(false); verify({b.string()});

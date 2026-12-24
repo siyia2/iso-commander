@@ -59,9 +59,13 @@ export {
 			for (std::size_t i = 0; i < n; ++i) {
 				const int x = std::tolower(static_cast<unsigned char>(a[i]));
 				const int y = std::tolower(static_cast<unsigned char>(b[i]));
-				if (x != y) return x < y ? -1 : 1;
+				if (x != y) {
+					return x < y ? -1 : 1;
+				}
 			}
-			if (a.size() == b.size()) return 0;
+			if (a.size() == b.size()) {
+				return 0;
+			}
 			return a.size() < b.size() ? -1 : 1;
 		}
 
@@ -79,21 +83,30 @@ export {
 
 			std::vector<Ref> refs;
 			for (const auto& r : records)
-				if (select(r))
+				if (select(r)) {
 					refs.push_back({key(r), &r});
+				}
 
 			std::sort(refs.begin(), refs.end(), [&](const Ref& a, const Ref& b) {
-				if (int c = compareIgnoreCase(a.key, b.key)) return c < 0;
-				if (a.record == b.record) return false;
+				if (int c = compareIgnoreCase(a.key, b.key)) {
+					return c < 0;
+				}
+				if (a.record == b.record) {
+					return false;
+				}
 				const auto left = format(*a.record);
 				const auto right = format(*b.record);
-				if (int c = compareIgnoreCase(left, right)) return c < 0;
+				if (int c = compareIgnoreCase(left, right)) {
+					return c < 0;
+				}
 				return left < right;
 			});
 			std::optional<std::string> previous;
 			for (const auto& ref : refs) {
 				auto line = format(*ref.record);
-				if (previous && line == *previous) continue;
+				if (previous && line == *previous) {
+					continue;
+				}
 				emit(line);
 				previous = std::move(line);
 			}

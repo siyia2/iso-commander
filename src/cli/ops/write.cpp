@@ -165,7 +165,9 @@ static void validateDevices(const std::vector<std::string>& devArgs,
 static bool checkWriteJobsFitThreadPool(const WriteTheme& wt,
 	std::size_t jobCount,
 	const ThreadPool& pool) {
-	if (jobCount <= pool.threadCount()) return true;
+	if (jobCount <= pool.threadCount()) {
+		return true;
+	}
 
 	std::cerr << "\n" << wt.colorFailure << "Error: "
 	          << UI::Palette::Yellow << "write2usb"
@@ -196,7 +198,9 @@ int handleWriteUsb(const ParsedArgs& args) {
 	const WriteTheme wt = getWriteTheme();
 
 	std::vector<std::string> isoArgs, devArgs;
-	if (!validatePrerequisitesAndArgs(args, wt, isoArgs, devArgs)) return 1;
+	if (!validatePrerequisitesAndArgs(args, wt, isoArgs, devArgs)) {
+		return 1;
+	}
 
 	std::vector<std::string> errors;
 	std::vector<IsoInfo> isos = validateIsos(isoArgs, wt, errors);
@@ -210,8 +214,9 @@ int handleWriteUsb(const ParsedArgs& args) {
 		pairs.reserve(devices.size());
 		for (std::size_t d = 0; d < devices.size(); ++d) {
 			const auto& iso = isos.size() == 1 ? isos.front() : isos[d];
-			if (auto error = checkCapacity(wt, iso, devices[d], deviceSizes[d]))
+			if (auto error = checkCapacity(wt, iso, devices[d], deviceSizes[d])) {
 				errors.push_back(std::move(*error));
+			}
 			else
 				pairs.emplace_back(iso, devices[d]);
 		}
@@ -228,14 +233,18 @@ int handleWriteUsb(const ParsedArgs& args) {
 		return 1;
 	}
 
-	if (!checkWriteJobsFitThreadPool(wt, pairs.size(), getStaticThreadPool())) return 1;
+	if (!checkWriteJobsFitThreadPool(wt, pairs.size(), getStaticThreadPool())) {
+		return 1;
+	}
 	bool succeeded = false;
-	if (args.silentMode)
+	if (args.silentMode) {
 		succeeded = WriteExecution::performSilent(pairs, writeIsoToDevice, args.verifyUsb);
+	}
 	else
 		performWriteOperation(pairs, &succeeded, args.verifyUsb);
 	g_drainingManager.joinAll();
-	if (!args.silentMode)
+	if (!args.silentMode) {
 		std::cout << "\n";
+	}
 	return succeeded ? 0 : 1;
 }

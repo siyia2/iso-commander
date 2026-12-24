@@ -53,7 +53,9 @@ namespace isocmd_tests {
 			CHECK(!burst.sample(0, start+2s));
 			near(burst.sample(12*MiB, start+3s), 4);
 		}
-		for (int i = 0;i <= 128;++i) CHECK(transferPercent(i, 128) == std::min(i*100/128, 99));
+		for (int i = 0;i <= 128;++i) {
+			CHECK(transferPercent(i, 128) == std::min(i*100/128, 99));
+		}
 		CHECK(transferPercent(1, 3) == 33 && transferPercent(4, 3) == 99);
 		constexpr double decimalToMiB = 1000000.0 / 1048576.0;
 		CHECK(formatSpeed(0) == "0.0 kB/s");

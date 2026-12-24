@@ -40,7 +40,9 @@ static void stashTypedInput() {
  *              armPendingInputRestore on the next prompt).
  */
 static int submitHotkey(const char* command, bool stash) {
-	if (stash) stashTypedInput();
+	if (stash) {
+		stashTypedInput();
+	}
 	editorReplaceLine(command);
 	return editorSubmit(1, '\n');
 }
@@ -155,8 +157,9 @@ void setup_custom_keybindingsForSearches(void) {
  * @brief Restores all bindings used in the Selection UI to defaults.
  */
 static void restoreInsertKeys(std::string_view keys) {
-	for (unsigned char key : keys)
+	for (unsigned char key : keys) {
 		editorBindKey(key, editorInsertKey);
+	}
 }
 
 /**
@@ -240,7 +243,9 @@ void prepareCompletionInputRestore() {
 	editorStartupHook = nullptr;
 	if (!g_editorPendingText.empty()) {
 		editorStartupHook = [] {
-			if (!g_editorPendingText.empty()) insertPendingText();
+			if (!g_editorPendingText.empty()) {
+				insertPendingText();
+			}
 			return 0;
 		};
 	}
@@ -266,7 +271,9 @@ void prepareCompletionInputRestore() {
  * @see restoreLineEditorBuffer()
  */
 void armPendingInputRestore() {
-	if (RetainAndRestoreLineEditorBuffer::g_editorPendingText.empty()) return;
+	if (RetainAndRestoreLineEditorBuffer::g_editorPendingText.empty()) {
+		return;
+	}
 	editorStartupHook = []() -> int {
 		insertPendingText();
 		editorStartupHook = nullptr;   // one-shot

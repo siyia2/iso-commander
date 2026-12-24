@@ -136,7 +136,9 @@ namespace isocmd_tests {
 			CHECK(has(frame.substr(row, end-row), std::string("\033[0m")+std::string(a.base)));
 			const auto line = plain(frame.substr(lineStart+1, end-lineStart-1));
 			CHECK(visibleWidth(line) < cols);
-			if (cols == 80) CHECK(has(line, "…"));
+			if (cols == 80) {
+				CHECK(has(line, "…"));
+			}
 			CHECK(has(rawInputRow(frame, frame.size()), a.prompt));
 		}
 

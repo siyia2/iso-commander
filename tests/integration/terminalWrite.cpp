@@ -27,10 +27,18 @@ namespace isocmd_tests {
 	 * @brief Verify the reported USB transfer speed and its units.
 	 */
 	static void checkWriteSpeed(const std::string& frame, int i) {
-		if (i == 1) CHECK(has(frame, "[⠶⠶⠶⠶⠶] FAIL"));
-		if (i == 2) CHECK(has(frame, "[▇▇░░░] FAIL"));
-		if (i == 0) CHECK(has(frame, "[⠶⠶⠶⠶⠶] PASS") && has(frame, "21.0 MB/s (avg)") && !has(frame, "104.9 MB/s (avg)"));
-		if (i == 3) CHECK(has(frame, "[▇▇▇▇▇] DONE") && !has(frame, "PASS") && has(frame, "21.0 MB/s (avg)"));
+		if (i == 1) {
+			CHECK(has(frame, "[⠶⠶⠶⠶⠶] FAIL"));
+		}
+		if (i == 2) {
+			CHECK(has(frame, "[▇▇░░░] FAIL"));
+		}
+		if (i == 0) {
+			CHECK(has(frame, "[⠶⠶⠶⠶⠶] PASS") && has(frame, "21.0 MB/s (avg)") && !has(frame, "104.9 MB/s (avg)"));
+		}
+		if (i == 3) {
+			CHECK(has(frame, "[▇▇▇▇▇] DONE") && !has(frame, "PASS") && has(frame, "21.0 MB/s (avg)"));
+		}
 	}
 
 	/**
@@ -40,7 +48,9 @@ namespace isocmd_tests {
 		const bool successful = i == 0 || i == 3;
 		CHECK(has(frame, successful?"COMPLETED":i == 1?"PARTIAL":"FAILED"));
 		CHECK(has(frame, i == 2?"Written: 0/3":"Written: 3/3"));
-		if (i == 3) CHECK(!has(frame, "Verified:"));
+		if (i == 3) {
+			CHECK(!has(frame, "Verified:"));
+		}
 		else CHECK(has(frame, i == 0?"Verified: 3/3":i == 1?"Verified: 2/3":"Verified: 0/3"));
 		checkWriteElapsed(frame, i);
 		CHECK(has(frame, "iso2.iso") && has(frame, "iso10.iso"));

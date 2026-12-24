@@ -39,7 +39,9 @@ export {
 		 * @return The matching category, or std::nullopt for an unknown key.
 		 */
 		static std::optional<ImageFormat> kindFor(std::string_view mode) {
-			if (const auto* info = imageInfoForKey(mode)) return info->format;
+			if (const auto* info = imageInfoForKey(mode)) {
+				return info->format;
+			}
 			return std::nullopt;
 		}
 

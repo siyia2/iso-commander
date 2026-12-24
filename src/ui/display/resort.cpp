@@ -44,7 +44,9 @@ void sortAfterFilenamesOnlyFlag() {
 	// Inspect each cache under its own mutex before creating a worker.
 	auto launchSort = [&](std::vector<std::string>& list, std::mutex& mtx) {
 		std::lock_guard lock(mtx);
-		if (!list.empty()) workers.emplace_back(sortJob, std::ref(list), std::ref(mtx));
+		if (!list.empty()) {
+			workers.emplace_back(sortJob, std::ref(list), std::ref(mtx));
+		}
 	};
 
 	// Launch only nonempty cache sorts
@@ -64,6 +66,8 @@ void sortAfterFilenamesOnlyFlag() {
 
 	// Block here until every single thread is finished to ensure sorting correctness for large lists
 	for (auto& t : workers) {
-		if (t.joinable()) t.join();
+		if (t.joinable()) {
+			t.join();
+		}
 	}
 }

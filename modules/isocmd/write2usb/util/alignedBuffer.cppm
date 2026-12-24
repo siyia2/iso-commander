@@ -90,11 +90,19 @@ export {
 		posix::ssize_t readChunk(int fd, char* data, std::size_t size, auto cancelled) {
 			std::size_t total = 0;
 			while (total < size) {
-				if (cancelled()) return cancelledRead;
+				if (cancelled()) {
+					return cancelledRead;
+				}
 				const auto n = posix::read(fd, data + total, size - total);
-				if (n < 0 && posix::error() == posix::kEINTR) continue;
-				if (n < 0) return -1;
-				if (!n) break;
+				if (n < 0 && posix::error() == posix::kEINTR) {
+					continue;
+				}
+				if (n < 0) {
+					return -1;
+				}
+				if (!n) {
+					break;
+				}
 				total += static_cast<std::size_t>(n);
 			}
 			return static_cast<posix::ssize_t>(total);
@@ -111,10 +119,16 @@ export {
 			std::size_t done = 0, highWater = 0;
 			unsigned restarts = 0;
 			while (done < length) {
-				if (cancelled()) return false;
+				if (cancelled()) {
+					return false;
+				}
 				const auto n = writeAt(done, length - done);
-				if (n < 0 && posix::error() == posix::kEINTR) continue;
-				if (n < 0) return false;
+				if (n < 0 && posix::error() == posix::kEINTR) {
+					continue;
+				}
+				if (n < 0) {
+					return false;
+				}
 				if (!n || static_cast<std::size_t>(n) > length - done) {
 					posix::error() = posix::kEIO;
 					return false;
@@ -124,12 +138,16 @@ export {
 					advance(done, highWater);
 					highWater = done;
 				}
-				if (done == length || done % alignment == 0) continue;
+				if (done == length || done % alignment == 0) {
+					continue;
+				}
 				if (++restarts > 8) {
 					posix::error() = posix::kEIO;
 					return false;
 				}
-				if (!rewind()) return false;
+				if (!rewind()) {
+					return false;
+				}
 				done = 0;
 			}
 			return true;

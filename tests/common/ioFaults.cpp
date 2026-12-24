@@ -17,9 +17,13 @@ namespace isocmd_tests::io_faults {
 		 */
 		Step next(Call op, int fd) noexcept {
 			auto* plan = active.load(std::memory_order_acquire);
-			if (!plan) return {};
+			if (!plan) {
+				return {};
+			}
 			auto& rule = (*plan)[op];
-			if (!rule.target || !rule.target->matches(fd)) return {};
+			if (!rule.target || !rule.target->matches(fd)) {
+				return {};
+			}
 			{
 				const int saved = posix::error();
 				rule.descriptorFlags.store(posix::fcntl(fd, F_GETFD), std::memory_order_relaxed);
@@ -38,8 +42,9 @@ namespace isocmd_tests::io_faults {
 		 * @brief Record the effect of an intercepted system call.
 		 */
 		void recordEffect(Call op) noexcept {
-			if (auto* plan = active.load(std::memory_order_acquire))
+			if (auto* plan = active.load(std::memory_order_acquire)) {
 				(*plan)[op].effects.fetch_add(1, std::memory_order_relaxed);
+			}
 		}
 
 		/**
@@ -47,13 +52,20 @@ namespace isocmd_tests::io_faults {
 		 */
 		template<class Invoke>
 		posix::ssize_t transferStep(const Step& step, std::size_t count, Invoke invoke) {
-			if (step.before) step.before();
+			if (step.before) {
+				step.before();
+			}
 			if (step.kind == Kind::Error) { posix::error() = step.error; return -1; }
-			if (step.kind == Kind::Zero) return 0;
-			if (step.kind == Kind::Short || step.kind == Kind::CancelAfterShort)
+			if (step.kind == Kind::Zero) {
+				return 0;
+			}
+			if (step.kind == Kind::Short || step.kind == Kind::CancelAfterShort) {
 				count = std::min(count, step.bytes);
+			}
 			const posix::ssize_t result = invoke(count);
-			if (step.kind == Kind::CancelAfterShort && result > 0 && step.cancel) step.cancel();
+			if (step.kind == Kind::CancelAfterShort && result > 0 && step.cancel) {
+				step.cancel();
+			}
 			return result;
 		}
 
@@ -84,8 +96,9 @@ namespace isocmd_tests::io_faults {
 	 */
 	Scope::Scope(Plan& plan) {
 		Plan* expected = nullptr;
-		if (!active.compare_exchange_strong(expected, &plan))
+		if (!active.compare_exchange_strong(expected, &plan)) {
 			throw std::logic_error("nested I/O fault injection");
+		}
 	}
 
 	/**
@@ -169,7 +182,9 @@ extern "C" {
 				return -1;
 			}
 			const auto written = __real_write(fd, buf, sector);
-			if (written != static_cast<posix::ssize_t>(sector)) return written;
+			if (written != static_cast<posix::ssize_t>(sector)) {
+				return written;
+			}
 			if (posix::lseek(fd, -1, posix::kSEEK_CUR) != offset + written - 1) { posix::error() = posix::kEIO; return -1; }
 			recordEffect(Call::Write);
 			return written - 1;
@@ -192,7 +207,9 @@ extern "C" {
 				return -1;
 			}
 			const auto written = __real_pwrite(fd, buf, sector, off);
-			if (written != static_cast<posix::ssize_t>(sector)) return written;
+			if (written != static_cast<posix::ssize_t>(sector)) {
+				return written;
+			}
 			recordEffect(Call::Pwrite);
 			return written - 1;
 		}
@@ -223,7 +240,9 @@ extern "C" {
 	int __wrap_posix_fallocate(int fd, posix::off_t off, posix::off_t len) {
 		const auto step = next(Call::Fallocate, fd);
 		// Unlike write/fsync, posix_fallocate returns the error number itself.
-		if (step.kind == Kind::Error) return step.error;
+		if (step.kind == Kind::Error) {
+			return step.error;
+		}
 		return __real_posix_fallocate(fd, off, len);
 	}
 

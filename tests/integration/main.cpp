@@ -209,7 +209,9 @@ int main(int argc, char** argv) {
 			{"--shared-progress-child", sharedProgressChild},
 		};
 		for (const auto& [option, run] : children)
-			if (argv[1] == option) return run();
+			if (argv[1] == option) {
+				return run();
+			}
 	}
 	const std::pair<std::string_view, int(*)(const char*)> selfTests[] = {
 		{"--terminal-test", terminalTest},
@@ -229,12 +231,18 @@ int main(int argc, char** argv) {
 	};
 	if (argc == 2) {
 		for (const auto& [option, run] : selfTests)
-			if (argv[1] == option) return run(argv[0]);
+			if (argv[1] == option) {
+				return run(argv[0]);
+			}
 	} else if (argc == 3) {
 		for (const auto& [option, run] : menuTests)
-			if (argv[1] == option) return run(argv[2]);
+			if (argv[1] == option) {
+				return run(argv[2]);
+			}
 	}
-	if (argc != 1) return 2;
+	if (argc != 1) {
+		return 2;
+	}
 	return runTests("integration", {
 		{"copy, move, delete and failure cleanup", filesystemOperations},
 		{"multi-destination move rename optimization", multiDestinationMoves},

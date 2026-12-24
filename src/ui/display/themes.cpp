@@ -253,8 +253,9 @@ CpMvRmColors getCpMvRmColors() {
  */
 ConversionThemeStrings getConversionThemeStrings() {
 	using namespace UI::Palette;
-	if (globalTheme == "original")
+	if (globalTheme == "original") {
 		return {Red, Yellow, Purple, BoldReset, Green, Yellow, Green};
+	}
 	const auto& t = *getActiveTheme();
 	return {t.secondary, t.warning, t.secondary, t.muted, t.primary, t.warning, t.primary};
 }
@@ -301,8 +302,9 @@ static VerboseAndDatabaseTheme messageColors(bool database) {
 	colors.yellow = orig ? Yellow : t.warning;
 	colors.green = orig ? Green : (database ? t.accent : t.primary);
 	colors.purple = orig ? Purple : t.secondary;
-	if (!database)
+	if (!database) {
 		colors.magenta = orig ? Magenta : t.highlight;
+	}
 	colors.blue = orig ? Blue : (database ? t.muted : t.primary);
 	colors.orange = orig ? Orange : t.highlight;
 	colors.bold = orig ? BoldReset : t.muted;
@@ -326,8 +328,9 @@ VerboseAndDatabaseTheme getVerboseTheme() { return messageColors(false); }
 SemanticUIColors resolveOptionsTheme() {
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
-	if (globalTheme == "original")
+	if (globalTheme == "original") {
 		return {BoldReset, Blue, Yellow, Red, BoldReset, Blue, Green, BoldReset, Brown};
+	}
 	return {t.muted, t.accent, t.warning, t.secondary, BoldReset, t.muted, t.accent, t.accent, t.muted};
 }
 
@@ -337,8 +340,9 @@ SemanticUIColors resolveOptionsTheme() {
 SemanticUIColors resolveDatabaseTheme() {
 	using namespace UI::Palette;
 	auto colors = resolveOptionsTheme();
-	if (globalTheme == "original")
+	if (globalTheme == "original") {
 		colors.label = Green;
+	}
 	colors.path = globalTheme == "original" ? Orange : colors.warning;
 	colors.str = Cyan;
 	return colors;
@@ -350,8 +354,9 @@ SemanticUIColors resolveDatabaseTheme() {
 SemanticUIColors resolveVerboseTheme() {
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
-	if (globalTheme == "original")
+	if (globalTheme == "original") {
 		return {BoldReset, {}, Yellow, Red, BoldReset, Green, Blue, {}, {}};
+	}
 	return {t.muted, {}, t.warning, t.secondary, BoldReset, t.primary, t.accent, {}, {}};
 }
 
@@ -361,7 +366,8 @@ SemanticUIColors resolveVerboseTheme() {
 ProgressBarColors resolveProgressTheme() {
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
-	if (globalTheme == "original")
+	if (globalTheme == "original") {
 		return {Green.data(), Red.data(), Yellow.data(), BoldReset.data(), BoldReset.data()};
+	}
 	return {t.primary.data(), t.secondary.data(), t.warning.data(), t.muted.data(), BoldReset.data()};
 }

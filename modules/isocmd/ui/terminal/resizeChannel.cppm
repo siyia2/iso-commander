@@ -46,8 +46,9 @@ export template <ResizeOwner owner> class ResizeChannel {
 			posix::signalHandler(previous) == posix::ignoreSignal())
 			return;
 		if (previous.sa_flags & posix::kSA_SIGINFO) {
-			if (auto fn = posix::signalAction(previous))
+			if (auto fn = posix::signalAction(previous)) {
 				fn(sig, info, context);
+			}
 		} else
 			posix::signalHandler(previous)(sig);
 	}
@@ -61,21 +62,28 @@ export template <ResizeOwner owner> class ResizeChannel {
 		const int fd = writer.exchange(-1);
 		// Invalidate first. A handler that observed the old descriptor must finish
 		// writing before either end can be reused by an unrelated operation.
-		while (users.load())
+		while (users.load()) {
 			std::this_thread::yield();
-		if (fd >= 0)
+		}
+		if (fd >= 0) {
 			posix::close(fd);
-		if (reader >= 0)
+		}
+		if (reader >= 0) {
 			posix::close(std::exchange(reader, -1));
+		}
 	}
 
 	/**
 	 * @brief Create the wake pipe and configure the reader for the selected screen.
 	 */
 	static bool preparePipe() {
-		if (reader >= 0) return true;
+		if (reader >= 0) {
+			return true;
+		}
 		int pair[2];
-		if (posix::pipe2(pair, posix::kO_NONBLOCK | posix::kO_CLOEXEC)) return false;
+		if (posix::pipe2(pair, posix::kO_NONBLOCK | posix::kO_CLOEXEC)) {
+			return false;
+		}
 		reader = pair[0];
 		writer.store(pair[1]);
 		// The writer relay sleeps in read(). All other clients poll and drain.
@@ -98,7 +106,9 @@ public:
 				return false;
 			std::terminate();
 		}
-		if (!preparePipe() && (!persistent || owner == ResizeOwner::Editor)) return false;
+		if (!preparePipe() && (!persistent || owner == ResizeOwner::Editor)) {
+			return false;
+		}
 		if constexpr (owner == ResizeOwner::Pause || owner == ResizeOwner::Editor)
 			drain();
 		posix::SignalAction action{};
@@ -115,8 +125,9 @@ public:
 		}
 		posix::sigemptyset(&action.sa_mask);
 		active = posix::sigaction(posix::kSIGWINCH, &action, &previous) == 0;
-		if (!active)
+		if (!active) {
 			closePipe();
+		}
 		return active;
 	}
 
@@ -124,7 +135,9 @@ public:
 	 * @brief Restore the previous signal action and release transient wake descriptors.
 	 */
 	static void stop() {
-		if (!std::exchange(active, false)) return;
+		if (!std::exchange(active, false)) {
+			return;
+		}
 		posix::sigaction(posix::kSIGWINCH, &previous, nullptr);
 		closePipe();
 	}
@@ -164,8 +177,9 @@ public:
 	 */
 	static void notify(char byte = 'w') noexcept {
 		const int saved = posix::error();
-		if (byte == 'w')
+		if (byte == 'w') {
 			dirty.store(true, std::memory_order_release);
+		}
 		users.fetch_add(1);
 		const int fd = writer.load();
 		if (fd >= 0) {

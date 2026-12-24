@@ -65,10 +65,13 @@ static void collectFromMnt(const fs::path& mntPath,
 
 	try {
 		for (const auto& entry : fs::directory_iterator(mntPath)) {
-			if (GlobalState::g_operationCancelled.load()) return;
+			if (GlobalState::g_operationCancelled.load()) {
+				return;
+			}
 
-			if (entry.is_directory())
+			if (entry.is_directory()) {
 				res.mountPoints.insert(fs::canonical(entry.path()).string());
+			}
 		}
 	} catch (const fs::filesystem_error& e) {
 		if (e.code() != std::errc::no_such_file_or_directory) {
@@ -164,8 +167,12 @@ static CollectionResult collectMountPoints(const ParsedArgs& args) {
 
 	std::unordered_set<std::string_view> seenPaths;
 	for (const auto& rawPath : args.paths) {
-		if (checkCancellation(args, res)) break;
-		if (!seenPaths.insert(rawPath).second) continue;
+		if (checkCancellation(args, res)) {
+			break;
+		}
+		if (!seenPaths.insert(rawPath).second) {
+			continue;
+		}
 		processUserPath(rawPath, args, res);
 	}
 
@@ -198,7 +205,9 @@ int handleUmount(const ParsedArgs& args) {
 	}
 
 	CollectionResult res = collectMountPoints(args);
-	if (res.abortImmediately) return 1;
+	if (res.abortImmediately) {
+		return 1;
+	}
 
 	return executeMountBatch(args, res.mountPoints, res.hasErrors, "No ISO mount points found to unmount.");
 }

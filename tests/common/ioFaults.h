@@ -85,9 +85,12 @@ namespace isocmd_tests::io_faults {
 		 * @brief Capture the descriptor identity used to restrict fault injection.
 		 */
 		explicit Identity(int fd) {
-			if (posix::fstat(fd, &value) != 0) throw std::runtime_error("fault target fstat failed");
-			if (!posix::isRegular(value.st_mode) && !posix::isBlock(value.st_mode))
+			if (posix::fstat(fd, &value) != 0) {
+				throw std::runtime_error("fault target fstat failed");
+			}
+			if (!posix::isRegular(value.st_mode) && !posix::isBlock(value.st_mode)) {
 				throw std::runtime_error("fault target must be a regular file or verified block device");
+			}
 		}
 
 		/**

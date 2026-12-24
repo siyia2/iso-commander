@@ -87,7 +87,9 @@ namespace {
 		std::string out;
 		out.reserve(text.size());
 		for (auto line : std::views::split(text, '\n')) {
-			if (line.begin() != text.begin()) out += '\n';
+			if (line.begin() != text.begin()) {
+				out += '\n';
+			}
 			out += clipToWidth(std::string_view(line.begin(), line.end()), maxCols);
 		}
 		return out;
@@ -97,7 +99,9 @@ namespace {
 	 * @brief Returns the configured processing bar width for an operation.
 	 */
 	std::size_t processingBarWidthFor(std::string_view operation) {
-		if (operation.contains("mount")) return 46;
+		if (operation.contains("mount")) {
+			return 46;
+		}
 		return operation.contains("2iso") ? 47 : 41;
 	}
 
@@ -169,9 +173,15 @@ namespace {
 		 * @brief Wait for input, a resize notification or the next progress update.
 		 */
 		void waitForEvents(posix::pollfd* pfds) {
-			if (posix::poll(pfds, 2, 100) <= 0) return;
-			if (pfds[0].revents & posix::kPOLLIN) drainStdin();
-			if (pfds[1].revents & posix::kPOLLIN) watcher_.drainWake();
+			if (posix::poll(pfds, 2, 100) <= 0) {
+				return;
+			}
+			if (pfds[0].revents & posix::kPOLLIN) {
+				drainStdin();
+			}
+			if (pfds[1].revents & posix::kPOLLIN) {
+				watcher_.drainWake();
+			}
 		}
 
 		/**
@@ -199,7 +209,9 @@ namespace {
 
 			const bool done = job_.isComplete->load(std::memory_order_acquire);
 
-			if (!done && job_.completedBytes) frame += "\033[2A";
+			if (!done && job_.completedBytes) {
+				frame += "\033[2A";
+			}
 
 			SyncOutput sync;
 			std::cout << frame << std::flush;
@@ -236,7 +248,9 @@ namespace {
 		 * both sides of the counter reads to reject updates made during cleanup.
 		 */
 		void captureLiveCounters() {
-			if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) return;
+			if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
+				return;
+			}
 			const Counters next = readCounters();
 			if (!GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
 				visibleCounters_ = next;
@@ -247,7 +261,9 @@ namespace {
 		 * @brief Return the elapsed duration used by the current progress frame.
 		 */
 		double elapsedSeconds() const {
-			if (frozenElapsedSeconds_ >= 0.0) return frozenElapsedSeconds_;
+			if (frozenElapsedSeconds_ >= 0.0) {
+				return frozenElapsedSeconds_;
+			}
 
 			return std::chrono::duration_cast<std::chrono::milliseconds>(
 			           std::chrono::steady_clock::now() - startTime_).count() / 1000.0;
@@ -257,7 +273,9 @@ namespace {
 		 * @brief Uses the same progress metric for live and interrupted reports.
 		 */
 		double overallProgress(const Counters& c, bool forceFull) const {
-			if (forceFull) return 1.0;
+			if (forceFull) {
+				return 1.0;
+			}
 
 			const double tasksProgress =
 				job_.totalTasks > 0
@@ -301,7 +319,9 @@ namespace {
 			line.reserve(width + 128);
 			appendText(line, {color, "[", color});
 			line.append(position, '=');
-			if (arrow) appendText(line, {">", color});
+			if (arrow) {
+				appendText(line, {">", color});
+			}
 			line.append(width - position - arrow, ' ');
 			appendText(line, {color, "] ", formatFixed(fraction * 100, 0), "% (",
 			                  std::to_string(visibleCounters_.completed), "/", totalTasksText_, ") Time: ", time, "s"});
@@ -313,7 +333,9 @@ namespace {
 		 */
 		void appendLine(std::string& frame, std::string_view line, std::size_t indent = 0) const {
 			const auto space = usableCols() > line.size() ? usableCols() - line.size() : 0;
-			if (!frame.empty()) frame += '\n';
+			if (!frame.empty()) {
+				frame += '\n';
+			}
 			frame += '\r';
 			frame.append(std::min(indent, space), ' ');
 			frame += clipToWidth(line, usableCols());
@@ -350,7 +372,9 @@ namespace {
 			std::string frame;
 			frame.reserve(256);
 			appendLine(frame, barLine(width, fraction, time, final));
-			if (job_.completedBytes) appendBytes(frame, width + 3, elapsed, final);
+			if (job_.completedBytes) {
+				appendBytes(frame, width + 3, elapsed, final);
+			}
 			return frame;
 		}
 
@@ -404,7 +428,9 @@ namespace {
 		 */
 		std::string finalReport(bool resized) {
 			std::string report;
-			if (resized) appendText(report, {"\033[H\033[2J\033[3J", resizeHeaderText(), "\033[1A"});
+			if (resized) {
+				appendText(report, {"\033[H\033[2J\033[3J", resizeHeaderText(), "\033[1A"});
+			}
 			else report = job_.completedBytes ? "\033[1J\033[3A" : "\033[1J\033[1A";
 			appendText(report, {"\r\033[2K", color, " Status: ", job_.operation, color, " → "});
 			appendStatusLabel(report);
@@ -481,9 +507,13 @@ namespace {
 			static constexpr auto shortText = "Verbose? (y/n): "sv;
 			static constexpr auto tinyText = "y/n: "sv;
 
-			if (cols >= static_cast<int>(fullText.size()) + 2) return makePrompt(fullText);
+			if (cols >= static_cast<int>(fullText.size()) + 2) {
+				return makePrompt(fullText);
+			}
 
-			if (cols >= static_cast<int>(shortText.size()) + 2) return makePrompt(shortText);
+			if (cols >= static_cast<int>(shortText.size()) + 2) {
+				return makePrompt(shortText);
+			}
 
 			return makePrompt(tinyText);
 		}
@@ -510,7 +540,9 @@ namespace {
 			// query the actual size. Unchanged dimensions need no repaint.
 			const TermSize now = watcher_.refresh();
 
-			if (now == lastSize_) return;
+			if (now == lastSize_) {
+				return;
+			}
 
 			lastSize_ = now;
 
@@ -661,22 +693,29 @@ std::thread launchProgressBar(ProgressBarContext context) {
 BatchProgress::BatchProgress(ProgressMode mode, std::string_view operation, std::size_t count,
 	std::size_t bytes, bool& verbose, bool silent)
 	: interactive(mode != ProgressMode::Cli) {
-	if (silent) return;
+	if (silent) {
+		return;
+	}
 	const bool mountList = mode == ProgressMode::MountList;
 	const bool synthetic = !interactive && operation != "c2iso";
 	const bool skips = mode != ProgressMode::FileOperation && operation != "umount";
 	const auto tint = getOperationColor(operation);
 	std::string label = std::string(tint).append(operation);
 	std::string header;
-	if (mountList) appendText(header, {color, "\n"});
+	if (mountList) {
+		appendText(header, {color, "\n"});
+	}
 	else appendText(header, {"\n", color});
 	appendText(header, {" Processing ", count == 1 ? "task for " : "tasks for ", label, color});
 	// Interactive conversion labels historically restore the skin inside the label too.
-	if (mode == ProgressMode::Conversion) header.append(color);
+	if (mode == ProgressMode::Conversion) {
+		header.append(color);
+	}
 	appendText(header, {"... (", UI::Palette::Red, "Ctrl+c", color, ":cancel)\n"});
 	label.append(mode == ProgressMode::Conversion ? color : std::string_view(UI::Palette::BoldReset));
-	if (!mountList)
+	if (!mountList) {
 		clearScrollBuffer();
+	}
 	std::cout << header;
 	renderer =
 		launchProgressBar(ProgressBarContext{.completedBytes = mountList ? nullptr : &results.completedBytes,
@@ -697,9 +736,12 @@ BatchProgress::BatchProgress(ProgressMode mode, std::string_view operation, std:
  * @brief Signal completion and join the progress renderer.
  */
 void BatchProgress::finish() {
-	if (!renderer.joinable()) return;
+	if (!renderer.joinable()) {
+		return;
+	}
 	complete.store(true);
-	if (interactive)
+	if (interactive) {
 		std::signal(posix::kSIGINT, posix::ignoreSignal());
+	}
 	renderer.join();
 }

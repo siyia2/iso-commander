@@ -43,9 +43,13 @@ namespace {
 	 * @brief Notices resize bursts even when the final dimensions are unchanged.
 	 */
 	bool consumeSearchResize(ProgressBarResizeWatcher& watcher) {
-		if (watcher.wakeFd() < 0) return false;
+		if (watcher.wakeFd() < 0) {
+			return false;
+		}
 		posix::pollfd fd{watcher.wakeFd(), posix::kPOLLIN, 0};
-		if (posix::poll(&fd, 1, 0) <= 0 || !(fd.revents & posix::kPOLLIN)) return false;
+		if (posix::poll(&fd, 1, 0) <= 0 || !(fd.revents & posix::kPOLLIN)) {
+			return false;
+		}
 		watcher.drainWake();
 		return true;
 	}

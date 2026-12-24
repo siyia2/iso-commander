@@ -25,7 +25,9 @@ namespace {
 	 *        synchronized-update or rendering state.
 	 */
 	void recoverCoutIfNeeded() {
-		if (std::cout.good()) return;
+		if (std::cout.good()) {
+			return;
+		}
 
 		std::cout.clear();
 		// End synchronized output, reset styles and margins, restore wrap and cursor.
@@ -47,7 +49,9 @@ namespace {
 		 * @brief Save the current terminal attributes and enable single-key input.
 		 */
 		bool enableRawInput() {
-			if (posix::tcgetattr(posix::kSTDIN_FILENO, &saved) < 0) return false;
+			if (posix::tcgetattr(posix::kSTDIN_FILENO, &saved) < 0) {
+				return false;
+			}
 
 			posix::termios raw = saved;
 			raw.c_lflag &= ~(posix::kICANON | posix::kECHO);
@@ -67,7 +71,9 @@ namespace {
 			posix::sigaddset(&block, posix::kSIGWINCH);
 
 			blocked = posix::sigprocmask(posix::kSIG_BLOCK, &block, &oldMask) == 0;
-			if (blocked) listening = PauseWake::start();
+			if (blocked) {
+				listening = PauseWake::start();
+			}
 			return listening;
 		}
 
@@ -75,11 +81,15 @@ namespace {
 		 * @brief Release only the resources acquired by this prompt.
 		 */
 		~PauseGuard() {
-			if (rawInput)
+			if (rawInput) {
 				posix::tcsetattr(posix::kSTDIN_FILENO, posix::kTCSAFLUSH, &saved);
-			if (listening) PauseWake::stop();
-			if (blocked)
+			}
+			if (listening) {
+				PauseWake::stop();
+			}
+			if (blocked) {
 				posix::sigprocmask(posix::kSIG_SETMASK, &oldMask, nullptr);
+			}
 		}
 	};
 
@@ -94,15 +104,18 @@ namespace {
 	void renderPromptFrame(std::string_view prompt,
 		const std::function<void()>& repaint,
 		bool clearScreen) {
-		if (const auto size = terminalSize(); size.known())
+		if (const auto size = terminalSize(); size.known()) {
 			editorSetScreenSize(static_cast<int>(size.rows), static_cast<int>(size.cols));
+		}
 
 		{
 			SyncOutput sync;
 			if (clearScreen) {
 				std::cout << "\033[H\033[2J\033[3J";
 			}
-			if (repaint) repaint();
+			if (repaint) {
+				repaint();
+			}
 			std::cout << '\n' << color << prompt << UI::Palette::BoldReset;
 		}
 		std::cout.flush();
@@ -140,16 +153,26 @@ namespace {
 		const posix::timespec fallback{0, 100'000'000};
 		const int r = posix::ppoll(fds, 2, PauseWake::fd() < 0 ? &fallback : nullptr, &waitMask);
 
-		if (r < 0) return (posix::error() == posix::kEINTR) ? -1 : 0;
+		if (r < 0) {
+			return (posix::error() == posix::kEINTR) ? -1 : 0;
+		}
 
-		if (fds[1].revents & posix::kPOLLIN) return -1;
+		if (fds[1].revents & posix::kPOLLIN) {
+			return -1;
+		}
 
-		if (fds[0].revents & (posix::kPOLLERR | posix::kPOLLHUP | posix::kPOLLNVAL)) return 0;
+		if (fds[0].revents & (posix::kPOLLERR | posix::kPOLLHUP | posix::kPOLLNVAL)) {
+			return 0;
+		}
 
-		if (!(fds[0].revents & posix::kPOLLIN)) return -1;
+		if (!(fds[0].revents & posix::kPOLLIN)) {
+			return -1;
+		}
 
 		const posix::ssize_t n = posix::read(posix::kSTDIN_FILENO, &outCh, 1);
-		if (n < 0) return (posix::error() == posix::kEINTR) ? -1 : 0;
+		if (n < 0) {
+			return (posix::error() == posix::kEINTR) ? -1 : 0;
+		}
 
 		return (n == 0) ? 0 : 1;
 	}
@@ -172,7 +195,9 @@ namespace {
 		recoverCoutIfNeeded();
 
 		PauseGuard guard;
-		if (!guard.enableRawInput() || !guard.watchResize()) return;
+		if (!guard.enableRawInput() || !guard.watchResize()) {
+			return;
+		}
 
 		auto waitMask = guard.oldMask;
 		posix::sigdelset(&waitMask, posix::kSIGWINCH);
@@ -189,8 +214,12 @@ namespace {
 
 			char ch = '\0';
 			const int status = pollAndReadKey(waitMask, ch);
-			if (status < 0) continue;
-			if (status == 0 || isDismissKey(ch)) break;
+			if (status < 0) {
+				continue;
+			}
+			if (status == 0 || isDismissKey(ch)) {
+				break;
+			}
 		}
 
 		// Clean up and restore output state for subsequent lines.

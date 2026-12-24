@@ -94,7 +94,9 @@ namespace isocmd_tests {
 			 * @brief Detect an unexpected additional relocation of the stored callable.
 			 */
 			ThrowingMoveCallable(ThrowingMoveCallable&& other) : moves(other.moves) {
-				if (++moves > 1) throw std::runtime_error("unexpected callable relocation");
+				if (++moves > 1) {
+					throw std::runtime_error("unexpected callable relocation");
+				}
 			}
 
 			/**
@@ -341,12 +343,14 @@ namespace isocmd_tests {
 		auto running = pool.enqueue([&] { started.set_value(); gate.wait(); });
 		started.get_future().wait();
 		std::vector<std::future<void>> queued;
-		for (int i = 0; i < 128; ++i)
+		for (int i = 0; i < 128; ++i) {
 			queued.push_back(pool.enqueue([] {}));
+		}
 		auto waiter = std::async(std::launch::async, [&] {
 			pool.waitAllTasksCompleted();
-			for (auto& job : queued)
+			for (auto& job : queued) {
 				CHECK(job.wait_for(std::chrono::seconds(0)) == std::future_status::ready);
+			}
 		});
 		auto stopper = std::async(std::launch::async, [&] { pool.shutdown(); });
 		release.set_value();

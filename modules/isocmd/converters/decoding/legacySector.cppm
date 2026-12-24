@@ -44,10 +44,14 @@ export namespace isocmd_legacy_sector {
 		/** @brief Validate raw sectors and copy their payloads to separate output storage. */
 		std::size_t pack(std::span<const char> batch, char* payload) const {
 			const auto available = batch.size() / stride;
-			if (!offset) return available;
+			if (!offset) {
+				return available;
+			}
 			for (std::size_t i = 0; i < available; ++i) {
 				const char* sector = batch.data() + i * stride;
-				if (std::string_view(sector, 12) != legacySync || sector[15] != 1) return i;
+				if (std::string_view(sector, 12) != legacySync || sector[15] != 1) {
+					return i;
+				}
 				std::copy_n(sector + offset, legacyPayload, payload + i * legacyPayload);
 			}
 			return available;
@@ -59,7 +63,9 @@ export namespace isocmd_legacy_sector {
 	 */
 	inline bool legacyMatches(std::ifstream& input, std::uint64_t position, std::string_view signature) {
 		std::array<char, 16> bytes{};
-		if (signature.size() > bytes.size()) return false;
+		if (signature.size() > bytes.size()) {
+			return false;
+		}
 		input.clear();
 		input.seekg(static_cast<std::streamoff>(position));
 		return input.read(bytes.data(), static_cast<std::streamsize>(signature.size())) &&
@@ -84,7 +90,9 @@ export namespace isocmd_legacy_sector {
 			little |= std::uint32_t(bytes[i]) << (8 * i);
 			big = (big << 8) | bytes[width + i];
 		}
-		if (little != big) return {};
+		if (little != big) {
+			return {};
+		}
 		return little;
 	}
 
@@ -95,8 +103,12 @@ export namespace isocmd_legacy_sector {
 		bool& udf) {
 		for (std::uint64_t i = 16; i < std::min<std::uint64_t>(layout.count, 64); ++i) {
 			const auto pos = layout.base + (layout.skip + i) * layout.stride + layout.offset + 1;
-			if (legacyMatches(input, pos, "CD001\x01")) return i;
-			if (legacyMatches(input, pos, "NSR02\x01") || legacyMatches(input, pos, "NSR03\x01")) udf = true;
+			if (legacyMatches(input, pos, "CD001\x01")) {
+				return i;
+			}
+			if (legacyMatches(input, pos, "NSR02\x01") || legacyMatches(input, pos, "NSR03\x01")) {
+				udf = true;
+			}
 		}
 		return {};
 	}
@@ -108,9 +120,13 @@ export namespace isocmd_legacy_sector {
 		std::uint64_t sector, std::uint64_t count) {
 		const auto blocks = legacyBothEndian(descriptor.data() + 80, 4);
 		const auto blockSize = legacyBothEndian(descriptor.data() + 128, 2);
-		if (!blocks || !blockSize || (*blockSize != 512 && *blockSize != 1024 && *blockSize != 2048)) return {};
+		if (!blocks || !blockSize || (*blockSize != 512 && *blockSize != 1024 && *blockSize != 2048)) {
+			return {};
+		}
 		const auto sectors = (std::uint64_t(*blocks) * *blockSize + legacyPayload - 1) / legacyPayload;
-		if (sectors <= sector || sectors > count) return {};
+		if (sectors <= sector || sectors > count) {
+			return {};
+		}
 		return sectors;
 	}
 
@@ -123,17 +139,27 @@ export namespace isocmd_legacy_sector {
 		const auto start = legacyDescriptorStart(input, layout, udf);
 		// UDF recognition alone cannot establish the end of a footerless CDI track.
 		if (!start) {
-			if (udf && !boundToVolume) return layout.count;
+			if (udf && !boundToVolume) {
+				return layout.count;
+			}
 			return {};
 		}
 		std::array<unsigned char, 132> descriptor{};
 		for (std::uint64_t i = *start; i < layout.count; ++i) {
 			input.clear();
 			input.seekg(static_cast<std::streamoff>(layout.base + (layout.skip + i) * layout.stride + layout.offset));
-			if (!input.read(reinterpret_cast<char*>(descriptor.data()), descriptor.size())) return {};
-			if (std::string_view(reinterpret_cast<const char*>(descriptor.data() + 1), 6) != "CD001\x01") return {};
-			if (descriptor[0] == 1) return legacyPrimaryVolumeSectors(descriptor, i, layout.count);
-			if (descriptor[0] > 3) return {};
+			if (!input.read(reinterpret_cast<char*>(descriptor.data()), descriptor.size())) {
+				return {};
+			}
+			if (std::string_view(reinterpret_cast<const char*>(descriptor.data() + 1), 6) != "CD001\x01") {
+				return {};
+			}
+			if (descriptor[0] == 1) {
+				return legacyPrimaryVolumeSectors(descriptor, i, layout.count);
+			}
+			if (descriptor[0] > 3) {
+				return {};
+			}
 		}
 		return {};
 	}
@@ -145,14 +171,22 @@ export namespace isocmd_legacy_sector {
 	inline std::optional<LegacySectorLayout> legacyLayout(std::ifstream& input, std::uint64_t bytes,
 		std::uint64_t skip, std::size_t stride, std::uint64_t base = 0,
 		bool boundToVolume = false) {
-		if (bytes < base) return {};
+		if (bytes < base) {
+			return {};
+		}
 		const auto sectors = (bytes - base) / stride;
 		const std::size_t offset = stride == legacyPayload ? 0 : 16;
-		if (sectors <= skip + 16 || (sectors - skip) > std::numeric_limits<std::size_t>::max() / legacyPayload) return {};
+		if (sectors <= skip + 16 || (sectors - skip) > std::numeric_limits<std::size_t>::max() / legacyPayload) {
+			return {};
+		}
 		LegacySectorLayout layout{skip, sectors - skip, stride, offset, base};
 		const auto volume = legacyVolumeSectors(input, layout, boundToVolume);
-		if (!volume) return {};
-		if (boundToVolume) layout.count = *volume;
+		if (!volume) {
+			return {};
+		}
+		if (boundToVolume) {
+			layout.count = *volume;
+		}
 		return layout;
 	}
 
@@ -163,7 +197,9 @@ export namespace isocmd_legacy_sector {
 	 */
 	inline std::size_t legacyEstimate(const std::string& path, LegacyDetector detect) {
 		std::ifstream input(path, std::ios::binary);
-		if (!input) return 0;
+		if (!input) {
+			return 0;
+		}
 		const auto layout = detect(input);
 		return layout ? static_cast<std::size_t>(layout->outputBytes()) : 0;
 	}
@@ -176,17 +212,29 @@ export namespace isocmd_legacy_sector {
 		input.clear();
 		input.seekg(static_cast<std::streamoff>(layout.base + layout.skip * layout.stride));
 		const auto capacity = buffer.size() / layout.stride;
-		if (!capacity) return false;
+		if (!capacity) {
+			return false;
+		}
 		for (auto remaining = layout.count; remaining > 0;) {
-			if (GlobalState::observeCancellation(cancelled)) return false;
+			if (GlobalState::observeCancellation(cancelled)) {
+				return false;
+			}
 			const auto count = std::min<std::uint64_t>(remaining, capacity);
 			input.read(buffer.data(), static_cast<std::streamsize>(count * layout.stride));
 			const auto packed = layout.pack(buffer.first(static_cast<std::size_t>(input.gcount())), payload);
-			if (!packed || GlobalState::observeCancellation(cancelled)) return false;
+			if (!packed || GlobalState::observeCancellation(cancelled)) {
+				return false;
+			}
 			const auto bytes = packed * legacyPayload;
-			if (!output.write(payload, static_cast<std::streamsize>(bytes))) return false;
-			if (completed) completed->fetch_add(bytes, std::memory_order_relaxed);
-			if (packed != count) return false;
+			if (!output.write(payload, static_cast<std::streamsize>(bytes))) {
+				return false;
+			}
+			if (completed) {
+				completed->fetch_add(bytes, std::memory_order_relaxed);
+			}
+			if (packed != count) {
+				return false;
+			}
 			remaining -= count;
 		}
 		return !GlobalState::observeCancellation(cancelled);
@@ -197,13 +245,21 @@ export namespace isocmd_legacy_sector {
 	 */
 	inline bool legacyConvert(const std::string& path, const std::string& destination, LegacyDetector detect,
 		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
-		if (GlobalState::observeCancellation(cancelled)) return false;
+		if (GlobalState::observeCancellation(cancelled)) {
+			return false;
+		}
 		std::error_code ec;
-		if (std::filesystem::equivalent(path, destination, ec)) return false;
+		if (std::filesystem::equivalent(path, destination, ec)) {
+			return false;
+		}
 		std::ifstream input(path, std::ios::binary);
-		if (!input) return false;
+		if (!input) {
+			return false;
+		}
 		const auto layout = detect(input);
-		if (!layout || GlobalState::observeCancellation(cancelled)) return false;
+		if (!layout || GlobalState::observeCancellation(cancelled)) {
+			return false;
+		}
 		constexpr std::size_t sectorsPerBatch = 64;
 		const auto count = std::min<std::uint64_t>(layout->count, sectorsPerBatch);
 		const auto bytes = count * layout->stride;
@@ -212,10 +268,14 @@ export namespace isocmd_legacy_sector {
 		auto buffer = std::make_unique_for_overwrite<char[]>(bytes + extra);
 		char* payload = layout->offset ? buffer.get() + bytes : buffer.get();
 		std::ofstream output(destination, std::ios::binary | std::ios::trunc);
-		if (!output) return false;
+		if (!output) {
+			return false;
+		}
 		const bool ok = legacyCopy(input, output, *layout, {buffer.get(), bytes}, payload, completed, cancelled);
 		output.close();
-		if (ok && output && !GlobalState::observeCancellation(cancelled)) return true;
+		if (ok && output && !GlobalState::observeCancellation(cancelled)) {
+			return true;
+		}
 		std::filesystem::remove(destination, ec);
 		return false;
 	}

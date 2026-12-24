@@ -46,7 +46,9 @@ namespace {
 	 */
 	std::uint64_t nrgBe(std::span<const unsigned char> bytes) {
 		std::uint64_t value = 0;
-		for (std::size_t i = 0; i < bytes.size(); ++i) value = (value << 8) | bytes[i];
+		for (std::size_t i = 0; i < bytes.size(); ++i) {
+			value = (value << 8) | bytes[i];
+		}
 		return value;
 	}
 
@@ -72,16 +74,22 @@ namespace {
 	 * @brief Extract the data range described by a disc-at-once track record.
 	 */
 	std::optional<NrgRange> nrgDao(std::ifstream& in, std::uint64_t pos, std::uint64_t size, std::size_t width) {
-		if (size != 22 + 18 + 3 * width) return {};
+		if (size != 22 + 18 + 3 * width) {
+			return {};
+		}
 		std::array<unsigned char, 64> bytes{};
-		if (!nrgRead(in, pos, std::span(bytes).first(size))) return {};
+		if (!nrgRead(in, pos, std::span(bytes).first(size))) {
+			return {};
+		}
 		const auto entry = std::span(bytes).subspan(22);
 		if (bytes[20] != bytes[21] || nrgBe(entry.subspan(12, 2)) != 2048 ||
 			(entry[14] != 0 && entry[14] != 2)) return {};
 		const auto pregap = nrgBe(entry.subspan(18, width));
 		const auto start = nrgBe(entry.subspan(18 + width, width));
 		const auto end = nrgBe(entry.subspan(18 + 2 * width, width));
-		if (pregap > start || end <= start) return {};
+		if (pregap > start || end <= start) {
+			return {};
+		}
 		return NrgRange{start, end - start};
 	}
 
@@ -90,12 +98,18 @@ namespace {
 	 */
 	std::optional<NrgRange> nrgTao(std::ifstream& in, std::uint64_t pos, std::uint64_t size, std::string_view id) {
 		const std::size_t width = id == "ETN2" ? 8 : 4;
-		if (id == "ETN2" ? (size != 28 && size != 32) : size != (id == "TINF" ? 12 : 20)) return {};
+		if (id == "ETN2" ? (size != 28 && size != 32) : size != (id == "TINF" ? 12 : 20)) {
+			return {};
+		}
 		std::array<unsigned char, 32> bytes{};
-		if (!nrgRead(in, pos, std::span(bytes).first(size))) return {};
+		if (!nrgRead(in, pos, std::span(bytes).first(size))) {
+			return {};
+		}
 		const auto entry = std::span(bytes);
 		const auto mode = nrgBe(entry.subspan(2 * width, 4));
-		if (mode != 0 && mode != 2) return {};
+		if (mode != 0 && mode != 2) {
+			return {};
+		}
 		return NrgRange{nrgBe(entry.first(width)), nrgBe(entry.subspan(width, width))};
 	}
 
@@ -126,16 +140,26 @@ namespace {
 		std::optional<NrgRange> track;
 		while (pos <= end && end - pos >= 8) {
 			std::array<unsigned char, 8> bytes{};
-			if (!nrgRead(in, pos, bytes)) return {};
+			if (!nrgRead(in, pos, bytes)) {
+				return {};
+			}
 			const std::string_view id(reinterpret_cast<const char*>(bytes.data()), 4);
 			const auto size = nrgBe(std::span(bytes).last(4));
 			pos += 8;
-			if (size > end - pos) return {};
-			if (id == "END!") return size == 0 && pos == end ? track : std::nullopt;
+			if (size > end - pos) {
+				return {};
+			}
+			if (id == "END!") {
+				return size == 0 && pos == end ? track : std::nullopt;
+			}
 			if (isNrgTrackChunk(id)) {
-				if (track) return {}; // multiple tracks/sessions are not plain ISO images
+				if (track) {
+					return {}; // multiple tracks/sessions are not plain ISO images
+				}
 				track = nrgTrack(in, pos, size, id, metadata);
-				if (!track) return {};
+				if (!track) {
+					return {};
+				}
 			}
 			pos += size;
 		}
@@ -148,15 +172,21 @@ namespace {
 	std::optional<NrgRange> nrgRange(std::ifstream& in) {
 		in.seekg(0, std::ios::end);
 		const auto end = in.tellg();
-		if (end < 12) return {};
+		if (end < 12) {
+			return {};
+		}
 		const auto size = static_cast<std::uint64_t>(end);
 		std::array<unsigned char, 12> bytes{};
-		if (!nrgRead(in, size - bytes.size(), bytes)) return {};
+		if (!nrgRead(in, size - bytes.size(), bytes)) {
+			return {};
+		}
 		const auto footer = std::span(bytes);
-		if (std::memcmp(bytes.data(), "NER5", 4) == 0)
+		if (std::memcmp(bytes.data(), "NER5", 4) == 0) {
 			return nrgChunks(in, nrgBe(footer.last(8)), size - 12);
-		if (std::memcmp(bytes.data() + 4, "NERO", 4) == 0)
+		}
+		if (std::memcmp(bytes.data() + 4, "NERO", 4) == 0) {
 			return nrgChunks(in, nrgBe(footer.last(4)), size - 8);
+		}
 		// Retain the old fixed-pregap path for footerless ISO data only.
 		if (size < legacyOffset + 16 * 2048 + 8 || nrgIsoSignature(in, 0) ||
 			!nrgIsoSignature(in, legacyOffset)) return {};
@@ -168,15 +198,21 @@ namespace {
 	 */
 	bool copyNrg(std::ifstream& in, std::ofstream& out, NrgRange track,
 		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
-		if (!in.seekg(static_cast<std::streamoff>(track.offset))) return false;
+		if (!in.seekg(static_cast<std::streamoff>(track.offset))) {
+			return false;
+		}
 		std::vector<char> buffer(1024 * 1024);
 		while (track.size) {
-			if (GlobalState::observeCancellation(cancelled)) return false;
+			if (GlobalState::observeCancellation(cancelled)) {
+				return false;
+			}
 			const auto n = static_cast<std::streamsize>(std::min<std::uint64_t>(track.size, buffer.size()));
 			if (!in.read(buffer.data(), n) || GlobalState::observeCancellation(cancelled) ||
 				!out.write(buffer.data(), n)) return false;
 			track.size -= static_cast<std::uint64_t>(n);
-			if (completed) completed->fetch_add(static_cast<std::size_t>(n), std::memory_order_relaxed);
+			if (completed) {
+				completed->fetch_add(static_cast<std::size_t>(n), std::memory_order_relaxed);
+			}
 		}
 		return true;
 	}
@@ -187,7 +223,9 @@ namespace {
  */
 std::size_t estimateNrgIsoBytes(const std::string& path) {
 	std::ifstream in(path, std::ios::binary);
-	if (!in) return 0;
+	if (!in) {
+		return 0;
+	}
 	const auto track = nrgRange(in);
 	return track && track->size <= std::numeric_limits<std::size_t>::max()
 		? static_cast<std::size_t>(track->size) : 0;
@@ -198,25 +236,37 @@ std::size_t estimateNrgIsoBytes(const std::string& path) {
  */
 bool convertNrgToIso(const std::string& inputFile, const std::string& outputFile,
 	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
-	if (GlobalState::observeCancellation(cancelled)) return false;
+	if (GlobalState::observeCancellation(cancelled)) {
+		return false;
+	}
 	std::error_code ec;
-	if (fs::equivalent(inputFile, outputFile, ec)) return false;
+	if (fs::equivalent(inputFile, outputFile, ec)) {
+		return false;
+	}
 	bool created = false;
 	try {
 		std::ifstream in(inputFile, std::ios::binary);
-		if (!in) return false;
+		if (!in) {
+			return false;
+		}
 		const auto track = nrgRange(in);
 		if (!track || track->size > std::numeric_limits<std::size_t>::max() ||
 			GlobalState::observeCancellation(cancelled)) return false;
 		std::ofstream out(outputFile, std::ios::binary | std::ios::trunc);
-		if (!out) return false;
+		if (!out) {
+			return false;
+		}
 		created = true;
 		const bool ok = copyNrg(in, out, *track, completedBytes, cancelled);
 		out.close();
-		if (ok && out && !GlobalState::observeCancellation(cancelled)) return true;
+		if (ok && out && !GlobalState::observeCancellation(cancelled)) {
+			return true;
+		}
 	} catch (const std::exception&) {
 		// Use the existing conversion status reporting path.
 	}
-	if (created) fs::remove(outputFile, ec);
+	if (created) {
+		fs::remove(outputFile, ec);
+	}
 	return false;
 }

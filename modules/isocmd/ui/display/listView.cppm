@@ -56,7 +56,9 @@ export {
 		 */
 		StringListView window(std::size_t start, std::size_t count) const noexcept {
 			auto view = *this;
-			if (subset_) view.subset_ = subset_->subspan(start, count);
+			if (subset_) {
+				view.subset_ = subset_->subspan(start, count);
+			}
 			else view.base_ = base_.subspan(start, count);
 			return view;
 		}

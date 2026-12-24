@@ -43,8 +43,9 @@ public:
 	 * @brief Invoke the stored job if the task is nonempty.
 	 */
 	void operator()() {
-		if (job)
+		if (job) {
 			job();
+		}
 	}
 
 	/**

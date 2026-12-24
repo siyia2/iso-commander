@@ -18,7 +18,9 @@ namespace {
 		char* end;
 		posix::error() = 0;
 		const auto id = std::strtoul(text, &end, 10);
-		if (posix::error() || end == text || *end) return std::nullopt;
+		if (posix::error() || end == text || *end) {
+			return std::nullopt;
+		}
 		return id;
 	}
 } // namespace

@@ -73,7 +73,9 @@ namespace {
 		}
 		const PrintListContext context{view.pendingIndices, view.hasPendingSelection, view.currentPage, state};
 		const auto& files = view.isFiltered ? view.filteredFiles : source;
-		if (mounted) printList(files, "MOUNTED_ISOS", "", context);
+		if (mounted) {
+			printList(files, "MOUNTED_ISOS", "", context);
+		}
 		else printList(files, "ISO_FILES", view.listSubtype, context);
 	}
 
@@ -118,14 +120,22 @@ bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state) {
 	disable_ctrl_d();
 	const bool reload = isoListStore.consumeDirty();
 	Paths fresh;
-	if (reload) loadFromDatabase(fresh);
+	if (reload) {
+		loadFromDatabase(fresh);
+	}
 
 	{
 		auto lock = isoListStore.lock();
-		if (reload) applyReloadedIsoList(fresh, state->list);
-		if (state->list.resetFilterAfterOperation) clearSubset(state->list);
+		if (reload) {
+			applyReloadedIsoList(fresh, state->list);
+		}
+		if (state->list.resetFilterAfterOperation) {
+			clearSubset(state->list);
+		}
 		renderIsoView(state, isoListStore.view(), false, reload);
-		if (!isoListStore.view().empty()) return true;
+		if (!isoListStore.view().empty()) {
+			return true;
+		}
 	}
 	handleEmptyIsoDatabase();
 	return false;
@@ -149,7 +159,9 @@ namespace {
 		std::error_code ec;
 
 		for (const auto& entry : std::filesystem::directory_iterator(MOUNTED_ISO_PATH, ec)) {
-			if (ec) break;
+			if (ec) {
+				break;
+			}
 			if (entry.is_directory()) {
 				dirs.push_back(entry.path().string());
 			}
@@ -186,7 +198,9 @@ namespace {
 
 		const bool metaChanged = (currentDirStat.st_mtim.tv_sec != lastDirStat.st_mtim.tv_sec ||
 			currentDirStat.st_nlink != lastDirStat.st_nlink);
-		if (!metaChanged) return false;
+		if (!metaChanged) {
+			return false;
+		}
 
 		std::vector<std::string> newIsoDirs = scanAndSortMountedIsoDirs();
 		lastDirStat = currentDirStat;

@@ -38,7 +38,9 @@ ProgressBarResizeWatcher::~ProgressBarResizeWatcher() {
  */
 TermSize ProgressBarResizeWatcher::update() {
 	const auto size = queryTerminalSize();
-	if (size.known()) size_ = size;
+	if (size.known()) {
+		size_ = size;
+	}
 	return size_;
 }
 
@@ -75,7 +77,9 @@ TermSize ProgressBarResizeWatcher::refresh() {
  * flag is managed separately by get() and refresh().
  */
 void ProgressBarResizeWatcher::drainWake() const {
-	if (wakeFd_ < 0) return;
+	if (wakeFd_ < 0) {
+		return;
+	}
 
 	char buf[64];
 
@@ -90,6 +94,7 @@ void ProgressBarResizeWatcher::drainWake() const {
  * notification was installed. Repeated calls have no effect.
  */
 void ProgressBarResizeWatcher::stop() {
-	if (std::exchange(wakeFd_, -1) >= 0)
+	if (std::exchange(wakeFd_, -1) >= 0) {
 		ProgressWake::stop();
+	}
 }

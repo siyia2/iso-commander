@@ -29,12 +29,15 @@ namespace ConfigValues {
  * @brief Parse an unsigned decimal string without signs, padding or trailing characters.
  */
 template <class Integer> static std::optional<Integer> decimal(std::string_view text) {
-	if (text.empty() || text.front() == '-' || (text.size() > 1 && text.front() == '0'))
+	if (text.empty() || text.front() == '-' || (text.size() > 1 && text.front() == '0')) {
 		return std::nullopt;
+	}
 	Integer n{};
 	const auto end = text.data() + text.size();
 	const auto [ptr, ec] = std::from_chars(text.data(), end, n);
-	if (ec != std::errc{} || ptr != end) return std::nullopt;
+	if (ec != std::errc{} || ptr != end) {
+		return std::nullopt;
+	}
 	return n;
 }
 
@@ -57,10 +60,14 @@ bool ConfigEntry::validate(const std::string& value) const {
  * @brief Remove spaces and tabs from both ends of a configuration field.
  */
 std::string trim(std::string str) {
-	if (str.empty()) return str;
+	if (str.empty()) {
+		return str;
+	}
 	str.erase(0, str.find_first_not_of(" \t"));
 	std::size_t last = str.find_last_not_of(" \t");
-	if (last != std::string::npos) str.erase(last + 1);
+	if (last != std::string::npos) {
+		str.erase(last + 1);
+	}
 	return str;
 }
 
@@ -120,11 +127,15 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
  */
 bool writeConfig(const std::string& configPath, const std::map<std::string, std::string>& config) {
 	std::ofstream outFile(configPath);
-	if (!outFile) return false;
+	if (!outFile) {
+		return false;
+	}
 
 	outFile << "############################################################\n# ISO COMMANDER'S CONFIGURATION FILE                        #\n############################################################\n\n";
 	for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
-		if (!entry.section.empty()) outFile << "\n# --- " << entry.section << " ---\n";
+		if (!entry.section.empty()) {
+			outFile << "\n# --- " << entry.section << " ---\n";
+		}
 		auto it = config.find(entry.key);
 		outFile << "# " << entry.comment << "\n" << entry.key << " = " << (it != config.end() ? it->second : entry.defaultValue) << "\n";
 	}
@@ -135,7 +146,9 @@ bool writeConfig(const std::string& configPath, const std::map<std::string, std:
  * @brief Read and validate the settings in one pass, checking key order and duplicates.
  */
 void syncCache(const std::string& filePath) {
-	if (configCache.matches(filePath)) return;
+	if (configCache.matches(filePath)) {
+		return;
+	}
 	std::map<std::string, std::string> config;
 	std::size_t count = 0;
 	bool rewrite = false;
@@ -144,23 +157,29 @@ void syncCache(const std::string& filePath) {
 		for (std::string line; std::getline(file, line);) {
 			line = trim(std::move(line));
 			const auto eq = line.find('=');
-			if (eq == std::string::npos || line.front() == '#') continue;
+			if (eq == std::string::npos || line.front() == '#') {
+				continue;
+			}
 			auto key = trim(line.substr(0, eq));
-			if (count >= CONFIG_ORDERED_DEFAULTS.size() || CONFIG_ORDERED_DEFAULTS[count].key != key)
+			if (count >= CONFIG_ORDERED_DEFAULTS.size() || CONFIG_ORDERED_DEFAULTS[count].key != key) {
 				rewrite = true;
+			}
 			++count;
 			config[key] = trim(line.substr(eq + 1));
 		}
 	}
 	for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
 		auto it = config.find(entry.key);
-		if (it != config.end() && entry.validate(it->second)) continue;
+		if (it != config.end() && entry.validate(it->second)) {
+			continue;
+		}
 		config[entry.key] = entry.defaultValue;
 		rewrite = true;
 	}
 	configCache.replace(filePath, std::move(config));
-	if (rewrite)
+	if (rewrite) {
 		writeConfig(filePath, configCache.values());
+	}
 }
 
 /**
@@ -169,7 +188,9 @@ void syncCache(const std::string& filePath) {
 void applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& configMap) {
 	auto getVal = [&](const std::string& key, std::size_t defaultVal) -> std::size_t {
 		auto it = configMap.find(key);
-		if (it == configMap.end()) return defaultVal;
+		if (it == configMap.end()) {
+			return defaultVal;
+		}
 		return decimal<unsigned long long>(it->second).value_or(defaultVal);
 	};
 
@@ -223,8 +244,9 @@ bool paginationSet(const std::string& filePath) {
 	syncCache(filePath);
 	const auto* entry = findConfigEntry("pagination");
 	const auto it = configCache.values().find("pagination");
-	if (!entry || it == configCache.values().end() || !entry->validate(it->second))
+	if (!entry || it == configCache.values().end() || !entry->validate(it->second)) {
 		return false;
+	}
 	GlobalState::ITEMS_PER_PAGE = *decimal<int>(it->second);
 	return true;
 }
@@ -235,8 +257,9 @@ bool paginationSet(const std::string& filePath) {
  */
 std::map<std::string, std::string> readUserConfigLists(const std::string& filePath) {
 	fs::path configFilePath(filePath);
-	if (!fs::exists(configFilePath.parent_path()) && !configFilePath.parent_path().empty())
+	if (!fs::exists(configFilePath.parent_path()) && !configFilePath.parent_path().empty()) {
 		fs::create_directories(configFilePath.parent_path());
+	}
 
 	syncCache(filePath);
 

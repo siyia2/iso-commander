@@ -66,10 +66,12 @@ static void runWorkerChunks(ThreadPool& pool, const std::vector<int>& indices,
 		jobs.submit([&files, &r, &indices, start, chunks, isUnmount] {
 			std::vector<std::string> paths;
 			paths.reserve((indices.size() + chunks - 1 - start) / chunks);
-			for (auto i = start; i < indices.size(); i += chunks)
+			for (auto i = start; i < indices.size(); i += chunks) {
 				paths.push_back(files[indices[i] - 1]);
-			if (isUnmount)
+			}
+			if (isUnmount) {
 				unmountISO(paths, &r.completedTasks, &r.failedTasks, false, &r.cancelledTasks);
+			}
 			else
 				mountIsoFiles(paths, &r.completedTasks, &r.failedTasks, &r.skippedTasks, false,
 					&r.cancelledTasks);
@@ -120,8 +122,9 @@ void processInputForMountOrUmount(const std::string& input,
 	BatchProgress progress(ProgressMode::MountList, isUnmount ? "umount" : "mount", selectedIndices.size(), 0,
 		verbose);
 	runWorkerChunks(pool, selectedIndices, files, progress.results, isUnmount);
-	if (progress.results.completedTasks == 0 && isUnmount)
+	if (progress.results.completedTasks == 0 && isUnmount) {
 		resetFilterAfterOperation = false;
+	}
 	progress.finish();
 
 	std::error_code ec;

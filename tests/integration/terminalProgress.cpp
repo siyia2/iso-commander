@@ -19,10 +19,16 @@ namespace isocmd_tests {
 		std::size_t speedEndColumn = 0;
 		std::size_t minGap = std::string::npos;
 		while (std::getline(rows, row)) {
-			if (!has(row, "/dev/")) continue;
+			if (!has(row, "/dev/")) {
+				continue;
+			}
 			auto unit = row.find(" MB/s");
-			if (unit == std::string::npos) unit = row.find(" kB/s");
-			if (unit == std::string::npos) unit = row.find(" GB/s");
+			if (unit == std::string::npos) {
+				unit = row.find(" kB/s");
+			}
+			if (unit == std::string::npos) {
+				unit = row.find(" GB/s");
+			}
 			CHECK(unit != std::string::npos);
 			const auto barEnd = row.rfind(']', unit);
 			CHECK(barEnd != std::string::npos);
@@ -36,7 +42,9 @@ namespace isocmd_tests {
 			minGap = std::min(minGap, speedStart - statusEnd);
 			CHECK(row[speedStart] >= '0' && row[speedStart] <= '9');
 			const auto column = visibleWidth(row.substr(0, unit + 5));
-			if (count == 0) speedEndColumn = column;
+			if (count == 0) {
+				speedEndColumn = column;
+			}
 			else CHECK(column == speedEndColumn);
 			++count;
 		}
@@ -117,7 +125,9 @@ namespace isocmd_tests {
 			start = term.output.size(); term.send("\n");
 			const auto frame = screenFrame(term, start, status);
 			CHECK(!has(frame, "CXL") && !has(frame, "INTERRUPTED"));
-			if (std::string_view(status) == "PARTIAL") CHECK(has(frame, "[⠶⠶⠶  ] FAIL"));
+			if (std::string_view(status) == "PARTIAL") {
+				CHECK(has(frame, "[⠶⠶⠶  ] FAIL"));
+			}
 		}
 	}
 
@@ -152,12 +162,16 @@ namespace isocmd_tests {
 		CHECK(frameStart != std::string::npos);
 		const auto raw = std::string_view(term.output).substr(frameStart, start-frameStart);
 		CHECK(has(raw, "\033[K") && !has(raw, "\r\033[2K"));
-		if (trackBytes) CHECK(has(frame, "Processed: 200.00 B / 1000.00 B"));
+		if (trackBytes) {
+			CHECK(has(frame, "Processed: 200.00 B / 1000.00 B"));
+		}
 		const auto cancelStart = start;
 		term.send("\x03");
 		frame = screenFrame(term, start, "INTERRUPTED");
 		CHECK(has(frame, finalProgress) && !has(frame, "Skipped:"));
-		if (trackBytes) CHECK(has(frame, "Processed: 900.00 B / 1000.00 B"));
+		if (trackBytes) {
+			CHECK(has(frame, "Processed: 900.00 B / 1000.00 B"));
+		}
 		const auto prompt = waitForNewInput(term, start);
 		const auto output = plain(std::string_view(term.output).substr(cancelStart, prompt-cancelStart));
 		CHECK(!has(output, "100%") && has(output, finalProgress) && !has(output, "Skipped:"));
@@ -165,7 +179,9 @@ namespace isocmd_tests {
 		term.resize(24, trackBytes ? 120 : 100);
 		frame = screenFrame(term, start, "INTERRUPTED");
 		CHECK(has(frame, finalProgress) && !has(frame, "Skipped:"));
-		if (trackBytes) CHECK(has(frame, "Processed: 900.00 B / 1000.00 B"));
+		if (trackBytes) {
+			CHECK(has(frame, "Processed: 900.00 B / 1000.00 B"));
+		}
 		term.send("n\n");
 	}
 
@@ -229,7 +245,9 @@ namespace isocmd_tests {
 					if (cols >= 8) {
 						start = resizeStart;
 						frame = screenFrame(term, start, "SKIPPED");
-						if (cols >= 50) CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
+						if (cols >= 50) {
+							CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
+						}
 					}
 					start = waitForRepaintedInput(term, resizeStart);
 					CHECK(inputRow(term, start).ends_with("n"));

@@ -19,8 +19,12 @@ import isocmd.ui.info.verbose;
 bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize) {
 	std::error_code ec;
 	fs::rename(paths.srcPath, paths.destPath, ec);
-	if (ec) return false;
-	if (ctx.completedBytes) ctx.completedBytes->fetch_add(fileSize, std::memory_order_relaxed);
+	if (ec) {
+		return false;
+	}
+	if (ctx.completedBytes) {
+		ctx.completedBytes->fetch_add(fileSize, std::memory_order_relaxed);
+	}
 	return logOperationResult(ctx, paths, true, {});
 }
 
@@ -39,7 +43,9 @@ static void reportRetainedSource(OperationContext& ctx, const TransferPaths& pat
 	appendText(msg, {label, "✗ ", path, source, resolveVerboseTheme().label, ": ", label,
 	                 "RemoveSrcFailed", UI::Palette::BoldReset});
 	ctx.reporter.addError(std::move(msg));
-	if (ctx.completedTasks) ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
+	if (ctx.completedTasks) {
+		ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
+	}
 }
 
 /**
@@ -49,7 +55,9 @@ bool performMoveOperation(OperationContext& ctx, const TransferPaths& paths, std
 	if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
 		return logOperationResult(ctx, paths, false, std::make_error_code(std::errc::operation_canceled));
 	}
-	if (renameTransfer(ctx, paths, fileSize)) return true;
+	if (renameTransfer(ctx, paths, fileSize)) {
+		return true;
+	}
 
 	std::error_code ec;
 	if (!bufferedCopyWithProgress(paths.srcPath, paths.destPath, ctx.completedBytes, ec, ctx.recovery)) {

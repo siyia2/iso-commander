@@ -19,8 +19,9 @@ using namespace IsoCli;
  */
 static bool acceptsIso(const fs::path& path) {
 	auto ext = path.extension().string();
-	for (char& ch : ext)
+	for (char& ch : ext) {
 		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+	}
 	return ext == ".iso";
 }
 
@@ -64,8 +65,9 @@ int handleMount(const ParsedArgs& args) {
 		return 1;
 	}
 
-	if (GlobalState::g_operationCancelled.load())
+	if (GlobalState::g_operationCancelled.load()) {
 		verboseWarn(args.silentMode, "Mount operation cancelled by user.");
+	}
 
 	return executeMountBatch(args, isoFiles, hasErrors,
 		noScanDir ? "No ISO files to mount." : "No ISO files found to mount.");

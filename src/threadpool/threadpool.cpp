@@ -40,17 +40,21 @@ struct ThreadPool::TaskQueue::Slot {
 	void retire(Node* node, Slot* all) {
 		node->retiredNext = retired;
 		retired = node;
-		if (++count < 128) return;
+		if (++count < 128) {
+			return;
+		}
 
 		// Only the slot owner touches retiredNext. Other readers may still
 		// access the queue link, so that link stays intact until deletion.
 		auto link = &retired;
 		while (auto item = *link) {
 			auto slot = all;
-			while (slot && !slot->protects(item))
+			while (slot && !slot->protects(item)) {
 				slot = slot->next;
-			if (slot)
+			}
+			if (slot) {
 				link = &item->retiredNext;
+			}
 			else {
 				*link = item->retiredNext;
 				delete item;
@@ -69,7 +73,9 @@ struct ThreadPool::TaskQueue::Guard {
 	 */
 	explicit Guard(TaskQueue& queue) {
 		for (slot = queue.slots.load(); slot; slot = slot->next) {
-			if (!slot->busy.load(std::memory_order_relaxed) && !slot->busy.exchange(true)) return;
+			if (!slot->busy.load(std::memory_order_relaxed) && !slot->busy.exchange(true)) {
+				return;
+			}
 		}
 		slot = new Slot;
 		slot->next = queue.slots.load();
@@ -158,10 +164,15 @@ bool ThreadPool::TaskQueue::dequeue(MoveOnlyTask& result) {
 		auto last = tail.load();
 		auto next = first->next.load();
 		guard.slot->successor.store(next);
-		if (first != head.load()) continue;
-		if (!next) return false;
-		if (first == last)
+		if (first != head.load()) {
+			continue;
+		}
+		if (!next) {
+			return false;
+		}
+		if (first == last) {
 			tail.compare_exchange_strong(last, next);
+		}
 		else if (head.compare_exchange_strong(first, next)) {
 			result = std::move(next->data);
 			guard.slot->retire(first, slots.load());
@@ -232,12 +243,16 @@ void ThreadPool::workerThread() {
 	while (true) {
 		std::uint64_t current_state = task_state.load(std::memory_order_acquire);
 
-		if (stopFromState(current_state)) return;
+		if (stopFromState(current_state)) {
+			return;
+		}
 
 		while (pendingFromState(current_state) == 0) {
 			task_state.wait(current_state, std::memory_order_relaxed);
 			current_state = task_state.load(std::memory_order_acquire);
-			if (stopFromState(current_state)) return;
+			if (stopFromState(current_state)) {
+				return;
+			}
 		}
 
 		std::uint64_t expected = current_state;
@@ -274,7 +289,9 @@ void ThreadPool::workerThread() {
  * @throws std::invalid_argument if @p n is zero.
  */
 ThreadPool::ThreadPool(std::size_t n) : num_threads(n) {
-	if (n == 0) throw std::invalid_argument("ThreadPool: n > 0 required");
+	if (n == 0) {
+		throw std::invalid_argument("ThreadPool: n > 0 required");
+	}
 	workers.reserve(n);
 	try {
 		for (std::size_t i = 0; i < n; ++i) {
@@ -285,8 +302,9 @@ ThreadPool::ThreadPool(std::size_t n) : num_threads(n) {
 		// workers already started before their std::thread objects unwind.
 		task_state.fetch_or(STOP_BIT, std::memory_order_release);
 		task_state.notify_all();
-		for (auto& worker : workers)
+		for (auto& worker : workers) {
 			worker.join();
+		}
 		throw;
 	}
 }

@@ -42,7 +42,9 @@ namespace settings_ops {
 	template <typename ThemeType>
 	bool validate(const ConfigEntry* entry, const std::string& newVal,
 		const ThemeType& tc, const std::function<void()>& drawEdit) {
-		if (entry->validate(newVal)) return true;
+		if (entry->validate(newVal)) {
+			return true;
+		}
 
 		auto render = [&] {
 			SyncOutput sync;
@@ -219,8 +221,12 @@ namespace {
 			 * @return Color escape sequence string view.
 			 */
 			std::string_view rowColor(int index) const {
-				if (index == 1) return UI::Palette::BoldReset;
-				if (index == 2) return color;
+				if (index == 1) {
+					return UI::Palette::BoldReset;
+				}
+				if (index == 2) {
+					return color;
+				}
 				return tc.data;
 			}
 
@@ -337,7 +343,9 @@ namespace {
 		 * @param pendingErrors Mutable queue of error strings to flush.
 		 */
 		void flushPendingErrors(std::vector<std::string>& pendingErrors) {
-			if (pendingErrors.empty()) return;
+			if (pendingErrors.empty()) {
+				return;
+			}
 
 			std::cout << "\n";
 			for (const auto& err : pendingErrors) {
@@ -372,7 +380,9 @@ namespace {
 			}
 			const auto& choices = *entry.values;
 			for (std::size_t i = 0; i < choices.size(); ++i) {
-				if (i) std::cout << (i == 7 && entry.key == "theme" ? ",\n               " : ", ");
+				if (i) {
+					std::cout << (i == 7 && entry.key == "theme" ? ",\n               " : ", ");
+				}
 				std::cout << choices[i];
 			}
 			std::cout << "\n";
@@ -387,7 +397,9 @@ namespace {
 		 */
 		template <typename ThemeT>
 		void drawBatchNavigationFooter(const ThemeT& tc, std::size_t pos, std::size_t total) {
-			if (total <= 1) return;
+			if (total <= 1) {
+				return;
+			}
 
 			std::cout << "\n" << tc.str;
 			if (pos > 1) {
@@ -483,8 +495,12 @@ namespace {
 			EditorLine confirmInput = term::editLineWithRepaint(confirmPrompt, drawSettings);
 			editorStartupHook = nullptr;
 
-			if (!confirmInput) return;
-			if (!isConfirmed(trim(*confirmInput))) return;
+			if (!confirmInput) {
+				return;
+			}
+			if (!isConfirmed(trim(*confirmInput))) {
+				return;
+			}
 			applyDefaultsAndReport(screen);
 		}
 
@@ -501,10 +517,16 @@ namespace {
 			while (!ordered.empty()) {
 				const auto previous = cursor;
 				const auto& entry = CONFIG_ORDERED_DEFAULTS[ordered[cursor] - 1];
-				if (!editSetting(configPath, entry, inputErrors, cursor, ordered.size())) break;
-				if (cursor != previous) continue;
+				if (!editSetting(configPath, entry, inputErrors, cursor, ordered.size())) {
+					break;
+				}
+				if (cursor != previous) {
+					continue;
+				}
 				ordered.erase(ordered.begin() + cursor);
-				if (cursor == ordered.size()) cursor = 0;
+				if (cursor == ordered.size()) {
+					cursor = 0;
+				}
 			}
 		}
 
@@ -535,7 +557,9 @@ namespace {
 			ordered.reserve(choices.size());
 			for (std::size_t i = 0; i < slots.size(); ++i) {
 				const auto index = static_cast<int>(i + 1);
-				if (choices.contains(index)) ordered.push_back(index);
+				if (choices.contains(index)) {
+					ordered.push_back(index);
+				}
 			}
 			runMultiEdit(screen.configPath, std::move(ordered), inputErrors);
 		}
@@ -558,7 +582,6 @@ namespace {
 			handleSelection(screen, input);
 		}
 	} // namespace flow
-
 } // namespace
 
 // ============================================================================
@@ -607,17 +630,25 @@ static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
 		armPendingInputRestore();
 		editorStartupHook = nullptr;
 
-		if (!rawInput || (*rawInput)[0] == 27) return false;
+		if (!rawInput || (*rawInput)[0] == 27) {
+			return false;
+		}
 
 		const auto newVal = trim(*rawInput);
 		const auto& command = newVal.starts_with('g') ? newVal : *rawInput;
 		if (navigatePage(command, total, cursor) != PageAction::Input) {
 			RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
-			if (cursor != pos - 1) return true;
+			if (cursor != pos - 1) {
+				return true;
+			}
 			continue;
 		}
-		if (newVal.empty()) return true;
-		if (!settings_ops::validate(&entry, newVal, tc, drawEdit)) continue;
+		if (newVal.empty()) {
+			return true;
+		}
+		if (!settings_ops::validate(&entry, newVal, tc, drawEdit)) {
+			continue;
+		}
 		settings_ops::commitSetting(configPath, key, newVal, tc, current, drawEdit);
 		return true;
 	}
@@ -706,10 +737,14 @@ void interactiveConfigEditor(const std::string& configPath) {
 		EditorLine rawInput = term::editLineWithRepaint(prompt, drawSettings);
 		editorStartupHook = nullptr;
 
-		if (!rawInput) break;
+		if (!rawInput) {
+			break;
+		}
 
 		const std::string input = trim(*rawInput);
-		if (input == "\x1b") break;
+		if (input == "\x1b") {
+			break;
+		}
 
 		flow::handleMainInput(screen, input);
 	}

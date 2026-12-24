@@ -44,7 +44,9 @@ namespace isocmd_tests {
 				while (!stop.stop_requested() && !GlobalState::g_operationCancelled.load()) {
 					std::this_thread::sleep_for(std::chrono::milliseconds(1));
 				}
-				if (stop.stop_requested()) return;
+				if (stop.stop_requested()) {
+					return;
+				}
 				completed = 4;
 				failed = 4;
 				cancelled = 2;

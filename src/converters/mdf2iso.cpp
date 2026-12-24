@@ -54,11 +54,15 @@ bool MdfTypeInfo::determineMdfType(std::ifstream& mdfFile) {
 	char buf[12];
 
 	mdfFile.seekg(0);
-	if (!mdfFile.read(buf, sizeof(buf))) return false;
+	if (!mdfFile.read(buf, sizeof(buf))) {
+		return false;
+	}
 
 	const bool hasSync = std::memcmp(kSyncPattern, buf, sizeof(buf)) == 0;
 	mdfFile.seekg(2352);
-	if (!mdfFile.read(buf, sizeof(buf))) return false;
+	if (!mdfFile.read(buf, sizeof(buf))) {
+		return false;
+	}
 
 	if (hasSync && std::memcmp(kMdfDataPattern, buf, sizeof(buf)) == 0) {
 		seek_head = 16;
@@ -150,12 +154,16 @@ namespace {
 		std::vector<char> payloadBuffer(sectorsPerBatch * layout.sector_data);
 
 		while (sectorCount > 0) {
-			if (consumeCancellationFlag(cancelled)) return abortConversion(isoFile, isoPath);
+			if (consumeCancellationFlag(cancelled)) {
+				return abortConversion(isoFile, isoPath);
+			}
 
 			const auto count = std::min(sectorCount, sectorsPerBatch);
 			const auto rawBytes = count * layout.sector_size;
 			const auto payloadBytes = count * layout.sector_data;
-			if (!mdfFile.read(rawBuffer.data(), rawBytes)) return false;
+			if (!mdfFile.read(rawBuffer.data(), rawBytes)) {
+				return false;
+			}
 
 			for (std::size_t i = 0; i < count; ++i) {
 				const char* source = rawBuffer.data() + i * layout.sector_size + layout.seek_head;
@@ -167,9 +175,13 @@ namespace {
 				}
 			}
 
-			if (consumeCancellationFlag(cancelled)) return abortConversion(isoFile, isoPath);
+			if (consumeCancellationFlag(cancelled)) {
+				return abortConversion(isoFile, isoPath);
+			}
 
-			if (!isoFile.write(payloadBuffer.data(), payloadBytes)) return false;
+			if (!isoFile.write(payloadBuffer.data(), payloadBytes)) {
+				return false;
+			}
 
 			if (completedBytes) {
 				completedBytes->fetch_add(payloadBytes, std::memory_order_relaxed);
@@ -192,21 +204,31 @@ bool convertMdfToIso(
 	const std::string& mdfPath,
 	const std::string& isoPath,
 	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
-	if (consumeCancellationFlag(cancelled)) return false;
+	if (consumeCancellationFlag(cancelled)) {
+		return false;
+	}
 
 	std::ifstream mdfFile(mdfPath, std::ios::binary);
 
-	if (!mdfFile.is_open() || !validateHeaderOffset(mdfFile)) return false;
+	if (!mdfFile.is_open() || !validateHeaderOffset(mdfFile)) {
+		return false;
+	}
 
-	if (consumeCancellationFlag(cancelled)) return false;
+	if (consumeCancellationFlag(cancelled)) {
+		return false;
+	}
 
 	MdfTypeInfo layout;
 
-	if (!layout.determineMdfType(mdfFile)) return false;
+	if (!layout.determineMdfType(mdfFile)) {
+		return false;
+	}
 
 	std::ofstream isoFile(isoPath, std::ios::binary);
 
-	if (!isoFile.is_open()) return false;
+	if (!isoFile.is_open()) {
+		return false;
+	}
 
 	mdfFile.seekg(0, std::ios::end);
 

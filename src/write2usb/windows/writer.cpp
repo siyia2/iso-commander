@@ -69,7 +69,9 @@ namespace {
  */
 bool isDeviceReady(const std::string& path) {
 	int fd = posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_NONBLOCK | posix::kO_CLOEXEC);
-	if (fd == -1) return false;
+	if (fd == -1) {
+		return false;
+	}
 	posix::close(fd);
 	return true;
 }
@@ -82,10 +84,14 @@ bool waitForDevice(const std::string& path, int timeout_seconds = 30) {
 
 	while (std::chrono::steady_clock::now() - start <
 		std::chrono::seconds(timeout_seconds)) {
-		if (windowsCancelled()) return false;
+		if (windowsCancelled()) {
+			return false;
+		}
 
 		if (fs::exists(path) && fs::is_block_file(path)) {
-			if (isDeviceReady(path)) return true;
+			if (isDeviceReady(path)) {
+				return true;
+			}
 		}
 
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -117,7 +123,9 @@ namespace {
 				std::chrono::milliseconds(total);
 
 			while (std::chrono::steady_clock::now() < end) {
-				if (windowsCancelled()) return;
+				if (windowsCancelled()) {
+					return;
+				}
 				std::this_thread::sleep_for(std::chrono::milliseconds(50));
 			}
 		}
@@ -130,13 +138,18 @@ namespace {
 			int rc = -1;
 
 			for (int i = 0; i < attempts; ++i) {
-				if (windowsCancelled()) return -1;
+				if (windowsCancelled()) {
+					return -1;
+				}
 
 				rc = fn();
-				if (rc == 0) return 0;
+				if (rc == 0) {
+					return 0;
+				}
 
-				if (i + 1 < attempts)
+				if (i + 1 < attempts) {
 					sleepWithJitter(baseDelayMs * (i + 1));
+				}
 			}
 
 			return rc;
@@ -152,18 +165,23 @@ namespace {
 		 * @brief Runs an external command with stdout/stderr suppressed.
 		 */
 		int runCommand(const std::vector<std::string>& args) {
-			if (args.empty() || windowsCancelled()) return -1;
+			if (args.empty() || windowsCancelled()) {
+				return -1;
+			}
 
 			std::vector<char*> argv;
 			argv.reserve(args.size() + 1);
 
-			for (const auto& a : args)
+			for (const auto& a : args) {
 				argv.push_back(const_cast<char*>(a.c_str()));
+			}
 
 			argv.push_back(nullptr);
 
 			posix::posix_spawn_file_actions_t fileActions;
-			if (posix::posix_spawn_file_actions_init(&fileActions) != 0) return -1;
+			if (posix::posix_spawn_file_actions_init(&fileActions) != 0) {
+				return -1;
+			}
 
 			int devNull = posix::open("/dev/null", posix::kO_WRONLY | posix::kO_CLOEXEC);
 			if (devNull < 0) {
@@ -190,7 +208,9 @@ namespace {
 			posix::posix_spawn_file_actions_destroy(&fileActions);
 			posix::close(devNull);
 
-			if (rc != 0) return -1;
+			if (rc != 0) {
+				return -1;
+			}
 
 			// Poll so a cancel does not leave us blocked behind a long
 			// mkfs/parted child that may also be holding resources.
@@ -200,10 +220,14 @@ namespace {
 			for (;;) {
 				const posix::pid_t w = posix::waitpid(pid, &status, posix::kWNOHANG);
 
-				if (w == pid) break;
+				if (w == pid) {
+					break;
+				}
 
 				if (w < 0) {
-					if (posix::error() == posix::kEINTR) continue;
+					if (posix::error() == posix::kEINTR) {
+						continue;
+					}
 					return -1;
 				}
 
@@ -215,7 +239,9 @@ namespace {
 				std::this_thread::sleep_for(std::chrono::milliseconds(50));
 			}
 
-			if (terminated) return -1;
+			if (terminated) {
+				return -1;
+			}
 
 			return posix::exited(status) ? posix::exitStatus(status) : -1;
 		}
@@ -242,21 +268,28 @@ namespace {
 		int libMount(const char* src, const char* target, const char* options,
 			const char* kernelDriver) {
 			libmnt_context* ctx = mnt_new_context();
-			if (!ctx) return -1;
+			if (!ctx) {
+				return -1;
+			}
 
 			mnt_context_set_source(ctx, src);
 			mnt_context_set_target(ctx, target);
-			if (kernelDriver) mnt_context_set_fstype(ctx, kernelDriver);
+			if (kernelDriver) {
+				mnt_context_set_fstype(ctx, kernelDriver);
+			}
 			mnt_context_append_options(ctx, options);
-			if (kernelDriver) mnt_context_disable_helpers(ctx, true);
+			if (kernelDriver) {
+				mnt_context_disable_helpers(ctx, true);
+			}
 
 			int rc = mnt_context_mount(ctx);
 
 			// libmount may report an error from a post-mount step (e.g. the
 			// utab update) although mount(2) succeeded. Retrying then would
 			// stack a second mount on the same target and leak the first.
-			if (rc != 0 && mnt_context_get_status(ctx) == 1)
+			if (rc != 0 && mnt_context_get_status(ctx) == 1) {
 				rc = 0;
+			}
 
 			mnt_free_context(ctx);
 
@@ -277,16 +310,20 @@ namespace {
 		void safeUmount(const char* path) {
 			auto runLibmntUmount = [&](bool lazy, bool noHelpers) -> bool {
 				libmnt_context* ctx = mnt_new_context();
-				if (!ctx) return false;
+				if (!ctx) {
+					return false;
+				}
 
 				mnt_context_set_target(ctx, path);
 				mnt_context_enable_loopdel(ctx, true);
 
-				if (noHelpers || lazy)
+				if (noHelpers || lazy) {
 					mnt_context_disable_helpers(ctx, true);
+				}
 
-				if (lazy)
+				if (lazy) {
 					mnt_context_enable_lazy(ctx, true);
+				}
 
 				const int rc = mnt_context_umount(ctx);
 				mnt_free_context(ctx);
@@ -303,7 +340,9 @@ namespace {
 			}
 
 			for (int i = 0; i < 8; ++i) {
-				if (posix::umount2(path, posix::kMNT_DETACH | posix::kUMOUNT_NOFOLLOW) != 0) break;
+				if (posix::umount2(path, posix::kMNT_DETACH | posix::kUMOUNT_NOFOLLOW) != 0) {
+					break;
+				}
 			}
 		}
 
@@ -345,8 +384,12 @@ namespace {
 			 * @brief Release the temporary mount if still active.
 			 */
 			~ScopedMount() {
-				if (path.empty()) return;
-				if (active) safeUmount(path.c_str());
+				if (path.empty()) {
+					return;
+				}
+				if (active) {
+					safeUmount(path.c_str());
+				}
 				(void)posix::rmdir(path.c_str());
 			}
 		};
@@ -375,14 +418,18 @@ namespace {
 		 * @brief Decide whether an ISO entry belongs on the ESP partition.
 		 */
 		bool isEspEntry(const fs::path& rel, IsoType isoType) {
-			if (isoType == IsoType::FatOnly) return true;
+			if (isoType == IsoType::FatOnly) {
+				return true;
+			}
 
 			std::string top = rel.begin()->string();
 			std::transform(top.begin(), top.end(), top.begin(),
 				[](unsigned char c) { return std::tolower(c); });
 
 			static constexpr std::string_view bootFolders[]{"efi", "boot"};
-			if (std::ranges::contains(bootFolders, top)) return true;
+			if (std::ranges::contains(bootFolders, top)) {
+				return true;
+			}
 
 			std::string relStr = rel.generic_string();
 			std::transform(relStr.begin(), relStr.end(), relStr.begin(),
@@ -404,10 +451,14 @@ namespace {
 			try {
 				for (const auto& entry :
 					fs::recursive_directory_iterator(isoMnt)) {
-					if (windowsCancelled()) return false;
+					if (windowsCancelled()) {
+						return false;
+					}
 					// Reject symlinks outright — a malicious ISO (Rock Ridge/UDF)
 					// could embed a symlink pointing at an arbitrary host path.
-					if (fs::is_symlink(entry.symlink_status())) continue;
+					if (fs::is_symlink(entry.symlink_status())) {
+						continue;
+					}
 
 					const fs::path rel = fs::relative(entry.path(), isoMnt);
 					const bool toESP = isEspEntry(rel, isoType);
@@ -445,13 +496,19 @@ namespace {
 		 *        NTFS kernel driver currently active on the host platform.
 		 */
 		std::string getBestNtfsDriver() {
-			if (std::filesystem::exists("/sys/module/ntfs")) return "ntfs";
+			if (std::filesystem::exists("/sys/module/ntfs")) {
+				return "ntfs";
+			}
 
 			proc::runCommand({"modprobe", "ntfs"});
-			if (std::filesystem::exists("/sys/module/ntfs")) return "ntfs";
+			if (std::filesystem::exists("/sys/module/ntfs")) {
+				return "ntfs";
+			}
 
 			proc::runCommand({"modprobe", "ntfs3"});
-			if (std::filesystem::exists("/sys/module/ntfs3")) return "ntfs3";
+			if (std::filesystem::exists("/sys/module/ntfs3")) {
+				return "ntfs3";
+			}
 
 			return {};
 		}
@@ -463,12 +520,16 @@ namespace {
 		 * released on return, before subsequent partitioning.
 		 */
 		bool wipeDeviceSignatures(const std::string& device) {
-			if (windowsCancelled()) return false;
+			if (windowsCancelled()) {
+				return false;
+			}
 
 			// O_EXCL: refuse to wipe a disk that is mounted or otherwise claimed.
 			const int fd = posix::open(device.c_str(),
 				posix::kO_RDWR | posix::kO_EXCL | posix::kO_CLOEXEC);
-			if (fd < 0) return false;
+			if (fd < 0) {
+				return false;
+			}
 
 			blkid_probe pr = blkid_new_probe();
 			/** @brief Release the signature probe and its device descriptor together. */
@@ -480,7 +541,9 @@ namespace {
 				 * @brief Release signature probing resources and close the device descriptor.
 				 */
 				~WipeResources() {
-					if (probe) blkid_free_probe(probe);
+					if (probe) {
+						blkid_free_probe(probe);
+					}
 					posix::close(fd);
 				}
 			} resources{fd, pr};
@@ -496,9 +559,15 @@ namespace {
 			// Only exhaustion of the probe is success; do not ignore I/O errors.
 			while (!windowsCancelled()) {
 				const int rc = blkid_do_probe(pr);
-				if (windowsCancelled()) return false;
-				if (rc == 1) return true;
-				if (rc != 0 || blkid_do_wipe(pr, false /* not dry-run */) != 0) return false;
+				if (windowsCancelled()) {
+					return false;
+				}
+				if (rc == 1) {
+					return true;
+				}
+				if (rc != 0 || blkid_do_wipe(pr, false /* not dry-run */) != 0) {
+					return false;
+				}
 			}
 
 			return false;
@@ -512,7 +581,9 @@ namespace {
 			IsoType isoType,
 			std::string& fatPart,
 			std::string& ntfsPart) {
-			if (!wipeDeviceSignatures(device)) return false;
+			if (!wipeDeviceSignatures(device)) {
+				return false;
+			}
 
 			int partResult = -1;
 
@@ -535,8 +606,12 @@ namespace {
 				});
 			}
 
-			if (partResult != 0) return false;
-			if (!waitForDevice(device)) return false;
+			if (partResult != 0) {
+				return false;
+			}
+			if (!waitForDevice(device)) {
+				return false;
+			}
 
 			auto derive = [&](int n) -> std::string {
 				std::string t = device + std::to_string(n);
@@ -548,9 +623,13 @@ namespace {
 				? derive(2)
 				: std::string{};
 
-			if (fatPart.empty()) return false;
+			if (fatPart.empty()) {
+				return false;
+			}
 
-			if (isoType == IsoType::WindowsInstall && ntfsPart.empty()) return false;
+			if (isoType == IsoType::WindowsInstall && ntfsPart.empty()) {
+				return false;
+			}
 
 			return true;
 		}
@@ -587,11 +666,17 @@ namespace {
 		bool mountTargetFilesystems(IsoType isoType, const std::string& fatPart,
 			const std::string& ntfsPart, mnt::ScopedMount& fatScope,
 			mnt::ScopedMount& ntfsScope, std::string& ntfsDriver) {
-			if (!fatScope.mount(fatPart, "noatime")) return false;
+			if (!fatScope.mount(fatPart, "noatime")) {
+				return false;
+			}
 			if (isoType == IsoType::WindowsInstall) {
 				ntfsDriver = getBestNtfsDriver();
-				if (ntfsDriver.empty()) return false;
-				if (!ntfsScope.mount(ntfsPart, "noatime", ntfsDriver.c_str())) return false;
+				if (ntfsDriver.empty()) {
+					return false;
+				}
+				if (!ntfsScope.mount(ntfsPart, "noatime", ntfsDriver.c_str())) {
+					return false;
+				}
 			}
 			return !windowsCancelled();
 		}
@@ -607,7 +692,9 @@ namespace {
 		 */
 		bool syncMount(const std::string& mountPath) {
 			const int fd = posix::open(mountPath.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC);
-			if (fd < 0) return false;
+			if (fd < 0) {
+				return false;
+			}
 
 			const bool ok = (posix::syncfs(fd) == 0);
 			posix::close(fd);
@@ -650,14 +737,19 @@ namespace {
 		bool finalFlush(IsoType isoType,
 			const std::string& ntfsMnt,
 			const std::string& fatMnt) {
-			if (windowsCancelled()) return false;
+			if (windowsCancelled()) {
+				return false;
+			}
 
 			bool ok = true;
 
-			if (isoType == IsoType::WindowsInstall)
+			if (isoType == IsoType::WindowsInstall) {
 				ok = disk::syncMount(ntfsMnt) && ok;
+			}
 
-			if (windowsCancelled()) return false;
+			if (windowsCancelled()) {
+				return false;
+			}
 
 			ok = disk::syncMount(fatMnt) && ok;
 
@@ -682,9 +774,15 @@ namespace {
 		bool runCopyPasses(auto runPass, const MountedTargets& targets,
 			EntryVec& payload, EntryVec& esp, std::vector<std::uint64_t>& payloadChecksums,
 			std::vector<std::uint64_t>& espChecksums) {
-			if (!runPass(payload, payloadChecksums, copy::kBufferSize)) return false;
-			if (!runPass(esp, espChecksums, copy::kFatBufferSize)) return false;
-			if (windowsCancelled()) return false;
+			if (!runPass(payload, payloadChecksums, copy::kBufferSize)) {
+				return false;
+			}
+			if (!runPass(esp, espChecksums, copy::kFatBufferSize)) {
+				return false;
+			}
+			if (windowsCancelled()) {
+				return false;
+			}
 			return finalFlush(targets.isoType, targets.ntfsScope.path, targets.fatScope.path);
 		}
 
@@ -694,19 +792,29 @@ namespace {
 		 * @brief Reopen the target filesystems read-only for verification.
 		 */
 		bool reopenReadOnly(const std::string& partition, mnt::ScopedMount& scope, const char* filesystemType) {
-			if (windowsCancelled()) return false;
+			if (windowsCancelled()) {
+				return false;
+			}
 			int rc;
 			do { rc = posix::umount2(scope.path.c_str(), posix::kUMOUNT_NOFOLLOW); }
 			while (rc != 0 && posix::error() == posix::kEINTR && !windowsCancelled());
-			if (rc != 0) return false;
+			if (rc != 0) {
+				return false;
+			}
 			scope.active = false;
-			if (windowsCancelled()) return false;
+			if (windowsCancelled()) {
+				return false;
+			}
 			const int fd = posix::open(partition.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC);
-			if (fd < 0) return false;
+			if (fd < 0) {
+				return false;
+			}
 			do { rc = posix::ioctl(fd, posix::kBLKFLSBUF, 0); }
 			while (rc != 0 && posix::error() == posix::kEINTR && !windowsCancelled());
 			const bool closed = posix::close(fd) == 0;
-			if (rc != 0 || !closed || windowsCancelled()) return false;
+			if (rc != 0 || !closed || windowsCancelled()) {
+				return false;
+			}
 			// The writer already selected and loaded the kernel filesystem
 			// drivers. Readback needs no mount helper or external command.
 			if (retry::withBackoff([&] {
@@ -724,10 +832,14 @@ namespace {
 			char* buffer, std::size_t bufferSize, usb_verify::ReadbackProgress& progress) {
 			std::size_t index = 0;
 			for (const auto& entry : entries) {
-				if (windowsCancelled()) return false;
+				if (windowsCancelled()) {
+					return false;
+				}
 				if (entry.isDir) {
 					std::error_code ec;
-					if (!fs::is_directory(fs::symlink_status(entry.dst, ec)) || ec) return false;
+					if (!fs::is_directory(fs::symlink_status(entry.dst, ec)) || ec) {
+						return false;
+					}
 				} else {
 					if (index >= checksums.size() || !usb_verify::verifyFile(entry.dst, entry.size,
 					      checksums[index++], buffer, bufferSize, progress)) return false;
@@ -766,7 +878,6 @@ namespace {
 			}
 		}
 	} // namespace win_iso_steps
-
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -802,7 +913,9 @@ static bool copyAndVerifyWindowsIso(
 	constexpr std::size_t bufferSize = std::max(copy::kBufferSize, copy::kFatBufferSize);
 
 	AlignedBuffer ioBuf(bufferSize, copy::kBufferAlign);
-	if (!ioBuf) return slot.failUnlessCancelled();
+	if (!ioBuf) {
+		return slot.failUnlessCancelled();
+	}
 
 	std::vector<std::uint64_t> ntfsChecksums, espChecksums;
 	const bool buffered = slot.bufferedWrites ? *slot.bufferedWrites : write2usbBufferedEnabled();
@@ -818,8 +931,9 @@ static bool copyAndVerifyWindowsIso(
 			ioBuf.data, totalBytesWrittenAccumulator, options);
 	};
 
-	if (!steps::runCopyPasses(runPass, targets, ntfsEntries, espEntries, ntfsChecksums, espChecksums))
+	if (!steps::runCopyPasses(runPass, targets, ntfsEntries, espEntries, ntfsChecksums, espChecksums)) {
 		return slot.failUnlessCancelled();
+	}
 
 	// Copying and the final filesystem flush have succeeded.
 	slot.writeCompleted.store(true);
@@ -827,7 +941,9 @@ static bool copyAndVerifyWindowsIso(
 	monitor.join();
 	slot.bytesWritten.store(totalBytesWrittenAccumulator.load());
 
-	if (slot.verifyRequested && windowsCancelled()) return false;
+	if (slot.verifyRequested && windowsCancelled()) {
+		return false;
+	}
 
 	slot.speed.store(write_telemetry::averageSpeed(totalBytes, startTime));
 
@@ -867,35 +983,47 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
 
 	ProgressInfo& slot = progressData[progressIndex];
 	const WindowsCancelScope cancelScope(slot.cancelToken, &slot.cancelObserved);
-	if (windowsCancelled()) return false;
+	if (windowsCancelled()) {
+		return false;
+	}
 
 	char isoMntBuf[] = "/tmp/win_iso_XXXXXX";
-	if (!posix::mkdtemp(isoMntBuf)) return slot.fail();
+	if (!posix::mkdtemp(isoMntBuf)) {
+		return slot.fail();
+	}
 
 	mnt::ScopedMount isoScope(isoMntBuf);
 
-	if (!isoScope.mount(isoPath, "ro,loop")) return slot.failUnlessCancelled();
+	if (!isoScope.mount(isoPath, "ro,loop")) {
+		return slot.failUnlessCancelled();
+	}
 
 	const auto& isoMnt = isoScope.path;
 	const IsoType isoType = iso::detectIsoType(isoMnt);
 
 	std::string fatPart, ntfsPart;
-	if (!steps::prepareDevice(device, isoType, fatPart, ntfsPart))
+	if (!steps::prepareDevice(device, isoType, fatPart, ntfsPart)) {
 		return slot.failUnlessCancelled();
+	}
 
 	char fatMntBuf[] = "/tmp/win_fat_XXXXXX";
 	char ntfsMntBuf[] = "/tmp/win_ntfs_XXXXXX";
 
-	if (!posix::mkdtemp(fatMntBuf)) return slot.fail();
+	if (!posix::mkdtemp(fatMntBuf)) {
+		return slot.fail();
+	}
 
 	mnt::ScopedMount fatScope(fatMntBuf);
 
-	if (!steps::makeNtfsDirIfNeeded(isoType, ntfsMntBuf)) return slot.fail();
+	if (!steps::makeNtfsDirIfNeeded(isoType, ntfsMntBuf)) {
+		return slot.fail();
+	}
 
 	mnt::ScopedMount ntfsScope(isoType == IsoType::WindowsInstall ? ntfsMntBuf : "");
 	std::string ntfsDriver;
-	if (!disk::mountTargetFilesystems(isoType, fatPart, ntfsPart, fatScope, ntfsScope, ntfsDriver))
+	if (!disk::mountTargetFilesystems(isoType, fatPart, ntfsPart, fatScope, ntfsScope, ntfsDriver)) {
 		return slot.failUnlessCancelled();
+	}
 
 	const steps::MountedTargets targets{isoType, fatPart, ntfsPart, fatScope, ntfsScope, ntfsDriver};
 	return copyAndVerifyWindowsIso(isoMnt, targets, slot);

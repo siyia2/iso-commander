@@ -22,8 +22,9 @@ namespace {
  * updates until synchronized output ends. Does not explicitly flush stdout.
  */
 SyncOutput::SyncOutput() : generation_(frameGeneration) {
-	if (frameDepth++ == 0 && kUseSynchronizedOutput)
+	if (frameDepth++ == 0 && kUseSynchronizedOutput) {
 		std::cout << kSyncBegin;
+	}
 }
 
 /**
@@ -33,17 +34,24 @@ SyncOutput::SyncOutput() : generation_(frameGeneration) {
  * terminals can present the completed repaint as a single visual update.
  */
 SyncOutput::~SyncOutput() {
-	if (generation_ != frameGeneration) return;
-	if (--frameDepth == 0 && kUseSynchronizedOutput)
+	if (generation_ != frameGeneration) {
+		return;
+	}
+	if (--frameDepth == 0 && kUseSynchronizedOutput) {
 		std::cout << kSyncEnd << std::flush;
+	}
 }
 
 /**
  * @brief End the current synchronized frame before the editor waits for input.
  */
 void SyncOutput::commitPending() {
-	if (frameDepth == 0) return;
+	if (frameDepth == 0) {
+		return;
+	}
 	frameDepth = 0;
 	++frameGeneration;
-	if (kUseSynchronizedOutput) std::cout << kSyncEnd << std::flush;
+	if (kUseSynchronizedOutput) {
+		std::cout << kSyncEnd << std::flush;
+	}
 }

@@ -170,9 +170,12 @@ namespace isocmd_tests {
  * @brief Run the unit tests and return their exit status.
  */
 int main(int argc, char** argv) {
-	if (argc == 4 && std::string_view(argv[1]) == "--ownership-environment")
+	if (argc == 4 && std::string_view(argv[1]) == "--ownership-environment") {
 		return isocmd_tests::ownershipEnvironmentTest(argv[2], argv[3]);
-	if (argc != 1) return 2;
+	}
+	if (argc != 1) {
+		return 2;
+	}
 
 	using namespace isocmd_tests;
 	return runTests("unit", {

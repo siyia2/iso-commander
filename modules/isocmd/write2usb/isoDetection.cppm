@@ -34,5 +34,4 @@ export {
 		 */
 		bool hasWindowsInstallSignatures(int fd, posix::off_t fileSize);
 	} // namespace iso_detect
-
 }

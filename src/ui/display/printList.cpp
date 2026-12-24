@@ -94,7 +94,9 @@ namespace {
 		char buf[20];
 		const auto res = std::to_chars(buf, buf + sizeof(buf), value);
 		const std::size_t len = static_cast<std::size_t>(res.ptr - buf);
-		if (len < width) out.append(width - len, ' ');
+		if (len < width) {
+			out.append(width - len, ' ');
+		}
 		out.append(buf, len);
 	}
 
@@ -123,7 +125,9 @@ namespace {
 		const bool wantSync = isIsoMode && !noFilterResults && !isoListStore.view().empty();
 		const bool maybeSyncing = wantSync && state->workers.isImportRunning.load(std::memory_order_acquire);
 
-		if (!maybeSyncing) return "";
+		if (!maybeSyncing) {
+			return "";
+		}
 
 		const bool historyOk = !isHistoryFileEmpty(GlobalState::historyFilePath)
 		                       && fs::is_regular_file(GlobalState::historyFilePath);
@@ -180,26 +184,35 @@ namespace {
 		 * @brief Size the retained buffer and measure the largest source index on this page.
 		 */
 		void prepare() {
-			if (ctx.showSourceIndices && activeFilter) original = activeFilter->originalIndices;
+			if (ctx.showSourceIndices && activeFilter) {
+				original = activeFilter->originalIndices;
+			}
 			std::size_t capacity = 1024;
-			for (auto i = start; i < end; ++i)
+			for (auto i = start; i < end; ++i) {
 				capacity += items[i].size() + kPerRowOverhead;
-			for (auto i = start; i < std::min(end, original.size()); ++i)
+			}
+			for (auto i = start; i < std::min(end, original.size()); ++i) {
 				originalDigits = std::max(originalDigits, digitCount(original[i] + 1));
+			}
 
 			out.clear();
 			out.reserve(capacity);
-			if (ctx.clearFirst) out += kClearSeq;
+			if (ctx.clearFirst) {
+				out += kClearSeq;
+			}
 			out += '\n';
-			if (noResults)
+			if (noResults) {
 				appendText(out, {c.num, "No filter results", UI::Palette::Reset, UI::Palette::BoldReset, "\n"});
+			}
 		}
 
 		/**
 		 * @brief Return the byte position for the optional synchronization banner.
 		 */
 		std::size_t header() {
-			if (!paged) return out.size();
+			if (!paged) {
+				return out.size();
+			}
 			appendText(out, {c.head, "Page ", c.accent});
 			appendNum(out, page + 1);
 			appendText(out, {c.head, "/", c.num});
@@ -244,7 +257,9 @@ namespace {
 				const auto reserved = visibleWidth(out, rowStart) + utf8Cols(name);
 				if (auto shown = fitListDirectory(dir, reserved, usable)) {
 					out += c.dir;
-					if (shown->size() < dir.size()) out += "…";
+					if (shown->size() < dir.size()) {
+						out += "…";
+					}
 					appendText(out, {*shown, UI::Palette::BoldReset, "/"});
 				}
 			}
@@ -270,9 +285,15 @@ namespace {
 		void row(std::size_t i) {
 			const auto position = out.size();
 			prefix(i);
-			if (iso || image) file(items[i], position);
-			else if (mounted) mountPoint(items[i]);
-			if (usable) fitRowToWidth(out, position, usable);
+			if (iso || image) {
+				file(items[i], position);
+			}
+			else if (mounted) {
+				mountPoint(items[i]);
+			}
+			if (usable) {
+				fitRowToWidth(out, position, usable);
+			}
 			appendText(out, {UI::Palette::Reset, UI::Palette::BoldReset, "\n"});
 		}
 
@@ -280,14 +301,22 @@ namespace {
 		 * @brief Mark staged source indices with a caret while filtering.
 		 */
 		void pending() {
-			if (!ctx.showPendingIndices || !ctx.hasPendingSelection || ctx.pendingIndices.empty()) return;
+			if (!ctx.showPendingIndices || !ctx.hasPendingSelection || ctx.pendingIndices.empty()) {
+				return;
+			}
 			appendText(out, {"\n", c.bracketBg, "Pending Indices [", c.procText, "P", UI::Palette::BoldReset,
 			                 c.bracketBg, "]: ", image ? c.img : c.iso});
 			for (std::size_t i = 0; i < ctx.pendingIndices.size(); ++i) {
-				if (i) out += ' ';
+				if (i) {
+					out += ' ';
+				}
 				const auto& index = ctx.pendingIndices[i];
-				if (!activeFilter) out += index;
-				else if (index.contains('-')) appendText(out, {"(", index, ")^"});
+				if (!activeFilter) {
+					out += index;
+				}
+				else if (index.contains('-')) {
+					appendText(out, {"(", index, ")^"});
+				}
 				else out.append(index).push_back('^');
 			}
 			appendText(out, {UI::Palette::Reset, UI::Palette::BoldReset, "\n"});
@@ -297,10 +326,16 @@ namespace {
 		 * @brief Offer only available page directions.
 		 */
 		void footer() {
-			if (!paged) return;
+			if (!paged) {
+				return;
+			}
 			out.append("\n").append(c.head);
-			if (page) out += "[PgUp] Prev | ";
-			if (page + 1 < pages) out += "[PgDn] Next | ";
+			if (page) {
+				out += "[PgUp] Prev | ";
+			}
+			if (page + 1 < pages) {
+				out += "[PgDn] Next | ";
+			}
 			appendText(out, {"[g#] ↵ GoTo", UI::Palette::BoldReset, "\n"});
 		}
 
@@ -331,9 +366,13 @@ void printList(const StringListView& items, const std::string& listType,
 	const auto banner = prepareSyncLine(frame.iso, frame.noResults, ctx.state, !frame.paged);
 	frame.prepare();
 	const auto position = frame.header();
-	for (auto i = frame.start; i < frame.end; ++i) frame.row(i);
+	for (auto i = frame.start; i < frame.end; ++i) {
+		frame.row(i);
+	}
 	frame.footer();
 	frame.pending();
 	frame.flush(banner, position);
-	if (frame.out.capacity() > kMaxRetainedCapacity) std::string().swap(frame.out);
+	if (frame.out.capacity() > kMaxRetainedCapacity) {
+		std::string().swap(frame.out);
+	}
 }

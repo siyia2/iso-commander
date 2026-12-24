@@ -42,11 +42,15 @@ void performDeleteOperation(
 	msg.reserve(128 + displaySrc.size());
 
 	if (!cancelled && fs::remove(srcPath, ec)) {
-		if (ctx.completedBytes) ctx.completedBytes->fetch_add(fileSize, std::memory_order_relaxed);
+		if (ctx.completedBytes) {
+			ctx.completedBytes->fetch_add(fileSize, std::memory_order_relaxed);
+		}
 		appendText(msg, {colors.success_path, "✓ ", displaySrc, colors.success_label, ": Deleted",
 		                 UI::Palette::BoldReset});
 		ctx.reporter.addSuccess(std::move(msg));
-		if (ctx.completedTasks) ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
+		if (ctx.completedTasks) {
+			ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
+		}
 		return;
 	}
 

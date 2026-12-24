@@ -57,7 +57,9 @@ export namespace write_telemetry {
 		std::optional<double> sample(std::uint64_t currentWritten, Clock::time_point now) {
 			const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
 				now - lastUpdate_).count();
-			if (elapsedMs < kMinUpdateIntervalMs) return std::nullopt;
+			if (elapsedMs < kMinUpdateIntervalMs) {
+				return std::nullopt;
+			}
 
 			const std::uint64_t delta = (currentWritten >= lastWritten_) ? (currentWritten - lastWritten_) : 0;
 			return delta > 0 ? onProgress(currentWritten, delta, elapsedMs, now)
@@ -128,7 +130,9 @@ export namespace write_telemetry {
 			// Deliberately do NOT touch lastWritten_/lastUpdate_ here — let the
 			// elapsed window keep growing while a slow write is still in flight,
 			// so the eventual speed sample reflects the true transfer duration.
-			if (stallSeconds >= stallTimeoutSeconds_) return 0.0;
+			if (stallSeconds >= stallTimeoutSeconds_) {
+				return 0.0;
+			}
 			return std::nullopt;
 		}
 
@@ -183,7 +187,9 @@ export namespace write_telemetry {
 		const auto bytes = written.load();
 		row.bytesWritten.store(bytes);
 		row.progress.store(transferPercent(bytes, total));
-		if (auto speed = estimator.sample(bytes, now)) row.speed.store(*speed);
+		if (auto speed = estimator.sample(bytes, now)) {
+			row.speed.store(*speed);
+		}
 	}
 
 	/** @brief Calculate average MiB/s at the original millisecond resolution. */

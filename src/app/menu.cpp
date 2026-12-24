@@ -52,7 +52,9 @@ static void runSubmenu(char last, auto drawMenu, auto dispatch, RefreshCoordinat
 	while (true) {
 		editorBindKey('\f', ignoreEditorKeybinding);
 		editorBindKey('\t', ignoreEditorKeybinding);
-		if (isoState) isoState->isAtISOList.store(false);
+		if (isoState) {
+			isoState->isAtISOList.store(false);
+		}
 
 		SyncOutput promptFrame;
 		drawMenu();
@@ -61,7 +63,9 @@ static void runSubmenu(char last, auto drawMenu, auto dispatch, RefreshCoordinat
 		std::string prompt;
 		appendText(prompt, {theme.primary, "Enter choice [1-", std::string_view(&last, 1), "]: ", theme.reset});
 		const auto input = editLineWithResize(prompt, drawMenu);
-		if (!input || (*input)[0] == 27) return;
+		if (!input || (*input)[0] == 27) {
+			return;
+		}
 		if (input->size() == 1 && input->front() >= '1' && input->front() <= last) {
 			dispatch(input->front() - '1');
 		}
@@ -236,14 +240,24 @@ namespace {
 	 * The separate resize hook and its cadence are unaffected.
 	 */
 	int checkPendingRefresh() {
-		if (!activeRefreshState || !*activeRefreshState) return 0;
+		if (!activeRefreshState || !*activeRefreshState) {
+			return 0;
+		}
 		const auto& state = *activeRefreshState;
-		if (state->refresh.suppressPendingRefresh.load()) return 0;
+		if (state->refresh.suppressPendingRefresh.load()) {
+			return 0;
+		}
 
 		const auto kind = state->refresh.pendingRefreshKind.exchange(PendingRefreshKind::None);
-		if (kind == PendingRefreshKind::None) return 0;
-		if (kind == PendingRefreshKind::MainMenu && !state->refresh.isAtMain.load()) return 0;
-		if (kind == PendingRefreshKind::IsoList && !state->refresh.isAtISOList.load()) return 0;
+		if (kind == PendingRefreshKind::None) {
+			return 0;
+		}
+		if (kind == PendingRefreshKind::MainMenu && !state->refresh.isAtMain.load()) {
+			return 0;
+		}
+		if (kind == PendingRefreshKind::IsoList && !state->refresh.isAtISOList.load()) {
+			return 0;
+		}
 
 		if (kind == PendingRefreshKind::MainMenu) {
 			SyncOutput sync;
@@ -349,7 +363,9 @@ void clearMessageAfterTimeoutInMain(int timeoutTicks,
 	while (elapsed < timeoutTicks) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(500));
 		elapsed++;
-		if (stopMessage.load()) return;
+		if (stopMessage.load()) {
+			return;
+		}
 	}
 	if (state && !state->workers.isImportRunning.load()) {
 		if (messageActive.load() && state->refresh.isAtMain.load()) {

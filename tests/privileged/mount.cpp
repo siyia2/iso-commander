@@ -58,7 +58,9 @@ namespace isocmd_tests {
 		mountIsoFiles({iso.string()}, &done, &failed, &skipped, true);
 		CHECK(done == 1 && failed == 0 && skipped == 1);
 		std::vector<fs::path> mounts;
-		for (const auto& entry:fs::directory_iterator("/mnt/ISOs")) mounts.push_back(entry.path());
+		for (const auto& entry:fs::directory_iterator("/mnt/ISOs")) {
+			mounts.push_back(entry.path());
+		}
 		CHECK(mounts.size() == 1 && fs::is_directory(mounts[0]));
 		// Rock Ridge preserves the lowercase filename from the generated fixture.
 		CHECK(readFile(mounts[0]/"marker.txt") == "isocmd mount test\n");

@@ -218,16 +218,22 @@ namespace isocmd_decompression {
 	 * @brief Parse the LZMA properties and prepare decoder storage.
 	 */
 	SRes LzmaDec_Allocate(CLzmaDec *p, const u8 *props, unsigned propsSize) {
-		if (propsSize < LZMA_PROPS_SIZE || props[0] >= 9 * 5 * 5) return SZ_ERROR_DATA;
+		if (propsSize < LZMA_PROPS_SIZE || props[0] >= 9 * 5 * 5) {
+			return SZ_ERROR_DATA;
+		}
 		p->lc = props[0] % 9;
 		p->lp = (props[0] / 9) % 5;
 		p->pb = props[0] / 45;
 		p->dicSize = static_cast<u32>(props[1]) | (static_cast<u32>(props[2]) << 8) |
 			(static_cast<u32>(props[3]) << 16) | (static_cast<u32>(props[4]) << 24);
-		if (p->dicSize < 4096) p->dicSize = 4096;
+		if (p->dicSize < 4096) {
+			p->dicSize = 4096;
+		}
 
 		const u32 num = LZMA_BASE_SIZE + (LZMA_LIT_SIZE << (p->lc + p->lp));
-		if (p->probs && p->numProbs == num) return SZ_OK;
+		if (p->probs && p->numProbs == num) {
+			return SZ_OK;
+		}
 		p->probs = std::make_unique_for_overwrite<CLzmaProb[]>(num);
 		p->numProbs = num;
 		return SZ_OK;
@@ -245,7 +251,9 @@ namespace isocmd_decompression {
 	 */
 	static void lzma_normalize(CLzmaDec *p) {
 		if (p->range < (1u << 24)) {
-			if (p->buf == p->bufEnd) throw LzmaInputError{};
+			if (p->buf == p->bufEnd) {
+				throw LzmaInputError{};
+			}
 			p->range <<= 8;
 			p->code = (p->code << 8) | *p->buf++;
 		}
@@ -275,7 +283,9 @@ namespace isocmd_decompression {
 	static unsigned lzma_tree_decode(CLzmaDec *p, CLzmaProb *probs, unsigned bits) {
 		unsigned symbol = 1;
 		const unsigned limit = 1u << bits;
-		while (symbol < limit) symbol = (symbol << 1) | lzma_decode_bit(p, probs + symbol);
+		while (symbol < limit) {
+			symbol = (symbol << 1) | lzma_decode_bit(p, probs + symbol);
+		}
 		return symbol - limit;
 	}
 
@@ -283,10 +293,12 @@ namespace isocmd_decompression {
 	 * @brief Decode an LZMA match length for the current position state.
 	 */
 	static unsigned lzma_decode_len(CLzmaDec *p, CLzmaProb *probs, unsigned posState) {
-		if (lzma_decode_bit(p, probs + LenChoice) == 0)
+		if (lzma_decode_bit(p, probs + LenChoice) == 0) {
 			return lzma_tree_decode(p, probs + LenLow + (posState << 3), 3);
-		if (lzma_decode_bit(p, probs + LenChoice2) == 0)
+		}
+		if (lzma_decode_bit(p, probs + LenChoice2) == 0) {
 			return 8 + lzma_tree_decode(p, probs + LenMid + (posState << 3), 3);
+		}
 		return 16 + lzma_tree_decode(p, probs + LenHigh, 8);
 	}
 
@@ -311,7 +323,9 @@ namespace isocmd_decompression {
 	static u32 lzma_decode_distance(CLzmaDec *p, unsigned len) {
 		const unsigned lenState = len < kNumLenToPosStates ? len : kNumLenToPosStates - 1;
 		const unsigned posSlot = lzma_tree_decode(p, p->probs.get() + PosSlot + (lenState << kNumPosSlotBits), 6);
-		if (posSlot < kStartPosModelIndex) return posSlot;
+		if (posSlot < kStartPosModelIndex) {
+			return posSlot;
+		}
 
 		unsigned numDirectBits = (posSlot >> 1) - 1;
 		u32 distance = 2 | (posSlot & 1);
@@ -357,7 +371,9 @@ namespace isocmd_decompression {
 			probs += LZMA_LIT_SIZE * (((pos & ((1u << p->lp) - 1)) << p->lc) +
 			                         (prev >> (8 - p->lc)));
 		}
-		if (state < kNumLitStates) return lzma_tree_decode(p, probs, 8);
+		if (state < kNumLitStates) {
+			return lzma_tree_decode(p, probs, 8);
+		}
 		return lzma_matched_literal(p, probs, out[pos - rep0]);
 	}
 
@@ -388,7 +404,9 @@ namespace isocmd_decompression {
 	 */
 	std::size_t lzma_decode_full(CLzmaDec *p, const u8 *in, std::size_t insz,
 		u8 *out, std::size_t outsz) {
-		if (!p->probs || insz < 5 || in[0] != 0) return 0;
+		if (!p->probs || insz < 5 || in[0] != 0) {
+			return 0;
+		}
 		p->buf = in + 5;
 		p->bufEnd = in + insz;
 		p->range = 0xffffffffu;
@@ -402,11 +420,15 @@ namespace isocmd_decompression {
 			for (;;) {
 				lzma_normalize(p);
 				// SDK FINISH_END also accepts a sized stream without an end marker.
-				if (pos == outsz && p->code == 0) return pos;
+				if (pos == outsz && p->code == 0) {
+					return pos;
+				}
 				const unsigned posState = pos & ((1u << p->pb) - 1);
 				const unsigned statePos = (state << kNumPosBitsMax) + posState;
 				if (lzma_decode_bit(p, p->probs.get() + IsMatch + statePos) == 0) {
-					if (pos == outsz || (state >= kNumLitStates && reps[0] > pos)) return 0;
+					if (pos == outsz || (state >= kNumLitStates && reps[0] > pos)) {
+						return 0;
+					}
 					out[pos] = static_cast<u8>(lzma_literal(p, out, pos, state, reps[0]));
 					++pos;
 					state = state < 4 ? 0 : (state < 10 ? state - 3 : state - 6);
@@ -421,15 +443,21 @@ namespace isocmd_decompression {
 						lzma_normalize(p);
 						return p->code == 0 ? pos : 0;
 					}
-					if (distance >= pos || distance >= p->dicSize) return 0;
+					if (distance >= pos || distance >= p->dicSize) {
+						return 0;
+					}
 					reps[3] = reps[2]; reps[2] = reps[1]; reps[1] = reps[0];
 					reps[0] = distance + 1;
 					state = state < kNumLitStates ? 7 : 10;
 				} else {
-					if (pos == 0 || pos == outsz) return 0;
+					if (pos == 0 || pos == outsz) {
+						return 0;
+					}
 					if (lzma_decode_bit(p, p->probs.get() + IsRepG0 + state) == 0) {
 						if (lzma_decode_bit(p, p->probs.get() + IsRep0Long + statePos) == 0) {
-							if (reps[0] > pos || reps[0] > p->dicSize) return 0;
+							if (reps[0] > pos || reps[0] > p->dicSize) {
+								return 0;
+							}
 							out[pos] = out[pos - reps[0]];
 							++pos;
 							state = state < kNumLitStates ? 9 : 11;
@@ -443,7 +471,9 @@ namespace isocmd_decompression {
 				}
 
 				len += kMatchMinLen;
-				if (reps[0] > pos || reps[0] > p->dicSize || len > outsz - pos) return 0;
+				if (reps[0] > pos || reps[0] > p->dicSize || len > outsz - pos) {
+					return 0;
+				}
 				while (len--) {
 					out[pos] = out[pos - reps[0]];
 					++pos;
@@ -486,8 +516,12 @@ namespace isocmd_decompression {
 	 */
 	static void tinf_build_bits_base(u8 *bits, u16 *base, int delta, int first) {
 		int i, sum;
-		for (i = 0; i < delta; ++i) bits[i] = 0;
-		for (i = 0; i < 30 - delta; ++i) bits[i+delta] = i/delta;
+		for (i = 0; i < delta; ++i) {
+			bits[i] = 0;
+		}
+		for (i = 0; i < 30 - delta; ++i) {
+			bits[i+delta] = i/delta;
+		}
 		for (sum = first, i = 0; i < 30; ++i) { base[i] = sum; sum += 1 << bits[i]; }
 	}
 
@@ -496,15 +530,29 @@ namespace isocmd_decompression {
 	 */
 	static void tinf_build_fixed_trees(TINF_TREE *lt, TINF_TREE *dt) {
 		int i;
-		for (i = 0; i < 7; ++i) lt->table[i] = 0;
+		for (i = 0; i < 7; ++i) {
+			lt->table[i] = 0;
+		}
 		lt->table[7] = 24; lt->table[8] = 152; lt->table[9] = 112;
-		for (i = 0; i < 24; ++i)  lt->trans[i]           = 256+i;
-		for (i = 0; i < 144; ++i) lt->trans[24+i]         = i;
-		for (i = 0; i < 8; ++i)   lt->trans[24+144+i]     = 280+i;
-		for (i = 0; i < 112; ++i) lt->trans[24+144+8+i]   = 144+i;
-		for (i = 0; i < 5; ++i)  dt->table[i] = 0;
+		for (i = 0; i < 24; ++i) {
+			lt->trans[i]           = 256+i;
+		}
+		for (i = 0; i < 144; ++i) {
+			lt->trans[24+i]         = i;
+		}
+		for (i = 0; i < 8; ++i) {
+			lt->trans[24+144+i]     = 280+i;
+		}
+		for (i = 0; i < 112; ++i) {
+			lt->trans[24+144+8+i]   = 144+i;
+		}
+		for (i = 0; i < 5; ++i) {
+			dt->table[i] = 0;
+		}
 		dt->table[5] = 32;
-		for (i = 0; i < 32; ++i) dt->trans[i] = i;
+		for (i = 0; i < 32; ++i) {
+			dt->trans[i] = i;
+		}
 	}
 
 	/**
@@ -513,14 +561,20 @@ namespace isocmd_decompression {
 	static bool tinf_build_tree(TINF_TREE *t, const u8 *lengths, unsigned num) {
 		unsigned short offs[16];
 		unsigned i, sum;
-		for (i = 0; i < 16; ++i) t->table[i] = 0;
-		for (i = 0; i < num; ++i) t->table[lengths[i]]++;
+		for (i = 0; i < 16; ++i) {
+			t->table[i] = 0;
+		}
+		for (i = 0; i < num; ++i) {
+			t->table[lengths[i]]++;
+		}
 		t->table[0] = 0;
 		// Reject oversubscribed Huffman trees; incomplete trees are allowed.
 		int remaining = 1;
 		for (i = 1; i < 16; ++i) {
 			remaining = 2 * remaining - t->table[i];
-			if (remaining < 0) return false;
+			if (remaining < 0) {
+				return false;
+			}
 		}
 		for (sum = 0, i = 0; i < 16; ++i) { offs[i] = sum; sum += t->table[i]; }
 		for (i = 0; i < num; ++i) if (lengths[i]) t->trans[offs[lengths[i]]++] = i;
@@ -573,9 +627,13 @@ namespace isocmd_decompression {
 		// tree must not let the lookup run past the code-length table.
 		for (int len = 1; len < 16; ++len) {
 			cur = 2 * cur + tinf_getbit(d);
-			if (d->inputExhausted) return TINF_DATA_ERROR;
+			if (d->inputExhausted) {
+				return TINF_DATA_ERROR;
+			}
 			sum += t->table[len]; cur -= t->table[len];
-			if (cur < 0) return t->trans[sum + cur];
+			if (cur < 0) {
+				return t->trans[sum + cur];
+			}
 		}
 		return TINF_DATA_ERROR;
 	}
@@ -590,31 +648,51 @@ namespace isocmd_decompression {
 		unsigned hdist= tinf_read_bits(d,5,1);
 		unsigned hclen= tinf_read_bits(d,4,4);
 		unsigned i, num, length;
-		for (i = 0; i < 19; ++i) lengths[i] = 0;
+		for (i = 0; i < 19; ++i) {
+			lengths[i] = 0;
+		}
 		for (i = 0; i < hclen; ++i) { unsigned clen = tinf_read_bits(d,3,0); lengths[clcidx[i]] = clen; }
-		if (d->inputExhausted || !tinf_build_tree(&code_tree, lengths, 19)) return TINF_DATA_ERROR;
+		if (d->inputExhausted || !tinf_build_tree(&code_tree, lengths, 19)) {
+			return TINF_DATA_ERROR;
+		}
 		for (num = 0; num < hlit+hdist; ) {
 			int sym = tinf_decode_symbol(d, &code_tree);
-			if (sym < 0) return TINF_DATA_ERROR;
+			if (sym < 0) {
+				return TINF_DATA_ERROR;
+			}
 			switch (sym) {
 				case 16: {
-					if (num == 0) return TINF_DATA_ERROR;
+					if (num == 0) {
+						return TINF_DATA_ERROR;
+					}
 					u8 prev = lengths[num-1];
 					length = tinf_read_bits(d,2,3);
-					if (d->inputExhausted || length > hlit + hdist - num) return TINF_DATA_ERROR;
-					for (; length; --length) lengths[num++] = prev;
+					if (d->inputExhausted || length > hlit + hdist - num) {
+						return TINF_DATA_ERROR;
+					}
+					for (; length; --length) {
+						lengths[num++] = prev;
+					}
 					break;
 				}
 				case 17: {
 					length = tinf_read_bits(d,3,3);
-					if (d->inputExhausted || length > hlit + hdist - num) return TINF_DATA_ERROR;
-					for (; length; --length) lengths[num++] = 0;
+					if (d->inputExhausted || length > hlit + hdist - num) {
+						return TINF_DATA_ERROR;
+					}
+					for (; length; --length) {
+						lengths[num++] = 0;
+					}
 					break;
 				}
 				case 18: {
 					length = tinf_read_bits(d,7,11);
-					if (d->inputExhausted || length > hlit + hdist - num) return TINF_DATA_ERROR;
-					for (; length; --length) lengths[num++] = 0;
+					if (d->inputExhausted || length > hlit + hdist - num) {
+						return TINF_DATA_ERROR;
+					}
+					for (; length; --length) {
+						lengths[num++] = 0;
+					}
 					break;
 				}
 				default: lengths[num++] = sym; break;
@@ -632,21 +710,33 @@ namespace isocmd_decompression {
 		const TinfTables &tt) {
 		while (1) {
 			int sym = tinf_decode_symbol(d, lt);
-			if (sym < 0) return TINF_DATA_ERROR;
-			if (sym == 256) break;
+			if (sym < 0) {
+				return TINF_DATA_ERROR;
+			}
+			if (sym == 256) {
+				break;
+			}
 			if (sym < 256) {
-				if ((*d->destLen+1) > d->destSize) return TINF_DATA_ERROR;
+				if ((*d->destLen+1) > d->destSize) {
+					return TINF_DATA_ERROR;
+				}
 				*d->dest++ = sym; *d->destLen += 1;
 			} else {
 				sym -= 257;
-				if (sym < 0 || sym > 28) return TINF_DATA_ERROR;
+				if (sym < 0 || sym > 28) {
+					return TINF_DATA_ERROR;
+				}
 				int length = tinf_read_bits(d, tt.length_bits[sym], tt.length_base[sym]);
 				int dist   = tinf_decode_symbol(d, dt);
-				if (dist < 0 || dist > 29) return TINF_DATA_ERROR;
+				if (dist < 0 || dist > 29) {
+					return TINF_DATA_ERROR;
+				}
 				int offs   = tinf_read_bits(d, tt.dist_bits[dist], tt.dist_base[dist]);
 				if (d->inputExhausted || offs <= 0 || static_cast<std::size_t>(offs) > *d->destLen ||
 					(*d->destLen+length) > d->destSize) return TINF_DATA_ERROR;
-				for (int i = 0; i < length; ++i) d->dest[i] = d->dest[i-offs];
+				for (int i = 0; i < length; ++i) {
+					d->dest[i] = d->dest[i-offs];
+				}
 				d->dest += length; *d->destLen += length;
 			}
 		}
@@ -657,14 +747,24 @@ namespace isocmd_decompression {
 	 * @brief Validate the stored block length and copy its uncompressed bytes.
 	 */
 	static int tinf_inflate_uncompressed_block(TINF_DATA *d) {
-		if ((d->sourceLen+4) > d->sourceSize) return TINF_DATA_ERROR;
+		if ((d->sourceLen+4) > d->sourceSize) {
+			return TINF_DATA_ERROR;
+		}
 		unsigned length    = (unsigned)d->source[1]<<8 | d->source[0];
 		unsigned invlength = (unsigned)d->source[3]<<8 | d->source[2];
-		if (length != (~invlength & 0xffff)) return TINF_DATA_ERROR;
+		if (length != (~invlength & 0xffff)) {
+			return TINF_DATA_ERROR;
+		}
 		d->source += 4; d->sourceLen += 4;
-		if ((d->sourceLen+length) > d->sourceSize) return TINF_DATA_ERROR;
-		if ((*d->destLen+length) > d->destSize)    return TINF_DATA_ERROR;
-		for (unsigned i = length; i; --i) *d->dest++ = *d->source++;
+		if ((d->sourceLen+length) > d->sourceSize) {
+			return TINF_DATA_ERROR;
+		}
+		if ((*d->destLen+length) > d->destSize) {
+			return TINF_DATA_ERROR;
+		}
+		for (unsigned i = length; i; --i) {
+			*d->dest++ = *d->source++;
+		}
 		d->bitcount = 0; d->sourceLen += length; *d->destLen += length;
 		return TINF_OK;
 	}
@@ -690,15 +790,25 @@ namespace isocmd_decompression {
 		do {
 			bfinal = tinf_getbit(&d);
 			unsigned btype = tinf_read_bits(&d, 2, 0);
-			if (d.inputExhausted) return TINF_DATA_ERROR;
+			if (d.inputExhausted) {
+				return TINF_DATA_ERROR;
+			}
 			int res;
-			if      (btype == swapped_btype[0]) res = tinf_inflate_uncompressed_block(&d);
-			else if (btype == swapped_btype[1]) res = tinf_inflate_block_data(&d, &tt.sltree, &tt.sdtree, tt);
+			if      (btype == swapped_btype[0]) {
+				res = tinf_inflate_uncompressed_block(&d);
+			}
+			else if (btype == swapped_btype[1]) {
+				res = tinf_inflate_block_data(&d, &tt.sltree, &tt.sdtree, tt);
+			}
 			else if (btype == swapped_btype[2]) {
-				if (tinf_decode_trees(&d, &d.ltree, &d.dtree) != TINF_OK) return TINF_DATA_ERROR;
+				if (tinf_decode_trees(&d, &d.ltree, &d.dtree) != TINF_OK) {
+					return TINF_DATA_ERROR;
+				}
 				res = tinf_inflate_block_data(&d, &d.ltree, &d.dtree, tt);
 			} else return TINF_DATA_ERROR;
-			if (res != TINF_OK) return TINF_DATA_ERROR;
+			if (res != TINF_OK) {
+				return TINF_DATA_ERROR;
+			}
 		} while (!bfinal);
 		return TINF_OK;
 	}
@@ -730,8 +840,9 @@ namespace isocmd_decompression {
 			output = output.subspan(count);
 		}
 		std::uint32_t expected = 0;
-		for (std::size_t i = input.size() - 4; i < input.size(); ++i)
+		for (std::size_t i = input.size() - 4; i < input.size(); ++i) {
 			expected = (expected << 8) | input[i];
+		}
 		return expected == ((b << 16) | a);
 	}
 
@@ -741,7 +852,9 @@ namespace isocmd_decompression {
 	 * @brief Reverse the x86 branch conversion filter on the decoded data.
 	 */
 	void decodeX86Bcj(std::span<std::uint8_t> data) {
-		if (data.size() < 5) return;
+		if (data.size() < 5) {
+			return;
+		}
 		constexpr unsigned allowed[] = {1, 1, 1, 0, 1, 0, 0, 0};
 		constexpr unsigned bits[] = {0, 1, 2, 2, 3, 3, 3, 3};
 		const auto msByte = [](std::uint8_t b) { return b == 0 || b == 0xff; };
@@ -758,16 +871,24 @@ namespace isocmd_decompression {
 				continue;
 			}
 			std::uint32_t source = 0;
-			for (unsigned j = 0; j < 4; ++j) source |= std::uint32_t(data[pos + 1 + j]) << (8 * j);
+			for (unsigned j = 0; j < 4; ++j) {
+				source |= std::uint32_t(data[pos + 1 + j]) << (8 * j);
+			}
 			std::uint32_t dest;
 			for (;;) {
 				dest = source - (static_cast<std::uint32_t>(pos) + 5);
-				if (!mask) break;
+				if (!mask) {
+					break;
+				}
 				const auto shift = bits[mask] * 8;
-				if (!msByte(static_cast<std::uint8_t>(dest >> (24 - shift)))) break;
+				if (!msByte(static_cast<std::uint8_t>(dest >> (24 - shift)))) {
+					break;
+				}
 				source = dest ^ ((std::uint32_t{1} << (32 - shift)) - 1);
 			}
-			for (unsigned j = 0; j < 3; ++j) data[pos + 1 + j] = static_cast<std::uint8_t>(dest >> (8 * j));
+			for (unsigned j = 0; j < 3; ++j) {
+				data[pos + 1 + j] = static_cast<std::uint8_t>(dest >> (8 * j));
+			}
 			data[pos + 4] = (dest & 0x01000000u) ? 0xff : 0;
 			pos += 5;
 		}

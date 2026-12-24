@@ -32,12 +32,16 @@ namespace isocmd_tests {
 				image.replace(i * stride, 12, mdfSync);
 				image[i * stride + 15] = 1;
 			}
-			if (i >= skip) image.replace(i * stride + offset, 2048, expected, (i - skip) * 2048, 2048);
+			if (i >= skip) {
+				image.replace(i * stride + offset, 2048, expected, (i - skip) * 2048, 2048);
+			}
 		}
 		if (blindwrite) {
 			image.replace(2336, 16, bwi ? std::string_view("\0\0\0\0\0\0\0\0\0\0\0\x90\0\xc1\0\x12", 16)
 			                           : std::string_view("\0\0\0\0\0\0\0\0\0\0\0\x90\0\x48\0\xd8", 16));
-			if (stride == 2448) image.replace(2352, 16, "\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x41\x01\0\0", 16);
+			if (stride == 2448) {
+				image.replace(2352, 16, "\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x41\x01\0\0", 16);
+			}
 			else {
 				image[2352 + 13] = bwi ? 2 : 0;
 				image[2352 + 14] = 1;
@@ -81,7 +85,9 @@ namespace isocmd_tests {
 		header.replace(0, 16, "TTAFMPVOBCDIMG\x01\x00", 16);
 		for (const auto stride : {2048u, 2352u}) {
 			auto [image, expected] = makeLegacySectorFixture(stride, 0, false, false);
-			if (stride == 2352) image[13] = 2; // original PDI first-sector sync
+			if (stride == 2352) {
+				image[13] = 2; // original PDI first-sector sync
+			}
 			writeFile(input, header + image);
 			std::atomic<std::size_t> completed{0};
 			CHECK(estimatePdiIsoBytes(input.string()) == expected.size());
@@ -123,7 +129,9 @@ namespace isocmd_tests {
 			std::string descriptor(3000, '\0');
 			descriptor[0] = descriptor[2] = 1;
 			auto appendLe = [&](std::uint32_t n) {
-				for (unsigned i = 0; i < 4; ++i) descriptor.push_back(static_cast<char>((n >> (8 * i)) & 0xff));
+				for (unsigned i = 0; i < 4; ++i) {
+					descriptor.push_back(static_cast<char>((n >> (8 * i)) & 0xff));
+				}
 			};
 			appendLe(version);
 			appendLe(version == 0x80000006u ? 3008u : static_cast<std::uint32_t>(image.size()));
@@ -198,7 +206,9 @@ namespace isocmd_tests {
 		header.replace(0, 16, "TTAFMPVOBCDIMG\x01\x00", 16);
 		for (const auto stride : {2048u, 2352u}) {
 			auto [image, expected] = makeLegacySectorFixture(stride, 0, false, false);
-			if (stride == 2352) image[13] = 2;
+			if (stride == 2352) {
+				image[13] = 2;
+			}
 			checkLegacyVolumeRejection(dir / "malformed.PDI", output, header + image, stride, 0, 304, false, true);
 		}
 	}
@@ -279,7 +289,9 @@ namespace isocmd_tests {
 			image.replace(pos, 2048, payload, i * 2048, 2048);
 		}
 		if (pdi) {
-			if (stride == 2352) image[13] = 2;
+			if (stride == 2352) {
+				image[13] = 2;
+			}
 			std::string header(304, '\0');
 			header.replace(0, 16, "TTAFMPVOBCDIMG\x01\x00", 16);
 			image.insert(0, header);
@@ -294,10 +306,14 @@ namespace isocmd_tests {
 		const bool blindwrite = extension == "B5I" || extension == "BWI";
 		for (unsigned count : {63u, 64u, 65u, 129u}) {
 			auto [image, expected] = makeLegacySectorFixture(stride, skip, blindwrite, extension == "BWI", count);
-			for (unsigned i = 0; i < count; ++i) expected[i * 2048 + 512] = static_cast<char>(i);
+			for (unsigned i = 0; i < count; ++i) {
+				expected[i * 2048 + 512] = static_cast<char>(i);
+			}
 			const auto bytes = legacyDescriptorImage(std::move(image), expected, stride, skip, pdi);
 			checkLegacyDescriptorResult(input, output, bytes, expected, blindwrite, pdi, true);
-			if (stride == 2048 || count != 129) continue;
+			if (stride == 2048 || count != 129) {
+				continue;
+			}
 
 			const auto convert = pdi ? &convertPdiToIso : blindwrite ? &convertB5iToIso : &convertCdiToIso;
 			for (unsigned index : {63u, 64u, 65u, 128u}) {

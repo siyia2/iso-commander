@@ -69,7 +69,9 @@ namespace {
 		CHECK(!C::installed() && C::fd() == -1);
 		CHECK((posix::fcntl(fd, posix::kF_GETFL) >= 0) == persistent);
 		CHECK(C::start());
-		if (persistent) CHECK(C::fd() == fd);
+		if (persistent) {
+			CHECK(C::fd() == fd);
+		}
 		C::stop();
 		const auto restored = calls;
 		CHECK(std::raise(posix::kSIGWINCH) == 0 && calls == restored + 1);
@@ -109,7 +111,9 @@ void resizeChannels() {
 	posix::signalHandler(action) = posix::ignoreSignal(); action.sa_flags = 0;
 	CHECK(posix::sigaction(posix::kSIGWINCH, &action, nullptr) == 0);
 	CHECK(Inner::start());
-	for (int i = 0; i < 131072; ++i) Inner::notify('x');
+	for (int i = 0; i < 131072; ++i) {
+		Inner::notify('x');
+	}
 	posix::error() = posix::kEINTR;
 	Inner::notify();
 	CHECK(posix::error() == posix::kEINTR);

@@ -21,12 +21,15 @@ static std::vector<std::size_t> collectFilterMatches(
 	const std::string& searchString,
 	bool useNameOnly,
 	bool useUnmountKey) {
-	if (!useNameOnly && !useUnmountKey) return filterFilesIndices(sourceList, searchString);
+	if (!useNameOnly && !useUnmountKey) {
+		return filterFilesIndices(sourceList, searchString);
+	}
 
 	std::vector<std::string_view> derived;
 	derived.reserve(sourceList.size());
-	for (const auto& path : sourceList)
+	for (const auto& path : sourceList) {
 		derived.push_back(filterTargetView(path, useNameOnly, useUnmountKey));
+	}
 
 	return filterViewIndices(derived, searchString);
 }
@@ -57,7 +60,9 @@ static std::vector<std::size_t> collectFilterMatches(
  */
 bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
 	bool useNameOnly, bool useUnmountKey) {
-	if (searchString.empty()) return false;
+	if (searchString.empty()) {
+		return false;
+	}
 
 	const std::vector<std::string>& sourceList =
 		ctx.sourceOverride ? *ctx.sourceOverride : ctx.files;
@@ -65,15 +70,19 @@ bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
 	auto tempIndices = collectFilterMatches(
 		sourceList, searchString, useNameOnly, useUnmountKey);
 
-	if (tempIndices.empty()) return false;
+	if (tempIndices.empty()) {
+		return false;
+	}
 
-	if (tempIndices.size() == sourceList.size())
+	if (tempIndices.size() == sourceList.size()) {
 		return true; // Matches everything: nothing to filter.
+	}
 
 	std::vector<std::string> tempFiltered;
 	tempFiltered.reserve(tempIndices.size());
-	for (std::size_t idx : tempIndices)
+	for (std::size_t idx : tempIndices) {
 		tempFiltered.push_back(sourceList[idx]);
+	}
 
 	// Build the subset before replacing ctx.files, which can also be the source.
 	ctx.files = std::move(tempFiltered);

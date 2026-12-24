@@ -92,20 +92,23 @@ void processInputForConversions(const std::string& input,
 
 	std::vector<std::string> filesToProcess;
 	filesToProcess.reserve(processedIndices.size());
-	for (int idx : processedIndices)
+	for (int idx : processedIndices) {
 		filesToProcess.push_back(fileList[idx - 1]);
+	}
 	const std::size_t totalBytes = estimateConversionBatchBytes(
 		filesToProcess, mode);
 
 	std::vector<ConversionTask> tasks;
 	tasks.reserve(filesToProcess.size());
-	for (auto& path : filesToProcess)
+	for (auto& path : filesToProcess) {
 		tasks.push_back({std::move(path), mode});
+	}
 	BatchProgress progress(ProgressMode::Conversion, imageInfo(mode).operation, tasks.size(), totalBytes,
 		verbose);
 	runConvertWorkers(tasks, numThreads, progress.results, importableOutputPaths);
 	progress.finish();
 
-	if (!importableOutputPaths.empty())
+	if (!importableOutputPaths.empty()) {
 		saveToDatabase(importableOutputPaths, nullptr);
+	}
 }

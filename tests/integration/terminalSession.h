@@ -29,20 +29,31 @@ namespace isocmd_tests::terminal_detail {
 				posix::pollfd pfd{fd_, posix::kPOLLIN, 0};
 				const int ready = posix::poll(&pfd, 1, 10);
 				if (ready < 0) {
-					if (posix::error() == posix::kEINTR) return false;
+					if (posix::error() == posix::kEINTR) {
+						return false;
+					}
 					fail("poll during child exit");
 				}
-				if (ready == 0) return false;
-				if (pfd.revents & posix::kPOLLNVAL)
+				if (ready == 0) {
+					return false;
+				}
+				if (pfd.revents & posix::kPOLLNVAL) {
 					throw std::runtime_error("invalid PTY during child exit");
-				if (!(pfd.revents & (posix::kPOLLIN | posix::kPOLLHUP | posix::kPOLLERR))) return false;
+				}
+				if (!(pfd.revents & (posix::kPOLLIN | posix::kPOLLHUP | posix::kPOLLERR))) {
+					return false;
+				}
 				char buffer[8192];
 				const auto count = posix::read(fd_, buffer, sizeof(buffer));
-				if (count < 0 && (posix::error() == posix::kEINTR || posix::error() == posix::kEAGAIN)) return false;
+				if (count < 0 && (posix::error() == posix::kEINTR || posix::error() == posix::kEAGAIN)) {
+					return false;
+				}
 				if (count == 0 || (count < 0 && posix::error() == posix::kEIO)) {
 					return true;
 				}
-				if (count < 0) fail("read PTY during child exit");
+				if (count < 0) {
+					fail("read PTY during child exit");
+				}
 				output.append(buffer, static_cast<std::size_t>(count));
 				return false;
 			}
@@ -63,7 +74,9 @@ namespace isocmd_tests::terminal_detail {
 				char* const args[] = {const_cast<char*>(binary),
 					const_cast<char*>(argument), nullptr};
 				pid_ = posix::forkpty(&fd_, nullptr, nullptr, &size);
-				if (pid_ < 0) fail("forkpty");
+				if (pid_ < 0) {
+					fail("forkpty");
+				}
 				if (pid_ == 0) {
 					posix::execv(binary, args);
 					posix::_exit(127);
@@ -88,7 +101,9 @@ namespace isocmd_tests::terminal_detail {
 					posix::kill(pid_, posix::kSIGKILL);
 					while (posix::waitpid(pid_, nullptr, 0) < 0 && posix::error() == posix::kEINTR) {}
 				}
-				if (fd_ >= 0) posix::close(fd_);
+				if (fd_ >= 0) {
+					posix::close(fd_);
+				}
 			}
 
 			/**
@@ -97,25 +112,36 @@ namespace isocmd_tests::terminal_detail {
 			std::size_t waitFor(std::string_view marker, std::size_t start = 0) {
 				const auto limit = std::min(deadline_, Clock::now() + 8s);
 				for (;;) {
-					if (const auto pos = output.find(marker, start); pos != std::string::npos)
+					if (const auto pos = output.find(marker, start); pos != std::string::npos) {
 						return pos + marker.size();
+					}
 					const auto remaining = limit - Clock::now();
-					if (remaining <= Clock::duration::zero())
+					if (remaining <= Clock::duration::zero()) {
 						throw std::runtime_error("timed out waiting for " + std::string(marker));
+					}
 					const auto ms = std::chrono::ceil<std::chrono::milliseconds>(remaining).count();
 					posix::pollfd pfd{fd_, posix::kPOLLIN, 0};
 					const int ready = posix::poll(&pfd, 1, static_cast<int>(ms));
 					if (ready < 0) {
-						if (posix::error() == posix::kEINTR) continue;
+						if (posix::error() == posix::kEINTR) {
+							continue;
+						}
 						fail("poll");
 					}
-					if (ready == 0) continue;
+					if (ready == 0) {
+						continue;
+					}
 					char buffer[8192];
 					const auto count = posix::read(fd_, buffer, sizeof(buffer));
-					if (count < 0 && posix::error() == posix::kEINTR) continue;
-					if (count == 0 || (count < 0 && posix::error() == posix::kEIO))
+					if (count < 0 && posix::error() == posix::kEINTR) {
+						continue;
+					}
+					if (count == 0 || (count < 0 && posix::error() == posix::kEIO)) {
 						throw std::runtime_error("PTY closed before " + std::string(marker));
-					if (count < 0) fail("read PTY");
+					}
+					if (count < 0) {
+						fail("read PTY");
+					}
 					output.append(buffer, static_cast<std::size_t>(count));
 				}
 			}
@@ -126,9 +152,15 @@ namespace isocmd_tests::terminal_detail {
 			void send(std::string_view input) {
 				while (!input.empty()) {
 					const auto count = posix::write(fd_, input.data(), input.size());
-					if (count < 0 && posix::error() == posix::kEINTR) continue;
-					if (count < 0) fail("write PTY");
-					if (count == 0) throw std::runtime_error("zero-length PTY write");
+					if (count < 0 && posix::error() == posix::kEINTR) {
+						continue;
+					}
+					if (count < 0) {
+						fail("write PTY");
+					}
+					if (count == 0) {
+						throw std::runtime_error("zero-length PTY write");
+					}
 					input.remove_prefix(static_cast<std::size_t>(count));
 				}
 			}
@@ -141,7 +173,9 @@ namespace isocmd_tests::terminal_detail {
 				size.ws_row = rows;
 				size.ws_col = cols;
 				// The kernel delivers SIGWINCH to the foreground process group.
-				if (posix::ioctl(fd_, posix::kTIOCSWINSZ, &size) < 0) fail("TIOCSWINSZ");
+				if (posix::ioctl(fd_, posix::kTIOCSWINSZ, &size) < 0) {
+					fail("TIOCSWINSZ");
+				}
 			}
 
 			/**
@@ -165,17 +199,21 @@ namespace isocmd_tests::terminal_detail {
 							fail("waitpid");
 						}
 					}
-					if (reaped && eof) break;
-					if (Clock::now() >= limit)
+					if (reaped && eof) {
+						break;
+					}
+					if (Clock::now() >= limit) {
 						throw std::runtime_error(reaped ? "PTY did not close after child exit" : "child did not exit");
+					}
 					if (eof) {
 						std::this_thread::sleep_for(10ms);
 						continue;
 					}
 					eof = drainExitOutput();
 				}
-				if (!posix::exited(status) || posix::exitStatus(status) != 0)
+				if (!posix::exited(status) || posix::exitStatus(status) != 0) {
 					throw std::runtime_error("child exit status: " + std::to_string(status));
+				}
 			}
 		};
 
@@ -187,7 +225,9 @@ namespace isocmd_tests::terminal_detail {
 			constexpr char hex[] = "0123456789abcdef";
 			std::cerr << "PTY output: ";
 			for (unsigned char c : output) {
-				if (c >= 32 && c < 127) std::cerr << static_cast<char>(c);
+				if (c >= 32 && c < 127) {
+					std::cerr << static_cast<char>(c);
+				}
 				else std::cerr << "\\x" << hex[c >> 4] << hex[c & 15];
 			}
 			std::cerr << '\n';
@@ -198,15 +238,21 @@ namespace isocmd_tests::terminal_detail {
 		 */
 		inline void skipCsi(std::string_view raw, std::size_t& i) {
 			i += 2;
-			while (i < raw.size() && !(raw[i] >= 0x40 && raw[i] <= 0x7e)) ++i;
+			while (i < raw.size() && !(raw[i] >= 0x40 && raw[i] <= 0x7e)) {
+				++i;
+			}
 		}
 
 		/**
 		 * @brief Advances to the BEL terminator of a test OSC marker, or the end of the input.
 		 */
 		inline void skipOsc(std::string_view raw, std::size_t& i) {
-			while (i + 1 < raw.size() && raw[i + 1] != '\a') ++i;
-			if (i + 1 < raw.size()) ++i;
+			while (i + 1 < raw.size() && raw[i + 1] != '\a') {
+				++i;
+			}
+			if (i + 1 < raw.size()) {
+				++i;
+			}
 		}
 
 		// Strip CSI, test OSC markers and line editor delimiters; keep UTF-8 glyphs.
@@ -217,9 +263,15 @@ namespace isocmd_tests::terminal_detail {
 			std::string result;
 			for (std::size_t i = 0; i < raw.size(); ++i) {
 				const unsigned char c = raw[i];
-				if (c == 27 && i + 1 < raw.size() && raw[i + 1] == '[') skipCsi(raw, i);
-				else if (c == 27 && i + 1 < raw.size() && raw[i + 1] == ']') skipOsc(raw, i);
-				else if (c != 1 && c != 2 && c != '\r') result += raw[i];
+				if (c == 27 && i + 1 < raw.size() && raw[i + 1] == '[') {
+					skipCsi(raw, i);
+				}
+				else if (c == 27 && i + 1 < raw.size() && raw[i + 1] == ']') {
+					skipOsc(raw, i);
+				}
+				else if (c != 1 && c != 2 && c != '\r') {
+					result += raw[i];
+				}
 			}
 			return result;
 		}
@@ -237,7 +289,9 @@ namespace isocmd_tests::terminal_detail {
 		 */
 		inline std::string listFrame(const TerminalSession& term, std::size_t start, std::size_t end) {
 			const auto clear = term.output.rfind("\033[2J\033[3J\033[H", end);
-			if (clear != std::string::npos && clear >= start) start = clear;
+			if (clear != std::string::npos && clear >= start) {
+				start = clear;
+			}
 			return plain(std::string_view(term.output).substr(start, end-start));
 		}
 
@@ -303,7 +357,9 @@ namespace isocmd_tests::terminal_detail {
 		 * @brief Synchronize the test driver with the next interactive step.
 		 */
 		inline std::size_t waitForStepPrompt(TerminalSession& term, Prompt prompt, std::size_t start) {
-			if (prompt == pausePrompt) return term.waitFor(terminal_sync::pause, start);
+			if (prompt == pausePrompt) {
+				return term.waitFor(terminal_sync::pause, start);
+			}
 			const auto end = waitForNewInput(term, start);
 			if (prompt == filterPrompt) {
 				term.filterLabel = inputRow(term, end);
@@ -356,8 +412,9 @@ namespace isocmd_tests::terminal_detail {
 					const auto row = inputRow(term, end);
 					if (row.starts_with(term.filterLabel)) {
 						const auto input = std::string_view(row).substr(term.filterLabel.size());
-						if (visibleTail ? input.ends_with(query) : input == query)
+						if (visibleTail ? input.ends_with(query) : input == query) {
 							return listFrame(term, begin, end);
+						}
 					}
 				}
 				start = painted;
@@ -374,7 +431,9 @@ namespace isocmd_tests::terminal_detail {
 					const auto end = term.waitFor("\033[?2026l", begin);
 					auto frame = plain(std::string_view(term.output).substr(begin, end-begin));
 					start = end;
-					if (has(frame, expected)) return frame;
+					if (has(frame, expected)) {
+						return frame;
+					}
 				}
 			} catch (const std::exception& e) {
 				throw std::runtime_error("waiting for screen frame containing '" +
@@ -455,7 +514,9 @@ namespace isocmd_tests::terminal_detail {
 			std::vector<std::string> lines;
 			std::istringstream stream(readFile(file));
 			for (std::string line; std::getline(stream, line);)
-				if (!line.empty()) lines.push_back(line);
+				if (!line.empty()) {
+					lines.push_back(line);
+				}
 			std::sort(lines.begin(), lines.end());
 			return lines;
 		}

@@ -32,11 +32,14 @@ import isocmd.util.stringManipulation;
  * A recognized but invalid jump must never become an operation selection.
  */
 static PageAction jumpToPage(std::string_view command, std::size_t total, std::size_t& page) {
-	if (command.size() < 2 || command.front() != 'g' || command[1] < '0' || command[1] > '9')
+	if (command.size() < 2 || command.front() != 'g' || command[1] < '0' || command[1] > '9') {
 		return PageAction::Input;
+	}
 	std::size_t target = 0;
 	const auto parsed = std::from_chars(command.data() + 1, command.data() + command.size(), target);
-	if (parsed.ec != std::errc{} || !target || target > total) return PageAction::Invalid;
+	if (parsed.ec != std::errc{} || !target || target > total) {
+		return PageAction::Invalid;
+	}
 	page = target - 1;
 	return PageAction::Selected;
 }
@@ -46,13 +49,19 @@ static PageAction jumpToPage(std::string_view command, std::size_t total, std::s
  */
 PageAction navigatePage(std::string_view command, std::size_t total, std::size_t& page, bool signedJump) {
 	if (command == "PgUp") {
-		if (!page) return PageAction::Boundary;
+		if (!page) {
+			return PageAction::Boundary;
+		}
 		--page;
 	} else if (command == "PgDn") {
-		if (!total || page >= total - 1) return PageAction::Boundary;
+		if (!total || page >= total - 1) {
+			return PageAction::Boundary;
+		}
 		++page;
 	} else {
-		if (signedJump) total = std::min(total, std::size_t(std::numeric_limits<int>::max()));
+		if (signedJump) {
+			total = std::min(total, std::size_t(std::numeric_limits<int>::max()));
+		}
 		return jumpToPage(command, total, page);
 	}
 	return PageAction::Selected;
@@ -64,14 +73,18 @@ namespace {
 		std::atomic<bool>* filtering) {
 		bool wasAtList = atList && atList->exchange(false);
 		helpSelections(wasAtList, isUnmount, isMount);
-		if (filtering) filtering->store(false);
+		if (filtering) {
+			filtering->store(false);
+		}
 	}
 
 	/** @brief Rebuild filtered indices after switching the filename sort key. */
 	void toggleNames(bool filtered, std::vector<std::string>& files, const ImageFormatInfo* conversion) {
 		displayConfig::toggleNamesOnly = !displayConfig::toggleNamesOnly;
 		sortAfterFilenamesOnlyFlag();
-		if (!filtered || !activeFilter) return;
+		if (!filtered || !activeFilter) {
+			return;
+		}
 		if (conversion) {
 			auto& entry = imageCaches.entry(*ImageCacheStore::kindFor(conversion->key));
 			std::lock_guard lock(entry.mutex);
@@ -84,10 +97,18 @@ namespace {
 
 	/** @brief Select the layout setting that belongs to the current operation. */
 	bool& listLayout(std::string_view operation, bool conversion) {
-		if (operation == "umount") return displayConfig::toggleFullListUmount;
-		if (operation == "mount") return displayConfig::toggleFullListMount;
-		if (operation == "write2usb") return displayConfig::toggleFullListWrite2usb;
-		if (conversion) return displayConfig::toggleFullListConvert2iso;
+		if (operation == "umount") {
+			return displayConfig::toggleFullListUmount;
+		}
+		if (operation == "mount") {
+			return displayConfig::toggleFullListMount;
+		}
+		if (operation == "write2usb") {
+			return displayConfig::toggleFullListWrite2usb;
+		}
+		if (conversion) {
+			return displayConfig::toggleFullListConvert2iso;
+		}
 		return displayConfig::toggleFullListCpMvRm;
 	}
 
@@ -98,8 +119,12 @@ namespace {
 		const auto format = std::ranges::find(imageFormats, operation, &ImageFormatInfo::operation);
 		const bool conversion = format != std::end(imageFormats);
 		if (command == "*") {
-			if (!unmount) toggleNames(filtered, files, conversion ? format : nullptr);
-			if (conversion) needsSorting = !filtered;
+			if (!unmount) {
+				toggleNames(filtered, files, conversion ? format : nullptr);
+			}
+			if (conversion) {
+				needsSorting = !filtered;
+			}
 		} else if (command == "~") {
 			if (unmount || !displayConfig::toggleNamesOnly) {
 				auto& full = listLayout(operation, conversion);
@@ -137,22 +162,28 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
 	std::vector<std::string>& filteredFiles, std::atomic<bool>* filteringIndicator) {
 	auto& [totalPages, currentPage] = position;
 
-	if (command.find("//") != std::string::npos)
-		return true;
-
-	if (totalPages > 0 && currentPage >= totalPages)
-		currentPage = totalPages - 1;
-
-	const auto action = navigatePage(command, totalPages, currentPage, true);
-	if (action != PageAction::Input) {
-		if (action != PageAction::Invalid) needsScreenClear = true;
+	if (command.find("//") != std::string::npos) {
 		return true;
 	}
 
-	if (command == "?")
+	if (totalPages > 0 && currentPage >= totalPages) {
+		currentPage = totalPages - 1;
+	}
+
+	const auto action = navigatePage(command, totalPages, currentPage, true);
+	if (action != PageAction::Input) {
+		if (action != PageAction::Invalid) {
+			needsScreenClear = true;
+		}
+		return true;
+	}
+
+	if (command == "?") {
 		handleHelpCommand(operation == "umount", operation == "mount", isAtISOList, filteringIndicator);
-	else if (!changeLayout(command, operation, isFiltered, needsSorting, filteredFiles))
+	}
+	else if (!changeLayout(command, operation, isFiltered, needsSorting, filteredFiles)) {
 		return false;
+	}
 	needsScreenClear = true;
 	return true;
 }
@@ -173,13 +204,17 @@ static std::string selectedPathRow(std::string_view path, std::size_t usableCols
 		const auto reserved = visibleWidth(row) + utf8Cols(name);
 		if (auto shown = fitListDirectory(dir, reserved, usableCols)) {
 			row += colors.dir;
-			if (shown->size() < dir.size()) row += "…";
+			if (shown->size() < dir.size()) {
+				row += "…";
+			}
 			appendText(row, {*shown, "/"});
 		}
 	}
 
 	appendText(row, {colors.iso, name});
-	if (usableCols) fitRowToWidth(row, 0, usableCols);
+	if (usableCols) {
+		fitRowToWidth(row, 0, usableCols);
+	}
 	appendText(row, {UI::Palette::BoldReset, "\n"});
 	return row;
 }
@@ -210,7 +245,9 @@ static void drawPaginatedPage(const std::vector<std::string>& entries,
 	SyncOutput sync;
 
 	clearScrollBuffer();
-	if (withErrors) displayErrors();
+	if (withErrors) {
+		displayErrors();
+	}
 
 	// 1. One newline above the list
 	std::cout << "\n";
@@ -238,8 +275,12 @@ static void drawPaginatedPage(const std::vector<std::string>& entries,
 	// 4. Pagination footer (only if enabled and more than one page)
 	if (!disablePagination && totalPages > 1) {
 		std::cout << "\n" << c.head;
-		if (currentPage > 0)               std::cout << "[PgUp] Prev | ";
-		if (currentPage < totalPages - 1)  std::cout << "[PgDn] Next | ";
+		if (currentPage > 0) {
+			std::cout << "[PgUp] Prev | ";
+		}
+		if (currentPage < totalPages - 1) {
+			std::cout << "[PgDn] Next | ";
+		}
 		std::cout << "[g#] ↵ GoTo" << UI::Palette::BoldReset << "\n";
 	}
 }
@@ -299,12 +340,18 @@ std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
 			finalPrompt, repaint, disableTabCompletion
 		);
 
-		if (!input) return "EOF_SIGNAL";
+		if (!input) {
+			return "EOF_SIGNAL";
+		}
 
 		std::string userInput = trimWhitespace(*input);
 
 		const auto action = navigatePage(userInput, totalPages, currentPage);
-		if (action == PageAction::Selected) isPageTurn = true;
-		if (action == PageAction::Input) return userInput;
+		if (action == PageAction::Selected) {
+			isPageTurn = true;
+		}
+		if (action == PageAction::Input) {
+			return userInput;
+		}
 	}
 }

@@ -82,8 +82,9 @@ namespace isocmd_tests {
 		writeFile(src, "long path payload");
 		auto dir = tmp.path;
 		constexpr std::size_t target = 4078;
-		while (target - dir.native().size() > 201)
+		while (target - dir.native().size() > 201) {
 			dir /= std::string(199, 'd');
+		}
 		dir /= std::string(target - dir.native().size() - 1, 'e');
 		fs::create_directories(dir);
 
@@ -110,7 +111,9 @@ namespace isocmd_tests {
 		TempDir tmp;
 		const auto src = tmp.path / "source.iso", dst = tmp.path / "copy.iso", moved = tmp.path / "moved.iso";
 		std::string payload(4*1024*1024+37, '\0');
-		for (std::size_t i = 0; i<payload.size(); ++i) payload[i] = static_cast<char>(i % 251);
+		for (std::size_t i = 0; i<payload.size(); ++i) {
+			payload[i] = static_cast<char>(i % 251);
+		}
 		writeFile(src, payload); writeFile(dst, "old");
 		std::unordered_set<std::string> successes, errors; std::mutex mutex;
 		BatchReporter reporter(successes, errors, mutex, 2);
@@ -142,7 +145,9 @@ namespace isocmd_tests {
 		std::vector<std::string> sources{src.string()};
 		std::string destinations;
 		for (const auto& dir : dirs) {
-			if (!destinations.empty()) destinations += ';';
+			if (!destinations.empty()) {
+				destinations += ';';
+			}
 			destinations += dir.string();
 		}
 		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, cancelled{0};
@@ -210,7 +215,9 @@ namespace isocmd_tests {
 	static void checkMixedDestinationImports() {
 		TempDir tmp;
 		const auto src = tmp.path/"source;image.iso", a = tmp.path/"a", b = tmp.path/"b", c = tmp.path/"c";
-		for (const auto& dir : {a, b, c}) fs::create_directory(dir);
+		for (const auto& dir : {a, b, c}) {
+			fs::create_directory(dir);
+		}
 		writeFile(src, "new"); writeFile(b/src.filename(), "existing");
 		fs::create_directory(c/src.filename());
 		const auto result = runTransfer(src, {a, b, c}, false, false, false);
@@ -255,7 +262,9 @@ namespace isocmd_tests {
 	static void checkLockedDirectory(const fs::path& src, const fs::path& dir) {
 		ReadFd guard(dir);
 		const int locked = posix::flock(guard.fd, posix::kLOCK_SH);
-		if (locked != 0 && posix::error() == posix::kEOPNOTSUPP) return;
+		if (locked != 0 && posix::error() == posix::kEOPNOTSUPP) {
+			return;
+		}
 		CHECK(locked == 0);
 		auto copy = std::async(std::launch::async, [&] {
 			std::error_code ec;
@@ -352,7 +361,9 @@ namespace isocmd_tests {
 		CHECK(readFile(src) == "next" && readFile(c/src.filename()) == "old");
 		const auto overwritten = runTransfer(src, {a, b, c}, true);
 		CHECK(overwritten.done == 3 && overwritten.failed == 0 && overwritten.bytes == 12 && !fs::exists(src));
-		for (const auto& dir : {a, b, c}) CHECK(readFile(dir/src.filename()) == "next");
+		for (const auto& dir : {a, b, c}) {
+			CHECK(readFile(dir/src.filename()) == "next");
+		}
 	}
 
 	/**
@@ -361,7 +372,9 @@ namespace isocmd_tests {
 	static void checkMultiMoveErrors() {
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", a = tmp.path/"a", b = tmp.path/"b", c = tmp.path/"c";
-		for (const auto& dir : {a, b, c}) fs::create_directory(dir);
+		for (const auto& dir : {a, b, c}) {
+			fs::create_directory(dir);
+		}
 		writeFile(src, "new"); writeFile(c/src.filename(), "old");
 		const auto original = moveStat(src);
 		const auto partial = runTransfer(src, {a, b, c});
@@ -378,10 +391,14 @@ namespace isocmd_tests {
 	static void checkMultiMoveRenameFailure() {
 		// The native test runner is unprivileged. A non-writable source
 		// directory makes rename fail while still allowing buffered copies.
-		if (posix::geteuid() == 0) return;
+		if (posix::geteuid() == 0) {
+			return;
+		}
 		TempDir tmp;
 		const auto sourceDir = tmp.path/"source", a = tmp.path/"a", b = tmp.path/"b";
-		for (const auto& dir : {sourceDir, a, b}) fs::create_directory(dir);
+		for (const auto& dir : {sourceDir, a, b}) {
+			fs::create_directory(dir);
+		}
 		const auto src = sourceDir/"source.iso";
 		writeFile(src, "fallback");
 		struct RestorePermissions {
@@ -428,7 +445,9 @@ namespace isocmd_tests {
 		fs::create_directory(a); fs::create_directory(b);
 		writeFile(target, "target");
 		for (bool symlink : {true, false}) {
-			if (symlink) fs::create_symlink(target.filename(), src);
+			if (symlink) {
+				fs::create_symlink(target.filename(), src);
+			}
 			else fs::create_hard_link(target, src);
 			const auto result = runTransfer(src, {a, b}, true);
 			CHECK(result.done == 2 && result.failed == 0 && !fs::exists(src) && readFile(target) == "target");
@@ -448,9 +467,13 @@ namespace isocmd_tests {
 		fs::create_directory(local); writeFile(src, "mixed");
 		const auto original = moveStat(src);
 		posix::Stat shared{};
-		if (posix::stat("/dev/shm", &shared) != 0 || shared.st_dev == original.st_dev) return;
+		if (posix::stat("/dev/shm", &shared) != 0 || shared.st_dev == original.st_dev) {
+			return;
+		}
 		std::string pattern = "/dev/shm/isocmd-move-XXXXXX";
-		if (!posix::mkdtemp(pattern.data())) return;
+		if (!posix::mkdtemp(pattern.data())) {
+			return;
+		}
 		struct Cleanup {
 			fs::path path;
 
@@ -515,7 +538,9 @@ namespace isocmd_tests {
 			const auto result = runTransfer(src, {dir}, true, false, move);
 			CHECK(result.done == 1 && result.failed == 0 && result.paths.size() == 1);
 			CHECK(!fs::is_symlink(dst) && readFile(dst) == "keep" && fs::exists(src) == !move);
-			if (!move) CHECK(!fs::equivalent(src, dst));
+			if (!move) {
+				CHECK(!fs::equivalent(src, dst));
+			}
 		}
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest", alias = tmp.path/"alias";
@@ -566,7 +591,9 @@ namespace isocmd_tests {
 	void multiDestinationMoves() {
 		checkSelectedSourceCollision(false);
 		checkSelectedSourceCollision(true);
-		for (std::size_t count : {2, 3, 4}) checkSameDeviceMultiMove(count);
+		for (std::size_t count : {2, 3, 4}) {
+			checkSameDeviceMultiMove(count);
+		}
 		checkAliasedMoveDestinations();
 		checkEquivalentOverwriteTargets();
 		checkMultiMoveErrors();
@@ -591,8 +618,12 @@ namespace isocmd_tests {
 			const SearchCallbacks callbacks{.error = [&](std::string_view path, std::string_view) { errors.emplace(path); }};
 			discoverIsoFiles(tmp.path, files, total, fm, depth, false, callbacks);
 			std::vector<std::string> expected{(tmp.path/"a.ISO").string()};
-			if (depth != 0) expected.push_back((tmp.path/"nested/b.iso").string());
-			if (depth == -1) expected.push_back((tmp.path/"nested/deeper/c.iso").string());
+			if (depth != 0) {
+				expected.push_back((tmp.path/"nested/b.iso").string());
+			}
+			if (depth == -1) {
+				expected.push_back((tmp.path/"nested/deeper/c.iso").string());
+			}
 			std::sort(files.begin(), files.end()); std::sort(expected.begin(), expected.end());
 			CHECK(files == expected && errors.empty() && total == 0);
 		}

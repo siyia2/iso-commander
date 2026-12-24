@@ -76,8 +76,9 @@ namespace isocmd_tests {
 		std::uint64_t reference = 0;
 		for (std::size_t i = 0; i < size; ++i) {
 			reference ^= static_cast<std::uint64_t>(static_cast<unsigned char>(data[i])) << 56;
-			for (int bit = 0; bit < 8; ++bit)
+			for (int bit = 0; bit < 8; ++bit) {
 				reference = (reference << 1) ^ ((reference >> 63) ? 0x42F0E1EBA9EA3693ULL : 0);
+			}
 		}
 		return reference;
 	}
@@ -101,13 +102,16 @@ namespace isocmd_tests {
 	static void checkChecksumFolding() {
 		constexpr std::size_t bufferSize = 4 * 1024 * 1024;
 		std::string payload(bufferSize + 16, '\0');
-		for (std::size_t i = 0; i < payload.size(); ++i)
+		for (std::size_t i = 0; i < payload.size(); ++i) {
 			payload[i] = static_cast<char>(i * 131 + (i >> 8) * 7 + 3);
+		}
 		for (std::size_t offset = 0; offset < 16; ++offset)
-			for (std::size_t n = 0; n <= 256; ++n)
+			for (std::size_t n = 0; n <= 256; ++n) {
 				checkChecksumInput(payload.data() + offset, n);
-		for (const std::size_t n : {257u, 4096u, 4099u, 20011u})
+			}
+		for (const std::size_t n : {257u, 4096u, 4099u, 20011u}) {
 			checkChecksumInput(payload.data(), n);
+		}
 		checkChecksumInput(payload.data(), bufferSize);
 		checkChecksumInput(payload.data() + 1, bufferSize + 1);
 	}

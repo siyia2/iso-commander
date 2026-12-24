@@ -37,7 +37,9 @@ export {
 	 */
 	inline const ImageFormatInfo* imageInfoForKey(std::string_view key) {
 		for (const auto& info : imageFormats)
-			if (info.key == key) return &info;
+			if (info.key == key) {
+				return &info;
+			}
 		return nullptr;
 	}
 
@@ -46,7 +48,9 @@ export {
 	 */
 	inline const ImageFormatInfo& imageInfo(ImageFormat format) {
 		for (const auto& info : imageFormats)
-			if (info.format == format) return info;
+			if (info.format == format) {
+				return info;
+			}
 		return imageFormats[0];
 	}
 
@@ -56,7 +60,9 @@ export {
 	inline std::optional<ImageFormat> conversionFormat(std::string_view suffix) {
 		if (!suffix.empty())
 			for (const auto& info : imageFormats)
-				if (suffix == info.key || suffix == info.alias) return info.format;
+				if (suffix == info.key || suffix == info.alias) {
+					return info.format;
+				}
 		return std::nullopt;
 	}
 

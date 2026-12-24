@@ -30,8 +30,9 @@ using namespace IsoCli;
  */
 static std::string conversionExtension(const fs::path& p) {
 	std::string ext = p.extension().string();
-	for (char& ch : ext)
+	for (char& ch : ext) {
 		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+	}
 	return ext.empty() ? ext : ext.substr(1);
 }
 
@@ -49,8 +50,9 @@ static std::vector<ConversionTask> planConversions(const InputSet& images, std::
 	std::array<std::vector<std::string>, std::size(imageFormats)> groups;
 	static_assert(static_cast<std::size_t>(ImageFormat::Pdi) + 1 == std::size(imageFormats));
 	for (const auto& file : images)
-		if (const auto kind = classifyImage(file))
+		if (const auto kind = classifyImage(file)) {
 			groups[static_cast<std::size_t>(*kind)].push_back(file);
+		}
 
 	std::vector<ConversionTask> tasks;
 
@@ -58,15 +60,19 @@ static std::vector<ConversionTask> planConversions(const InputSet& images, std::
 	bytes = 0;
 	for (std::size_t i = 0; i < groups.size(); ++i) {
 		auto& files = groups[i];
-		if (files.empty()) continue;
+		if (files.empty()) {
+			continue;
+		}
 		const auto kind = static_cast<ImageFormat>(i);
 		sortStringsLexically(files);
 		bytes += estimateConversionBatchBytes(files, kind);
-		for (auto& file : files)
+		for (auto& file : files) {
 			tasks.push_back({std::move(file), kind});
+		}
 	}
-	if (!bytes)
+	if (!bytes) {
 		bytes = 1;
+	}
 	return tasks;
 }
 
@@ -110,8 +116,9 @@ int handleConvert(const ParsedArgs& args) {
 			"is not a supported image (bin/img/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping."))
 		return 1;
 
-	if (GlobalState::g_operationCancelled.load())
+	if (GlobalState::g_operationCancelled.load()) {
 		verboseWarn(args.silentMode, "Conversion cancelled by user.");
+	}
 
 	// Filter canonical paths before estimating sizes or scheduling any work.
 	if (!args.conversionExtensions.empty())
@@ -120,7 +127,9 @@ int handleConvert(const ParsedArgs& args) {
 		});
 
 	if (images.empty()) {
-		if (GlobalState::g_operationCancelled.load()) return 1;
+		if (GlobalState::g_operationCancelled.load()) {
+			return 1;
+		}
 
 		verboseWarn(args.silentMode,
 			"No convertible image files found.");
@@ -140,9 +149,12 @@ int handleConvert(const ParsedArgs& args) {
 		std::min({tasks.size(), GlobalThreadCaps::CONV_THREAD_CAP, getStaticThreadPool().threadCount()});
 	runConvertWorkers(tasks, workers, r, outputs);
 	progress.finish();
-	if (!outputs.empty())
+	if (!outputs.empty()) {
 		saveToDatabase(outputs, nullptr);
+	}
 	const auto counts = r.snapshot();
-	if (!args.silentMode && verbose) printSummary("c2iso", counts);
+	if (!args.silentMode && verbose) {
+		printSummary("c2iso", counts);
+	}
 	return counts.failed || hasErrors || counts.cancelled ? 1 : 0;
 }

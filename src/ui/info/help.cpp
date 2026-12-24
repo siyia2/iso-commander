@@ -54,7 +54,6 @@ namespace {
 			case ColorRole::Muted:     return theme->muted;
 		}
 		return originalColor; // unreachable
-
 	}
 
 	/**
@@ -100,7 +99,9 @@ namespace {
 	                  std::initializer_list<std::string_view> body) {
 		std::cout << tc.head << head << UI::Palette::BoldReset << "\n";
 		for (auto part : body) {
-			if (!part.empty()) std::cout << part;
+			if (!part.empty()) {
+				std::cout << part;
+			}
 		}
 		std::cout << std::endl;
 	}
@@ -143,11 +144,13 @@ namespace {
 			std::cout << "   " << reset << "• " << blue << key << reset << description;
 		};
 		row("'~'", "                : View Full/Compact\n");
-		if (!isUnmount)
+		if (!isUnmount) {
 			row("'*'", "                : View FilenamesOnly\n");
+		}
 		row("'/'", "                : Filter (! = NOT, ; = OR, & = AND)\n");
-		if (isAtISOListForHelp)
+		if (isAtISOListForHelp) {
 			row("'R'", "                : Refresh ISOs from FolderPath history\n");
+		}
 		row("'P'|'C' ", "           : Process|Clear pending indices\n");
 		row("'PgDn'|'PgUp'|'g#' ", ": Pagination Next|Previous|GoTo page");
 		std::cout << std::endl;

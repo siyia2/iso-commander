@@ -53,14 +53,18 @@ export {
 		 * @brief Publish remaining file counts without invoking callbacks during destruction.
 		 */
 		~SearchFileCounter() {
-			if (pending_) total_.fetch_add(pending_, std::memory_order_relaxed);
+			if (pending_) {
+				total_.fetch_add(pending_, std::memory_order_relaxed);
+			}
 		}
 
 		/**
 		 * @brief Count one visited file and publish the next complete reporting interval.
 		 */
 		void recordFile() {
-			if (++pending_ == interval) flush();
+			if (++pending_ == interval) {
+				flush();
+			}
 		}
 
 		/**
@@ -68,12 +72,15 @@ export {
 		 * boundaries.
 		 */
 		void flush() {
-			if (!pending_) return;
+			if (!pending_) {
+				return;
+			}
 			const auto count = std::exchange(pending_, 0);
 			const auto previous = total_.fetch_add(count, std::memory_order_relaxed);
 			const auto current = previous + count;
-			if (current / interval != previous / interval && callbacks_.progress)
+			if (current / interval != previous / interval && callbacks_.progress) {
 				callbacks_.progress(current / interval * interval);
+			}
 		}
 
 	private:

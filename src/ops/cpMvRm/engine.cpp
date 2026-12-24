@@ -21,8 +21,12 @@ import isocmd.util.stringManipulation;
  */
 void OperationContext::fail(std::string message, bool cancelled) {
 	reporter.addError(std::move(message));
-	if (cancelled && cancelledTasks) cancelledTasks->fetch_add(1, std::memory_order_relaxed);
-	if (failedTasks) failedTasks->fetch_add(1, std::memory_order_acq_rel);
+	if (cancelled && cancelledTasks) {
+		cancelledTasks->fetch_add(1, std::memory_order_relaxed);
+	}
+	if (failedTasks) {
+		failedTasks->fetch_add(1, std::memory_order_acq_rel);
+	}
 	operationSuccessful.store(false, std::memory_order_release);
 }
 
@@ -68,7 +72,9 @@ static void reportErrorCpMvRm(OperationContext& ctx, TransferError errorType,
 bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
                         bool success, const std::error_code& ec) {
 	const auto& [src, dst, srcDir, srcFile, destDirProcessed, destFile] = paths;
-	if (success && ctx.changeOwnership) ctx.changeOwnership(dst);
+	if (success && ctx.changeOwnership) {
+		ctx.changeOwnership(dst);
+	}
 	const CpMvRmColors colors = getCpMvRmColors();
 	const std::string displaySrc = buildDisplaySrc(srcDir, srcFile);
 
@@ -111,8 +117,9 @@ namespace {
 	Destinations parseDestinationDirs(const std::string& input) {
 		Destinations dirs;
 		std::string_view remaining(input), value;
-		while (nextSemicolonPath(remaining, value))
+		while (nextSemicolonPath(remaining, value)) {
 			dirs.emplace_back(value);
+		}
 		return dirs;
 	}
 
@@ -132,9 +139,15 @@ namespace {
 	bool unsafeDestination(const fs::path& source, const fs::path& destination,
 		const posix::Stat& src, const posix::Stat& dst, bool move) {
 		posix::Stat entry{}, a{}, b{};
-		if (posix::lstat(source.c_str(), &entry) != 0) return true;
-		if (!sameIdentity(entry, dst) && !sameIdentity(src, dst)) return false;
-		if (!sameIdentity(entry, src) || move) return true;
+		if (posix::lstat(source.c_str(), &entry) != 0) {
+			return true;
+		}
+		if (!sameIdentity(entry, dst) && !sameIdentity(src, dst)) {
+			return false;
+		}
+		if (!sameIdentity(entry, src) || move) {
+			return true;
+		}
 		// Distinct hardlinks are safe to replace by an independent copy.
 		return posix::stat((source.has_parent_path() ? source.parent_path() : fs::path(".")).c_str(), &a) != 0 ||
 			posix::stat(destination.parent_path().c_str(), &b) != 0 ||
@@ -162,7 +175,9 @@ namespace {
 		bool overwriteExisting
 	) {
 		posix::Stat sourceStat {};
-		if (!canRenameMultiDestSource(srcPath, sourceStat)) return std::nullopt;
+		if (!canRenameMultiDestSource(srcPath, sourceStat)) {
+			return std::nullopt;
+		}
 
 		for (std::size_t i = destDirs.size(); i > 0; --i) {
 			const auto& dir = destDirs[i - 1];
@@ -174,12 +189,18 @@ namespace {
 			std::error_code ec;
 			const auto status = fs::symlink_status(destPath, ec);
 			const bool exists = fs::exists(status);
-			if (ec == std::errc::no_such_file_or_directory) ec.clear();
-			if (ec || (exists && !overwriteExisting)) continue;
+			if (ec == std::errc::no_such_file_or_directory) {
+				ec.clear();
+			}
+			if (ec || (exists && !overwriteExisting)) {
+				continue;
+			}
 			posix::Stat entry{};
 			if (exists && (posix::lstat(destPath.c_str(), &entry) != 0 ||
 				unsafeDestination(srcPath, destPath, sourceStat, entry, true))) continue;
-			if (exists && (fs::is_directory(status) || ec)) continue;
+			if (exists && (fs::is_directory(status) || ec)) {
+				continue;
+			}
 			return i - 1;
 		}
 		return std::nullopt;
@@ -232,7 +253,9 @@ namespace {
 			} else if (posix::lstat(paths.destPath.c_str(), &dst) != 0) {
 				const int error = posix::error();
 				if (error == posix::kENOENT) {
-					if (!options.protectedSources.contains(entryPath(paths.destPath))) return true;
+					if (!options.protectedSources.contains(entryPath(paths.destPath))) {
+						return true;
+					}
 					reportErrorCpMvRm(ctx, TransferError::SourceCollision, dir, name, paths.destDirProcessed);
 					return false;
 				}
@@ -240,7 +263,9 @@ namespace {
 			} else if (unsafeDestination(source, paths.destPath, src, dst, options.operation == FileOperation::Move)) {
 				reportErrorCpMvRm(ctx, TransferError::SameFile, dir, name);
 			} else if (options.overwriteExisting) {
-				if (!options.protectedSources.contains(entryPath(paths.destPath))) return true;
+				if (!options.protectedSources.contains(entryPath(paths.destPath))) {
+					return true;
+				}
 				reportErrorCpMvRm(ctx, TransferError::SourceCollision, dir, name, paths.destDirProcessed);
 			} else {
 				reportConflict(paths);
@@ -253,12 +278,18 @@ namespace {
 		 */
 		bool renameLast(const TransferPaths& paths) const {
 			posix::Stat st{};
-			if (!canRenameMultiDestSource(source, st)) return false;
+			if (!canRenameMultiDestSource(source, st)) {
+				return false;
+			}
 			posix::Stat dst{};
 			if (posix::lstat(paths.destPath.c_str(), &dst) == 0) {
-				if (unsafeDestination(source, paths.destPath, st, dst, true)) return false;
+				if (unsafeDestination(source, paths.destPath, st, dst, true)) {
+					return false;
+				}
 			} else if (posix::error() != posix::kENOENT) return false;
-			if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) return false;
+			if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
+				return false;
+			}
 			return renameTransfer(ctx, paths, bytes);
 		}
 
@@ -269,14 +300,20 @@ namespace {
 			const std::string_view display = destination.native();
 			const auto split = display.find_last_of('/') + 1;
 			const TransferPaths paths{source, destination, dir, name, display.substr(0, split), display.substr(split)};
-			if (!ready(paths)) return;
+			if (!ready(paths)) {
+				return;
+			}
 			const bool move = options.operation == FileOperation::Move;
 			if (move && single) {
-				if (!performMoveOperation(ctx, paths, bytes)) return;
+				if (!performMoveOperation(ctx, paths, bytes)) {
+					return;
+				}
 			} else if (last && renameLast(paths)) {
 				removeAfterCopy = false;
 			} else {
-				if (!performBufferedCopyOperation(ctx, paths)) return;
+				if (!performBufferedCopyOperation(ctx, paths)) {
+					return;
+				}
 				removeAfterCopy = move;
 			}
 			collect(destination);
@@ -290,25 +327,36 @@ namespace {
 				? selectFinalRenameDestination(source, dirs, options.overwriteExisting) : std::nullopt;
 			const auto filename = source.filename();
 			for (std::size_t i = 0; i < dirs.size(); ++i) {
-				if (i != last) send(dirs[i] / filename, dirs.size() == 1, false);
+				if (i != last) {
+					send(dirs[i] / filename, dirs.size() == 1, false);
+				}
 			}
-			if (last) send(dirs[*last] / filename, false, true);
+			if (last) {
+				send(dirs[*last] / filename, false, true);
+			}
 
 			std::error_code ec;
-			if (removeAfterCopy && !fs::remove(source, ec))
+			if (removeAfterCopy && !fs::remove(source, ec)) {
 				reportErrorCpMvRm(ctx, TransferError::RemoveSource, dir, name);
+			}
 		}
 	};
 } // namespace
 
 /** @brief Record selected paths and symlink targets before any worker can replace a destination. */
 void protectTransferSources(FileOperationOptions& options, const std::unordered_set<int>& indices) {
-	if (options.operation == FileOperation::Remove) return;
+	if (options.operation == FileOperation::Remove) {
+		return;
+	}
 	for (int index : indices) {
 		const fs::path source(options.isoFiles[index - 1]);
-		if (auto entry = entryPath(source); !entry.empty()) options.protectedSources.insert(std::move(entry));
+		if (auto entry = entryPath(source); !entry.empty()) {
+			options.protectedSources.insert(std::move(entry));
+		}
 		std::error_code ec;
-		if (auto target = fs::canonical(source, ec); !ec) options.protectedSources.insert(std::move(target));
+		if (auto target = fs::canonical(source, ec); !ec) {
+			options.protectedSources.insert(std::move(target));
+		}
 	}
 }
 

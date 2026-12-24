@@ -71,7 +71,9 @@ namespace isocmd_tests {
 				calls.emplace_back(index, source, device);
 			}
 			auto& row = progress.at(index);
-			if (row.sourcePath != source || row.device != device || row.verifyRequested != expectVerification.load()) return false;
+			if (row.sourcePath != source || row.device != device || row.verifyRequested != expectVerification.load()) {
+				return false;
+			}
 			row.progress = 50; row.speed = 12.3; row.bytesWritten = 100;
 			// The slowest device has distinct write and verification phases.
 			std::this_thread::sleep_for(device == "/dev/zero" ? 200ms : 10ms);
@@ -83,7 +85,9 @@ namespace isocmd_tests {
 				std::this_thread::sleep_for(device == "/dev/zero" ? 400ms : 10ms);
 				row.progress = 100; row.bytesVerified = 200;
 			}
-			if (mode == 1 && device == "/dev/zero") return false;
+			if (mode == 1 && device == "/dev/zero") {
+				return false;
+			}
 			return true;
 		}
 
@@ -183,14 +187,20 @@ namespace isocmd_tests {
 			while (std::chrono::steady_clock::now() < deadline) {
 				posix::pollfd pfd{posix::kSTDIN_FILENO, posix::kPOLLIN, 0};
 				const int ready = posix::poll(&pfd, 1, 50);
-				if (ready < 0 && posix::error() == posix::kEINTR) continue;
+				if (ready < 0 && posix::error() == posix::kEINTR) {
+					continue;
+				}
 				CHECK(ready >= 0);
-				if (ready == 0) continue;
+				if (ready == 0) {
+					continue;
+				}
 				CHECK(!(pfd.revents & posix::kPOLLNVAL));
 				if (pfd.revents & (posix::kPOLLIN | posix::kPOLLHUP | posix::kPOLLERR)) {
 					char input{};
 					const auto count = posix::read(posix::kSTDIN_FILENO, &input, 1);
-					if (count < 0 && posix::error() == posix::kEINTR) continue;
+					if (count < 0 && posix::error() == posix::kEINTR) {
+						continue;
+					}
 					CHECK(count == 1 && input == '\n');
 					return;
 				}
@@ -206,10 +216,18 @@ namespace isocmd_tests {
 			auto changingDevices = [] {
 				static unsigned probes = 0;
 				++probes;
-				if (probes == 4) g_drainingManager.reserveDevice("/dev/zero");
-				if (probes == 7) g_drainingManager.releaseDevice("/dev/zero");
-				if (probes >= 10) return std::vector<std::string>{"/dev/null"};
-				if (probes >= 4) return std::vector<std::string>{"/dev/null", "/dev/zero"};
+				if (probes == 4) {
+					g_drainingManager.reserveDevice("/dev/zero");
+				}
+				if (probes == 7) {
+					g_drainingManager.releaseDevice("/dev/zero");
+				}
+				if (probes >= 10) {
+					return std::vector<std::string>{"/dev/null"};
+				}
+				if (probes >= 4) {
+					return std::vector<std::string>{"/dev/null", "/dev/zero"};
+				}
 				return std::vector<std::string>{};
 			};
 			CHECK(WriteMapping::collectWithDevices(isos, changingDevices, fakeValidate, false).empty());
@@ -249,7 +267,9 @@ namespace isocmd_tests {
 				setupSignalHandlerCancellations(); GlobalState::g_operationCancelled = false;
 				const bool expectedSuccess = result == 0 || result == 3;
 				bool allSucceeded = !expectedSuccess; // Start with the opposite expected result.
-				if (result == 3) configCache.set("verify_checksum", "off");
+				if (result == 3) {
+					configCache.set("verify_checksum", "off");
+				}
 				expectVerification = result != 3;
 				auto screen = WriteExecution::performWithWriter(mappings, fakeWriter, &allSucceeded, write2usbChecksumEnabled());
 				CHECK(allSucceeded == expectedSuccess);
@@ -304,7 +324,9 @@ namespace isocmd_tests {
 			rows->emplace_back("third-fixture.iso", "/dev/full", "1 MiB", "fixture3");
 			(*rows)[0].progress = 10; (*rows)[0].speed = 0.05;
 			(*rows)[1].progress = 50; (*rows)[1].speed = 20.0; (*rows)[1].verificationSpeed = 12.3;
-			for (auto& row : *rows) row.verifyRequested = true;
+			for (auto& row : *rows) {
+				row.verifyRequested = true;
+			}
 			(*rows)[1].writeCompleted = true; (*rows)[1].verifying = true;
 			(*rows)[2].progress = 99; (*rows)[2].speed = 2048.0;
 			auto sync = std::make_shared<WriteSync>();

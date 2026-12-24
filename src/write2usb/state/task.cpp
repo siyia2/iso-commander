@@ -35,8 +35,12 @@ bool isUsbWriteCancelled(const std::stop_token& token) noexcept {
  * @return true if cancellation is requested, otherwise false.
  */
 bool observeUsbWriteCancellation(const std::stop_token& token, std::atomic<bool>* observed) noexcept {
-	if (!isUsbWriteCancelled(token)) return false;
-	if (observed) observed->store(true, std::memory_order_relaxed);
+	if (!isUsbWriteCancelled(token)) {
+		return false;
+	}
+	if (observed) {
+		observed->store(true, std::memory_order_relaxed);
+	}
 	return true;
 }
 

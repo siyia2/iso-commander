@@ -20,15 +20,21 @@ namespace index_parsing {
 	 * @return Ok, Malformed (bad format), or OutOfRange (too large for int).
 	 */
 	ParseResult parseIndex(std::string_view s, int& out) {
-		if (s.empty() || s.front() == '0') return ParseResult::Malformed;
+		if (s.empty() || s.front() == '0') {
+			return ParseResult::Malformed;
+		}
 
 		for (unsigned char c : s) {
-			if (!std::isdigit(c)) return ParseResult::Malformed;
+			if (!std::isdigit(c)) {
+				return ParseResult::Malformed;
+			}
 		}
 
 		auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), out);
 
-		if (ec == std::errc::result_out_of_range) return ParseResult::OutOfRange;
+		if (ec == std::errc::result_out_of_range) {
+			return ParseResult::OutOfRange;
+		}
 
 		return ec == std::errc{} && ptr == s.data() + s.size() ? ParseResult::Ok : ParseResult::Malformed;
 	}
@@ -40,17 +46,27 @@ namespace index_parsing {
 		const auto dash = token.find('-');
 		if (dash == std::string_view::npos) {
 			const auto result = parseIndex(token, lo);
-			if (result == ParseResult::Ok) hi = lo;
+			if (result == ParseResult::Ok) {
+				hi = lo;
+			}
 			return result;
 		}
 
-		if (token.find('-', dash + 1) != std::string_view::npos) return ParseResult::Malformed;
+		if (token.find('-', dash + 1) != std::string_view::npos) {
+			return ParseResult::Malformed;
+		}
 
 		const auto a = parseIndex(token.substr(0, dash), lo);
 		const auto b = parseIndex(token.substr(dash + 1), hi);
-		if (a == ParseResult::Malformed || b == ParseResult::Malformed) return ParseResult::Malformed;
-		if (a == ParseResult::OutOfRange || b == ParseResult::OutOfRange) return ParseResult::OutOfRange;
-		if (lo > hi) std::swap(lo, hi);
+		if (a == ParseResult::Malformed || b == ParseResult::Malformed) {
+			return ParseResult::Malformed;
+		}
+		if (a == ParseResult::OutOfRange || b == ParseResult::OutOfRange) {
+			return ParseResult::OutOfRange;
+		}
+		if (lo > hi) {
+			std::swap(lo, hi);
+		}
 		return ParseResult::Ok;
 	}
 } // namespace index_parsing

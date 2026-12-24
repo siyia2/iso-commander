@@ -38,7 +38,9 @@ namespace {
 	 */
 	std::uint64_t uifLe(std::span<const std::uint8_t> bytes) {
 		std::uint64_t result = 0;
-		for (std::size_t i = bytes.size(); i != 0; --i) result = (result << 8) | bytes[i - 1];
+		for (std::size_t i = bytes.size(); i != 0; --i) {
+			result = (result << 8) | bytes[i - 1];
+		}
 		return result;
 	}
 
@@ -80,19 +82,29 @@ namespace {
 	std::optional<UifHeader> readUifHeader(std::ifstream& input) {
 		input.seekg(0, std::ios::end);
 		const auto end = input.tellg();
-		if (end < static_cast<std::streamoff>(uifFooterSize)) return {};
+		if (end < static_cast<std::streamoff>(uifFooterSize)) {
+			return {};
+		}
 		const auto footer = static_cast<std::uint64_t>(end) - uifFooterSize;
 		std::array<std::uint8_t, uifFooterSize> bytes{};
-		if (!uifRead(input, footer, bytes)) return {};
+		if (!uifRead(input, footer, bytes)) {
+			return {};
+		}
 		const auto field = [&](std::size_t offset, std::size_t size) {
 			return uifLe(std::span(bytes).subspan(offset, size));
 		};
-		if (field(0, 4) != 0x73696262 || field(10, 2) != 8 || field(20, 4) != uifSector) return {};
+		if (field(0, 4) != 0x73696262 || field(10, 2) != 8 || field(20, 4) != uifSector) {
+			return {};
+		}
 		const auto version = field(8, 2), sectors = field(16, 4), tail = field(24, 4), index = field(28, 8);
-		if (!sectors || tail > uifSector || index > footer || footer - index < 16) return {};
+		if (!sectors || tail > uifSector || index > footer || footer - index < 16) {
+			return {};
+		}
 		// Match upstream key selection: key2 == 2 always enables encryption;
 		// otherwise only key1 values 1–16 in version 2+ select a fixed key.
-		if (bytes[57] == 2 || (version >= 2 && bytes[56] && bytes[56] <= 0x10)) return {};
+		if (bytes[57] == 2 || (version >= 2 && bytes[56] && bytes[56] <= 0x10)) {
+			return {};
+		}
 		return UifHeader{footer, index, sectors, tail ? tail : uifSector, static_cast<unsigned>(version)};
 	}
 
@@ -103,12 +115,18 @@ namespace {
 		std::span<const std::uint8_t> input, std::span<std::uint8_t> output) {
 		// UIF stores a filter byte, five LZMA properties and eight size bytes.
 		// Filter 1 is the x86 BCJ filter; other filter identifiers are unsupported.
-		if (input.size() < 19 || input[0] > 1 || output.empty()) return false;
-		if (uif_codec::LzmaDec_Allocate(&decoder, input.data() + 1, uif_codec::LZMA_PROPS_SIZE) != uif_codec::SZ_OK) return false;
+		if (input.size() < 19 || input[0] > 1 || output.empty()) {
+			return false;
+		}
+		if (uif_codec::LzmaDec_Allocate(&decoder, input.data() + 1, uif_codec::LZMA_PROPS_SIZE) != uif_codec::SZ_OK) {
+			return false;
+		}
 		uif_codec::LzmaDec_Init(&decoder);
 		if (uif_codec::lzma_decode_full(&decoder, input.data() + 14, input.size() - 14,
 				output.data(), output.size()) != output.size()) return false;
-		if (input[0] == 1) uif_codec::decodeX86Bcj(output);
+		if (input[0] == 1) {
+			uif_codec::decodeX86Bcj(output);
+		}
 		return true;
 	}
 
@@ -150,8 +168,12 @@ namespace {
 		if (!block.count || block.sector >= h.sectors || block.count > h.sectors - block.sector ||
 			block.count * uifSector > uifLimit || block.stored > uifLimit ||
 			(block.stored && (block.offset > h.index || block.stored > h.index - block.offset))) return false;
-		if (block.type == 1) return block.stored <= block.count * uifSector;
-		if (block.type == 3) return true; // upstream ignores the stored payload
+		if (block.type == 1) {
+			return block.stored <= block.count * uifSector;
+		}
+		if (block.type == 3) {
+			return true; // upstream ignores the stored payload
+		}
 		return block.type == 5 && block.stored != 0;
 	}
 
@@ -164,18 +186,26 @@ namespace {
 	 */
 	std::optional<UifBytes> readUifTable(std::ifstream& input, const UifHeader& h) {
 		std::array<std::uint8_t, 16> bytes{};
-		if (!uifRead(input, h.index, bytes)) return {};
+		if (!uifRead(input, h.index, bytes)) {
+			return {};
+		}
 		const auto field = [&](std::size_t off) { return uifLe(std::span(bytes).subspan(off, 4)); };
 		const auto stored = field(4), compressed = field(8), count = field(12);
-		if (field(0) != 0x72686c62 || stored < 8 || !count || count > uifLimit / 24) return {};
+		if (field(0) != 0x72686c62 || stored < 8 || !count || count > uifLimit / 24) {
+			return {};
+		}
 		const auto size = count * 24;
 		const auto payload = compressed ? stored - 8 : size;
-		if (!payload || payload > uifLimit || payload > h.footer - h.index - 16) return {};
+		if (!payload || payload > uifLimit || payload > h.footer - h.index - 16) {
+			return {};
+		}
 		UifBytes table(static_cast<std::size_t>(size));
 		if (compressed) {
 			uif_codec::CLzmaDec decoder{};
 			UifBytes encoded(static_cast<std::size_t>(payload));
-			if (!uifRead(input, h.index + 16, encoded) || !uifDecode(h, decoder, encoded, table)) return {};
+			if (!uifRead(input, h.index + 16, encoded) || !uifDecode(h, decoder, encoded, table)) {
+				return {};
+			}
 		} else if (!uifRead(input, h.index + 16, table)) return {};
 		return table;
 	}
@@ -197,7 +227,9 @@ namespace {
 			const auto entry = std::span(table).subspan(pos, 24);
 			const UifBlock block{uifLe(entry.first(8)), uifLe(entry.subspan(8, 4)),
 				uifLe(entry.subspan(12, 4)), uifLe(entry.subspan(16, 4)), uifLe(entry.last(4))};
-			if (!validUifBlock(block, h)) return {};
+			if (!validUifBlock(block, h)) {
+				return {};
+			}
 			blocks.push_back(block);
 		}
 		return blocks;
@@ -212,7 +244,9 @@ namespace {
 	 */
 	std::optional<std::vector<UifBlock>> readUifIndex(std::ifstream& input, const UifHeader& h) {
 		const auto table = readUifTable(input, h);
-		if (!table) return {};
+		if (!table) {
+			return {};
+		}
 		return parseUifBlocks(*table, h);
 	}
 
@@ -244,15 +278,23 @@ namespace {
 	bool writeUifStored(std::ifstream& input, std::ofstream& output, const UifBlock& block,
 		UifBytes& buffer, std::uint64_t size, std::atomic<bool>* cancelled) {
 		const auto capacity = static_cast<std::size_t>(std::min<std::uint64_t>(size, 1024 * 1024));
-		if (buffer.size() < capacity) buffer.resize(capacity);
+		if (buffer.size() < capacity) {
+			buffer.resize(capacity);
+		}
 		const auto stored = block.type == 1 ? block.stored : 0;
 		for (std::uint64_t pos = 0; pos < size;) {
-			if (GlobalState::observeCancellation(cancelled)) return false;
+			if (GlobalState::observeCancellation(cancelled)) {
+				return false;
+			}
 			const auto length = static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(), size - pos));
 			const auto raw = static_cast<std::size_t>(pos < stored ? std::min<std::uint64_t>(length, stored - pos) : 0);
-			if (raw && !uifRead(input, block.offset + pos, std::span(buffer).first(raw))) return false;
+			if (raw && !uifRead(input, block.offset + pos, std::span(buffer).first(raw))) {
+				return false;
+			}
 			std::ranges::fill(std::span(buffer).subspan(raw, length - raw), 0);
-			if (!output.write(reinterpret_cast<const char*>(buffer.data()), length)) return false;
+			if (!output.write(reinterpret_cast<const char*>(buffer.data()), length)) {
+				return false;
+			}
 			pos += length;
 		}
 		return true;
@@ -280,10 +322,14 @@ namespace {
 		UifBytes encoded, decoded, buffer;
 		std::uint64_t extent = 0;
 		for (const auto& block : blocks) {
-			if (GlobalState::observeCancellation(cancelled)) return false;
+			if (GlobalState::observeCancellation(cancelled)) {
+				return false;
+			}
 			const auto offset = block.sector * uifSector;
 			const auto size = uifBlockSize(h, block);
-			if (!output.seekp(static_cast<std::streamoff>(offset))) return false;
+			if (!output.seekp(static_cast<std::streamoff>(offset))) {
+				return false;
+			}
 			if (block.type == 5) {
 				encoded.resize(static_cast<std::size_t>(block.stored));
 				decoded.resize(static_cast<std::size_t>(block.count * uifSector));
@@ -293,7 +339,9 @@ namespace {
 			} else if (!writeUifStored(input, output, block, buffer, size, cancelled)) return false;
 			// Report logical file growth, including sparse holes, without counting overlaps twice.
 			const auto next = std::max(extent, offset + size);
-			if (completed) completed->fetch_add(static_cast<std::size_t>(next - extent), std::memory_order_relaxed);
+			if (completed) {
+				completed->fetch_add(static_cast<std::size_t>(next - extent), std::memory_order_relaxed);
+			}
 			extent = next;
 		}
 		return true;
@@ -312,14 +360,21 @@ namespace {
 std::size_t estimateUifIsoBytes(const std::string& path) {
 	try {
 		std::ifstream input(path, std::ios::binary);
-		if (!input) return 0;
+		if (!input) {
+			return 0;
+		}
 		const auto h = readUifHeader(input);
-		if (!h || h->outputSize() > std::numeric_limits<std::size_t>::max()) return 0;
+		if (!h || h->outputSize() > std::numeric_limits<std::size_t>::max()) {
+			return 0;
+		}
 		const auto blocks = readUifIndex(input, *h);
-		if (!blocks) return 0;
+		if (!blocks) {
+			return 0;
+		}
 		std::uint64_t extent = 0;
-		for (const auto& block : *blocks)
+		for (const auto& block : *blocks) {
 			extent = std::max(extent, block.sector * uifSector + uifBlockSize(*h, block));
+		}
 		return static_cast<std::size_t>(extent);
 	} catch (const std::exception&) {
 		return 0;
@@ -342,26 +397,42 @@ std::size_t estimateUifIsoBytes(const std::string& path) {
  */
 bool convertUifToIso(const std::string& path, const std::string& destination,
 	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
-	if (GlobalState::observeCancellation(cancelled)) return false;
+	if (GlobalState::observeCancellation(cancelled)) {
+		return false;
+	}
 	std::error_code ec;
-	if (std::filesystem::equivalent(path, destination, ec)) return false;
+	if (std::filesystem::equivalent(path, destination, ec)) {
+		return false;
+	}
 	bool created = false;
 	try {
 		std::ifstream input(path, std::ios::binary);
-		if (!input) return false;
+		if (!input) {
+			return false;
+		}
 		const auto h = readUifHeader(input);
-		if (!h || h->outputSize() > std::numeric_limits<std::size_t>::max()) return false;
+		if (!h || h->outputSize() > std::numeric_limits<std::size_t>::max()) {
+			return false;
+		}
 		const auto blocks = readUifIndex(input, *h);
-		if (!blocks || GlobalState::observeCancellation(cancelled)) return false;
+		if (!blocks || GlobalState::observeCancellation(cancelled)) {
+			return false;
+		}
 		std::ofstream output(destination, std::ios::binary | std::ios::trunc);
-		if (!output) return false;
+		if (!output) {
+			return false;
+		}
 		created = true;
 		const bool ok = unpackUif(input, output, *h, *blocks, completedBytes, cancelled);
 		output.close();
-		if (ok && output && !GlobalState::observeCancellation(cancelled)) return true;
+		if (ok && output && !GlobalState::observeCancellation(cancelled)) {
+			return true;
+		}
 	} catch (const std::exception&) {
 		// Report failures through the existing conversion progress/status path.
 	}
-	if (created) std::filesystem::remove(destination, ec);
+	if (created) {
+		std::filesystem::remove(destination, ec);
+	}
 	return false;
 }

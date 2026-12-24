@@ -16,7 +16,9 @@ export {
 	inline std::string_view trimMappingPart(std::string_view part) {
 		constexpr std::string_view whitespace = " \t\n\r\f\v";
 		const auto first = part.find_first_not_of(whitespace);
-		if (first == std::string_view::npos) return {};
+		if (first == std::string_view::npos) {
+			return {};
+		}
 		return part.substr(first, part.find_last_not_of(whitespace) - first + 1);
 	}
 

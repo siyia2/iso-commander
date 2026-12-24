@@ -123,5 +123,4 @@ export {
 		std::optional<std::string> checkCapacity(const UI::WriteTheme& wt, const IsoInfo& iso,
 			const std::string& device, std::uint64_t deviceSize);
 	} // namespace WriteValidation
-
 }

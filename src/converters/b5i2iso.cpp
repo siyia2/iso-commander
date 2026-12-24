@@ -47,13 +47,20 @@ namespace {
 	 */
 	std::optional<LegacySectorLayout> detectB5iLayout(std::ifstream& input) {
 		const auto bytes = legacyLength(input);
-		if (legacyMatches(input, 32768, std::string_view("\x01" "CD001\x01\x00", 8))) return {};
+		if (legacyMatches(input, 32768, std::string_view("\x01" "CD001\x01\x00", 8))) {
+			return {};
+		}
 		const bool b5i = legacyMatches(input, 2336, legacyB5Marker);
-		if (!b5i && !legacyMatches(input, 2336, legacyBwiMarker)) return {};
+		if (!b5i && !legacyMatches(input, 2336, legacyBwiMarker)) {
+			return {};
+		}
 		const auto skip = b5i ? legacyPregap : 0;
-		if (legacyMatches(input, 2352, legacySubSync)) return legacyLayout(input, bytes, skip, 2448);
-		if (legacyMatches(input, 2352, legacyB5Sync) || legacyMatches(input, 2352, legacyBwiSync))
+		if (legacyMatches(input, 2352, legacySubSync)) {
+			return legacyLayout(input, bytes, skip, 2448);
+		}
+		if (legacyMatches(input, 2352, legacyB5Sync) || legacyMatches(input, 2352, legacyBwiSync)) {
 			return legacyLayout(input, bytes, skip, 2352);
+		}
 		return {};
 	}
 } // namespace

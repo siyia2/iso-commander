@@ -20,7 +20,9 @@ std::tuple<std::string_view, std::string_view, std::string_view> parseMountPoint
 	static constexpr std::string_view kDelim = "ISOs/";
 
 	auto& cache = GlobalCaches::cachedParsesForUmount;
-	if (auto it = cache.find(dir); it != cache.end()) return it->second;
+	if (auto it = cache.find(dir); it != cache.end()) {
+		return it->second;
+	}
 
 	const auto delimiter = dir.find(kDelim);
 	const auto start = delimiter == dir.npos ? dir.size() : delimiter + kDelim.size();

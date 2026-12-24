@@ -22,11 +22,15 @@ namespace {
 	 */
 	void reportInvalid(const SemanticUIColors& colors, const InvalidTokens& tokens,
 		std::string_view singular, std::string_view plural) {
-		if (tokens.empty()) return;
+		if (tokens.empty()) {
+			return;
+		}
 		std::string message(colors.error);
 		message.append(tokens.size() == 1 ? singular : plural).append(": '");
 		for (auto it = tokens.begin(); it != tokens.end(); ++it) {
-			if (it != tokens.begin()) message += ' ';
+			if (it != tokens.begin()) {
+				message += ' ';
+			}
 			message += *it;
 		}
 		message.append("'").append(colors.reset);
@@ -56,7 +60,9 @@ void tokenizeInput(const std::string& input,
 		int lo = 0, hi = 0;
 		const auto result = parseIndexRange(token, lo, hi);
 		if (result == ParseResult::Ok && static_cast<std::size_t>(hi) <= isoFiles.size()) {
-			for (auto i = lo; i < hi; ++i) processedIndices.insert(i);
+			for (auto i = lo; i < hi; ++i) {
+				processedIndices.insert(i);
+			}
 			processedIndices.insert(hi);
 		} else if (token.contains('-')) {
 			(result == ParseResult::Malformed ? inputs : ranges).insert(token);

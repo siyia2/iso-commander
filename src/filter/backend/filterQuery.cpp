@@ -23,16 +23,20 @@ import isocmd.util.stringManipulation;
  * @note The returned view must not outlive the source path.
  */
 std::string_view filterTargetView(std::string_view path, bool namesOnly, bool unmountKey) {
-	if (!namesOnly && !unmountKey) return path;
+	if (!namesOnly && !unmountKey) {
+		return path;
+	}
 
 	const auto slash = path.find_last_of('/');
-	if (slash != std::string_view::npos)
+	if (slash != std::string_view::npos) {
 		path.remove_prefix(slash + 1);
+	}
 
 	if (unmountKey) {
 		const auto tilde = path.find_last_of('~');
-		if (tilde != std::string_view::npos)
+		if (tilde != std::string_view::npos) {
 			path = path.substr(0, tilde);
+		}
 	}
 
 	return path;
@@ -77,9 +81,13 @@ std::string_view filterTargetView(std::string_view path, bool namesOnly, bool un
 static bool simdSearchExists(std::string_view text, std::string_view pattern) {
 	const std::size_t n = text.size();
 	const std::size_t m = pattern.size();
-	if (m == 0 || m > n) return false;
+	if (m == 0 || m > n) {
+		return false;
+	}
 
-	if (m == 1) return std::memchr(text.data(), pattern[0], n) != nullptr;
+	if (m == 1) {
+		return std::memchr(text.data(), pattern[0], n) != nullptr;
+	}
 
 	const char* const t = text.data();
 	const char* const p = pattern.data();
@@ -96,14 +104,18 @@ static bool simdSearchExists(std::string_view text, std::string_view pattern) {
 		while (mask != 0) {
 			const unsigned bit = static_cast<unsigned>(__builtin_ctz(mask));
 			// First and last bytes already match; compare the middle (m - 2 bytes).
-			if (std::memcmp(t + i + bit + 1, p + 1, m - 2) == 0) return true;
+			if (std::memcmp(t + i + bit + 1, p + 1, m - 2) == 0) {
+				return true;
+			}
 			mask &= mask - 1;
 		}
 	}
 
 	// Scalar tail for the remaining start positions.
 	for (; i + m <= n; ++i) {
-		if (t[i] == p[0] && std::memcmp(t + i + 1, p + 1, m - 1) == 0) return true;
+		if (t[i] == p[0] && std::memcmp(t + i + 1, p + 1, m - 1) == 0) {
+			return true;
+		}
 	}
 
 	return false;
@@ -119,8 +131,9 @@ static bool simdSearchExists(std::string_view text, std::string_view pattern) {
  */
 bool hasDanglingBackslash(const std::string& query) {
 	std::size_t run = 0;
-	for (std::size_t i = query.size(); i > 0 && query[i - 1] == '\\'; --i)
+	for (std::size_t i = query.size(); i > 0 && query[i - 1] == '\\'; --i) {
 		++run;
+	}
 	return (run % 2) == 1;
 }
 
@@ -144,7 +157,9 @@ static inline bool isEscapableChar(char c) {
 static void finishTerm(std::string& term, bool& negate, QueryGroup& group) {
 	const bool wasNegated = negate;
 	negate = false;    // reset even when the term is empty (a lone "!")
-	if (term.empty()) return;
+	if (term.empty()) {
+		return;
+	}
 
 	QueryToken qt;
 	qt.original        = std::move(term);
@@ -198,7 +213,9 @@ static void processQueryChar(const std::string& query, std::size_t& i,
 	// A backslash with nothing after it is a dangling escape (mid-typing,
 	// or backspaced onto it). It has no delimiter to escape, so ignore it
 	// instead of searching for a literal '\'.
-	if (c == '\\' && i + 1 == query.size()) return;
+	if (c == '\\' && i + 1 == query.size()) {
+		return;
+	}
 
 	// Backslash escapes only '&', ';', '!' and '\' itself. A backslash
 	// before any other character remains part of the search term.
@@ -277,8 +294,9 @@ std::vector<QueryGroup> buildQueryGroups(const std::string& query,
 	// The last OR-branch is still empty if nothing has accumulated since the
 	// final ';' (checked before finishGroup() flushes it). A pending '!' with
 	// no text yet counts as a started term, so "clon;!" is not an empty branch.
-	if (trailingEmptyGroup)
+	if (trailingEmptyGroup) {
 		*trailingEmptyGroup = sawOr && group.empty() && term.empty() && !negate;
+	}
 
 	finishGroup(term, negate, group, groups);
 	return groups;
@@ -291,7 +309,9 @@ std::vector<QueryGroup> buildQueryGroups(const std::string& query,
 static bool groupsNeedLower(const std::vector<QueryGroup>& groups) {
 	for (const auto& group : groups)
 		for (const auto& qt : group)
-			if (!qt.isCaseSensitive) return true;
+			if (!qt.isCaseSensitive) {
+				return true;
+			}
 	return false;
 }
 
@@ -306,7 +326,9 @@ static bool groupsNeedLower(const std::vector<QueryGroup>& groups) {
 bool groupsHaveNegation(const std::vector<QueryGroup>& groups) {
 	for (const auto& group : groups)
 		for (const auto& qt : group)
-			if (qt.negated) return true;
+			if (qt.negated) {
+				return true;
+			}
 	return false;
 }
 
@@ -343,27 +365,35 @@ static bool matchesAnyGroup(const std::vector<QueryGroup>& groups,
 	for (const auto& group : groups) {
 		for (const auto& qt : group) {
 			if (qt.negated) {
-				if (termHit(qt)) return false;
+				if (termHit(qt)) {
+					return false;
+				}
 			} else {
 				hasPositive = true;
 			}
 		}
 	}
-	if (!hasPositive) return true;   // exclusion-only query
+	if (!hasPositive) {
+		return true;   // exclusion-only query
+	}
 
 	// Pass 2: OR over groups, AND over each group's positive terms.
 	for (const auto& group : groups) {
 		bool groupHasPositive = false;
 		bool allMatch = true;
 		for (const auto& qt : group) {
-			if (qt.negated) continue;
+			if (qt.negated) {
+				continue;
+			}
 			groupHasPositive = true;
 			if (!termHit(qt)) {
 				allMatch = false;
 				break;
 			}
 		}
-		if (groupHasPositive && allMatch) return true;
+		if (groupHasPositive && allMatch) {
+			return true;
+		}
 	}
 	return false;
 }
@@ -382,14 +412,17 @@ namespace {
 		template <class Entry, class Index>
 		Indices filterRange(const std::vector<Entry>& files, const std::string& query, const LowerCache* cache,
 			std::size_t count, Index index) {
-			if (files.empty() || !count || query.empty()) return {};
+			if (files.empty() || !count || query.empty()) {
+				return {};
+			}
 
 			const auto groups = buildQueryGroups(query);
 			Indices result;
 			result.reserve(count);
 			if (groups.empty()) {
-				for (std::size_t i = 0; i < count; ++i)
+				for (std::size_t i = 0; i < count; ++i) {
 					result.push_back(index(i));
+				}
 				return result;
 			}
 
@@ -400,8 +433,9 @@ namespace {
 				Indices hits;
 				hits.reserve((last - first) / 4);
 				std::string scratch;
-				if (useScratch)
+				if (useScratch) {
 					scratch.reserve(256);
+				}
 
 				for (auto pos = first; pos < last; ++pos) {
 					const auto i = index(pos);
@@ -414,8 +448,9 @@ namespace {
 					} else if (lower) {
 						key = &(*cache)[i];
 					}
-					if (matchesAnyGroup(groups, path, key))
+					if (matchesAnyGroup(groups, path, key)) {
 						hits.push_back(i);
+					}
 				}
 				return hits;
 			};

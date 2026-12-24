@@ -45,7 +45,9 @@ namespace write_screen_detail {
 		const int savedErrno = posix::error();
 
 		if (g_prevInt.sa_flags & posix::kSA_SIGINFO) {
-			if (posix::signalAction(g_prevInt)) posix::signalAction(g_prevInt)(sig, info, ctx);
+			if (posix::signalAction(g_prevInt)) {
+				posix::signalAction(g_prevInt)(sig, info, ctx);
+			}
 		} else if (posix::signalHandler(g_prevInt) != posix::defaultSignal() && posix::signalHandler(g_prevInt) != posix::ignoreSignal()) {
 			posix::signalHandler(g_prevInt)(sig);
 		}
@@ -64,8 +66,9 @@ namespace write_screen_detail {
  */
 static std::size_t wrappedRows(const std::vector<std::size_t>& widths, std::size_t cols) {
 	std::size_t rows = 0;
-	for (auto width : widths)
+	for (auto width : widths) {
 		rows += std::max<std::size_t>(1, (width + cols - 1) / cols);
+	}
 	return rows;
 }
 
@@ -76,10 +79,14 @@ static void repaintConfirmation(const ConfirmationPainter& paint,
 	std::size_t& drawnCols, std::vector<std::size_t>& drawnWidths) {
 	ConfirmWake::drain();
 	const auto size = terminalSize();
-	if (!size.known() || size.cols == drawnCols) return;
+	if (!size.known() || size.cols == drawnCols) {
+		return;
+	}
 	drawnCols = size.cols;
 	editorSetScreenSize(size.rows, size.cols);
-	if (wrappedRows(drawnWidths, drawnCols) >= size.rows) return;
+	if (wrappedRows(drawnWidths, drawnCols) >= size.rows) {
+		return;
+	}
 
 	SyncOutput sync;
 	drawnWidths = paint(drawnCols);
@@ -92,7 +99,9 @@ static void repaintConfirmation(const ConfirmationPainter& paint,
  */
 std::optional<std::string> readWriteConfirmation(const std::string& prompt,
 	ConfirmationPainter paint, std::size_t drawnCols, std::vector<std::size_t> drawnWidths) {
-	if (!ConfirmWake::start()) return editLineWithResize(prompt);
+	if (!ConfirmWake::start()) {
+		return editLineWithResize(prompt);
+	}
 	/** @brief Detach the confirmation wake handler when the prompt closes. */
 	struct WakeGuard {
 		/** @brief Detach the signal handler after the editor callbacks are restored. */
@@ -262,12 +271,20 @@ public:
 		bool verificationRequested = false;
 		for (const auto& prog : finalRows_) {
 			const bool complete = prog.completed.load();
-			if (complete) ++completed;
-			else if (prog.failed.load()) ++failed;
-			if (complete || prog.writeCompleted.load()) ++written;
+			if (complete) {
+				++completed;
+			}
+			else if (prog.failed.load()) {
+				++failed;
+			}
+			if (complete || prog.writeCompleted.load()) {
+				++written;
+			}
 			if (prog.verifyRequested) {
 				verificationRequested = true;
-				if (complete) ++verified;
+				if (complete) {
+					++verified;
+				}
 			}
 		}
 
@@ -335,12 +352,17 @@ public:
 	 * SIGWINCH handler. Safe to call more than once.
 	 */
 	void stop() {
-		if (!thread_.joinable()) return;
+		if (!thread_.joinable()) {
+			return;
+		}
 		stop_.store(true, std::memory_order_release);
 
-		if (relay_.joinable())
+		if (relay_.joinable()) {
 			write_screen_detail::WriteWake::notify('s');
-		if (relay_.joinable()) relay_.join();
+		}
+		if (relay_.joinable()) {
+			relay_.join();
+		}
 
 		{ std::lock_guard<std::mutex> lk(syncPtr_->mutex); }
 		syncPtr_->cv.notify_all();
@@ -352,8 +374,12 @@ public:
 private:
 	/** @brief Select the final status in cancellation, failure, success order. */
 	std::string resultLabel(std::size_t completed, std::size_t failed) const {
-		if (finalCancelled_) return wt_.colorWarning + "INTERRUPTED";
-		if (!failed) return wt_.colorSuccess + "COMPLETED";
+		if (finalCancelled_) {
+			return wt_.colorWarning + "INTERRUPTED";
+		}
+		if (!failed) {
+			return wt_.colorSuccess + "COMPLETED";
+		}
 		return completed ? wt_.colorWarning + "PARTIAL" : wt_.colorFailure + "FAILED";
 	}
 
@@ -371,7 +397,9 @@ private:
 	 * @brief Pad the displayed text to its target width.
 	 */
 	static std::string padRight(std::string s, std::size_t target) {
-		if (s.size() < target) s.append(target - s.size(), ' ');
+		if (s.size() < target) {
+			s.append(target - s.size(), ' ');
+		}
 		return s;
 	}
 
@@ -403,7 +431,9 @@ private:
 		using namespace write_screen_detail;
 
 		posix::SignalAction cur {};
-		if (posix::sigaction(posix::kSIGINT, nullptr, &cur) != 0) return;
+		if (posix::sigaction(posix::kSIGINT, nullptr, &cur) != 0) {
+			return;
+		}
 		if (!(cur.sa_flags & posix::kSA_SIGINFO) &&
 			(posix::signalHandler(cur) == posix::defaultSignal() || posix::signalHandler(cur) == posix::ignoreSignal())) return;
 
@@ -413,7 +443,9 @@ private:
 		posix::signalAction(sa) = onWriteInt;
 		sa.sa_flags     = posix::kSA_SIGINFO | (cur.sa_flags & posix::kSA_RESTART);
 		sa.sa_mask      = cur.sa_mask;
-		if (posix::sigaction(posix::kSIGINT, &sa, nullptr) != 0) return;
+		if (posix::sigaction(posix::kSIGINT, &sa, nullptr) != 0) {
+			return;
+		}
 
 		cancelChained_ = true;
 	}
@@ -433,8 +465,9 @@ private:
 				posix::sigaction(posix::kSIGINT, &g_prevInt, nullptr);
 			cancelChained_ = false;
 		}
-		if (!pollFallback_)
+		if (!pollFallback_) {
 			WriteWake::stop();
+		}
 	}
 
 	// Blocks in read() until the handler (or stop()) writes a byte. Zero CPU
@@ -446,13 +479,18 @@ private:
 		char buf[64];
 		for (;;) {
 			const posix::ssize_t n = posix::read(write_screen_detail::WriteWake::fd(), buf, sizeof buf);
-			if (n < 0 && posix::error() == posix::kEINTR) continue;
-			if (n <= 0 || stop_.load(std::memory_order_acquire)) break;
+			if (n < 0 && posix::error() == posix::kEINTR) {
+				continue;
+			}
+			if (n <= 0 || stop_.load(std::memory_order_acquire)) {
+				break;
+			}
 
 			// 'w' = SIGWINCH, 'c' = SIGINT. Either way the waiters are
 			// notified below; only a resize sets the resize flag.
-			if (std::memchr(buf, 'w', n))
+			if (std::memchr(buf, 'w', n)) {
 				resizeSignalled_.store(true, std::memory_order_release);
+			}
 			{ std::lock_guard<std::mutex> lk(syncPtr_->mutex); }   // pairs with the keeper's predicate check
 			syncPtr_->cv.notify_all();
 		}
@@ -471,7 +509,9 @@ private:
 		rowShortNames_.reserve(progressData_.size());
 		for (const auto& prog : progressData_) {
 			auto [it, inserted] = deviceNames.try_emplace(prog.device);
-			if (inserted) it->second = getDriveName(prog.device);
+			if (inserted) {
+				it->second = getDriveName(prog.device);
+			}
 			rowShortNames_.push_back(it->second);
 			maxDeviceLen_ = std::max(maxDeviceLen_, prog.device.size());
 			maxNameWidth_ = std::max(maxNameWidth_, utf8Cols(rowShortNames_.back()));
@@ -516,7 +556,9 @@ private:
 	 * @brief Repaint the completed batch when the terminal changes size.
 	 */
 	void handleFinishedPhaseResize(bool resizeEvt) {
-		if (!((resizeEvt || pollFallback_) && promptText_.empty())) return;
+		if (!((resizeEvt || pollFallback_) && promptText_.empty())) {
+			return;
+		}
 		// Finished and no prompt registered: the keeper owns resize
 		// repaints. With a prompt, the resize hook calls repaint().
 		const auto size = terminalSize();
@@ -563,7 +605,9 @@ private:
 			// Fallback (no signal relay): also wake every kPoll to check size.
 			if (!finishedPhase || pollFallback_) {
 				auto deadline = finishedPhase ? clock::now() + kPoll : lastDraw + kPulse;
-				if (pollFallback_) deadline = std::min(deadline, clock::now() + kPoll);
+				if (pollFallback_) {
+					deadline = std::min(deadline, clock::now() + kPoll);
+				}
 				syncPtr_->cv.wait_until(lk, deadline, pred);
 			} else {
 				syncPtr_->cv.wait(lk, pred);
@@ -579,7 +623,9 @@ private:
 	 */
 	void renderLocked() {
 		const auto size = terminalSize();
-		if (!size.known()) return;       // size unknown: skip
+		if (!size.known()) {
+			return;       // size unknown: skip
+		}
 		const bool resized = lastSize_.known() && size != lastSize_;
 		renderLocked(size, resized);
 	}
@@ -602,7 +648,9 @@ private:
 			// movement is used instead of \033[s / \033[u because a saved absolute
 			// cursor position goes stale when the terminal re-wraps.
 			const auto up = wrappedRows(lastRowWidths_, cols);
-			if (up > 0) frame += "\033[" + std::to_string(up) + "A";
+			if (up > 0) {
+				frame += "\033[" + std::to_string(up) + "A";
+			}
 			frame += "\r\033[J";
 		}
 		lastSize_ = {cols, rows};
@@ -654,9 +702,15 @@ private:
 		bool half = (steps % 2) != 0;
 
 		std::string bar, empty;
-		for (int j = 0; j < full; ++j) bar += (showReadback ? "⠶" : "▇");
-		if (half)                      bar += (showReadback ? "⠆" : "▄");
-		for (int j = 0; j < BAR_WIDTH - full - (half ? 1 : 0); ++j) empty += (showReadback ? " " : "░");
+		for (int j = 0; j < full; ++j) {
+			bar += (showReadback ? "⠶" : "▇");
+		}
+		if (half) {
+			bar += (showReadback ? "⠆" : "▄");
+		}
+		for (int j = 0; j < BAR_WIDTH - full - (half ? 1 : 0); ++j) {
+			empty += (showReadback ? " " : "░");
+		}
 
 		return {std::move(bar), std::move(empty)};
 	}
@@ -667,9 +721,15 @@ private:
 	 * Preserves completion, failure and cancellation precedence and the existing status colors.
 	 */
 	void appendRowStatus(std::string& row, const RowSpeed& speed) {
-		if (speed.completed)      row.append(wt_.colorSuccess);
-		else if (speed.failed)    row.append(wt_.colorFailure);
-		else if (speed.cancelled) row.append(wt_.colorWarning);
+		if (speed.completed) {
+			row.append(wt_.colorSuccess);
+		}
+		else if (speed.failed) {
+			row.append(wt_.colorFailure);
+		}
+		else if (speed.cancelled) {
+			row.append(wt_.colorWarning);
+		}
 		else                     row.append(color);
 		row.append(speed.status);
 	}
@@ -723,7 +783,9 @@ private:
 		row.append(color);
 		row.append(maxStatusSpeedWidth - speed.status.size() - utf8Cols(speed.text), ' ');
 		row.append(speed.text);
-		if (speed.completed) row.append(" (avg)");
+		if (speed.completed) {
+			row.append(" (avg)");
+		}
 
 		// Last line of defense: if the terminal is too narrow even for the
 		// truncated row, cut the row instead of letting it wrap.
@@ -738,7 +800,9 @@ private:
 	 * @brief Render the current USB screen while holding the display lock.
 	 */
 	void renderLocked(TermSize termSize, bool resized) {
-		if (!termSize.known()) return;   // also guards the division below
+		if (!termSize.known()) {
+			return;   // also guards the division below
+		}
 
 		const bool finished = (phase_ == Phase::Finished);
 		const auto& rowsData = finished ? finalRows_ : progressData_;

@@ -16,7 +16,9 @@ namespace {
 	 * @brief Report an unmet native editor assertion.
 	 */
 	void check(bool ok, const char* message) {
-		if (!ok) throw std::runtime_error(message);
+		if (!ok) {
+			throw std::runtime_error(message);
+		}
 	}
 	using Line = std::optional<std::string>;
 	int ticks = 0, listings = 0, resizeTicks = 0;
@@ -147,7 +149,9 @@ namespace {
 		check(std::string_view(matches[0]) == "alp" && std::string_view(matches[1]) == "alpha" && std::string_view(matches[2]) == "alpine" && matches.size() == 3, "completion list format");
 		++listings;
 		// The parent interleaves ordinary typeahead and the CPR response.
-		if (listings == 1) check(editorQueryCursorRow() == 7, "cursor row");
+		if (listings == 1) {
+			check(editorQueryCursorRow() == 7, "cursor row");
+		}
 	}
 
 	/**
@@ -529,7 +533,9 @@ namespace {
 				check(ms > 0, "PTY timeout");
 				posix::pollfd p{fd, posix::kPOLLIN, 0};
 				int ready = posix::poll(&p, 1, static_cast<int>(ms));
-				if (ready < 0 && posix::error() == posix::kEINTR) continue;
+				if (ready < 0 && posix::error() == posix::kEINTR) {
+					continue;
+				}
 				check(ready > 0, "PTY poll");
 				char buf[8192];
 				posix::ssize_t n = posix::read(fd, buf, sizeof(buf));
@@ -612,9 +618,13 @@ namespace {
 		p.pid = posix::fork();
 		if (p.pid == 0) {
 			posix::close(p.fd);
-			if (posix::setsid() < 0) posix::_exit(1);
+			if (posix::setsid() < 0) {
+				posix::_exit(1);
+			}
 			for (int fd : {0, 1, 2}) if (posix::dup2(slave, fd) < 0) posix::_exit(1);
-			if (slave > 2) posix::close(slave);
+			if (slave > 2) {
+				posix::close(slave);
+			}
 			posix::_exit(missedResizeChild("DETACHED-RESIZE> "));
 		}
 		posix::close(slave);
@@ -647,13 +657,17 @@ namespace {
 	int jobResizeSupervisor(int trigger) {
 		posix::alarm(18);
 		int ready[2];
-		if (posix::pipe(ready) != 0) return 1;
+		if (posix::pipe(ready) != 0) {
+			return 1;
+		}
 		const auto pid = posix::fork();
 		if (pid == 0) {
 			posix::close(ready[1]);
 			posix::close(trigger);
 			char byte{};
-			if (posix::read(ready[0], &byte, 1) != 1) posix::_exit(1);
+			if (posix::read(ready[0], &byte, 1) != 1) {
+				posix::_exit(1);
+			}
 			posix::close(ready[0]);
 			posix::_exit(missedResizeChild("JOB-RESIZE> "));
 		}
@@ -716,7 +730,9 @@ int main() {
 		testJobResize();
 		p.pid = posix::forkpty(&p.fd, nullptr, nullptr, nullptr);
 		check(p.pid >= 0, "forkpty");
-		if (p.pid == 0) return child();
+		if (p.pid == 0) {
+			return child();
+		}
 		p.wait("EDIT> ");
 		p.wait("IDLE-HOOK");
 		p.send("abc\033[DX\033[Cdef\n");

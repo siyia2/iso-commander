@@ -49,9 +49,12 @@ namespace WriteExecution {
 			std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
 				const int c = naturalCompare(validPairsIn[a].first.filename,
 					validPairsIn[b].first.filename);
-				if (c != 0) return c < 0;
-				if (validPairsIn[a].second != validPairsIn[b].second)
+				if (c != 0) {
+					return c < 0;
+				}
+				if (validPairsIn[a].second != validPairsIn[b].second) {
 					return validPairsIn[a].second < validPairsIn[b].second;
+				}
 				return a < b;
 			});
 
@@ -65,8 +68,9 @@ namespace WriteExecution {
 			auto& row = progress.emplace_back(iso.filename, device, iso.sizeStr, iso.path);
 			row.verifyRequested = verify;
 			row.bufferedWrites = buffered;
-			if (screenSync)
+			if (screenSync) {
 				row.cancelToken = screenSync->cancellation.get_token();
+			}
 		}
 		return progressPtr;
 	}
@@ -160,13 +164,16 @@ namespace {
 		if (success) {
 			progress.writeCompleted.store(true);
 			progress.completed.store(true);
-			if (syncPtr)
+			if (syncPtr) {
 				syncPtr->completedTasks.fetch_add(1);
+			}
 		} else if (!progress.cancelObserved.load()) {
 			progress.failed.store(true);
 		}
 
-		if (!syncPtr) return;
+		if (!syncPtr) {
+			return;
+		}
 		syncPtr->finishedTasks.fetch_add(1);
 
 		{
@@ -197,7 +204,9 @@ namespace {
 	/** @brief Wait for submitted writers without consuming their results. */
 	void waitForWriterFutures(std::vector<std::future<void>>& futures) {
 		for (auto& future : futures)
-			if (future.valid()) future.wait();
+			if (future.valid()) {
+				future.wait();
+			}
 	}
 
 	// Wait for all tasks to finish. Each task's notify_all() wakes this
@@ -222,8 +231,9 @@ namespace {
 		if (writeScreenCancelWakeable(screen)) {
 			sync.cv.wait(lock, done);
 		} else {
-			while (!done())
+			while (!done()) {
 				sync.cv.wait_for(lock, std::chrono::milliseconds(500), done);
+			}
 		}
 	}
 } // namespace
@@ -336,7 +346,9 @@ std::shared_ptr<WriteScreen> WriteExecution::performWithWriter(
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	const bool cancelled = GlobalState::g_operationCancelled.load() &&
 		syncPtr->finishedTasks.load() < totalTasks;
-	if (cancelled) syncPtr->cancellation.request_stop();
+	if (cancelled) {
+		syncPtr->cancellation.request_stop();
+	}
 
 	const bool succeeded = finishWriteScreen(*screen, batchElapsed);
 
@@ -393,7 +405,9 @@ void writeToUsb(const std::string& input, const std::vector<std::string>& isoFil
 	GlobalState::g_operationCancelled.store(false);
 
 	tokenizeInput(input, isoFiles, indicesToProcess);
-	if (indicesToProcess.empty()) return;
+	if (indicesToProcess.empty()) {
+		return;
+	}
 
 	std::vector<IsoInfo> selectedIsos;
 	for (int idx : indicesToProcess) {
@@ -401,14 +415,20 @@ void writeToUsb(const std::string& input, const std::vector<std::string>& isoFil
 		std::filesystem::path fsPath(path);
 		std::error_code ec;
 		auto size = std::filesystem::file_size(fsPath, ec);
-		if (ec) continue;
+		if (ec) {
+			continue;
+		}
 		selectedIsos.emplace_back(makeIsoInfo(path, fsPath, size));
 	}
 
-	if (selectedIsos.empty()) return;
+	if (selectedIsos.empty()) {
+		return;
+	}
 
 	auto validPairs = collectDeviceMappings(selectedIsos);
-	if (validPairs.empty()) return;
+	if (validPairs.empty()) {
+		return;
+	}
 
 	auto screen = performWriteOperation(validPairs, nullptr, write2usbChecksumEnabled());
 

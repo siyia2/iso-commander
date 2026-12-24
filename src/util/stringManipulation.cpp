@@ -22,13 +22,15 @@ void toLowerInPlace(std::string& str) {
 	// also supports the standalone unit runner's default C locale.
 	static const auto lower = [] {
 		std::array<unsigned char, 256> table{};
-		for (std::size_t i = 0; i < table.size(); ++i)
+		for (std::size_t i = 0; i < table.size(); ++i) {
 			table[i] = static_cast<unsigned char>(std::tolower(static_cast<int>(i)));
+		}
 		return table;
 	}();
 
-	for (char& c : str)
+	for (char& c : str) {
 		c = static_cast<char>(lower[static_cast<unsigned char>(c)]);
+	}
 }
 
 /**
@@ -66,10 +68,14 @@ static std::string shortenDirectory(std::string_view originalDir) {
 		std::size_t length = component.size() > 1 ? 1 : 0;
 		for (; length < component.size(); ++length) {
 			const char c = component[length];
-			if (c == ' ' || c == '-' || c == '_' || c == '.') break;
+			if (c == ' ' || c == '-' || c == '_' || c == '.') {
+				break;
+			}
 		}
 		processedDir.append(component.substr(0, length));
-		if (slash == std::string_view::npos) break;
+		if (slash == std::string_view::npos) {
+			break;
+		}
 		processedDir.push_back('/');
 		originalDir.remove_prefix(slash + 1);
 	}
@@ -100,12 +106,16 @@ static std::string shortenDirectory(std::string_view originalDir) {
 std::pair<std::string_view, std::string_view> extractDirectoryAndFilename(std::string_view path, const std::string& location) {
 	const auto lastSlashPos = path.find_last_of('/');
 
-	if (lastSlashPos == std::string_view::npos) return {"", path};
+	if (lastSlashPos == std::string_view::npos) {
+		return {"", path};
+	}
 	const auto filename = path.substr(lastSlashPos + 1);
 	const std::string_view originalDir = path.substr(0, lastSlashPos);
 
 	// 2. Check for "Full Path" flags (no processing needed)
-	if (shouldShowFullPath(location)) return {originalDir, filename};
+	if (shouldShowFullPath(location)) {
+		return {originalDir, filename};
+	}
 
 	// 3. Fast-Path: Transparent Cache Lookup
 	if (auto it = GlobalCaches::transformationCache.find(originalDir);
@@ -131,7 +141,9 @@ std::pair<std::string_view, std::string_view> extractDirectoryAndFilename(std::s
  */
 std::string trimWhitespace(const std::string& str) {
 	std::size_t first = str.find_first_not_of(" \t\n\r\f\v");
-	if (first == std::string::npos) return "";
+	if (first == std::string::npos) {
+		return "";
+	}
 	std::size_t last = str.find_last_not_of(" \t\n\r\f\v");
 
 	const auto trimmed = std::string_view(str).substr(first, last - first + 1);
@@ -148,7 +160,9 @@ std::string trimWhitespace(const std::string& str) {
 
 /** @brief Preserve interior empty fields but omit a final empty field. */
 bool nextSemicolonPath(std::string_view& input, std::string_view& path) {
-	if (input.empty()) return false;
+	if (input.empty()) {
+		return false;
+	}
 	const auto end = input.find(';');
 	path = input.substr(0, end);
 	input.remove_prefix(end == std::string_view::npos ? input.size() : end + 1);

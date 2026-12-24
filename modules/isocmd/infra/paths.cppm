@@ -41,5 +41,4 @@ export {
 		/** @brief Maximum database size in bytes (1 MiB, including newline separators). */
 		inline constexpr std::uintmax_t maxDatabaseSize = 1024 * 1024 * 1;
 	} // namespace GlobalState
-
 }

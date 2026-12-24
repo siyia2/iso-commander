@@ -72,12 +72,17 @@ namespace isocmd_tests {
 		std::string chunk(4*1024*1024, 'x'); std::size_t sent = 0;
 		while (sent<chunk.size() && std::chrono::steady_clock::now()<deadline) {
 			const auto n = posix::write(fd, chunk.data()+sent, chunk.size()-sent);
-			if (n>0) sent += static_cast<std::size_t>(n);
-			else if (n<0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR)) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			if (n>0) {
+				sent += static_cast<std::size_t>(n);
+			}
+			else if (n<0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR)) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			}
 			else break;
 		}
-		while (bytes.load() == 0 && std::chrono::steady_clock::now()<deadline)
+		while (bytes.load() == 0 && std::chrono::steady_clock::now()<deadline) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
 		return sent == chunk.size() && bytes.load() == chunk.size();
 	}
 
@@ -119,7 +124,9 @@ namespace isocmd_tests {
 			 * @brief Close the pipe descriptor used to coordinate cancellation.
 			 */
 			~Pipe() {
-				if (fd >= 0) posix::close(fd);
+				if (fd >= 0) {
+					posix::close(fd);
+				}
 			} } pipe{posix::open(fifo.c_str(), posix::kO_RDWR|posix::kO_NONBLOCK|posix::kO_CLOEXEC)};
 
 		CHECK(pipe.fd >= 0);
@@ -146,7 +153,9 @@ namespace isocmd_tests {
 				posix::kill(pid, posix::kSIGKILL);
 				while (posix::waitpid(pid, nullptr, 0) < 0 && posix::error() == posix::kEINTR) {}
 			}
-			if (fd >= 0) posix::close(fd);
+			if (fd >= 0) {
+				posix::close(fd);
+			}
 		}
 	};
 
@@ -169,9 +178,12 @@ namespace isocmd_tests {
 		std::size_t sent = 0;
 		while (sent < chunk.size() && std::chrono::steady_clock::now() < deadline) {
 			const auto n = posix::write(fd, chunk.data()+sent, chunk.size()-sent);
-			if (n > 0) sent += static_cast<std::size_t>(n);
-			else if (n < 0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR))
+			if (n > 0) {
+				sent += static_cast<std::size_t>(n);
+			}
+			else if (n < 0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR)) {
 				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			}
 			else break;
 		}
 		CHECK(sent == chunk.size());
@@ -205,8 +217,12 @@ namespace isocmd_tests {
 	/** @brief Check whether the fixture filesystem can store and lock recovery markers. */
 	static bool supportsCopyRecovery(const fs::path& path) {
 		ReadFd file(path);
-		if (posix::flock(file.fd, posix::kLOCK_EX | posix::kLOCK_NB) != 0) return false;
-		if (posix::fsetxattr(file.fd, "user.isocmd.probe", "1", 1, 0) != 0) return false;
+		if (posix::flock(file.fd, posix::kLOCK_EX | posix::kLOCK_NB) != 0) {
+			return false;
+		}
+		if (posix::fsetxattr(file.fd, "user.isocmd.probe", "1", 1, 0) != 0) {
+			return false;
+		}
 		CHECK(posix::fremovexattr(file.fd, "user.isocmd.probe") == 0);
 		return true;
 	}

@@ -29,8 +29,9 @@ namespace isocmd_tests {
 		CHECK(parseIndexRange("1-" + overflow, lo, hi) == ParseResult::OutOfRange);
 		CHECK(parseIndexRange(overflow + "-x", lo, hi) == ParseResult::Malformed);
 		CHECK(parseIndexRange("x-" + overflow, lo, hi) == ParseResult::Malformed);
-		for (std::string_view token : {"", "0", "01", "-1", "+1", "1-", "1-2-3", "1^", "1-02", "1x"})
+		for (std::string_view token : {"", "0", "01", "-1", "+1", "1-", "1-2-3", "1^", "1-02", "1x"}) {
 			CHECK(parseIndexRange(token, lo, hi) == ParseResult::Malformed);
+		}
 	}
 
 	/**

@@ -120,7 +120,9 @@ namespace MappingPrompt {
 	 * @return false If within safe execution limits.
 	 */
 	bool checkWriteJobsExceedThreadPool(ThreadPool& pool, const std::vector<IsoInfo>& selectedIsos, const WriteTheme& wt) {
-		if (selectedIsos.size() <= pool.threadCount()) return false;
+		if (selectedIsos.size() <= pool.threadCount()) {
+			return false;
+		}
 		auto render = [&] {
 			SyncOutput sync;
 			clearScrollBuffer();
@@ -157,7 +159,9 @@ namespace MappingPrompt {
 		}
 
 		std::sort(deviceInfos.begin(), deviceInfos.end(), [](const DeviceInfo& a, const DeviceInfo& b) {
-			if (a.error != b.error) return !a.error;
+			if (a.error != b.error) {
+				return !a.error;
+			}
 			return a.size > b.size;
 		});
 		return deviceInfos;
@@ -174,15 +178,21 @@ namespace MappingPrompt {
 		if (!displayConfig::toggleNamesOnly) {
 			if (auto shown = fitListDirectory(dir, fixed + utf8Cols(name), usableCols)) {
 				row += wt.pathCol;
-				if (shown->size() < dir.size()) row += "…";
+				if (shown->size() < dir.size()) {
+					row += "…";
+				}
 				appendText(row, {*shown, "/"});
 			}
 		}
 		const auto nameStart = row.size();
 		appendText(row, {wt.fileCol, name});
-		if (usableCols > fixed + 1) fitRowToWidth(row, nameStart, usableCols - fixed);
+		if (usableCols > fixed + 1) {
+			fitRowToWidth(row, nameStart, usableCols - fixed);
+		}
 		appendText(row, {" ", UI::Palette::DimGray, "(", wt.sizeCol, iso.sizeStr, UI::Palette::DimGray, ")"});
-		if (usableCols && usableCols <= fixed + 1) fitRowToWidth(row, 0, usableCols);
+		if (usableCols && usableCols <= fixed + 1) {
+			fitRowToWidth(row, 0, usableCols);
+		}
 		return row;
 	}
 
@@ -226,8 +236,9 @@ namespace MappingPrompt {
 					appendText(text, {wt.deviceCol, " ", dev.path, wt.infoLabel, " <", dev.driveName,
 						"> ", UI::Palette::DimGray, "(", wt.sizeCol, dev.sizeStr, UI::Palette::DimGray, ")"});
 					const auto status = WriteValidation::deviceStatusLabel(dev.path, paths, mountSources);
-					if (!status.empty())
+					if (!status.empty()) {
 						appendText(text, {wt.colorFailure, " ", status, wt.editorResetCol});
+					}
 					text += '\n';
 				}
 			}
@@ -339,8 +350,9 @@ namespace MappingPrompt {
 		};
 		auto ans = readWriteConfirmation(confirmPrompt, repaint, drawnCols, std::move(drawnWidths))
 			.value_or(std::string{});
-		while (!ans.empty() && std::isspace(static_cast<unsigned char>(ans.back())))
+		while (!ans.empty() && std::isspace(static_cast<unsigned char>(ans.back()))) {
 			ans.pop_back();
+		}
 
 		return ans == "y" || ans == "Y";
 	}
@@ -410,7 +422,9 @@ namespace {
 		auto nextProbe = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
 		std::function<void()> refresh = [&] {
 			const auto now = std::chrono::steady_clock::now();
-			if (now < nextProbe) return;
+			if (now < nextProbe) {
+				return;
+			}
 			nextProbe = now + std::chrono::milliseconds(300);
 			auto devices = discover();
 			auto identities = captureDeviceIdentities(devices);
@@ -421,7 +435,9 @@ namespace {
 				deviceIdentities = std::move(identities);
 			}
 			auto updated = devicePrompt.render(terminalSize().cols);
-			if (updated == frame) return;
+			if (updated == frame) {
+				return;
+			}
 			frame = std::move(updated);
 			SyncOutput sync;
 			clearScrollBuffer();
@@ -476,11 +492,15 @@ namespace {
 		const std::vector<IsoInfo>& sortedIsos, WriteMapping::Validate validate,
 		bool noPermissions, std::size_t expectedCount, std::vector<std::string>& validationErrors,
 		WriteMapping::ValidateConfirmed validateConfirmed, const std::vector<std::pair<std::string, std::uint64_t>>& sizes) {
-		if (!validationErrors.empty()) return {};
+		if (!validationErrors.empty()) {
+			return {};
+		}
 		auto checkedPairs = validateConfirmed
 			? validateConfirmed(deviceMap, sortedIsos, noPermissions, validationErrors, sizes)
 			: validate(deviceMap, sortedIsos, noPermissions, validationErrors);
-		if (!validationErrors.empty()) return {};
+		if (!validationErrors.empty()) {
+			return {};
+		}
 		if (checkedPairs.size() != expectedCount) {
 			validationErrors.emplace_back("Device mappings changed; select the devices again");
 			return {};
@@ -521,7 +541,9 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 	while (true) {
 		TerminalStateGuard termGuard;
 		ThreadPool& pool = getStaticThreadPool();
-		if (MappingPrompt::checkWriteJobsExceedThreadPool(pool, selectedIsos, wt)) return {};
+		if (MappingPrompt::checkWriteJobsExceedThreadPool(pool, selectedIsos, wt)) {
+			return {};
+		}
 
 		displayErrors();
 
@@ -542,11 +564,17 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 
 		std::optional<SyncOutput> promptFrame;
 		auto deviceInput = readDeviceMapping(devicePrompt, usbDevices, deviceIdentities, discover, promptFrame);
-		if (!deviceInput) return {};
+		if (!deviceInput) {
+			return {};
+		}
 
 		auto& mainInputString = *deviceInput;
-		if (mainInputString.empty()) continue;
-		if (mainInputString == "\x1b") return {};
+		if (mainInputString.empty()) {
+			continue;
+		}
+		if (mainInputString == "\x1b") {
+			return {};
+		}
 		if (mainInputString == "?") {
 			helpMappings();
 			continue;

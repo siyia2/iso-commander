@@ -100,7 +100,9 @@ namespace isocmd_tests {
 		 * @brief Leave the fixture through the selected exit path.
 		 */
 		void leave(int path) {
-			if (path == 2) throw Unwind{};
+			if (path == 2) {
+				throw Unwind{};
+			}
 		}
 
 		/**
@@ -110,7 +112,9 @@ namespace isocmd_tests {
 			key(pgUp, pgup_handler); key(pgDown, pgdn_handler);
 			key(esc, exit_handler);
 			const char* keys[] = {"*", "/", "P", "C", "R", "~", "?"};
-			for (std::size_t i = 0; i < commands.size(); ++i) key(keys[i], commands[i]);
+			for (std::size_t i = 0; i < commands.size(); ++i) {
+				key(keys[i], commands[i]);
+			}
 		}
 
 		/**
@@ -124,22 +128,32 @@ namespace isocmd_tests {
 			checkSelectionBindings(commands);
 			reset_custom_keybindingsForSelect();
 			allExitPaths([&](int exit) {
-				for (auto k : keys) key(k, editorInsertKey);
+				for (auto k : keys) {
+					key(k, editorInsertKey);
+				}
 				historyKeys(); key(esc, exit_handler);
 				LineEditorKeybindingGuard guard;
 				checkSelectionBindings(commands);
 				reset_custom_keybindingsForCpMvWrite2Usb();
-				for (auto k : {"*", "/", "P", "C", "R", "~"}) key(k, editorInsertKey);
+				for (auto k : {"*", "/", "P", "C", "R", "~"}) {
+					key(k, editorInsertKey);
+				}
 				key("?", help_handler);
 				guard.restore(); checkSelectionBindings(commands);
 				reset_custom_keybindingsForRm();
-				for (auto k : keys) key(k, editorInsertKey);
+				for (auto k : keys) {
+					key(k, editorInsertKey);
+				}
 				guard.restore(); checkSelectionBindings(commands);
 				g_editorPendingText = "selection input";
-				if (exit == 1) return;
+				if (exit == 1) {
+					return;
+				}
 				leave(exit);
 			}, [&] {
-				for (auto k : keys) key(k, editorInsertKey);
+				for (auto k : keys) {
+					key(k, editorInsertKey);
+				}
 				historyKeys(); key(esc, exit_handler);
 				CHECK(g_editorPendingText.empty());
 			});
@@ -166,7 +180,9 @@ namespace isocmd_tests {
 					key("\t", completePrompt); key("\f", clearScreenAndBuffer);
 					CHECK(editorCompletionHook == completeSpecialCommands);
 					editorAddHistory("temporary search");
-					if (path == 1) return;
+					if (path == 1) {
+						return;
+					}
 					leave(path);
 				};
 				try { run(); CHECK(path != 2); } catch (const Unwind&) { CHECK(path == 2); }
@@ -193,7 +209,9 @@ namespace isocmd_tests {
 					g_editorCompletionMode = 1;
 					key("\f", clearScreenAndBuffer); key("\t", completePrompt);
 					key(esc, sentinelKey); CHECK(editorStartupHook == sentinelHook);
-					if (path == 1) return;
+					if (path == 1) {
+						return;
+					}
 					leave(path);
 				};
 				try { run(); CHECK(path != 2); } catch (const Unwind&) { CHECK(path == 2); }
@@ -207,7 +225,9 @@ namespace isocmd_tests {
 				EditorFormFeedGuard guard;
 				editorBindKey('\f', sentinelKey);
 				key("\f", sentinelKey);
-				if (exit == 1) return;
+				if (exit == 1) {
+					return;
+				}
 				leave(exit);
 			}, [] { key("\f", ignoreEditorKeybinding); key("\t", sentinelKey); });
 			g_editorCompletionMode = 1;
@@ -249,7 +269,9 @@ namespace isocmd_tests {
 					resetLivePreviewIteration();
 					CHECK(repaintLivePreviewOnResizeIfConfigured() && livePreviewWasRepainted());
 					CHECK(GlobalState::ITEMS_PER_PAGE == pageSize && !activeFilter.has_value());
-					if (path == 1) return;
+					if (path == 1) {
+						return;
+					}
 					leave(path);
 				};
 				try { run(); CHECK(path != 2); } catch (const Unwind&) { CHECK(path == 2); }
@@ -279,7 +301,9 @@ namespace isocmd_tests {
 		 * @brief Compare two signal masks by their membership.
 		 */
 		void sameMask(const posix::sigset_t& a, const posix::sigset_t& b) {
-			for (int sig = 1; sig < posix::kNSIG; ++sig) CHECK(posix::sigismember(&a, sig) == posix::sigismember(&b, sig));
+			for (int sig = 1; sig < posix::kNSIG; ++sig) {
+				CHECK(posix::sigismember(&a, sig) == posix::sigismember(&b, sig));
+			}
 		}
 
 		/**
@@ -327,13 +351,19 @@ namespace isocmd_tests {
 					CHECK(display && display != displayCompletionMatches);
 					allExitPaths([&](int exit) {
 						ConfirmationModeGuard confirm;
-						for (auto k : {"\t", "\f", up, down, pgUp, pgDown}) key(k, ignoreEditorKeybinding);
+						for (auto k : {"\t", "\f", up, down, pgUp, pgDown}) {
+							key(k, ignoreEditorKeybinding);
+						}
 						CHECK(editorCompletionHook == completeUsbMapping);
 						CHECK(editorCompletionDisplayHook == display);
-						if (exit == 1) return;
+						if (exit == 1) {
+							return;
+						}
 						leave(exit);
 					}, [&] { mappingKeys(); CHECK(editorCompletionDisplayHook == display); });
-					if (path == 1) return;
+					if (path == 1) {
+						return;
+					}
 					leave(path);
 				};
 				try { run(); CHECK(path != 2); } catch (const Unwind&) { CHECK(path == 2); }
@@ -368,7 +398,9 @@ namespace isocmd_tests {
 					CHECK(editorResizeHook != sentinelResize && editorResizeHook != nullptr);
 					CHECK(editorResizeWakeFd >= 0);
 					CHECK(TerminalSnapshot{}.resize.sa_flags & posix::kSA_SIGINFO);
-					if (path == 1) return;
+					if (path == 1) {
+						return;
+					}
 					leave(path);
 				};
 				try { run(); CHECK(path != 2); } catch (const Unwind&) { CHECK(path == 2); }
@@ -489,7 +521,9 @@ namespace isocmd_tests {
 			historyKeys(); key("\f", ignoreEditorKeybinding);
 			key("?", settingsStage == 4 ? editorInsertKey : help_handler);
 			key("r", settingsStage == 4 ? editorInsertKey : reset_handler);
-			if (numericTab) key("\t", numericTab);
+			if (numericTab) {
+				key("\t", numericTab);
+			}
 		}
 
 		/**
@@ -497,7 +531,9 @@ namespace isocmd_tests {
 		 */
 		int observeSettings() {
 			const auto session = terminal_sync::lineEditorSession();
-			if (session == lastSettingsSession) return 0;
+			if (session == lastSettingsSession) {
+				return 0;
+			}
 			lastSettingsSession = session;
 			try {
 				CHECK(settingsStage < 6);
@@ -526,7 +562,9 @@ namespace isocmd_tests {
 			lastSettingsSession = terminal_sync::lineEditorSession();
 			editorEventHook = observeSettings;
 			interactiveConfigEditor(config.string());
-			if (!settingsFailure.empty()) throw std::runtime_error(settingsFailure);
+			if (!settingsFailure.empty()) {
+				throw std::runtime_error(settingsFailure);
+			}
 			CHECK(settingsStage == 6);
 			CHECK(!g_activeSettingValues && !editorCompletionHook);
 			CHECK(editorCompletionDisplayHook == displayCompletionMatches);

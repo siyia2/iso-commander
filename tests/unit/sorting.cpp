@@ -38,10 +38,12 @@ namespace isocmd_tests {
 		CHECK(conversionFormat("img") == ImageFormat::Ccd);
 		CHECK(conversionFormat("bwi") == ImageFormat::B5i);
 		CHECK(conversionFormat("gbi") == ImageFormat::Daa);
-		for (auto key : {"ccd", "img", "bwi", "gbi"})
+		for (auto key : {"ccd", "img", "bwi", "gbi"}) {
 			CHECK(!imageInfoForKey(key));
-		for (auto key : {"", ".img", "iso", "unknown"})
+		}
+		for (auto key : {"", ".img", "iso", "unknown"}) {
 			CHECK(!conversionFormat(key));
+		}
 	}
 
 	/**
@@ -64,15 +66,17 @@ namespace isocmd_tests {
 				CHECK(&entry.mutex != &other.mutex);
 			}
 		}
-		for (const std::string_view mode : {"", "img", "gbi", "bwi", "iso", "unknown"})
+		for (const std::string_view mode : {"", "img", "gbi", "bwi", "iso", "unknown"}) {
 			CHECK(!ImageCacheStore::kindFor(mode));
+		}
 	}
 
 	/** @brief Directory shortcuts must preserve full natural ordering across chunk boundaries. */
 	static void checkSharedDirectories() {
 		std::vector<std::string> paths;
-		for (int i = 2100; i > 0; --i)
+		for (int i = 2100; i > 0; --i) {
 			paths.push_back("/media/set9/disc1" + std::to_string(i) + "/part02.iso");
+		}
 		paths.push_back("/media/set9/disc1");
 		paths.push_back("/media/set9/disc100/part2.iso");
 		paths.push_back("/media/set9/disc100/Part2.iso");
@@ -137,25 +141,35 @@ namespace isocmd_tests {
 			 * @brief Restore the global file lists after cache sorting tests.
 			 */
 			~RestoreCaches() {
-				for (std::size_t i = 0; i < targets.size(); ++i) targets[i]->swap(saved[i]);
+				for (std::size_t i = 0; i < targets.size(); ++i) {
+					targets[i]->swap(saved[i]);
+				}
 				displayConfig::toggleNamesOnly = namesOnly;
 			}
 		} restore{caches, {}};
-		for (std::size_t i = 0; i < caches.size(); ++i) caches[i]->swap(restore.saved[i]);
+		for (std::size_t i = 0; i < caches.size(); ++i) {
+			caches[i]->swap(restore.saved[i]);
+		}
 		sortAfterFilenamesOnlyFlag();
-		for (auto* cache : caches) CHECK(cache->empty());
+		for (auto* cache : caches) {
+			CHECK(cache->empty());
+		}
 		const std::vector<std::string> unsorted{"/a/disk10.iso", "/z/disk2.iso", "/b/disk1.iso"};
-		for (std::size_t i = 0; i < caches.size(); i += 2) *caches[i] = unsorted;
+		for (std::size_t i = 0; i < caches.size(); i += 2) {
+			*caches[i] = unsorted;
+		}
 		displayConfig::toggleNamesOnly = true;
 		checkToggleScheduling();
 		const std::vector<std::string> byName{"/b/disk1.iso", "/z/disk2.iso", "/a/disk10.iso"};
-		for (std::size_t i = 0; i < caches.size(); ++i)
+		for (std::size_t i = 0; i < caches.size(); ++i) {
 			CHECK(i % 2 == 0 ? *caches[i] == byName : caches[i]->empty());
+		}
 		displayConfig::toggleNamesOnly = false;
 		sortAfterFilenamesOnlyFlag();
 		const std::vector<std::string> byPath{"/a/disk10.iso", "/b/disk1.iso", "/z/disk2.iso"};
-		for (std::size_t i = 0; i < caches.size(); ++i)
+		for (std::size_t i = 0; i < caches.size(); ++i) {
 			CHECK(i % 2 == 0 ? *caches[i] == byPath : caches[i]->empty());
+		}
 	}
 
 	/**
@@ -178,12 +192,16 @@ namespace isocmd_tests {
 			ready.arrive_and_wait();
 			std::array<std::atomic<int>, 8> visits{};
 			runSortJobs(visits.size(), [&](std::size_t index) {
-				if (++active > cap) exceeded = true;
+				if (++active > cap) {
+					exceeded = true;
+				}
 				++visits.at(index);
 				std::this_thread::sleep_for(std::chrono::milliseconds(1));
 				--active;
 			});
-			for (const auto& visitsToJob : visits) CHECK(visitsToJob.load() == 1);
+			for (const auto& visitsToJob : visits) {
+				CHECK(visitsToJob.load() == 1);
+			}
 		};
 		auto first = std::async(std::launch::async, round);
 		auto second = std::async(std::launch::async, round);
@@ -229,9 +247,13 @@ namespace isocmd_tests {
 		CHECK(files == std::vector<std::string>({"/b/disk1.iso", "/z/disk2.iso", "/a/disk10.iso"}));
 		displayConfig::toggleNamesOnly = false;
 		std::vector<std::string> many;
-		for (int n = 4096; n > 0; --n) many.push_back("disk" + std::to_string(n) + ".iso");
+		for (int n = 4096; n > 0; --n) {
+			many.push_back("disk" + std::to_string(n) + ".iso");
+		}
 		sortFilesCaseInsensitive(many);
-		for (int n = 1; n <= 4096; ++n) CHECK(many[n-1] == "disk" + std::to_string(n) + ".iso");
+		for (int n = 1; n <= 4096; ++n) {
+			CHECK(many[n-1] == "disk" + std::to_string(n) + ".iso");
+		}
 		// Three initial chunks leave a short final run for the second merge.
 		many.resize(2003);
 		const auto ordered = many;
@@ -246,7 +268,9 @@ namespace isocmd_tests {
 		CHECK(StringListView(files, empty).empty());
 		const StringListView fullView(files);
 		CHECK(fullView.size() == files.size() && !fullView.empty());
-		for (std::size_t i = 0; i < fullView.size(); ++i) CHECK(&fullView[i] == &files[i]);
+		for (std::size_t i = 0; i < fullView.size(); ++i) {
+			CHECK(&fullView[i] == &files[i]);
+		}
 		const std::vector<std::string> emptyFiles;
 		CHECK(StringListView(emptyFiles).empty());
 		checkSharedDirectories();

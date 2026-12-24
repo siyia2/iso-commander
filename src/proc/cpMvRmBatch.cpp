@@ -56,11 +56,13 @@ namespace {
 			independent.assign(processedIndices.begin(), processedIndices.end());
 		} else {
 			std::unordered_map<std::string, std::vector<int>> groups;
-			for (int idx : processedIndices)
+			for (int idx : processedIndices) {
 				groups[std::filesystem::path(isoFiles[idx - 1]).filename().string()].push_back(idx);
+			}
 			for (auto& [name, indices] : groups) {
-				if (indices.size() == 1)
+				if (indices.size() == 1) {
 					independent.push_back(indices.front());
+				}
 				else
 					chunks.push_back(std::move(indices));
 			}
@@ -70,8 +72,9 @@ namespace {
 		const auto available = numThreads > offset ? numThreads - offset : 1;
 		const auto count = std::min(available, independent.size());
 		chunks.resize(offset + count);
-		for (std::size_t i = 0; i < independent.size(); ++i)
+		for (std::size_t i = 0; i < independent.size(); ++i) {
 			chunks[offset + i % count].push_back(independent[i]);
+		}
 		return chunks;
 	}
 
@@ -91,8 +94,9 @@ namespace {
 		for (const auto& chunk : indexChunks) {
 			for (int idx : chunk) {
 				posix::Stat st;
-				if (posix::stat(isoFiles[idx - 1].c_str(), &st) == 0)
+				if (posix::stat(isoFiles[idx - 1].c_str(), &st) == 0) {
 					totalBytes += st.st_size;
+				}
 			}
 		}
 		return totalBytes;
@@ -191,7 +195,9 @@ void processInputForCpMvRm(const std::string& input,
 	const bool accepted = promptForFileOperation(options, indexChunks, resetFilterAfterOperation, filterHistory);
 	GlobalState::g_operationCancelled.store(false);
 	verboseResults.clearInputErrors();
-	if (!accepted) return;
+	if (!accepted) {
+		return;
+	}
 
 	protectTransferSources(options, processedIndices);
 
@@ -208,9 +214,11 @@ void processInputForCpMvRm(const std::string& input,
 		importableDestPaths, destPathsMutex,   &r.cancelledTasks};
 	executeFileOperations(pool, indexChunks, options, progress);
 
-	if (r.completedTasks.load() == 0)
+	if (r.completedTasks.load() == 0) {
 		resetFilterAfterOperation = false;
+	}
 	bar.finish();
-	if (!isDelete && !importableDestPaths.empty())
+	if (!isDelete && !importableDestPaths.empty()) {
 		saveToDatabase(importableDestPaths, nullptr);
+	}
 }

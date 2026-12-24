@@ -161,8 +161,9 @@ static void displayStatistics(
 			std::cout << "\n";
 
 			for (const auto& info : imageFormats) {
-				if (const auto kind = ImageCacheStore::kindFor(info.key))
+				if (const auto kind = ImageCacheStore::kindFor(info.key)) {
 					printCache(info.label, path, imageCaches.entry(*kind).files.size());
+				}
 			}
 		} catch (const std::filesystem::filesystem_error& e) {
 			std::cerr
@@ -265,7 +266,9 @@ static void clearIsoDatabaseCommand(const std::function<void()>& repaintHeader) 
  */
 bool dispatchIsoSearchCommand(const std::string& input,
 	const std::function<void()>& repaintHeader) {
-	if (dispatchSharedSearchCommand(input, true, repaintHeader)) return true;
+	if (dispatchSharedSearchCommand(input, true, repaintHeader)) {
+		return true;
+	}
 	if (input == "!clr") {
 		clearIsoDatabaseCommand(repaintHeader);
 		return true;
@@ -303,7 +306,9 @@ static void ramCacheList(std::vector<std::string>& files,
 	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
 	const auto& activeCache = imageCaches.entry(kind).files;
 
-	if (!list) return;
+	if (!list) {
+		return;
+	}
 
 	if (activeCache.empty()) {
 		bool firstDraw = true;
@@ -311,7 +316,9 @@ static void ramCacheList(std::vector<std::string>& files,
 		auto render = [&] {
 			SyncOutput sync;
 
-			if (!firstDraw && repaintHeader) repaintHeader();
+			if (!firstDraw && repaintHeader) {
+				repaintHeader();
+			}
 			firstDraw = false;
 
 			std::cout << "\n" << dt.yellow << "No cached " << fileExtension
@@ -343,14 +350,18 @@ static void clearRamCache(ImageFormat kind, std::string_view cacheType,
 	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
 	auto& cache = imageCaches.entry(kind).files;
 	const bool cacheIsEmpty = cache.empty();
-	if (!cacheIsEmpty) std::vector<std::string>().swap(cache);
+	if (!cacheIsEmpty) {
+		std::vector<std::string>().swap(cache);
+	}
 
 	bool firstDraw = true;
 
 	auto render = [&, cacheType, cacheIsEmpty] {
 		SyncOutput sync;
 
-		if (!firstDraw && repaintHeader) repaintHeader();
+		if (!firstDraw && repaintHeader) {
+			repaintHeader();
+		}
 		firstDraw = false;
 
 		if (cacheIsEmpty) {
@@ -397,7 +408,9 @@ bool dispatchImageSearchCommand(const std::string& input,
 	bool& list,
 	std::shared_ptr<RefreshState> state,
 	const std::function<void()>& repaintHeader) {
-	if (dispatchSharedSearchCommand(input, false, repaintHeader)) return true;
+	if (dispatchSharedSearchCommand(input, false, repaintHeader)) {
+		return true;
+	}
 	if (input == "!clr") {
 		clearRamCache(kind, formatLabel, repaintHeader);
 		return true;
