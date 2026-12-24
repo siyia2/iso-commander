@@ -546,7 +546,8 @@ TEST_UNIT_SRCS := tests/main.cpp $(sort $(wildcard tests/unit/*.cpp))
 TEST_INTEGRATION_SRCS := $(sort $(wildcard tests/integration/*.cpp))
 TEST_PRIVILEGED_SRCS := $(sort $(wildcard tests/privileged/*.cpp))
 TEST_UNIT_OBJS := $(TEST_UNIT_SRCS:%.cpp=$(OBJ_DIR)/%.o)
-TEST_CONVERTER_OBJS := $(OBJ_DIR)/tests/converters/main.o $(OBJ_DIR)/tests/converters/converters.o
+TEST_CONVERTER_SRCS := $(sort $(wildcard tests/converters/*.cpp))
+TEST_CONVERTER_OBJS := $(TEST_CONVERTER_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_INTEGRATION_OBJS := $(TEST_INTEGRATION_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_PRIVILEGED_OBJS := $(TEST_PRIVILEGED_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_SYNC_OBJ := $(OBJ_DIR)/tests/common/terminalSync.o
@@ -568,6 +569,9 @@ TEST_SYNC_LIB_OBJS := $(filter-out $(OBJ_DIR)/input/lineEditor/lineEditor.o,$(TE
 # Most test sources import std and isocmd.platform.posix through testHarness.h
 # (directly or via ioFaults.h). The platform CMI is also an explicit prerequisite.
 # Project module prerequisites are generated per source in moddeps.mk.
+
+$(TEST_CONVERTER_OBJS): tests/converters/fixtures.h
+$(TEST_INTEGRATION_OBJS): tests/integration/terminalSession.h
 
 $(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) $(GCM_DIR)/isocmd.platform.posix.gcm | $(MAPPER)
 	@echo "  TEST CXX $<"

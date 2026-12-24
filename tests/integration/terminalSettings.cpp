@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "../common/testHarness.h"
+
+import isocmd.ui.terminal.textWidth;
+
+#include "terminalSession.h"
+
+namespace isocmd_tests {
+	using namespace terminal_detail;
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for settings validation and persistence.
+	 */
+	int settingsWorkflowTest(const char* binary) {
+
+		try {
+			const auto home = workflowHome();
+			const auto config = home/".config/isocmd/config";
+			fs::create_directories(config.parent_path());
+			writeFile(config, "pagination = 2\nauto_update = off\nfilenames_only = off\n");
+			runMenuWorkflow(binary, [&](TerminalSession& term) {
+
+				const auto frame = step(term, "4\n", selectionPrompt);
+				CHECK(has(frame, "Settings Editor"));
+				CHECK(has(frame, "--- Write2USB Settings ---"));
+				const auto original = readFile(config);
+				expectStep(term, "?", returnPrompt, "Selecting Edits");
+				step(term, "\n", selectionPrompt);
+				// Select two settings; navigate without applying anything.
+				expectStep(term, "5 6\n", valuePrompt, "Setting: filenames_only");
+				expectStep(term, "\x1b[6~", valuePrompt, "Setting: pagination");
+				expectStep(term, "\x1b[5~", valuePrompt, "Setting: filenames_only");
+				expectStep(term, "g2\n", valuePrompt, "Setting: pagination");
+				expectStep(term, "1001\n", pausePrompt, "Invalid value:");
+				CHECK(readFile(config) == original);
+				expectStep(term, "\n", valuePrompt, "Current: 2");
+				// Resize with a typed value, then submit the preserved buffer.
+				const auto typed = term.output.size();
+				term.send("3"); waitForInputRow(term, term.waitFor("3", typed));
+				const auto resizeStart = term.output.size();
+				term.resize(20, 100);
+				const auto end = waitForRepaintedInput(term, resizeStart);
+				CHECK(inputRow(term, end).ends_with("3"));
+				expectStep(term, "\n", continuePrompt, "Updated and saved to:");
+				CHECK(has(readFile(config), "pagination = 3\n"));
+				expectStep(term, "\n", valuePrompt, "Setting: filenames_only");
+				// Skip the remaining batch item; no change to its value.
+				step(term, "\n", selectionPrompt);
+				CHECK(has(readFile(config), "filenames_only = off\n"));
+				step(term, "5\n", valuePrompt);
+				step(term, "\x1b", selectionPrompt);
+				CHECK(has(readFile(config), "filenames_only = off\n"));
+				step(term, "r", inputPrompt);
+				step(term, "n\n", selectionPrompt);
+				CHECK(has(readFile(config), "pagination = 3\n"));
+				CHECK(has(readFile(config), "verify_checksum = off\n"));
+				expectStep(term, "7\n", valuePrompt, "Setting: verify_checksum");
+				expectStep(term, "yes\n", pausePrompt, "Invalid value:");
+				CHECK(has(readFile(config), "verify_checksum = off\n"));
+				step(term, "\n", valuePrompt);
+				expectStep(term, "on\n", continuePrompt, "Updated and saved to:");
+				CHECK(has(readFile(config), "verify_checksum = on\n"));
+				step(term, "\n", selectionPrompt);
+				CHECK(has(readFile(config), "buffered_writes = on\n"));
+				expectStep(term, "8\n", valuePrompt, "Setting: buffered_writes");
+				expectStep(term, "off\n", continuePrompt, "Updated and saved to:");
+				CHECK(has(readFile(config), "buffered_writes = off\n"));
+				step(term, "\n", selectionPrompt);
+				expectStep(term, "14\n", valuePrompt, "Setting: write2usb_list");
+				expectStep(term, "full\n", continuePrompt, "Updated and saved to:");
+				CHECK(has(readFile(config), "write2usb_list = full\n"));
+				step(term, "\n", selectionPrompt);
+				step(term, "\x1b", mainPrompt);
+
+			});
+			// New process must load the persisted value, not just the old cache.
+			runMenuWorkflow(binary, [&](TerminalSession& term) {
+
+				step(term, "4\n", selectionPrompt);
+				expectStep(term, "6\n", valuePrompt, "Current: 3");
+				step(term, "\x1b", selectionPrompt);
+				expectStep(term, "7\n", valuePrompt, "Current: on");
+				step(term, "\x1b", selectionPrompt);
+				expectStep(term, "8\n", valuePrompt, "Current: off");
+				step(term, "\x1b", selectionPrompt);
+				expectStep(term, "14\n", valuePrompt, "Current: full");
+				step(term, "\x1b", selectionPrompt);
+				step(term, "r", inputPrompt);
+				expectStep(term, "y\n", continuePrompt, "Defaults applied");
+				CHECK(has(readFile(config), "pagination = 25\n"));
+				CHECK(has(readFile(config), "buffered_writes = on\n"));
+				CHECK(has(readFile(config), "verify_checksum = off\n"));
+				CHECK(has(readFile(config), "write2usb_list = compact\n"));
+				step(term, "\n", selectionPrompt);
+				expectStep(term, "6\n", valuePrompt, "Current: 25");
+				step(term, "\x1b", selectionPrompt);
+				step(term, "\x1b", mainPrompt);
+
+			});
+			std::cout << "PASS: interactive settings, validation and persistence\n";
+			return 0;
+		} catch (const std::exception& e) {
+			std::cerr << "FAIL: interactive settings: " << e.what() << '\n'; return 1;
+		}
+
+	}
+
+	namespace {
+		// Use raw PTY output: stripping CSI would hide stale or incorrect palettes.
+		/**
+		 * @brief Send a workflow action and retain the unstripped terminal response.
+		 */
+		std::string rawStep(TerminalSession& term, std::string_view input, Prompt marker) {
+
+			const auto start = term.output.size();
+			term.send(input);
+			const auto end = waitForStepPrompt(term, marker, start);
+			return term.output.substr(start, end-start);
+
+		}
+
+		struct Appearance {
+			std::string_view accent, settingsAccent, prompt, skin, base;
+		};
+
+		constexpr Appearance originalAppearance{
+			"\033[1;38;2;235;50;245m", "\033[1;38;2;0;115;215m", "\033[1;38;2;0;115;215m",
+			"\033[1;38;2;205;213;237m", "\033[1;38;2;205;213;237m"};
+		constexpr Appearance draculaAppearance{
+			"\033[1;38;2;96;233;130m", "\033[1;38;2;96;233;130m", "\033[1;38;2;110;128;185m",
+			"\033[1;38;2;92;194;200m", "\033[1;38;2;106;128;154m"};
+		constexpr Appearance oceanAppearance{
+			"\033[1;38;2;130;225;190m", "\033[1;38;2;130;225;190m", "\033[1;38;2;110;140;175m",
+			"\033[1;38;2;92;194;200m", "\033[1;38;2;106;128;154m"};
+
+		/**
+		 * @brief Check the menu colors after applying the selected theme.
+		 */
+		void checkMenuAppearance(std::string_view frame, const Appearance& a) {
+
+			CHECK(has(frame, std::string(a.skin)+"+----------------------+"));
+			CHECK(has(rawInputRow(frame, frame.size()), a.prompt));
+
+		}
+
+		/**
+		 * @brief Check the list colors after changing the appearance settings.
+		 */
+		void checkListAppearance(std::string_view frame, const Appearance& a, std::size_t cols) {
+
+			const auto row = frame.find(std::string(a.accent)+"theme-fixture.iso");
+			CHECK(row != std::string_view::npos);
+			const auto end = frame.find('\n', row);
+			CHECK(end != std::string_view::npos);
+			const auto lineStart = frame.rfind('\n', row);
+			CHECK(lineStart != std::string_view::npos);
+			CHECK(has(frame.substr(row, end-row), std::string("\033[0m")+std::string(a.base)));
+			const auto line = plain(frame.substr(lineStart+1, end-lineStart-1));
+			CHECK(visibleWidth(line) < cols);
+			if (cols == 80) CHECK(has(line, "…"));
+			CHECK(has(rawInputRow(frame, frame.size()), a.prompt));
+
+		}
+
+		/**
+		 * @brief Compare the active menu and list palettes with the selected appearance.
+		 */
+		void checkAppearance(TerminalSession& term, const Appearance& a) {
+
+			auto frame = rawStep(term, "1\n", inputPrompt);
+			CHECK(has(frame, "ManageISO"));
+			checkMenuAppearance(frame, a);
+			frame = rawStep(term, "5\n", selectionPrompt);
+			checkListAppearance(frame, a, 120);
+			const auto start = term.output.size(); term.resize(20, 80);
+			const auto end = waitForRepaintedInput(term, start);
+			checkListAppearance(std::string_view(term.output).substr(start, end-start), a, 80);
+			const auto wideStart = term.output.size(); term.resize(24, 120);
+			const auto wideEnd = waitForRepaintedInput(term, wideStart);
+			checkListAppearance(std::string_view(term.output).substr(wideStart, wideEnd-wideStart), a, 120);
+			step(term, "\x1b", inputPrompt);
+			frame = rawStep(term, "\x1b", mainPrompt);
+			CHECK(has(frame, "Main Menu"));
+			checkMenuAppearance(frame, a);
+
+		}
+
+		/**
+		 * @brief Edit one appearance setting and confirm the resulting screen.
+		 */
+		void setAppearanceValue(TerminalSession& term, const fs::path& config,
+			std::string_view index, std::string_view key, std::string_view value) {
+
+			expectStep(term, std::string(index)+"\n", valuePrompt, std::string("Setting: ")+std::string(key));
+			expectStep(term, std::string(value)+"\n", continuePrompt, "Updated and saved to:");
+			CHECK(has(readFile(config), std::string(key)+" = "+std::string(value)+"\n"));
+			step(term, "\n", selectionPrompt);
+
+		}
+
+		/**
+		 * @brief Navigate to the settings used for appearance tests.
+		 */
+		void enterAppearanceSettings(TerminalSession& term, const Appearance& a) {
+
+			const auto frame = rawStep(term, "4\n", selectionPrompt);
+			CHECK(has(frame, std::string(a.settingsAccent)+"=== Settings Editor ==="));
+
+		}
+	}
+
+	/**
+	 * @brief Drive the pseudo-terminal scenario for theme changes and palette restoration.
+	 */
+	int themeWorkflowTest(const char* binary) {
+
+		try {
+			const auto home = workflowHome();
+			const auto config = home/".config/isocmd/config";
+			const auto db = home/".local/share/isocmd/database/iso_commander_database.txt";
+			TempDir fixture;
+			const auto directory = fixture.path/std::string(100, 'a');
+			fs::create_directories(directory);
+			const auto iso = directory/"theme-fixture.iso";
+			writeFile(iso, "appearance fixture");
+			fs::create_directories(config.parent_path()); fs::create_directories(db.parent_path());
+			writeFile(config, "base = white\nskin = white\ntheme = original\nauto_update = off\nfilenames_only = off\ncp_mv_rm_list = full\n");
+			writeFile(db, iso.string()+"\n");
+			runMenuWorkflow(binary, [&](TerminalSession& term) {
+
+				checkAppearance(term, originalAppearance);
+				enterAppearanceSettings(term, originalAppearance);
+				setAppearanceValue(term, config, "1", "base", "steel");
+				setAppearanceValue(term, config, "2", "skin", "cyan");
+				setAppearanceValue(term, config, "3", "theme", "dracula");
+				step(term, "\x1b", mainPrompt);
+				checkAppearance(term, draculaAppearance);
+				enterAppearanceSettings(term, draculaAppearance);
+				setAppearanceValue(term, config, "3", "theme", "ocean");
+				step(term, "\x1b", mainPrompt);
+				checkAppearance(term, oceanAppearance);
+
+			});
+			// A fresh process must reproduce the selected palette before any edit.
+			runMenuWorkflow(binary, [&](TerminalSession& term) {
+
+				checkAppearance(term, oceanAppearance);
+				enterAppearanceSettings(term, oceanAppearance);
+				step(term, "r", inputPrompt);
+				expectStep(term, "y\n", continuePrompt, "Defaults applied");
+				const auto saved = readFile(config);
+				CHECK(has(saved, "base = white\n") && has(saved, "skin = white\n") && has(saved, "theme = original\n"));
+				step(term, "\n", selectionPrompt);
+				step(term, "\x1b", mainPrompt);
+				checkAppearance(term, originalAppearance);
+
+			});
+			CHECK(readFile(iso) == "appearance fixture");
+			std::cout << "PASS: interactive themes, palette, resize and persistence\n";
+			return 0;
+		} catch (const std::exception& e) {
+			std::cerr << "FAIL: interactive appearance: " << e.what() << '\n'; return 1;
+		}
+
+	}
+
+} // namespace isocmd_tests

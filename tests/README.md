@@ -341,6 +341,13 @@ tests/
 │   └── usbUtilities.cpp
 ├── converters/
 │   ├── main.cpp           # standalone converter test registry
+│   ├── converters.cpp     # shared batch and size estimation tests
+│   ├── fixtures.h         # shared fixture helpers
+│   ├── legacy.cpp
+│   ├── mdf.cpp
+│   ├── nrg.cpp
+│   ├── uif.cpp
+│   ├── daa.cpp
 │   └── run.sh             # isolated converter test runner
 ├── integration/
 │   ├── main.cpp
@@ -348,7 +355,13 @@ tests/
 │   ├── cancellation.cpp
 │   ├── backgroundImport.cpp
 │   ├── terminal.cpp
-│   ├── terminalDriver.cpp  # native PTY controller
+│   ├── terminalSession.h   # shared PTY controller and helpers
+│   ├── terminalDriver.cpp  # editor and menu navigation
+│   ├── terminalFilesystem.cpp
+│   ├── terminalSettings.cpp
+│   ├── terminalSearch.cpp
+│   ├── terminalWrite.cpp
+│   ├── terminalProgress.cpp
 │   ├── editorGuards.cpp    # editor guard and restoration tests
 │   ├── usbWriter.cpp
 │   ├── ioRecovery.cpp       # Windows copy engine syscall faults

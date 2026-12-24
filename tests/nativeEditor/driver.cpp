@@ -869,7 +869,7 @@ int main() {
 		check(posix::waitpid(p.pid, &status, 0) == p.pid, "waitpid");
 		p.pid = -1;
 		check(posix::exited(status) && posix::exitStatus(status) == 0, "child result");
-		std::cout << "PASS: native editor PTY editing, UTF-8, Ctrl+G/Ctrl+U/Ctrl+K, unbound shortcuts, paste, history, completion, CPR typeahead, event-driven, blocked and custom-signal resize, detached PTY and job-control resize, callbacks, EOF and terminal restoration\n";
+		std::cout << "PASS: native editor PTY regression (" << (std::getenv("LC_ALL") ? std::getenv("LC_ALL") : "default locale") << ")\n";
 		return 0;
 	} catch (const std::exception& e) { std::cerr << e.what() << "\n" << p.output.substr(p.output.size() > 2000 ? p.output.size() - 2000:0) << '\n';
 		return 1;
