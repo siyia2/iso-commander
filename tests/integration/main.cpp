@@ -11,6 +11,8 @@ import isocmd.input.lineEditor.lineEditor;
 
 namespace isocmd_tests {
 
+	void resizeChannels();
+
 	/**
 	 * @brief Run the child process for editor hook and terminal restoration.
 	 */
@@ -254,7 +256,8 @@ int main(int argc, char** argv) {
 		{"Windows FAT32 and NTFS direct writes", windowsFilesystemWriteModes},
 		{"Windows FAT32 and NTFS buffered writes", windowsBufferedWrites},
 		{"Windows FAT32 and NTFS direct I/O recovery", windowsDirectRecovery},
-		{"background import, deduplication and restart", backgroundImport}
+		{"background import, deduplication and restart", backgroundImport},
+		{"resize channel lifecycle, chaining and saturation", resizeChannels}
 	});
 
 }

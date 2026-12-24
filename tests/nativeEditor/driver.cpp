@@ -406,6 +406,9 @@ namespace {
 		readExpected("CTRL-K-EMPTY> ", "", before);
 		readExpected("DELETE> ", "acd", before);
 		readExpected("CTRL-D-DELETE> ", "acd", before);
+		readExpected("UTF8-BACKSPACE> ", "a界", before);
+		readExpected("UTF8-DELETE> ", "a界", before);
+		readExpected("CLEAR-SCREEN> ", "oldnew", before);
 
 	}
 
@@ -837,6 +840,9 @@ int main() {
 		p.step("CTRL-K-EMPTY> ", "\013\n");
 		p.step("DELETE> ", "abcd\033[H\033[C\033[3~\n");
 		p.step("CTRL-D-DELETE> ", "abcd\033[H\033[C\004\n");
+		p.step("UTF8-BACKSPACE> ", "aΩ界\033[D\177\n");
+		p.step("UTF8-DELETE> ", "aΩ界\033[H\033[C\033[3~\n");
+		p.step("CLEAR-SCREEN> ", "old\014new\n");
 		p.step("REDRAW> ", "\033[H\033[D\033[F\177\033[3~\025\013\022a\033[C\033[F\013\033[D\033[H\033[C\002\f\t\n");
 		p.step("REDRAW-HISTORY> ", "\033[A\033[A\033[A\033[C\n");
 		p.step("PREFILL> ", "!\n");

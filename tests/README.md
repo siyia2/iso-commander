@@ -114,7 +114,8 @@ CXXFLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer" sh tests/
 This test is also run by `make test-integration`. It covers UTF-8 editing,
 Ctrl+g midpoint jumps on even, odd, mixed UTF-8, single-character and empty lines,
 Ctrl+u and Ctrl+k at the beginning, middle and end of the line, forward deletion,
-multiline bracketed paste, history navigation, unbound editing shortcuts,
+multiline bracketed paste, UTF-8 backward and forward deletion, screen clearing
+without losing input, history navigation, unbound editing shortcuts,
 startup/idle/custom-input hooks, byte-key rebinding, CSI/SS3 aliases, hotkeys,
 filesystem and callback completion, sorted/deduplicated candidates, empty
 submission versus EOF, interleaved cursor-position reports and typeahead,
@@ -122,6 +123,17 @@ and exact terminal
 attribute restoration, including exception unwinding. The full application
 PTY suite remains necessary to verify the existing prompt controllers and
 rendering together with the native editor.
+
+### Resize channel regressions
+
+The unprivileged integration suite directly exercises all six resize channel
+owners, including persistent descriptor reuse, transient descriptor retirement,
+blocking writer reads, non-resize wake bytes, repeated stop, duplicate progress
+start, nested signal-handler chaining, restoration of ordinary and SA_SIGINFO
+handlers, default and ignored dispositions, and pending notification retention
+when the nonblocking pipe is saturated. The PTY guard tests additionally check
+editor buffer range clamping, invalid insertion arguments, cursor clamping after
+replacement, no-op history navigation and calls outside an active session.
 
 ### RAII and native editor restoration regressions
 

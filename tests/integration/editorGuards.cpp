@@ -412,6 +412,28 @@ namespace isocmd_tests {
 
 		}
 
+		/** @brief Exercise buffer boundaries without altering the pending prompt input. */
+		void checkBufferApis() {
+			// Exercise public buffer APIs inside a real, instrumented PTY session.
+			editorInsertText("abcdef");
+			CHECK(editorCopyText(-10, 99) == "abcdef");
+			CHECK(editorCopyText(4, 2).empty());
+			CHECK(editorCopyText(99, 100).empty());
+			editorInsertKey(0, 'x');
+			editorInsertKey(2, 0);
+			editorInsertKey(2, 256);
+			CHECK(editorCopyText(0, 99) == "abcdef");
+			editorInsertKey(2, 'x');
+			CHECK(editorCopyText(0, 99) == "abcdefxx");
+			editorReplaceLine("ab");
+			CHECK(editorCursor == 2 && editorBufferEnd == 2);
+			editorPreviousHistory(0, 0);
+			editorNextHistory(-1, 0);
+			CHECK(editorCopyText(0, 99) == "ab");
+			editorReplaceLine("");
+			CHECK(editorCursor == 0 && editorBufferEnd == 0);
+		}
+
 		bool cancellationStateObserved = false;
 
 		/**
@@ -419,6 +441,7 @@ namespace isocmd_tests {
 		 */
 		int observeCancellation() {
 
+			checkBufferApis();
 			cancellationStateObserved = editorCompletionHook == nullptr &&
 				editorCatchSigwinch == 0 && editorEventHook == sentinelHook && editorResizeHook != nullptr &&
 				editorRedisplayHook != editorRedisplay &&
@@ -572,6 +595,14 @@ namespace isocmd_tests {
 
 		try {
 			editorClearHistory();
+			CHECK(editorCopyText(0, 10).empty());
+			editorInsertText("outside session");
+			editorReplaceLine("outside session");
+			CHECK(editorPreviousHistory(1, 0) == 0);
+			CHECK(editorNextHistory(1, 0) == 0);
+			CHECK(editorQueryCursorRow() == 0);
+			editorDiscardPendingInput();
+			CHECK(editorTakePendingInput() == -1);
 			enable_ctrl_d();
 			posix::SignalAction action{};
 			posix::signalHandler(action) = sentinelSignal;
