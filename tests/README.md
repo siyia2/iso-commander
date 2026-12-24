@@ -493,3 +493,16 @@ including symlink exclusion, remain covered by `tests/converters/run.sh`. Conver
 single- and multi-format selections.
 
 Shared size-formatting unit checks cover spaced byte and binary unit formatting from B through EiB, plus exact database byte counts below 1024 and rounded KiB above, both with spaced units. Interactive database statistics checks also cover the spaced capacity separator and units.
+
+### File and directory ownership regression coverage
+
+`make test-unit` checks invoking UID/GID resolution in separate processes,
+including absent, valid, malformed, empty and overflowing sudo IDs.
+`make test-integration` checks actual UID/GID of copied and moved files and
+new nested destination directories, and verifies that existing directories,
+copy sources and conflicting destination files retain ownership.
+`make test-privileged` additionally runs the same interactive workflow in
+private temporary fixtures with synthetic sudo IDs (12345:23456), both with
+ordinary directories and a setgid parent (group 23457). It verifies inherited
+directory groups and setgid bits while transferred files receive the invoking
+UID/GID. No real user files or accounts are modified by these fixtures.

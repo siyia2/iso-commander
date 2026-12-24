@@ -861,6 +861,36 @@ namespace isocmd_tests {
 
 		}
 
+		/** @brief Read actual ownership, independently of the production resolver. */
+		posix::Stat ownershipStat(const fs::path& path) {
+			posix::Stat st{};
+			CHECK(posix::stat(path.c_str(), &st) == 0);
+			return st;
+		}
+
+		void checkOwner(const fs::path& path, posix::uid_t uid, posix::gid_t gid) {
+			const auto st = ownershipStat(path);
+			CHECK(st.st_uid == uid && st.st_gid == gid);
+		}
+
+		bool privilegedOwnershipWorkflow() {
+			return std::getenv("ISOCMD_TEST_OWNERSHIP") != nullptr;
+		}
+
+		void checkTransferOwner(const fs::path& path, bool directory = false) {
+			const bool privileged = privilegedOwnershipWorkflow();
+			const auto uid = privileged ? posix::uid_t{12345} : posix::geteuid();
+			const auto gid = privileged ? posix::gid_t{23456} : posix::getegid();
+			// Newly created directories retain an inherited setgid group.
+			const auto parent = ownershipStat(path.parent_path());
+			const bool setgidFixture = privileged &&
+				std::string_view(std::getenv("ISOCMD_TEST_OWNERSHIP")) == "setgid";
+			const auto expectedGroup = directory && setgidFixture ? posix::gid_t{23457}
+				: directory && (parent.st_mode & 02000) ? parent.st_gid : gid;
+			checkOwner(path, uid, expectedGroup);
+			if (directory && setgidFixture) CHECK(ownershipStat(path).st_mode & 02000);
+		}
+
 		/**
 		 * @brief Drive a copy from the interactive selection screen and check its destination.
 		 */
@@ -872,6 +902,8 @@ namespace isocmd_tests {
 			const auto other = dest.parent_path().parent_path()/"second destination";
 			const auto existingParent = dest.parent_path().parent_path();
 			const auto parentMode = fs::status(existingParent).permissions();
+			const auto parentOwner = ownershipStat(existingParent);
+			const auto sourceOwner = ownershipStat(source/"groupalpha1.iso");
 			const auto modeReference = existingParent/"mode-reference";
 			fs::create_directory(modeReference);
 			CHECK(!fs::exists(dest) && !fs::exists(other));
@@ -897,6 +929,11 @@ namespace isocmd_tests {
 			CHECK(readFile(dest/"groupalpha1.iso") == readFile(source/"groupalpha1.iso"));
 			CHECK(readFile(other/"groupalpha1.iso") == readFile(source/"groupalpha1.iso"));
 			CHECK(fs::status(existingParent).permissions() == parentMode);
+			checkOwner(existingParent, parentOwner.st_uid, parentOwner.st_gid);
+			checkOwner(source/"groupalpha1.iso", sourceOwner.st_uid, sourceOwner.st_gid);
+			for (const auto& dir : {dest.parent_path(), dest, other}) checkTransferOwner(dir, true);
+			checkTransferOwner(dest/"groupalpha1.iso");
+			checkTransferOwner(other/"groupalpha1.iso");
 			CHECK(fs::status(dest).permissions() == fs::status(modeReference).permissions());
 			CHECK(fs::status(other).permissions() == fs::status(modeReference).permissions());
 			frame = workflowStep(term, "\n", selectPrompt);
@@ -945,6 +982,9 @@ namespace isocmd_tests {
 			CHECK(!has(frame, "✓ mv: ") && !fs::exists(source/"groupalpha2.iso"));
 			CHECK(readFile(dest/"groupalpha2.iso") == "fixture payload: groupalpha2.iso");
 			CHECK(fs::exists(source/"groupalpha3.iso"));
+			checkTransferOwner(dest.parent_path(), true);
+			checkTransferOwner(dest, true);
+			checkTransferOwner(dest/"groupalpha2.iso");
 
 		}
 
@@ -959,6 +999,8 @@ namespace isocmd_tests {
 			const auto dst = dest/src.filename();
 			const auto original = readFile(src);
 			writeFile(dst, "existing destination");
+			const auto originalOwner = ownershipStat(dst);
+			const auto originalDirectoryOwner = ownershipStat(dest);
 			const std::string entry = "\n" + dst.string() + "\n";
 			CHECK(!has("\n" + readFile(db), entry));
 			workflowStep(term, "1\n", inputPrompt);
@@ -968,6 +1010,8 @@ namespace isocmd_tests {
 			const auto frame = workflowStep(term, "y\n", pausePrompt);
 			CHECK(has(frame, "ISOalrExists (use -o)") && has(frame, dst.string()));
 			CHECK(readFile(src) == original && readFile(dst) == "existing destination");
+			checkOwner(dst, originalOwner.st_uid, originalOwner.st_gid);
+			checkOwner(dest, originalDirectoryOwner.st_uid, originalDirectoryOwner.st_gid);
 			CHECK(has("\n" + readFile(db), entry));
 			workflowStep(term, "\n", selectPrompt);
 
@@ -1001,6 +1045,13 @@ namespace isocmd_tests {
 			TempDir fixture;
 			const auto source = fixture.path/"aa-source", dest = fixture.path/"zz-destination";
 			fs::create_directories(source); fs::create_directories(dest);
+			if (privilegedOwnershipWorkflow()) {
+				CHECK(posix::geteuid() == 0);
+				if (std::string_view(std::getenv("ISOCMD_TEST_OWNERSHIP")) == "setgid") {
+					CHECK(posix::chown(dest.c_str(), 0, 23457) == 0);
+					fs::permissions(dest, fs::perms::set_gid, fs::perm_options::add);
+				}
+			}
 			std::string database;
 			for (const std::string name : {"groupalpha1.iso", "groupalpha2.iso", "groupalpha3.iso", "groupalpha4.iso",
 			         "groupalpha5.iso", "groupalpha6.iso", "groupbeta1.iso", "groupbeta2.iso"}) {

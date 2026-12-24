@@ -9,6 +9,7 @@ binary=$(realpath "$1")
 menu=$(realpath "$2")
 . "$(dirname "$0")/../common/sandbox.sh"
 setup_sandbox
+unset SUDO_UID SUDO_GID ISOCMD_TEST_OWNERSHIP
 timeout -k 5s 180s "$binary"
 TERM=xterm timeout -k 5s 35s "$binary" --terminal-test
 TERM=xterm timeout -k 5s 45s "$binary" --search-progress-test

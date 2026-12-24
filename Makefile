@@ -615,7 +615,8 @@ test-integration: $(TEST_INTEGRATION_BIN) $(TEST_MENU_BIN)
 	$(Q)sh tests/integration/run.sh "$(TEST_INTEGRATION_BIN)" "$(TEST_MENU_BIN)"
 
 # Elevate only after all compilation and dependency generation have finished.
-test-privileged: $(TEST_PRIVILEGED_BIN) $(TARGET)
+test-privileged: $(TEST_PRIVILEGED_BIN) $(TARGET) $(TEST_INTEGRATION_BIN) $(TEST_MENU_BIN)
+	$(Q)sudo sh tests/privileged/ownership.sh "$(TEST_INTEGRATION_BIN)" "$(TEST_MENU_BIN)"
 	$(Q)sudo sh tests/privileged/run.sh "$(TEST_PRIVILEGED_BIN)" "$(TARGET)"
 
 -include $(wildcard $(TEST_OBJS:.o=.d) $(TEST_MENU_OBJ:.o=.d) $(TEST_EDITOR_OBJ:.o=.d))
