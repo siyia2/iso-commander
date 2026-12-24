@@ -8,7 +8,7 @@
 export module isocmd.ops.opResults;
 
 import std;
-import isocmd.ops.mountUmount.records;
+import isocmd.ops.mounts.records;
 
 export {
 	/** @brief Final task counts. Cancelled conversions also count as failures. */

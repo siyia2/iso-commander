@@ -8,8 +8,8 @@
 #include <blkid/blkid.h>
 #include "../common/testHarness.h"
 
-import isocmd.write2usb.writer.writer;
-import isocmd.write2usb.state.writeState;
+import isocmd.write2usb.hybrid.writer;
+import isocmd.write2usb.state.task;
 import isocmd.infra.cancellation;
 import isocmd.config.settings;
 

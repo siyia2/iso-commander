@@ -7,7 +7,7 @@
 
 module isocmd.ui.interaction.pagination;
 
-import isocmd.ui.display.sortRefresh;
+import isocmd.ui.display.resort;
 import std;
 import isocmd.converters.shared.imageFormat;
 import isocmd.ui.info.help;
@@ -17,8 +17,8 @@ import isocmd.database.isoList;
 import isocmd.search.backend.imageCacheStore;
 import isocmd.filter.backend.filterEngine;
 import isocmd.input.terminalControl;
-import isocmd.input.lineEditor.promptCompletion;
-import isocmd.ui.display.listDisplayState;
+import isocmd.input.lineEditor.completion;
+import isocmd.config.display;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.terminal.terminalSize;

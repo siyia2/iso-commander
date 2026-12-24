@@ -12,7 +12,7 @@ import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.lineEditor.inputHandling;
 import isocmd.input.terminalControl;
-import isocmd.input.lineEditor.promptCompletion;
+import isocmd.input.lineEditor.completion;
 
 namespace {
 

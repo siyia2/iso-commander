@@ -12,7 +12,7 @@ import isocmd.infra.cancellation;
 import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 import isocmd.ui.display.themes;
-import isocmd.database.databaseOps;
+import isocmd.database.ops;
 import isocmd.search.backend.isoTraversal;
 import isocmd.search.backend.reporting;
 

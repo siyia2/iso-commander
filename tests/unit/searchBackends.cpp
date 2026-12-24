@@ -9,7 +9,7 @@
 
 import isocmd.infra.cancellation;
 import isocmd.search.backend.imageCacheStore;
-import isocmd.search.backend.imageSearchBackend;
+import isocmd.search.backend.imageDiscovery;
 import isocmd.search.backend.isoTraversal;
 import isocmd.search.backend.reporting;
 

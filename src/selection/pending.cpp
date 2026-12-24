@@ -10,7 +10,7 @@ module isocmd.selection.pending;
 import std;
 import isocmd.selection.state;
 import isocmd.infra.refreshState;
-import isocmd.input.indexParsing;
+import isocmd.input.parsing.indices;
 
 namespace select_shared {
 

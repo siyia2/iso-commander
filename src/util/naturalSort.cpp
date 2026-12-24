@@ -11,7 +11,7 @@ import std;
 import isocmd.threadpool.threadCaps;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.workerGroup;
-import isocmd.ui.display.listDisplayState;
+import isocmd.config.display;
 
 /**
  * @brief Share the ordinary string sort across discovery and CLI callers.

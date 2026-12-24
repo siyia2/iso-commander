@@ -20,11 +20,11 @@ contracts and pointer-identity tests remain applicable.
 
 - `keybindings.cpp` registers screen shortcuts, submits hotkey commands
   and restores pending text. Its interface owns the retained input state.
-- `promptCompletion.cpp` builds and displays candidates, tracks pages and
+- `completion.cpp` builds and displays candidates, tracks pages and
   installs completion-specific bindings. It imports `keybindings` for
   Escape handling and startup text restoration.
 - `guards.cpp` restores editor state when a prompt scope ends.
-  The folder-search guard lives with its callers in `src/search/ui/folderSearch.cpp`.
+  The folder-search guard lives with its callers in `src/search/ui/prompts.cpp`.
 
 ## Behavior
 

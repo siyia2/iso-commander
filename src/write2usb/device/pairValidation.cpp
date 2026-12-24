@@ -10,14 +10,14 @@
 module isocmd.write2usb.device.pairValidation;
 
 import std;
-import isocmd.write2usb.state.writeState;
+import isocmd.write2usb.state.task;
 import isocmd.util.stringManipulation;
 import isocmd.app.execMode;
 import isocmd.ui.display.themes;
-import isocmd.write2usb.device.deviceDiscovery;
+import isocmd.write2usb.device.discovery;
 import isocmd.util.units.sizeFormatting;
-import isocmd.write2usb.state.writeState;
-import isocmd.write2usb.state.drainingState;
+import isocmd.write2usb.state.task;
+import isocmd.write2usb.state.draining;
 
 namespace fs = std::filesystem;
 

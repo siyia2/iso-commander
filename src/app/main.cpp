@@ -20,16 +20,16 @@ import isocmd.infra.paths;
 import isocmd.infra.refreshState;
 import isocmd.app.execMode;
 import isocmd.app.instanceLockState;
-import isocmd.database.databaseOps;
-import isocmd.search.ui.search;
+import isocmd.database.ops;
+import isocmd.search.ui.prompts;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.keybindings;
-import isocmd.input.lineEditor.promptCompletion;
+import isocmd.input.lineEditor.completion;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
-import isocmd.write2usb.state.drainingState;
+import isocmd.write2usb.state.draining;
 
 namespace fs = std::filesystem;
 

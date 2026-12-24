@@ -9,7 +9,7 @@
 
 import isocmd.infra.paths;
 import isocmd.infra.refreshState;
-import isocmd.database.databaseOps;
+import isocmd.database.ops;
 
 namespace isocmd_tests {
 

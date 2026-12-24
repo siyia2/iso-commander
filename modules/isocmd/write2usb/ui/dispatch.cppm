@@ -8,8 +8,8 @@
 export module isocmd.write2usb.ui.dispatch;
 
 import std;
-import isocmd.write2usb.state.writeState;
-import isocmd.write2usb.ui.resizeAndProgress;
+import isocmd.write2usb.state.task;
+import isocmd.write2usb.ui.screen;
 
 export {
 	/**

@@ -11,7 +11,7 @@ import isocmd.input.lineEditor.lineEditor;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.terminal.terminalSize;
 import isocmd.input.terminalControl;
-import isocmd.search.ui.search;
+import isocmd.search.ui.prompts;
 
 namespace isocmd_tests {
 

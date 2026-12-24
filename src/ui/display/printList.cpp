@@ -7,15 +7,15 @@
 
 module isocmd.ui.display.printList;
 
-import isocmd.ops.mountUmount.records;
+import isocmd.ops.mounts.records;
 import std;
 import isocmd.input.history;
 import isocmd.database.isoList;
 import isocmd.infra.paths;
 import isocmd.infra.refreshState;
 import isocmd.filter.backend.filterEngine;
-import isocmd.ui.display.listDisplayState;
-import isocmd.ui.display.stringListView;
+import isocmd.config.display;
+import isocmd.ui.display.listView;
 import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.terminal.terminalSize;
 import isocmd.ui.terminal.textWidth;

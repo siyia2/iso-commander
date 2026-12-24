@@ -9,7 +9,7 @@ module isocmd.selection.guards;
 
 import std;
 import isocmd.input.lineEditor.keybindings;
-import isocmd.input.lineEditor.promptCompletion;
+import isocmd.input.lineEditor.completion;
 
 /**
  * @brief Installs the custom line-editor keybindings used during selection.

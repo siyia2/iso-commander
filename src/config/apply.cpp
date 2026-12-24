@@ -11,7 +11,7 @@ module isocmd.config.settings;
 
 import std;
 
-import isocmd.ui.display.listDisplayState;
+import isocmd.config.display;
 import isocmd.ui.display.themes;
 
 // Shared by initial configuration loading and incremental settings changes.

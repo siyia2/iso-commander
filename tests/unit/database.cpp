@@ -10,8 +10,8 @@
 import isocmd.infra.paths;
 import isocmd.database.isoList;
 import isocmd.infra.cancellation;
-import isocmd.database.refreshReport;
-import isocmd.database.databaseOps;
+import isocmd.database.refresh;
+import isocmd.database.ops;
 
 namespace isocmd_tests {
 

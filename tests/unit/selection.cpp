@@ -7,8 +7,8 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.input.tokenize;
-import isocmd.input.indexParsing;
+import isocmd.input.parsing.tokenize;
+import isocmd.input.parsing.indices;
 import isocmd.selection.pending;
 import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;

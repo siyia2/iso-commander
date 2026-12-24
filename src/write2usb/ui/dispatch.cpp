@@ -11,17 +11,17 @@ import std;
 import isocmd.platform.posix;
 import isocmd.infra.cancellation;
 import isocmd.input.terminalControl;
-import isocmd.input.tokenize;
+import isocmd.input.parsing.tokenize;
 import isocmd.config.settings;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.interaction.pausePrompts;
 import isocmd.ui.display.themes;
 import isocmd.util.sort;
-import isocmd.write2usb.state.drainingState;
-import isocmd.write2usb.ui.resizeAndProgress;
-import isocmd.write2usb.ui.entry;
-import isocmd.write2usb.writer.writer;
-import isocmd.write2usb.state.writeState;
+import isocmd.write2usb.state.draining;
+import isocmd.write2usb.ui.screen;
+import isocmd.write2usb.ui.mapping;
+import isocmd.write2usb.hybrid.writer;
+import isocmd.write2usb.state.task;
 
 namespace fs = std::filesystem;
 

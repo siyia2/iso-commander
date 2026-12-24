@@ -9,7 +9,7 @@ module isocmd.input.lineEditor.inputHandling;
 
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.lineEditor.keybindings;
-import isocmd.input.lineEditor.promptCompletion;
+import isocmd.input.lineEditor.completion;
 
 /**
  * @brief Installs the custom completion display hook and restores history navigation keybindings.

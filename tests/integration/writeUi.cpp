@@ -11,15 +11,15 @@ import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.cancellation;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.keybindings;
-import isocmd.input.lineEditor.promptCompletion;
+import isocmd.input.lineEditor.completion;
 import isocmd.config.settings;
 import isocmd.ui.display.themes;
 import isocmd.ui.interaction.pausePrompts;
-import isocmd.write2usb.ui.entry;
+import isocmd.write2usb.ui.mapping;
 import isocmd.write2usb.ui.dispatch;
-import isocmd.write2usb.ui.resizeAndProgress;
-import isocmd.write2usb.state.writeState;
-import isocmd.write2usb.state.drainingState;
+import isocmd.write2usb.ui.screen;
+import isocmd.write2usb.state.task;
+import isocmd.write2usb.state.draining;
 
 namespace isocmd_tests {
 

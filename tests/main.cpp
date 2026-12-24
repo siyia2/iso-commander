@@ -77,7 +77,7 @@ namespace isocmd_tests {
 	/**
 	 * @brief Exercise ISO signature detection.
 	 */
-	void isoDetection();
+	void isoType();
 
 	/**
 	 * @brief Exercise progress state and aligned buffers.
@@ -178,7 +178,7 @@ int main() {
 								{"configuration and self-repair", configuration}, {"themes", themes},
 								{"shared text width", textWidth}, {"text width edge cases", textWidthEdges},
 								{"USB ISO filename width", isoNameWidth}, {"list row width", rowWidth},
-								{"ISO signature detection", isoDetection},
+								{"ISO signature detection", isoType},
 								{"progress state and aligned buffers", progressAndBuffer},
 								{"CRC-64 and readback verification", checksumVerification},
 								{"latched readback cancellation and progress moves", latchedReadbackCancellation},

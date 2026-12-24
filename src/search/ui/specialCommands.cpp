@@ -5,7 +5,7 @@
  * @brief Database maintenance commands and search statistics.
  */
 
-module isocmd.search.ui.search;
+module isocmd.search.ui.prompts;
 
 import std;
 import isocmd.util.units.sizeFormatting;
@@ -14,7 +14,7 @@ import isocmd.ui.info.help;
 import isocmd.platform.posix;
 import isocmd.database.isoList;
 import isocmd.infra.paths;
-import isocmd.database.databaseOps;
+import isocmd.database.ops;
 import isocmd.selection.entryType;
 import isocmd.infra.stringCaches;
 import isocmd.search.backend.imageCacheStore;

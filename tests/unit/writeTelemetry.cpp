@@ -8,11 +8,11 @@
 #include "../common/testHarness.h"
 
 import isocmd.input.lineEditor.lineEditor;
-import isocmd.input.lineEditor.promptCompletion;
+import isocmd.input.lineEditor.completion;
 import isocmd.write2usb.state.telemetry;
 import isocmd.util.units.speedFormatting;
 import isocmd.write2usb.device.pairValidation;
-import isocmd.write2usb.state.writeState;
+import isocmd.write2usb.state.task;
 import isocmd.ui.display.themes;
 
 namespace isocmd_tests {

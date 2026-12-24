@@ -8,9 +8,9 @@
 export module isocmd.ui.info.verbose;
 
 import std;
-import isocmd.ops.mountUmount.records;
+import isocmd.ops.mounts.records;
 export import isocmd.ops.opResults;
-import isocmd.database.refreshReport;
+import isocmd.database.refresh;
 import isocmd.ui.display.themes;
 
 export {

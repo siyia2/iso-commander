@@ -5,13 +5,13 @@
  * @brief Resize-aware progress display for directory searches.
  */
 
-module isocmd.search.ui.search;
+module isocmd.search.ui.prompts;
 
 import std;
 import isocmd.util.stringManipulation;
 import isocmd.platform.posix;
 import isocmd.input.terminalControl;
-import isocmd.ui.bar.progressBarResizeWatcher;
+import isocmd.ui.bar.resizeWatcher;
 import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.terminal.terminalSize;
 import isocmd.ui.terminal.textWidth;

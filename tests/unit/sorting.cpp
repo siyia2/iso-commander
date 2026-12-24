@@ -7,15 +7,15 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.ui.display.sortRefresh;
+import isocmd.ui.display.resort;
 import isocmd.search.backend.imageCacheStore;
 import isocmd.converters.shared.imageFormat;
 import isocmd.database.isoList;
 import isocmd.threadpool.threadCaps;
 import isocmd.threadpool.threadpool;
 import isocmd.util.scopeGuards;
-import isocmd.ui.display.listDisplayState;
-import isocmd.ui.display.stringListView;
+import isocmd.config.display;
+import isocmd.ui.display.listView;
 import isocmd.util.sort;
 
 namespace isocmd_tests {

@@ -7,10 +7,10 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.write2usb.detection.isoDetection;
-import isocmd.write2usb.writer.alignedBuffer;
-import isocmd.write2usb.state.writeState;
-import isocmd.write2usb.writer.checksum;
+import isocmd.write2usb.isoDetection;
+import isocmd.write2usb.util.alignedBuffer;
+import isocmd.write2usb.state.task;
+import isocmd.write2usb.util.checksum;
 import isocmd.infra.cancellation;
 
 namespace isocmd_tests {
@@ -18,7 +18,7 @@ namespace isocmd_tests {
 	/**
 	 * @brief Exercise ISO signature detection.
 	 */
-	void isoDetection() {
+	void isoType() {
 
 		TempDir tmp;
 		const auto path = tmp.path / "fixture.iso";

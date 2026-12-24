@@ -8,7 +8,7 @@
 export module isocmd.write2usb.state.telemetry;
 
 import std;
-import isocmd.write2usb.state.writeState;
+import isocmd.write2usb.state.task;
 
 export namespace write_telemetry {
 

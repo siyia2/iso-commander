@@ -7,7 +7,7 @@
 
 module isocmd.config.settings;
 
-import isocmd.ui.display.sortRefresh;
+import isocmd.ui.display.resort;
 import std;
 import isocmd.input.lineEditor.guards;
 import isocmd.util.stringManipulation;
@@ -16,8 +16,8 @@ import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.keybindings;
-import isocmd.input.lineEditor.promptCompletion;
-import isocmd.input.tokenize;
+import isocmd.input.lineEditor.completion;
+import isocmd.input.parsing.tokenize;
 import isocmd.ui.interaction.pausePrompts;
 import isocmd.ui.display.promptResize;
 import isocmd.ui.terminal.syncOutput;

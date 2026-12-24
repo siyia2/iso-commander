@@ -7,10 +7,10 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.ops.mountUmount.records;
-import isocmd.ops.mountUmount.mount;
-import isocmd.ops.mountUmount.umount;
-import isocmd.ui.display.listDisplayState;
+import isocmd.ops.mounts.records;
+import isocmd.ops.mounts.mount;
+import isocmd.ops.mounts.umount;
+import isocmd.config.display;
 import isocmd.ops.opResults;
 import isocmd.ui.info.verbose;
 

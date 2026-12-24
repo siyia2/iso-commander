@@ -12,11 +12,11 @@ import isocmd.util.stringManipulation;
 import isocmd.platform.posix;
 import isocmd.threadpool.threadpool;
 import isocmd.ui.display.themes;
-import isocmd.write2usb.state.drainingState;
+import isocmd.write2usb.state.draining;
 import isocmd.write2usb.device.pairValidation;
-import isocmd.write2usb.writer.writer;
+import isocmd.write2usb.hybrid.writer;
 import isocmd.write2usb.ui.dispatch;
-import isocmd.write2usb.state.writeState;
+import isocmd.write2usb.state.task;
 
 namespace fs = std::filesystem;
 

@@ -8,10 +8,10 @@
 #include "../common/testHarness.h"
 
 import isocmd.infra.cancellation;
-import isocmd.write2usb.writer.writer;
-import isocmd.write2usb.state.writeState;
-import isocmd.write2usb.windows.windowsWriterEngine;
-import isocmd.write2usb.writer.checksum;
+import isocmd.write2usb.hybrid.writer;
+import isocmd.write2usb.state.task;
+import isocmd.write2usb.windows.engine;
+import isocmd.write2usb.util.checksum;
 
 namespace isocmd_tests {
 

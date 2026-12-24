@@ -13,12 +13,12 @@ import std;
 import isocmd.platform.posix;
 import isocmd.input.lineEditor.lineEditor;
 import isocmd.infra.refreshState;
-import isocmd.ui.display.listDisplayState;
+import isocmd.config.display;
 import isocmd.filter.backend.filterQuery;
 import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.printList;
 import isocmd.ui.display.promptResize;
-import isocmd.ui.display.stringListView;
+import isocmd.ui.display.listView;
 import isocmd.ui.display.themes;
 import isocmd.util.stringManipulation;
 

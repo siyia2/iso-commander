@@ -14,7 +14,7 @@ import isocmd.selection.pending;
 import isocmd.util.scopeGuards;
 import isocmd.selection.guards;
 import isocmd.input.lineEditor.keybindings;
-import isocmd.input.lineEditor.promptCompletion;
+import isocmd.input.lineEditor.completion;
 import isocmd.input.lineEditor.guards;
 
 namespace isocmd_tests {

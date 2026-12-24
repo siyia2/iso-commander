@@ -16,7 +16,7 @@ import isocmd.input.lineEditor.lineEditor;
 import isocmd.input.history;
 import isocmd.input.terminalControl;
 import isocmd.input.lineEditor.keybindings;
-import isocmd.input.lineEditor.promptCompletion;
+import isocmd.input.lineEditor.completion;
 import isocmd.ops.cpMvRm.engine;
 
 import isocmd.ui.interaction.pagination;
