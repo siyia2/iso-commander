@@ -16,6 +16,9 @@ import isocmd.threadpool.threadpool;
 /**
  * @brief Own all futures before borrowing any inputs. During exception unwinding,
  * unfinished jobs must stop using their captures before the caller resumes.
+ * The group is confined to its submitting thread; declare it after borrowed
+ * state and keep the pool alive until the group is destroyed. Do not block a
+ * pool worker on a group that needs the same pool to make progress.
  */
 export template <class Result> class WorkerGroup {
 	ThreadPool& pool;

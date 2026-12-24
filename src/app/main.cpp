@@ -243,12 +243,13 @@ namespace {
 		int lockFd,
 		const char* lockFile) {
 
-		getStaticThreadPool().shutdown();
-
-		importState->workers.stopImport = stopMessage = true;
+		// Publish the stop request under the mutex used by import waiters.
+		{
+			std::lock_guard lock(importState->workers.importMutex);
+			importState->workers.stopImport = stopMessage = true;
+		}
+		importState->workers.importCV.notify_all();
 		GlobalState::g_operationCancelled.store(true, std::memory_order_release);
-
-		importState->workers.isImportRunning.store(false, std::memory_order_release);
 
 		for (auto& t : backgroundThreads) {
 			if (t.joinable()) {
@@ -257,6 +258,8 @@ namespace {
 		}
 
 		g_drainingManager.joinAll();
+		// Producers and drain coordinators have finished using the pool.
+		getStaticThreadPool().shutdown();
 
 		std::cout << UI::Palette::Reset << std::flush;
 		posix::close(lockFd);

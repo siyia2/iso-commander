@@ -28,6 +28,7 @@ export {
 
 	/** @brief Background worker lifecycle and synchronization with the editor. */
 	struct WorkerCoordination {
+		// Hold when publishing completion or a stop that satisfies importCV waiters.
 		std::mutex importMutex;
 		std::condition_variable importCV;
 		std::atomic<bool> isImportRunning{false};

@@ -375,6 +375,29 @@ namespace isocmd_tests {
 
 	}
 
+	/** @brief Idle after shutdown implies abandoned futures are ready. */
+	static void checkShutdownIdlePublication() {
+		ThreadPool pool(1);
+		std::promise<void> release;
+		auto gate = release.get_future();
+		std::promise<void> started;
+		auto running = pool.enqueue([&] { started.set_value(); gate.wait(); });
+		started.get_future().wait();
+		std::vector<std::future<void>> queued;
+		for (int i = 0; i < 128; ++i)
+			queued.push_back(pool.enqueue([] {}));
+		auto waiter = std::async(std::launch::async, [&] {
+			pool.waitAllTasksCompleted();
+			for (auto& job : queued)
+				CHECK(job.wait_for(std::chrono::seconds(0)) == std::future_status::ready);
+		});
+		auto stopper = std::async(std::launch::async, [&] { pool.shutdown(); });
+		release.set_value();
+		stopper.get();
+		waiter.get();
+		running.get();
+	}
+
 	/**
 	 * @brief Check that later jobs finish before a collection error escapes the worker scope.
 	 */
@@ -434,6 +457,7 @@ namespace isocmd_tests {
 			}
 		}
 		checkPendingShutdown();
+		checkShutdownIdlePublication();
 		checkResultLifetime();
 
 		ThreadPool pool(2);

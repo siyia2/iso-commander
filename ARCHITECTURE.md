@@ -208,8 +208,8 @@ transfer geometry in `StreamGeometry`; Windows copying groups optional checksum,
 write mode and cancellation inputs in `CopyOptions`. These are interface-only
 groupings, not changes to transfer algorithms.
 
-At shutdown the interactive application stops the static pool and background
-work, joins outstanding threads and USB drain tasks, restores terminal output
+At shutdown the interactive application requests cancellation of background
+work, joins outstanding threads and USB drain tasks, stops the static pool, restores terminal output
 formatting and releases the lock. See `cleanupAndExit()` in `main.cpp`.
 
 ## 4. Discovery, database and list state
@@ -687,6 +687,24 @@ borrows one slot to protect the current node and its successor. Each slot
 keeps its own retired nodes until a scan finds them unprotected or the
 queue is destroyed after all workers join.
 
+### Pool lifecycle and synchronization invariants
+
+| Concern | Contract |
+| --- | --- |
+| Submission | Concurrent producers may submit while the pool is running. Link the queue node before publishing its pending credit. |
+| Claim | A single CAS transfers one pending credit to active without changing the stop bit. Credits are aggregate, not tied to particular nodes. |
+| Completion | Release the active credit after invocation; notify idle waiters on the transition to zero pending and active credits. |
+| Idle | A snapshot, not a barrier against future submissions. Never wait for global idle from a pool worker. |
+| Shutdown | Owner serializes shutdown, stops and joins producers first, then joins workers and abandons queued jobs. Abandoned futures report `broken_promise`. No submission after shutdown. |
+| Queue reclamation | Hazard publication, root validation, unlink and reclamation scans use sequential consistency. Do not weaken these operations independently. Slot ownership protects retired lists; slots remain linked until teardown. |
+| Borrowed data | Declare `WorkerGroup` after captured state; keep the pool alive through group destruction. Do not wait on same-pool work from a worker if progress depends on available workers. |
+
+Thread creation failure stops and joins any workers already created before
+propagating the exception. Shutdown is sequentially idempotent, not a concurrent
+operation. These contracts avoid adding locks to the normal submission path.
+
+### Operation scheduling and shared state
+
 The combined thread cap limits the size of the shared pool. Operation-specific
 settings in `src/config/setup.cpp` guide scheduling. Interactive
 controllers can submit more jobs than the configured operation cap. For example,
@@ -728,7 +746,12 @@ Important shared-state contracts:
   with read-only views and explicit updates on the settings thread.
   Image cache mutexes belong to their corresponding `ImageCacheStore` entries.
   `RefreshState` coordinates background refreshes through atomic state,
-  the import condition variable and shared ownership. Each traversal group joins
+  the import condition variable and shared ownership. Completion publication holds
+  both `importMutex` (wait predicate) and `printMutex` (render coordination);
+  exit publishes the monitor stop under `importMutex` and notifies waiters.
+  The import coordinator alone publishes actual completion. Exit joins background
+  producers and USB drain coordinators before stopping the shared pool.
+  Each traversal group joins
   before the next group starts or the import publishes its result.
   Editor callback bindings are confined to the editor thread.
 - Visible USB batches use a latched `std::stop_source` in `WriteSync` and

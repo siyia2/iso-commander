@@ -92,6 +92,9 @@ struct ThreadPool::TaskQueue::Guard {
 
 	}
 
+	Guard(const Guard&) = delete;
+	Guard& operator=(const Guard&) = delete;
+
 	// Publication, validation, unlink and reclamation scans participate in
 	// a single sequentially consistent order. Only dereference after validation.
 	/**
@@ -237,11 +240,11 @@ void ThreadPool::runTask(MoveOnlyTask &task) {
  *  3. Claims a task by CAS-ing @c task_state from "pending" to "active"
  *     (pause/yield and retry if another worker won the race).
  *  4. Dequeues and runs the task via runTask(). If the queue is
- *     unexpectedly empty (the enqueuer bumped the counter before the node
- *     became visible), the claim is rolled back, waiters are notified if
- *     the pool became idle, and the thread yields before retrying.
+ *     unexpectedly empty, the defensive rollback restores the pending
+ *     credit and the thread yields. Submission links the node before
+ *     publishing its credit; an empty queue is not expected here.
  *
- * Lock-free: all coordination goes through the single atomic @c task_state.
+ * Scheduling uses the packed atomic state; idle workers may block in atomic wait.
  */
 void ThreadPool::workerThread() {
 
@@ -294,8 +297,18 @@ ThreadPool::ThreadPool(std::size_t n) : num_threads(n) {
 
 	if (n == 0) throw std::invalid_argument("ThreadPool: n > 0 required");
 	workers.reserve(n);
-	for (std::size_t i = 0; i < n; ++i) {
-		workers.emplace_back(&ThreadPool::workerThread, this);
+	try {
+		for (std::size_t i = 0; i < n; ++i) {
+			workers.emplace_back(&ThreadPool::workerThread, this);
+		}
+	} catch (...) {
+		// A partially constructed pool has no external users. Join the
+		// workers already started before their std::thread objects unwind.
+		task_state.fetch_or(STOP_BIT, std::memory_order_release);
+		task_state.notify_all();
+		for (auto& worker : workers)
+			worker.join();
+		throw;
 	}
 
 }
@@ -334,7 +347,7 @@ void ThreadPool::waitAllTasksCompleted() {
  * Sets the stop bit in @c task_state and wakes every parked worker, then
  * joins them. Tasks already running finish; tasks still queued are
  * dequeued and dropped (their pending count is subtracted), so their
- * futures never become ready. Safe to call more than once.
+ * futures become ready with broken_promise. Sequential calls are safe.
  */
 void ThreadPool::shutdown() {
 
@@ -349,6 +362,7 @@ void ThreadPool::shutdown() {
 
 	MoveOnlyTask abandoned_task;
 	while (task_queue.dequeue(abandoned_task)) {
+		abandoned_task.reset(); // Publish broken_promise before declaring idle.
 		task_state.fetch_sub(PENDING_ONE, std::memory_order_acq_rel);
 	}
 	task_state.notify_all();

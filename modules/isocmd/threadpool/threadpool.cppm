@@ -28,6 +28,12 @@ export {
 	 * flag (bit 31) and running jobs (bits 30–0). Updating the shutdown flag in
 	 * this same value wakes waiting workers without losing either count.
 	 * Workers wait when no work is pending and are notified on submission or shutdown.
+	 * Concurrent producers are supported while the pool is running. The owner
+	 * must stop and join producers before shutdown; shutdown calls must be
+	 * serialized and must not originate from a pool worker. No submission is
+	 * permitted after shutdown. Workers must not wait for the pool to become idle.
+	 * Queue publication precedes the pending credit; claiming transfers one
+	 * pending credit to active atomically. Completion releases one active credit.
 	 *
 	 * @code
 	 * ThreadPool pool(4);
@@ -170,6 +176,7 @@ export {
 
 		/**
 		 * @brief Stops all workers and discards tasks that never started.
+		 * @pre No concurrent producers or shutdown calls; caller is not a pool worker.
 		 */
 		void shutdown();
 

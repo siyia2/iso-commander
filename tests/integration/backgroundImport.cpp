@@ -32,13 +32,20 @@ namespace isocmd_tests {
 		auto run = [](bool stop) {
 
 			auto state = std::make_shared<RefreshState>(); state->workers.isImportRunning = true; state->workers.stopImport = stop;
-			std::jthread worker([state]{ backgroundDatabaseImport(state); });
-			// signalImportDone uses printMutex, not importMutex. Polling the atomic
-			// avoids relying on a notification arriving before the wait begins.
-			const auto deadline = std::chrono::steady_clock::now()+std::chrono::seconds(10);
-			while (state->workers.isImportRunning && std::chrono::steady_clock::now()<deadline)
-				std::this_thread::sleep_for(std::chrono::milliseconds(10));
-			CHECK(!state->workers.isImportRunning); worker.join(); CHECK(state->workers.activeWorkers == 0);
+			// Hold the predicate mutex before starting the producer so even an
+			// immediate cancellation must synchronize with the wait transition.
+			std::jthread worker;
+			bool completed;
+			{
+				std::unique_lock lock(state->workers.importMutex);
+				worker = std::jthread([state]{ backgroundDatabaseImport(state); });
+				completed = state->workers.importCV.wait_for(lock, std::chrono::seconds(10), [&] {
+					return !state->workers.isImportRunning.load();
+				});
+			}
+			worker.join();
+			CHECK(completed);
+			CHECK(state->workers.activeWorkers == 0);
 
 		};
 		run(false);

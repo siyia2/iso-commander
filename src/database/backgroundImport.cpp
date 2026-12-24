@@ -120,8 +120,8 @@ void backgroundDatabaseImport(std::shared_ptr<RefreshState> state) {
 	if (!roots.empty() && !state->workers.stopImport.load()) importFiles(state->workers, roots);
 	if (!state->workers.stopImport.load()) std::this_thread::sleep_for(std::chrono::milliseconds(500));
 	{
-		std::lock_guard lock(state->workers.printMutex);
-		state->workers.isImportRunning.store(false, std::memory_order_relaxed);
+		std::scoped_lock lock(state->workers.importMutex, state->workers.printMutex);
+		state->workers.isImportRunning.store(false, std::memory_order_release);
 	}
 	state->workers.importCV.notify_all();
 }
