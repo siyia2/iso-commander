@@ -124,13 +124,17 @@ static std::size_t estimateBinBytes(const std::string& file) {
  * @param filePath Path or filename to inspect.
  * @return Lowercase extension without a leading dot, or an empty string if none exists.
  */
-static std::string extractLowerExtension(const std::string& filePath)
-{
+static std::string extractLowerExtension(const std::string& filePath) {
 
-	const std::size_t dotPos = filePath.find_last_of('.');
-	if (dotPos == std::string::npos) return {};
+	std::string_view filename(filePath);
+	const auto slashPos = filename.find_last_of('/');
+	if (slashPos != std::string_view::npos)
+		filename.remove_prefix(slashPos + 1);
 
-	std::string ext = filePath.substr(dotPos + 1);
+	const auto dotPos = filename.find_last_of('.');
+	if (dotPos == std::string_view::npos) return {};
+
+	std::string ext(filename.substr(dotPos + 1));
 	toLowerInPlace(ext);
 	return ext;
 
