@@ -40,8 +40,8 @@ export {
 	 * @brief Holds verbose output sets for operation results and user input.
 	 *
 	 * @details Four sets deduplicate formatted messages and input errors.
-	 * Separate vectors retain mount, unmount and transfer records for later formatting
-	 * by the CLI and interactive result displays.
+	 * Separate vectors retain mount, unmount, transfer and conversion records
+	 * for deferred formatting by the frontend.
 	 *
 	 *   - operationCompleted        Success messages.
 	 *   - operationFailed           Failure messages.

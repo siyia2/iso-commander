@@ -141,9 +141,8 @@ void displayErrors() {
  * @brief Checks whether the result store contains error tokens with no other
  *        operation outcomes or mount/unmount records.
  *
- * @return true if uniqueErrorTokenMessages is non-empty and
- *         operationFailed, operationSkipped, operationCompleted,
- *         mountRecords, and umountRecords are all empty; false otherwise.
+ * @return true only when input errors exist and all operation message sets
+ *         and mount, unmount, transfer and conversion record vectors are empty.
  */
 static bool hasNoValidInput() {
 	return !verboseResults.view().uniqueErrorTokenMessages.empty() &&
@@ -194,10 +193,8 @@ static bool shouldClearLineEditorHistory(std::string_view operation,
  * Examines the result store: prints a "no valid input" notice, or delegates to
  * verbosePrint when @p verbose is set.
  *
- * - **"No valid input" check:** if uniqueErrorTokenMessages is non-empty and
- *   operationFailed, operationSkipped, operationCompleted, mountRecords, and
- *   umountRecords are all empty, clears the scroll buffer, prints the notice,
- *   and waits for Enter.
+ * - **"No valid input" check:** when hasNoValidInput() finds only input
+ *   errors, clears the scroll buffer, prints the notice and waits for Enter.
  * - **Verbose output:** if @p verbose is true, clears the scroll buffer and
  *   calls verbosePrint. The mount layout includes the skipped group.
  * - **History clear:** after a destructive operation (mv, rm, umount), if

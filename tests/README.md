@@ -337,6 +337,7 @@ tests/
 │   ├── ioFaults.h          # scoped inode-specific fault scripts
 │   ├── monitorIo.h         # integration-only monitor I/O declarations
 │   ├── ioFaults.cpp        # test-only linker wrappers
+│   ├── terminalDiagnostics.h  # PTY failure reports and raw capture logs
 │   ├── terminalSync.h     # PTY synchronization markers and session hooks
 │   └── terminalSync.cpp   # test-only marker implementation
 ├── unit/
