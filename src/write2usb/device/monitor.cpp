@@ -48,21 +48,42 @@ namespace WriteDeviceMonitor {
 
 	bool Monitor::active() const { return deviceFd >= 0; }
 
+	/** @brief Match a USB bus component in a kernel device path without sysfs I/O. */
+	static bool hasUsbBus(std::string_view path) {
+		for (auto pos = path.find("/usb"); pos != std::string_view::npos;
+			pos = path.find("/usb", pos + 4)) {
+			const auto component = path.substr(pos + 4);
+			const auto end = component.find('/');
+			if (end != 0 && end != std::string_view::npos &&
+				component.substr(0, end).find_first_not_of("0123456789") == std::string_view::npos) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	bool Monitor::blockEvent(const char* data, std::size_t size) {
+		bool block = false;
+		bool action = false;
+		bool usb = false;
 		while (size != 0) {
 			const auto* end = static_cast<const char*>(std::memchr(data, '\0', size));
 			if (!end) {
 				return false;
 			}
 			const auto length = static_cast<std::size_t>(end - data);
-			if (length == sizeof("SUBSYSTEM=block") - 1 &&
-				std::memcmp(data, "SUBSYSTEM=block", length) == 0) {
-				return true;
+			const std::string_view field(data, length);
+			if (field == "SUBSYSTEM=block") {
+				block = true;
+			} else if (field == "ACTION=add" || field == "ACTION=remove" || field == "ACTION=change") {
+				action = true;
+			} else if (field.starts_with("DEVPATH=")) {
+				usb = hasUsbBus(field.substr(sizeof("DEVPATH=") - 1));
 			}
 			data = end + 1;
 			size -= length + 1;
 		}
-		return false;
+		return block && action && usb;
 	}
 
 	bool Monitor::devicesChanged() {

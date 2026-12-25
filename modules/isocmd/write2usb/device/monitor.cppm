@@ -34,7 +34,7 @@ export namespace WriteDeviceMonitor {
 		~Monitor();
 		bool active() const;
 
-		/** @brief Recognize a complete block subsystem property in a kernel datagram. */
+		/** @brief Recognize USB-backed block add, remove and change events. */
 		static bool blockEvent(const char* data, std::size_t size);
 
 		/** @brief Check both notification sources in one nonblocking poll. */
