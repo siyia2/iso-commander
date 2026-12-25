@@ -436,8 +436,9 @@ namespace {
 			std::string report;
 			if (resized) {
 				appendText(report, {"\033[H\033[2J\033[3J", resizeHeaderText(), "\033[1A"});
+			} else {
+				report = job_.completedBytes ? "\033[1J\033[3A" : "\033[1J\033[1A";
 			}
-			else report = job_.completedBytes ? "\033[1J\033[3A" : "\033[1J\033[1A";
 			appendText(report, {"\r\033[2K", color, " Status: ", job_.operation, color, " → "});
 			appendStatusLabel(report);
 			appendText(report, {pc_.reset, "\n", render(true)});
@@ -636,13 +637,13 @@ namespace {
  * A ProgressBarResizeWatcher installs a SIGWINCH handler (chained to the
  * previously installed one) that writes to a self-pipe polled together with
  * stdin, so a resize is repainted immediately and no polling thread is
- * needed. The loop also still renders every 100 ms for live values. The
+ * needed. The loop polls for up to 100 ms between live updates. The
  * watcher only reports sizes; all drawing happens on the calling thread.
  * Redrawing relies on moving the cursor up over the previous frame, which
  * cannot be trusted after a resize: the terminal may have reflowed the old
  * lines or pushed them into scrollback, where cursor movement cannot reach.
  * When the size changes, the screen and scrollback are wiped, the
- * caller-supplied @p header ("Processing ... (Ctrl+c:cancel)") is reprinted,
+ * caller-supplied @c context.header ("Processing ... (Ctrl+c:cancel)") is reprinted,
  * and the block is redrawn below it, so the header line that the final
  * "Status:" report overwrites is preserved. The same check runs once more
  * when the operation completes, so a resize between the last frame and the
@@ -671,8 +672,9 @@ namespace {
  * The hook compares the watcher's size with the last painted one and, on a change,
  * wipes the screen, repaints the final report (header, status, bar, with the
  * elapsed time and counters frozen at completion) and then calls
- * editorRedisplay() so the prompt and any half-typed answer
- * are restored. The whole repaint is one synchronized update. The line editor's own
+ * editorForcedUpdateDisplay() to restore the prompt and partial answer.
+ * Below eight columns only the input row is updated. The full report
+ * returns when space permits. The line editor's own
  * SIGWINCH handling is disabled for that call (editorCatchSigwinch = 0), so the
  * watcher's handler is the only one involved.
  *
@@ -716,8 +718,9 @@ BatchProgress::BatchProgress(ProgressMode mode, std::string_view operation, std:
 	std::string header;
 	if (mountList) {
 		appendText(header, {color, "\n"});
+	} else {
+		appendText(header, {"\n", color});
 	}
-	else appendText(header, {"\n", color});
 	appendText(header, {" Processing ", count == 1 ? "task for " : "tasks for ", label, color});
 	// Interactive conversion labels historically restore the skin inside the label too.
 	if (mode == ProgressMode::Conversion) {

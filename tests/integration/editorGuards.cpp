@@ -88,8 +88,12 @@ namespace isocmd_tests {
 		 */
 		void allExitPaths(auto body, auto after) {
 			for (int path = 0; path < 3; ++path) {
-				try { body(path); CHECK(path != 2); }
-				catch (const Unwind&) { CHECK(path == 2); }
+				try {
+					body(path);
+					CHECK(path != 2);
+				} catch (const Unwind&) {
+					CHECK(path == 2);
+				}
 				after();
 			}
 		}
@@ -313,8 +317,11 @@ namespace isocmd_tests {
 		 */
 		void sameAction(const posix::SignalAction& a, const posix::SignalAction& b) {
 			CHECK(a.sa_flags == b.sa_flags);
-			if (a.sa_flags & posix::kSA_SIGINFO) { CHECK(posix::signalAction(a) == posix::signalAction(b)); }
-			else { CHECK(posix::signalHandler(a) == posix::signalHandler(b)); }
+			if (a.sa_flags & posix::kSA_SIGINFO) {
+				CHECK(posix::signalAction(a) == posix::signalAction(b));
+			} else {
+				CHECK(posix::signalHandler(a) == posix::signalHandler(b));
+			}
 			sameMask(a.sa_mask, b.sa_mask);
 		}
 
@@ -465,8 +472,11 @@ namespace isocmd_tests {
 			const int oldWakeFd = editorResizeWakeFd;
 			const TerminalSnapshot before;
 			auto line = editLineWithResize(eof ? "RAII-EOF> " : "RAII-ESC> ", [] {}, true);
-			if (eof) { CHECK(!line); }
-			else { CHECK(line && std::string_view(*line) == "\033"); }
+			if (eof) {
+				CHECK(!line);
+			} else {
+				CHECK(line && std::string_view(*line) == "\033");
+			}
 			key("\t", sentinelKey);
 			CHECK(editorCompletionHook == sentinelCompletion);
 			CHECK(cancellationStateObserved);
@@ -545,9 +555,14 @@ namespace isocmd_tests {
 				if (settingsStage == 1 || settingsStage == 2) {
 					CHECK((g_activeSettingValues != nullptr) == (settingsStage == 1));
 					checkSettingsValue();
+				} else {
+					checkSettingsMenu();
 				}
-				else checkSettingsMenu();
-			} catch (const std::exception& e) { if (settingsFailure.empty()) settingsFailure = e.what(); }
+			} catch (const std::exception& e) {
+				if (settingsFailure.empty()) {
+					settingsFailure = e.what();
+				}
+			}
 			std::cout << "RAII-SETTINGS-" << settingsStage++ << "-READY\n" << std::flush;
 			return 0;
 		}

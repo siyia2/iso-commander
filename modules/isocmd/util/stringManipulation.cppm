@@ -45,7 +45,9 @@ export {
 			return {};
 		}
 		if (path[dot - 1] == '.' && dot + 1 == path.size() &&
-			(dot == 1 || path[dot - 2] == '/')) return {};
+			(dot == 1 || path[dot - 2] == '/')) {
+			return {};
+		}
 		return path.substr(dot);
 	}
 

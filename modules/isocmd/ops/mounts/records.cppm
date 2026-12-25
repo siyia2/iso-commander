@@ -82,10 +82,11 @@ export {
 			};
 
 			std::vector<Ref> refs;
-			for (const auto& r : records)
+			for (const auto& r : records) {
 				if (select(r)) {
 					refs.push_back({key(r), &r});
 				}
+			}
 
 			std::sort(refs.begin(), refs.end(), [&](const Ref& a, const Ref& b) {
 				if (int c = compareIgnoreCase(a.key, b.key)) {

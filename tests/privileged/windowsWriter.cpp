@@ -62,7 +62,8 @@ namespace isocmd_tests {
 			auto probe = blkid_new_probe_from_filename(device.c_str());
 			CHECK(probe);
 
-			struct Guard { blkid_probe p;
+			struct Guard {
+				blkid_probe p;
 
 				// Free the libblkid probe owned by this test scope.
 				~Guard() {
@@ -200,10 +201,11 @@ namespace isocmd_tests {
 		const auto second = sys / (sys.filename().string() + "p2");
 		CHECK(fs::exists(second) == full);
 		std::size_t partitions = 0;
-		for (const auto& entry : fs::directory_iterator(sys))
+		for (const auto& entry : fs::directory_iterator(sys)) {
 			if (fs::exists(entry.path() / "partition")) {
 				++partitions;
 			}
+		}
 		CHECK(partitions == (full ? 2u : 1u));
 	}
 
@@ -285,10 +287,11 @@ namespace isocmd_tests {
 			const auto sys = checkWindowsFixtures(devDir, iso, source, loop, ds);
 			createPartitionAliases(loop, device, fatPart, ntfsPart, full);
 			std::uint64_t total = 0;
-			for (const auto& entry : fs::recursive_directory_iterator(source))
+			for (const auto& entry : fs::recursive_directory_iterator(source)) {
 				if (entry.is_regular_file()) {
 					total += entry.file_size();
 				}
+			}
 			CHECK(total > 4 * 1024 * 1024);
 			const auto before = readFile("/proc/self/mountinfo");
 			// Each invocation runs in its own process with isolated configuration.
@@ -298,7 +301,11 @@ namespace isocmd_tests {
 			{
 				struct Claim {
 					int fd;
-					~Claim() { if (fd >= 0) posix::close(fd); }
+					~Claim() {
+						if (fd >= 0) {
+							posix::close(fd);
+						}
+					}
 				} claim{posix::open(device.c_str(), posix::kO_RDWR | posix::kO_EXCL | posix::kO_CLOEXEC)};
 				CHECK(claim.fd >= 0);
 				std::string initial(4096, '\0'), actual(4096, '\0');

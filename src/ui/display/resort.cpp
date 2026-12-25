@@ -20,17 +20,18 @@ import isocmd.util.sort;
  */
 static void runToggleJobs(std::size_t count, const std::function<void(std::size_t)>& job) {
 	WorkerGroup<void> group(getStaticThreadPool(), count);
-	for (std::size_t i = 0; i < count; ++i)
+	for (std::size_t i = 0; i < count; ++i) {
 		group.submit([&job, i] { job(i); });
+	}
 	group.collect();
 }
 
 /**
- * @brief Triggered when the 'filenamesOnly' flag is toggled.
+ * @brief Re-sort cached lists after @c displayConfig::toggleNamesOnly changes.
  *
- * Re-sorts nonempty global file caches in parallel. This function
- * blocks the calling thread until all caches are fully sorted, ensuring
- * data consistency before the UI refreshes.
+ * Each nonempty cache gets a coordinator that holds its mutex while the
+ * shared pool runs sort and merge rounds. Join all coordinators before
+ * returning to the UI.
  */
 void sortAfterFilenamesOnlyFlag() {
 	auto sortJob = [](std::vector<std::string>& list, std::mutex& mtx) {
@@ -52,10 +53,12 @@ void sortAfterFilenamesOnlyFlag() {
 	// Launch only nonempty cache sorts
 	{
 		auto lock = isoListStore.lock();
-		if (!isoListStore.view().empty()) workers.emplace_back([] {
-			auto lock = isoListStore.lock();
-			sortFileList(isoListStore.mutableView(), runToggleJobs);
-		});
+		if (!isoListStore.view().empty()) {
+			workers.emplace_back([] {
+				auto lock = isoListStore.lock();
+				sortFileList(isoListStore.mutableView(), runToggleJobs);
+			});
+		}
 	}
 	using Kind = ImageFormat;
 	for (const auto kind : {Kind::Ccd, Kind::Mdf, Kind::Nrg, Kind::Daa,

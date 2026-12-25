@@ -15,6 +15,7 @@ import isocmd.search.backend.reporting;
 import isocmd.threadpool.threadpool;
 import isocmd.threadpool.workerGroup;
 import isocmd.util.stringManipulation;
+import isocmd.converters.shared.imageFormat;
 
 namespace fs = std::filesystem;
 
@@ -204,8 +205,10 @@ static void updateImageSearchCache(std::vector<std::string>& currentCache,
 		}
 	}
 
-	if (!newFiles.empty()) currentCache.insert(currentCache.end(),
-		std::make_move_iterator(newFiles.begin()), std::make_move_iterator(newFiles.end()));
+	if (!newFiles.empty()) {
+		currentCache.insert(currentCache.end(),
+			std::make_move_iterator(newFiles.begin()), std::make_move_iterator(newFiles.end()));
+	}
 }
 
 /**

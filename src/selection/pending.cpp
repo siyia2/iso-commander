@@ -21,7 +21,7 @@ namespace select_shared {
 			struct IndexToken {
 				std::size_t lo     = 0;
 				std::size_t hi     = 0;
-				bool   source = false;   // '^' suffix: indices refer to the source list
+				bool   source = false; /**< '^' suffix: indices refer to the source list */
 			};
 
 			/**
@@ -197,13 +197,13 @@ namespace select_shared {
 
 /**
  * @brief Projects the staged ISO selection onto the display state
- * (@p pendingIndices / @p hasPendingSelection) as 1-based SOURCE indices merged
+ * (@c state.pendingIndices and @c state.hasPendingSelection) as 1-based SOURCE indices merged
  * into ranges, for the "Pending Indices" line. Does not prune staged paths.
  *
  * Called by @c loadAndDisplayIso and @c loadAndDisplayMountedISOs right
  * before they print (under the ISO list store lock), i.e. against the final,
- * reloaded and sorted list. Every redraw path therefore shows correct
- * numbers: loop redraws, resize repaints and asynchronous import refreshes.
+ * reloaded and sorted list. Keep the previous display during import or
+ * while a temporarily empty source still has staged paths.
  *
  * @param state Selection and refresh state for the current ISO list.
  * @param importRunning     True while a background import is rebuilding the list;

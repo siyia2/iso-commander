@@ -59,9 +59,11 @@ contracts and pointer-identity tests remain applicable.
   cursor are unchanged; completion, custom callbacks, forced updates and
   resize repaints retain their normal redraw behavior.
 - Filesystem completion uses the semicolon-separated word convention, with
-  directory slash insertion and common-prefix matching. Custom completion
-  callbacks return owned vectors; the display contract retains the common prefix
-  as the first entry for multiple candidates. Cursor-position reports
+  directory slash insertion and common-prefix matching. The first Tab in
+  `completePrompt` can extend a common prefix and show
+  the candidate list in the same attempt. Repeated Tab requests the list
+  without inserting more text. Custom completion callbacks return owned
+  vectors. Multiple matches include their common prefix as the first entry. Cursor-position reports
   defer ordinary input bytes rather than discarding them.
 - Idle hooks and terminal-size detection use `poll`. Ordinary prompts use a
   100 ms resize safety check, including when the wake pipe is unavailable, to
@@ -72,6 +74,9 @@ contracts and pointer-identity tests remain applicable.
   descriptor. The editor polls it alongside stdin and restores the previous
   hooks on exit. Only the verbose prompt opts into the safety check of
   these two callers.
+- The USB mapping prompt uses a separate 100 ms event hook to check device
+  and mount notifications on the editor thread. It restores the previous
+  hook before entering confirmation or showing validation errors.
 
 ## Scope and limitations
 

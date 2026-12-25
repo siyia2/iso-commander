@@ -218,9 +218,9 @@ int handleWriteUsb(const ParsedArgs& args) {
 			const auto& iso = isos.size() == 1 ? isos.front() : isos[d];
 			if (auto error = checkCapacity(wt, iso, devices[d], deviceSizes[d])) {
 				errors.push_back(std::move(*error));
-			}
-			else
+			} else {
 				pairs.emplace_back(iso, devices[d]);
+			}
 		}
 	}
 
@@ -241,9 +241,9 @@ int handleWriteUsb(const ParsedArgs& args) {
 	bool succeeded = false;
 	if (args.silentMode) {
 		succeeded = WriteExecution::performSilent(pairs, writeIsoToDevice, args.verifyUsb);
-	}
-	else
+	} else {
 		performWriteOperation(pairs, &succeeded, args.verifyUsb);
+	}
 	g_drainingManager.joinAll();
 	if (!args.silentMode) {
 		std::cout << "\n";

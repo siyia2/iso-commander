@@ -334,7 +334,9 @@ bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& path
 			source.remove_prefix(prefix.size());
 		}
 		if (source == deviceName || (source.starts_with(deviceName) &&
-			std::isdigit(static_cast<unsigned char>(source[deviceName.size()])))) return true;
+			std::isdigit(static_cast<unsigned char>(source[deviceName.size()])))) {
+			return true;
+		}
 	}
 	return false;
 }

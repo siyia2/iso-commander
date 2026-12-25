@@ -49,7 +49,9 @@ std::string truncateIsoName(const std::string& name, std::size_t maxCols) {
 	while (i < stem.size() && cols < keep) {
 		std::size_t len = 1;
 		while (i + len < stem.size() &&
-			(static_cast<unsigned char>(stem[i + len]) & 0xC0) == 0x80) ++len;
+			(static_cast<unsigned char>(stem[i + len]) & 0xC0) == 0x80) {
+			++len;
+		}
 		out.append(stem, i, len);
 		i += len;
 		++cols;

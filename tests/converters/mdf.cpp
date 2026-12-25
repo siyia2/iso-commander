@@ -9,6 +9,7 @@ import isocmd.ui.info.verbose;
 import isocmd.infra.cancellation;
 import isocmd.converters.shared.imageFormat;
 import isocmd.converters.shared.sizeEstimation;
+import isocmd.converters.mdf2iso;
 
 #include "fixtures.h"
 

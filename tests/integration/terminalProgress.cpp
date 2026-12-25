@@ -46,8 +46,9 @@ namespace isocmd_tests {
 			const auto column = visibleWidth(row.substr(0, unit + 5));
 			if (count == 0) {
 				speedEndColumn = column;
+			} else {
+				CHECK(column == speedEndColumn);
 			}
-			else CHECK(column == speedEndColumn);
 			++count;
 		}
 		CHECK(count == 3);
@@ -75,7 +76,11 @@ namespace isocmd_tests {
 		frame = screenFrame(term, start, "Processing");
 		CHECK(!has(frame, "very-long-fixture-image-for-resize-testing.iso") && has(frame, "…"));
 		std::istringstream lines(frame); std::string line;
-		while (std::getline(lines, line)) if (has(line, "/dev/")) CHECK(visibleWidth(line) <= 54);
+		while (std::getline(lines, line)) {
+			if (has(line, "/dev/")) {
+				CHECK(visibleWidth(line) <= 54);
+			}
+		}
 		start = term.output.size(); term.resize(24, 120);
 		frame = screenFrame(term, start, "very-long-fixture-image-for-resize-testing.iso");
 		CHECK(has(frame, "99%"));

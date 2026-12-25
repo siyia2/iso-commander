@@ -36,8 +36,8 @@ namespace fs = std::filesystem;
    along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-// NRG chunk layout reference: https://psx-spx.consoledev.net/dev/ps1/cdr/cdromfileformats/diskimages/
-// libcdio nrg.h also documents the 32-byte ETN2 variant and cooked mode 2.
+/** NRG chunk layout reference: https://psx-spx.consoledev.net/dev/ps1/cdr/cdromfileformats/diskimages/ */
+/** libcdio nrg.h also documents the 32-byte ETN2 variant and cooked mode 2. */
 namespace {
 	/** @brief Locate the payload by byte offset and length within the NRG image. */
 	struct NrgRange { std::uint64_t offset, size; };
@@ -87,7 +87,9 @@ namespace {
 		}
 		const auto entry = std::span(bytes).subspan(22);
 		if (bytes[20] != bytes[21] || nrgBe(entry.subspan(12, 2)) != 2048 ||
-			(entry[14] != 0 && entry[14] != 2)) return {};
+			(entry[14] != 0 && entry[14] != 2)) {
+			return {};
+		}
 		const auto pregap = nrgBe(entry.subspan(18, width));
 		const auto start = nrgBe(entry.subspan(18 + width, width));
 		const auto end = nrgBe(entry.subspan(18 + 2 * width, width));
@@ -132,7 +134,9 @@ namespace {
 		const auto track = (id == "DAOI" || id == "DAOX")
 			? nrgDao(in, pos, size, id == "DAOX" ? 8 : 4) : nrgTao(in, pos, size, id);
 		if (!track || !track->size || track->size % 2048 || track->offset > metadata ||
-			track->size > metadata - track->offset) return {};
+			track->size > metadata - track->offset) {
+			return {};
+		}
 		return track;
 	}
 
@@ -193,7 +197,9 @@ namespace {
 		}
 		// Retain the old fixed-pregap path for footerless ISO data only.
 		if (size < legacyOffset + 16 * 2048 + 8 || nrgIsoSignature(in, 0) ||
-			!nrgIsoSignature(in, legacyOffset)) return {};
+			!nrgIsoSignature(in, legacyOffset)) {
+			return {};
+		}
 		return NrgRange{legacyOffset, size - legacyOffset};
 	}
 
@@ -212,7 +218,9 @@ namespace {
 			}
 			const auto n = static_cast<std::streamsize>(std::min<std::uint64_t>(track.size, buffer.size()));
 			if (!in.read(buffer.data(), n) || GlobalState::observeCancellation(cancelled) ||
-				!out.write(buffer.data(), n)) return false;
+				!out.write(buffer.data(), n)) {
+				return false;
+			}
 			track.size -= static_cast<std::uint64_t>(n);
 			if (completed) {
 				completed->fetch_add(static_cast<std::size_t>(n), std::memory_order_relaxed);
@@ -255,7 +263,9 @@ bool convertNrgToIso(const std::string& inputFile, const std::string& outputFile
 		}
 		const auto track = nrgRange(in);
 		if (!track || track->size > std::numeric_limits<std::size_t>::max() ||
-			GlobalState::observeCancellation(cancelled)) return false;
+			GlobalState::observeCancellation(cancelled)) {
+			return false;
+		}
 		std::ofstream out(outputFile, std::ios::binary | std::ios::trunc);
 		if (!out) {
 			return false;

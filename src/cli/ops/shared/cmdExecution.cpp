@@ -192,11 +192,12 @@ static void runMountBatch(const InputSet& inputs, bool mounting, bool silent, Op
 	std::vector<std::string> paths(inputs.begin(), inputs.end());
 	sortStringsLexically(paths);
 	auto process = [&](const std::vector<std::string>& batch) {
-		if (mounting)
+		if (mounting) {
 			mountIsoFiles(batch, &r.completedTasks, &r.failedTasks, &r.skippedTasks, silent,
 				&r.cancelledTasks);
-		else
+		} else {
 			unmountISO(batch, &r.completedTasks, &r.failedTasks, silent, &r.cancelledTasks);
+		}
 	};
 	auto& pool = getStaticThreadPool();
 	const auto cap = mounting ? GlobalThreadCaps::MOUNT_THREAD_CAP : GlobalThreadCaps::UMOUNT_THREAD_CAP;

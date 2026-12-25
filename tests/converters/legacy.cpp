@@ -41,8 +41,7 @@ namespace isocmd_tests {
 			                           : std::string_view("\0\0\0\0\0\0\0\0\0\0\0\x90\0\x48\0\xd8", 16));
 			if (stride == 2448) {
 				image.replace(2352, 16, "\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x41\x01\0\0", 16);
-			}
-			else {
+			} else {
 				image[2352 + 13] = bwi ? 2 : 0;
 				image[2352 + 14] = 1;
 			}
@@ -276,7 +275,9 @@ namespace isocmd_tests {
 		if (accepted) {
 			CHECK(readFile(output) == expected);
 			fs::remove(output);
-		} else CHECK(!fs::exists(output));
+		} else {
+			CHECK(!fs::exists(output));
+		}
 	}
 
 	/**

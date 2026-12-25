@@ -7,13 +7,16 @@
 // Modified for ISO Commander; modified version dated 2026-12-01.
 // Copyright 2007,2008 Luigi Auriemma (UIF2ISO).
 // Original GPL-2.0-or-later code ported under GPL-3.0-or-later.
-// ISO-only C++ port of the unencrypted data-image path in UIF2ISO 0.1.7a.
-// Reference: https://sources.debian.org/src/uif2iso/0.1.7a-1/src/uif2iso.c
-// Uses ISO Commander's shared dependency-free decompression module.
-// Supports zlib/DEFLATE and LZMA, including optional x86 BCJ filtering.
-// Encryption support has been intentionally omitted.
-// Non-ISO containers and multipart images are not supported.
 // Distributed without warranty; see LICENSE.
+
+/**
+ * ISO-only C++ port of the unencrypted data-image path in UIF2ISO 0.1.7a.
+ * Reference: https://sources.debian.org/src/uif2iso/0.1.7a-1/src/uif2iso.c
+ * Uses ISO Commander's shared dependency-free decompression module.
+ * Supports zlib/DEFLATE and LZMA, including optional x86 BCJ filtering.
+ * Encryption support has been intentionally omitted.
+ * Non-ISO containers and multipart images are not supported.
+ */
 
 module isocmd.converters.api;
 
@@ -127,7 +130,9 @@ namespace {
 		}
 		uif_codec::LzmaDec_Init(&decoder);
 		if (uif_codec::lzma_decode_full(&decoder, input.data() + 14, input.size() - 14,
-				output.data(), output.size()) != output.size()) return false;
+				output.data(), output.size()) != output.size()) {
+			return false;
+		}
 		if (input[0] == 1) {
 			uif_codec::decodeX86Bcj(output);
 		}
@@ -171,7 +176,9 @@ namespace {
 	bool validUifBlock(const UifBlock& block, const UifHeader& h) {
 		if (!block.count || block.sector >= h.sectors || block.count > h.sectors - block.sector ||
 			block.count * uifSector > uifLimit || block.stored > uifLimit ||
-			(block.stored && (block.offset > h.index || block.stored > h.index - block.offset))) return false;
+			(block.stored && (block.offset > h.index || block.stored > h.index - block.offset))) {
+			return false;
+		}
 		if (block.type == 1) {
 			return block.stored <= block.count * uifSector;
 		}
@@ -210,7 +217,9 @@ namespace {
 			if (!uifRead(input, h.index + 16, encoded) || !uifDecode(h, decoder, encoded, table)) {
 				return {};
 			}
-		} else if (!uifRead(input, h.index + 16, table)) return {};
+		} else if (!uifRead(input, h.index + 16, table)) {
+			return {};
+		}
 		return table;
 	}
 
@@ -339,8 +348,12 @@ namespace {
 				decoded.resize(static_cast<std::size_t>(block.count * uifSector));
 				if (!uifRead(input, block.offset, encoded) || !uifDecode(h, decoder, encoded, decoded) ||
 					GlobalState::observeCancellation(cancelled) ||
-					!output.write(reinterpret_cast<const char*>(decoded.data()), static_cast<std::streamsize>(size))) return false;
-			} else if (!writeUifStored(input, output, block, buffer, size, cancelled)) return false;
+					!output.write(reinterpret_cast<const char*>(decoded.data()), static_cast<std::streamsize>(size))) {
+					return false;
+				}
+			} else if (!writeUifStored(input, output, block, buffer, size, cancelled)) {
+				return false;
+			}
 			// Report logical file growth, including sparse holes, without counting overlaps twice.
 			const auto next = std::max(extent, offset + size);
 			if (completed) {

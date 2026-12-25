@@ -8,7 +8,7 @@
 export module isocmd.infra.refreshState;
 
 import std;
-export import isocmd.selection.state;
+import isocmd.selection.state;
 
 export {
 	/**

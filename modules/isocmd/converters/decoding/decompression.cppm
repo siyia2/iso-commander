@@ -66,16 +66,16 @@ export module isocmd.converters.decoding.decompression;
 
 import std;
 
-// Export only the decoder interface; implementation details remain unexported.
 export {
 	namespace isocmd_decompression {
 		inline constexpr unsigned LZMA_PROPS_SIZE = 5;
 		inline constexpr int SZ_OK = 0;
 		inline constexpr int TINF_OK = 0;
 
-		// Caller-owned state, retained across chunks without shared mutable globals.
-		// LZMA probability model adapted from Igor Pavlov's public-domain LZMA SDK.
-		/** @brief Retain the LZMA probability model and stream properties between decoder calls. */
+		/**
+		 * @brief Retain caller-owned LZMA state between decoder calls.
+		 * LZMA probability model adapted from Igor Pavlov's public-domain LZMA SDK.
+		 */
 		struct CLzmaDec {
 			std::unique_ptr<std::uint16_t[]> probs;
 			std::uint32_t numProbs;
@@ -133,32 +133,30 @@ export {
 			const void* source, std::size_t sourceLen,
 			const unsigned swapped_btype[3]);
 
-		// Standard zlib framing (including Adler-32) and zero-origin x86 BCJ decoding.
 		/**
-		 * @brief Validate the zlib wrapper and inflate its compressed payload.
+		 * @brief Inflate the zlib payload and validate its framing and Adler-32 checksum.
 		 */
 		bool decodeZlib(std::span<const std::uint8_t> input, std::span<std::uint8_t> output);
 
 		/**
-		 * @brief Reverse the x86 branch conversion filter on the decoded data.
+		 * @brief Reverse the x86 branch conversion filter with zero initial offset and state.
 		 */
 		void decodeX86Bcj(std::span<std::uint8_t> data);
 	} // namespace isocmd_decompression
-} // export
+}
 
 namespace isocmd_decompression {
 	using u8 = std::uint8_t;
 	using u16 = std::uint16_t;
 	using u32 = std::uint32_t;
 
-	// ═══════════════════════════════════════════════════════════════════════════
-	//  LZMA decoder (Igor Pavlov / 7-zip SDK, minimal subset)
-	// ═══════════════════════════════════════════════════════════════════════════
-
-	// LZMA decoding logic from Igor Pavlov's public-domain LzmaDec.c
-	// (2008-11-06), distributed with DAA2ISO 0.1.7e.
-	// Adapted for one-shot compressed chunks: the caller's output buffer is the
-	// dictionary, and all mutable state remains local to each conversion.
+	/**
+	 * LZMA decoder (Igor Pavlov / 7-zip SDK, minimal subset)
+	 * LZMA decoding logic from Igor Pavlov's public-domain LzmaDec.c
+	 * (2008-11-06), distributed with DAA2ISO 0.1.7e.
+	 * Adapted for one-shot compressed chunks: the caller's output buffer is the
+	 * dictionary, and all mutable state remains local to each conversion.
+	 */
 
 	constexpr int SZ_ERROR_DATA = 1;
 
@@ -186,7 +184,9 @@ namespace isocmd_decompression {
 		constexpr unsigned LenHigh = LenMid + (kNumPosStatesMax << 3);
 		constexpr unsigned kNumLenProbs = LenHigh + 256;
 
-		// Original SDK probability-model layout (no overlapping models).
+		/**
+		 * Original SDK probability-model layout (no overlapping models).
+		 */
 		constexpr unsigned IsMatch = 0;
 		constexpr unsigned IsRep = IsMatch + (kNumStates << kNumPosBitsMax);
 		constexpr unsigned IsRepG0 = IsRep + kNumStates;
@@ -316,9 +316,9 @@ namespace isocmd_decompression {
 		return result;
 	}
 
-	// Distances stay 32-bit as in the SDK; 0xffffffff is the end marker.
 	/**
 	 * @brief Reconstruct a back-reference distance from its slot and extra bits.
+	 * Distances stay 32-bit as in the SDK; 0xffffffff is the end marker.
 	 */
 	static u32 lzma_decode_distance(CLzmaDec *p, unsigned len) {
 		const unsigned lenState = len < kNumLenToPosStates ? len : kNumLenToPosStates - 1;
@@ -397,10 +397,10 @@ namespace isocmd_decompression {
 		reps[0] = distance;
 	}
 
-	// The original SDK's state transitions, using a contiguous dictionary.
-	// Compressed chunks are independent streams, so streaming/refill state is unnecessary.
 	/**
 	 * @brief Decode a bounded LZMA stream into the supplied output buffer.
+	 * The decoder uses the original SDK's state transitions and a contiguous dictionary.
+	 * Compressed chunks are independent streams, so streaming/refill state is unnecessary.
 	 */
 	std::size_t lzma_decode_full(CLzmaDec *p, const u8 *in, std::size_t insz,
 		u8 *out, std::size_t outsz) {
@@ -484,12 +484,12 @@ namespace isocmd_decompression {
 		}
 	}
 
-	// ═══════════════════════════════════════════════════════════════════════════
-	//  tinflate – Luigi Auriemma's modified tiny inflate (btype table swapped)
-	//  Original tinflate by Joergen Ibsen; altered by Luigi Auriemma and ISO Commander.
-	//  NOTE: All previously static/global tinflate state is now per-instance,
-	//        owned by the caller, and passed explicitly to every function.
-	// ═══════════════════════════════════════════════════════════════════════════
+	/**
+	 * tinflate – Luigi Auriemma's modified tiny inflate (btype table swapped)
+	 * Original tinflate by Joergen Ibsen; altered by Luigi Auriemma and ISO Commander.
+	 * NOTE: All previously static/global tinflate state is now per-instance,
+	 * owned by the caller, and passed explicitly to every function.
+	 */
 
 	constexpr int TINF_DATA_ERROR = -3;
 	/** @brief Track the compressed bit stream and output bounds for one DEFLATE operation. */
@@ -499,10 +499,10 @@ namespace isocmd_decompression {
 		unsigned int   bitcount;
 		bool           inputExhausted;
 		u8            *dest;
-		std::size_t        *destLen;     // Changed to std::size_t
-		std::size_t         sourceLen;   // Changed to std::size_t
-		std::size_t         sourceSize;  // Changed to std::size_t
-		std::size_t         destSize;    // Changed to std::size_t
+		std::size_t        *destLen;
+		std::size_t         sourceLen;
+		std::size_t         sourceSize;
+		std::size_t         destSize;
 		TINF_TREE      ltree;
 		TINF_TREE      dtree;
 	};
@@ -577,7 +577,11 @@ namespace isocmd_decompression {
 			}
 		}
 		for (sum = 0, i = 0; i < 16; ++i) { offs[i] = sum; sum += t->table[i]; }
-		for (i = 0; i < num; ++i) if (lengths[i]) t->trans[offs[lengths[i]]++] = i;
+		for (i = 0; i < num; ++i) {
+			if (lengths[i]) {
+				t->trans[offs[lengths[i]]++] = i;
+			}
+		}
 		return true;
 	}
 
@@ -613,7 +617,11 @@ namespace isocmd_decompression {
 		unsigned val = 0;
 		if (num) {
 			unsigned limit = 1u << num, mask;
-			for (mask = 1; mask < limit; mask <<= 1) if (tinf_getbit(d)) val += mask;
+			for (mask = 1; mask < limit; mask <<= 1) {
+				if (tinf_getbit(d)) {
+					val += mask;
+				}
+			}
 		}
 		return val + base;
 	}
@@ -699,7 +707,9 @@ namespace isocmd_decompression {
 			}
 		}
 		if (!lengths[256] || !tinf_build_tree(lt, lengths, hlit) ||
-			!tinf_build_tree(dt, lengths+hlit, hdist)) return TINF_DATA_ERROR;
+			!tinf_build_tree(dt, lengths+hlit, hdist)) {
+			return TINF_DATA_ERROR;
+		}
 		return TINF_OK;
 	}
 
@@ -733,7 +743,9 @@ namespace isocmd_decompression {
 				}
 				int offs   = tinf_read_bits(d, tt.dist_bits[dist], tt.dist_base[dist]);
 				if (d->inputExhausted || offs <= 0 || static_cast<std::size_t>(offs) > *d->destLen ||
-					(*d->destLen+length) > d->destSize) return TINF_DATA_ERROR;
+					(*d->destLen+length) > d->destSize) {
+					return TINF_DATA_ERROR;
+				}
 				for (int i = 0; i < length; ++i) {
 					d->dest[i] = d->dest[i-offs];
 				}
@@ -773,8 +785,8 @@ namespace isocmd_decompression {
 	 * @brief Inflate a raw DEFLATE stream and report the produced length.
 	 */
 	int tinf_uncompress(TinfTables &tt,
-		void *dest, std::size_t *destLen, // Changed to std::size_t
-		const void *source, std::size_t sourceLen, // Changed to std::size_t
+		void *dest, std::size_t *destLen,
+		const void *source, std::size_t sourceLen,
 		const unsigned swapped_btype[3]) {
 		TINF_DATA d;
 		d.source     = (const u8 *)source;
@@ -796,16 +808,16 @@ namespace isocmd_decompression {
 			int res;
 			if      (btype == swapped_btype[0]) {
 				res = tinf_inflate_uncompressed_block(&d);
-			}
-			else if (btype == swapped_btype[1]) {
+			} else if (btype == swapped_btype[1]) {
 				res = tinf_inflate_block_data(&d, &tt.sltree, &tt.sdtree, tt);
-			}
-			else if (btype == swapped_btype[2]) {
+			} else if (btype == swapped_btype[2]) {
 				if (tinf_decode_trees(&d, &d.ltree, &d.dtree) != TINF_OK) {
 					return TINF_DATA_ERROR;
 				}
 				res = tinf_inflate_block_data(&d, &d.ltree, &d.dtree, tt);
-			} else return TINF_DATA_ERROR;
+			} else {
+				return TINF_DATA_ERROR;
+			}
 			if (res != TINF_OK) {
 				return TINF_DATA_ERROR;
 			}
@@ -813,19 +825,22 @@ namespace isocmd_decompression {
 		return TINF_OK;
 	}
 
-	// Standard zlib framing around raw DEFLATE.
 	/**
-	 * @brief Validate the zlib wrapper and inflate its compressed payload.
+	 * @brief Inflate the zlib payload and validate its framing and Adler-32 checksum.
 	 */
 	bool decodeZlib(std::span<const std::uint8_t> input, std::span<std::uint8_t> output) {
 		if (input.size() < 6 || (input[0] & 15) != 8 || (input[0] >> 4) > 7 ||
-			((unsigned(input[0]) << 8) | input[1]) % 31 != 0 || (input[1] & 32)) return false;
+			((unsigned(input[0]) << 8) | input[1]) % 31 != 0 || (input[1] & 32)) {
+			return false;
+		}
 		TinfTables tables{};
 		tinf_init(tables);
 		constexpr unsigned types[] = {0, 1, 2};
 		auto size = output.size();
 		if (tinf_uncompress(tables, output.data(), &size, input.data() + 2,
-				input.size() - 6, types) != TINF_OK || size != output.size()) return false;
+				input.size() - 6, types) != TINF_OK || size != output.size()) {
+			return false;
+		}
 		std::uint32_t a = 1, b = 0;
 		// 5552 bytes keep both sums within 32 bits even for all-0xff input.
 		constexpr std::size_t maxBatch = 5552;
@@ -846,10 +861,10 @@ namespace isocmd_decompression {
 		return expected == ((b << 16) | a);
 	}
 
-	// x86 BCJ decoder adapted from Igor Pavlov's public-domain LZMA SDK
-	// Bra86.c (2008-10-04). Each stream starts with IP/state zero.
 	/**
-	 * @brief Reverse the x86 branch conversion filter on the decoded data.
+	 * @brief Reverse the x86 branch conversion filter with zero initial offset and state.
+	 * x86 BCJ decoder adapted from Igor Pavlov's public-domain LZMA SDK
+	 * Bra86.c (2008-10-04). Each stream starts with IP/state zero.
 	 */
 	void decodeX86Bcj(std::span<std::uint8_t> data) {
 		if (data.size() < 5) {

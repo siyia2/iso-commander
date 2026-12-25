@@ -8,7 +8,7 @@
 // Copyright (C) 2004 Salvatore Santagati (CDI2ISO 0.1).
 // Original GPL-2.0-or-later code ported under GPL-3.0-or-later.
 // Native ISO-only port; CUE generation omitted. See LICENSE for warranty terms.
-// CDI footer and session-count layout reference: https://github.com/jozip/cdirip/blob/master/cdi.c
+/** CDI footer and session-count layout reference: https://github.com/jozip/cdirip/blob/master/cdi.c */
 
 module isocmd.converters.api;
 

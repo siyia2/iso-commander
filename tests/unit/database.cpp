@@ -166,11 +166,13 @@ namespace isocmd_tests {
 			writeFile(expected.back(), "x");
 		}
 		std::vector<std::jthread> workers;
-		for (int w = 0; w<4; ++w) workers.emplace_back([&, w] {
-			for (int j = 0; j<8; ++j) {
-				saveToDatabase({a, expected[2+w*8+j]}, nullptr);
-			}
-		});
+		for (int w = 0; w<4; ++w) {
+			workers.emplace_back([&, w] {
+				for (int j = 0; j<8; ++j) {
+					saveToDatabase({a, expected[2+w*8+j]}, nullptr);
+				}
+			});
+		}
 		workers.clear();
 		loadFromDatabase(loaded);
 		std::sort(loaded.begin(), loaded.end()); std::sort(expected.begin(), expected.end());

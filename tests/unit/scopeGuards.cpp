@@ -71,8 +71,12 @@ namespace isocmd_tests {
 		std::atomic<bool> flag{false};
 		changeFlag(flag, false, false); CHECK(!flag.load());
 		changeFlag(flag, true, false); CHECK(!flag.load());
-		try { changeFlag(flag, false, true); CHECK(false); }
-		catch (const Unwind&) { CHECK(!flag.load()); }
+		try {
+			changeFlag(flag, false, true);
+			CHECK(false);
+		} catch (const Unwind&) {
+			CHECK(!flag.load());
+		}
 		{
 			AtomicFlagGuard outer(flag);
 			CHECK(flag.load());
@@ -148,8 +152,12 @@ namespace isocmd_tests {
 				state.refresh.filteringIndicator = false;
 				g_editorCompletionMode = 0;
 				state.list.isoPending.paths = {"stale.iso"};
-				try { leaveSelection(state, unmount, exit == 1, exit == 2); CHECK(exit != 2); }
-				catch (const Unwind&) { CHECK(exit == 2); }
+				try {
+					leaveSelection(state, unmount, exit == 1, exit == 2);
+					CHECK(exit != 2);
+				} catch (const Unwind&) {
+					CHECK(exit == 2);
+				}
 				CHECK(state.refresh.isAtISOList.load() == !unmount);
 				CHECK(!state.refresh.filteringIndicator.load());
 				CHECK(state.list.isoPending.source == nullptr && state.list.isoPending.paths.empty());

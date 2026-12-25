@@ -8,6 +8,7 @@
 module isocmd.search.backend.imageCacheStore;
 
 import std;
+import isocmd.converters.shared.imageFormat;
 
 /**
  * Keep iterator-heavy algorithms out of the exported module interface.

@@ -17,7 +17,7 @@ import isocmd.platform.posix;
 import isocmd.infra.cancellation;
 import isocmd.ui.display.themes;
 import isocmd.ops.opResults;
-import isocmd.ui.info.verbose;
+import isocmd.ui.display.sourcePath;
 import isocmd.util.stringManipulation;
 
 namespace fs = std::filesystem;
@@ -855,9 +855,9 @@ namespace {
 
 			if (mnt_context_mount(ctx_) == 0) {
 				onMountSuccess(isoFile, mountPoint, isoStat);
-			}
-			else
+			} else {
 				onMountFailure(isoFile, mountPoint, driver);
+			}
 		}
 
 		/**
@@ -899,7 +899,7 @@ namespace {
 		 * @brief Record a failed mount and its reason.
 		 */
 		void recordFail(const std::string& isoFile, const char* reason) {
-			// @p reason is always a string literal, so the pointer can be stored as is.
+			// Failure reasons are string literals and outlive the stored records.
 			if (!silentMode_) {
 				tempRecords_.push_back({isoFile, reason, MountRecKind::Failed});
 			}

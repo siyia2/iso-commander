@@ -10,7 +10,7 @@ module isocmd.ops.cpMvRm.engine;
 import std;
 import isocmd.infra.cancellation;
 import isocmd.ui.display.themes;
-import isocmd.ui.info.verbose;
+import isocmd.ui.display.sourcePath;
 import isocmd.util.stringManipulation;
 
 /**

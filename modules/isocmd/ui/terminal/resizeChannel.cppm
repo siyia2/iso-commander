@@ -43,22 +43,26 @@ export template <ResizeOwner owner> class ResizeChannel {
 	static void handle(int sig, posix::siginfo_t* info, void* context) noexcept {
 		notify('w');
 		if (posix::signalHandler(previous) == posix::defaultSignal() ||
-			posix::signalHandler(previous) == posix::ignoreSignal())
+			posix::signalHandler(previous) == posix::ignoreSignal()) {
 			return;
+		}
 		if (previous.sa_flags & posix::kSA_SIGINFO) {
 			if (auto fn = posix::signalAction(previous)) {
 				fn(sig, info, context);
 			}
-		} else
+		} else {
 			posix::signalHandler(previous)(sig);
+		}
 	}
 
 	/**
 	 * @brief Retire transient descriptors after all in-flight signal writers have finished.
 	 */
 	static void closePipe() {
-		if constexpr (persistent)
-			return; // process lifetime, reused between prompts
+		if constexpr (persistent) {
+			// Reuse the process-wide pipe between prompts.
+			return;
+		}
 		const int fd = writer.exchange(-1);
 		// Invalidate first. A handler that observed the old descriptor must finish
 		// writing before either end can be reused by an unrelated operation.
@@ -102,23 +106,26 @@ public:
 	 */
 	static bool start() {
 		if (active) {
-			if constexpr (owner == ResizeOwner::Progress)
+			if constexpr (owner == ResizeOwner::Progress) {
 				return false;
+			}
 			std::terminate();
 		}
 		if (!preparePipe() && (!persistent || owner == ResizeOwner::Editor)) {
 			return false;
 		}
-		if constexpr (owner == ResizeOwner::Pause || owner == ResizeOwner::Editor)
+		if constexpr (owner == ResizeOwner::Pause || owner == ResizeOwner::Editor) {
 			drain();
+		}
 		posix::SignalAction action{};
 		if constexpr (owner == ResizeOwner::Pause || owner == ResizeOwner::Editor) {
 			// Pause uses ppoll and a temporary signal mask, with no chaining or restart.
 			posix::signalHandler(action) = [](int) noexcept {
 				notify();
 			};
-			if constexpr (owner == ResizeOwner::Editor)
+			if constexpr (owner == ResizeOwner::Editor) {
 				action.sa_flags = posix::kSA_RESTART;
+			}
 		} else {
 			posix::signalAction(action) = handle;
 			action.sa_flags = posix::kSA_SIGINFO | posix::kSA_RESTART;

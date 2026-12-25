@@ -11,7 +11,7 @@ import std;
 import isocmd.ops.mounts.records;
 
 export {
-	/** @brief Final task counts. Cancelled conversions also count as failures. */
+	/** @brief Final task counts. Cancelled mount, unmount and conversion entries also count as failures. */
 	struct OperationResultCounts {
 		std::size_t successful, failed, skipped, cancelled;
 	};
@@ -38,9 +38,9 @@ export {
 	/**
 	 * @brief Holds verbose output sets for operation results and user input.
 	 *
-	 * @details Aggregates messages produced during batch operations into four
-	 * categorised sets, which are consumed by verbosePrint() at the end of
-	 * each operation.
+	 * @details Four sets deduplicate formatted messages and input errors.
+	 * Separate vectors retain mount and unmount records for later formatting
+	 * by the CLI and interactive result displays.
 	 *
 	 *   - operationCompleted        Success messages.
 	 *   - operationFailed           Failure messages.
@@ -91,8 +91,11 @@ export {
 		void publish(std::vector<Record>& records) {
 			std::lock_guard lock(mutex_);
 			auto& target = [&]() -> auto& {
-				if constexpr (std::is_same_v<Record, MountRecord>) return sets_.mountRecords;
-				else return sets_.umountRecords;
+				if constexpr (std::is_same_v<Record, MountRecord>) {
+					return sets_.mountRecords;
+				} else {
+					return sets_.umountRecords;
+				}
 			}();
 			target.insert(target.end(), std::make_move_iterator(records.begin()),
 				std::make_move_iterator(records.end()));

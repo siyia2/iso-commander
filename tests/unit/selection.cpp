@@ -77,14 +77,16 @@ namespace isocmd_tests {
 		CHECK(selected == std::unordered_set<int>({4}));
 		const auto& errors = verboseResults.view().uniqueErrorTokenMessages;
 		CHECK(errors.size() == 3);
-		for (std::string_view label : {"Invalid inputs", "Invalid indices", "Invalid range"})
+		for (std::string_view label : {"Invalid inputs", "Invalid indices", "Invalid range"}) {
 			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& e) { return e.find(label) != std::string::npos; }));
+		}
 		verboseResults.clearInputErrors();
 		selected.clear();
 		tokenizeInput("01 01 02-3 10-11", files, selected);
 		CHECK(selected.empty());
-		for (std::string_view message : {"Invalid index: '01'", "Invalid input: '02-3'", "Invalid range: '10-11'"})
+		for (std::string_view message : {"Invalid index: '01'", "Invalid input: '02-3'", "Invalid range: '10-11'"}) {
 			CHECK(std::ranges::any_of(errors, [&](const auto& e) { return e.contains(message); }));
+		}
 		verboseResults.clearInputErrors();
 		tokenizeInput("1", {}, selected);
 		CHECK(selected.empty());

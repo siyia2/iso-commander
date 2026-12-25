@@ -9,7 +9,7 @@
 // The original GPL-2.0-or-later copyright and license notice below is retained for attribution.
 // Shared decompression and its third-party notices are in decompression.cppm.
 
-/*
+/**
  * daa2iso.cpp  –  Convert PowerISO DAA / gBurner GBI disk images to ISO
  *
  * Original reverse-engineering and algorithms by Luigi Auriemma (aluigi.org)
@@ -261,8 +261,9 @@ static std::ifstream ctx_next_volume(DaaContext &ctx) {
 	}
 	swap_daa_if_be(&daa, std::endian::native == std::endian::big);
 	if (std::strncmp(reinterpret_cast<const char*>(daa.sign), "DAA VOL", 16) &&
-		std::strncmp(reinterpret_cast<const char*>(daa.sign), "GBI VOL", 16))
+		std::strncmp(reinterpret_cast<const char*>(daa.sign), "GBI VOL", 16)) {
 		throw DaaError("wrong DAA VOL signature");
+	}
 	if (!fd.seekg(daa.size_offset)) {
 		throw DaaError("seek on volume");
 	}
@@ -320,11 +321,9 @@ static bool daa_fail(DaaContext &ctx) {
 static void validateDaaHeader(const daa_t &daa, DaaContext &ctx) {
 	if (!std::strncmp((char*)daa.sign, "DAA", 16) || !std::strncmp((char*)daa.sign, "\xb8\xbd\xb6", 3)) {
 		ctx.daagbi = TYPE_DAA;
-	}
-	else if (!std::strncmp((char*)daa.sign, "GBI", 16)) {
+	} else if (!std::strncmp((char*)daa.sign, "GBI", 16)) {
 		ctx.daagbi = TYPE_GBI;
-	}
-	else {
+	} else {
 		if (!std::strncmp((char*)daa.sign, "DAA VOL", 16) || !std::strncmp((char*)daa.sign, "GBI VOL", 16)) {
 			throw DaaError("must choose the first DAA file, not a volume");
 		}
@@ -338,14 +337,14 @@ static void validateDaaHeader(const daa_t &daa, DaaContext &ctx) {
 
 /** @brief Describe version-specific chunk counts and index field widths. */
 struct VersionLayout {
-	u32 daas = 0;          // Total number of data chunks
-	u32 daas_mem = 0;      // Memory size of the index table
-	u32 bitsize = 0;       // Bit size configuration
-	u32 bittype = 0;       // Bit type configuration
-	u32 daa_dataz = 0;     // Compressed index table size if applicable
-	int dolame = 0;        // Flag indicating if LAME filtering is active
-	int dolamebits = 0;    // Flag indicating LZMA bit adjustments
-	int lzma_filter = 0;   // LZMA filter flags
+	u32 daas = 0; /**< Total number of data chunks */
+	u32 daas_mem = 0; /**< Memory size of the index table */
+	u32 bitsize = 0; /**< Bit size configuration */
+	u32 bittype = 0; /**< Bit type configuration */
+	u32 daa_dataz = 0; /**< Compressed index table size if applicable */
+	int dolame = 0; /**< Flag indicating if LAME filtering is active */
+	int dolamebits = 0; /**< Flag indicating LZMA bit adjustments */
+	int lzma_filter = 0; /**< LZMA filter flags */
 };
 
 /**
@@ -380,7 +379,9 @@ static void setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
 		}
 		if (!out.bitsize) {
 			u32 len = daa.chunksize;
-			for (out.bitsize = 0; len > (unsigned)out.bittype; out.bitsize++, len >>= 1);
+			for (out.bitsize = 0; len > (unsigned)out.bittype; out.bitsize++, len >>= 1) {
+				// Advance the bit count in the loop header.
+			}
 		}
 		if (daa.data_offset < daa.size_offset) {
 			throw DaaError("invalid index offsets");
@@ -427,7 +428,9 @@ static void setupVersionData(DaaContext &ctx, daa_t &daa, VersionLayout &out) {
 static u32 readRecordField(DaaContext& ctx) {
 	u32 value;
 	ctx_read(ctx, &value, sizeof value);
-	if constexpr (std::endian::native == std::endian::big) return __builtin_bswap32(value);
+	if constexpr (std::endian::native == std::endian::big) {
+		return __builtin_bswap32(value);
+	}
 	return value;
 }
 
@@ -451,8 +454,7 @@ static void processPreDataRecords(DaaContext &ctx, const daa_t &daa) {
 		const auto rec_len = readRecordField(ctx);
 		if (rec_type == 1) {
 			ctx.multi = 1;
-		}
-		else if (rec_type == 3) {
+		} else if (rec_type == 3) {
 			throw DaaError("password-protected DAA not supported");
 		}
 		if (rec_len < 8 || !ctx.fdi.seekg(rec_len - 8, std::ios::cur)) {

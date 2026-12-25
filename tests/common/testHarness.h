@@ -108,9 +108,16 @@ namespace isocmd_tests {
 	inline int runTests(std::string_view suite, std::initializer_list<Test> tests) {
 		int failures = 0;
 		for (const auto& [name, test] : tests) {
-			try { test(); std::cout << "PASS: " << name << std::endl; }
-			catch (const std::exception& e) { ++failures; std::cerr << "FAIL: " << name << ": " << e.what() << '\n'; }
-			catch (...) { ++failures; std::cerr << "FAIL: " << name << ": unknown exception\n"; }
+			try {
+				test();
+				std::cout << "PASS: " << name << std::endl;
+			} catch (const std::exception& e) {
+				++failures;
+				std::cerr << "FAIL: " << name << ": " << e.what() << '\n';
+			} catch (...) {
+				++failures;
+				std::cerr << "FAIL: " << name << ": unknown exception\n";
+			}
 		}
 		std::cout << tests.size() - failures << '/' << tests.size() << ' ' << suite << " groups passed\n";
 		return failures ? 1 : 0;

@@ -8,29 +8,10 @@
 export module isocmd.ui.info.verbose;
 
 import std;
-import isocmd.ops.mounts.records;
-export import isocmd.ops.opResults;
 import isocmd.database.refresh;
 import isocmd.ui.display.themes;
 
 export {
-	/**
-	 * @brief Builds the display source path respecting the user's display preference.
-	 *
-	 * When displayConfig::toggleNamesOnly is false, returns "srcDir/srcFile";
-	 * when true, returns only "srcFile". This avoids duplicating the conditional
-	 * logic throughout the codebase.
-	 *
-	 * @param srcDir  Source directory path.
-	 * @param srcFile Source filename.
-	 * @return The formatted display string.
-	 */
-	std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile);
-
-	/**
-	 * Output & Logging Functions
-	 */
-
 	/**
 	 * @brief Inserts the fixed IDX operation label and themed colon after a result status.
 	 * Adds a failure status to input-validation messages that have none.

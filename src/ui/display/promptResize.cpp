@@ -340,10 +340,11 @@ namespace {
 		const auto split = prompt.rfind('\n');
 		const auto tail = split == std::string_view::npos ? 0 : split + 1;
 		if (initial && tail) {
-			for (const char c : prompt.substr(0, tail))
+			for (const char c : prompt.substr(0, tail)) {
 				if (c != '\001' && c != '\002') {
 					std::fputc(c, stream);
 				}
+			}
 		}
 		initial = false;
 		return prompt.substr(tail);
@@ -412,8 +413,9 @@ namespace {
 void redisplayPrompt() {
 	if (activePrompt) {
 		activePrompt->draw();
+	} else {
+		editorRedisplay();
 	}
-	else editorRedisplay();
 }
 
 /**

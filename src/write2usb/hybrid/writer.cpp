@@ -155,11 +155,11 @@ namespace {
 			 * @brief Runs the transfer to completion, failure or cancellation.
 			 *
 			 * Starts the helper threads, writes on the calling thread, joins the
-			 * helpers, then (on success) drops the ISO from the page cache and
-			 * fsync()s the device.
+			 * helpers, advises the kernel that source pages can be dropped,
+			 * flushes the device and performs any requested verification.
 			 *
 			 * @return true if every byte was written and flushed; false on read
-			 *         failure, I/O failure, fsync failure or cancellation.
+			 *         failure, write or flush failure, cancellation or failed verification.
 			 */
 			bool run() {
 				startTime_ = Clock::now();
@@ -367,8 +367,9 @@ namespace {
 					directBytesWritten_.store(std::min(localBytesWritten_ + done, geometry_.fileSize));
 				};
 				if (!usb_io::writeChunk(length, geometry_.sectorSize, writeAt, advance,
-						[this] { return rewindChunk(); }, [this] { return aborted(); }))
+						[this] { return rewindChunk(); }, [this] { return aborted(); })) {
 					return writerCancelled_ ? false : row_.fail();
+				}
 
 				localBytesWritten_ += length;
 				if (aborted()) {
@@ -434,8 +435,8 @@ namespace {
  *
  * Opens the ISO once, validates it with iso_detect::hasIso9660OrUdfDescriptor, then checks
  * for Windows media with iso_detect::hasWindowsInstallSignatures. Windows images
- * are handed to writeWindowsIsoToDevice (multi-partition layout, FAT32+NTFS,
- * cluster tuning). Everything else is written as a raw image using O_DIRECT and O_EXCL.
+ * are handed to writeWindowsIsoToDevice for a FAT32-only or FAT32 plus
+ * NTFS layout. Everything else is written as a raw image using O_DIRECT and O_EXCL.
  * The raw destination is exclusively claimed for writing and optional verification;
  * conflicting claims cause open to fail. The descriptor guard releases the claim on exit.
  * This does not verify the selected disk generation or prevent physical removal.
@@ -459,8 +460,9 @@ namespace {
  * through stalls and resets to 0 after 60 s without progress.
  *
  * @par Cancellation
- * Both reader and writer check the per-batch cancellation token and UI flag. On abort
- * they stop promptly and skip the final fsync.
+ * Reader and writer observe the batch token and UI flag between operations.
+ * Cancellation observed before the flush skips fsync. In-flight I/O may
+ * finish later, and cancellation can also occur during verification.
  *
  * @param isoPath       Path to the source ISO.
  * @param device        Target block device (e.g. /dev/sdb).

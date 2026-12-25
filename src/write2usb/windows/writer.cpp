@@ -502,8 +502,9 @@ namespace {
 
 	namespace disk {
 		/**
-		 * @brief Probes /sys/module to determine the best available write-capable
-		 *        NTFS kernel driver currently active on the host platform.
+		 * @brief Look for ntfs before ntfs3, attempting to load missing modules.
+		 * @return The selected module name, or an empty string if neither is visible.
+		 * Module presence alone does not establish write support or mount success.
 		 */
 		std::string getBestNtfsDriver() {
 			if (std::filesystem::exists("/sys/module/ntfs")) {
@@ -561,8 +562,9 @@ namespace {
 				blkid_probe_set_superblocks_flags(
 					pr, BLKID_SUBLKS_MAGIC | BLKID_SUBLKS_TYPE) != 0 ||
 				blkid_probe_enable_partitions(pr, true) != 0 ||
-				blkid_probe_set_partitions_flags(pr, BLKID_PARTS_MAGIC) != 0)
+				blkid_probe_set_partitions_flags(pr, BLKID_PARTS_MAGIC) != 0) {
 				return false;
+			}
 
 			// Only exhaustion of the probe is success; do not ignore I/O errors.
 			while (!windowsCancelled()) {
@@ -573,7 +575,7 @@ namespace {
 				if (rc == 1) {
 					return true;
 				}
-				if (rc != 0 || blkid_do_wipe(pr, false /* not dry-run */) != 0) {
+				if (rc != 0 || blkid_do_wipe(pr, false) != 0) {
 					return false;
 				}
 			}
@@ -836,7 +838,9 @@ namespace {
 			if (retry::withBackoff([&] {
 					return posix::mount(partition.c_str(), scope.path.c_str(), filesystemType,
 						posix::kMS_RDONLY | posix::kMS_NOATIME, nullptr);
-				}) != 0) return false;
+				}) != 0) {
+				return false;
+			}
 			scope.active = true;
 			return !windowsCancelled();
 		}
@@ -858,7 +862,9 @@ namespace {
 					}
 				} else {
 					if (index >= checksums.size() || !usb_verify::verifyFile(entry.dst, entry.size,
-					      checksums[index++], buffer, bufferSize, progress)) return false;
+					      checksums[index++], buffer, bufferSize, progress)) {
+						return false;
+					}
 				}
 			}
 			return index == checksums.size();
@@ -874,8 +880,9 @@ namespace {
 			const AlignedBuffer& ioBuf,
 			usb_verify::ReadbackProgress& readback) {
 			if (targets.isoType == IsoType::WindowsInstall &&
-				!reopenReadOnly(targets.ntfsPart, targets.ntfsScope, targets.ntfsDriver.c_str()))
+				!reopenReadOnly(targets.ntfsPart, targets.ntfsScope, targets.ntfsDriver.c_str())) {
 				return false;
+			}
 
 			return reopenReadOnly(targets.fatPart, targets.fatScope, "vfat") &&
 				verifyEntries(ntfsEntries, ntfsChecksums, ioBuf.data, ioBuf.size, readback) &&
@@ -918,8 +925,9 @@ static bool copyAndVerifyWindowsIso(
 
 	if (!iso::enumerateIsoEntries(
 			isoMnt, targets.isoType, targets.fatScope.path, targets.ntfsScope.path,
-			ntfsEntries, espEntries, totalBytes))
+			ntfsEntries, espEntries, totalBytes)) {
 		return slot.failUnlessCancelled();
+	}
 
 	std::atomic<std::uint64_t> totalBytesWrittenAccumulator{0};
 	const auto startTime = write_telemetry::Clock::now();
@@ -968,8 +976,9 @@ static bool copyAndVerifyWindowsIso(
 
 		if (!steps::verifyCopiedEntries(
 				targets, ntfsEntries, espEntries,
-				ntfsChecksums, espChecksums, ioBuf, readback))
+				ntfsChecksums, espChecksums, ioBuf, readback)) {
 			return slot.failUnlessCancelled();
+		}
 
 		return true;
 	}

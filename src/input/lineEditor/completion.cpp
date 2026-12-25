@@ -46,10 +46,11 @@ static std::string last_common_prefix;
  */
 static std::vector<std::string> matchingValues(std::string_view text, const auto& values) {
 	std::vector<std::string> matches;
-	for (std::string_view value : values)
+	for (std::string_view value : values) {
 		if (value.starts_with(text)) {
 			matches.emplace_back(value);
 		}
+	}
 	return editorCompletionMatches(std::move(matches));
 }
 
@@ -59,16 +60,16 @@ static std::vector<std::string> matchingValues(std::string_view text, const auto
  * Trigger characters are @c '!' and @c '*' at the start of the current word.
  * This entry point deliberately does @b not set
  * @c editorCompletionHandled; when no trigger is present it returns
- * an empty vector so the line editor falls back to its default
- * filename completion. This is the opposite of
- * @c completeSettingValue(), which suppresses the default.
+ * an empty vector. Any empty result allows filename completion, including
+ * an unmatched command prefix. An active, nonempty settings list suppresses
+ * this fallback in @c completeSettingValue().
+ *
+ * The callback ignores both line-buffer offsets.
  *
  * @param text The partial text.
- * @param start Start index in line buffer (unused).
- * @param end End index in line buffer (unused).
  * @return Vector of matches (empty if no match).
  */
-std::vector<std::string> completeSpecialCommands(std::string_view text, int /*start*/, int /*end*/) {
+std::vector<std::string> completeSpecialCommands(std::string_view text, int, int) {
 	static constexpr std::string_view commands[]{"!clr", "!clr_paths", "!clr_filter", "*stats"};
 	if (text.empty() || (text.front() != '!' && text.front() != '*')) {
 		return {};
@@ -320,9 +321,10 @@ namespace {
 			}
 			std::printf("\033[0m\r\n");
 		}
-		if (page.pages > 1 && space - (header ? 3 : 0) - rows >= 2)
+		if (page.pages > 1 && space - (header ? 3 : 0) - rows >= 2) {
 			std::printf("\n%s[%d/%d matches — press %sTab%s for next page]%s\n", rc.label,
 				page.first + page.count - 1, view.count, rc.hint, rc.label, rc.reset);
+		}
 		std::printf("\033[u");
 		std::fflush(posix::outputStream());
 		return page.pages;
@@ -343,7 +345,7 @@ void repaintCompletionListing() {
 /**
  * @brief Capture the matches, display the current page and advance the next Tab action.
  */
-void displayCompletionMatches(const std::vector<std::string>& matches, int count, int /*maxLength*/) {
+void displayCompletionMatches(const std::vector<std::string>& matches, int count, int) {
 	if (count <= 0 || matches.size() <= static_cast<std::size_t>(count)) {
 		return;
 	}
@@ -385,7 +387,7 @@ CompleterData g_completerData = {nullptr, nullptr};
  *       the Settings Editor (see @c editSetting / the scope guard in
  *       settingsEditor.cpp); this function only consumes it.
  */
-std::vector<std::string> completeSettingValue(std::string_view text, int /*start*/, int /*end*/) {
+std::vector<std::string> completeSettingValue(std::string_view text, int, int) {
 	if (!g_activeSettingValues || g_activeSettingValues->empty()) {
 		return {};
 	}
@@ -492,7 +494,9 @@ static std::vector<std::string> appendRemainingMapping(std::string_view text, Ma
 	}
 	const auto& devices = *g_completerData.usbDevices;
 	if (std::count(assignments.mapped.begin(), assignments.mapped.end(), false) != 1 ||
-		assignments.used.size() + 1 != devices.size()) return {};
+		assignments.used.size() + 1 != devices.size()) {
+		return {};
+	}
 
 	const auto iso = std::find(assignments.mapped.begin(), assignments.mapped.end(), false);
 	const auto device = std::find_if(devices.begin(), devices.end(), [&](const auto& path) {
@@ -512,8 +516,9 @@ static std::vector<std::string> appendRemainingMapping(std::string_view text, Ma
 static std::vector<std::string> mappingMatches(std::vector<std::string> options, std::string_view line,
 	int start) {
 	if (std::ranges::all_of(options,
-			[&](const auto& value) { return line.compare(start, value.size(), value) == 0; }))
+			[&](const auto& value) { return line.compare(start, value.size(), value) == 0; })) {
 		return {};
+	}
 	editorCompletionAppendCharacter = '\0';
 	return editorCompletionMatches(std::move(options));
 }
@@ -555,8 +560,9 @@ static std::vector<std::string> completeUsbDevice(std::string_view text, int sta
 	std::vector<std::string> options;
 	for (const auto& dev : *g_completerData.usbDevices) {
 		if (dev.starts_with(text.substr(offset)) &&
-			std::ranges::find(assignments.used, dev) == assignments.used.end())
+			std::ranges::find(assignments.used, dev) == assignments.used.end()) {
 			options.push_back(prefix + dev);
+		}
 	}
 	return mappingMatches(std::move(options), line, start);
 }
@@ -586,7 +592,9 @@ std::vector<std::string> completeUsbMapping(std::string_view text, int start, in
 
 	const auto assignments = collectMappingAssignments(full_line, start);
 	if (text.empty() && g_completerData.usbDevices && !assignments.used.empty() &&
-		assignments.used.size() == g_completerData.usbDevices->size()) return {};
+		assignments.used.size() == g_completerData.usbDevices->size()) {
+		return {};
+	}
 
 	if (text.contains('>')) {
 		if (static_cast<std::size_t>(end) == full_line.size()) {
@@ -752,9 +760,9 @@ static void finishDirectory() {
  * @brief TAB-completion handler that extends @c editorComplete with directory
  * slash handling, completion-list state management, and screen repaint.
  *
- * Delegates to @c editorCompleteInternal('?') on double-TAB (list matches)
- * or @c editorCompleteInternal('!') on single TAB (insert/complete). At the start
- * of each attempt it clears the completion repaint snapshot and restores the
+ * The first Tab inserts a unique match or extends the common prefix and
+ * lists multiple candidates. Consecutive Tab presses request the list only.
+ * Each attempt clears the previous listing snapshot and restores the
  * default Esc binding. After completion, if the input changed and the result is
  * a directory, it appends a trailing slash.
  *
@@ -770,7 +778,7 @@ static void finishDirectory() {
  * clears/repaints the list and restores the default binding, and a second Esc
  * exits. This applies to every prompt using this handler, including the
  * Settings Editor value prompt. If a repaint follows a displayed list (e.g. a
- * common prefix was inserted), the hijack is re-installed afterwards.
+ * common prefix was inserted), the completion binding is restored afterwards.
  *
  * @note When @c RetainAndRestoreLineEditorBuffer::g_editorCompletionMode is 1, the
  *       repaint path (@c clearScreenAndBuffer) stashes the current input in
@@ -778,11 +786,10 @@ static void finishDirectory() {
  *       loop iteration can restore the text. This function does not handle that
  *       mode itself.
  *
- * @param ignore       Numeric argument (unused).
- * @param invoking_key Triggering key (unused).
+ * The callback ignores the numeric argument and invoking key.
  * @return Return value of @c editorCompleteInternal.
  */
-int completePrompt(int /*ignore*/, int /*invoking_key*/) {
+int completePrompt(int, int) {
 	const bool had_previous_listing = lastCompletion.has_value();
 
 	// Start a fresh completion attempt.
@@ -827,12 +834,12 @@ int completePrompt(int /*ignore*/, int /*invoking_key*/) {
  * displayed. If no pending text exists, the startup hook is cleared.
  *
  * Key bindings set:
- * - `Ctrl+L` (`\f`): Clears/repaints the screen via @p clearScreenAndBuffer.
+ * - `Ctrl+L` (`\f`): Clears/repaints the screen via @c clearScreenAndBuffer.
  *   The input buffer is only cleared (and stashed for restoration) when
  *   @c g_editorCompletionMode is active.
- * - `Tab`    (`\t`): Invokes custom completion via @p completePrompt.
+ * - `Tab`    (`\t`): Invokes custom completion via @c completePrompt.
  *
- * @note The startup hook consumes @p g_editorPendingText exactly once,
+ * @note The startup hook consumes @c g_editorPendingText exactly once,
  *       clearing it after insertion to prevent repeated re-insertion.
  *
  * @see RetainAndRestoreLineEditorBuffer::g_editorPendingText

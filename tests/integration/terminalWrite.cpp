@@ -50,8 +50,9 @@ namespace isocmd_tests {
 		CHECK(has(frame, i == 2?"Written: 0/3":"Written: 3/3"));
 		if (i == 3) {
 			CHECK(!has(frame, "Verified:"));
+		} else {
+			CHECK(has(frame, i == 0?"Verified: 3/3":i == 1?"Verified: 2/3":"Verified: 0/3"));
 		}
-		else CHECK(has(frame, i == 0?"Verified: 3/3":i == 1?"Verified: 2/3":"Verified: 0/3"));
 		checkWriteElapsed(frame, i);
 		CHECK(has(frame, "iso2.iso") && has(frame, "iso10.iso"));
 		checkWriteSpeed(frame, i);
@@ -160,7 +161,9 @@ namespace isocmd_tests {
 				// and the final mapping/confirmation pair.
 				std::size_t sessions = 0;
 				for (std::size_t pos = 0; (pos = term.output.find(terminal_sync::input, pos)) != std::string::npos;
-					pos += std::string_view(terminal_sync::input).size()) ++sessions;
+					pos += std::string_view(terminal_sync::input).size()) {
+					++sessions;
+				}
 				CHECK(sessions == 9);
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout<<"PASS: USB mapping, confirmation and task results\n";

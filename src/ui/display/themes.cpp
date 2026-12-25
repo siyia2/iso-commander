@@ -43,7 +43,7 @@ namespace {
 	 */
 
 	/**
-	 * Dummy holder for originalTheme, since the original theme uses a complex combination from original colors
+	 * The original theme uses per-screen colors. Its empty palette also serves as the lookup fallback.
 	 */
 	constexpr UI::MainTheme OriginalTheme  = {"","","","","","","",""};
 	/**
@@ -213,9 +213,10 @@ LineEditorAndPromptTheme getFilterTheme(std::string_view operationColor, bool in
 LineEditorColors resolveLineEditorTheme() {
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
-	if (globalTheme == "original")
+	if (globalTheme == "original") {
 		return {Brown.data(), Yellow.data(), Blue.data(),  DimGray.data(),
 			Reset.data(), Yellow.data(), Purple.data()};
+	}
 	return {t.muted.data(), t.accent.data(),  t.accent.data(), DimGray.data(),
 		Reset.data(),   t.warning.data(), t.accent.data()};
 }
@@ -227,9 +228,10 @@ LineEditorColors resolveLineEditorTheme() {
  */
 PrintListTheme getListColors() {
 	using namespace UI::Palette;
-	if (globalTheme == "original")
+	if (globalTheme == "original") {
 		return {DarkCyan, Brown, Yellow, Magenta, Orange, Blue, DimGray,
 			Red, Green, BoldReset, BGNavy, Green};
+	}
 	const auto& t = *getActiveTheme();
 	return {t.accent, t.muted, t.warning, t.accent, t.highlight, t.background, DimGray,
 		t.secondary, t.indexDouble, t.muted, t.background, t.accent};
@@ -246,9 +248,10 @@ PrintListTheme getListColors() {
  */
 CpMvRmColors getCpMvRmColors() {
 	using namespace UI::Palette;
-	if (globalTheme == "original")
+	if (globalTheme == "original") {
 		return {BoldReset, BoldReset, Magenta, Red, Yellow, BoldReset,
 			Green, Blue, Yellow, Green, Blue};
+	}
 	const auto& t = *getActiveTheme();
 	return {BoldReset, t.muted, t.accent, t.secondary, t.warning, t.muted,
 		t.primary, t.accent, t.warning, t.accent, t.muted};

@@ -26,6 +26,7 @@ import isocmd.database.isoList;
 import isocmd.search.backend.imageCacheStore;
 import isocmd.config.display;
 import isocmd.util.scopeGuards;
+import isocmd.converters.shared.imageFormat;
 
 namespace isocmd_tests {
 	/**
@@ -304,7 +305,8 @@ namespace isocmd_tests {
 		auto render = [&](const StringListView& view) {
 			std::ostringstream out;
 
-			struct Redirect { std::streambuf* old;
+			struct Redirect {
+				std::streambuf* old;
 
 				// Restore the stream buffer used before output capture.
 				~Redirect() {

@@ -21,7 +21,8 @@ namespace isocmd_tests {
 		const fs::path path = GlobalState::historyFilePath, filter = GlobalState::filterHistoryFilePath;
 		CHECK(path.parent_path() == fs::path(home)/".local/share/isocmd/database");
 		CHECK(filter.parent_path() == path.parent_path());
-		struct Restore { int paths = GlobalState::MAX_HISTORY_LINES, patterns = GlobalState::MAX_HISTORY_PATTERN_LINES;
+		struct Restore {
+			int paths = GlobalState::MAX_HISTORY_LINES, patterns = GlobalState::MAX_HISTORY_PATTERN_LINES;
 
 			// Restore the state saved before the fixture ran.
 			~Restore() {

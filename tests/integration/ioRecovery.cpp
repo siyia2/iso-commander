@@ -344,8 +344,10 @@ namespace isocmd_tests {
 	void windowsCleanupFailures() {
 		int failures = 0;
 		auto scenario = [&](const char* name, auto test) {
-			try { test(); std::cout << "PASS: Windows cleanup: " << name << '\n'; }
-			catch (const std::exception& e) {
+			try {
+				test();
+				std::cout << "PASS: Windows cleanup: " << name << '\n';
+			} catch (const std::exception& e) {
 				++failures;
 				std::cerr << "FAIL: Windows cleanup: " << name << ": " << e.what() << '\n';
 			}
@@ -615,8 +617,9 @@ namespace isocmd_tests {
 				Plan p;
 				if (ntfs) {
 					p[Call::Truncate].set(output, {error(posix::kEINTR), {}});
+				} else {
+					p[Call::Truncate].set(output, {{}, {}, error(posix::kEINTR), {}});
 				}
-				else p[Call::Truncate].set(output, {{}, {}, error(posix::kEINTR), {}});
 				f.run(p, true, f.data.size(), ntfs);
 				CHECK(p[Call::Truncate].calls.load() == (ntfs ? 2 : 4));
 			}
@@ -624,8 +627,9 @@ namespace isocmd_tests {
 				Plan p;
 				if (ntfs) {
 					p[Call::Truncate].set(output, {error(posix::kEIO), {}});
+				} else {
+					p[Call::Truncate].set(output, {{}, {}, error(posix::kEIO), {}});
 				}
-				else p[Call::Truncate].set(output, {{}, {}, error(posix::kEIO), {}});
 				f.run(p, false, f.data.size(), ntfs);
 				CHECK(p[Call::Truncate].calls.load() == (ntfs ? 2 : 4));
 			}

@@ -445,8 +445,9 @@ namespace isocmd_tests {
 		for (bool symlink : {true, false}) {
 			if (symlink) {
 				fs::create_symlink(target.filename(), src);
+			} else {
+				fs::create_hard_link(target, src);
 			}
-			else fs::create_hard_link(target, src);
 			const auto result = runTransfer(src, {a, b}, true);
 			CHECK(result.done == 2 && result.failed == 0 && !fs::exists(src) && readFile(target) == "target");
 			for (const auto& dir : {a, b}) {

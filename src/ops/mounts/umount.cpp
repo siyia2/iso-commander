@@ -18,7 +18,6 @@ import isocmd.infra.cancellation;
 import isocmd.config.display;
 import isocmd.ui.display.themes;
 import isocmd.ops.opResults;
-import isocmd.ui.info.verbose;
 import isocmd.util.stringManipulation;
 
 namespace {
@@ -54,14 +53,11 @@ namespace {
 			// Compare mount paths without allocating strings.
 			if (messageType == "success") {
 				appendText(buf, {tc.path, "✓ ", path, tc.reset});
-			}
-			else if (messageType == "root_error") {
+			} else if (messageType == "root_error") {
 				appendError("needsRoot");
-			}
-			else if (messageType == "error") {
+			} else if (messageType == "error") {
 				appendError("notAnISO");
-			}
-			else if (messageType == "cancel") {
+			} else if (messageType == "cancel") {
 				appendError("cxl");
 			}
 

@@ -13,6 +13,7 @@ import isocmd.search.backend.imageDiscovery;
 import isocmd.search.backend.isoTraversal;
 import isocmd.search.backend.reporting;
 import isocmd.util.stringManipulation;
+import isocmd.converters.shared.imageFormat;
 
 namespace isocmd_tests {
 	namespace {

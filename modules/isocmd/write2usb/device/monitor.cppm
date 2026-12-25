@@ -35,8 +35,8 @@ export namespace WriteDeviceMonitor {
 		 * @brief Drain a bounded batch of pending device notifications.
 		 * @return true when changes require reconciliation.
 		 *
-		 * Reports notification loss and socket failures so the caller
-		 * can fall back to periodic device discovery.
+		 * Request a rescan on notification loss. Permanent socket failures also
+		 * disable device monitoring so the prompt resumes 300 ms discovery.
 		 */
 		bool devicesChanged();
 
@@ -76,7 +76,7 @@ export namespace WriteDeviceMonitor {
 		 * @brief Recognize relevant USB block-device notifications.
 		 * @param data Null-separated kernel uevent properties.
 		 * @param size Size of the notification in bytes.
-		 * @return true for valid USB block add, remove or change events.
+		 * @return true for a matching action, block subsystem and USB bus path.
 		 */
 		static bool blockEvent(const char* data, std::size_t size);
 

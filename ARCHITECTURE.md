@@ -93,9 +93,11 @@ while their implementations are in `src/`. Module names follow their interface p
 - Use `import std;` for the C++ standard library and import the project modules
   that supply the required declarations.
 - Use `export module isocmd.…;` in each primary interface. Export public
-  declarations individually or in an `export { … }` block. Definitions belong to implementation units that
-  declare `module isocmd.…;` and implicitly import that interface. Import the
-  defining interface for types shared across module boundaries.
+  declarations individually or in an `export { … }` block. Keep inline and template
+  definitions in the interface where needed. Separate implementation units
+  declare `module isocmd.…;` and implicitly import that interface. Import
+  the owning interface directly for shared types and functions. Avoid
+  compatibility re-exports.
 - Keep `main()` in an ordinary translation unit.
 - Put system includes before the named module declaration in a global
   module fragment beginning with `module;`.
@@ -268,7 +270,8 @@ may run on worker threads, so callers serialize shared diagnostic sets and retai
 captures until all tasks finish. Traversal workers publish regular-file counts in
 100-file batches and flush remainders on exit. The shared `progress.cpp`
 renderer runs on the calling UI thread. A coordinator launched with
-`std::async(std::launch::async, operation)` waits for traversal workers. It samples the atomic count at 16 ms intervals, skips unchanged frames,
+`std::async(std::launch::async, operation)` waits for traversal workers.
+The UI thread samples the atomic count on 16 ms timeouts, skips unchanged frames,
 and uses the existing progress resize watcher to rebuild the caller prompt and
 counter on dimension changes or resize notifications, including when the count
 is unchanged. The counter is width-limited with autowrap disabled during its
@@ -465,7 +468,7 @@ conversion and permitted file operations do not inherently require root.
 [`isocmd.ops.conversion.convert`](modules/isocmd/ops/conversion/convert.cppm) exports the common
 conversion interface, including `convertToISO()`, `ConversionBatchData`,
 and `runConvertWorkers()`. The dispatcher and size estimator import
-[`isocmd.converters.api`](modules/isocmd/converters/api.cppm) for all eight backend
+[`isocmd.converters.api`](modules/isocmd/converters/api.cppm) for six backend
 entry points and five format-specific size estimators. The `ImageFormat` enumeration
 is exported by [`isocmd.converters.shared.imageFormat`](modules/isocmd/converters/shared/imageFormat.cppm)
 and imported by the conversion interface.
@@ -490,7 +493,7 @@ finish, the controller imports new and existing regular ISO paths in one batch.
 | CDI | [`cdi2iso.cpp`](src/converters/cdi2iso.cpp) |
 | PDI | [`pdi2iso.cpp`](src/converters/pdi2iso.cpp) |
 
-The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.converters.api` in separate files. The public API re-exports the dedicated DAA and MDF modules, preserving their type ownership.
+The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.converters.api` in separate files. DAA and MDF own their entry points and format-specific types.
 The CCD backend also imports `isocmd.converters.ccd2iso` for format-specific types.
 BIN/IMG conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
 sector. A leading end marker or a short first sector fails before output creation.
@@ -502,8 +505,7 @@ number of payload bytes written after each successful write. If a CCD batch
 read fails with EIO, extraction retries one sector at a time for the rest of
 the image. A complete end marker makes errors in later data irrelevant.
 
-The dispatcher reaches the following backends through the re-exports in
-`api`. The size estimator also imports their interfaces directly.
+The dispatcher and size estimator import the following interfaces directly.
 
 - [`isocmd.converters.mdf2iso`](modules/isocmd/converters/mdf2iso.cppm) exports `convertMdfToIso()`.
 - [`isocmd.converters.daa2iso`](modules/isocmd/converters/daa2iso.cppm) exports `convertDaaToIso()` for both DAA and GBI.
@@ -592,8 +594,27 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
 
 - `device/discovery.cpp`: Linux sysfs device discovery and mounted-device checks. Enumeration reads the removable attribute once for ordinary device nodes, resolves the device node and sysfs ancestry, and falls back to full validation for unexpected aliases. Independent target validation retains its full checks. Mount-table readers extract the source field using string views, copying only sources retained in a batch snapshot.
 - `device/pairValidation.cpp`: mapping validation, capacity checks and device status labels. Status labels can use a caller-supplied mount-source snapshot; mounted status takes priority over busy status.
-- `device/monitor.cpp`: owns kernel block uevent and mount notification descriptors, readiness polling and bounded event draining. Block events are filtered by add/remove/change action and USB bus ancestry in DEVPATH without sysfs I/O; overflow and truncation still trigger reconciliation.
-- `ui/mapping.cpp`: interactive mapping, confirmation and error presentation. The mapping prompt subscribes to kernel block uevents before its initial discovery and checks device and mount notification readiness together in one nonblocking poll through the existing 100 ms editor idle hook, draining netlink only when ready or reporting an error. Full discovery runs on relevant events or every second for reconciliation; failed subscriptions and injected discovery callbacks retain 300 ms discovery. Mount notifications trigger status refresh, and nonempty lists retain 300 ms mounted/busy checks. Each nonempty device-list render reads the mount sources once and shares that snapshot across its rows; busy checks remain per-device. The display snapshot is separate from final mapping validation. Metadata is rebuilt when the device path set or available sysfs `diskseq` generation changes (path-only fallback when unavailable); the screen is repainted only when its rendered content changes, preserving the input buffer. Confirmation and error prompts retain their existing repaint behavior. After confirmation, selected targets are compared with the selection snapshot (generation, capacity and model), and existing mapping validation is repeated before dispatch using the freshly checked capacities and a single mount-table snapshot for the batch. The first changed or invalid target stops the current validation pass, rejects the entire batch and returns to selection without dispatch. Identity validation failures use a single diagnostic regardless of the number of selected destinations; unrelated hotplug events do not invalidate the selection. This check does not bind a confirmed target to a disk generation at open time.
+- `device/monitor.cpp`: nonblocking netlink and mount-table readiness checks.
+  Each check drains up to 64 messages. The filter accepts block add, remove
+  and change events with a numeric USB bus component in `DEVPATH`. Discovery
+  still checks removable status and device eligibility. Lost or oversized
+  messages request a rescan.
+- `ui/mapping.cpp`: mapping input, confirmation and final target validation.
+  The production prompt subscribes before discovery. Its 100 ms editor hook
+  checks both descriptors in one nonblocking poll. Relevant events trigger
+  discovery, with a one-second rescan deadline reset after each scan.
+  Without a device socket or with injected discovery, the interval is 300 ms.
+  Mount notifications refresh status independently. Nonempty lists also
+  refresh status after 300 ms, with the deadline reset on every scan or
+  status refresh. These intervals depend on the editor servicing its hook.
+  Each nonempty render shares one mount snapshot and checks busy state per row.
+  Path or available `diskseq` changes rebuild metadata. Without `diskseq`,
+  identity falls back to the device path. Live refresh preserves input and
+  repaints only changed frames. It stops during confirmation and error prompts.
+  After confirmation the selected targets are checked for identity, capacity
+  and model changes. Validation repeats with fresh sizes and one mount snapshot.
+  The first failure rejects the batch. Unrelated device changes do not invalidate
+  a selection. The final check does not bind the opened device to a generation.
 - `ui/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
 - `ui/screen.cpp`: per-device progress rows, screen repaint and resize handling.
 - `ui/truncate.cpp`: ISO filename truncation with extension preservation and a minimum stem length.
@@ -606,7 +627,7 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
   writing workflow.
 - `windows/engine.cpp`: actual file and directory copy engine, buffered
   and direct I/O, alignment, short-write recovery and exact-length finalization.
-- `isoDetection.cpp`: Windows media detection.
+- `isoDetection.cpp`: ISO 9660 and UDF descriptor checks and Windows media detection.
 - `util/checksum.cpp`: shared checksum verification; aligned I/O buffers are implemented in the `util/alignedBuffer.cppm` module interface.
 - `state/`: USB task state, transfer telemetry and asynchronous drain management.
 - `ui/guards.cpp`: terminal state guards.
@@ -623,6 +644,7 @@ responsibility:
 - `isoDetection.cppm`: ISO format detection.
 - `windows/`: Windows writer and writer engine.
 - `device/discovery.cppm`: device discovery and device information.
+- `device/monitor.cppm`: USB block event filtering and mount change notifications.
 - `device/pairValidation.cppm`: mapping and device validation, including status-label overloads for standalone checks and shared mount snapshots.
 - `state/task.cppm`: USB task identity, settings, progress state and batch
   synchronization and cancellation contracts.
@@ -641,9 +663,12 @@ the chunk on an unaligned retry. Windows file copies use positional writes.
 
 ### Raw and Windows write paths
 
-Windows detection scans at most the first 8 MiB after checking the volume
-header. Shift-And masks match both `boot.wim` and `bootmgr` in ASCII or either
-UTF-16 byte order, ignoring ASCII case.
+The initial image check reads descriptor headers starting at sector 16
+and ending no later than sector 23. Windows detection additionally requires
+an accepted descriptor at sector 16 itself. It looks for both `boot.wim`
+and `bootmgr` within the first 8 MiB using case-insensitive Shift-And matching
+in ASCII and both UTF-16 byte orders. A valid image that misses this heuristic
+takes the raw write path. These checks do not establish bootability.
 
 The raw writer alternates between two sector-aligned buffers (nominally
 4 MiB each). Semaphores hand each slot from the reader to the writer and
@@ -662,7 +687,10 @@ partition. The presence of `sources/install.wim` or `sources/install.esd` in the
 mounted source selects the two-partition layout. In that layout, `efi/`, `boot/`
 and `sources/boot.wim` go to the ESP; other entries go to NTFS. Windows writes default to buffered I/O, with a
 configurable direct-I/O mode. Partitioning/formatting uses external system tools;
-mounting and filesystem flushing are handled by the writer.
+mounting and filesystem flushing are handled by the writer. For NTFS, the
+writer checks for the `ntfs` kernel module, tries to load it if absent and
+then tries `ntfs3` if `ntfs` remains absent. A mount failure with the selected
+driver ends the operation without retrying the other driver.
 
 Optional CRC-64/ECMA-182 verification is implemented in `util/checksum.cpp`.
 The checksum folds complete 64-byte blocks across four independent 128-bit
@@ -722,9 +750,11 @@ Declare each `WorkerGroup<Result>` after the state its workers borrow. Destructi
 Ordinary list sorts share one worker limit in either display mode. Before each sort or merge
 round, the caller reserves available slots. Workers claim chunks dynamically
 and the caller releases the slots after the group drains, including on errors.
-`src/ui/display/resort.cpp` handles filename-only toggles and re-sorts caches directly on the shared pool. The
-sort setting still determines chunk sizes for this refresh, but it does not
-limit concurrent jobs during the toggle.
+For filename-only toggles, `src/ui/display/resort.cpp` starts one coordinator
+thread per nonempty cache (the ISO list and up to eight image caches). Each
+coordinator locks its cache and submits sort and merge jobs to the shared pool.
+The sort setting influences chunk size, but these jobs bypass the ordinary
+sort slot limit. The caller joins the coordinators before repainting.
 Database cleanup and both filter projections share the contiguous partitioner in `processChunks()`.
 
 The USB writer shares task submission and progress initialization across
@@ -820,8 +850,8 @@ waiting for input.
 Transfer and conversion workers buffer their verbose messages in
 `BatchReporter` from `isocmd.ops.opResults`. Each worker publishes all pending
 categories under one lock when a category reaches 50 entries or its batch
-ends. Mount, conversion and file operations use `buildDisplaySrc()` to honor
-the filename-only setting in result labels.
+ends. Mount, conversion and file operations use `buildDisplaySrc()` from
+`isocmd.ui.display.sourcePath` to honor the filename-only setting in result labels.
 
 When changing presentation, keep rendering separate from actual operation
 outcomes. Completed, skipped, failed and cancelled records must match the final

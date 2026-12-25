@@ -182,8 +182,7 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
 
 	if (command == "?") {
 		handleHelpCommand(operation == "umount", operation == "mount", isAtISOList, filteringIndicator);
-	}
-	else if (!changeLayout(command, operation, isFiltered, needsSorting, filteredFiles)) {
+	} else if (!changeLayout(command, operation, isFiltered, needsSorting, filteredFiles)) {
 		return false;
 	}
 	needsScreenClear = true;

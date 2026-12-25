@@ -76,7 +76,9 @@ extern "C" {
 					if (posix::sigprocmask(posix::kSIG_SETMASK, nullptr, &unblocked) != 0 ||
 						posix::sigdelset(&unblocked, posix::kSIGWINCH) != 0 ||
 						posix::sigprocmask(posix::kSIG_SETMASK, &unblocked, nullptr) != 0 ||
-						std::raise(posix::kSIGWINCH) != 0) std::terminate();
+						std::raise(posix::kSIGWINCH) != 0) {
+						std::terminate();
+					}
 				}).join();
 			}
 		}

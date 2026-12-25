@@ -64,18 +64,18 @@ public:
 	 * @brief Wait for all remaining jobs without retrieving results or propagating worker exceptions.
 	 */
 	void wait() noexcept {
-		for (auto& job : jobs)
+		for (auto& job : jobs) {
 			if (job.valid()) {
 				job.wait();
 			}
+		}
 	}
 
 	/**
 	 * @brief Explicit retrieval propagates the first exception in submission order.
 	 */
 	void collect()
-		requires std::is_void_v<Result>
-	{
+		requires std::is_void_v<Result> {
 		for (auto& job : jobs) {
 			job.get();
 		}

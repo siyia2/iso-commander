@@ -37,10 +37,11 @@ bool isHistoryFileEmpty(const std::string& filePath) {
 
 	std::ifstream file(filePath);
 	std::string line;
-	while (std::getline(file, line))
+	while (std::getline(file, line)) {
 		if (line.starts_with('/')) {
 			return false;
 		}
+	}
 	return true;
 }
 
@@ -272,9 +273,9 @@ void clearHistory(const std::string& inputSearch,
 		firstDraw = false;
 		if (cleared) {
 			std::cout << "\n" << hc.highlight << historyType << " database cleared successfully.\033[J" << std::endl;
-		}
-		else
+		} else {
 			std::cerr << "\n" << hc.error << "Error clearing " << historyType << " database: "
 			          << hc.warning << "File missing or inaccessible" << hc.error << ".\033[J" << std::endl;
+		}
 	});
 }

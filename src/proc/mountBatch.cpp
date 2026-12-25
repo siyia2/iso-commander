@@ -73,10 +73,10 @@ static void runWorkerChunks(ThreadPool& pool, const std::vector<int>& indices,
 			}
 			if (isUnmount) {
 				unmountISO(paths, &r.completedTasks, &r.failedTasks, false, &r.cancelledTasks);
-			}
-			else
+			} else {
 				mountIsoFiles(paths, &r.completedTasks, &r.failedTasks, &r.skippedTasks, false,
 					&r.cancelledTasks);
+			}
 		});
 	}
 	jobs.wait();

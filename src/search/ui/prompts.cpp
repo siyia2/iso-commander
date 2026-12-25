@@ -201,8 +201,9 @@ namespace {
 					if (seen.insert(*normalized).second) {
 						roots.push_back(std::move(*normalized));
 					}
-				} else
+				} else {
 					roots.push_back(path);
+				}
 				if (!history.empty()) {
 					history += ';';
 				}
@@ -220,10 +221,11 @@ namespace {
 			}
 			sortStringsLexically(roots);
 			Paths filtered;
-			for (auto& root : roots)
+			for (auto& root : roots) {
 				if (filtered.empty() || !root.starts_with(filtered.back() + "/")) {
 					filtered.push_back(std::move(root));
 				}
+			}
 			roots.swap(filtered);
 		}
 
@@ -400,8 +402,9 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		}
 		bool list = false;
 		if (dispatchImageSearchCommand(*input, *kind, formatLabel, fileExtension, files, fileType, list,
-				state, prompt))
+				state, prompt)) {
 			continue;
+		}
 
 		Scan scan;
 		scan.parse(*input, false);
@@ -419,9 +422,9 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 			};
 			if (scan.roots.empty()) {
 				discover();
-			}
-			else
+			} else {
 				runSearchWithProgress(discover, scan.total, prompt);
+			}
 			std::cout << '\n';
 		}
 		if (!scan.roots.empty()) {

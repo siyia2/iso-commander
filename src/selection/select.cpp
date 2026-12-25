@@ -148,10 +148,11 @@ namespace {
 		 * @brief Return the session's working vector for the current view.
 		 */
 		Paths& visible() {
-			if constexpr (iso)
+			if constexpr (iso) {
 				return v.filteredFiles;
-			else
+			} else {
 				return list.files;
+			}
 		}
 
 		/**
@@ -226,8 +227,7 @@ namespace {
 		 * @brief Attach the ISO refresh handling needed while the prompt is active.
 		 */
 		void watch()
-			requires iso
-		{
+			requires iso {
 			if (list.unmount || !state->workers.isImportRunning.load()) {
 				return;
 			}
@@ -245,11 +245,11 @@ namespace {
 		 * @brief Handle a refresh request and report whether it consumed the input.
 		 */
 		bool refresh(const std::string& input)
-			requires iso
-		{
+			requires iso {
 			if (input != "R" || list.unmount || isoListStore.view().empty() ||
-				state->workers.isImportRunning.load())
+				state->workers.isImportRunning.load()) {
 				return false;
+			}
 			std::erase_if(list.threads, [](std::thread& t) {
 				if (!t.joinable()) {
 					return false;
@@ -277,8 +277,9 @@ namespace {
 					editorBindKeySequence("R", editorInsertKey);
 					editorBindKeySequence("*", editorInsertKey);
 				}
-			} else
+			} else {
 				editorBindKeySequence("R", editorInsertKey);
+			}
 			std::string text(UI::Palette::PromptIndexGreen);
 			appendText(text, {"IDX", pt.primary, " ↵ for \001", getOperationColor(list.operation), "\002",
 			                  list.operation, pt.primary, ", ? for help: ", pt.reset});
@@ -295,8 +296,9 @@ namespace {
 			if constexpr (iso) {
 				auto lock = isoListStore.lock();
 				return v.isFiltered ? v.filteredFiles.size() : v.isoPending.source->size();
-			} else
+			} else {
 				return list.files.size();
+			}
 		}
 
 		/**
@@ -307,8 +309,9 @@ namespace {
 			auto pages = perPage ? (size + perPage - 1) / perPage : 0;
 			bool unused = false;
 			bool* sort = &unused;
-			if constexpr (!iso)
+			if constexpr (!iso) {
 				sort = &list.sort;
+			}
 			return processPaginationHelpAndDisplay(
 				input, PaginationPosition{pages, v.currentPage}, v.isFiltered, redraw, list.operation, *sort,
 				iso ? &state->refresh.isAtISOList : nullptr, visible(), state ? &state->refresh.filteringIndicator : nullptr);
@@ -387,8 +390,7 @@ namespace {
 		 * @brief Execute a direct or staged ISO operation.
 		 */
 		void runIso(const std::string& input)
-			requires iso
-		{
+			requires iso {
 			AtomicFlagGuard processing(state->refresh.isAtISOList, false), filtering(state->refresh.filteringIndicator, true);
 			std::string batch;
 			if (input == "P") {
@@ -444,8 +446,9 @@ namespace {
 		 */
 		bool dispatch(const std::string& input) {
 			if (input == "\x1b") {
-				if constexpr (!iso)
+				if constexpr (!iso) {
 					clearScrollBuffer();
+				}
 				if (!v.isFiltered) {
 					v.currentPage = 0;
 					return false;
@@ -484,8 +487,9 @@ namespace {
 			if constexpr (iso) {
 				runIso(input);
 				keys.restore();
-			} else
+			} else {
 				runImage(input);
+			}
 		}
 
 	public:
@@ -507,15 +511,15 @@ namespace {
 				SyncOutput frame;
 				if (!redraw) {
 					rewindToPromptRow();
-				}
-				else {
+				} else {
 					if (!draw(false)) {
 						break;
 					}
 					std::cout << "\n";
 				}
-				if constexpr (iso)
+				if constexpr (iso) {
 					watch();
+				}
 				auto input = prompt();
 				if (!input) {
 					if (v.isFiltered) {

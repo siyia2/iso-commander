@@ -210,7 +210,7 @@ static std::size_t commonDirectoryLength(const std::vector<std::string>& files) 
  * - Uses the supplied scheduler for both sorting and merging.
  *
  * The comparator uses std::string_view when extracting filename components,
- * avoiding allocations and copies when @p namesOnly is enabled. Path
+ * avoiding allocations and copies when @c displayConfig::toggleNamesOnly is enabled. Path
  * manipulation is therefore performed without constructing temporary strings.
  *
  * @param runRound Scheduler for independent jobs in a single round.

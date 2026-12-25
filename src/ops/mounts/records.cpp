@@ -9,12 +9,13 @@ import std;
 import isocmd.infra.stringCaches;
 
 /**
- * @brief Parses a complex mount point name into structural components.
- * @details Expected format: "directoryISOs/filename~hash".
- * Used primarily for unmount displays to style different parts of the path.
+ * @brief Split a mount path for styled unmount listings.
+ * @details For `/mnt/ISOs/<stem>~<suffix>`, split after `ISOs/` and before
+ * the last tilde. Without the directory marker the entire input is the
+ * prefix. Without a tilde after the marker the suffix is empty.
  *
  * @param dir The directory string view to parse.
- * @return A tuple of {DirectoryISOs/Part, FilenamePart, ~HashPart}.
+ * @return Views of the directory prefix, stem and suffix including its tilde.
  */
 std::tuple<std::string_view, std::string_view, std::string_view> parseMountPointComponents(std::string_view dir) {
 	static constexpr std::string_view kDelim = "ISOs/";

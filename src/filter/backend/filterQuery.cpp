@@ -313,11 +313,13 @@ std::vector<QueryGroup> buildQueryGroups(const std::string& query,
  * lowercased copy of each entry is needed to evaluate the query.
  */
 static bool groupsNeedLower(const std::vector<QueryGroup>& groups) {
-	for (const auto& group : groups)
-		for (const auto& qt : group)
+	for (const auto& group : groups) {
+		for (const auto& qt : group) {
 			if (!qt.isCaseSensitive) {
 				return true;
 			}
+		}
+	}
 	return false;
 }
 
@@ -330,11 +332,13 @@ static bool groupsNeedLower(const std::vector<QueryGroup>& groups) {
  * therefore never narrows incrementally from a negated query.
  */
 bool groupsHaveNegation(const std::vector<QueryGroup>& groups) {
-	for (const auto& group : groups)
-		for (const auto& qt : group)
+	for (const auto& group : groups) {
+		for (const auto& qt : group) {
 			if (qt.negated) {
 				return true;
 			}
+		}
+	}
 	return false;
 }
 

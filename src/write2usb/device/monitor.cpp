@@ -96,7 +96,8 @@ namespace WriteDeviceMonitor {
 	 * @param size Size of the received notification in bytes.
 	 * @return true for USB block-device add, remove or change events.
 	 *
-	 * Rejects malformed or incomplete property sequences.
+	 * Every field must be NUL-terminated. Unrelated properties are ignored.
+	 * Removability and device eligibility are checked during discovery.
 	 */
 	bool Monitor::blockEvent(const char* data, std::size_t size) {
 		bool block = false;

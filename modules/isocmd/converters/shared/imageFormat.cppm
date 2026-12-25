@@ -21,7 +21,7 @@ export {
 		std::string_view key, alias, operation, label, extensions, menu;
 	};
 
-	// Interactive order is intentionally different from CLI processing order.
+	/** Interactive order is intentionally different from CLI processing order. */
 	inline constexpr ImageFormatInfo imageFormats[] = {
 		{ImageFormat::Ccd, "bin", "img", "ccd2iso", "BIN/IMG", ".bin/.img", "CCD2ISO++"},
 		{ImageFormat::Daa, "daa", "gbi", "daa2iso", "DAA/GBI", ".daa/.gbi", "DAA2ISO++"},
@@ -36,10 +36,11 @@ export {
 	 * @brief Find the format descriptor associated with a menu or cache key.
 	 */
 	inline const ImageFormatInfo* imageInfoForKey(std::string_view key) {
-		for (const auto& info : imageFormats)
+		for (const auto& info : imageFormats) {
 			if (info.key == key) {
 				return &info;
 			}
+		}
 		return nullptr;
 	}
 
@@ -47,10 +48,11 @@ export {
 	 * @brief Return the descriptor for the selected image format.
 	 */
 	inline const ImageFormatInfo& imageInfo(ImageFormat format) {
-		for (const auto& info : imageFormats)
+		for (const auto& info : imageFormats) {
 			if (info.format == format) {
 				return info;
 			}
+		}
 		return imageFormats[0];
 	}
 
@@ -58,11 +60,13 @@ export {
 	 * @brief Lowercase suffix without a dot.
 	 */
 	inline std::optional<ImageFormat> conversionFormat(std::string_view suffix) {
-		if (!suffix.empty())
-			for (const auto& info : imageFormats)
+		if (!suffix.empty()) {
+			for (const auto& info : imageFormats) {
 				if (suffix == info.key || suffix == info.alias) {
 					return info.format;
 				}
+			}
+		}
 		return std::nullopt;
 	}
 

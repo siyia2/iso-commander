@@ -22,7 +22,7 @@ import isocmd.ops.cpMvRm.engine;
 import isocmd.ui.interaction.pagination;
 import isocmd.ui.display.themes;
 import isocmd.ops.opResults;
-import isocmd.ui.info.verbose;
+import isocmd.ui.display.sourcePath;
 import isocmd.util.sort;
 import isocmd.util.stringManipulation;
 
@@ -125,10 +125,11 @@ static std::string validateDestinationPath(const std::string& path, bool allowMi
 	if (!path.starts_with('/')) {
 		return error("Path ", " must be absolute (start with '/').");
 	}
-	for (unsigned char c : path)
+	for (unsigned char c : path) {
 		if (std::iscntrl(c)) {
 			return error("Control characters in path ", ".");
 		}
+	}
 
 	posix::Stat pathStat{};
 	if (posix::stat(path.c_str(), &pathStat) != 0) {
@@ -324,8 +325,7 @@ static bool chooseDestination(const Entries& entries, const std::string& prompt,
 		auto error = prepareDestinations(std::move(input), options);
 		if (!error.empty()) {
 			verboseResults.addInputError(std::move(error));
-		}
-		else if (!options.destinationInput.empty()) {
+		} else if (!options.destinationInput.empty()) {
 			return true;
 		}
 	}

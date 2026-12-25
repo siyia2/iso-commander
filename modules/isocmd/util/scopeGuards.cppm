@@ -72,7 +72,7 @@ export {
 		}
 
 		/**
-		 * @brief Leave the flag at @p activeValue on destruction instead of restoring.
+		 * @brief Disable restoration on destruction without writing to the flag.
 		 */
 		void release() {
 			released_ = true;

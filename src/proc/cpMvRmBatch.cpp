@@ -41,7 +41,7 @@ namespace {
 	 * destination name (e.g. two copies into the same directory that would
 	 * collide). Remaining unique-name indices are then spread evenly across the
 	 * leftover threads. When @p isDelete is true, no such collision is possible,
-	 * so indices are simply round-robined across @p numThreads chunks.
+	 * so indices are spread across at most @p numThreads nonempty chunks.
 	 *
 	 * @param processedIndices Set of indices selected by the user.
 	 * @param isoFiles         Master list of file paths.
@@ -64,9 +64,9 @@ namespace {
 			for (auto& [name, indices] : groups) {
 				if (indices.size() == 1) {
 					independent.push_back(indices.front());
-				}
-				else
+				} else {
 					chunks.push_back(std::move(indices));
+				}
 			}
 		}
 
@@ -133,15 +133,15 @@ namespace {
 	}
 
 	/**
-	 * @brief Computes the target worker thread count for a bulk operation.
+	 * @brief Compute a target chunk count for interactive file operations.
 	 *
-	 * Clamps the requested task count against the operation-specific concurrency cap
-	 * and the available thread pool capacity, with a minimum floor of 2 threads.
+	 * Apply the operation cap and pool size before imposing a two-chunk
+	 * target floor. Grouping by filename can change the final chunk count.
 	 *
 	 * @param[in] taskCount Number of selected file indices to process.
 	 * @param[in] isDelete  True when executing a `rm` operation; false for `cp` or `mv`.
 	 * @param[in] poolSize  Total number of threads available in the shared pool.
-	 * @return Worker thread count to allocate for chunking.
+	 * @return Scheduling target, independent of the actual number of pool workers.
 	 */
 	std::size_t computeTargetThreadCount(std::size_t taskCount, bool isDelete, std::size_t poolSize) {
 		const std::size_t cap = isDelete ? GlobalThreadCaps::RM_THREAD_CAP : GlobalThreadCaps::CPMV_THREAD_CAP;

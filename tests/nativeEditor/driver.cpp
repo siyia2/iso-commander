@@ -132,7 +132,11 @@ namespace {
 		editorCompletionHandled = 1;
 		editorCompletionAppendCharacter = ' ';
 		std::vector<std::string> values;
-		for (std::string_view v : {"alpha", "alpine", "beta"}) if (v.starts_with(text)) values.emplace_back(v);
+		for (std::string_view v : {"alpha", "alpine", "beta"}) {
+			if (v.starts_with(text)) {
+				values.emplace_back(v);
+			}
+		}
 		return editorCompletionMatches(std::move(values));
 	}
 
@@ -351,8 +355,9 @@ namespace {
 		check(!editorKeySequenceHandler("\022"), "Ctrl+R unbound");
 		for (std::string_view key : {"\001", "\002", "\005", "\006", "\016", "\020", "\031", "\027", "\037", "\024", "\032",
 		         "\033b", "\033f", "\033d", "\033\177", "\033[1;5D", "\033[1;5C",
-		         "\033[1;2D", "\033[1;2C", "\033[1;2H", "\033[1;2F", "\033[1;6D", "\033[1;6C"})
+		         "\033[1;2D", "\033[1;2C", "\033[1;2H", "\033[1;2F", "\033[1;6D", "\033[1;6C"}) {
 			check(!editorKeySequenceHandler(key), "removed editing command unbound");
+		}
 		readExpected("UNBOUND> ", "abXcd", before);
 		check(!editorKeySequenceHandler(std::string_view("\0", 1)), "Ctrl+Space unbound");
 		check(editorBindKeySequence("\033[1;5D", hotkey) == -1 &&
@@ -519,7 +524,15 @@ namespace {
 		/**
 		 * @brief Release the child and terminal resources owned by the parent fixture.
 		 */
-		~Parent() { if (pid > 0) { posix::kill(pid, posix::kSIGKILL); posix::waitpid(pid, nullptr, 0); } if (fd >= 0) posix::close(fd); }
+		~Parent() {
+			if (pid > 0) {
+				posix::kill(pid, posix::kSIGKILL);
+				posix::waitpid(pid, nullptr, 0);
+			}
+			if (fd >= 0) {
+				posix::close(fd);
+			}
+		}
 
 		/**
 		 * @brief Wait for the expected terminal event or child output.
@@ -621,7 +634,11 @@ namespace {
 			if (posix::setsid() < 0) {
 				posix::_exit(1);
 			}
-			for (int fd : {0, 1, 2}) if (posix::dup2(slave, fd) < 0) posix::_exit(1);
+			for (int fd : {0, 1, 2}) {
+				if (posix::dup2(slave, fd) < 0) {
+					posix::_exit(1);
+				}
+			}
 			if (slave > 2) {
 				posix::close(slave);
 			}

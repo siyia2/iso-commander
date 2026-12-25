@@ -25,9 +25,6 @@ namespace ConfigValues {
 } // namespace ConfigValues
 
 /**
- * Unsigned decimal only. Reject signs, spaces, trailing bytes and leading zeros.
- */
-/**
  * @brief Parse an unsigned decimal string without signs, padding or trailing characters.
  */
 template <class Integer> static std::optional<Integer> decimal(std::string_view text) {

@@ -412,10 +412,11 @@ std::vector<std::pair<std::size_t, std::string>> parseDeviceMappings(const std::
 			parse(pair);
 		}
 	}
-	for (std::size_t i = 0; i < isoCount; ++i)
+	for (std::size_t i = 0; i < isoCount; ++i) {
 		if (!mapped[i]) {
 			error("Missing mapping for ISO ", std::to_string(i + 1));
 		}
+	}
 
 	return deviceMap;
 }

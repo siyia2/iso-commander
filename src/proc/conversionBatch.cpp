@@ -73,7 +73,9 @@ void processInputForConversions(const std::string& input,
 	if (!(input.empty() || std::all_of(input.begin(), input.end(), [](unsigned char ch) {
 		return std::isspace(ch);}))) {
 		tokenizeInput(input, fileList, processedIndices);
-	} else return;
+	} else {
+		return;
+	}
 
 	if (processedIndices.empty()) {
 		auto render = [&] {

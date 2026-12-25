@@ -177,9 +177,10 @@ void showConversionMenu(std::shared_ptr<RefreshState> state) {
 		          << "|      Convert2ISO        |\n"
 		          << "+------------------------+\n";
 		char choice = '1';
-		for (const auto& info : imageFormats)
+		for (const auto& info : imageFormats) {
 			std::cout << "| " << choice++ << ". " << info.menu
 			          << "           |\n+------------------------+\n";
+		}
 	};
 
 	runSubmenu('8', drawMenu, [&](std::size_t index) {

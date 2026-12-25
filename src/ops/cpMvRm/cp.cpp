@@ -26,7 +26,11 @@ namespace {
 	struct CopyFd {
 		int fd = -1;
 		/** @brief Close the owned descriptor if it is still open. */
-		~CopyFd() { if (fd >= 0) posix::close(fd); }
+		~CopyFd() {
+			if (fd >= 0) {
+				posix::close(fd);
+			}
+		}
 	};
 
 	constexpr char copyMarker[] = "user.isocmd.copy-v3";
@@ -82,7 +86,9 @@ namespace {
 			return;
 		}
 		if (posix::fstatat(dirFd, path.c_str(), &entry, posix::kAT_SYMLINK_NOFOLLOW) == 0 && entry.st_dev == opened.st_dev &&
-			entry.st_ino == opened.st_ino && ownedCopyTemp(entry)) posix::unlinkat(dirFd, path.c_str(), 0);
+			entry.st_ino == opened.st_ino && ownedCopyTemp(entry)) {
+			posix::unlinkat(dirFd, path.c_str(), 0);
+		}
 	}
 
 	/** @brief Recover unlocked, owned regular partials, never symlinks or hardlinks. */

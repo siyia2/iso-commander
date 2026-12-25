@@ -41,7 +41,7 @@ constexpr std::size_t kPerRowOverhead = 96;
  * render. The release happens only *after* the frame has been flushed, so a
  * large page never incurs a reallocation mid-write.
  */
-constexpr std::size_t kMaxRetainedCapacity = 4u << 20; // 4 MiB
+constexpr std::size_t kMaxRetainedCapacity = 4u << 20; /**< 4 MiB */
 
 namespace {
 	/**
@@ -103,17 +103,12 @@ namespace {
 	/**
 	 * @brief Prepares the background synchronization indicator text if a database import is active.
 	 *
-	 * Builds the "Syncing: NewISO -> Restructure" banner (plus an optional
-	 * "Filtering locked during sync" notice) that flushOutput() splices into
-	 * the frame at the header boundary. When no import is running, or the
-	 * list is not an ISO list, or the view has no filter results, returns an
-	 * empty string (the caller treats empty as "not syncing").
+	 * ListFrame::flush inserts the banner only if the import is still running.
+	 * Suppress it for non-ISO views, an empty ISO store or no filter matches.
+	 * Missing or empty folder history selects the no-history message.
 	 *
-	 * In paginated mode the banner is prefixed with blank lines and, for the
-	 * filtering notice, a cursor-up (`\033[1A`) + erase-line (`\033[K`) pair so
-	 * the notice replaces the blank line above it rather than pushing the
-	 * header down. In non-paginated mode plain blank-line separators are used
-	 * instead.
+	 * Paged lists use leading blank lines. Unpaged lists use trailing blank
+	 * lines and move up one row to place the optional filtering notice.
 	 *
 	 * @param isIsoMode          True when rendering the ISO list.
 	 * @param noFilterResults    True when the view is empty due to filtering.
@@ -287,8 +282,7 @@ namespace {
 			prefix(i);
 			if (iso || image) {
 				file(items[i], position);
-			}
-			else if (mounted) {
+			} else if (mounted) {
 				mountPoint(items[i]);
 			}
 			if (usable) {
@@ -313,11 +307,11 @@ namespace {
 				const auto& index = ctx.pendingIndices[i];
 				if (!activeFilter) {
 					out += index;
-				}
-				else if (index.contains('-')) {
+				} else if (index.contains('-')) {
 					appendText(out, {"(", index, ")^"});
+				} else {
+					out.append(index).push_back('^');
 				}
-				else out.append(index).push_back('^');
 			}
 			appendText(out, {UI::Palette::Reset, UI::Palette::BoldReset, "\n"});
 		}

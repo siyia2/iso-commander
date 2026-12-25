@@ -35,7 +35,8 @@ ISO mount points are located under
 .IR /mnt/ISOs/ .
 .SH NON-INTERACTIVE COMMANDS
 The action must come first, followed by options and then paths.
-Options cannot follow positional paths. Unknown actions and options are rejected.
+Options cannot follow positional paths. Unknown actions and options are
+rejected.
 Use a directory prefix (for example,
 .IR ./\-image.iso )
 for filenames beginning with a hyphen.
@@ -56,10 +57,13 @@ scan the immediate subdirectories of the mount directory. Requires root.
 .TP
 .B c2iso
 Convert individual disc images or recursively scan directories for supported
-images. Supported extensions are BIN, IMG, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI.
+images. Supported extensions are BIN, IMG, MDF, NRG, DAA, GBI, UIF, B5I,
+BWI, CDI and PDI.
 Output files are saved alongside the source as name_extension.iso,
-preserving the source extension case (for example, game.bin becomes game_bin.iso).
-Newly converted ISO files and existing regular ISO outputs skipped during conversion
+preserving the source extension case (for example, game.bin becomes
+game_bin.iso).
+Newly converted ISO files and existing regular ISO outputs skipped during
+conversion
 are automatically registered in the
 local ISO database, including in silent mode and partially successful
 batches.
@@ -124,7 +128,8 @@ with one decimal place. File sizes, device capacities and database usage
 use binary (1024-based) units (B, KiB, MiB, GiB and higher as appropriate).
 File sizes and device capacities use two decimal places. Database capacities
 show exact B below 1024 bytes and rounded KiB otherwise, without decimals.
-All displayed sizes include a space before the unit. Processed/total sizes and database
+All displayed sizes include a space before the unit. Processed/total sizes
+and database
 usage use a spaced slash separator.
 Capacity checks use exact byte counts.
 .SH EXAMPLES
@@ -203,7 +208,8 @@ and ownership remain unchanged. Multi-destination moves copy to the other
 destinations before attempting a final same-filesystem rename when possible,
 falling back to buffered copying and source removal otherwise.
 Successful copy/move destinations and existing regular ISO destinations
-reported as ISOalrExists (use \-o) are automatically registered in the database, even
+reported as ISOalrExists (use \-o) are automatically registered in the
+database, even
 when no transfers succeed. Existing files are not overwritten without
 \-o; registration does not indicate a successful transfer or verify that
 the destination matches the source. Cancelled operations and other failures
@@ -261,7 +267,8 @@ Toggle full and compact display modes.
 Toggle filename-only display where supported (not in the unmount list).
 .TP
 .B R
-Refresh the ISO list from shared ImportISO and Convert2ISO folder path history in supported ISO lists.
+Refresh the ISO list from shared ImportISO and Convert2ISO folder path
+history in supported ISO lists.
 .TP
 .BR PgUp ", " PgDn ", " gN
 Navigate to the previous, next or specified page.
@@ -287,12 +294,18 @@ The non-interactive command checks paths, target devices and capacities
 before starting the write jobs. Targets must be removable USB block devices
 with sufficient capacity, no mounted partitions, and no detected
 pending writes or cancelled writes still draining.
-The interactive device list marks mounted devices as
+The interactive list marks devices with mounted filesystems as
 .B [MOUNTED]
-and unmounted devices with pending writes as
+and unmounted devices with pending writes or a draining job as
 .BR [BUSY] .
 While entering device mappings, the list refreshes automatically when devices
 are inserted, removed or change status. Current input is preserved.
+The prompt checks kernel notifications about every 100 ms and rescans
+after one second without a device scan. If device monitoring is
+unavailable, it scans about every 300 ms. Mount changes and periodic
+status checks update the labels independently of full discovery.
+After confirmation, the program rechecks the selected targets.
+A failed check returns to selection without starting any writes.
 The number of simultaneous USB write jobs cannot exceed the thread pool size.
 .SS Boot compatibility
 .TP
@@ -312,9 +325,14 @@ verification. Windows writes claim the destination exclusively during
 initial signature wiping, releasing the claim before partitioning.
 Failure to obtain the respective claim prevents that stage from proceeding.
 .PP
+Windows media detection uses a volume header and boot signatures in
+the first 8 MiB. An accepted image that misses these signatures follows
+the raw copy path. Detection does not establish bootability.
 Windows versions earlier than 10 are not supported.
 The Windows writer requires parted and mkfs.fat, and mkfs.ntfs when an
-NTFS partition is needed.
+NTFS partition is needed. The latter also requires a writable NTFS
+kernel driver. The writer looks for ntfs before ntfs3 and may invoke
+modprobe to load a missing module.
 .SS Write modes and verification
 Windows and WinPE writes use buffered I/O by default, with controlled
 writeback. Set
@@ -399,7 +417,8 @@ Configuration file.
 ISO database.
 .TP
 .I ~/.local/share/isocmd/database/iso_commander_path_database.txt
-Persistent folder path history, populated only by ImportISO and Convert2ISO searches.
+Persistent folder path history, populated only by ImportISO and Convert2ISO
+searches.
 Copy/move destination prompts may recall these paths but do not save new paths
 or edits. Existing entries are retained on upgrade.
 .TP

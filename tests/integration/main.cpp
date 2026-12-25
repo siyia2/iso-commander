@@ -208,10 +208,11 @@ int main(int argc, char** argv) {
 			{"--progress-child", progressScreenChild},
 			{"--shared-progress-child", sharedProgressChild},
 		};
-		for (const auto& [option, run] : children)
+		for (const auto& [option, run] : children) {
 			if (argv[1] == option) {
 				return run();
 			}
+		}
 	}
 	const std::pair<std::string_view, int(*)(const char*)> selfTests[] = {
 		{"--terminal-test", terminalTest},
@@ -230,15 +231,17 @@ int main(int argc, char** argv) {
 		{"--conversion-workflow-test", conversionWorkflowTest},
 	};
 	if (argc == 2) {
-		for (const auto& [option, run] : selfTests)
+		for (const auto& [option, run] : selfTests) {
 			if (argv[1] == option) {
 				return run(argv[0]);
 			}
+		}
 	} else if (argc == 3) {
-		for (const auto& [option, run] : menuTests)
+		for (const auto& [option, run] : menuTests) {
 			if (argv[1] == option) {
 				return run(argv[2]);
 			}
+		}
 	}
 	if (argc != 1) {
 		return 2;

@@ -70,11 +70,11 @@ namespace isocmd_tests {
 			const auto n = posix::write(fd, chunk.data()+sent, chunk.size()-sent);
 			if (n>0) {
 				sent += static_cast<std::size_t>(n);
-			}
-			else if (n<0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR)) {
+			} else if (n<0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR)) {
 				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			} else {
+				break;
 			}
-			else break;
 		}
 		while (bytes.load() == 0 && std::chrono::steady_clock::now()<deadline) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -110,7 +110,8 @@ namespace isocmd_tests {
 		// open. Copy cannot finish successfully before SIGINT is delivered.
 		std::jthread worker;
 
-		struct Pipe { int fd;
+		struct Pipe {
+			int fd;
 
 			// Close the pipe descriptor used to coordinate cancellation.
 			~Pipe() {
@@ -170,11 +171,11 @@ namespace isocmd_tests {
 			const auto n = posix::write(fd, chunk.data()+sent, chunk.size()-sent);
 			if (n > 0) {
 				sent += static_cast<std::size_t>(n);
-			}
-			else if (n < 0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR)) {
+			} else if (n < 0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR)) {
 				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			} else {
+				break;
 			}
-			else break;
 		}
 		CHECK(sent == chunk.size());
 	}

@@ -75,8 +75,9 @@ namespace {
 		const auto& files = view.isFiltered ? view.filteredFiles : source;
 		if (mounted) {
 			printList(files, "MOUNTED_ISOS", "", context);
+		} else {
+			printList(files, "ISO_FILES", view.listSubtype, context);
 		}
-		else printList(files, "ISO_FILES", view.listSubtype, context);
 	}
 
 	/**

@@ -30,6 +30,7 @@ import isocmd.ui.display.promptResize;
 import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
 import isocmd.write2usb.state.draining;
+import isocmd.converters.shared.imageFormat;
 
 namespace fs = std::filesystem;
 
@@ -151,10 +152,11 @@ namespace {
 			appendText(statusLine, {UI::Palette::Dim,
 				"[Auto-Update: running in the background...]\n", UI::Palette::Reset});
 			messageActive = true;
-			if (!monitorThreadSpawned.exchange(true))
+			if (!monitorThreadSpawned.exchange(true)) {
 				backgroundThreads.emplace_back(monitorAndClearMessage,
 					importState, std::ref(messageActive),
 					std::ref(stopMessage));
+			}
 		} else if ((search.load() && !messagePrinted) &&
 			(isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath))) {
 			statusLine.clear();

@@ -10,6 +10,7 @@ export module isocmd.search.ui.prompts;
 import std;
 import isocmd.infra.refreshState;
 import isocmd.search.backend.imageCacheStore;
+import isocmd.converters.shared.imageFormat;
 
 export {
 	/**

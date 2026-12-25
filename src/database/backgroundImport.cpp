@@ -58,7 +58,9 @@ namespace {
 				path.resize(prefix.size());
 			}
 			if (!paths.empty() && paths.begin()->starts_with(path) &&
-			    std::ranges::count(std::string_view(path).substr(1), '/') <= 2) continue;
+			    std::ranges::count(std::string_view(path).substr(1), '/') <= 2) {
+				continue;
+			}
 			result.push_back(std::move(path));
 		}
 		return result;

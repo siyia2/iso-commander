@@ -191,7 +191,9 @@ namespace windowsWriter_engine::copy {
 						return copyError(posix::kECANCELED);
 					}
 					if (posix::sync_file_range(fd, static_cast<posix::off_t>(off),
-							static_cast<posix::off_t>(len), flags) == 0) return true;
+							static_cast<posix::off_t>(len), flags) == 0) {
+						return true;
+					}
 					if (posix::error() != posix::kEINTR) {
 						return false;
 					}
@@ -238,10 +240,10 @@ namespace windowsWriter_engine::copy {
 			std::uint64_t fileSize;
 			bool toNtfs;
 			std::size_t bufferSize;
-			std::size_t alignment; // 1 for buffered I/O; otherwise the direct I/O alignment.
+			std::size_t alignment; /**< 1 for buffered I/O; otherwise the direct I/O alignment. */
 			std::atomic<std::uint64_t>& totalAccumulator;
 			usb_verify::Checksum64* checksum;
-			BufferedWriteback* writeback; // Null for direct I/O.
+			BufferedWriteback* writeback; /**< Null for direct I/O. */
 			const CopyCancellation& cancelToken;
 		};
 
@@ -375,8 +377,9 @@ namespace windowsWriter_engine::copy {
 				return false;
 			}
 			if (ctx.alignment > 1 && !ctx.toNtfs && !chunk.exactTail &&
-				!truncateFile(ctx.fd_out, chunk.offset + chunk.writeLen))
+				!truncateFile(ctx.fd_out, chunk.offset + chunk.writeLen)) {
 				return false;
+			}
 
 			auto writeAt = [&](std::size_t done, std::size_t count) {
 				return posix::pwrite(ctx.fd_out, chunk.buf + done, count,
@@ -500,8 +503,9 @@ namespace windowsWriter_engine::copy {
 			}
 
 			if (!spareStorage || !spareStorage->data || spareStorage->size < ctx.bufferSize ||
-				reinterpret_cast<std::uintptr_t>(spareStorage->data) % ctx.alignment != 0)
+				reinterpret_cast<std::uintptr_t>(spareStorage->data) % ctx.alignment != 0) {
 				spareStorage.emplace(ctx.bufferSize, std::max(ctx.alignment, kBufferAlign));
+			}
 			buffers.spare = spareStorage->data;
 			if (!buffers.spare) {
 				return copyError(posix::kENOMEM);

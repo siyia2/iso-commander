@@ -215,7 +215,13 @@ namespace isocmd_tests {
 			Indices expected;
 			for (std::size_t j = 0; j < files.size(); ++j) {
 				auto text = files[j];
-				if (!smart) for (auto& c : text) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+				if (!smart) {
+					for (auto& c : text) {
+						if (c >= 'A' && c <= 'Z') {
+							c += 'a' - 'A';
+						}
+					}
+				}
 				if (text.find(q) != std::string::npos) {
 					expected.push_back(j);
 				}

@@ -51,10 +51,11 @@ static std::optional<ImageFormat> classifyImage(const fs::path& p) {
 static std::vector<ConversionTask> planConversions(const InputSet& images, std::size_t& bytes) {
 	std::array<std::vector<std::string>, std::size(imageFormats)> groups;
 	static_assert(static_cast<std::size_t>(ImageFormat::Pdi) + 1 == std::size(imageFormats));
-	for (const auto& file : images)
+	for (const auto& file : images) {
 		if (const auto kind = classifyImage(file)) {
 			groups[static_cast<std::size_t>(*kind)].push_back(file);
 		}
+	}
 
 	std::vector<ConversionTask> tasks;
 
@@ -115,18 +116,20 @@ int handleConvert(const ParsedArgs& args) {
 
 	if (collectInputs(
 			args, images, hasErrors, [](const fs::path& p) { return classifyImage(p).has_value(); },
-			"is not a supported image (bin/img/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping."))
+			"is not a supported image (bin/img/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping.")) {
 		return 1;
+	}
 
 	if (GlobalState::g_operationCancelled.load()) {
 		verboseWarn(args.silentMode, "Conversion cancelled by user.");
 	}
 
 	// Filter canonical paths before estimating sizes or scheduling any work.
-	if (!args.conversionExtensions.empty())
+	if (!args.conversionExtensions.empty()) {
 		std::erase_if(images, [&args](const auto& file) {
 			return !args.conversionExtensions.contains(conversionExtension(file));
 		});
+	}
 
 	if (images.empty()) {
 		if (GlobalState::g_operationCancelled.load()) {

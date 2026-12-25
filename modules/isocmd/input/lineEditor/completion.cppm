@@ -156,12 +156,14 @@ export {
 	} // namespace SettingsEditorRepaint
 
 	/**
-	 * @brief Clears line editor list completions on exact matches.
+	 * @brief Complete the current token or list candidates on a repeated Tab.
+	 * @param ignore Unused numeric argument.
+	 * @param invoking_key Unused key code.
 	 */
 	int completePrompt(int ignore, int invoking_key);
 
 	/**
-	 * @brief Restore pending text for the next editor session.
+	 * @brief Bind Ctrl+L and Tab and arm pending text restoration for the next prompt.
 	 */
 	void restoreLineEditorBuffer();
 
@@ -171,7 +173,7 @@ export {
 	 * listing functions implemented in completion.cpp.
 	 */
 
-	/*
+	/**
 	 * The completion-list pagination state and repaint snapshot are reset by
 	 * resetLineEditorPagination().
 	 */

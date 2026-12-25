@@ -8,7 +8,6 @@
 module isocmd.ui.info.verbose;
 
 import std;
-import isocmd.config.display;
 import isocmd.util.stringManipulation;
 import isocmd.ops.mounts.umount;
 import isocmd.ops.mounts.mount;
@@ -21,19 +20,7 @@ import isocmd.input.terminalControl;
 import isocmd.ui.interaction.pausePrompts;
 import isocmd.ui.terminal.syncOutput;
 import isocmd.ui.display.themes;
-
-/**
- * @brief Construct the source label for a transfer result using the active display mode.
- */
-std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile) {
-	if (!displayConfig::toggleNamesOnly) {
-		std::string s;
-		s.reserve(srcDir.size() + srcFile.size() + 1);
-		appendText(s, {srcDir, "/", srcFile});
-		return s;
-	}
-	return std::string(srcFile);
-}
+import isocmd.ops.opResults;
 
 /**
  * @brief Inserts the fixed-color operation label after a result's status symbol.
@@ -112,9 +99,9 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
 				const auto line = formatVerboseLine(operation, message);
 				if (error) {
 					std::cerr << vt.red << line << vt.reset << "\n";
-				}
-				else
+				} else {
 					std::cout << line << "\n";
+				}
 			};
 
 			std::vector<std::string_view> views(messages.begin(), messages.end());
@@ -128,8 +115,7 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
 			}
 			if (mount) {
 				forEachMountLine(*kind, emit);
-			}
-			else if (layout == VerboseLayout::Basic) {
+			} else if (layout == VerboseLayout::Basic) {
 				forEachUmountLine(*kind == MountRecKind::Completed, emit);
 			}
 		};

@@ -52,7 +52,9 @@ namespace {
 		CHECK(C::start());
 		const int fd = C::fd();
 		CHECK(C::installed() && fd >= 0);
-		if constexpr (owner == ResizeOwner::Progress) CHECK(!C::start());
+		if constexpr (owner == ResizeOwner::Progress) {
+			CHECK(!C::start());
+		}
 		if constexpr (owner != ResizeOwner::Writer) {
 			C::drain();
 			CHECK(!readable(fd));

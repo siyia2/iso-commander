@@ -43,8 +43,7 @@ explicit excluded operands, no matching formats, byte-exact selected outputs
 and database registration. Eight independent silent CLI conversions sharing
 one sandbox HOME check exact output bytes, preservation of existing database
 entries, deduplication of a shared skipped output and persistent writer-lock
-creation. The
-converter suite reuses production objects and the common test harness. CCD,
+creation. The converter suite reuses production objects and the common test harness. CCD,
 MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI fixtures are generated at runtime. No external image
 files or root privileges are required.
 
@@ -206,15 +205,16 @@ No actual block device is opened or modified.
 make test-privileged
 ```
 
-Run this command **without sudo**. The target builds the application, privileged test executable and all
-compiler caches as your ordinary user, then invokes `sudo` only for the isolated
-privileged runner. Test targets reject root invocations before generating any
-build or cache files. The application and helper scripts are staged in a root-owned temporary directory. The runner's temporary root-owned files are cleaned up
+Run this command **without sudo**. The target builds the application, privileged
+tests, integration tests and private menu executable as your ordinary user.
+It invokes `sudo` separately for the ownership checks and the loop-device runner.
+Test targets reject root invocations before generating any build or cache files. The application and helper scripts are staged in a root-owned temporary directory. The runner's temporary root-owned files are cleaned up
 on exit; it does not write to the project's build tree or standard-library cache.
 
-To rerun the already-built release test manually:
+To rerun both stages of an already-built release manually:
 
 ```sh
+sudo sh tests/privileged/ownership.sh build/release/tests/isocmd-integration-tests build/release/tests/isocmd-menu-test
 sudo sh tests/privileged/run.sh build/release/tests/isocmd-privileged-tests ./isocmd
 ```
 
@@ -333,7 +333,9 @@ tests/
 │   ├── sorting.cpp
 │   ├── configuration.cpp
 │   ├── rendering.cpp
-│   ├── converters.cpp
+│   ├── fileOwnership.cpp
+│   ├── searchBackends.cpp
+│   ├── verboseResults.cpp
 │   ├── database.cpp
 │   ├── threadPool.cpp     # worker pool, batch lifetime and result counters
 │   ├── deviceDiscovery.cpp
@@ -357,6 +359,8 @@ tests/
 │   ├── filesystem.cpp
 │   ├── cancellation.cpp
 │   ├── backgroundImport.cpp
+│   ├── resizeChannel.cpp
+│   ├── sharedProgress.cpp
 │   ├── terminal.cpp
 │   ├── terminalSession.h   # shared PTY controller and helpers
 │   ├── terminalDriver.cpp  # editor and menu navigation
@@ -377,6 +381,7 @@ tests/
 │   ├── mount.cpp
 │   ├── usbWriter.cpp
 │   ├── windowsWriter.cpp   # real Windows verification in both write modes
+│   ├── ownership.sh        # isolated sudo ownership checks
 │   ├── cli.sh              # root validation and isolated mount/unmount CLI
 │   ├── writeCli.sh         # isolated real w2usb CLI, PTY and data checks
 │   └── run.sh
@@ -398,14 +403,14 @@ tests/
 | Unit: pagination commands | PageUp/PageDown at boundaries, direct jumps, invalid/overflow jumps, shrinking and disabled pagination |
 | Unit: write telemetry | Raw and Windows EMA, 1 s sample floor, exact 60/300 s stall thresholds, recovery, counter regression, 99% cap, shared decimal speed formatting and unit boundaries |
 | Unit: USB mappings | Multiple targets per ISO, duplicate canonical paths, malformed and missing mappings, permissions, non-USB rejection and capacity checks |
-| Unit / dedicated converters | Byte-exact CCD, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI output, sector layouts, DAA chunk types, counters and pre-cancellation |
+| Dedicated converters | Byte-exact CCD, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI output, sector layouts, DAA chunk types, counters and pre-cancellation |
 | Unit: database | Persistence, duplicate rejection, overlapping concurrent writers, stale-entry removal, serialized 1 MiB limit and oldest-entry eviction |
 | Unit: search backends | All eight image cache kinds, case-insensitive extensions, nested and repeated paths (including interleaved siblings, similarly named directories and explicit symlink roots), cache deduplication including preexisting discovery entries, progress cadence, raw filesystem error and cancellation notifications, cancellation during traversal and at final progress with existing cache preservation and successful retry across all eight cache kinds, headless ISO traversal |
 | Unit: thread pool | Exactly-once execution, 1–16 workers, concurrent producers, move-only values, inline/heap callable lifetime and ownership, throwing-move fallback, futures, exceptions, nested tasks and shutdown; shared batch scope-exit waiting and successful/failed/skipped/cancelled snapshot counts |
 | Unit: USB utilities | ISO 9660/UDF and Windows signature detection (including the 8 MiB scan boundary), CRC-64 reference vector and readback, latched cancellation, progress moves and aligned buffers |
 | Unit: USB busy | Synthetic in-flight counters, mounted/busy status priority, shared mount snapshot consistency, fresh validation and drain reservations |
 | Unit: scope guards | Atomic flag restoration, nesting and release; selection cleanup and unmount-sensitive list restoration |
-| Unit: device discovery | Synthetic sysfs/dev/proc fixtures, USB ancestry, removable flag, ignored device names, symlink aliases (including unexpected enumeration aliases), malformed removable attributes, whitespace-delimited mount sources, model and partition mount detection, same-path disk generation changes and missing/malformed `diskseq` fallback |
+| Unit: device discovery | USB block uevent filtering and malformed input rejection. Synthetic sysfs/dev/proc fixtures, USB ancestry, removable flag, ignored device names, symlink aliases (including unexpected enumeration aliases), malformed removable attributes, whitespace-delimited mount sources, model and partition mount detection, same-path disk generation changes and missing/malformed `diskseq` fallback |
 | Unit: history | Independent path/filter histories, newest-entry deduplication, limits, disabled history, missing/empty files |
 | CLI | Version/parser errors on stderr; conversion discovery, depth, deduplication, symlink exclusion, success, existing output skip and database registration (including silent and mixed batches), backend failure and cleanup, mixed validation/backend batches, final progress status, per-file messages and summary counters; raw silent output; exact ISO bytes; unprivileged permission errors for mount/unmount/write even in silent mode |
 | Integration: filesystem | Actual copy/move/delete, copy and failed publication near the Linux path length limit, source aliases in overwrite and mixed-destination moves, symlink replacement, independent hardlink copies, copy under a shared directory lock, preservation of unmarked v2 and v3 filenames, preservation of existing `.part` files and symlinks during copy, overwrite, failed publication and move fallback, counters, callbacks, missing source, failed rename cleanup, scan depth and directory symlinks; database eligibility for existing regular destinations, mixed batches, semicolon filenames, cancellation and non-regular conflicts |
@@ -459,8 +464,10 @@ stale tails. Standalone editor tests count redraws for unchanged built-ins,
 custom bindings, completion, clear-screen and same-length history changes.
 The settings guard checks observe each actual line-editor session and assert its
 keybindings and hooks directly.
-The USB UI tests inject only discovery/validation and a function-pointer writer;
-production entry points still use the real discovery, validation and writer.
+The USB UI tests inject discovery, validation and a writer callback. Injected
+discovery bypasses the kernel monitor and uses the 300 ms fallback. The unit
+tests exercise the event parser with synthetic messages. Neither test establishes
+live netlink delivery, mount notification timing or physical hotplug behavior.
 The fake writer never opens or writes any device. `/dev/null`, `/dev/zero` and
 `/dev/full` are used only as existing canonical path fixtures for mapping and
 read-only metadata checks. Telemetry tests inject timestamps, not wall-clock waits.

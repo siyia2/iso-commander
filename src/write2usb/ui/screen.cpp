@@ -275,8 +275,7 @@ public:
 			const bool complete = prog.completed.load();
 			if (complete) {
 				++completed;
-			}
-			else if (prog.failed.load()) {
+			} else if (prog.failed.load()) {
 				++failed;
 			}
 			if (complete || prog.writeCompleted.load()) {
@@ -391,7 +390,7 @@ private:
 	static constexpr int  BAR_WIDTH = 5;
 	static constexpr int  BAR_STEPS = BAR_WIDTH * 2;
 	static constexpr auto kPulse = std::chrono::milliseconds(500);
-	static constexpr auto kPoll  = std::chrono::milliseconds(100);   // fallback only
+	static constexpr auto kPoll  = std::chrono::milliseconds(100); /**< fallback only */
 
 	/**
 	 * Right-pads an ASCII string to the given byte width. Used for device
@@ -443,7 +442,9 @@ private:
 			return;
 		}
 		if (!(cur.sa_flags & posix::kSA_SIGINFO) &&
-			(posix::signalHandler(cur) == posix::defaultSignal() || posix::signalHandler(cur) == posix::ignoreSignal())) return;
+			(posix::signalHandler(cur) == posix::defaultSignal() || posix::signalHandler(cur) == posix::ignoreSignal())) {
+			return;
+		}
 
 		g_prevInt = cur;
 
@@ -469,8 +470,9 @@ private:
 			// the ignore must stay.
 			posix::SignalAction cur {};
 			if (posix::sigaction(posix::kSIGINT, nullptr, &cur) == 0 &&
-				(cur.sa_flags & posix::kSA_SIGINFO) && posix::signalAction(cur) == onWriteInt)
+				(cur.sa_flags & posix::kSA_SIGINFO) && posix::signalAction(cur) == onWriteInt) {
 				posix::sigaction(posix::kSIGINT, &g_prevInt, nullptr);
+			}
 			cancelChained_ = false;
 		}
 		if (!pollFallback_) {
@@ -743,14 +745,13 @@ private:
 	void appendRowStatus(std::string& row, const RowSpeed& speed) {
 		if (speed.completed) {
 			row.append(wt_.colorSuccess);
-		}
-		else if (speed.failed) {
+		} else if (speed.failed) {
 			row.append(wt_.colorFailure);
-		}
-		else if (speed.cancelled) {
+		} else if (speed.cancelled) {
 			row.append(wt_.colorWarning);
+		} else {
+			row.append(color);
 		}
-		else                     row.append(color);
 		row.append(speed.status);
 	}
 
@@ -906,10 +907,8 @@ private:
 	Phase               phase_ = Phase::Running;
 	std::string         statusLine_;
 	std::string         summaryText_;
-	std::string         promptText_;     // non-empty = the resize hook owns repainting
-	// Visible width (in columns) of every row printed by the previous frame.
-	// Used to work out how far to move the cursor back up, even if the
-	// terminal was resized (and therefore re-wrapped the old rows) in between.
+	std::string         promptText_; /**< non-empty = the resize hook owns repainting */
+	/** @brief Previous row widths used to account for wrapping after a terminal resize. */
 	std::vector<std::size_t> lastRowWidths_;
 	/**
 	 * Terminal size at the time of the previous frame. A change in either
@@ -922,7 +921,7 @@ private:
 	 * the threads run and only cleared after they are joined.
 	 */
 	bool                pollFallback_ = false;
-	bool                cancelChained_ = false;   // SIGINT relayed into the cv
+	bool                cancelChained_ = false; /**< SIGINT relayed into the cv */
 	std::atomic<bool>   resizeSignalled_{false};
 	std::thread         relay_;
 

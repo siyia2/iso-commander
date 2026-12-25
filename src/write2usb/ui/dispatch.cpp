@@ -45,7 +45,7 @@ namespace WriteExecution {
 		std::vector<std::size_t> order(validPairsIn.size());
 		std::iota(order.begin(), order.end(), std::size_t{0});
 
-		if (screenSync)
+		if (screenSync) {
 			std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
 				const int c = naturalCompare(validPairsIn[a].first.filename,
 					validPairsIn[b].first.filename);
@@ -57,6 +57,7 @@ namespace WriteExecution {
 				}
 				return a < b;
 			});
+		}
 
 		auto progressPtr = std::make_shared<std::vector<ProgressInfo>>();
 		auto& progress   = *progressPtr;
@@ -132,8 +133,9 @@ void drainCancelledWriteTasks(
 	// to reuse. Register pending devices before returning to the UI.
 	for (std::size_t i = 0; i < futures.size(); ++i) {
 		if (!futures[i].valid() ||
-			futures[i].wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+			futures[i].wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
 			continue;
+		}
 
 		const auto& device = progressData[i].device;
 		g_drainingManager.reserveDevice(device);
@@ -154,8 +156,9 @@ namespace {
 		bool success = false;
 		try {
 			if (!syncPtr ||
-				!observeUsbWriteCancellation(progress.cancelToken, &progress.cancelObserved))
+				!observeUsbWriteCancellation(progress.cancelToken, &progress.cancelObserved)) {
 				success = writer(progress.sourcePath, progress.device, i, rows);
+			}
 		} catch (...) {
 			// A throwing writer must still publish task completion and wake waiters.
 			progress.failed.store(true);
@@ -203,10 +206,11 @@ namespace {
 
 	/** @brief Wait for submitted writers without consuming their results. */
 	void waitForWriterFutures(std::vector<std::future<void>>& futures) {
-		for (auto& future : futures)
+		for (auto& future : futures) {
 			if (future.valid()) {
 				future.wait();
 			}
+		}
 	}
 
 	/**
@@ -262,7 +266,7 @@ bool WriteExecution::performSilent(const std::vector<std::pair<IsoInfo, std::str
  * establishes the ordering by natural, case-insensitive ISO filename sort,
  * device path as tie-breaker. Task index and display-row index stay aligned.
  *
- * Submits one writeIsoToDevice call per task to the global ThreadPool. A
+ * Submits the supplied writer once per task to the global ThreadPool. A
  * shared WriteSync state coordinates task completion between worker threads,
  * the main thread and the WriteScreen keeper.
  *
@@ -270,9 +274,9 @@ bool WriteExecution::performSilent(const std::vector<std::pair<IsoInfo, std::str
  * Waits until all tasks finish, disables further SIGINT handling, and paints
  * the result screen. Batch elapsed time spans task dispatch through the last
  * writer returning, including optional verification on every device. Parallel
- * durations overlap; they are not summed. The returned screen stays alive so the caller can
- * display a prompt and keep resize-triggered repainting. All valid futures
- * are waited on before returning.
+ * durations overlap. On normal completion the caller receives the live
+ * screen after all valid futures have been waited on. The screen supports
+ * resize repainting while the caller displays the next prompt.
  *
  * @par Cancellation (Ctrl+C)
  * The cancellation flag is part of the wait predicate. The signal handler
@@ -283,9 +287,9 @@ bool WriteExecution::performSilent(const std::vector<std::pair<IsoInfo, std::str
  * Only if that relay could not be installed does the wait fall back to
  * rechecking every 500 ms.
  *
- * When cancellation is detected, the batch stop state is latched permanently
- * before the result screen is painted and terminal
- * input state is restored. Any tasks still running are transferred to
+ * If cancellation wakes the wait while tasks remain, elapsed time stops
+ * at that point. The batch stop request is latched before painting the
+ * result screen and restoring terminal input. Any tasks still running are transferred to
  * drainCancelledWriteTasks, which keeps their futures alive while they
  * finish in the background.
  *

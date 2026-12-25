@@ -151,7 +151,9 @@ std::string trimWhitespace(const std::string& str) {
 	result.reserve(trimmed.size());
 	for (std::size_t i = 0; i < trimmed.size(); ++i) {
 		if (trimmed[i] == ' ' && ((i && trimmed[i - 1] == ';') ||
-		    (i + 1 < trimmed.size() && trimmed[i + 1] == ';'))) continue;
+		    (i + 1 < trimmed.size() && trimmed[i + 1] == ';'))) {
+			continue;
+		}
 		result += trimmed[i];
 	}
 

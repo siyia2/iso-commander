@@ -13,7 +13,7 @@ import isocmd.platform.posix;
 import isocmd.infra.cancellation;
 import isocmd.ui.display.themes;
 import isocmd.ops.opResults;
-import isocmd.ui.info.verbose;
+import isocmd.ui.display.sourcePath;
 import isocmd.util.stringManipulation;
 
 /**
@@ -187,7 +187,9 @@ namespace {
 			const auto& dir = destDirs[i - 1];
 			posix::Stat destStat {};
 			if (posix::stat(dir.c_str(), &destStat) != 0 ||
-				destStat.st_dev != sourceStat.st_dev) continue;
+				destStat.st_dev != sourceStat.st_dev) {
+				continue;
+			}
 
 			const fs::path destPath = dir / srcPath.filename();
 			std::error_code ec;
@@ -201,7 +203,9 @@ namespace {
 			}
 			posix::Stat entry{};
 			if (exists && (posix::lstat(destPath.c_str(), &entry) != 0 ||
-				unsafeDestination(srcPath, destPath, sourceStat, entry, true))) continue;
+				unsafeDestination(srcPath, destPath, sourceStat, entry, true))) {
+				continue;
+			}
 			if (exists && (fs::is_directory(status) || ec)) {
 				continue;
 			}
@@ -243,8 +247,9 @@ namespace {
 			std::error_code ec;
 			const auto status = fs::symlink_status(paths.destPath, ec);
 			if (!ec && fs::is_regular_file(status) &&
-			    !GlobalState::g_operationCancelled.load(std::memory_order_acquire))
+			    !GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
 				collect(paths.destPath);
+			}
 			reportErrorCpMvRm(ctx, TransferError::Exists, dir, name, paths.destDirProcessed);
 		}
 
@@ -292,7 +297,9 @@ namespace {
 				if (unsafeDestination(source, paths.destPath, st, dst, true)) {
 					return false;
 				}
-			} else if (posix::error() != posix::kENOENT) return false;
+			} else if (posix::error() != posix::kENOENT) {
+				return false;
+			}
 			if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
 				return false;
 			}

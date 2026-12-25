@@ -105,10 +105,11 @@ namespace isocmd_tests {
 		for (std::size_t i = 0; i < payload.size(); ++i) {
 			payload[i] = static_cast<char>(i * 131 + (i >> 8) * 7 + 3);
 		}
-		for (std::size_t offset = 0; offset < 16; ++offset)
+		for (std::size_t offset = 0; offset < 16; ++offset) {
 			for (std::size_t n = 0; n <= 256; ++n) {
 				checkChecksumInput(payload.data() + offset, n);
 			}
+		}
 		for (const std::size_t n : {257u, 4096u, 4099u, 20011u}) {
 			checkChecksumInput(payload.data(), n);
 		}

@@ -56,8 +56,7 @@ struct ThreadPool::TaskQueue::Slot {
 			}
 			if (slot) {
 				link = &item->retiredNext;
-			}
-			else {
+			} else {
 				*link = item->retiredNext;
 				delete item;
 				--count;
@@ -176,8 +175,7 @@ bool ThreadPool::TaskQueue::dequeue(MoveOnlyTask& result) {
 		}
 		if (first == last) {
 			tail.compare_exchange_strong(last, next);
-		}
-		else if (head.compare_exchange_strong(first, next)) {
+		} else if (head.compare_exchange_strong(first, next)) {
 			result = std::move(next->data);
 			guard.slot->retire(first, slots.load());
 			return true;

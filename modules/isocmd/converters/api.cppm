@@ -2,16 +2,13 @@
 
 /**
  * @file api.cppm
- * @brief Public conversion interface for all eight backends.
- * Declares CCD, NRG, UIF, B5I, CDI and PDI entry points and re-exports
- * the dedicated DAA/GBI and MDF interfaces.
+ * @brief Entry points for CCD, NRG, UIF, B5I, CDI and PDI conversion.
+ * DAA/GBI and MDF entry points belong to their dedicated modules.
  */
 
 export module isocmd.converters.api;
 
 import std;
-export import isocmd.converters.daa2iso;
-export import isocmd.converters.mdf2iso;
 
 export {
 	/**

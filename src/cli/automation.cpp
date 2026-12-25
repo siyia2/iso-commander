@@ -66,18 +66,15 @@ static bool parseAction(const std::string& arg, ParsedArgs& out) {
 	}
 	if (arg == "c2iso") {
 		out.action = CliAction::Convert;
-	}
-	else if (arg == "w2usb") {
+	} else if (arg == "w2usb") {
 		out.action = CliAction::WriteUsb;
-	}
-	else if (arg == "mount") {
+	} else if (arg == "mount") {
 		out.action = CliAction::Mount;
-	}
-	else if (arg == "umount" || arg == "unmount") {
+	} else if (arg == "umount" || arg == "unmount") {
 		out.action = CliAction::Umount;
-	}
-	else
+	} else {
 		return rejectOption("Unknown action: '", arg, "'.");
+	}
 	return true;
 }
 
@@ -96,9 +93,10 @@ static bool parseDepthOption(const std::string& arg, ParsedArgs& out) {
 			throw std::invalid_argument("invalid depth");
 		}
 
-		if (depth < 0)
+		if (depth < 0) {
 			warnMsg(out.silentMode,
 				"Negative depth; using unlimited depth.", "");
+		}
 		out.maxDepth = depth < 0 ? -1 : depth;
 	} catch (const std::exception&) {
 		return rejectOption("Invalid depth option: '", arg, "'.");
@@ -143,10 +141,11 @@ static bool parseArgs(int argc, char* argv[], ParsedArgs& out) {
 	if (!parseAction(argv[1], out)) {
 		return false;
 	}
-	for (int i = 2; i < argc && isOptionLike(argv[i]); ++i)
+	for (int i = 2; i < argc && isOptionLike(argv[i]); ++i) {
 		if (std::string_view(argv[i]) == "--silent") {
 			out.silentMode = true;
 		}
+	}
 	for (int i = 2; i < argc; ++i) {
 		const std::string_view arg = argv[i];
 		if (isOptionLike(arg)) {
@@ -155,8 +154,9 @@ static bool parseArgs(int argc, char* argv[], ParsedArgs& out) {
 			}
 		} else {
 			if (out.action == CliAction::WriteUsb && !out.paths.empty() && !arg.starts_with("/dev/") &&
-				out.paths.back().starts_with("/dev/"))
+				out.paths.back().starts_with("/dev/")) {
 				return rejectOption("w2usb: ISO paths must precede device paths.");
+			}
 			out.paths.emplace_back(arg);
 		}
 	}

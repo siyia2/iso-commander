@@ -10,6 +10,7 @@ export module isocmd.search.backend.imageDiscovery;
 import std;
 import isocmd.search.backend.imageCacheStore;
 import isocmd.search.backend.reporting;
+import isocmd.converters.shared.imageFormat;
 
 export {
 	/**

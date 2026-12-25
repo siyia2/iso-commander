@@ -28,7 +28,7 @@ export {
 		 * @param fd Open, readable image descriptor; not closed by this function.
 		 * @param fileSize Image length in bytes, normally obtained from fstat().
 		 * @return true when sector 16 has an accepted header and the mapped window (up to 8 MiB)
-		 *         contain boot.wim and bootmgr (or bootmgr.efi) signatures.
+		 *         contains boot.wim and bootmgr (including bootmgr.efi) signatures.
 		 * @note This case-insensitive byte-pattern heuristic does not establish
 		 *       the Windows version, file existence or bootability.
 		 */

@@ -198,8 +198,9 @@ namespace {
 		if (success) {
 			CHECK(row.progress.load() == 100);
 			CHECK(row.bytesWritten.load() == actualSize);
+		} else {
+			CHECK(row.progress.load() < 100);
 		}
-		else CHECK(row.progress.load() < 100);
 	}
 
 	/**

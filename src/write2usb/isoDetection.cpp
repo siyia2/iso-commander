@@ -20,12 +20,12 @@ namespace {
 	 */
 	namespace iso_layout {
 		constexpr std::size_t kSectorSize  = 2048;
-		constexpr std::size_t kVrsStart    = 16 * kSectorSize;   // 0x8000: first volume descriptor.
-		constexpr int         kVrsSectors  = 8;                  // Sectors 16–23 are examined.
-		constexpr std::size_t kIdOffset    = 1;                  // Identifier follows the type byte.
+		constexpr std::size_t kVrsStart    = 16 * kSectorSize; /**< 0x8000: first volume descriptor. */
+		constexpr int         kVrsSectors  = 8; /**< Sectors 16–23 are examined. */
+		constexpr std::size_t kIdOffset    = 1; /**< Identifier follows the type byte. */
 		constexpr std::size_t kIdLength    = 5;
 		constexpr std::size_t kHeaderSize  = kIdOffset + kIdLength;
-		constexpr std::uint8_t kTypePrimary = 0x01;               // Primary Volume Descriptor.
+		constexpr std::uint8_t kTypePrimary = 0x01; /**< Primary Volume Descriptor. */
 
 		/**
 		 * @brief Recognizes the ISO 9660 and UDF volume descriptors used to identify disc images.

@@ -231,8 +231,9 @@ namespace isocmd_tests::terminal_detail {
 			for (unsigned char c : output) {
 				if (c >= 32 && c < 127) {
 					std::cerr << static_cast<char>(c);
+				} else {
+					std::cerr << "\\x" << hex[c >> 4] << hex[c & 15];
 				}
-				else std::cerr << "\\x" << hex[c >> 4] << hex[c & 15];
 			}
 			std::cerr << '\n';
 		}
@@ -271,11 +272,9 @@ namespace isocmd_tests::terminal_detail {
 				const unsigned char c = raw[i];
 				if (c == 27 && i + 1 < raw.size() && raw[i + 1] == '[') {
 					skipCsi(raw, i);
-				}
-				else if (c == 27 && i + 1 < raw.size() && raw[i + 1] == ']') {
+				} else if (c == 27 && i + 1 < raw.size() && raw[i + 1] == ']') {
 					skipOsc(raw, i);
-				}
-				else if (c != 1 && c != 2 && c != '\r') {
+				} else if (c != 1 && c != 2 && c != '\r') {
 					result += raw[i];
 				}
 			}
@@ -508,9 +507,10 @@ namespace isocmd_tests::terminal_detail {
 		inline void expectStep(TerminalSession& term, std::string_view input,
 			Prompt marker, std::string_view expected) {
 			const auto frame = step(term, input, marker);
-			if (!has(frame, expected))
+			if (!has(frame, expected)) {
 				throw std::runtime_error("expected '" + std::string(expected) +
 					"' before the next input wait");
+			}
 		}
 
 		/**
@@ -533,10 +533,11 @@ namespace isocmd_tests::terminal_detail {
 		inline std::vector<std::string> fileLines(const fs::path& file) {
 			std::vector<std::string> lines;
 			std::istringstream stream(readFile(file));
-			for (std::string line; std::getline(stream, line);)
+			for (std::string line; std::getline(stream, line);) {
 				if (!line.empty()) {
 					lines.push_back(line);
 				}
+			}
 			std::sort(lines.begin(), lines.end());
 			return lines;
 		}
