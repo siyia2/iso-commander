@@ -177,6 +177,12 @@ export {
 		std::atomic<std::size_t>* cancelledTasks = nullptr;
 		CopyRecovery* recovery = nullptr;
 
+		/** @brief Publish each full batch of 50 transfer diagnostics. */
+		void record(diagnostics::TransferRecord entry);
+
+		/** @brief Publish remaining records and reuse the worker buffer. */
+		void flush();
+
 		/** @brief Account for one failed task, including observed cancellation. */
 		void accountFailure(bool cancelled);
 	};

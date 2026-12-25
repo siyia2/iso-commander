@@ -336,7 +336,7 @@ non-owning views of native Linux paths.
 `isocmd.frontend.util.output.verbose` reads the published results for display.
 Transfer engines publish owned, presentation-independent
 records in `isocmd.backend.ops.shared.diagnostics` and their renderer in
-`isocmd.frontend.util.display.diagnostics`. Transfer producers retain original path components and the frontend applies path shortening and themes. Mount and unmount already publish compact records; their sorted rendering now also lives in the shared frontend diagnostic module. Mount-point naming remains in the backend paths module. Mount context initialization failure is a batch-level structured mount record, rendered once before per-image failures. Conversion and transfer summaries use the same CLI and TUI renderer. Within each outcome group it sorts borrowed record references by natural filename order, resolves ties by rendered text and suppresses duplicate lines. Records remain available for repaint without retaining an additional set of formatted messages. USB validation and configuration persistence also publish structured diagnostic records. Backend engines do not import frontend display modules.
+`isocmd.frontend.util.display.diagnostics`. Copy, move and removal workers publish every 50 records and flush the remainder at chunk completion. The shared store retains all records for the batch. Transfer producers retain original path components and the frontend applies path shortening and themes. Mount and unmount already publish compact records; their sorted rendering now also lives in the shared frontend diagnostic module. Mount-point naming remains in the backend paths module. Mount context initialization failure is a batch-level structured mount record, rendered once before per-image failures. Conversion and transfer summaries use the same CLI and TUI renderer. Within each outcome group it sorts borrowed record references by natural filename order, resolves ties by rendered text and suppresses duplicate lines. Records remain available for repaint without retaining an additional set of formatted messages. USB validation and configuration persistence also publish structured diagnostic records. Backend engines do not import frontend display modules.
 
 New conversion outputs and
 existing regular ISO destinations are passed back to the batch controller for
@@ -632,6 +632,9 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `frontend/util/writ
   between discovery, a status update and no work. Relevant events trigger
   discovery, with a one-second rescan deadline reset after each scan.
   Without a device socket or with injected discovery, the interval is 300 ms.
+  A failed poll triggers a refresh. One interrupted poll preserves the
+  subscriptions. Two consecutive interruptions or any other poll error
+  close both descriptors and leave the prompt on its periodic fallback.
   Mount notifications refresh status independently. Nonempty lists also
   refresh status after 300 ms, with the deadline reset on every scan or
   status refresh. These intervals depend on the editor servicing its hook.

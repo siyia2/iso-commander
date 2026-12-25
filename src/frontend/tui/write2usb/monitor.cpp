@@ -64,12 +64,17 @@ namespace WriteDeviceMonitor {
 	/**
 	 * @brief Release all notification descriptors owned by the monitor.
 	 */
-	Monitor::~Monitor() {
+	Monitor::~Monitor() { closeDescriptors(); }
+
+	/** @brief Disable monitoring and leave cleanup safe to repeat. */
+	void Monitor::closeDescriptors() {
 		if (deviceFd >= 0) {
 			posix::close(deviceFd);
+			deviceFd = -1;
 		}
 		if (mountFd >= 0) {
 			posix::close(mountFd);
+			mountFd = -1;
 		}
 	}
 
@@ -173,8 +178,8 @@ namespace WriteDeviceMonitor {
 	 * @brief Collect pending device and mount-table notifications.
 	 * @return Change flags indicating which resources require refreshing.
 	 *
-	 * Uses nonblocking polling. Device and mount monitoring failures are
-	 * reported independently so either mechanism can continue operating.
+	 * Handle descriptor failures independently. If the combined poll fails,
+	 * retain both sources only for a single interrupted tick.
 	 */
 	Monitor::Changes Monitor::changes() {
 		posix::pollfd descriptors[] = {{deviceFd, posix::kPOLLIN, 0}, {mountFd, posix::kPOLLPRI, 0}};
@@ -182,8 +187,15 @@ namespace WriteDeviceMonitor {
 			return {};
 		}
 		if (io::poll(descriptors, 2, 0) < 0) {
-			return {active(), mountFd >= 0};
+			const Changes pending{active(), mountFd >= 0};
+			// Allow one interrupted tick. A failed poll cannot identify the faulty source.
+			if (posix::error() != posix::kEINTR || pollInterrupted) {
+				closeDescriptors();
+			}
+			pollInterrupted = true;
+			return pending;
 		}
+		pollInterrupted = false;
 		Changes result;
 		if (descriptors[0].revents & (posix::kPOLLHUP | posix::kPOLLNVAL)) {
 			posix::close(deviceFd);

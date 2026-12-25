@@ -24,6 +24,10 @@ export namespace WriteDeviceMonitor {
 	class Monitor {
 		int deviceFd = -1;
 		int mountFd = -1;
+		bool pollInterrupted = false;
+
+		/** @brief Retire both sources when readiness checks fail. */
+		void closeDescriptors();
 
 		/**
 		 * @brief Subscribe to Linux kernel device uevents.

@@ -21,9 +21,9 @@ namespace {
 
 	struct Fixture {
 		int device = -1, peer = -1, mounts = -1;
-		int receives = 0, polls = 0, receiveError = 0;
+		int receives = 0, polls = 0, receiveError = 0, pollError = 0;
 		short deviceEvents = 0, mountEvents = 0;
-		bool denySocket = false, denyBind = false, interruptPoll = false;
+		bool denySocket = false, denyBind = false;
 		bool shortSender = false;
 		int boundDevice = -1;
 		::socklen_t bindSize = 0;
@@ -99,8 +99,8 @@ namespace isocmd_tests::monitorIo {
 		}
 		++fixture->polls;
 		fixture->mounts = fds[1].fd;
-		if (std::exchange(fixture->interruptPoll, false)) {
-			posix::error() = posix::kEINTR;
+		if (fixture->pollError) {
+			posix::error() = std::exchange(fixture->pollError, 0);
 			return -1;
 		}
 		if (::poll(fds, 1, 0) < 0) {
@@ -237,7 +237,7 @@ namespace isocmd_tests {
 			Fixture f;
 			Monitor monitor(true);
 			CHECK(monitor.active());
-			f.interruptPoll = true;
+			f.pollError = posix::kEINTR;
 			expect(monitor, true, true);
 			for (int error : {posix::kEAGAIN, posix::kEINTR, posix::kENOBUFS}) {
 				f.deviceEvents = posix::kPOLLERR;
@@ -253,6 +253,25 @@ namespace isocmd_tests {
 			CHECK(!monitor.active() && posix::fcntl(f.device, F_GETFD) == -1);
 			f.mountEvents = posix::kPOLLPRI;
 			expect(monitor, false, true);
+		}
+
+		/** @brief A failed readiness check must not force discovery on every editor tick. */
+		void pollFailure(int error) {
+			Fixture f;
+			Monitor monitor(true);
+			CHECK(monitor.active());
+			if (error == posix::kEINTR) {
+				f.pollError = error;
+				expect(monitor, true, true);
+				CHECK(monitor.active());
+			}
+			f.pollError = error;
+			expect(monitor, true, true);
+			CHECK(!monitor.active() && posix::fcntl(f.device, F_GETFD) == -1);
+			CHECK(f.mounts >= 0 && posix::fcntl(f.mounts, F_GETFD) == -1);
+			const int polls = f.polls;
+			expect(monitor, false, false);
+			CHECK(f.polls == polls);
 		}
 
 		/** @brief Retire each descriptor independently and stop polling once both are gone. */
@@ -281,6 +300,8 @@ namespace isocmd_tests {
 		sendersAndTruncation();
 		boundedDrain();
 		recovery();
+		pollFailure(posix::kEIO);
+		pollFailure(posix::kEINTR);
 		descriptorFailure(posix::kPOLLHUP);
 		descriptorFailure(posix::kPOLLNVAL);
 	}

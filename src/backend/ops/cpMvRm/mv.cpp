@@ -31,7 +31,7 @@ bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size
  * The copy still counts as completed and is eligible for import.
  */
 static void reportRetainedSource(OperationContext& ctx, const TransferPaths& paths) {
-	ctx.records.push_back({diagnostics::Kind::RetainedSource, diagnostics::Outcome::Failed,
+	ctx.record({diagnostics::Kind::RetainedSource, diagnostics::Outcome::Failed,
 		diagnostics::Error::RemoveSource, std::string(paths.srcDir), std::string(paths.srcFile), {}, {}});
 	if (ctx.completedTasks) {
 		ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);

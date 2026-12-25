@@ -39,7 +39,7 @@ void performDeleteOperation(
 		if (ctx.completedBytes) {
 			ctx.completedBytes->fetch_add(fileSize, std::memory_order_relaxed);
 		}
-		ctx.records.push_back({diagnostics::Kind::Removal, diagnostics::Outcome::Completed,
+		ctx.record({diagnostics::Kind::Removal, diagnostics::Outcome::Completed,
 			diagnostics::Error::None, std::string(srcDir), std::string(srcFile), {}, {}});
 		if (ctx.completedTasks) {
 			ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
@@ -51,7 +51,7 @@ void performDeleteOperation(
 	const auto error = cancelled ? Error::Cancelled :
 		(!ec || ec == std::errc::no_such_file_or_directory) ? Error::MissingFile :
 		(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? Error::NoAccess : Error::Failed;
-	ctx.records.push_back({diagnostics::Kind::Removal, diagnostics::Outcome::Failed,
+	ctx.record({diagnostics::Kind::Removal, diagnostics::Outcome::Failed,
 		error, std::string(srcDir), std::string(srcFile), {}, {}});
 	ctx.accountFailure(cancelled);
 }

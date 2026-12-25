@@ -43,6 +43,30 @@ namespace isocmd_tests {
 		CHECK(failed == 1 && !ok && bytes == 3*payload.size());
 	}
 
+	/** @brief Check two mixed batches and an incomplete tail without touching disk. */
+	static void checkTransferBatches() {
+		clearGlobalVerboseSets();
+		std::vector<diagnostics::TransferRecord> records;
+		std::atomic<std::size_t> done{0}, failed{0};
+		std::atomic<bool> ok{true};
+		OperationContext ctx{records, &done, &failed, ok, {}, nullptr};
+		const auto& published = verboseResults.view().transferRecords;
+		for (int i = 1; i <= 103; ++i) {
+			const auto name = std::to_string(i) + ".iso";
+			logOperationResult(ctx, {{}, {}, "test", name, "out/", name}, i % 2 == 1, {});
+			CHECK(records.size() == static_cast<std::size_t>(i % 50));
+			CHECK(published.size() + records.size() == static_cast<std::size_t>(i));
+		}
+		ctx.flush();
+		ctx.flush();
+		CHECK(records.empty() && published.size() == 103);
+		CHECK(done == 52 && failed == 51 && !ok);
+		for (std::size_t i = 0; i < published.size(); ++i) {
+			CHECK(published[i].sourceFile == std::to_string(i + 1) + ".iso");
+		}
+		clearGlobalVerboseSets();
+	}
+
 	/**
 	 * @brief Check abbreviated source and destination labels in transfer errors.
 	 */
@@ -176,6 +200,7 @@ namespace isocmd_tests {
 		CHECK(errors.begin()->contains(std::string(resolveVerboseTheme().label) + ": " +
 		          std::string(getConversionThemeStrings().missingLabel) + "MissingFile") && !errors.begin()->contains('\n'));
 		checkCopyFailures(tmp.path, src, dst, payload, bytes);
+		checkTransferBatches();
 		checkCompactTransferErrors();
 		checkLongCopyPath();
 		checkStructuredRemoval();

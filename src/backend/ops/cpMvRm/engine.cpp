@@ -15,6 +15,22 @@ import isocmd.backend.ops.shared.results;
 import isocmd.backend.ops.shared.diagnostics;
 import isocmd.backend.text.manipulation;
 
+/** @brief Bound local storage even when one source has many destinations. */
+void OperationContext::record(diagnostics::TransferRecord entry) {
+	records.push_back(std::move(entry));
+	if (records.size() >= 50) {
+		flush();
+	}
+}
+
+/** @brief Move pending diagnostics into the shared store once. */
+void OperationContext::flush() {
+	if (!records.empty()) {
+		verboseResults.publish(records);
+		records.clear();
+	}
+}
+
 /** @brief Account for a failure independently of its diagnostic representation. */
 void OperationContext::accountFailure(bool cancelled) {
 	if (cancelled && cancelledTasks) {
@@ -35,7 +51,7 @@ using TransferError = diagnostics::Error;
 static void reportErrorCpMvRm(OperationContext& ctx, TransferError errorType,
                               std::string_view srcDir, std::string_view srcFile,
                               std::string_view destDir = {}) {
-	ctx.records.push_back({diagnostics::Kind::Validation, diagnostics::Outcome::Failed, errorType,
+	ctx.record({diagnostics::Kind::Validation, diagnostics::Outcome::Failed, errorType,
 		std::string(srcDir), std::string(srcFile), std::string(destDir), {}});
 	ctx.accountFailure(false);
 }
@@ -58,7 +74,7 @@ bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
 		(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? Error::NoAccess :
 		ec == std::errc::no_such_file_or_directory ? Error::MissingFile :
 		ec == std::errc::no_space_on_device ? Error::NoSpace : Error::Failed;
-	ctx.records.push_back({diagnostics::Kind::Transfer,
+	ctx.record({diagnostics::Kind::Transfer,
 		failed ? diagnostics::Outcome::Failed : diagnostics::Outcome::Completed, error,
 		std::string(srcDir), std::string(srcFile), std::string(destDirProcessed), std::string(destFile)});
 	if (failed) {
@@ -394,8 +410,5 @@ void executeFileOperationChunk(
 		}
 	}
 
-	// Publish worker-local diagnostics.
-	if (!records.empty()) {
-		verboseResults.publish(records);
-	}
+	ctx.flush();
 }
