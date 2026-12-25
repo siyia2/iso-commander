@@ -16,12 +16,12 @@ import isocmd.backend.selection.state;
 import isocmd.backend.infra.refreshState;
 import isocmd.backend.database.core;
 import isocmd.backend.filter.engine;
-import isocmd.frontend.common.terminal.control;
+import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.tui.selection.pending;
-import isocmd.frontend.common.prompts.pause;
+import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.tui.list.print;
 import isocmd.frontend.tui.list.view;
-import isocmd.frontend.common.terminal.syncOutput;
+import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.backend.display.themes;
 import isocmd.backend.text.sort;
 

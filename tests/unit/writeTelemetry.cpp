@@ -7,8 +7,8 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.frontend.common.editor.lineEditor;
-import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.util.editor.lineEditor;
+import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.backend.write2usb.state.telemetry;
 import isocmd.backend.units.speed;
 import isocmd.backend.write2usb.device.pairValidation;

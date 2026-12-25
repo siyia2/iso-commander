@@ -28,11 +28,11 @@ $cxx -std=c++23 "$module_flag" -Wall -Wextra ${CXXFLAGS:-} \
 $cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
     -fno-sanitize=all -x c++ -c "$root/modules/isocmd/backend/platform/posix.cppm" -o posixModule.o
 $cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
-    -fno-sanitize=all -x c++ -c "$root/modules/isocmd/frontend/common/terminal/resizeChannel.cppm" -o resizeModule.o
+    -fno-sanitize=all -x c++ -c "$root/modules/isocmd/frontend/util/terminal/resizeChannel.cppm" -o resizeModule.o
 $cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
-    -fno-sanitize=all -x c++ -c "$root/modules/isocmd/frontend/common/editor/lineEditor.cppm" -o editorModule.o
+    -fno-sanitize=all -x c++ -c "$root/modules/isocmd/frontend/util/editor/lineEditor.cppm" -o editorModule.o
 $cxx -std=c++23 "$module_flag" -Wall -Wextra -Werror ${CXXFLAGS:-} \
-    "$root/src/frontend/common/editor/lineEditor.cpp" "$root/tests/nativeEditor/driver.cpp" \
+    "$root/src/frontend/util/editor/lineEditor.cpp" "$root/tests/nativeEditor/driver.cpp" \
     stdModule.o editorModule.o resizeModule.o posixModule.o -lutil -o test-editor
 mkdir "folder name"
 ln -s "folder name" "linked folder"

@@ -14,14 +14,14 @@ Inspect relevant implementations and callers before editing. Consult documentati
 - `ARCHITECTURE.md`: affected subsystem boundaries and invariants.
 - `tests/README.md`: relevant tests and safety restrictions.
 - `README.md`, `man/isocmd.1`, `man/isocmd.conf.5`: affected public contracts.
-- `src/frontend/common/editor/README.md`: required for editor, completion, history or prompt changes.
+- `src/frontend/util/editor/README.md`: required for editor, completion, history or prompt changes.
 
 ## Code
 
 - Interfaces: `modules/isocmd/`; implementations: `src/`. Follow responsibility-based paths and naming.
 - Use named modules, `import std;`, explicit imports and minimal exports from owning interfaces. Keep imports acyclic; no umbrella modules or compatibility re-exports. Implementation units declare their module after any global module fragment. Prefer `isocmd.backend.platform.posix` for POSIX APIs; localize specialized headers.
 - Preserve hybrid unity and `UNITY=0` builds; no implicit unity-only dependencies.
-- Keep CLI/TUI orchestration under `frontend/cli/` and `frontend/tui/`, shared presentation under `frontend/common/`, and execution subsystems under `backend/` in both trees. Module names mirror paths. Neither frontend imports the other; frontend/common imports neither CLI nor TUI; backend imports no frontend. Application startup may import both. Existing engine diagnostic formatting (themes and source path labels) remains in backend to preserve dependency direction. USB execution remains asynchronous, not a synchronous batch.
+- Keep CLI/TUI orchestration under `frontend/cli/` and `frontend/tui/`, shared presentation under `frontend/util/`, and execution subsystems under `backend/` in both trees. Module names mirror paths. Neither frontend imports the other; frontend/util imports neither CLI nor TUI; backend imports no frontend. Application startup may import both. Existing engine diagnostic formatting (themes and source path labels) remains in backend to preserve dependency direction. USB execution remains asynchronous, not a synchronous batch.
 - Preserve state ownership, mutex and thread-affinity contracts (`ImageCacheStore`, `RefreshState`); avoid new mutable globals.
 - Maximum 9 parameters and CCN 15 per function/constructor, including tests. Split responsibilities or group cohesive inputs; never bypass limits with generic bundles or warning suppression.
 - Prefer RAII, explicit ownership, narrow interfaces and allocation-efficient hot paths. Preserve native editor/converters; no Readline or converter subprocesses.

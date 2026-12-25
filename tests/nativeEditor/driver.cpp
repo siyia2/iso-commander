@@ -7,7 +7,7 @@
 
 import std;
 import isocmd.backend.platform.posix;
-import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.util.editor.lineEditor;
 
 namespace {
 	using namespace std::chrono;

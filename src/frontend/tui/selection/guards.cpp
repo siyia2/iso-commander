@@ -8,8 +8,8 @@
 module isocmd.frontend.tui.selection.guards;
 
 import std;
-import isocmd.frontend.common.editor.bindings.hotkeys;
-import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.util.editor.bindings.hotkeys;
+import isocmd.frontend.util.editor.bindings.completion;
 
 /**
  * @brief Installs the custom line-editor keybindings used during selection.

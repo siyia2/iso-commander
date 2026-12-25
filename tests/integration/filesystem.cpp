@@ -10,7 +10,7 @@
 import isocmd.backend.ops.cpMvRm.engine;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.ops.shared.results;
-import isocmd.frontend.common.output.verbose;
+import isocmd.frontend.util.output.verbose;
 import isocmd.backend.display.themes;
 import isocmd.backend.database.core;
 import isocmd.backend.search.isoTraversal;

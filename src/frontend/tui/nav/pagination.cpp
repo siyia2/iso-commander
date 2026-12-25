@@ -18,15 +18,15 @@ import isocmd.frontend.tui.info.help;
 import isocmd.backend.database.isoList;
 import isocmd.backend.search.images.cache;
 import isocmd.backend.filter.engine;
-import isocmd.frontend.common.terminal.control;
-import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.util.terminal.control;
+import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.backend.config.display;
-import isocmd.frontend.common.prompts.resize;
-import isocmd.frontend.common.terminal.syncOutput;
-import isocmd.frontend.common.terminal.size;
-import isocmd.frontend.common.terminal.textWidth;
+import isocmd.frontend.util.prompts.resize;
+import isocmd.frontend.util.terminal.syncOutput;
+import isocmd.frontend.util.terminal.size;
+import isocmd.frontend.util.terminal.textWidth;
 import isocmd.backend.display.themes;
-import isocmd.frontend.common.output.verbose;
+import isocmd.frontend.util.output.verbose;
 import isocmd.backend.text.manipulation;
 
 /**

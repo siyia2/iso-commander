@@ -15,17 +15,17 @@ import isocmd.frontend.tui.input.editorGuards;
 import isocmd.backend.text.manipulation;
 import isocmd.frontend.tui.info.help;
 import isocmd.backend.platform.posix;
-import isocmd.frontend.common.editor.lineEditor;
-import isocmd.frontend.common.terminal.control;
-import isocmd.frontend.common.editor.bindings.hotkeys;
-import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.util.editor.lineEditor;
+import isocmd.frontend.util.terminal.control;
+import isocmd.frontend.util.editor.bindings.hotkeys;
+import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.frontend.tui.input.parsing.tokenize;
-import isocmd.frontend.common.prompts.pause;
-import isocmd.frontend.common.prompts.resize;
-import isocmd.frontend.common.terminal.syncOutput;
+import isocmd.frontend.util.prompts.pause;
+import isocmd.frontend.util.prompts.resize;
+import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.backend.display.themes;
 import isocmd.backend.ops.shared.results;
-import isocmd.frontend.common.output.verbose;
+import isocmd.frontend.util.output.verbose;
 
 import isocmd.frontend.tui.nav.pagination;
 

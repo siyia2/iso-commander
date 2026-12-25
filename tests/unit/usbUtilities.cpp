@@ -8,9 +8,9 @@
 #include "../common/testHarness.h"
 
 import isocmd.backend.write2usb.iso.detection;
-import isocmd.backend.write2usb.util.alignedBuffer;
+import isocmd.backend.write2usb.support.alignedBuffer;
 import isocmd.backend.write2usb.state.task;
-import isocmd.backend.write2usb.util.checksum;
+import isocmd.backend.write2usb.support.checksum;
 import isocmd.backend.infra.cancellation;
 
 namespace isocmd_tests {

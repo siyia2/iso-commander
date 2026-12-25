@@ -9,7 +9,7 @@ module isocmd.frontend.cli.automation;
 
 import std;
 import isocmd.backend.text.sort;
-import isocmd.frontend.common.output.bar.progress;
+import isocmd.frontend.util.output.bar.progress;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.converters.shared.sizeEstimation;
 import isocmd.backend.ops.shared.results;

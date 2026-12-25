@@ -8,18 +8,18 @@
 module isocmd.frontend.tui.filter.prompt;
 
 import std;
-import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.refreshState;
 import isocmd.backend.infra.scopeGuards;
-import isocmd.frontend.common.prompts.pause;
+import isocmd.frontend.util.prompts.pause;
 import isocmd.backend.filter.engine;
 import isocmd.frontend.tui.input.history;
-import isocmd.frontend.common.editor.bindings.hotkeys;
-import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.util.editor.bindings.hotkeys;
+import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.backend.config.display;
 import isocmd.frontend.tui.list.print;
-import isocmd.frontend.common.prompts.resize;
-import isocmd.frontend.common.terminal.syncOutput;
+import isocmd.frontend.util.prompts.resize;
+import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.tui.list.view;
 import isocmd.backend.display.themes;
 

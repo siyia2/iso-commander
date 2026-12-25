@@ -16,9 +16,9 @@ import isocmd.backend.infra.refreshState;
 import isocmd.backend.filter.engine;
 import isocmd.backend.config.display;
 import isocmd.frontend.tui.list.view;
-import isocmd.frontend.common.terminal.syncOutput;
-import isocmd.frontend.common.terminal.size;
-import isocmd.frontend.common.terminal.textWidth;
+import isocmd.frontend.util.terminal.syncOutput;
+import isocmd.frontend.util.terminal.size;
+import isocmd.frontend.util.terminal.textWidth;
 import isocmd.backend.display.themes;
 import isocmd.backend.text.manipulation;
 

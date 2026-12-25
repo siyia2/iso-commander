@@ -15,7 +15,7 @@ import isocmd.backend.display.themes;
 import isocmd.backend.write2usb.state.draining;
 import isocmd.backend.write2usb.device.pairValidation;
 import isocmd.backend.write2usb.iso.writer;
-import isocmd.frontend.common.write2usb.dispatch;
+import isocmd.frontend.util.write2usb.dispatch;
 import isocmd.backend.write2usb.state.task;
 
 namespace fs = std::filesystem;

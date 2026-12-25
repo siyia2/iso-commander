@@ -12,7 +12,7 @@ import isocmd.backend.text.manipulation;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.app.execMode;
-import isocmd.frontend.common.terminal.control;
+import isocmd.frontend.util.terminal.control;
 
 /**
  * Argument parsing

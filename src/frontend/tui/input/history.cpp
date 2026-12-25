@@ -9,11 +9,11 @@ module isocmd.frontend.tui.input.history;
 
 import std;
 import isocmd.backend.platform.posix;
-import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.config.paths;
-import isocmd.frontend.common.terminal.control;
-import isocmd.frontend.common.prompts.pause;
-import isocmd.frontend.common.terminal.syncOutput;
+import isocmd.frontend.util.terminal.control;
+import isocmd.frontend.util.prompts.pause;
+import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.backend.display.themes;
 
 /**

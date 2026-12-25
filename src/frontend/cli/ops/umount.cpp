@@ -8,7 +8,7 @@
 module isocmd.frontend.cli.automation;
 
 import std;
-import isocmd.frontend.common.terminal.control;
+import isocmd.frontend.util.terminal.control;
 import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
 

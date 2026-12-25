@@ -2,7 +2,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.frontend.common.terminal.textWidth;
+import isocmd.frontend.util.terminal.textWidth;
 
 #include "terminalSession.h"
 

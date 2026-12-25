@@ -7,7 +7,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.util.editor.lineEditor;
 
 namespace isocmd_tests {
 	void resizeChannels();

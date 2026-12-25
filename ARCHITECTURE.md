@@ -42,7 +42,7 @@ flowchart TD
     USB --> Writer[Raw / Windows writer]
     Batch --> Pool[threadpool/ workers]
     USB --> Pool
-    Proc --> Results[frontend/common/ progress and results]
+    Proc --> Results[frontend/util/ progress and results]
     CLI --> Results
     USB --> Results
 ```
@@ -55,7 +55,7 @@ layers.
 ## 2. Source tree and modules
 
 The public interfaces of project components are primarily in `modules/isocmd/`,
-while their implementations are in `src/`. Module names follow their interface paths. The source tree contains the application entry point `main.cpp` and two top-level directories: `backend/` and `frontend/`. The interface tree mirrors these responsibilities where interfaces exist. Backend modules use `isocmd.backend.`; frontend modules use `isocmd.frontend.cli.`, `isocmd.frontend.tui.` or `isocmd.frontend.common.`. Backend modules import no frontend modules; shared presentation imports neither CLI nor TUI, and CLI and TUI do not import each other. Application startup may import both. Existing engine diagnostic formatting (themes and source path labels) remains in backend to preserve dependency direction without changing result strings. For example, `isocmd.backend.ops.mounts.mount` is declared in
+while their implementations are in `src/`. Module names follow their interface paths. The source tree contains the application entry point `main.cpp` and two top-level directories: `backend/` and `frontend/`. The interface tree mirrors these responsibilities where interfaces exist. Backend modules use `isocmd.backend.`; frontend modules use `isocmd.frontend.cli.`, `isocmd.frontend.tui.` or `isocmd.frontend.util.`. Backend modules import no frontend modules; shared presentation imports neither CLI nor TUI, and CLI and TUI do not import each other. Application startup may import both. Existing engine diagnostic formatting (themes and source path labels) remains in backend to preserve dependency direction without changing result strings. For example, `isocmd.backend.ops.mounts.mount` is declared in
 [`modules/isocmd/backend/ops/mounts/mount.cppm`](modules/isocmd/backend/ops/mounts/mount.cppm) and implemented in
 [`src/backend/ops/mounts/mount.cpp`](src/backend/ops/mounts/mount.cpp).
 
@@ -66,7 +66,7 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/frontend/cli/`](src/frontend/cli/) | CLI argument parsing, action dispatch, batch handlers and exit status. |
 | [`src/frontend/tui/`](src/frontend/tui/) | Interactive menu, selection, prompts, settings editor and USB mapping. |
 | [`src/backend/`](src/backend/) | Shared execution subsystems and infrastructure. |
-| [`src/frontend/common/`](src/frontend/common/) | Presentation and terminal components used by both frontends. |
+| [`src/frontend/util/`](src/frontend/util/) | Presentation and terminal components used by both frontends. |
 | [`src/backend/display/`](src/backend/display/) | Existing theme and source-path formatting used by engine diagnostics. |
 | [`src/frontend/cli/ops/`](src/frontend/cli/ops/) | Command-specific automation handlers, with shared CLI logic in `shared/execCmd.cpp`. |
 | [`src/frontend/tui/selection/`](src/frontend/tui/selection/) | Interactive ISO and image selection sessions, staged selections and list state. |
@@ -78,11 +78,11 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/backend/search/`](src/backend/search/) | Backend directory traversal, image discovery and image cache ownership (`images/cache.cpp`); interactive prompt controllers live in `frontend/tui/search/`. |
 | [`src/backend/database/`](src/backend/database/) | Persistent ISO list, cleanup, imports and background refresh; the database module interfaces also own the in-memory ISO list. |
 | [`src/backend/filter/`](src/backend/filter/) | Query parsing, matching and filtered list synchronization; preview lives in `frontend/tui/filter/`. |
-| [`src/frontend/common/editor/`](src/frontend/common/editor/) | Native line editor and its README. |
-| [`src/frontend/common/editor/bindings/`](src/frontend/common/editor/bindings/) | Completion, hotkeys and confirmation mode. |
-| [`src/frontend/common/output/`](src/frontend/common/output/) | Verbose results and reports in `verbose.cpp`, with progress rendering and resize monitoring in [`bar/`](src/frontend/common/output/bar/). |
-| [`src/frontend/common/terminal/`](src/frontend/common/terminal/) | Signal handling, terminal modes, dimensions, text width and synchronized output. |
-| [`src/frontend/common/prompts/`](src/frontend/common/prompts/) | Pause prompts and resize callbacks. Pagination lives in `frontend/tui/nav/`. |
+| [`src/frontend/util/editor/`](src/frontend/util/editor/) | Native line editor and its README. |
+| [`src/frontend/util/editor/bindings/`](src/frontend/util/editor/bindings/) | Completion, hotkeys and confirmation mode. |
+| [`src/frontend/util/output/`](src/frontend/util/output/) | Verbose results and reports in `verbose.cpp`, with progress rendering and resize monitoring in [`bar/`](src/frontend/util/output/bar/). |
+| [`src/frontend/util/terminal/`](src/frontend/util/terminal/) | Signal handling, terminal modes, dimensions, text width and synchronized output. |
+| [`src/frontend/util/prompts/`](src/frontend/util/prompts/) | Pause prompts and resize callbacks. Pagination lives in `frontend/tui/nav/`. |
 | [`src/backend/write2usb/`](src/backend/write2usb/) | Device discovery, USB execution, telemetry, raw and Windows writers; mapping lives in `frontend/tui/write2usb/`. |
 | [`src/backend/threadpool/`](src/backend/threadpool/) | Reusable worker pool, task queue and completion machinery. |
 | [`src/backend/config/`](src/backend/config/) | Configuration defaults, loading, validation and paths for settings, history and the database. Interactive settings live in `frontend/tui/config/`. |
@@ -117,7 +117,7 @@ while their implementations are in `src/`. Module names follow their interface p
 The interactive batch interfaces are split into `conversionBatch`,
 `cpMvRm.batch` and `mountBatch`; file-operation worker inputs and
 execution are declared in `isocmd.backend.ops.cpMvRm.engine`. The shared progress renderer has its
-own `isocmd.frontend.common.output.bar.progress` interface. The mount and conversion CLI handlers
+own `isocmd.frontend.util.output.bar.progress` interface. The mount and conversion CLI handlers
 share `collectInputs()` and its recursive directory scanner, `scanDirectory()`,
 in [`src/frontend/cli/ops/shared/execCmd.cpp`](src/frontend/cli/ops/shared/execCmd.cpp).
 Each handler supplies its own file acceptance predicate. The conversion CLI
@@ -154,7 +154,7 @@ exports only the two selection entry points. List loading is owned by
 operation input processing, USB dispatch and result reporting are imported
 from their respective interfaces (`tui.nav.pagination`,
 `proc.conversionBatch`, `proc.cpMvRm.batch`, `proc.mountBatch`,
-`common.write2usb.dispatch` and `common.output.verbose`).
+`util.write2usb.dispatch` and `util.output.verbose`).
 
 ### Non-interactive mode
 
@@ -205,7 +205,7 @@ cancelled counts. Cancellation can be a subset of failures, as in conversion,
 so the four counts need not sum to the batch size. Take the final snapshot
 after workers finish. The module also owns `VerboseResultStore`,
 `VerboseSets`, `BatchReporter`, synchronized result publication and monotonic
-timing. `isocmd.frontend.common.output.verbose` consumes these results for presentation.
+timing. `isocmd.frontend.util.output.verbose` consumes these results for presentation.
 
 Shared progress rendering receives a `ProgressBarContext` with owned display text
 and borrowed counters/flags; the caller joins the renderer before those objects
@@ -327,7 +327,7 @@ non-owning views of native Linux paths.
 `IsoListStore` in
 `isocmd.backend.database.isoList` owns the in-memory ISO list and its mutex.
 `VerboseResultStore` in `isocmd.backend.ops.shared.results` owns the result mutex.
-`isocmd.frontend.common.output.verbose` reads the published results for display.
+`isocmd.frontend.util.output.verbose` reads the published results for display.
 
 New conversion outputs and
 existing regular ISO destinations are passed back to the batch controller for
@@ -394,7 +394,7 @@ tokenization and pending selection use
 ordinary tokenization retains its diagnostic categories, while pending selection
 handles the caret suffix and silently ignores invalid tokens. Generic atomic
 flag restoration lives in `isocmd.backend.infra.scopeGuards`, and both selection and
-filter prompts use `isocmd.frontend.common.prompts.pause` to rewind onto the fixed prompt row.
+filter prompts use `isocmd.frontend.util.prompts.pause` to rewind onto the fixed prompt row.
 The filter prompt does not depend on selection-specific helpers.
 
 Natural sorting lives in `src/backend/text/sort.cpp`. Mount-point component parsing lives in `src/backend/ops/mounts/records.cpp`. Image selection compares unfiltered working lists against the backing cache
@@ -605,7 +605,7 @@ flowchart TD
 
 The diagram shows the successful write path and optional verification, not every
 validation, failure or cancellation branch. Silent CLI writes use `performSilent()`. Both silent and visible
-writes use `buildProgressRows()` and `submitWriteTasks()` in `frontend/common/write2usb/dispatch.cpp`.
+writes use `buildProgressRows()` and `submitWriteTasks()` in `frontend/util/write2usb/dispatch.cpp`.
 
 ### Main components
 
@@ -635,9 +635,9 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `frontend/common/wr
   The first failure rejects the batch. Unrelated device changes do not invalidate
   a selection. The final check does not bind the opened device to a generation.
 - `frontend/tui/write2usb/workflow.cpp`: interactive selection and confirmation orchestration.
-- `frontend/common/write2usb/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
-- `frontend/common/write2usb/screen.cpp`: per-device progress rows, screen repaint and resize handling.
-- `frontend/common/write2usb/truncate.cpp`: ISO filename truncation with extension preservation and a minimum stem length.
+- `frontend/util/write2usb/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
+- `frontend/util/write2usb/screen.cpp`: per-device progress rows, screen repaint and resize handling.
+- `frontend/util/write2usb/truncate.cpp`: ISO filename truncation with extension preservation and a minimum stem length.
 - `iso/writer.cpp`: common `writeIsoToDevice()` entry point and raw ISO streaming. The source ISO is opened with `O_RDONLY | O_CLOEXEC`. The raw destination is opened with `O_DIRECT | O_EXCL | O_CLOEXEC`; a conflicting block-device claim causes opening to fail. The descriptor and exclusive claim are retained through writing and optional verification and released by the descriptor guard. Windows media are dispatched before this open and retain their separate multi-stage access lifecycle. Exclusive claiming does not verify device generation or prevent physical removal.
 - `windows/writer.cpp`: Windows media classification, partitioning, formatting,
   mount lifecycle, copy orchestration and verification. Signature wiping opens the
@@ -648,17 +648,17 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `frontend/common/wr
 - `windows/engine.cpp`: actual file and directory copy engine, buffered
   and direct I/O, alignment, short-write recovery and exact-length finalization.
 - `iso/detection.cpp`: ISO 9660 and UDF descriptor checks and Windows media detection.
-- `util/checksum.cpp`: shared checksum verification; aligned I/O buffers are implemented in the `util/alignedBuffer.cppm` module interface.
+- `support/checksum.cpp`: shared checksum verification; aligned I/O buffers are implemented in the `support/alignedBuffer.cppm` module interface.
 - `state/`: USB task state, transfer telemetry and asynchronous drain management.
 - `frontend/tui/write2usb/guards.cpp`: terminal state guards.
 
 ### Module interfaces
 
-Under `modules/isocmd/backend/write2usb/`, `modules/isocmd/frontend/common/write2usb/` and `modules/isocmd/frontend/tui/write2usb/`, the public interfaces are organized by
+Under `modules/isocmd/backend/write2usb/`, `modules/isocmd/frontend/util/write2usb/` and `modules/isocmd/frontend/tui/write2usb/`, the public interfaces are organized by
 responsibility:
 
 - `iso/writer.cppm`: common writer entry point.
-- `util/alignedBuffer.cppm` and `util/checksum.cppm`: aligned I/O and checksum verification.
+- `support/alignedBuffer.cppm` and `support/checksum.cppm`: aligned I/O and checksum verification.
 - `state/draining.cppm` and `state/telemetry.cppm`: drain lifecycle and transfer telemetry.
 - `frontend/tui/write2usb/guards.cppm`: terminal state guards.
 - `iso/detection.cppm`: ISO format detection.
@@ -668,16 +668,16 @@ responsibility:
 - `device/pairValidation.cppm`: mapping and device validation, including status-label overloads for standalone checks and shared mount snapshots.
 - `state/task.cppm`: USB task identity, settings, progress state and batch
   synchronization and cancellation contracts.
-- `frontend/common/write2usb/screen.cppm`: progress screen interface and lifecycle.
-- `frontend/common/write2usb/truncate.cppm`: USB filename shortening.
-- `frontend/common/write2usb/dispatch.cppm`: Shared USB batch execution; interactive entry point is in `frontend/tui/write2usb/workflow.cppm`.
+- `frontend/util/write2usb/screen.cppm`: progress screen interface and lifecycle.
+- `frontend/util/write2usb/truncate.cppm`: USB filename shortening.
+- `frontend/util/write2usb/dispatch.cppm`: Shared USB batch execution; interactive entry point is in `frontend/tui/write2usb/workflow.cppm`.
 - `frontend/tui/write2usb/mapping.cppm`: device mapping, confirmation and final target revalidation through `collectDeviceMappings()`.
 
 Module names follow these paths (for example,
 `isocmd.backend.write2usb.device.discovery` and `isocmd.backend.write2usb.device.pairValidation`).
 Each implementation unit implicitly imports its own primary interface through
 its module declaration. The raw and Windows writers both use
-`isocmd.backend.write2usb.util.alignedBuffer` for chunk I/O. It tracks the high-water
+`isocmd.backend.write2usb.support.alignedBuffer` for chunk I/O. It tracks the high-water
 mark across short-write retries. The raw writer seeks back to the start of
 the chunk on an unaligned retry. Windows file copies use positional writes.
 
@@ -712,7 +712,7 @@ writer checks for the `ntfs` kernel module, tries to load it if absent and
 then tries `ntfs3` if `ntfs` remains absent. A mount failure with the selected
 driver ends the operation without retrying the other driver.
 
-Optional CRC-64/ECMA-182 verification is implemented in `util/checksum.cpp`.
+Optional CRC-64/ECMA-182 verification is implemented in `support/checksum.cpp`.
 The checksum folds complete 64-byte blocks across four independent 128-bit
 lanes, merges them and reduces the result once per complete-block run.
 Remaining words and bytes use carry-less multiplication and polynomial reduction.
@@ -820,16 +820,16 @@ Important shared-state contracts:
 
 ## 9. Terminal input and presentation
 
-The native editor (`src/frontend/common/editor/`) and its module interfaces
-(`modules/isocmd/frontend/common/editor/`) supply `editLine()` via
-`isocmd.frontend.common.editor.lineEditor`. It returns an optional string, distinguishing a
+The native editor (`src/frontend/util/editor/`) and its module interfaces
+(`modules/isocmd/frontend/util/editor/`) supply `editLine()` via
+`isocmd.frontend.util.editor.lineEditor`. It returns an optional string, distinguishing a
 submitted empty line from EOF. The editor owns per-prompt text/cursor state;
 application controllers install context-specific hooks and bindings, including
-through `isocmd.frontend.common.editor.bindings.confirmation`. These hooks
+through `isocmd.frontend.util.editor.bindings.confirmation`. These hooks
 are UI-thread-owned and guards restore them on exit. See the detailed
-[native editor architecture](src/frontend/common/editor/README.md).
+[native editor architecture](src/frontend/util/editor/README.md).
 
-`isocmd.frontend.common.terminal.resizeChannel` owns the signal notification pipes. Each screen type
+`isocmd.frontend.util.terminal.resizeChannel` owns the signal notification pipes. Each screen type
 has a distinct handler so nested screens can forward resize notifications.
 List, pause and ordinary editor prompts reuse their respective descriptors. Pause preserves its own signal
 mask and interruptible wait. The USB relay uses a blocking reader and separate
@@ -841,7 +841,7 @@ pagination and repainting. It binds Tab and Ctrl+L for completion prompts
 and asks `hotkeys` to prepare retained text. The search prompt
 guard in `src/frontend/tui/search/prompts.cpp` restores the previous editor state.
 
-The generic UI in `src/frontend/common/` handles shared output and terminal
+The generic UI in `src/frontend/util/` handles shared output and terminal
 resizing, synchronized output, operation progress and verbose results. The USB
 writer has specialized rendering and telemetry because each device has an
 independent progress row and verification phase. Elapsed-time measurements,
@@ -857,11 +857,11 @@ and rounded KiB otherwise, without decimals and with a space before the unit. Pr
 USB speeds are right-aligned using the widest combined status and speed field in each frame, with a minimum
 of one separating space. Shared UTF-8 code-point counting,
 ANSI CSI width measurement, clipping and list-row fitting live in
-`isocmd.frontend.common.terminal.textWidth` (`src/frontend/common/terminal/textWidth.cpp`), used directly by list,
+`isocmd.frontend.util.terminal.textWidth` (`src/frontend/util/terminal/textWidth.cpp`), used directly by list,
 ordinary progress and USB rendering. Widths remain code-point approximations,
-not grapheme or terminal-cell measurements. `isocmd.frontend.common.terminal.size` retains terminal size
+not grapheme or terminal-cell measurements. `isocmd.frontend.util.terminal.size` retains terminal size
 queries and prompt-header extraction. USB filename truncation lives in
-`isocmd.frontend.common.write2usb.truncate`. Keep list/preview, report and
+`isocmd.frontend.util.write2usb.truncate`. Keep list/preview, report and
 prompt repaints inside a single nesting-aware `SyncOutput` scope. Construct
 buffered progress and USB frames before opening the scope; overwrite progress
 rows before clearing their tails. Do not retain a synchronized frame while
@@ -941,7 +941,7 @@ rules, coverage and known limitations.
 | Image compatibility | `src/backend/ops/convert.cpp`, `src/backend/converters/`, size estimation helpers | Converter suite; real-image comparisons |
 | USB validation or writing | `src/backend/write2usb/device/`, `iso/writer.cpp`, `windows/` and shared checksum/aligned I/O within the USB subsystem | Unit, integration and privileged |
 | Cancellation or progress | Operation batch controller, `infra/cancellation.cppm`, UI reporting | Unit and integration; relevant privileged tests |
-| Native input or terminal behavior | `src/frontend/common/editor/`, `src/frontend/common/terminal/`, `src/frontend/common/prompts/` | Native editor PTY and integration |
+| Native input or terminal behavior | `src/frontend/util/editor/`, `src/frontend/util/terminal/`, `src/frontend/util/prompts/` | Native editor PTY and integration |
 | Configuration or build behavior | `src/backend/config/`, `Makefile` | Unit and affected build variants |
 
 Prefer small changes within the responsible subsystem. Trace the interactive

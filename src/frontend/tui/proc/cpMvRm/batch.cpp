@@ -20,12 +20,12 @@ import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.threadpool.threadCaps;
 import isocmd.backend.database.core;
-import isocmd.frontend.common.terminal.control;
+import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.tui.input.parsing.tokenize;
 import isocmd.backend.ops.cpMvRm.engine;
-import isocmd.frontend.common.output.bar.progress;
+import isocmd.frontend.util.output.bar.progress;
 import isocmd.backend.threadpool.threadpool;
-import isocmd.frontend.common.output.verbose;
+import isocmd.frontend.util.output.verbose;
 
 /**
  * @brief High-level processing functions for copy, move and remove operations.

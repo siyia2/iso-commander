@@ -8,22 +8,22 @@
 #include "../common/testHarness.h"
 #include "../common/terminalSync.h"
 
-import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.filter.engine;
 import isocmd.frontend.tui.filter.livePreview;
 import isocmd.backend.infra.refreshState;
 import isocmd.backend.config.display;
-import isocmd.frontend.common.editor.bindings.confirmation;
-import isocmd.frontend.common.terminal.control;
-import isocmd.frontend.common.editor.bindings.hotkeys;
-import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.util.editor.bindings.confirmation;
+import isocmd.frontend.util.terminal.control;
+import isocmd.frontend.util.editor.bindings.hotkeys;
+import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.frontend.tui.input.editorGuards;
 import isocmd.frontend.tui.search.prompts;
 import isocmd.frontend.tui.selection.guards;
 import isocmd.backend.config.settings;
 import isocmd.frontend.tui.config.settingsEditor;
-import isocmd.frontend.common.prompts.resize;
-import isocmd.frontend.common.prompts.pause;
+import isocmd.frontend.util.prompts.resize;
+import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.tui.write2usb.guards;
 
 namespace isocmd_tests {

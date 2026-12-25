@@ -11,7 +11,7 @@ import isocmd.backend.infra.cancellation;
 import isocmd.backend.write2usb.iso.writer;
 import isocmd.backend.write2usb.state.task;
 import isocmd.backend.write2usb.windows.engine;
-import isocmd.backend.write2usb.util.checksum;
+import isocmd.backend.write2usb.support.checksum;
 
 namespace isocmd_tests {
 	/**

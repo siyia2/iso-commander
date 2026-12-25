@@ -12,11 +12,11 @@ import isocmd.backend.platform.fileOwnership;
 import isocmd.frontend.tui.info.help;
 import isocmd.frontend.tui.input.editorGuards;
 import isocmd.backend.platform.posix;
-import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.util.editor.lineEditor;
 import isocmd.frontend.tui.input.history;
-import isocmd.frontend.common.terminal.control;
-import isocmd.frontend.common.editor.bindings.hotkeys;
-import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.util.terminal.control;
+import isocmd.frontend.util.editor.bindings.hotkeys;
+import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.backend.ops.cpMvRm.engine;
 
 import isocmd.frontend.tui.nav.pagination;

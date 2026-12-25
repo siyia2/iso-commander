@@ -19,9 +19,9 @@ module isocmd.backend.write2usb.windows.writer;
 import std;
 import isocmd.backend.platform.posix;
 import isocmd.backend.config.settings;
-import isocmd.backend.write2usb.util.alignedBuffer;
+import isocmd.backend.write2usb.support.alignedBuffer;
 import isocmd.backend.write2usb.state.telemetry;
-import isocmd.backend.write2usb.util.checksum;
+import isocmd.backend.write2usb.support.checksum;
 import isocmd.backend.write2usb.windows.engine;
 import isocmd.backend.write2usb.state.task;
 

@@ -18,13 +18,13 @@ import isocmd.backend.converters.shared.sizeEstimation;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.threadpool.threadCaps;
 import isocmd.backend.database.core;
-import isocmd.frontend.common.terminal.control;
+import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.tui.input.parsing.tokenize;
 import isocmd.backend.ops.convert;
-import isocmd.frontend.common.output.bar.progress;
+import isocmd.frontend.util.output.bar.progress;
 import isocmd.backend.threadpool.threadpool;
-import isocmd.frontend.common.prompts.pause;
-import isocmd.frontend.common.terminal.syncOutput;
+import isocmd.frontend.util.prompts.pause;
+import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.backend.display.themes;
 
 /**

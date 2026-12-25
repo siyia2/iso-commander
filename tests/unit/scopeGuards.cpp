@@ -9,12 +9,12 @@
 
 import isocmd.backend.infra.refreshState;
 import isocmd.frontend.tui.nav.menu;
-import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.util.editor.lineEditor;
 import isocmd.frontend.tui.selection.pending;
 import isocmd.backend.infra.scopeGuards;
 import isocmd.frontend.tui.selection.guards;
-import isocmd.frontend.common.editor.bindings.hotkeys;
-import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.util.editor.bindings.hotkeys;
+import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.frontend.tui.input.editorGuards;
 
 namespace isocmd_tests {

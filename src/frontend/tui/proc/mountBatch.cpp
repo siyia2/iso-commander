@@ -18,11 +18,11 @@ import isocmd.backend.threadpool.workerGroup;
 
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.threadpool.threadCaps;
-import isocmd.frontend.common.terminal.control;
+import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.tui.input.parsing.tokenize;
 import isocmd.backend.ops.mounts.mount;
 import isocmd.backend.ops.mounts.umount;
-import isocmd.frontend.common.output.bar.progress;
+import isocmd.frontend.util.output.bar.progress;
 import isocmd.backend.threadpool.threadpool;
 
 namespace fs = std::filesystem;

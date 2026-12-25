@@ -7,8 +7,8 @@
 
 module isocmd.frontend.tui.input.editorGuards;
 
-import isocmd.frontend.common.editor.lineEditor;
-import isocmd.frontend.common.editor.bindings.hotkeys;
+import isocmd.frontend.util.editor.lineEditor;
+import isocmd.frontend.util.editor.bindings.hotkeys;
 
 /**
  * @brief Restore the inactive form-feed binding when the prompt exits.

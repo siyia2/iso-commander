@@ -13,13 +13,13 @@ module isocmd.frontend.tui.filter.livePreview;
 
 import std;
 import isocmd.backend.platform.posix;
-import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.refreshState;
 import isocmd.backend.config.display;
 import isocmd.backend.filter.query;
-import isocmd.frontend.common.terminal.syncOutput;
+import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.tui.list.print;
-import isocmd.frontend.common.prompts.resize;
+import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.tui.list.view;
 import isocmd.backend.display.themes;
 import isocmd.backend.text.manipulation;

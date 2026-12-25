@@ -10,14 +10,14 @@ module isocmd.frontend.tui.write2usb.workflow;
 import std;
 import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
-import isocmd.frontend.common.terminal.control;
+import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.tui.input.parsing.tokenize;
 import isocmd.backend.config.settings;
-import isocmd.frontend.common.prompts.pause;
+import isocmd.frontend.util.prompts.pause;
 import isocmd.backend.display.themes;
-import isocmd.frontend.common.write2usb.screen;
+import isocmd.frontend.util.write2usb.screen;
 import isocmd.frontend.tui.write2usb.mapping;
-import isocmd.frontend.common.write2usb.dispatch;
+import isocmd.frontend.util.write2usb.dispatch;
 import isocmd.backend.write2usb.state.task;
 
 /**

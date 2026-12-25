@@ -9,9 +9,9 @@ module isocmd.frontend.tui.info.help;
 
 import std;
 
-import isocmd.frontend.common.terminal.control;
-import isocmd.frontend.common.prompts.pause;
-import isocmd.frontend.common.terminal.syncOutput;
+import isocmd.frontend.util.terminal.control;
+import isocmd.frontend.util.prompts.pause;
+import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.backend.display.themes;
 
 namespace {

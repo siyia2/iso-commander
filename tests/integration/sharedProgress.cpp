@@ -8,9 +8,9 @@
 #include "../common/testHarness.h"
 
 import isocmd.backend.infra.cancellation;
-import isocmd.frontend.common.editor.lineEditor;
-import isocmd.frontend.common.terminal.control;
-import isocmd.frontend.common.output.bar.progress;
+import isocmd.frontend.util.editor.lineEditor;
+import isocmd.frontend.util.terminal.control;
+import isocmd.frontend.util.output.bar.progress;
 import isocmd.backend.display.themes;
 
 namespace isocmd_tests {

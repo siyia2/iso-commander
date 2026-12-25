@@ -12,7 +12,7 @@ import isocmd.backend.ops.mounts.mount;
 import isocmd.backend.ops.mounts.umount;
 import isocmd.backend.config.display;
 import isocmd.backend.ops.shared.results;
-import isocmd.frontend.common.output.verbose;
+import isocmd.frontend.util.output.verbose;
 
 namespace isocmd_tests {
 	namespace {

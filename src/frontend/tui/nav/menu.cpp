@@ -15,15 +15,15 @@ import std;
 import isocmd.backend.text.manipulation;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.frontend.tui.search.prompts;
-import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.refreshState;
-import isocmd.frontend.common.terminal.control;
-import isocmd.frontend.common.editor.bindings.hotkeys;
-import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.util.terminal.control;
+import isocmd.frontend.util.editor.bindings.hotkeys;
+import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.frontend.tui.selection.select;
 import isocmd.frontend.tui.list.loader;
-import isocmd.frontend.common.prompts.resize;
-import isocmd.frontend.common.terminal.syncOutput;
+import isocmd.frontend.util.prompts.resize;
+import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.backend.display.themes;
 
 /**

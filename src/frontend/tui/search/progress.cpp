@@ -10,11 +10,11 @@ module isocmd.frontend.tui.search.prompts;
 import std;
 import isocmd.backend.text.manipulation;
 import isocmd.backend.platform.posix;
-import isocmd.frontend.common.terminal.control;
-import isocmd.frontend.common.output.bar.resize;
-import isocmd.frontend.common.terminal.syncOutput;
-import isocmd.frontend.common.terminal.size;
-import isocmd.frontend.common.terminal.textWidth;
+import isocmd.frontend.util.terminal.control;
+import isocmd.frontend.util.output.bar.resize;
+import isocmd.frontend.util.terminal.syncOutput;
+import isocmd.frontend.util.terminal.size;
+import isocmd.frontend.util.terminal.textWidth;
 import isocmd.backend.display.themes;
 
 namespace {

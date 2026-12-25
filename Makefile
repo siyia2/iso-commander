@@ -229,9 +229,9 @@ UNITY_STANDALONE_LINES := 1000
 
 # Always compiled on their own:
 #   main.cpp           the test targets replace it
-#   frontend/common/editor/lineEditor.cpp is isolated for standalone module tests
+#   frontend/util/editor/lineEditor.cpp is isolated for standalone module tests
 #   frontend/tui/write2usb/monitor.cpp is rebuilt with integration-only I/O
-UNITY_EXCLUDE := $(SRC_DIR)/frontend/tui/write2usb/monitor.cpp $(SRC_DIR)/main.cpp $(SRC_DIR)/frontend/common/editor/lineEditor.cpp
+UNITY_EXCLUDE := $(SRC_DIR)/frontend/tui/write2usb/monitor.cpp $(SRC_DIR)/main.cpp $(SRC_DIR)/frontend/util/editor/lineEditor.cpp
 
 ifneq ($(UNITY),0)
     UNITY_CANDIDATES := $(filter-out $(UNITY_EXCLUDE),$(SRCS))
@@ -389,7 +389,7 @@ $(MODDEPS_MK): $(MODSRCS) $(SRCS) $(TEST_SCAN_SRCS) Makefile $(CONFIG_STAMP) $(U
 	      n = substr(file, length(src) + 1); sub(/\.cpp$$/, "", n); \
 	      o = (file in unit) ? unit[file] : obj "/" n ".o"; \
 	      if (n == "main") printf "%s/tests/menuApp.o: %s\n", obj, deps; \
-	      if (n == "frontend/common/editor/lineEditor") printf "%s/tests/lineEditor.o: %s\n", obj, deps; \
+	      if (n == "frontend/util/editor/lineEditor") printf "%s/tests/lineEditor.o: %s\n", obj, deps; \
 	    } \
 	    printf "%s: %s\n", o, deps; \
 	    if (!(o in cost)) objects[++count] = o; \
@@ -577,7 +577,7 @@ TEST_MENU_BIN := $(OBJ_DIR)/tests/isocmd-menu-test
 TEST_PRIVILEGED_BIN := $(OBJ_DIR)/tests/isocmd-privileged-tests
 TEST_LIB_OBJS := $(filter-out $(OBJ_DIR)/main.o,$(OBJS))
 # Only PTY test binaries use the instrumented editor; release and other tests do not.
-TEST_SYNC_LIB_OBJS := $(filter-out $(OBJ_DIR)/frontend/common/editor/lineEditor.o,$(TEST_LIB_OBJS)) $(TEST_EDITOR_OBJ)
+TEST_SYNC_LIB_OBJS := $(filter-out $(OBJ_DIR)/frontend/util/editor/lineEditor.o,$(TEST_LIB_OBJS)) $(TEST_EDITOR_OBJ)
 TEST_INTEGRATION_LIB_OBJS := $(filter-out $(OBJ_DIR)/frontend/tui/write2usb/monitor.o,$(TEST_SYNC_LIB_OBJS)) $(TEST_MONITOR_OBJ)
 
 # Most test sources import std and isocmd.backend.platform.posix through testHarness.h
@@ -595,7 +595,7 @@ $(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h Makefile $(CONFIG_S
 
 # Test-only prompt-entry instrumentation remains reliable with LTO and does
 # not rely on the mangled name of a C++ standard-library return type.
-$(TEST_EDITOR_OBJ): src/frontend/common/editor/lineEditor.cpp tests/common/terminalSync.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
+$(TEST_EDITOR_OBJ): src/frontend/util/editor/lineEditor.cpp tests/common/terminalSync.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
 	@echo "  TEST CXX $< (PTY synchronization)"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -DISOCMD_TEST_TERMINAL_SYNC -c $< -o $@

@@ -7,17 +7,17 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.cancellation;
-import isocmd.frontend.common.terminal.control;
-import isocmd.frontend.common.editor.bindings.hotkeys;
-import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.util.terminal.control;
+import isocmd.frontend.util.editor.bindings.hotkeys;
+import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.backend.config.settings;
 import isocmd.backend.display.themes;
-import isocmd.frontend.common.prompts.pause;
+import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.tui.write2usb.mapping;
-import isocmd.frontend.common.write2usb.dispatch;
-import isocmd.frontend.common.write2usb.screen;
+import isocmd.frontend.util.write2usb.dispatch;
+import isocmd.frontend.util.write2usb.screen;
 import isocmd.backend.write2usb.state.task;
 import isocmd.backend.write2usb.state.draining;
 

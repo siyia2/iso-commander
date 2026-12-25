@@ -9,10 +9,10 @@ module isocmd.frontend.tui.write2usb.guards;
 
 import std;
 import isocmd.backend.platform.posix;
-import isocmd.frontend.common.editor.lineEditor;
-import isocmd.frontend.common.editor.bindings.confirmation;
-import isocmd.frontend.common.terminal.control;
-import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.util.editor.lineEditor;
+import isocmd.frontend.util.editor.bindings.confirmation;
+import isocmd.frontend.util.terminal.control;
+import isocmd.frontend.util.editor.bindings.completion;
 
 namespace {
 	/**

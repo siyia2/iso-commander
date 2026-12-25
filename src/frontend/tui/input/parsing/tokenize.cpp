@@ -12,7 +12,7 @@ import std;
 import isocmd.frontend.tui.input.parsing.indices;
 import isocmd.backend.display.themes;
 import isocmd.backend.ops.shared.results;
-import isocmd.frontend.common.output.verbose;
+import isocmd.frontend.util.output.verbose;
 
 namespace {
 	using InvalidTokens = std::unordered_set<std::string>;

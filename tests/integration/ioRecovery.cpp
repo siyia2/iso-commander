@@ -10,9 +10,9 @@
 import isocmd.backend.converters.api;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.write2usb.windows.engine;
-import isocmd.backend.write2usb.util.checksum;
+import isocmd.backend.write2usb.support.checksum;
 import isocmd.backend.write2usb.state.task;
-import isocmd.backend.write2usb.util.alignedBuffer;
+import isocmd.backend.write2usb.support.alignedBuffer;
 
 namespace isocmd_tests {
 	namespace {
