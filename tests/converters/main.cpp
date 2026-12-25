@@ -17,6 +17,9 @@ namespace isocmd_tests {
 	 * @brief Compare converter output sizes with the corresponding estimates.
 	 */
 	void conversionSizeEstimation();
+
+	/** @brief Exercise shared decoder boundaries and error paths. */
+	void decoderBranches();
 } // namespace isocmd_tests
 
 /**
@@ -27,5 +30,6 @@ int main() {
 	return runTests("converter", {
 		{"image converter regression tests", conversion},
 		{"conversion size estimation", conversionSizeEstimation},
+		{"shared decoder boundaries", decoderBranches},
 	});
 }

@@ -50,6 +50,11 @@ files or root privileges are required.
 CCD and MDF backend tests verify output bytes and progress counters at 63, 64
 and 65 sectors, spanning the first batch boundary. CCD tests also check end
 markers, invalid modes and incomplete trailing sectors at these boundaries.
+The shared decoder tests run inside `make test-converters`. They exercise raw
+DEFLATE and zlib framing, LZMA truncation and decoder reuse, x86 BCJ filter
+overlaps, and legacy sector descriptor and transfer errors. The compressed
+vectors are embedded, so no external codecs or image files are required.
+
 The integration suite injects CCD read errors before and after a complete
 end marker and checks output bytes and progress during recovery.
 MDF fixtures check all three original
@@ -349,6 +354,7 @@ tests/
 ├── converters/
 │   ├── main.cpp           # standalone converter test registry
 │   ├── converters.cpp     # shared batch and size estimation tests
+│   ├── decoding.cpp       # shared decoder boundaries and failure paths
 │   ├── fixtures.h         # shared fixture helpers
 │   ├── legacy.cpp
 │   ├── mdf.cpp
