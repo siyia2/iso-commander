@@ -11,6 +11,9 @@
 
 module;
 #include <linux/netlink.h>
+#ifdef ISOCMD_TEST_MONITOR_IO
+#include "../../../tests/common/monitorIo.h"
+#endif
 
 module isocmd.write2usb.device.monitor;
 
@@ -18,12 +21,18 @@ import std;
 import isocmd.platform.posix;
 
 namespace WriteDeviceMonitor {
+#ifdef ISOCMD_TEST_MONITOR_IO
+	namespace io = isocmd_tests::monitorIo;
+#else
+	namespace io = posix;
+#endif
+
 	/**
 	 * @brief Subscribe to Linux kernel device notifications.
 	 * @return Netlink socket descriptor on success, or -1 on failure.
 	 */
 	int Monitor::subscribe() {
-		const int fd = posix::socket(posix::kAF_NETLINK, posix::kSOCK_DGRAM | posix::kSOCK_NONBLOCK | posix::kSOCK_CLOEXEC,
+		const int fd = io::socket(posix::kAF_NETLINK, posix::kSOCK_DGRAM | posix::kSOCK_NONBLOCK | posix::kSOCK_CLOEXEC,
 			NETLINK_KOBJECT_UEVENT);
 		if (fd < 0) {
 			return -1;
@@ -31,7 +40,7 @@ namespace WriteDeviceMonitor {
 		sockaddr_nl addr{};
 		addr.nl_family = posix::kAF_NETLINK;
 		addr.nl_groups = 1;
-		if (posix::bind(fd, reinterpret_cast<posix::sockaddr*>(&addr), sizeof(addr)) < 0) {
+		if (io::bind(fd, reinterpret_cast<posix::sockaddr*>(&addr), sizeof(addr)) < 0) {
 			posix::close(fd);
 			return -1;
 		}
@@ -139,7 +148,7 @@ namespace WriteDeviceMonitor {
 			char buffer[8192];
 			sockaddr_nl sender{};
 			posix::socklen_t length = sizeof(sender);
-			const auto n = posix::recvfrom(deviceFd, buffer, sizeof(buffer), posix::kMSG_TRUNC,
+			const auto n = io::recvfrom(deviceFd, buffer, sizeof(buffer), posix::kMSG_TRUNC,
 				reinterpret_cast<posix::sockaddr*>(&sender), &length);
 			if (n < 0) {
 				if (posix::error() == posix::kEAGAIN || posix::error() == posix::kEWOULDBLOCK) {
@@ -172,7 +181,7 @@ namespace WriteDeviceMonitor {
 		if (deviceFd < 0 && mountFd < 0) {
 			return {};
 		}
-		if (posix::poll(descriptors, 2, 0) < 0) {
+		if (io::poll(descriptors, 2, 0) < 0) {
 			return {active(), mountFd >= 0};
 		}
 		Changes result;

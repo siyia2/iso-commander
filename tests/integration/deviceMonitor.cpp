@@ -6,8 +6,8 @@
  */
 
 #include <linux/netlink.h>
-#include <sys/socket.h>
 #include <fcntl.h>
+#include "../common/monitorIo.h"
 #include "../common/testHarness.h"
 
 import isocmd.write2usb.device.monitor;
@@ -24,7 +24,10 @@ namespace {
 		int receives = 0, polls = 0, receiveError = 0;
 		short deviceEvents = 0, mountEvents = 0;
 		bool denySocket = false, denyBind = false, interruptPoll = false;
-		bool subscribed = false, shortSender = false;
+		bool shortSender = false;
+		int boundDevice = -1;
+		::socklen_t bindSize = 0;
+		unsigned bindFamily = 0, bindGroups = 0;
 		unsigned sender = 0;
 
 		/** @brief Enable interception only for this fixture's lifetime. */
@@ -46,21 +49,16 @@ namespace {
 
 		/** @brief Queue one datagram with its final NUL byte intact. */
 		void send(std::string_view bytes) const {
-			CHECK(posix::write(peer, bytes.data(), bytes.size()) == static_cast<posix::ssize_t>(bytes.size()));
+			CHECK(posix::write(peer, bytes.data(), bytes.size()) == static_cast<::ssize_t>(bytes.size()));
 		}
 	};
 } // namespace
 
-extern "C" {
-	int __real_socket(int, int, int);
-	int __real_bind(int, const posix::sockaddr*, posix::socklen_t);
-	int __real_poll(posix::pollfd*, posix::nfds_t, int);
-	posix::ssize_t __real_recvfrom(int, void*, std::size_t, int, posix::sockaddr*, posix::socklen_t*);
-
+namespace isocmd_tests::monitorIo {
 	/** @brief Replace only the kernel uevent subscription with a private datagram pair. */
-	int __wrap_socket(int domain, int type, int protocol) {
+	int socket(int domain, int type, int protocol) {
 		if (!fixture || domain != AF_NETLINK || protocol != NETLINK_KOBJECT_UEVENT) {
-			return __real_socket(domain, type, protocol);
+			return ::socket(domain, type, protocol);
 		}
 		if (fixture->denySocket) {
 			posix::error() = posix::kEACCES;
@@ -76,25 +74,28 @@ extern "C" {
 	}
 
 	/** @brief Verify the kernel multicast group without binding a real netlink socket. */
-	int __wrap_bind(int fd, const posix::sockaddr* address, posix::socklen_t size) {
-		if (!fixture || fd != fixture->device) {
-			return __real_bind(fd, address, size);
+	int bind(int fd, const ::sockaddr* address, ::socklen_t size) {
+		if (!fixture) {
+			return ::bind(fd, address, size);
 		}
-		sockaddr_nl request{};
-		if (fixture->denyBind || size != sizeof(request)) {
+		fixture->bindSize = size;
+		if (fixture->denyBind || fd != fixture->device || !address || size != sizeof(sockaddr_nl)) {
 			posix::error() = posix::kEACCES;
 			return -1;
 		}
-		std::memcpy(&request, address, size);
-		fixture->subscribed = request.nl_family == AF_NETLINK && request.nl_groups == 1;
+		// The monitor passes a sockaddr_nl through the generic socket interface.
+		const auto& request = *reinterpret_cast<const sockaddr_nl*>(address);
+		fixture->bindFamily = request.nl_family;
+		fixture->bindGroups = request.nl_groups;
+		fixture->boundDevice = fd;
 		return 0;
 	}
 
 	/** @brief Keep actual socket readiness and substitute deterministic mount notifications. */
-	int __wrap_poll(posix::pollfd* fds, posix::nfds_t count, int timeout) {
+	int poll(::pollfd* fds, ::nfds_t count, int timeout) {
 		if (!fixture || count != 2 || timeout != 0 || fds[0].events != posix::kPOLLIN ||
 			fds[1].events != posix::kPOLLPRI || (fds[0].fd >= 0 && fds[0].fd != fixture->device)) {
-			return __real_poll(fds, count, timeout);
+			return ::poll(fds, count, timeout);
 		}
 		++fixture->polls;
 		fixture->mounts = fds[1].fd;
@@ -102,7 +103,7 @@ extern "C" {
 			posix::error() = posix::kEINTR;
 			return -1;
 		}
-		if (__real_poll(fds, 1, 0) < 0) {
+		if (::poll(fds, 1, 0) < 0) {
 			return -1;
 		}
 		fds[0].revents |= std::exchange(fixture->deviceEvents, 0);
@@ -111,27 +112,27 @@ extern "C" {
 	}
 
 	/** @brief Preserve actual receive length and truncation, supplying netlink sender metadata. */
-	posix::ssize_t __wrap_recvfrom(int fd, void* data, std::size_t size, int flags,
-		posix::sockaddr* address, posix::socklen_t* length) {
+	::ssize_t recvfrom(int fd, void* data, std::size_t size, int flags,
+		::sockaddr* address, ::socklen_t* length) {
 		if (!fixture || fd != fixture->device) {
-			return __real_recvfrom(fd, data, size, flags, address, length);
+			return ::recvfrom(fd, data, size, flags, address, length);
 		}
 		++fixture->receives;
 		if (fixture->receiveError) {
 			posix::error() = std::exchange(fixture->receiveError, 0);
 			return -1;
 		}
-		const auto n = __real_recvfrom(fd, data, size, flags, nullptr, nullptr);
+		const auto n = ::recvfrom(fd, data, size, flags, nullptr, nullptr);
 		if (n >= 0 && address && length && *length >= sizeof(sockaddr_nl)) {
-			sockaddr_nl sender{};
+			auto& sender = *reinterpret_cast<sockaddr_nl*>(address);
+			sender = {};
 			sender.nl_family = AF_NETLINK;
 			sender.nl_pid = fixture->sender;
-			std::memcpy(address, &sender, sizeof(sender));
 			*length = sizeof(sender) - fixture->shortSender;
 		}
 		return n;
 	}
-}
+} // namespace isocmd_tests::monitorIo
 
 namespace isocmd_tests {
 	namespace {
@@ -152,7 +153,12 @@ namespace isocmd_tests {
 				Fixture f;
 				{
 					Monitor monitor(true);
-					CHECK(monitor.active() && f.subscribed);
+					CHECK(f.device >= 0);
+					CHECK(f.bindSize == sizeof(sockaddr_nl));
+					CHECK(f.boundDevice == f.device);
+					CHECK(f.bindFamily == AF_NETLINK);
+					CHECK(f.bindGroups == 1);
+					CHECK(monitor.active());
 					expect(monitor, false, false);
 					CHECK(f.polls == 1 && f.receives == 0 && f.mounts >= 0);
 					CHECK(posix::fcntl(f.device, F_GETFD) == FD_CLOEXEC);
@@ -178,7 +184,7 @@ namespace isocmd_tests {
 				CHECK(!monitor.active());
 				f.mountEvents = posix::kPOLLPRI;
 				expect(monitor, false, true);
-				CHECK(f.mounts >= 0 && !f.subscribed);
+				CHECK(f.mounts >= 0 && f.boundDevice == -1);
 				CHECK(deny ? f.device == -1 : f.device >= 0);
 			}
 			CHECK(posix::fcntl(f.device, F_GETFD) == -1);

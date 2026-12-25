@@ -230,7 +230,8 @@ UNITY_STANDALONE_LINES := 1000
 # Always compiled on their own:
 #   app/main.cpp           the test targets replace it
 #   input/lineEditor/lineEditor.cpp is isolated for standalone module tests
-UNITY_EXCLUDE := $(SRC_DIR)/app/main.cpp $(SRC_DIR)/input/lineEditor/lineEditor.cpp
+#   write2usb/device/monitor.cpp is rebuilt with integration-only I/O
+UNITY_EXCLUDE := $(SRC_DIR)/write2usb/device/monitor.cpp $(SRC_DIR)/app/main.cpp $(SRC_DIR)/input/lineEditor/lineEditor.cpp
 
 ifneq ($(UNITY),0)
     UNITY_CANDIDATES := $(filter-out $(UNITY_EXCLUDE),$(SRCS))
@@ -563,7 +564,7 @@ TEST_PRIVILEGED_OBJS := $(TEST_PRIVILEGED_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_SYNC_OBJ := $(OBJ_DIR)/tests/common/terminalSync.o
 TEST_SYNC_WRAP := -Wl,--wrap=ppoll
 # Only the integration runner substitutes local datagrams for monitor notifications.
-TEST_MONITOR_WRAP := -Wl,--wrap=socket,--wrap=bind,--wrap=poll,--wrap=recvfrom
+TEST_MONITOR_OBJ := $(OBJ_DIR)/tests/monitor.o
 TEST_EDITOR_OBJ := $(OBJ_DIR)/tests/lineEditor.o
 TEST_FAULT_OBJ := $(OBJ_DIR)/tests/common/ioFaults.o
 TEST_FAULT_WRAP := -Wl,--wrap=read,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=sync_file_range,--wrap=posix_fallocate,--wrap=ftruncate,--wrap=close
@@ -577,6 +578,7 @@ TEST_PRIVILEGED_BIN := $(OBJ_DIR)/tests/isocmd-privileged-tests
 TEST_LIB_OBJS := $(filter-out $(OBJ_DIR)/app/main.o,$(OBJS))
 # Only PTY test binaries use the instrumented editor; release and other tests do not.
 TEST_SYNC_LIB_OBJS := $(filter-out $(OBJ_DIR)/input/lineEditor/lineEditor.o,$(TEST_LIB_OBJS)) $(TEST_EDITOR_OBJ)
+TEST_INTEGRATION_LIB_OBJS := $(filter-out $(OBJ_DIR)/write2usb/device/monitor.o,$(TEST_SYNC_LIB_OBJS)) $(TEST_MONITOR_OBJ)
 
 # Most test sources import std and isocmd.platform.posix through testHarness.h
 # (directly or via ioFaults.h). The platform CMI is also an explicit prerequisite.
@@ -599,16 +601,23 @@ $(TEST_EDITOR_OBJ): src/input/lineEditor/lineEditor.cpp tests/common/terminalSyn
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -DISOCMD_TEST_TERMINAL_SYNC -c $< -o $@
 	$(publish_depfile)
 
+# Route only monitor calls to the fixture, independent of linker interposition.
+$(TEST_MONITOR_OBJ): src/write2usb/device/monitor.cpp tests/common/monitorIo.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) $(GCM_DIR)/isocmd.platform.posix.gcm $(GCM_DIR)/isocmd.write2usb.device.monitor.gcm | $(MAPPER)
+	@echo "  TEST CXX $< (monitor I/O)"
+	@mkdir -p $(@D)
+	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -DISOCMD_TEST_MONITOR_IO -c $< -o $@
+	$(publish_depfile)
+
 $(TEST_BIN): $(TEST_UNIT_OBJS) $(TEST_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
 $(TEST_CONVERTER_BIN): $(TEST_CONVERTER_OBJS) $(TEST_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
-$(TEST_INTEGRATION_BIN): $(TEST_INTEGRATION_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ) $(TEST_SYNC_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
+$(TEST_INTEGRATION_BIN): $(TEST_INTEGRATION_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ) $(TEST_INTEGRATION_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
 $(TEST_PRIVILEGED_BIN): $(TEST_PRIVILEGED_OBJS) $(TEST_FAULT_OBJ) $(TEST_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
 # The unity stamp also forces relinking when the production object list changes.
 # forkpty is in libc on modern glibc; -lutil also supports older glibc.
 # Only the integration executable needs it.
 $(TEST_BIN) $(TEST_CONVERTER_BIN) $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN):
 	@echo "  TEST LD  $@"
-	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(if $(filter $(TEST_INTEGRATION_BIN),$@),$(TEST_SYNC_LIB_OBJS),$(TEST_LIB_OBJS)) $(filter $(TEST_OBJS),$^) -o $@ $(LIBS) $(if $(filter $(TEST_INTEGRATION_BIN),$@),-lutil $(TEST_SYNC_WRAP) $(TEST_MONITOR_WRAP)) $(if $(filter $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN),$@),$(TEST_FAULT_WRAP))
+	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(if $(filter $(TEST_INTEGRATION_BIN),$@),$(TEST_INTEGRATION_LIB_OBJS),$(TEST_LIB_OBJS)) $(filter $(TEST_OBJS),$^) -o $@ $(LIBS) $(if $(filter $(TEST_INTEGRATION_BIN),$@),-lutil $(TEST_SYNC_WRAP)) $(if $(filter $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN),$@),$(TEST_FAULT_WRAP))
 
 test-unit: $(TARGET) $(TEST_BIN)
 	$(Q)sh tests/run.sh "$(TEST_BIN)" "$(TARGET)"
@@ -635,7 +644,7 @@ test-privileged: $(TEST_PRIVILEGED_BIN) $(TARGET) $(TEST_INTEGRATION_BIN) $(TEST
 	$(Q)sudo sh tests/privileged/ownership.sh "$(TEST_INTEGRATION_BIN)" "$(TEST_MENU_BIN)"
 	$(Q)sudo sh tests/privileged/run.sh "$(TEST_PRIVILEGED_BIN)" "$(TARGET)"
 
--include $(wildcard $(TEST_OBJS:.o=.d) $(TEST_MENU_OBJ:.o=.d) $(TEST_EDITOR_OBJ:.o=.d))
+-include $(wildcard $(TEST_OBJS:.o=.d) $(TEST_MENU_OBJ:.o=.d) $(TEST_EDITOR_OBJ:.o=.d) $(TEST_MONITOR_OBJ:.o=.d))
 
 install: $(TARGET)
 	mkdir -p $(BINDIR)

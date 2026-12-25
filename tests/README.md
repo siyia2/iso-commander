@@ -324,6 +324,7 @@ tests/
 │   ├── sandbox.sh          # private HOME, XDG, TMPDIR and cleanup
 │   ├── cli.sh              # stdout/stderr, exit code and result assertions
 │   ├── ioFaults.h          # scoped inode-specific fault scripts
+│   ├── monitorIo.h         # integration-only monitor I/O declarations
 │   ├── ioFaults.cpp        # test-only linker wrappers
 │   ├── terminalSync.h     # PTY synchronization markers and session hooks
 │   └── terminalSync.cpp   # test-only marker implementation
@@ -471,7 +472,8 @@ keybindings and hooks directly.
 The USB UI tests inject discovery, validation and a writer callback. Injected
 discovery bypasses the kernel monitor and uses the 300 ms fallback. The unit
 tests use synthetic messages and timestamps. Separate monitor integration
-tests use linker wrappers scoped to the test thread. They substitute a local
+tests compile the monitor with test I/O functions scoped to the test thread.
+They substitute a local
 datagram socket pair for netlink and simulate readiness on the read-only
 mount descriptor. These checks do not establish live netlink delivery,
 mount notification timing or physical hotplug behavior.
