@@ -5,6 +5,29 @@ import std;
 import isocmd.backend.platform.posix;
 
 namespace isocmd_tests::terminal_diagnostics {
+	/** @brief Skip a control sequence through its final byte. */
+	inline void skipControlSequence(std::string_view raw, std::size_t& i) {
+		while (i < raw.size()) {
+			const unsigned char c = raw[i++];
+			if (c >= 0x40 && c <= 0x7e) {
+				break;
+			}
+		}
+	}
+
+	/** @brief Skip a control string through ST or the OSC bell terminator. */
+	inline void skipControlString(std::string_view raw, std::size_t& i, char kind) {
+		while (i < raw.size()) {
+			if (raw[i++] == '\a' && kind == ']') {
+				break;
+			}
+			if (raw[i - 1] == '\033' && i < raw.size() && raw[i] == '\\') {
+				++i;
+				break;
+			}
+		}
+	}
+
 	/** @brief Skip a terminal escape sequence without executing it. */
 	inline void skipEscape(std::string_view raw, std::size_t& i) {
 		if (++i == raw.size()) {
@@ -12,22 +35,9 @@ namespace isocmd_tests::terminal_diagnostics {
 		}
 		const char kind = raw[i++];
 		if (kind == '[') {
-			while (i < raw.size()) {
-				const unsigned char c = raw[i++];
-				if (c >= 0x40 && c <= 0x7e) {
-					break;
-				}
-			}
+			skipControlSequence(raw, i);
 		} else if (kind == ']' || kind == 'P' || kind == '_' || kind == '^' || kind == 'X') {
-			while (i < raw.size()) {
-				if (raw[i++] == '\a' && kind == ']') {
-					break;
-				}
-				if (raw[i - 1] == '\033' && i < raw.size() && raw[i] == '\\') {
-					++i;
-					break;
-				}
-			}
+			skipControlString(raw, i, kind);
 		} else if (kind >= 0x20 && kind <= 0x2f) {
 			while (i < raw.size() && raw[i] >= 0x20 && raw[i] <= 0x2f) {
 				++i;
@@ -38,21 +48,23 @@ namespace isocmd_tests::terminal_diagnostics {
 		}
 	}
 
+	/** @brief Retain the last 30 distinct consecutive nonempty lines. */
+	inline void finishPreviewLine(std::deque<std::string>& lines, std::string& line, bool& omitted) {
+		if (!line.empty() && (lines.empty() || lines.back() != line)) {
+			lines.push_back(std::move(line));
+			if (lines.size() > 30) {
+				lines.pop_front();
+				omitted = true;
+			}
+		}
+		line.clear();
+	}
+
 	/** @brief Produce a bounded, inert tail of the capture for failure reporting only. */
 	inline std::string preview(std::string_view raw) {
 		std::deque<std::string> lines;
 		std::string line;
 		bool omitted = false;
-		auto finishLine = [&] {
-			if (!line.empty() && (lines.empty() || lines.back() != line)) {
-				lines.push_back(std::move(line));
-				if (lines.size() > 30) {
-					lines.pop_front();
-					omitted = true;
-				}
-			}
-			line.clear();
-		};
 		for (std::size_t i = 0; i < raw.size();) {
 			const unsigned char c = raw[i];
 			if (c == 27) {
@@ -61,7 +73,7 @@ namespace isocmd_tests::terminal_diagnostics {
 			}
 			++i;
 			if (c == '\r' || c == '\n') {
-				finishLine();
+				finishPreviewLine(lines, line, omitted);
 			} else if (c == '\t' || (c >= 32 && c != 127)) {
 				if (line.size() < 240) {
 					line += c == '\t' ? ' ' : static_cast<char>(c);
@@ -70,7 +82,7 @@ namespace isocmd_tests::terminal_diagnostics {
 				}
 			}
 		}
-		finishLine();
+		finishPreviewLine(lines, line, omitted);
 		std::string result = omitted ? "[earlier lines omitted]\n" : "";
 		for (const auto& entry : lines) {
 			result += entry + '\n';

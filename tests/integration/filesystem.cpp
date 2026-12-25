@@ -132,6 +132,19 @@ namespace isocmd_tests {
 		CHECK(readFile(src) == "replacement");
 	}
 
+	/** @brief Verify structured diagnostics for successful, missing and blocked removals. */
+	static void checkRemovalDiagnostics(const VerboseSets& results) {
+		CHECK(results.operationCompleted.empty() && results.operationFailed.empty());
+		CHECK(results.transferRecords.size() == 3);
+		using namespace diagnostics;
+		const auto& success = results.transferRecords[0];
+		CHECK(success.kind == Kind::Removal && success.outcome == Outcome::Completed && success.error == Error::None);
+		CHECK(success.sourceFile == "source.iso" && success.destinationDir.empty() && success.destinationFile.empty());
+		CHECK(formatTransferDiagnostic(success).contains(": Deleted"));
+		CHECK(results.transferRecords[1].kind == Kind::Validation && results.transferRecords[1].error == Error::MissingFile);
+		CHECK(results.transferRecords[2].kind == Kind::Removal && results.transferRecords[2].error == Error::Failed);
+	}
+
 	/** @brief Verify removal batch diagnostics, accounting and filesystem effects. */
 	static void checkStructuredRemoval() {
 		TempDir tmp;
@@ -152,15 +165,7 @@ namespace isocmd_tests {
 		CHECK(done == 1 && failed == 2 && cancelled == 0 && bytes == 7);
 		CHECK(!fs::exists(src) && readFile(blocked / "keep") == "sentinel" && paths.empty());
 		const auto& results = verboseResults.view();
-		CHECK(results.operationCompleted.empty() && results.operationFailed.empty());
-		CHECK(results.transferRecords.size() == 3);
-		using namespace diagnostics;
-		const auto& success = results.transferRecords[0];
-		CHECK(success.kind == Kind::Removal && success.outcome == Outcome::Completed && success.error == Error::None);
-		CHECK(success.sourceFile == "source.iso" && success.destinationDir.empty() && success.destinationFile.empty());
-		CHECK(formatTransferDiagnostic(success).contains(": Deleted"));
-		CHECK(results.transferRecords[1].kind == Kind::Validation && results.transferRecords[1].error == Error::MissingFile);
-		CHECK(results.transferRecords[2].kind == Kind::Removal && results.transferRecords[2].error == Error::Failed);
+		checkRemovalDiagnostics(results);
 		clearGlobalVerboseSets();
 		writeFile(src, "payload");
 		GlobalState::g_operationCancelled.store(true);
@@ -168,7 +173,7 @@ namespace isocmd_tests {
 		GlobalState::g_operationCancelled.store(false);
 		CHECK(fs::exists(src) && done == 1 && failed == 3 && cancelled == 1 && bytes == 7);
 		CHECK(results.transferRecords.size() == 1);
-		CHECK(results.transferRecords[0].kind == Kind::Removal && results.transferRecords[0].error == Error::Cancelled);
+		CHECK(results.transferRecords[0].kind == diagnostics::Kind::Removal && results.transferRecords[0].error == diagnostics::Error::Cancelled);
 		clearGlobalVerboseSets();
 	}
 

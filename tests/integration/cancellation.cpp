@@ -18,6 +18,25 @@ import isocmd.backend.search.isoTraversal;
 import isocmd.backend.search.reporting;
 
 namespace isocmd_tests {
+	/** @brief Check cancelled move and removal outcomes and rendered diagnostics. */
+	static void checkCancelledMoveAndDelete(const fs::path& src, const fs::path& dst, std::atomic<std::size_t>& bytes) {
+		std::unordered_set<std::string> successes, errors;
+		std::vector<diagnostics::TransferRecord> records;
+		std::atomic<bool> ok{true};
+		std::atomic<std::size_t> done{0}, failed{0}, cancelled{0}; OperationContext ctx{records, &done, &failed, ok, {}, &bytes, &cancelled};
+		CHECK(!performMoveOperation(ctx, {src, dst, "test", "source.iso", "test/", "dest.iso"}, 6));
+		performDeleteOperation(ctx, src, "test", "source.iso", 6);
+		CHECK(readFile(src) == "source" && readFile(dst) == "sentinel" && failed == 2 && cancelled == 2 && done == 0 && !ok);
+		for (const auto& record : records) {
+			(record.outcome == diagnostics::Outcome::Completed ? successes : errors).insert(formatTransferDiagnostic(record));
+		}
+		CHECK(errors.size() == 2 && successes.empty());
+		for (const auto& error : errors) {
+			CHECK(error.contains(std::string(resolveVerboseTheme().label) + ": " +
+			          std::string(getCpMvRmColors().error_label) + "Cancelled") && !error.contains('\n'));
+		}
+	}
+
 	/**
 	 * @brief Exercise SIGINT cancellation and recovery.
 	 */
@@ -42,21 +61,7 @@ namespace isocmd_tests {
 		std::atomic<std::size_t> bytes{0}; std::error_code ec;
 		CHECK(!bufferedCopyWithProgress(src, dst, &bytes, ec));
 		CHECK(ec == std::errc::operation_canceled && bytes == 0 && readFile(dst) == "sentinel" && copyPartials(dst.parent_path()).empty());
-		std::unordered_set<std::string> successes, errors;
-		std::vector<diagnostics::TransferRecord> records;
-		std::atomic<bool> ok{true};
-		std::atomic<std::size_t> done{0}, failed{0}, cancelled{0}; OperationContext ctx{records, &done, &failed, ok, {}, &bytes, &cancelled};
-		CHECK(!performMoveOperation(ctx, {src, dst, "test", "source.iso", "test/", "dest.iso"}, 6));
-		performDeleteOperation(ctx, src, "test", "source.iso", 6);
-		CHECK(readFile(src) == "source" && readFile(dst) == "sentinel" && failed == 2 && cancelled == 2 && done == 0 && !ok);
-		for (const auto& record : records) {
-			(record.outcome == diagnostics::Outcome::Completed ? successes : errors).insert(formatTransferDiagnostic(record));
-		}
-		CHECK(errors.size() == 2 && successes.empty());
-		for (const auto& error : errors) {
-			CHECK(error.contains(std::string(resolveVerboseTheme().label) + ": " +
-			          std::string(getCpMvRmColors().error_label) + "Cancelled") && !error.contains('\n'));
-		}
+		checkCancelledMoveAndDelete(src, dst, bytes);
 		std::vector<std::string> files; std::size_t scanCancellations = 0; std::mutex fm;
 		const SearchCallbacks callbacks{.cancelled = [&] { ++scanCancellations; }};
 		discoverIsoFiles(tmp.path, files, bytes, fm, -1, false, callbacks);
