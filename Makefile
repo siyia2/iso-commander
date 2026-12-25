@@ -228,10 +228,10 @@ UNITY_MAX_LINES := 2000
 UNITY_STANDALONE_LINES := 1000
 
 # Always compiled on their own:
-#   app/main.cpp           the test targets replace it
+#   main.cpp           the test targets replace it
 #   frontend/common/editor/lineEditor.cpp is isolated for standalone module tests
 #   frontend/tui/write2usb/monitor.cpp is rebuilt with integration-only I/O
-UNITY_EXCLUDE := $(SRC_DIR)/frontend/tui/write2usb/monitor.cpp $(SRC_DIR)/app/main.cpp $(SRC_DIR)/frontend/common/editor/lineEditor.cpp
+UNITY_EXCLUDE := $(SRC_DIR)/frontend/tui/write2usb/monitor.cpp $(SRC_DIR)/main.cpp $(SRC_DIR)/frontend/common/editor/lineEditor.cpp
 
 ifneq ($(UNITY),0)
     UNITY_CANDIDATES := $(filter-out $(UNITY_EXCLUDE),$(SRCS))
@@ -388,7 +388,7 @@ $(MODDEPS_MK): $(MODSRCS) $(SRCS) $(TEST_SCAN_SRCS) Makefile $(CONFIG_STAMP) $(U
 	    } else { \
 	      n = substr(file, length(src) + 1); sub(/\.cpp$$/, "", n); \
 	      o = (file in unit) ? unit[file] : obj "/" n ".o"; \
-	      if (n == "app/main") printf "%s/tests/menuApp.o: %s\n", obj, deps; \
+	      if (n == "main") printf "%s/tests/menuApp.o: %s\n", obj, deps; \
 	      if (n == "frontend/common/editor/lineEditor") printf "%s/tests/lineEditor.o: %s\n", obj, deps; \
 	    } \
 	    printf "%s: %s\n", o, deps; \
@@ -575,7 +575,7 @@ TEST_INTEGRATION_BIN := $(OBJ_DIR)/tests/isocmd-integration-tests
 TEST_MENU_OBJ := $(OBJ_DIR)/tests/menuApp.o
 TEST_MENU_BIN := $(OBJ_DIR)/tests/isocmd-menu-test
 TEST_PRIVILEGED_BIN := $(OBJ_DIR)/tests/isocmd-privileged-tests
-TEST_LIB_OBJS := $(filter-out $(OBJ_DIR)/app/main.o,$(OBJS))
+TEST_LIB_OBJS := $(filter-out $(OBJ_DIR)/main.o,$(OBJS))
 # Only PTY test binaries use the instrumented editor; release and other tests do not.
 TEST_SYNC_LIB_OBJS := $(filter-out $(OBJ_DIR)/frontend/common/editor/lineEditor.o,$(TEST_LIB_OBJS)) $(TEST_EDITOR_OBJ)
 TEST_INTEGRATION_LIB_OBJS := $(filter-out $(OBJ_DIR)/frontend/tui/write2usb/monitor.o,$(TEST_SYNC_LIB_OBJS)) $(TEST_MONITOR_OBJ)
@@ -625,7 +625,7 @@ test-unit: $(TARGET) $(TEST_BIN)
 test-converters: $(TARGET) $(TEST_CONVERTER_BIN)
 	$(Q)sh tests/converters/run.sh "$(TEST_CONVERTER_BIN)" "$(TARGET)"
 
-$(TEST_MENU_OBJ): src/app/main.cpp Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
+$(TEST_MENU_OBJ): src/main.cpp Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
 	@echo "  TEST CXX $< (private menu lock)"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -DISOCMD_TEST_PRIVATE_LOCK -c $< -o $@

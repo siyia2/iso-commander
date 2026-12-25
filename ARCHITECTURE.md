@@ -17,7 +17,7 @@ There is no separate GUI, service, plugin runtime or converter subprocess per im
 
 ```mermaid
 flowchart TD
-    Main[app/main.cpp] --> Menu[Interactive menus]
+    Main[main.cpp] --> Menu[Interactive menus]
     Main --> CLI[frontend/cli/ CLI handlers]
     Menu --> Select[selection/ selection sessions]
     Menu --> SearchUI[frontend/tui/search/ prompts]
@@ -55,14 +55,14 @@ layers.
 ## 2. Source tree and modules
 
 The public interfaces of project components are primarily in `modules/isocmd/`,
-while their implementations are in `src/`. Module names follow their interface paths. The source tree has three top-level directories: `app/`, `backend/` and `frontend/`. The interface tree mirrors these responsibilities where interfaces exist. Backend modules use `isocmd.backend.`; frontend modules use `isocmd.frontend.cli.`, `isocmd.frontend.tui.` or `isocmd.frontend.common.`. Backend modules import no frontend modules; shared presentation imports neither CLI nor TUI, and CLI and TUI do not import each other. Application startup may import both. Existing engine diagnostic formatting (themes and source path labels) remains in backend to preserve dependency direction without changing result strings. For example, `isocmd.backend.ops.mounts.mount` is declared in
+while their implementations are in `src/`. Module names follow their interface paths. The source tree contains the application entry point `main.cpp` and two top-level directories: `backend/` and `frontend/`. The interface tree mirrors these responsibilities where interfaces exist. Backend modules use `isocmd.backend.`; frontend modules use `isocmd.frontend.cli.`, `isocmd.frontend.tui.` or `isocmd.frontend.common.`. Backend modules import no frontend modules; shared presentation imports neither CLI nor TUI, and CLI and TUI do not import each other. Application startup may import both. Existing engine diagnostic formatting (themes and source path labels) remains in backend to preserve dependency direction without changing result strings. For example, `isocmd.backend.ops.mounts.mount` is declared in
 [`modules/isocmd/backend/ops/mounts/mount.cppm`](modules/isocmd/backend/ops/mounts/mount.cppm) and implemented in
 [`src/backend/ops/mounts/mount.cpp`](src/backend/ops/mounts/mount.cpp).
 
-| Directory | Responsibility |
+| Path | Responsibility |
 | --- | --- |
 | [`modules/isocmd/`](modules/isocmd/) | Named C++ module interfaces, exported types, shared declarations and selected inline implementations. |
-| [`src/app/`](src/app/) | Program startup, frontend dispatch, interactive lifecycle and shutdown. |
+| [`src/main.cpp`](src/main.cpp) | Program startup, frontend dispatch, interactive lifecycle and shutdown. |
 | [`src/frontend/cli/`](src/frontend/cli/) | CLI argument parsing, action dispatch, batch handlers and exit status. |
 | [`src/frontend/tui/`](src/frontend/tui/) | Interactive menu, selection, prompts, settings editor and USB mapping. |
 | [`src/backend/`](src/backend/) | Shared execution subsystems and infrastructure. |
@@ -135,7 +135,7 @@ delegates persistence to `saveToDatabase()` in `isocmd.backend.database.core`.
 
 ## 3. Application lifecycle and execution paths
 
-Start with [`src/app/main.cpp`](src/app/main.cpp). It initializes the locale and
+Start with [`src/main.cpp`](src/main.cpp). It initializes the locale and
 loads configuration before deciding which mode to execute.
 
 ### Interactive mode
