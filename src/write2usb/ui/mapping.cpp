@@ -28,6 +28,7 @@ import isocmd.util.scopeGuards;
 import isocmd.write2usb.ui.guards;
 import isocmd.ui.terminal.textWidth;
 import isocmd.write2usb.device.discovery;
+import isocmd.write2usb.device.monitor;
 import isocmd.write2usb.device.pairValidation;
 import isocmd.write2usb.ui.truncate;
 import isocmd.util.units.sizeFormatting;
@@ -408,7 +409,7 @@ namespace {
 	std::optional<std::string> readDeviceMapping(
 		MappingPrompt::DevicePrompt& devicePrompt, std::vector<std::string>& usbDevices,
 		std::vector<DeviceIdentity>& deviceIdentities, WriteMapping::Discover discover,
-		std::optional<SyncOutput>& promptFrame) {
+		std::optional<SyncOutput>& promptFrame, WriteDeviceMonitor::Monitor& monitor) {
 		auto frame = devicePrompt.render(terminalSize().cols);
 		const auto repaintDevices = [&] {
 			SyncOutput sync;
@@ -417,23 +418,30 @@ namespace {
 			std::cout << promptHeaderForRepaint(frame);
 		};
 
-		// Reuse the editor's idle hook; all discovery and repainting stays on
-		// the UI thread. Only the mapping prompt installs this callback.
-		auto nextProbe = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+		// Keep notification handling and repainting on the editor thread.
+		using namespace std::chrono;
+		auto nextProbe = steady_clock::now() + (monitor.active() ? milliseconds(5000) : milliseconds(300));
+		auto nextStatus = steady_clock::now() + milliseconds(300);
 		std::function<void()> refresh = [&] {
-			const auto now = std::chrono::steady_clock::now();
-			if (now < nextProbe) {
+			const auto now = steady_clock::now();
+			const auto changes = monitor.changes();
+			const bool rescan = changes.devices || now >= nextProbe;
+			const bool status = changes.mounts || now >= nextStatus;
+			if (rescan) {
+				nextProbe = now + (monitor.active() ? milliseconds(5000) : milliseconds(300));
+				auto devices = discover();
+				auto identities = captureDeviceIdentities(devices);
+				if (!std::is_permutation(identities.begin(), identities.end(),
+					deviceIdentities.begin(), deviceIdentities.end())) {
+					devicePrompt.deviceInfos = MappingPrompt::collectAndSortDeviceInfos(devices);
+					usbDevices = std::move(devices);
+					deviceIdentities = std::move(identities);
+				}
+			}
+			if (!rescan && (!status || usbDevices.empty())) {
 				return;
 			}
-			nextProbe = now + std::chrono::milliseconds(300);
-			auto devices = discover();
-			auto identities = captureDeviceIdentities(devices);
-			if (!std::is_permutation(identities.begin(), identities.end(),
-				deviceIdentities.begin(), deviceIdentities.end())) {
-				devicePrompt.deviceInfos = MappingPrompt::collectAndSortDeviceInfos(devices);
-				usbDevices = std::move(devices);
-				deviceIdentities = std::move(identities);
-			}
+			nextStatus = now + milliseconds(300);
 			auto updated = devicePrompt.render(terminalSize().cols);
 			if (updated == frame) {
 				return;
@@ -554,6 +562,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 			});
 		}
 
+		WriteDeviceMonitor::Monitor monitor(discover == static_cast<Discover>(getRemovableUsbDevices));
 		auto usbDevices = discover();
 		auto deviceIdentities = captureDeviceIdentities(usbDevices);
 		MappingPrompt::DevicePrompt devicePrompt{
@@ -563,7 +572,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 		reset_custom_keybindingsForCpMvWrite2Usb();
 
 		std::optional<SyncOutput> promptFrame;
-		auto deviceInput = readDeviceMapping(devicePrompt, usbDevices, deviceIdentities, discover, promptFrame);
+		auto deviceInput = readDeviceMapping(devicePrompt, usbDevices, deviceIdentities, discover, promptFrame, monitor);
 		if (!deviceInput) {
 			return {};
 		}

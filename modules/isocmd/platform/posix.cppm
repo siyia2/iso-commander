@@ -27,6 +27,7 @@ module;
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/mount.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/sysmacros.h>
@@ -53,6 +54,8 @@ export namespace posix {
 	using posix_spawn_file_actions_t = ::posix_spawn_file_actions_t;
 	using siginfo_t = ::siginfo_t;
 	using sigset_t = ::sigset_t;
+	using sockaddr = ::sockaddr;
+	using socklen_t = ::socklen_t;
 	using ssize_t = ::ssize_t;
 	using termios = ::termios;
 	using timespec = ::timespec;
@@ -68,6 +71,7 @@ export namespace posix {
 	using ::_exit;
 	using ::access;
 	using ::alarm;
+	using ::bind;
 	using ::cfgetispeed;
 	using ::cfgetospeed;
 	using ::chown;
@@ -126,6 +130,7 @@ export namespace posix {
 	using ::pread;
 	using ::pwrite;
 	using ::read;
+	using ::recvfrom;
 	using ::renameat;
 	using ::rmdir;
 	using ::setpgid;
@@ -136,6 +141,7 @@ export namespace posix {
 	using ::sigemptyset;
 	using ::sigismember;
 	using ::sigprocmask;
+	using ::socket;
 	using ::stat;
 	using ::sync_file_range;
 	using ::syncfs;
@@ -162,6 +168,7 @@ export namespace posix {
 	inline constexpr auto kBLKPBSZGET = BLKPBSZGET;
 	inline constexpr auto kBLKSSZGET = BLKSSZGET;
 	inline constexpr auto kCODESET = CODESET;
+	inline constexpr auto kAF_NETLINK = AF_NETLINK;
 	inline constexpr auto kEACCES = EACCES;
 	inline constexpr auto kEAGAIN = EAGAIN;
 	inline constexpr auto kEBUSY = EBUSY;
@@ -172,6 +179,7 @@ export namespace posix {
 	inline constexpr auto kEINTR = EINTR;
 	inline constexpr auto kEINVAL = EINVAL;
 	inline constexpr auto kEIO = EIO;
+	inline constexpr auto kENOBUFS = ENOBUFS;
 	inline constexpr auto kENOENT = ENOENT;
 	inline constexpr auto kENOMEM = ENOMEM;
 	inline constexpr auto kENOSPC = ENOSPC;
@@ -207,6 +215,7 @@ export namespace posix {
 	inline constexpr auto kMADV_WILLNEED = MADV_WILLNEED;
 	inline constexpr auto kMAP_PRIVATE = MAP_PRIVATE;
 	inline constexpr auto kMNT_DETACH = MNT_DETACH;
+	inline constexpr auto kMSG_TRUNC = MSG_TRUNC;
 	inline constexpr auto kMS_NOATIME = MS_NOATIME;
 	inline constexpr auto kMS_RDONLY = MS_RDONLY;
 	inline constexpr auto kNCCS = NCCS;
@@ -230,6 +239,7 @@ export namespace posix {
 	inline constexpr auto kPOLLHUP = POLLHUP;
 	inline constexpr auto kPOLLIN = POLLIN;
 	inline constexpr auto kPOLLNVAL = POLLNVAL;
+	inline constexpr auto kPOLLPRI = POLLPRI;
 	inline constexpr auto kPOSIX_FADV_DONTNEED = POSIX_FADV_DONTNEED;
 	inline constexpr auto kPOSIX_FADV_RANDOM = POSIX_FADV_RANDOM;
 	inline constexpr auto kPOSIX_FADV_SEQUENTIAL = POSIX_FADV_SEQUENTIAL;
@@ -251,6 +261,9 @@ export namespace posix {
 	inline constexpr auto kSIGWINCH = SIGWINCH;
 	inline constexpr auto kSIG_BLOCK = SIG_BLOCK;
 	inline constexpr auto kSIG_SETMASK = SIG_SETMASK;
+	inline constexpr auto kSOCK_CLOEXEC = SOCK_CLOEXEC;
+	inline constexpr auto kSOCK_DGRAM = SOCK_DGRAM;
+	inline constexpr auto kSOCK_NONBLOCK = SOCK_NONBLOCK;
 	inline constexpr auto kSTDERR_FILENO = STDERR_FILENO;
 	inline constexpr auto kSTDIN_FILENO = STDIN_FILENO;
 	inline constexpr auto kSTDOUT_FILENO = STDOUT_FILENO;
