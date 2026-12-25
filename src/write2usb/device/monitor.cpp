@@ -3,6 +3,10 @@
 /**
  * @file monitor.cpp
  * @brief Linux kernel device and mount notification handling.
+ *
+ * Monitors USB block-device events through kernel uevents and mount-table
+ * changes through /proc/self/mounts. Device notifications are filtered
+ * to relevant USB events without additional sysfs access.
  */
 
 module;
@@ -14,6 +18,10 @@ import std;
 import isocmd.platform.posix;
 
 namespace WriteDeviceMonitor {
+	/**
+	 * @brief Subscribe to Linux kernel device notifications.
+	 * @return Netlink socket descriptor on success, or -1 on failure.
+	 */
 	int Monitor::subscribe() {
 		const int fd = posix::socket(posix::kAF_NETLINK, posix::kSOCK_DGRAM | posix::kSOCK_NONBLOCK | posix::kSOCK_CLOEXEC,
 			NETLINK_KOBJECT_UEVENT);
@@ -30,6 +38,13 @@ namespace WriteDeviceMonitor {
 		return fd;
 	}
 
+	/**
+	 * @brief Initialize device and mount notification monitoring.
+	 * @param enabled Whether monitoring should be enabled.
+	 *
+	 * Failed subscriptions leave the corresponding descriptor inactive,
+	 * allowing the caller's periodic refresh mechanism to provide fallback.
+	 */
 	Monitor::Monitor(bool enabled) {
 		if (enabled) {
 			deviceFd = subscribe();
@@ -37,6 +52,9 @@ namespace WriteDeviceMonitor {
 		}
 	}
 
+	/**
+	 * @brief Release all notification descriptors owned by the monitor.
+	 */
 	Monitor::~Monitor() {
 		if (deviceFd >= 0) {
 			posix::close(deviceFd);
@@ -46,9 +64,19 @@ namespace WriteDeviceMonitor {
 		}
 	}
 
+	/**
+	 * @brief Check whether kernel device notifications are available.
+	 * @return true if the device notification socket is active.
+	 */
 	bool Monitor::active() const { return deviceFd >= 0; }
 
-	/** @brief Match a USB bus component in a kernel device path without sysfs I/O. */
+	/**
+	 * @brief Check whether a device path contains a USB bus component.
+	 * @param path Kernel device path from a DEVPATH uevent property.
+	 * @return true if a numeric USB bus component is present.
+	 *
+	 * Performs no filesystem access or dynamic allocation.
+	 */
 	static bool hasUsbBus(std::string_view path) {
 		for (auto pos = path.find("/usb"); pos != std::string_view::npos;
 			pos = path.find("/usb", pos + 4)) {
@@ -62,6 +90,14 @@ namespace WriteDeviceMonitor {
 		return false;
 	}
 
+	/**
+	 * @brief Determine whether a kernel notification concerns a USB block device.
+	 * @param data Null-separated kernel uevent properties.
+	 * @param size Size of the received notification in bytes.
+	 * @return true for USB block-device add, remove or change events.
+	 *
+	 * Rejects malformed or incomplete property sequences.
+	 */
 	bool Monitor::blockEvent(const char* data, std::size_t size) {
 		bool block = false;
 		bool action = false;
@@ -86,6 +122,13 @@ namespace WriteDeviceMonitor {
 		return block && action && usb;
 	}
 
+	/**
+	 * @brief Drain pending kernel device notifications.
+	 * @return true if relevant changes occurred or monitoring needs recovery.
+	 *
+	 * Processes at most 64 notifications per call. Permanently failed sockets
+	 * are closed so the caller can fall back to periodic device discovery.
+	 */
 	bool Monitor::devicesChanged() {
 		if (!active()) {
 			return false;
@@ -116,6 +159,13 @@ namespace WriteDeviceMonitor {
 		return changed;
 	}
 
+	/**
+	 * @brief Collect pending device and mount-table notifications.
+	 * @return Change flags indicating which resources require refreshing.
+	 *
+	 * Uses nonblocking polling. Device and mount monitoring failures are
+	 * reported independently so either mechanism can continue operating.
+	 */
 	Monitor::Changes Monitor::changes() {
 		posix::pollfd descriptors[] = {{deviceFd, posix::kPOLLIN, 0}, {mountFd, posix::kPOLLPRI, 0}};
 		if (deviceFd < 0 && mountFd < 0) {
