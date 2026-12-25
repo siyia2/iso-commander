@@ -7,11 +7,11 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.input.parsing.tokenize;
-import isocmd.input.parsing.indices;
-import isocmd.selection.pending;
-import isocmd.ops.opResults;
-import isocmd.ui.info.verbose;
+import isocmd.tui.input.parsing.tokenize;
+import isocmd.tui.input.parsing.indices;
+import isocmd.tui.selection.pending;
+import isocmd.common.ops.opResults;
+import isocmd.common.ui.info.verbose;
 
 namespace isocmd_tests {
 	/**

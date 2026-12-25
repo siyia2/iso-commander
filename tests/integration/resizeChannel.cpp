@@ -4,7 +4,7 @@
  * @brief Exercise resize notification lifecycle, chaining and pipe saturation.
  */
 #include "../common/testHarness.h"
-import isocmd.ui.terminal.resizeChannel;
+import isocmd.common.ui.terminal.resizeChannel;
 
 namespace isocmd_tests {
 namespace {

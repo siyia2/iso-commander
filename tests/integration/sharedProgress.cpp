@@ -7,11 +7,11 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.infra.cancellation;
-import isocmd.input.lineEditor.lineEditor;
-import isocmd.input.terminalControl;
-import isocmd.ui.bar.progressBar;
-import isocmd.ui.display.themes;
+import isocmd.common.infra.cancellation;
+import isocmd.common.input.lineEditor.lineEditor;
+import isocmd.common.input.terminalControl;
+import isocmd.common.ui.bar.progressBar;
+import isocmd.common.ui.display.themes;
 
 namespace isocmd_tests {
 	namespace {

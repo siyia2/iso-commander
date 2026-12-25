@@ -8,9 +8,9 @@
 module isocmd.cli.automation;
 
 import std;
-import isocmd.input.terminalControl;
-import isocmd.platform.posix;
-import isocmd.infra.cancellation;
+import isocmd.common.input.terminalControl;
+import isocmd.common.platform.posix;
+import isocmd.common.infra.cancellation;
 
 namespace fs = std::filesystem;
 

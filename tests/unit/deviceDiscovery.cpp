@@ -7,7 +7,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.write2usb.device.discovery;
+import isocmd.common.write2usb.device.discovery;
 
 namespace isocmd_tests {
 	/**

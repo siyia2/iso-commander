@@ -11,21 +11,21 @@
 module isocmd.cli.automation;
 
 import std;
-import isocmd.util.sort;
-import isocmd.util.stringManipulation;
-import isocmd.ui.bar.progressBar;
-import isocmd.ops.mounts.records;
-import isocmd.ui.info.verbose;
-import isocmd.ui.terminal.syncOutput;
-import isocmd.ops.opResults;
-import isocmd.threadpool.workerGroup;
-import isocmd.infra.cancellation;
-import isocmd.threadpool.threadCaps;
-import isocmd.input.terminalControl;
-import isocmd.ops.mounts.mount;
-import isocmd.ops.mounts.umount;
-import isocmd.threadpool.threadpool;
-import isocmd.ui.display.themes;
+import isocmd.common.util.sort;
+import isocmd.common.util.stringManipulation;
+import isocmd.common.ui.bar.progressBar;
+import isocmd.common.ops.mounts.records;
+import isocmd.common.ui.info.verbose;
+import isocmd.common.ui.terminal.syncOutput;
+import isocmd.common.ops.opResults;
+import isocmd.common.threadpool.workerGroup;
+import isocmd.common.infra.cancellation;
+import isocmd.common.threadpool.threadCaps;
+import isocmd.common.input.terminalControl;
+import isocmd.common.ops.mounts.mount;
+import isocmd.common.ops.mounts.umount;
+import isocmd.common.threadpool.threadpool;
+import isocmd.common.ui.display.themes;
 
 namespace fs = std::filesystem;
 

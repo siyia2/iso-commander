@@ -7,12 +7,12 @@
 
 #include "../common/ioFaults.h"
 
-import isocmd.converters.api;
-import isocmd.infra.cancellation;
-import isocmd.write2usb.windows.engine;
-import isocmd.write2usb.util.checksum;
-import isocmd.write2usb.state.task;
-import isocmd.write2usb.util.alignedBuffer;
+import isocmd.common.converters.api;
+import isocmd.common.infra.cancellation;
+import isocmd.common.write2usb.windows.engine;
+import isocmd.common.write2usb.util.checksum;
+import isocmd.common.write2usb.state.task;
+import isocmd.common.write2usb.util.alignedBuffer;
 
 namespace isocmd_tests {
 	namespace {

@@ -7,19 +7,19 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.input.lineEditor.lineEditor;
-import isocmd.infra.cancellation;
-import isocmd.input.terminalControl;
-import isocmd.input.lineEditor.keybindings;
-import isocmd.input.lineEditor.completion;
-import isocmd.config.settings;
-import isocmd.ui.display.themes;
-import isocmd.ui.interaction.pausePrompts;
-import isocmd.write2usb.ui.mapping;
-import isocmd.write2usb.ui.dispatch;
-import isocmd.write2usb.ui.screen;
-import isocmd.write2usb.state.task;
-import isocmd.write2usb.state.draining;
+import isocmd.common.input.lineEditor.lineEditor;
+import isocmd.common.infra.cancellation;
+import isocmd.common.input.terminalControl;
+import isocmd.common.input.lineEditor.keybindings;
+import isocmd.common.input.lineEditor.completion;
+import isocmd.common.config.settings;
+import isocmd.common.ui.display.themes;
+import isocmd.common.ui.interaction.pausePrompts;
+import isocmd.tui.write2usb.mapping;
+import isocmd.common.write2usb.ui.dispatch;
+import isocmd.common.write2usb.ui.screen;
+import isocmd.common.write2usb.state.task;
+import isocmd.common.write2usb.state.draining;
 
 namespace isocmd_tests {
 	namespace {

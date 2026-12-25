@@ -7,13 +7,13 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.infra.cancellation;
-import isocmd.search.backend.imageCacheStore;
-import isocmd.search.backend.imageDiscovery;
-import isocmd.search.backend.isoTraversal;
-import isocmd.search.backend.reporting;
-import isocmd.util.stringManipulation;
-import isocmd.converters.shared.imageFormat;
+import isocmd.common.infra.cancellation;
+import isocmd.common.search.backend.imageCacheStore;
+import isocmd.common.search.backend.imageDiscovery;
+import isocmd.common.search.backend.isoTraversal;
+import isocmd.common.search.backend.reporting;
+import isocmd.common.util.stringManipulation;
+import isocmd.common.converters.shared.imageFormat;
 
 namespace isocmd_tests {
 	namespace {

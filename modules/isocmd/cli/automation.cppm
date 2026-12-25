@@ -8,7 +8,7 @@
 export module isocmd.cli.automation;
 
 import std;
-import isocmd.ops.opResults;
+import isocmd.common.ops.opResults;
 
 /** @brief Select the handler and the options accepted before the first path. */
 enum class CliAction { Mount, Umount, Convert, WriteUsb };

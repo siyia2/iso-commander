@@ -229,9 +229,9 @@ UNITY_STANDALONE_LINES := 1000
 
 # Always compiled on their own:
 #   app/main.cpp           the test targets replace it
-#   input/lineEditor/lineEditor.cpp is isolated for standalone module tests
-#   write2usb/device/monitor.cpp is rebuilt with integration-only I/O
-UNITY_EXCLUDE := $(SRC_DIR)/write2usb/device/monitor.cpp $(SRC_DIR)/app/main.cpp $(SRC_DIR)/input/lineEditor/lineEditor.cpp
+#   common/input/lineEditor/lineEditor.cpp is isolated for standalone module tests
+#   tui/write2usb/monitor.cpp is rebuilt with integration-only I/O
+UNITY_EXCLUDE := $(SRC_DIR)/tui/write2usb/monitor.cpp $(SRC_DIR)/app/main.cpp $(SRC_DIR)/common/input/lineEditor/lineEditor.cpp
 
 ifneq ($(UNITY),0)
     UNITY_CANDIDATES := $(filter-out $(UNITY_EXCLUDE),$(SRCS))
@@ -577,17 +577,17 @@ TEST_MENU_BIN := $(OBJ_DIR)/tests/isocmd-menu-test
 TEST_PRIVILEGED_BIN := $(OBJ_DIR)/tests/isocmd-privileged-tests
 TEST_LIB_OBJS := $(filter-out $(OBJ_DIR)/app/main.o,$(OBJS))
 # Only PTY test binaries use the instrumented editor; release and other tests do not.
-TEST_SYNC_LIB_OBJS := $(filter-out $(OBJ_DIR)/input/lineEditor/lineEditor.o,$(TEST_LIB_OBJS)) $(TEST_EDITOR_OBJ)
-TEST_INTEGRATION_LIB_OBJS := $(filter-out $(OBJ_DIR)/write2usb/device/monitor.o,$(TEST_SYNC_LIB_OBJS)) $(TEST_MONITOR_OBJ)
+TEST_SYNC_LIB_OBJS := $(filter-out $(OBJ_DIR)/common/input/lineEditor/lineEditor.o,$(TEST_LIB_OBJS)) $(TEST_EDITOR_OBJ)
+TEST_INTEGRATION_LIB_OBJS := $(filter-out $(OBJ_DIR)/tui/write2usb/monitor.o,$(TEST_SYNC_LIB_OBJS)) $(TEST_MONITOR_OBJ)
 
-# Most test sources import std and isocmd.platform.posix through testHarness.h
+# Most test sources import std and isocmd.common.platform.posix through testHarness.h
 # (directly or via ioFaults.h). The platform CMI is also an explicit prerequisite.
 # Project module prerequisites are generated per source in moddeps.mk.
 
 $(TEST_CONVERTER_OBJS): tests/converters/fixtures.h
 $(TEST_INTEGRATION_OBJS): tests/integration/terminalSession.h
 
-$(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) $(GCM_DIR)/isocmd.platform.posix.gcm | $(MAPPER)
+$(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) $(GCM_DIR)/isocmd.common.platform.posix.gcm | $(MAPPER)
 	@echo "  TEST CXX $<"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -c $< -o $@
@@ -595,14 +595,14 @@ $(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h Makefile $(CONFIG_S
 
 # Test-only prompt-entry instrumentation remains reliable with LTO and does
 # not rely on the mangled name of a C++ standard-library return type.
-$(TEST_EDITOR_OBJ): src/input/lineEditor/lineEditor.cpp tests/common/terminalSync.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
+$(TEST_EDITOR_OBJ): src/common/input/lineEditor/lineEditor.cpp tests/common/terminalSync.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
 	@echo "  TEST CXX $< (PTY synchronization)"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -DISOCMD_TEST_TERMINAL_SYNC -c $< -o $@
 	$(publish_depfile)
 
 # Route only monitor calls to the fixture, independent of linker interposition.
-$(TEST_MONITOR_OBJ): src/write2usb/device/monitor.cpp tests/common/monitorIo.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) $(GCM_DIR)/isocmd.platform.posix.gcm $(GCM_DIR)/isocmd.write2usb.device.monitor.gcm | $(MAPPER)
+$(TEST_MONITOR_OBJ): src/tui/write2usb/monitor.cpp tests/common/monitorIo.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) $(GCM_DIR)/isocmd.common.platform.posix.gcm $(GCM_DIR)/isocmd.tui.write2usb.monitor.gcm | $(MAPPER)
 	@echo "  TEST CXX $< (monitor I/O)"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -DISOCMD_TEST_MONITOR_IO -c $< -o $@

@@ -7,8 +7,8 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.config.settings;
-import isocmd.config.display;
+import isocmd.common.config.settings;
+import isocmd.common.config.display;
 
 namespace isocmd_tests {
 	/**

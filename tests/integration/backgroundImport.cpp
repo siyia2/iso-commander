@@ -7,9 +7,9 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.infra.paths;
-import isocmd.infra.refreshState;
-import isocmd.database.ops;
+import isocmd.common.infra.paths;
+import isocmd.common.infra.refreshState;
+import isocmd.common.database.ops;
 
 namespace isocmd_tests {
 	/**

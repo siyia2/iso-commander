@@ -8,11 +8,11 @@
 module isocmd.cli.automation;
 
 import std;
-import isocmd.util.stringManipulation;
-import isocmd.converters.shared.imageFormat;
-import isocmd.infra.cancellation;
-import isocmd.app.execMode;
-import isocmd.input.terminalControl;
+import isocmd.common.util.stringManipulation;
+import isocmd.common.converters.shared.imageFormat;
+import isocmd.common.infra.cancellation;
+import isocmd.common.infra.execMode;
+import isocmd.common.input.terminalControl;
 
 /**
  * Argument parsing

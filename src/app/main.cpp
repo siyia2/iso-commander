@@ -6,31 +6,32 @@
  */
 
 import std;
-import isocmd.util.stringManipulation;
+import isocmd.common.util.stringManipulation;
 import isocmd.cli.automation;
-import isocmd.input.history;
-import isocmd.platform.posix;
-import isocmd.input.lineEditor.lineEditor;
-import isocmd.app.main;
-import isocmd.config.settings;
-import isocmd.infra.cancellation;
-import isocmd.search.backend.imageCacheStore;
-import isocmd.database.isoList;
-import isocmd.infra.paths;
-import isocmd.infra.refreshState;
-import isocmd.app.execMode;
-import isocmd.app.instanceLockState;
-import isocmd.database.ops;
-import isocmd.search.ui.prompts;
-import isocmd.input.terminalControl;
-import isocmd.input.lineEditor.keybindings;
-import isocmd.input.lineEditor.completion;
-import isocmd.threadpool.threadpool;
-import isocmd.ui.display.promptResize;
-import isocmd.ui.terminal.syncOutput;
-import isocmd.ui.display.themes;
-import isocmd.write2usb.state.draining;
-import isocmd.converters.shared.imageFormat;
+import isocmd.tui.input.history;
+import isocmd.common.platform.posix;
+import isocmd.common.input.lineEditor.lineEditor;
+import isocmd.tui.menu;
+import isocmd.common.config.settings;
+import isocmd.tui.config.settingsEditor;
+import isocmd.common.infra.cancellation;
+import isocmd.common.search.backend.imageCacheStore;
+import isocmd.common.database.isoList;
+import isocmd.common.infra.paths;
+import isocmd.common.infra.refreshState;
+import isocmd.common.infra.execMode;
+import isocmd.common.infra.instanceLockState;
+import isocmd.common.database.ops;
+import isocmd.tui.search.prompts;
+import isocmd.common.input.terminalControl;
+import isocmd.common.input.lineEditor.keybindings;
+import isocmd.common.input.lineEditor.completion;
+import isocmd.common.threadpool.threadpool;
+import isocmd.common.ui.display.promptResize;
+import isocmd.common.ui.terminal.syncOutput;
+import isocmd.common.ui.display.themes;
+import isocmd.common.write2usb.state.draining;
+import isocmd.common.converters.shared.imageFormat;
 
 namespace fs = std::filesystem;
 

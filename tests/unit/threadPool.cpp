@@ -7,10 +7,10 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.threadpool.workerGroup;
-import isocmd.ops.opResults;
-import isocmd.threadpool.threadpool;
-import isocmd.threadpool.moveOnlyTask;
+import isocmd.common.threadpool.workerGroup;
+import isocmd.common.ops.opResults;
+import isocmd.common.threadpool.threadpool;
+import isocmd.common.threadpool.moveOnlyTask;
 
 namespace isocmd_tests {
 	namespace {

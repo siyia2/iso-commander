@@ -7,11 +7,11 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.input.lineEditor.lineEditor;
-import isocmd.ui.display.promptResize;
-import isocmd.ui.terminal.terminalSize;
-import isocmd.input.terminalControl;
-import isocmd.search.ui.prompts;
+import isocmd.common.input.lineEditor.lineEditor;
+import isocmd.common.ui.display.promptResize;
+import isocmd.common.ui.terminal.terminalSize;
+import isocmd.common.input.terminalControl;
+import isocmd.tui.search.prompts;
 
 namespace isocmd_tests {
 	namespace {

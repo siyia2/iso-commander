@@ -6,8 +6,8 @@
  */
 
 import std;
-import isocmd.platform.posix;
-import isocmd.input.lineEditor.lineEditor;
+import isocmd.common.platform.posix;
+import isocmd.common.input.lineEditor.lineEditor;
 
 namespace {
 	using namespace std::chrono;

@@ -1,0 +1,762 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * @file progressBar.cpp
+ * @brief Operation progress rendering and completion summaries.
+ */
+
+module isocmd.common.ui.bar.progressBar;
+
+import std;
+import isocmd.common.util.stringManipulation;
+import isocmd.common.util.units.speedFormatting;
+import isocmd.common.util.units.sizeFormatting;
+import isocmd.common.ops.opResults;
+import isocmd.common.platform.posix;
+import isocmd.common.input.lineEditor.lineEditor;
+import isocmd.common.infra.cancellation;
+import isocmd.common.infra.execMode;
+import isocmd.common.input.lineEditor.inputHandling;
+import isocmd.common.input.terminalControl;
+import isocmd.common.input.lineEditor.keybindings;
+import isocmd.common.input.lineEditor.completion;
+import isocmd.common.ui.bar.resizeWatcher;
+import isocmd.common.ui.terminal.syncOutput;
+import isocmd.common.ui.terminal.terminalSize;
+import isocmd.common.ui.terminal.textWidth;
+import isocmd.common.ui.display.themes;
+import isocmd.common.ui.display.promptResize;
+
+namespace {
+	/**
+	 * Progress-bar terminal input handling
+	 */
+
+	/**
+	 * @brief Keep nonblocking input local to a progress session.
+	 */
+	struct InputBlocker {
+		static constexpr int fd = posix::kSTDIN_FILENO;
+		posix::termios saved{};
+		int flags;
+
+		/**
+		 * @brief Save the input mode before suppressing echo and canonical reads.
+		 */
+		InputBlocker() {
+			posix::tcgetattr(fd, &saved);
+			auto mode = saved;
+			mode.c_lflag &= ~(posix::kICANON | posix::kECHO);
+			posix::tcsetattr(fd, posix::kTCSANOW, &mode);
+			flags = posix::fcntl(fd, posix::kF_GETFL, 0);
+			posix::fcntl(fd, posix::kF_SETFL, flags | posix::kO_NONBLOCK);
+		}
+
+		/**
+		 * @brief Restore both terminal attributes and file status flags.
+		 */
+		~InputBlocker() {
+			posix::tcsetattr(fd, posix::kTCSANOW, &saved);
+			posix::fcntl(fd, posix::kF_SETFL, flags);
+		}
+
+		InputBlocker(const InputBlocker&) = delete;
+		InputBlocker& operator=(const InputBlocker&) = delete;
+	};
+
+	/**
+	 * Progress-bar formatting and rendering helpers
+	 */
+
+	constexpr std::size_t kMinBarWidth = 10;
+	constexpr int kMinSafeCols = 8;
+
+	/**
+	 * @brief Render a decimal value with the requested precision.
+	 */
+	std::string formatFixed(double value, int precision) {
+		std::ostringstream o;
+		o << std::fixed << std::setprecision(precision) << value;
+		return o.str();
+	}
+
+	/**
+	 * @brief Clips every line of a multi-line text.
+	 */
+	std::string clipText(std::string_view text, std::size_t maxCols) {
+		std::string out;
+		out.reserve(text.size());
+		for (auto line : std::views::split(text, '\n')) {
+			if (line.begin() != text.begin()) {
+				out += '\n';
+			}
+			out += clipToWidth(std::string_view(line.begin(), line.end()), maxCols);
+		}
+		return out;
+	}
+
+	/**
+	 * @brief Returns the configured processing bar width for an operation.
+	 */
+	std::size_t processingBarWidthFor(std::string_view operation) {
+		if (operation.contains("mount")) {
+			return 46;
+		}
+		return operation.contains("2iso") ? 47 : 41;
+	}
+
+	/**
+	 * Progress-bar session
+	 */
+
+	/**
+	 * @brief State and drawing logic behind displayProgressBarWithSize().
+	 *
+	 * Construction themes the output, blocks terminal input and starts the size
+	 * watcher (in that order); run() renders until the operation completes, then
+	 * prints the final report and asks the verbose question.
+	 */
+	class ProgressBarSession {
+	public:
+		/**
+		 * @brief Bind the batch counters and initialize terminal state for progress reporting.
+		 */
+		explicit ProgressBarSession(const ProgressBarContext& context)
+			: pc_(resolveProgressTheme()), job_(context),
+			  processingBarWidth_(processingBarWidthFor(context.operation)),
+			  totalBytesFormatted_(job_.completedBytes ? formatFileSize(context.totalBytes) : ""),
+			  lastSize_(watcher_.get()) {}
+
+		/**
+		 * @brief Render the batch until completion, then display its final status.
+		 */
+		void run() {
+			std::cout << "\033[?25l" << std::flush;
+
+			posix::pollfd pfds[2] = {
+				{posix::kSTDIN_FILENO, posix::kPOLLIN, 0},
+				{watcher_.wakeFd(), posix::kPOLLIN, 0},
+			};
+
+			do {
+				waitForEvents(pfds);
+			} while (!paintFrame());
+			finish();
+
+			std::cout << '\n';
+		}
+
+	private:
+		/** @brief Sample task and byte counters for one progress frame. */
+		struct Counters {
+			std::size_t completed;
+			std::size_t failed;
+			std::size_t skipped;
+			std::size_t bytes;
+		};
+
+		/**
+		 * main loop
+		 */
+
+		/**
+		 * @brief Drop buffered editor input and pending terminal bytes while the operation runs.
+		 */
+		static void drainStdin() {
+			editorDiscardPendingInput();
+
+			char ch;
+
+			while (posix::read(posix::kSTDIN_FILENO, &ch, 1) > 0) {
+			}
+		}
+
+		/**
+		 * @brief Wait for input, a resize notification or the next progress update.
+		 */
+		void waitForEvents(posix::pollfd* pfds) {
+			if (posix::poll(pfds, 2, 100) <= 0) {
+				return;
+			}
+			if (pfds[0].revents & posix::kPOLLIN) {
+				drainStdin();
+			}
+			if (pfds[1].revents & posix::kPOLLIN) {
+				watcher_.drainWake();
+			}
+		}
+
+		/**
+		 * @brief Draws one frame, repainting the header after a resize.
+		 *
+		 * @return true when the operation is complete.
+		 */
+		bool paintFrame() {
+			const auto size = watcher_.get();
+			const bool resized = hasDrawn_ && size != lastSize_;
+			lastSize_ = size;
+
+			std::string frame;
+
+
+			if (resized) {
+				frame += "\033[H\033[2J\033[3J";
+				frame += resizeHeaderText();
+			}
+
+			captureLiveCounters();
+			frame += render(false);
+
+			hasDrawn_ = true;
+
+			const bool done = job_.isComplete->load(std::memory_order_acquire);
+
+			if (!done && job_.completedBytes) {
+				frame += "\033[2A";
+			}
+
+			SyncOutput sync;
+			std::cout << frame << std::flush;
+
+			return done;
+		}
+
+		/**
+		 * @brief Return the drawable width with a margin to prevent terminal wrapping.
+		 */
+		std::size_t usableCols() const { return lastSize_.cols > 1 ? lastSize_.cols - 1 : 1; }
+
+		/**
+		 * @brief Clip the operation header to the available width after a resize.
+		 */
+		std::string resizeHeaderText() const {
+			return job_.header.empty() ? std::string("\n") : clipText(job_.header, usableCols());
+		}
+
+		/**
+		 * rendering
+		 */
+
+		/**
+		 * @brief Snapshot the task outcomes and optional byte count for rendering.
+		 */
+		Counters readCounters() const {
+			return {job_.completedTasks->load(std::memory_order_acquire),
+				job_.failedTasks->load(std::memory_order_acquire),
+				job_.skippedTasks ? job_.skippedTasks->load(std::memory_order_acquire) : 0,
+				job_.completedBytes ? job_.completedBytes->load(std::memory_order_acquire) : 0};
+		}
+
+		/**
+		 * @brief Retains the last visible counters once cancellation begins. Check on
+		 * both sides of the counter reads to reject updates made during cleanup.
+		 */
+		void captureLiveCounters() {
+			if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
+				return;
+			}
+			const Counters next = readCounters();
+			if (!GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
+				visibleCounters_ = next;
+			}
+		}
+
+		/**
+		 * @brief Return the elapsed duration used by the current progress frame.
+		 */
+		double elapsedSeconds() const {
+			if (frozenElapsedSeconds_ >= 0.0) {
+				return frozenElapsedSeconds_;
+			}
+
+			return std::chrono::duration_cast<std::chrono::milliseconds>(
+			           std::chrono::steady_clock::now() - startTime_).count() / 1000.0;
+		}
+
+		/**
+		 * @brief Uses the same progress metric for live and interrupted reports.
+		 */
+		double overallProgress(const Counters& c, bool forceFull) const {
+			if (forceFull) {
+				return 1.0;
+			}
+
+			const double tasksProgress =
+				job_.totalTasks > 0
+				? (static_cast<double>(c.completed) + c.failed + c.skipped) / job_.totalTasks
+				: 0.0;
+			const double bytesProgress = job_.completedBytes && job_.totalBytes > 0
+				? static_cast<double>(c.bytes) / job_.totalBytes
+				: 0.0;
+
+			return std::clamp(std::max(tasksProgress, bytesProgress), 0.0, 1.0);
+		}
+
+		/**
+		 * @brief Format a byte rate, retaining the zero-duration fallback.
+		 */
+		static std::string rate(std::size_t bytes, double elapsed) {
+			return formatSpeed(elapsed > 0 ? bytes / elapsed / (1024.0 * 1024.0) : 0.0);
+		}
+
+		/**
+		 * @brief Fit the task count, time and optional byte lines in the terminal.
+		 * The processed line always exceeds the minimum speed-line width.
+		 */
+		std::size_t barWidth(std::size_t timeLength, bool final) const {
+			auto fixed = 19 + 2 * totalTasksText_.size() + std::max<std::size_t>(timeLength, 5);
+			if (job_.completedBytes) {
+				const auto sizeWidth = std::max<std::size_t>(totalBytesFormatted_.size(), 11);
+				fixed = std::max(fixed, 15 + 2 * sizeWidth);
+			}
+			const auto available = usableCols() > fixed ? usableCols() - fixed : 0;
+			return std::clamp(available, kMinBarWidth, final ? std::size_t{30} : processingBarWidth_);
+		}
+
+		/**
+		 * @brief Append full runs of bar cells, including the live cursor's color reset.
+		 */
+		std::string barLine(std::size_t width, double fraction, std::string_view time, bool final) const {
+			const auto position = static_cast<std::size_t>(width * fraction);
+			const bool arrow = !final && position < width;
+			std::string line;
+			line.reserve(width + 128);
+			appendText(line, {color, "[", color});
+			line.append(position, '=');
+			if (arrow) {
+				appendText(line, {">", color});
+			}
+			line.append(width - position - arrow, ' ');
+			appendText(line, {color, "] ", formatFixed(fraction * 100, 0), "% (",
+			                  std::to_string(visibleCounters_.completed), "/", totalTasksText_, ") Time: ", time, "s"});
+			return line;
+		}
+
+		/**
+		 * @brief Clip the line before erasing stale cells at its right edge.
+		 */
+		void appendLine(std::string& frame, std::string_view line, std::size_t indent = 0) const {
+			const auto space = usableCols() > line.size() ? usableCols() - line.size() : 0;
+			if (!frame.empty()) {
+				frame += '\n';
+			}
+			frame += '\r';
+			frame.append(std::min(indent, space), ' ');
+			frame += clipToWidth(line, usableCols());
+			frame += "\033[K";
+		}
+
+		/**
+		 * @brief Show actual byte progress when interrupted or when entries were skipped.
+		 * Hold the live rate until the next sample with a different byte count.
+		 */
+		void appendBytes(std::string& frame, std::size_t indent, double elapsed, bool final) {
+			const auto bytes = visibleCounters_.bytes;
+			if (bytes != lastCompletedBytes_) {
+				cachedCompletedBytesFormatted_ = formatFileSize(bytes);
+				cachedSpeedFormatted_ = rate(bytes, elapsed);
+				lastCompletedBytes_ = bytes;
+			}
+			const bool average = final && !finalCancelled_;
+			const bool full = average && !visibleCounters_.skipped;
+			const auto& processed = full ? totalBytesFormatted_ : cachedCompletedBytesFormatted_;
+			appendLine(frame, "Processed: " + processed + " / " + totalBytesFormatted_, indent);
+			const auto speed = average ? rate(full ? job_.totalBytes : bytes, elapsed) + " (avg)" : cachedSpeedFormatted_;
+			appendLine(frame, "Speed: " + speed, indent);
+		}
+
+		/**
+		 * @brief Build the one- or three-line frame from a single counter snapshot.
+		 */
+		std::string render(bool final) {
+			const auto fraction = overallProgress(visibleCounters_, final && finalSnapTo100_);
+			const double elapsed = elapsedSeconds();
+			const auto time = formatFixed(elapsed, 1);
+			const auto width = barWidth(time.size(), final);
+			std::string frame;
+			frame.reserve(256);
+			appendLine(frame, barLine(width, fraction, time, final));
+			if (job_.completedBytes) {
+				appendBytes(frame, width + 3, elapsed, final);
+			}
+			return frame;
+		}
+
+		/**
+		 * completion
+		 */
+
+		/**
+		 * @brief Capture the final outcome and elapsed time for subsequent repaints.
+		 */
+		void freezeFinalState() {
+			frozenElapsedSeconds_ = elapsedSeconds();
+
+			// Workers have joined. Use their final task and byte counters, not a
+			// frame captured before the cancellation request.
+			visibleCounters_ = readCounters();
+			const auto cancelled =
+				job_.cancelledTasks ? job_.cancelledTasks->load(std::memory_order_acquire) : 0;
+			const auto accounted = visibleCounters_.completed + visibleCounters_.failed + visibleCounters_.skipped;
+			finalCancelled_ = job_.cancelledTasks
+				? cancelled != 0
+				: (accounted < job_.totalTasks &&
+			          GlobalState::g_operationCancelled.load(std::memory_order_acquire));
+			visibleCounters_.failed -= std::min(cancelled, visibleCounters_.failed);
+			if (job_.syntheticTaskBytes && finalCancelled_) {
+				visibleCounters_.bytes = visibleCounters_.completed + visibleCounters_.failed + visibleCounters_.skipped;
+			}
+
+			finalSnapTo100_ = (!finalCancelled_ && visibleCounters_.failed == 0);
+		}
+
+		/**
+		 * @brief Append the outcome label chosen from the final task counts.
+		 */
+		void appendStatusLabel(std::string& s) const {
+			const bool anyCompleted = visibleCounters_.completed > 0;
+
+			if (finalCancelled_) {
+				appendText(s, {pc_.warning, "INTERRUPTED"});
+			} else if (visibleCounters_.failed > 0) {
+				const bool partial = anyCompleted || visibleCounters_.skipped > 0;
+				appendText(s, {partial ? pc_.warning : pc_.failure,
+					partial ? "PARTIAL" : "FAILED"});
+			} else if (!anyCompleted && job_.totalTasks > 0 && visibleCounters_.skipped == job_.totalTasks) {
+				appendText(s, {pc_.warning, "SKIPPED"});
+			} else {
+				appendText(s, {pc_.success, "COMPLETED"});
+			}
+		}
+
+		/**
+		 * @brief Position the frozen report above either the live bar or the confirmation prompt.
+		 */
+		std::string finalReport(bool resized) {
+			std::string report;
+			if (resized) {
+				appendText(report, {"\033[H\033[2J\033[3J", resizeHeaderText(), "\033[1A"});
+			} else {
+				report = job_.completedBytes ? "\033[1J\033[3A" : "\033[1J\033[1A";
+			}
+			appendText(report, {"\r\033[2K", color, " Status: ", job_.operation, color, " → "});
+			appendStatusLabel(report);
+			appendText(report, {pc_.reset, "\n", render(true)});
+			return report;
+		}
+
+		/**
+		 * @brief Finalize the progress display and restore the editor.
+		 */
+		void finish() {
+			std::signal(posix::kSIGINT, posix::ignoreSignal());
+
+			const auto size = watcher_.refresh();
+			const bool resized = size != std::exchange(lastSize_, size);
+			freezeFinalState();
+			{
+				SyncOutput sync;
+				std::cout << finalReport(resized) << std::flush;
+			}
+
+			std::cout << "\n\n";
+
+			inputBlocker_.reset();
+			reset_custom_keybindingsForSelect();
+			// Resetting selection bindings restores Page Up/Down history navigation.
+			disableLineEditorForConfirmation();
+
+			askVerbose();
+
+			watcher_.stop();
+
+			restoreLineEditor();
+		}
+
+		/**
+		 * verbose prompt
+		 */
+
+		/**
+		 * @brief Select interactive confirmation or automatic verbose reporting.
+		 */
+		void askVerbose() {
+			if (!GlobalState::isNonInteractive.load()) {
+				*job_.verbose = promptVerbose();
+				return;
+			}
+
+			inputBlocker_.emplace();
+
+			std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+			inputBlocker_.reset();
+
+			std::cout << "\033[?25h" << std::flush;
+
+			*job_.verbose = true;
+		}
+
+		/**
+		 * @brief Wrap the prompt text in editor-safe color sequences.
+		 */
+		std::string makePrompt(std::string_view text) const {
+			std::string prompt("\001");
+			appendText(prompt, {color, "\002", text, "\001", pc_.reset, "\002"});
+			return prompt;
+		}
+
+		/**
+		 * @brief Choose a confirmation prompt that fits the terminal width.
+		 */
+		std::string promptFor(int cols) const {
+			using namespace std::string_view_literals;
+
+			static constexpr auto fullText = "Display verbose output? (y/n): "sv;
+			static constexpr auto shortText = "Verbose? (y/n): "sv;
+			static constexpr auto tinyText = "y/n: "sv;
+
+			if (cols >= static_cast<int>(fullText.size()) + 2) {
+				return makePrompt(fullText);
+			}
+
+			if (cols >= static_cast<int>(shortText.size()) + 2) {
+				return makePrompt(shortText);
+			}
+
+			return makePrompt(tinyText);
+		}
+
+		/**
+		 * @brief Asks "Display verbose output?" and returns true for y/Y.
+		 */
+		bool promptVerbose() {
+			std::cout << "\033[?25h" << std::flush;
+
+			// Keep the dimensions of the final painted report. A resize between
+			// that report and the prompt remains pending in the watcher's pipe.
+			auto prompt = promptFor(static_cast<int>(lastSize_.cols));
+			const auto answer = editWithResizePipe(prompt, watcher_.wakeFd(),
+				[&] { onPromptResize(prompt); }, true);
+			return answer == "y" || answer == "Y";
+		}
+
+		/**
+		 * @brief Repaints the frozen final report and prompt when dimensions change.
+		 */
+		void onPromptResize(std::string& prompt) {
+			// A safety check can run without a signal or dirty flag, so always
+			// query the actual size. Unchanged dimensions need no repaint.
+			const TermSize now = watcher_.refresh();
+
+			if (now == lastSize_) {
+				return;
+			}
+
+			lastSize_ = now;
+
+			editorSetScreenSize(
+				static_cast<int>(now.rows),
+				static_cast<int>(now.cols));
+
+			const std::string newPrompt = promptFor(static_cast<int>(now.cols));
+
+			if (newPrompt != prompt) {
+				prompt = newPrompt;
+				editorSetPrompt(prompt);
+			}
+
+			// A report cannot be safely drawn below the minimum width. Keep
+			// the input row usable and repaint the report once space returns.
+			if (now.cols < kMinSafeCols) {
+				editorForcedUpdateDisplay();
+				return;
+			}
+
+			SyncOutput sync;
+			std::cout << finalReport(true) << "\n\n" << std::flush;
+			editorForcedUpdateDisplay();
+		}
+
+		/**
+		 * data
+		 */
+
+		ProgressBarColors pc_;
+		std::optional<InputBlocker> inputBlocker_{std::in_place};
+
+		const ProgressBarContext& job_;
+		std::size_t processingBarWidth_;
+		const std::string totalTasksText_ = std::to_string(job_.totalTasks);
+
+		std::chrono::steady_clock::time_point startTime_ =
+			std::chrono::steady_clock::now();
+
+
+		std::string totalBytesFormatted_;
+
+		std::size_t lastCompletedBytes_ = std::numeric_limits<std::size_t>::max();
+
+		std::string cachedCompletedBytesFormatted_ = "0.00 B";
+		std::string cachedSpeedFormatted_ = formatSpeed(0.0);
+
+		ProgressBarResizeWatcher watcher_;
+
+		TermSize lastSize_;
+
+		bool hasDrawn_ = false;
+
+		double frozenElapsedSeconds_ = -1.0;
+
+		Counters visibleCounters_{};
+
+		bool finalCancelled_ = false;
+		bool finalSnapTo100_ = false;
+	};
+} // namespace
+
+/**
+ * @brief Displays a multi-line progress bar with byte tracking, task counts,
+ *        and elapsed time.
+ *
+ * @par Terminal width
+ * The bar width is configured per operation (41 / 46 / 47 columns while
+ * running, 30 in the final layout) but is shrunk whenever the terminal
+ * is too narrow for the widest line. The fit is computed from worst-case text
+ * widths (3-digit percentage, task-count digits, a 5-character time,
+ * "1024.00 MiB"-style sizes), so the bar width stays stable instead of
+ * jittering as the numbers grow. The bar never goes below 10 columns; if the
+ * terminal is narrower than that allows, lines are clipped (ANSI-escape and
+ * UTF-8 aware) instead of wrapping. The last column is always kept free so a
+ * line can never trigger auto-wrap. If the terminal size cannot be determined
+ * (stdout is not a tty), 80x24 is assumed; if a later query fails
+ * transiently, the last known good size is kept so it is not mistaken for a
+ * resize.
+ *
+ * @par Terminal resize
+ * A ProgressBarResizeWatcher installs a SIGWINCH handler (chained to the
+ * previously installed one) that writes to a self-pipe polled together with
+ * stdin, so a resize is repainted immediately and no polling thread is
+ * needed. The loop polls for up to 100 ms between live updates. The
+ * watcher only reports sizes; all drawing happens on the calling thread.
+ * Redrawing relies on moving the cursor up over the previous frame, which
+ * cannot be trusted after a resize: the terminal may have reflowed the old
+ * lines or pushed them into scrollback, where cursor movement cannot reach.
+ * When the size changes, the screen and scrollback are wiped, the
+ * caller-supplied @c context.header ("Processing ... (Ctrl+c:cancel)") is reprinted,
+ * and the block is redrawn below it, so the header line that the final
+ * "Status:" report overwrites is preserved. The same check runs once more
+ * when the operation completes, so a resize between the last frame and the
+ * final report is handled.
+ *
+ * @par Skipped tasks
+ * Skips advance task progress without increasing the successful count. The
+ * skip count is not displayed in the progress bar. When skips occur, the
+ * final byte and speed lines use the recorded byte counter.
+ * An all-skipped batch reports SKIPPED; mixed success and skips report COMPLETED.
+ * With failures, PARTIAL requires at least one successful or skipped task;
+ * otherwise the status is FAILED. Actual cancellation takes priority.
+ *
+ * @par Cancellation
+ * Without a cancelled-task counter, the last visible percentage and byte/speed
+ * counters are retained during cancellation. Once workers finish, the displayed
+ * successful-task count reflects their actual final count. With a cancelled-task
+ * counter, final task progress instead excludes exactly those cancelled entries;
+ * a late signal without cancelled entries does not change the final status.
+ * Elapsed time still includes cleanup.
+ *
+ * @par Resize at the verbose prompt
+ * The watcher keeps running while the "Display verbose output?" prompt waits.
+ * The line editor waits on the watcher's self-pipe alongside stdin and invokes
+ * editorResizeHook on notification and periodically to catch missed signals.
+ * The hook compares the watcher's size with the last painted one and, on a change,
+ * wipes the screen, repaints the final report (header, status, bar, with the
+ * elapsed time and counters frozen at completion) and then calls
+ * editorForcedUpdateDisplay() to restore the prompt and partial answer.
+ * Below eight columns only the input row is updated. The full report
+ * returns when space permits. The line editor's own
+ * SIGWINCH handling is disabled for that call (editorCatchSigwinch = 0), so the
+ * watcher's handler is the only one involved.
+ *
+ * @par Structure
+ * The work is done by ProgressBarSession (anonymous namespace above): a
+ * small class whose methods each handle one concern (progress maths, bar
+ * layout, line building, final report, verbose prompt). This function only
+ * forwards its arguments and runs the session.
+ *
+ * @param context Progress counters, totals, flags and owned display text.
+ */
+void displayProgressBarWithSize(const ProgressBarContext& context) {
+	ProgressBarSession session(context);
+	session.run();
+}
+
+/**
+ * Keep the std::thread constructor instantiation in a single translation unit.
+ */
+/**
+ * @brief Start the progress renderer with its own copy of the batch context.
+ */
+std::thread launchProgressBar(ProgressBarContext context) {
+	return std::thread(displayProgressBarWithSize, std::move(context));
+}
+
+/**
+ * @brief Configure the operation header and launch progress reporting unless silent.
+ */
+BatchProgress::BatchProgress(ProgressMode mode, std::string_view operation, std::size_t count,
+	std::size_t bytes, bool& verbose, bool silent)
+	: interactive(mode != ProgressMode::Cli) {
+	if (silent) {
+		return;
+	}
+	const bool mountList = mode == ProgressMode::MountList;
+	const bool synthetic = !interactive && operation != "c2iso";
+	const bool skips = mode != ProgressMode::FileOperation && operation != "umount";
+	const auto tint = getOperationColor(operation);
+	std::string label = std::string(tint).append(operation);
+	std::string header;
+	if (mountList) {
+		appendText(header, {color, "\n"});
+	} else {
+		appendText(header, {"\n", color});
+	}
+	appendText(header, {" Processing ", count == 1 ? "task for " : "tasks for ", label, color});
+	// Interactive conversion labels historically restore the skin inside the label too.
+	if (mode == ProgressMode::Conversion) {
+		header.append(color);
+	}
+	appendText(header, {"... (", UI::Palette::Red, "Ctrl+c", color, ":cancel)\n"});
+	label.append(mode == ProgressMode::Conversion ? color : std::string_view(UI::Palette::BoldReset));
+	if (!mountList) {
+		clearScrollBuffer();
+	}
+	std::cout << header;
+	renderer =
+		launchProgressBar(ProgressBarContext{.completedBytes = mountList ? nullptr : &results.completedBytes,
+			.totalBytes = synthetic ? count : bytes,
+			.completedTasks = &results.completedTasks,
+			.failedTasks = &results.failedTasks,
+			.totalTasks = count,
+			.isComplete = &complete,
+			.verbose = &verbose,
+			.operation = std::move(label),
+			.header = header,
+			.skippedTasks = skips ? &results.skippedTasks : nullptr,
+			.cancelledTasks = &results.cancelledTasks,
+			.syntheticTaskBytes = synthetic});
+}
+
+/**
+ * @brief Signal completion and join the progress renderer.
+ */
+void BatchProgress::finish() {
+	if (!renderer.joinable()) {
+		return;
+	}
+	complete.store(true);
+	if (interactive) {
+		std::signal(posix::kSIGINT, posix::ignoreSignal());
+	}
+	renderer.join();
+}

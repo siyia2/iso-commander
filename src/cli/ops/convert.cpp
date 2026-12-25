@@ -8,16 +8,16 @@
 module isocmd.cli.automation;
 
 import std;
-import isocmd.util.sort;
-import isocmd.ui.bar.progressBar;
-import isocmd.converters.shared.imageFormat;
-import isocmd.converters.shared.sizeEstimation;
-import isocmd.ops.opResults;
-import isocmd.infra.cancellation;
-import isocmd.threadpool.threadCaps;
-import isocmd.database.ops;
-import isocmd.ops.conversion.convert;
-import isocmd.threadpool.threadpool;
+import isocmd.common.util.sort;
+import isocmd.common.ui.bar.progressBar;
+import isocmd.common.converters.shared.imageFormat;
+import isocmd.common.converters.shared.sizeEstimation;
+import isocmd.common.ops.opResults;
+import isocmd.common.infra.cancellation;
+import isocmd.common.threadpool.threadCaps;
+import isocmd.common.database.ops;
+import isocmd.common.ops.conversion.convert;
+import isocmd.common.threadpool.threadpool;
 
 namespace fs = std::filesystem;
 

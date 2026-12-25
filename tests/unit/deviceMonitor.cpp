@@ -7,7 +7,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.write2usb.device.monitor;
+import isocmd.tui.write2usb.monitor;
 
 namespace isocmd_tests {
 	using WriteDeviceMonitor::Monitor;

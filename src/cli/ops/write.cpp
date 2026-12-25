@@ -8,15 +8,15 @@
 module isocmd.cli.automation;
 
 import std;
-import isocmd.util.stringManipulation;
-import isocmd.platform.posix;
-import isocmd.threadpool.threadpool;
-import isocmd.ui.display.themes;
-import isocmd.write2usb.state.draining;
-import isocmd.write2usb.device.pairValidation;
-import isocmd.write2usb.hybrid.writer;
-import isocmd.write2usb.ui.dispatch;
-import isocmd.write2usb.state.task;
+import isocmd.common.util.stringManipulation;
+import isocmd.common.platform.posix;
+import isocmd.common.threadpool.threadpool;
+import isocmd.common.ui.display.themes;
+import isocmd.common.write2usb.state.draining;
+import isocmd.common.write2usb.device.pairValidation;
+import isocmd.common.write2usb.hybrid.writer;
+import isocmd.common.write2usb.ui.dispatch;
+import isocmd.common.write2usb.state.task;
 
 namespace fs = std::filesystem;
 
