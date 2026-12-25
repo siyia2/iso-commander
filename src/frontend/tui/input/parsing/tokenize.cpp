@@ -10,7 +10,7 @@ module isocmd.frontend.tui.input.parsing.tokenize;
 import std;
 
 import isocmd.frontend.tui.input.parsing.indices;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.ops.shared.results;
 import isocmd.frontend.util.output.verbose;
 

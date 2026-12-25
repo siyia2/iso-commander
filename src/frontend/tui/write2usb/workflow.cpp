@@ -14,7 +14,7 @@ import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.tui.input.parsing.tokenize;
 import isocmd.backend.config.settings;
 import isocmd.frontend.util.prompts.pause;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.frontend.util.write2usb.screen;
 import isocmd.frontend.tui.write2usb.mapping;
 import isocmd.frontend.util.write2usb.dispatch;

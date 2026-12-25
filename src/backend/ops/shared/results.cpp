@@ -9,6 +9,7 @@ module isocmd.backend.ops.shared.results;
 
 import std;
 import isocmd.backend.ops.mounts.records;
+import isocmd.backend.ops.shared.diagnostics;
 
 VerboseResultStore verboseResults;
 
@@ -46,7 +47,7 @@ void BatchReporter::flush() {
 }
 
 /**
- * @brief Clear operation messages and release stored mount and unmount records.
+ * @brief Clear operation messages and release stored mount, unmount and transfer records.
  */
 void VerboseResultStore::clear() {
 	sets_.operationCompleted.clear();
@@ -55,6 +56,8 @@ void VerboseResultStore::clear() {
 	sets_.uniqueErrorTokenMessages.clear();
 	std::vector<MountRecord>().swap(sets_.mountRecords); // also release capacity
 	std::vector<UmountRecord>().swap(sets_.umountRecords);
+	std::vector<diagnostics::TransferRecord>().swap(sets_.transferRecords);
+	std::vector<diagnostics::ConversionRecord>().swap(sets_.conversionRecords);
 }
 
 /** @brief Reset the shared result store between batches. */

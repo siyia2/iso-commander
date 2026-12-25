@@ -11,7 +11,7 @@ import isocmd.backend.infra.cancellation;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.output.bar.progress;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 
 namespace isocmd_tests {
 	namespace {

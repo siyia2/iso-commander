@@ -9,7 +9,7 @@
  * Defines terminal color palettes and resolves theme-specific UI rendering colors.
  */
 
-module isocmd.backend.display.themes;
+module isocmd.frontend.util.display.themes;
 
 import std;
 import isocmd.backend.text.manipulation;

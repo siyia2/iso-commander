@@ -31,6 +31,12 @@ integration executable links the system `libutil` for PTY support. Runners
 use GNU coreutils `timeout`, `realpath` and `mktemp`. Do not run separate make
 invocations concurrently in the same build variant.
 
+PTY assertion failures show a sanitized preview of up to 30 nonempty,
+consecutively deduplicated lines (240 bytes per line before truncation).
+The full captured bytes are saved in a private `/tmp/isocmd-pty-*` file,
+which survives sandbox cleanup; remove these logs after debugging. The
+preview does not change the raw bytes used by assertions.
+
 ### Image converters
 
 `make test-converters` runs the byte-exact converter regression tests and the
@@ -408,7 +414,7 @@ tests/
 | Unit: sorting | Natural ordering, path/name modes, parallel cache sorting during a filename-only toggle with the ordinary sort slot occupied, shared sort caps of 1 and 2, recovery after worker exceptions, cache mode mapping and distinct cache/mutex ownership, list views |
 | Unit: configuration | Validators, defaults, self-repair, on-disk order and pagination |
 | Unit: rendering | Themes, fallback colors, ANSI/line-editor markers, shared UTF-8 and ANSI CSI width/clipping (including offsets, incomplete CSI and zero budgets), list-row ellipsis fitting, ISO extension and minimum stem preservation, actual list pagination, filtered pending-index rendering and bidirectional filename-only toggles for ISO and conversion lists |
-| Unit: compact verbose results | Mount and unmount inline operation labels and status symbols, all mount filesystem types and error codes, names-only/full-path views, ordering and duplicate suppression |
+| Unit: compact verbose results | Mount and unmount inline operation labels and status symbols, all mount filesystem types and error codes, batch-level mount context failure wording and deduplication, names-only/full-path views, ordering and duplicate suppression; structured transfer error tokens, operation labels, deferred full/short/filename-only source paths, concurrent publication and batch cleanup |
 | Unit: pagination commands | PageUp/PageDown at boundaries, direct jumps, invalid/overflow jumps, shrinking and disabled pagination |
 | Unit: write telemetry | Raw and Windows EMA, 1 s sample floor, exact 60/300 s stall thresholds, recovery, counter regression, 99% cap, shared decimal speed formatting and unit boundaries |
 | Unit: USB mappings | Multiple targets per ISO, duplicate canonical paths, malformed and missing mappings, permissions, non-USB rejection and capacity checks |
@@ -556,3 +562,5 @@ private temporary fixtures with synthetic sudo IDs (12345:23456), both with
 ordinary directories and a setgid parent (group 23457). It verifies inherited
 directory groups and setgid bits while transferred files receive the invoking
 UID/GID. No real user files or accounts are modified by these fixtures.
+
+Conversion batch tests assert owned structured outcomes and deduplicated frontend messages across a full buffer and partial tail.

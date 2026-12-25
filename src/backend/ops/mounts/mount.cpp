@@ -15,10 +15,7 @@ import std;
 import isocmd.backend.ops.mounts.records;
 import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
-import isocmd.backend.display.themes;
 import isocmd.backend.ops.shared.results;
-import isocmd.backend.display.sourcePath;
-import isocmd.backend.text.manipulation;
 
 namespace fs = std::filesystem;
 using MountCounter = std::atomic<std::size_t>;
@@ -517,48 +514,6 @@ namespace {
 } // namespace
 
 /**
- * Mount point naming
- */
-
-namespace {
-	/**
-	 * @brief Computes a deterministic 5-character base-36 mount point suffix from a path.
-	 *
-	 * Uses FNV-1a for a stable, platform-independent hash (unlike std::hash).
-	 */
-	std::string mountPointSuffix(const std::string& isoPath) {
-		std::uint64_t h = 14695981039346656037ULL;
-		for (unsigned char c : isoPath) {
-			h ^= c;
-			h *= 1099511628211ULL;
-		}
-
-		static constexpr std::string_view kBase36 =
-			"0123456789abcdefghijklmnopqrstuvwxyz";
-
-		char out[6] = {};
-		for (int i = 0; i < 5; ++i) {
-			out[i] = kBase36[h % 36];
-			h /= 36;
-		}
-		return out;
-	}
-
-	/**
-	 * @brief "/mnt/ISOs/<stem>~<suffix>"
-	 */
-	std::string buildMountPoint(const std::string& isoFile) {
-		std::string mountPoint;
-		mountPoint.reserve(256); // Typical path length
-		mountPoint = "/mnt/ISOs/";
-		mountPoint += fs::path(isoFile).stem().string();
-		mountPoint += "~";
-		mountPoint += mountPointSuffix(isoFile);
-		return mountPoint;
-	}
-} // namespace
-
-/**
  * Already-mounted detection (path and inode caches)
  */
 
@@ -717,8 +672,8 @@ namespace {
 		if (silentMode) {
 			return;
 		}
-		const auto tc = resolveVerboseTheme();
-		verboseResults.addFailure(std::string(tc.error) + "✗ Failed to create mount context" + std::string(tc.reset));
+		std::vector<MountRecord> records{{{}, nullptr, MountRecKind::ContextFailed}};
+		publishRecords(records);
 	}
 
 	/**
@@ -1046,58 +1001,4 @@ void mountIsoFiles(
 	fs::create_directories("/mnt/ISOs", baseEc);
 	MountBatch batch{ctx.get(), completedTasks, failedTasks, skippedTasks, cancelledTasks, silentMode};
 	batch.run(isoFiles);
-}
-
-/**
- * Mount results: records are turned into lines only when printed.
- */
-namespace {
-	/**
-	 * @brief Displayed image path used for case-insensitive result ordering.
-	 */
-	std::string displayedPathKey(const std::string& isoPath) {
-		auto [dir, file] = extractDirectoryAndFilename(isoPath, "mount");
-		return buildDisplaySrc(dir, file);
-	}
-
-	/**
-	 * @brief Builds the printed line for one record (formatted only when displayed).
-	 */
-	std::string formatMountLine(const SemanticUIColors& tc, const MountRecord& r) {
-		std::string line;
-		line.reserve(512);
-		const auto path = displayedPathKey(r.isoPath);
-		std::string_view code = r.code ? r.code : "";
-
-		if (r.kind == MountRecKind::Failed) {
-			appendText(line, {tc.error, "✗ ", tc.warning, path});
-		} else {
-			const auto mountPoint = buildMountPoint(r.isoPath);
-			const auto [dir, name] = extractDirectoryAndFilename(mountPoint, "mount");
-			if (r.kind == MountRecKind::Skipped) {
-				appendText(line, {tc.warning, "– ", tc.path});
-				code = "alrMounted";
-			} else {
-				appendText(line, {tc.path, "✓ "});
-			}
-			appendText(line, {path, tc.label, " → ", tc.highlight, dir, "/", name});
-		}
-
-		if (!code.empty() || r.kind == MountRecKind::Failed) {
-			appendText(line, {tc.label, " {", code, "}"});
-		}
-		line.append(tc.reset);
-		return line;
-	}
-} // namespace
-
-/**
- * @brief Emit sorted, deduplicated mount messages for the requested result category.
- */
-void forEachMountLine(MountRecKind kind, const std::function<void(std::string_view)>& fn) {
-	const auto tc = resolveVerboseTheme();
-	mount_records::emitSorted(
-		verboseResults.view().mountRecords, [kind](const MountRecord& r) { return r.kind == kind; },
-		[](const MountRecord& r) { return displayedPathKey(r.isoPath); },
-		[&](const MountRecord& r) { return formatMountLine(tc, r); }, fn);
 }

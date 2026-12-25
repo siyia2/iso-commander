@@ -14,7 +14,7 @@ import isocmd.frontend.util.editor.lineEditor;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.util.terminal.size;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 
 namespace {
 	using PauseWake = ResizeChannel<ResizeOwner::Pause>;

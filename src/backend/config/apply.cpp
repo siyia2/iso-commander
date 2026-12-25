@@ -14,7 +14,6 @@ module isocmd.backend.config.settings;
 import std;
 
 import isocmd.backend.config.display;
-import isocmd.backend.display.themes;
 
 /**
  * Shared by initial configuration loading and incremental settings changes.
@@ -41,42 +40,14 @@ void applyDisplaySettings(const std::map<std::string, std::string>& cache, const
 	toggle("write2usb_list", displayConfig::toggleFullListWrite2usb);
 	toggle("convert2iso_lists", displayConfig::toggleFullListConvert2iso);
 	toggle("filenames_only", displayConfig::toggleNamesOnly, "on");
-	if (auto v = value("skin")) {
-		skin = *v;
-		color = updateSkinColor();
-	}
-	if (auto v = value("theme")) {
-		globalTheme = *v;
-	}
-	if (auto v = value("base")) {
-		UI::Palette::defaultColor = *v;
-		UI::Palette::updateDefaultColors();
-	}
 }
 
-/**
- * @brief Report the configuration path that could not be accessed.
- */
-void printConfigError(const std::string& configPath) {
-	auto [label, accent, warning, error, reset, path, highlight, data, str] = resolveOptionsTheme();
-	std::cerr << "\n" << error
-	          << "Error: Unable to access configuration file: "
-	          << warning << "'" << configPath << "'"
-	          << error << ".\033[J\n" << reset;
-}
-
-/**
- * @brief Writes the global configuration cache to disk and reports errors on failure.
- *
- * @param configPath Destination configuration file path.
- * @return `true` if the configuration was written; `false` otherwise.
- */
-bool flushCache(const std::string& configPath) {
+/** @brief Persist cached settings and return a diagnostic on failure. */
+std::optional<ConfigDiagnostic> flushCache(const std::string& configPath) {
 	if (writeConfig(configPath, configCache.values())) {
-		return true;
+		return std::nullopt;
 	}
-	printConfigError(configPath);
-	return false;
+	return ConfigDiagnostic{ConfigError::AccessFailed, configPath};
 }
 
 /**

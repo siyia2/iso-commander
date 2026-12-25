@@ -9,6 +9,24 @@ import isocmd.frontend.util.terminal.textWidth;
 namespace isocmd_tests {
 	using namespace terminal_detail;
 
+	/** @brief Verify failure previews and byte-exact persistent captures. */
+	void terminalDiagnosticReporting() {
+		const std::string raw = "\033[31mred\033[0m\r\nred\n\033]title\033\\last\n";
+		CHECK(terminal_diagnostics::preview(raw) == "red\nlast\n");
+		std::string many;
+		for (int i = 0; i < 40; ++i) {
+			many += std::to_string(i) + '\n';
+		}
+		CHECK(terminal_diagnostics::preview(many).starts_with("[earlier lines omitted]\n10\n"));
+		CHECK(terminal_diagnostics::preview(std::string(500, 'x')).size() == 244);
+		const auto path = terminal_diagnostics::saveCapture(raw);
+		CHECK(!path.empty());
+		const auto captured = readFile(path);
+		fs::remove(path);
+		CHECK(captured == raw);
+	}
+
+
 	namespace {
 		/**
 		 * Input redisplay may use carriage returns and horizontal cursor moves,
@@ -150,7 +168,7 @@ namespace isocmd_tests {
 			std::cout << "PASS: PTY input, resize and editor restoration\n";
 			return 0;
 		} catch (const std::exception& e) {
-			std::cerr << "FAIL: PTY resize: " << e.what() << '\n';
+			std::cerr << "FAIL: PTY resize: " << terminal_diagnostics::preview(e.what()) << '\n';
 			return 1;
 		}
 	}
@@ -184,7 +202,7 @@ namespace isocmd_tests {
 			std::cout << "PASS: RAII keybindings, hooks, completion and terminal restoration\n";
 			return 0;
 		} catch (const std::exception& e) {
-			std::cerr << "FAIL: RAII restoration: " << e.what() << '\n'; return 1;
+			std::cerr << "FAIL: RAII restoration: " << terminal_diagnostics::preview(e.what()) << '\n'; return 1;
 		}
 	}
 
@@ -275,7 +293,7 @@ namespace isocmd_tests {
 			std::cout << "PASS: interactive main menu, submenus, settings, import and resize\n";
 			return 0;
 		} catch (const std::exception& e) {
-			std::cerr << "FAIL: interactive navigation: " << e.what() << '\n'; return 1;
+			std::cerr << "FAIL: interactive navigation: " << terminal_diagnostics::preview(e.what()) << '\n'; return 1;
 		}
 	}
 } // namespace isocmd_tests

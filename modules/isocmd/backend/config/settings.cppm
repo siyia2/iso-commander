@@ -108,10 +108,17 @@ export {
 	 */
 	bool writeConfig(const std::string& configPath, const std::map<std::string, std::string>& config);
 
-	/**
-	 * @brief Writes the global configuration cache to disk and reports errors on failure.
-	 */
-	bool flushCache(const std::string& configPath);
+	/** @brief Configuration persistence failure category. */
+	enum class ConfigError { AccessFailed };
+
+	/** @brief Structured configuration persistence diagnostic. */
+	struct ConfigDiagnostic {
+		ConfigError error;
+		std::string path;
+	};
+
+	/** @brief Persist cached settings and return a diagnostic on failure. */
+	std::optional<ConfigDiagnostic> flushCache(const std::string& configPath);
 
 	/**
 	 * @brief Propagates cached configuration values to live runtime state and UI settings.

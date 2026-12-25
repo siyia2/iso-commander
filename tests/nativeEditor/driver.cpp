@@ -9,6 +9,8 @@ import std;
 import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;
 
+#include "../common/terminalDiagnostics.h"
+
 namespace {
 	using namespace std::chrono;
 
@@ -839,7 +841,8 @@ int main() {
 		check(posix::exited(status) && posix::exitStatus(status) == 0, "child result");
 		std::cout << "PASS: native editor PTY regression (" << (std::getenv("LC_ALL") ? std::getenv("LC_ALL") : "default locale") << ")\n";
 		return 0;
-	} catch (const std::exception& e) { std::cerr << e.what() << "\n" << p.output.substr(p.output.size() > 2000 ? p.output.size() - 2000:0) << '\n';
+	} catch (const std::exception& e) { std::cerr << isocmd_tests::terminal_diagnostics::preview(e.what());
+		isocmd_tests::terminal_diagnostics::printOutput(p.output);
 		return 1;
 	}
 }

@@ -15,6 +15,7 @@ import isocmd.backend.text.sort;
 import isocmd.backend.text.manipulation;
 import isocmd.frontend.util.output.bar.progress;
 import isocmd.backend.ops.mounts.records;
+import isocmd.frontend.util.display.diagnostics;
 import isocmd.frontend.util.output.verbose;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.backend.ops.shared.results;
@@ -25,7 +26,7 @@ import isocmd.frontend.util.terminal.control;
 import isocmd.backend.ops.mounts.mount;
 import isocmd.backend.ops.mounts.umount;
 import isocmd.backend.threadpool.threadpool;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 
 namespace fs = std::filesystem;
 
@@ -253,11 +254,17 @@ void IsoCli::printSummary(std::string_view operation, const OperationResultCount
 			forEachUmountLine(kind == MountRecKind::Completed, emit);
 		}
 	};
-	group(verboseResults.view().operationCompleted, MountRecKind::Completed);
+	const auto& results = verboseResults.view();
+	const bool structured = !results.conversionRecords.empty();
+	auto completed = structured ? results.operationCompleted : std::unordered_set<std::string>{};
+	auto failed = structured ? results.operationFailed : std::unordered_set<std::string>{};
+	auto skipped = structured ? results.operationSkipped : std::unordered_set<std::string>{};
+	collectConversionDiagnostics(completed, failed, skipped);
+	group(structured ? completed : results.operationCompleted, MountRecKind::Completed);
 	if (!unmount) {
-		group(verboseResults.view().operationSkipped, MountRecKind::Skipped);
+		group(structured ? skipped : results.operationSkipped, MountRecKind::Skipped);
 	}
-	group(verboseResults.view().operationFailed, MountRecKind::Failed);
+	group(structured ? failed : results.operationFailed, MountRecKind::Failed);
 
 	const auto title = unmount ? "Unmount" : operation == "mount" ? "Mount" : "Conversion";
 	std::cout << "\n" << title << " summary:\n Successful: " << counts.successful << "\n";

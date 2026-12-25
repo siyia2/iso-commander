@@ -34,7 +34,7 @@ import isocmd.frontend.util.prompts.pause;
 import isocmd.backend.infra.scopeGuards;
 import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.util.terminal.syncOutput;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.ops.shared.results;
 import isocmd.frontend.util.output.verbose;
 import isocmd.backend.converters.shared.imageFormat;

@@ -13,6 +13,7 @@ import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.frontend.tui.nav.menu;
 import isocmd.backend.config.settings;
+import isocmd.frontend.util.display.appearance;
 import isocmd.frontend.tui.config.settingsEditor;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.search.images.cache;
@@ -29,7 +30,7 @@ import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.backend.threadpool.threadpool;
 import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.util.terminal.syncOutput;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.write2usb.state.draining;
 import isocmd.backend.converters.shared.imageFormat;
 
@@ -302,6 +303,7 @@ int main(int argc, char* argv[]) {
 
 	// User-defined folder paths and settings.
 	std::map<std::string, std::string> config = readUserConfigLists(GlobalState::configPath);
+	applyAppearanceSettings(config);
 
 	// --- Version & Utility Command Dispatch ---
 	if (auto cliExitCode = tryExecuteCliMode(argc, argv)) {

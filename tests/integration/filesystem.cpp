@@ -10,8 +10,10 @@
 import isocmd.backend.ops.cpMvRm.engine;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.ops.shared.results;
+import isocmd.backend.ops.shared.diagnostics;
+import isocmd.frontend.util.display.diagnostics;
 import isocmd.frontend.util.output.verbose;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.database.core;
 import isocmd.backend.search.isoTraversal;
 import isocmd.backend.search.reporting;
@@ -46,10 +48,11 @@ namespace isocmd_tests {
 	 * @brief Check abbreviated source and destination labels in transfer errors.
 	 */
 	static void checkCompactTransferErrors() {
-		std::unordered_set<std::string> successes, errors; std::mutex mutex;
-		BatchReporter reporter(successes, errors, mutex);
+		std::unordered_set<std::string> successes, errors;
+		std::vector<diagnostics::TransferRecord> records;
+
 		std::atomic<std::size_t> done{0}, failed{0}; std::atomic<bool> ok{true};
-		OperationContext ctx{reporter, &done, &failed, ok, {}, nullptr};
+		OperationContext ctx{records, &done, &failed, ok, {}, nullptr};
 		const std::pair<std::errc, std::string_view> cases[] = {
 			{std::errc::permission_denied, "NoAccess"},
 			{std::errc::no_such_file_or_directory, "MissingFile"},
@@ -61,7 +64,9 @@ namespace isocmd_tests {
 		for (const auto& [code, status] : cases) {
 			logOperationResult(ctx, {{}, {}, "test", "source.iso", "test/", "dest.iso"},
 			                   false, std::make_error_code(code));
-			reporter.flush();
+			for (const auto& record : records) {
+				(record.outcome == diagnostics::Outcome::Completed ? successes : errors).insert(formatTransferDiagnostic(record));
+			}
 			const auto suffix = std::string(colors.success_label) + ": " +
 				std::string(status == "MissingFile" ? themes.missingLabel : colors.error_label) +
 				std::string(status) + std::string(UI::Palette::BoldReset);
@@ -104,6 +109,46 @@ namespace isocmd_tests {
 		CHECK(readFile(src) == "replacement");
 	}
 
+	/** @brief Verify removal batch diagnostics, accounting and filesystem effects. */
+	static void checkStructuredRemoval() {
+		TempDir tmp;
+		const auto src = tmp.path / "source.iso";
+		const auto missing = tmp.path / "missing.iso";
+		const auto blocked = tmp.path / "blocked.iso";
+		writeFile(src, "payload");
+		fs::create_directory(blocked);
+		writeFile(blocked / "keep", "sentinel");
+		std::vector<std::string> sources{src.string(), missing.string(), blocked.string()};
+		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, cancelled{0};
+		std::vector<std::string> paths;
+		std::mutex mutex;
+		FileOperationOptions options{sources, {}, FileOperation::Remove};
+		FileOperationProgress progress{bytes, done, failed, paths, mutex, &cancelled};
+		clearGlobalVerboseSets();
+		executeFileOperationChunk(options, {1, 2, 3}, progress);
+		CHECK(done == 1 && failed == 2 && cancelled == 0 && bytes == 7);
+		CHECK(!fs::exists(src) && readFile(blocked / "keep") == "sentinel" && paths.empty());
+		const auto& results = verboseResults.view();
+		CHECK(results.operationCompleted.empty() && results.operationFailed.empty());
+		CHECK(results.transferRecords.size() == 3);
+		using namespace diagnostics;
+		const auto& success = results.transferRecords[0];
+		CHECK(success.kind == Kind::Removal && success.outcome == Outcome::Completed && success.error == Error::None);
+		CHECK(success.sourceFile == "source.iso" && success.destinationDir.empty() && success.destinationFile.empty());
+		CHECK(formatTransferDiagnostic(success).contains(": Deleted"));
+		CHECK(results.transferRecords[1].kind == Kind::Validation && results.transferRecords[1].error == Error::MissingFile);
+		CHECK(results.transferRecords[2].kind == Kind::Removal && results.transferRecords[2].error == Error::Failed);
+		clearGlobalVerboseSets();
+		writeFile(src, "payload");
+		GlobalState::g_operationCancelled.store(true);
+		executeFileOperationChunk(options, {1}, progress);
+		GlobalState::g_operationCancelled.store(false);
+		CHECK(fs::exists(src) && done == 1 && failed == 3 && cancelled == 1 && bytes == 7);
+		CHECK(results.transferRecords.size() == 1);
+		CHECK(results.transferRecords[0].kind == Kind::Removal && results.transferRecords[0].error == Error::Cancelled);
+		clearGlobalVerboseSets();
+	}
+
 	/**
 	 * @brief Exercise copy, move, delete and failure cleanup.
 	 */
@@ -115,21 +160,26 @@ namespace isocmd_tests {
 			payload[i] = static_cast<char>(i % 251);
 		}
 		writeFile(src, payload); writeFile(dst, "old");
-		std::unordered_set<std::string> successes, errors; std::mutex mutex;
-		BatchReporter reporter(successes, errors, mutex, 2);
+		std::unordered_set<std::string> successes, errors;
+		std::vector<diagnostics::TransferRecord> records;
+
 		std::atomic<std::size_t> done{0}, failed{0}, bytes{0}; std::atomic<bool> ok{true};
 		int ownershipCalls = 0;
-		OperationContext ctx{reporter, &done, &failed, ok, [&](const fs::path&) {++ownershipCalls;}, &bytes};
+		OperationContext ctx{records, &done, &failed, ok, [&](const fs::path&) {++ownershipCalls;}, &bytes};
 		CHECK(performBufferedCopyOperation(ctx, {src, dst, "test", "source.iso", "test/", "copy.iso"}));
 		CHECK(readFile(src) == payload && readFile(dst) == payload && copyPartials(dst.parent_path()).empty());
 		CHECK(done == 1 && failed == 0 && bytes == payload.size() && ownershipCalls == 1 && ok);
 		checkMoveAndDelete(ctx, dst, moved, payload, done, failed, bytes, ok);
-		reporter.flush(); CHECK(successes.size() == 3 && errors.size() == 1 && ownershipCalls == 2);
+		for (const auto& record : records) {
+			(record.outcome == diagnostics::Outcome::Completed ? successes : errors).insert(formatTransferDiagnostic(record));
+		}
+		CHECK(successes.size() == 3 && errors.size() == 1 && ownershipCalls == 2);
 		CHECK(errors.begin()->contains(std::string(resolveVerboseTheme().label) + ": " +
 		          std::string(getConversionThemeStrings().missingLabel) + "MissingFile") && !errors.begin()->contains('\n'));
 		checkCopyFailures(tmp.path, src, dst, payload, bytes);
 		checkCompactTransferErrors();
 		checkLongCopyPath();
+		checkStructuredRemoval();
 	}
 
 	struct TransferResult {
@@ -158,6 +208,31 @@ namespace isocmd_tests {
 		GlobalState::g_operationCancelled.store(cancel);
 		executeFileOperationChunk(options, {1}, progress);
 		GlobalState::g_operationCancelled.store(false);
+		{
+			const auto& results = verboseResults.view();
+			CHECK(results.operationCompleted.empty() && results.operationFailed.empty());
+			CHECK(results.transferRecords.size() == done.load() + failed.load());
+			std::size_t completedRecords = 0, failedRecords = 0, cancelledRecords = 0;
+			for (const auto& record : results.transferRecords) {
+				CHECK(record.sourceFile == src.filename().string());
+				CHECK((record.outcome == diagnostics::Outcome::Completed) == (record.error == diagnostics::Error::None));
+				CHECK(!formatTransferDiagnostic(record).empty());
+				if (record.kind == diagnostics::Kind::RetainedSource) {
+					CHECK(isMove && record.error == diagnostics::Error::RemoveSource);
+					CHECK(record.outcome == diagnostics::Outcome::Failed);
+					++completedRecords;
+				} else if (record.outcome == diagnostics::Outcome::Completed) {
+					++completedRecords;
+				} else {
+					++failedRecords;
+				}
+				if (record.error == diagnostics::Error::Cancelled) {
+					++cancelledRecords;
+				}
+			}
+			CHECK(completedRecords == done.load() && failedRecords == failed.load());
+			CHECK(cancelledRecords == cancelled.load());
+		}
 		clearGlobalVerboseSets();
 		return {done.load(), failed.load(), cancelled.load(), bytes.load(), std::move(paths)};
 	}
@@ -411,6 +486,11 @@ namespace isocmd_tests {
 			}
 		} restore{sourceDir};
 		fs::permissions(sourceDir, fs::perms::owner_read | fs::perms::owner_exec);
+		const auto single = runTransfer(src, {a});
+		CHECK(single.done == 1 && single.failed == 0 && single.bytes == 8);
+		CHECK(single.paths == std::vector<std::string>{(a/src.filename()).string()});
+		CHECK(readFile(src) == "fallback" && readFile(a/src.filename()) == "fallback");
+		fs::remove(a/src.filename());
 		const auto result = runTransfer(src, {a, b});
 		// Both copies succeeded, but removing the source still fails just as
 		// in the original multi-destination copy/remove implementation.

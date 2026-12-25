@@ -25,7 +25,7 @@ import isocmd.backend.search.reporting;
 import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.util.terminal.size;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.ops.shared.results;
 import isocmd.frontend.util.output.verbose;
 import isocmd.backend.text.manipulation;

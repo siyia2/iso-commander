@@ -9,6 +9,7 @@
 
 import isocmd.backend.config.settings;
 import isocmd.backend.config.display;
+import isocmd.frontend.util.display.diagnostics;
 
 namespace isocmd_tests {
 	/**
@@ -161,5 +162,11 @@ namespace isocmd_tests {
 		verifyConfigOrder(file);
 		CHECK(readFile(file).find("# --- Write2USB Settings ---\n") != std::string::npos);
 		verifyUsbSettingsPersistence(file);
+		const auto failure = flushCache(tmp.path.string());
+		CHECK(failure && failure->error == ConfigError::AccessFailed);
+		CHECK(failure->path == tmp.path.string());
+		CHECK(formatConfigDiagnostic(*failure).find("Error: Unable to access configuration file: ") != std::string::npos);
+		CHECK(formatConfigDiagnostic(*failure).find(tmp.path.string()) != std::string::npos);
+		CHECK(!flushCache(file));
 	}
 } // namespace isocmd_tests

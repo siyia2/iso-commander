@@ -154,7 +154,7 @@ namespace isocmd_tests {
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout<<"PASS: USB progress, cancellation and resize\n";
 			return 0;
-		} catch (const std::exception& e) { std::cerr<<"FAIL: USB progress screen: "<<e.what()<<'\n'; return 1; }
+		} catch (const std::exception& e) { std::cerr<<"FAIL: USB progress screen: "<<terminal_diagnostics::preview(e.what())<<'\n'; return 1; }
 	}
 
 	/**
@@ -265,7 +265,7 @@ namespace isocmd_tests {
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout << "PASS: shared progress cancellation, results, resize and history\n";
 			return 0;
-		} catch (const std::exception& e) { std::cerr << "FAIL: shared progress: " << e.what() << '\n'; return 1; }
+		} catch (const std::exception& e) { std::cerr << "FAIL: shared progress: " << terminal_diagnostics::preview(e.what()) << '\n'; return 1; }
 	}
 
 	/**
@@ -312,6 +312,6 @@ namespace isocmd_tests {
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout << "PASS: live ISO/image progress resize, clipping and final counts\n";
 			return 0;
-		} catch (const std::exception& e) { std::cerr << "FAIL: search progress: " << e.what() << '\n'; return 1; }
+		} catch (const std::exception& e) { std::cerr << "FAIL: search progress: " << terminal_diagnostics::preview(e.what()) << '\n'; return 1; }
 	}
 } // namespace isocmd_tests

@@ -22,7 +22,7 @@ import isocmd.frontend.tui.input.history;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.util.terminal.syncOutput;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 
 /**
  * @brief Counts non-empty lines in a file.

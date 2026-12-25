@@ -12,12 +12,8 @@
 module isocmd.backend.write2usb.device.pairValidation;
 
 import std;
-import isocmd.backend.write2usb.state.task;
 import isocmd.backend.text.manipulation;
-import isocmd.backend.app.execMode;
-import isocmd.backend.display.themes;
 import isocmd.backend.write2usb.device.discovery;
-import isocmd.backend.units.size;
 import isocmd.backend.write2usb.state.task;
 import isocmd.backend.write2usb.state.draining;
 
@@ -28,71 +24,6 @@ namespace fs = std::filesystem;
  */
 
 namespace WriteValidation {
-	/**
-	 * @brief Builds a themed error message that has no associated path.
-	 *
-	 * - @p wt  Active write theme.
-	 * - @p msg Message text (e.g. "Root privileges are required").
-	 * @return The message prefixed with the error label colour and terminated
-	 *         with a colour reset.
-	 */
-	std::string plainErr(const WriteTheme& wt, const std::string& msg) {
-		std::string result;
-		appendText(result, {wt.errLabel, msg, wt.editorResetCol});
-		return result;
-	}
-
-	/**
-	 * @brief Builds a themed error message of the form "'<path>' <message>".
-	 *
-	 * The path is rendered in the theme's path colour and the message in the
-	 * error label colour.
-	 *
-	 * - @p wt   Active write theme.
-	 * - @p path Path to display, quoted, at the start of the message.
-	 * - @p msg  Message text; include a leading space (e.g. " is not an ISO file").
-	 * @return The fully coloured message string.
-	 */
-	std::string pathErr(const WriteTheme& wt, const std::string& path, const std::string& msg) {
-		std::string s;
-		appendText(s, {wt.errPath, "'", path, "'", wt.editorResetCol, wt.errLabel, msg, wt.editorResetCol});
-		return s;
-	}
-
-	/**
-	 * @brief Prints a themed "Validation errors:" block to stderr.
-	 *
-	 * Each entry is printed as an indented bullet. Entries are expected to be
-	 * already themed (see plainErr and pathErr). Single-line CLI diagnostics
-	 * receive a terminating period; interactive messages and multiline
-	 * capacity details retain their original presentation.
-	 *
-	 * - @p wt   Active write theme.
-	 * - @p errs Pre-formatted error messages.
-	 */
-	void printValidationErrors(const WriteTheme& wt, const std::vector<std::string>& errs) {
-		std::cerr << "\n" << wt.errLabel << "Validation errors:" << wt.editorResetCol << wt.bold << "\n";
-		const bool nonInteractive = GlobalState::isNonInteractive.load();
-		for (const auto& e : errs) {
-			std::cerr << " \u2022 ";
-			// Insert punctuation before the trailing palette reset, not after it.
-			std::string_view message = e;
-			if (nonInteractive && message.find('\n') == std::string_view::npos &&
-				message.ends_with(wt.editorResetCol)) {
-				message.remove_suffix(wt.editorResetCol.size());
-				std::cerr << message;
-				if (!message.empty() && message.back() != '.') {
-					std::cerr << '.';
-				}
-				std::cerr << wt.editorResetCol;
-			} else {
-				std::cerr << e;
-			}
-			std::cerr << wt.bold << "\n";
-		}
-		std::cerr << wt.editorResetCol << (nonInteractive ? "\n" : "");
-	}
-
 	/**
 	 * @brief Reports whether a block device still has write I/O in flight.
 	 *
@@ -146,79 +77,64 @@ namespace WriteValidation {
 	 *    process, which the in-process set cannot track.
 	 * -# The device size can be determined (getBlockDeviceSize).
 	 *
-	 * - @p wt     Active write theme.
-	 * - @p device Path used for the checks (canonical /dev/sdX).
+		 * - @p device Path used for the checks (canonical /dev/sdX).
 	 * - @p shown  Path displayed in error messages (what the user typed).
 	 * - @p size Device size in bytes; only valid when no error is returned.
 	 * - @p paths Filesystem roots for device discovery and validation.
 	 * @return An error message for the first failed check, or std::nullopt if the
 	 *         device is ready for writing.
 	 */
-	static std::optional<std::string> checkDeviceWithSnapshot(const WriteTheme& wt, const std::string& device,
+	static std::optional<UsbValidationRecord> checkDeviceWithSnapshot(const std::string& device,
 		const std::string& shown, std::uint64_t& size,
 		const DeviceDiscoveryPaths& paths, const std::vector<std::string>* mounts,
 		std::optional<std::uint64_t> confirmedSize) {
 		if (!isRemovableUsbDevice(device, paths)) {
-			return pathErr(wt, shown, " is not a removable USB block device");
+			return UsbValidationRecord{UsbValidationError::NotRemovable, shown, {}, {}, 0, 0};
 		}
 
 		if (g_drainingManager.isDeviceDraining(device)) {
-			return pathErr(wt, shown, " is still draining a cancelled write");
+			return UsbValidationRecord{UsbValidationError::Draining, shown, {}, {}, 0, 0};
 		}
 
 		if (mounts ? isDeviceMounted(device, paths, *mounts) : isDeviceMounted(device, paths)) {
-			return pathErr(wt, shown, " or its partitions are mounted");
+			return UsbValidationRecord{UsbValidationError::Mounted, shown, {}, {}, 0, 0};
 		}
 
 		if (isDeviceBusy(device, paths)) {
-			return pathErr(wt, shown, " has pending kernel-level tasks");
+			return UsbValidationRecord{UsbValidationError::Busy, shown, {}, {}, 0, 0};
 		}
 
 		size = confirmedSize ? *confirmedSize : getBlockDeviceSize(device, paths);
 		if (size == 0) {
-			std::string e;
-			appendText(
-				e, {wt.errLabel, "Failed to get size for ", wt.errPath, "'", shown, "'", wt.editorResetCol});
-			return e;
+			return UsbValidationRecord{UsbValidationError::SizeUnavailable, shown, {}, {}, 0, 0};
 		}
 		return std::nullopt;
 	}
 
 	/** @brief Validate a device using live metadata and mount information. */
-	std::optional<std::string> checkDevice(const WriteTheme& wt, const std::string& device,
+	std::optional<UsbValidationRecord> checkDevice(const std::string& device,
 		const std::string& shown, std::uint64_t& size, const DeviceDiscoveryPaths& paths) {
-		return checkDeviceWithSnapshot(wt, device, shown, size, paths, nullptr, std::nullopt);
+		return checkDeviceWithSnapshot(device, shown, size, paths, nullptr, std::nullopt);
 	}
 
 	/**
 	 * @brief Checks that an ISO fits on a device.
 	 *
-	 * - @p wt         Active write theme.
 	 * - @p iso        ISO to be written.
 	 * - @p device     Device path, used for the message and to look up the
 	 *                   drive name.
 	 * - @p deviceSize Device capacity in bytes (as returned by checkDevice).
-	 * @return A themed validation error with aligned size details (filename,
+	 * @return A structured validation error with aligned size details (filename,
 	 *         device path, drive name), or std::nullopt if the ISO fits.
 	 */
-	std::optional<std::string> checkCapacity(const WriteTheme& wt, const IsoInfo& iso,
+	std::optional<UsbValidationRecord> checkCapacity(const IsoInfo& iso,
 		const std::string& device, std::uint64_t deviceSize) {
 		if (iso.size <= deviceSize) {
 			return std::nullopt;
 		}
 
-		std::string e;
-		appendText(e, {wt.errLabel, "ISO exceeds target device capacity:\n"});
-		auto sizeLabel = [&](std::string_view label, std::string_view size) {
-			appendText(e, {wt.errLabel, label, wt.sizeCol, size, " ", wt.editorResetCol,
-				UI::Palette::DimGray, "("});
-		};
-		sizeLabel("    ISO    = ", iso.sizeStr);
-		appendText(e, {wt.fileCol, iso.filename, UI::Palette::DimGray, ")\n"});
-		sizeLabel("    Device = ", formatFileSize(deviceSize));
-		appendText(e, {wt.warnLabel, device, wt.infoLabel, " <", getDriveName(device), ">",
-			UI::Palette::DimGray, ")", wt.editorResetCol});
-		return e;
+		return UsbValidationRecord{UsbValidationError::CapacityExceeded, device, iso.filename,
+			getDriveName(device), iso.size, deviceSize};
 	}
 } // namespace WriteValidation
 
@@ -253,20 +169,19 @@ static std::vector<std::pair<IsoInfo, std::string>> validateDeviceBatch(
 	const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
 	const std::vector<IsoInfo>& selectedIsos,
 	bool noPermissions,
-	std::vector<std::string>& validationErrors,
+	std::vector<UsbValidationRecord>& validationErrors,
 	const std::vector<std::pair<std::string, std::uint64_t>>* confirmedSizes) {
 	using namespace WriteValidation;
-	const WriteTheme wt = getWriteTheme();
 
 	std::vector<std::pair<IsoInfo, std::string>> validPairs;
 
 	if (noPermissions) {
-		validationErrors.push_back(plainErr(wt, "Root privileges are required"));
+		validationErrors.push_back({UsbValidationError::RootRequired, {}, {}, {}, 0, 0});
 		return {};
 	}
 
 	if (confirmedSizes && confirmedSizes->size() != deviceMap.size()) {
-		validationErrors.emplace_back("Device mappings changed; select the devices again");
+		validationErrors.push_back({UsbValidationError::MappingsChanged, {}, {}, {}, 0, 0});
 		return {};
 	}
 	const auto mounts = confirmedSizes ? readMountSources() : std::vector<std::string>{};
@@ -279,12 +194,12 @@ static std::vector<std::pair<IsoInfo, std::string>> validateDeviceBatch(
 			const auto found = std::ranges::find(*confirmedSizes, device,
 				&std::pair<std::string, std::uint64_t>::first);
 			if (found == confirmedSizes->end()) {
-				validationErrors.emplace_back("Device mappings changed; select the devices again");
+				validationErrors.push_back({UsbValidationError::MappingsChanged, {}, {}, {}, 0, 0});
 				return {};
 			}
 			size = found->second;
 		}
-		if (auto err = checkDeviceWithSnapshot(wt, device, device, deviceSize, {},
+		if (auto err = checkDeviceWithSnapshot(device, device, deviceSize, {},
 			confirmedSizes ? &mounts : nullptr, size)) {
 			validationErrors.push_back(std::move(*err));
 			if (confirmedSizes) {
@@ -292,7 +207,7 @@ static std::vector<std::pair<IsoInfo, std::string>> validateDeviceBatch(
 			}
 			continue;
 		}
-		if (auto err = checkCapacity(wt, iso, device, deviceSize)) {
+		if (auto err = checkCapacity(iso, device, deviceSize)) {
 			validationErrors.push_back(std::move(*err));
 			if (confirmedSizes) {
 				return {};
@@ -309,7 +224,7 @@ static std::vector<std::pair<IsoInfo, std::string>> validateDeviceBatch(
 std::vector<std::pair<IsoInfo, std::string>> validateDevices(
 	const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
 	const std::vector<IsoInfo>& selectedIsos, bool noPermissions,
-	std::vector<std::string>& validationErrors) {
+	std::vector<UsbValidationRecord>& validationErrors) {
 	return validateDeviceBatch(deviceMap, selectedIsos, noPermissions, validationErrors, nullptr);
 }
 
@@ -317,7 +232,7 @@ std::vector<std::pair<IsoInfo, std::string>> validateDevices(
 std::vector<std::pair<IsoInfo, std::string>> validateConfirmedDevices(
 	const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
 	const std::vector<IsoInfo>& selectedIsos, bool noPermissions,
-	std::vector<std::string>& validationErrors, const std::vector<std::pair<std::string, std::uint64_t>>& confirmedSizes) {
+	std::vector<UsbValidationRecord>& validationErrors, const std::vector<std::pair<std::string, std::uint64_t>>& confirmedSizes) {
 	return validateDeviceBatch(deviceMap, selectedIsos, noPermissions, validationErrors, &confirmedSizes);
 }
 
@@ -352,54 +267,52 @@ std::vector<std::pair<IsoInfo, std::string>> validateConfirmedDevices(
  *
  * @param pairString   Raw input containing semicolon-separated mappings.
  * @param isoCount Number of selected images, used to bound valid indices.
- * @param[out] errors  Cleared, then populated with human-readable error
- *                     messages.
+ * @param[out] errors  Cleared, then populated with structured validation
+ *                     records.
  * @return Vector of valid (1-based index, canonical device path) pairs.
  */
 std::vector<std::pair<std::size_t, std::string>> parseDeviceMappings(const std::string& pairString,
-	std::size_t isoCount, std::vector<std::string>& errors) {
+	std::size_t isoCount, std::vector<UsbValidationRecord>& errors) {
 	std::vector<std::pair<std::size_t, std::string>> deviceMap;
 	std::unordered_set<std::string> usedDevices;
 	std::vector<bool> mapped(isoCount);
-	const auto wt = getWriteTheme();
 	errors.clear();
 
-	auto error = [&](std::string_view label, std::string_view value, std::string_view suffix = "") {
-		auto& message = errors.emplace_back();
-		appendText(message, {wt.warnLabel, label, "'", wt.errLabel, value, wt.warnLabel, "'", suffix});
+	auto error = [&](UsbValidationError kind, std::string_view value) {
+		errors.push_back({kind, std::string(value), {}, {}, 0, 0});
 	};
 
 	auto parse = [&](std::string_view pair) {
 		const auto sep = pair.find('>');
 		if (sep == pair.npos) {
-			return error("Invalid pair format: ", pair);
+			return error(UsbValidationError::InvalidPair, pair);
 		}
 		const auto indexStr = trimMappingPart(pair.substr(0, sep));
 		if (indexStr.empty()) {
-			return error("Invalid index: ", indexStr);
+			return error(UsbValidationError::InvalidIndex, indexStr);
 		}
 
 		std::size_t index = 0;
 		const auto [end, status] = std::from_chars(indexStr.data(), indexStr.data() + indexStr.size(), index);
 		if (status != std::errc{} || end != indexStr.data() + indexStr.size()) {
-			return error("Invalid index: ", indexStr);
+			return error(UsbValidationError::InvalidIndex, indexStr);
 		}
 		if (!index || index > isoCount) {
-			return error("Invalid index ", indexStr);
+			return error(UsbValidationError::IndexOutOfRange, indexStr);
 		}
 
 		const auto device = trimMappingPart(pair.substr(sep + 1));
 		if (!device.starts_with("/dev/")) {
-			return error("Invalid device path: ", device);
+			return error(UsbValidationError::InvalidDevicePath, device);
 		}
 
 		std::error_code ec;
 		auto path = fs::canonical(device, ec).string();
 		if (ec) {
-			return error("Device not found: ", device);
+			return error(UsbValidationError::DeviceNotFound, device);
 		}
 		if (!usedDevices.insert(path).second) {
-			return error("Device ", path, " used multiple times");
+			return error(UsbValidationError::DuplicateDevice, path);
 		}
 		deviceMap.emplace_back(index, std::move(path));
 		mapped[index - 1] = true;
@@ -414,7 +327,7 @@ std::vector<std::pair<std::size_t, std::string>> parseDeviceMappings(const std::
 	}
 	for (std::size_t i = 0; i < isoCount; ++i) {
 		if (!mapped[i]) {
-			error("Missing mapping for ISO ", std::to_string(i + 1));
+			error(UsbValidationError::MissingMapping, std::to_string(i + 1));
 		}
 	}
 

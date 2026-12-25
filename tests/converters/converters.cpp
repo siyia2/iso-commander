@@ -5,6 +5,8 @@
 import isocmd.backend.ops.convert;
 import isocmd.backend.converters.api;
 import isocmd.backend.ops.shared.results;
+import isocmd.backend.ops.shared.diagnostics;
+import isocmd.frontend.util.display.diagnostics;
 import isocmd.frontend.util.output.verbose;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.converters.shared.imageFormat;
@@ -76,11 +78,18 @@ namespace isocmd_tests {
 		for (const auto& path : outputs) {
 			CHECK(readFile(path) == std::string(2048, 'x'));
 		}
-		CHECK(verboseResults.view().operationCompleted.size() == 51);
-		CHECK(verboseResults.view().operationSkipped.size() == 1);
-		CHECK(verboseResults.view().operationFailed.size() == 1);
-		CHECK(verboseResults.view().operationFailed.begin()->contains("MissingFile"));
-		CHECK(verboseResults.view().operationSkipped.begin()->contains("ISOalrExists"));
+		const auto& results = verboseResults.view();
+		CHECK(results.conversionRecords.size() == 53);
+		CHECK(results.operationCompleted.empty() && results.operationFailed.empty() && results.operationSkipped.empty());
+		CHECK(results.conversionRecords.front().error == diagnostics::Error::MissingFile);
+		CHECK(results.conversionRecords.back().outcome == diagnostics::ConversionOutcome::Skipped);
+		std::unordered_set<std::string> completed, failures, skips;
+		collectConversionDiagnostics(completed, failures, skips);
+		CHECK(completed.size() == 51);
+		CHECK(skips.size() == 1);
+		CHECK(failures.size() == 1);
+		CHECK(failures.begin()->contains("MissingFile"));
+		CHECK(skips.begin()->contains("ISOalrExists"));
 		clearGlobalVerboseSets();
 	}
 

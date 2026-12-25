@@ -8,6 +8,7 @@
 module isocmd.frontend.tui.write2usb.mapping;
 
 import std;
+import isocmd.frontend.util.display.diagnostics;
 import isocmd.frontend.tui.info.help;
 import isocmd.frontend.util.output.verbose;
 import isocmd.backend.platform.posix;
@@ -22,7 +23,7 @@ import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.util.terminal.size;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.text.manipulation;
 import isocmd.backend.infra.scopeGuards;
 import isocmd.frontend.tui.write2usb.guards;
@@ -405,6 +406,16 @@ namespace {
 	}
 
 
+	/** @brief Render structured validation errors before displaying the prompt. */
+	std::vector<std::string> renderValidationErrors(const std::vector<UsbValidationRecord>& records) {
+		std::vector<std::string> messages;
+		messages.reserve(records.size());
+		for (const auto& record : records) {
+			messages.push_back(formatUsbValidationDiagnostic(record));
+		}
+		return messages;
+	}
+
 	/** @brief Read a mapping while refreshing the displayed device snapshot on the UI thread. */
 	std::optional<std::string> readDeviceMapping(
 		MappingPrompt::DevicePrompt& devicePrompt, std::vector<std::string>& usbDevices,
@@ -467,7 +478,7 @@ namespace {
 		const std::vector<std::pair<IsoInfo, std::string>>& validPairs,
 		const std::vector<DeviceIdentity>& deviceIdentities,
 		const MappingPrompt::DevicePrompt& devicePrompt, WriteMapping::Discover discover,
-		std::vector<std::string>& validationErrors) {
+		std::vector<UsbValidationRecord>& validationErrors) {
 		// Compare only confirmed targets against the selection snapshot; unrelated
 		// hotplug events must not invalidate an otherwise unchanged mapping.
 		const auto currentDevices = discover();
@@ -483,7 +494,7 @@ namespace {
 			if (previous == deviceIdentities.end() || current == currentIdentities.end() ||
 				*previous != *current || info == devicePrompt.deviceInfos.end() || info->error ||
 				info->size != size || info->driveName != getDriveName(device)) {
-				validationErrors.emplace_back("Device validation failed");
+				validationErrors.push_back({UsbValidationError::IdentityChanged, {}, {}, {}, 0, 0});
 				return {};
 			}
 		}
@@ -494,7 +505,7 @@ namespace {
 	std::vector<std::pair<IsoInfo, std::string>> revalidateConfirmedMappings(
 		const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
 		const std::vector<IsoInfo>& sortedIsos, WriteMapping::Validate validate,
-		bool noPermissions, std::size_t expectedCount, std::vector<std::string>& validationErrors,
+		bool noPermissions, std::size_t expectedCount, std::vector<UsbValidationRecord>& validationErrors,
 		WriteMapping::ValidateConfirmed validateConfirmed, const std::vector<std::pair<std::string, std::uint64_t>>& sizes) {
 		if (!validationErrors.empty()) {
 			return {};
@@ -506,7 +517,7 @@ namespace {
 			return {};
 		}
 		if (checkedPairs.size() != expectedCount) {
-			validationErrors.emplace_back("Device mappings changed; select the devices again");
+			validationErrors.push_back({UsbValidationError::MappingsChanged, {}, {}, {}, 0, 0});
 			return {};
 		}
 		return checkedPairs;
@@ -587,17 +598,17 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 
 		editorAddHistory(*deviceInput);
 
-		std::vector<std::string> parseErrors;
+		std::vector<UsbValidationRecord> parseErrors;
 		auto deviceMap = parseDeviceMappings(mainInputString, sortedIsos.size(), parseErrors);
 		if (!parseErrors.empty()) {
-			handlePromptErrors(devicePrompt, mainInputString, parseErrors, wt, false, false);
+			handlePromptErrors(devicePrompt, mainInputString, renderValidationErrors(parseErrors), wt, false, false);
 			continue;
 		}
 
-		std::vector<std::string> validationErrors;
+		std::vector<UsbValidationRecord> validationErrors;
 		auto validPairs = validate(deviceMap, sortedIsos, noPermissions, validationErrors);
 		if (!validationErrors.empty()) {
-			handlePromptErrors(devicePrompt, mainInputString, validationErrors, wt, noPermissions, true);
+			handlePromptErrors(devicePrompt, mainInputString, renderValidationErrors(validationErrors), wt, noPermissions, true);
 			continue;
 		}
 
@@ -616,7 +627,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 				GlobalState::g_operationCancelled.store(false);
 				return checkedPairs;
 			}
-			handlePromptErrors(devicePrompt, mainInputString, validationErrors, wt, false, true);
+			handlePromptErrors(devicePrompt, mainInputString, renderValidationErrors(validationErrors), wt, false, true);
 			pendingInput.clear();
 			continue;
 		}

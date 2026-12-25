@@ -19,7 +19,7 @@ import isocmd.frontend.tui.list.view;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.util.terminal.size;
 import isocmd.frontend.util.terminal.textWidth;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.text.manipulation;
 
 namespace fs = std::filesystem;

@@ -8,7 +8,7 @@
 export module isocmd.backend.ops.cpMvRm.engine;
 
 import std;
-import isocmd.backend.ops.shared.results;
+import isocmd.backend.ops.shared.diagnostics;
 import isocmd.backend.platform.posix;
 
 export {
@@ -146,9 +146,9 @@ export {
 	 */
 	struct OperationContext {
 		/**
-		 * @brief Batched message output
+		 * @brief Worker-local structured diagnostics.
 		 */
-		BatchReporter& reporter;
+		std::vector<diagnostics::TransferRecord>& records;
 
 		/**
 		 * @brief Successful operation counter
@@ -177,10 +177,8 @@ export {
 		std::atomic<std::size_t>* cancelledTasks = nullptr;
 		CopyRecovery* recovery = nullptr;
 
-		/**
-		 * @brief Account for one failed task, including observed cancellation.
-		 */
-		void fail(std::string message, bool cancelled = false);
+		/** @brief Account for one failed task, including observed cancellation. */
+		void accountFailure(bool cancelled);
 	};
 
 	/**

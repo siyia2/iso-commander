@@ -14,7 +14,7 @@ import isocmd.backend.config.paths;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.util.terminal.syncOutput;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 
 /**
  * @brief Validates whether a folder-path history file is effectively empty.

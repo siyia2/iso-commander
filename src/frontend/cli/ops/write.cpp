@@ -8,10 +8,11 @@
 module isocmd.frontend.cli.automation;
 
 import std;
+import isocmd.frontend.util.display.diagnostics;
 import isocmd.backend.text.manipulation;
 import isocmd.backend.platform.posix;
 import isocmd.backend.threadpool.threadpool;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.write2usb.state.draining;
 import isocmd.backend.write2usb.device.pairValidation;
 import isocmd.backend.write2usb.iso.writer;
@@ -53,11 +54,11 @@ static bool validatePrerequisitesAndArgs(const ParsedArgs& args, const WriteThem
 	}
 
 	if (isoArgs.empty()) {
-		printValidationErrors(wt, {plainErr(wt, "No ISO files specified")});
+		UsbDiagnosticPresentation::printValidationErrors(wt, {UsbDiagnosticPresentation::plainErr(wt, "No ISO files specified")});
 		return false;
 	}
 	if (devArgs.empty()) {
-		printValidationErrors(wt, {plainErr(wt, "No target devices specified")});
+		UsbDiagnosticPresentation::printValidationErrors(wt, {UsbDiagnosticPresentation::plainErr(wt, "No target devices specified")});
 		return false;
 	}
 	if (isoArgs.size() != 1 && isoArgs.size() != devArgs.size()) {
@@ -65,7 +66,7 @@ static bool validatePrerequisitesAndArgs(const ParsedArgs& args, const WriteThem
 		appendText(message, {"Got ", std::to_string(isoArgs.size()), " ISOs and ",
 			std::to_string(devArgs.size()),
 			" devices; use 1 ISO for all devices, or one device per ISO"});
-		printValidationErrors(wt, {plainErr(wt, message)});
+		UsbDiagnosticPresentation::printValidationErrors(wt, {UsbDiagnosticPresentation::plainErr(wt, message)});
 		return false;
 	}
 	return true;
@@ -93,18 +94,18 @@ static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs
 		std::error_code ec;
 		fs::path p(raw);
 		if (!fs::is_regular_file(p, ec)) {
-			errors.push_back(pathErr(wt, raw, " is not a regular file"));
+			errors.push_back(UsbDiagnosticPresentation::pathErr(wt, raw, " is not a regular file"));
 			continue;
 		}
 		std::string ext = p.extension().string();
 		std::transform(ext.begin(), ext.end(), ext.begin(), static_cast<int (*)(int)>(std::tolower));
 		if (ext != ".iso") {
-			errors.push_back(pathErr(wt, raw, " is not an ISO file"));
+			errors.push_back(UsbDiagnosticPresentation::pathErr(wt, raw, " is not an ISO file"));
 			continue;
 		}
 		const auto size = fs::file_size(p, ec);
 		if (ec || size == 0) {
-			errors.push_back(pathErr(wt, raw, " is empty or unreadable"));
+			errors.push_back(UsbDiagnosticPresentation::pathErr(wt, raw, " is empty or unreadable"));
 			continue;
 		}
 		const fs::path canon = fs::canonical(p, ec);
@@ -140,12 +141,12 @@ static void validateDevices(const std::vector<std::string>& devArgs,
 		const std::string dev = ec ? raw : canon.string();
 
 		if (!seen.insert(dev).second) {
-			errors.push_back(pathErr(wt, raw, " is listed more than once"));
+			errors.push_back(UsbDiagnosticPresentation::pathErr(wt, raw, " is listed more than once"));
 			continue;
 		}
 		std::uint64_t size = 0;
-		if (auto err = checkDevice(wt, dev, raw, size)) {
-			errors.push_back(std::move(*err));
+		if (auto err = checkDevice(dev, raw, size)) {
+			errors.push_back(formatUsbValidationDiagnostic(*err));
 			continue;
 		}
 		devices.push_back(dev);
@@ -216,8 +217,8 @@ int handleWriteUsb(const ParsedArgs& args) {
 		pairs.reserve(devices.size());
 		for (std::size_t d = 0; d < devices.size(); ++d) {
 			const auto& iso = isos.size() == 1 ? isos.front() : isos[d];
-			if (auto error = checkCapacity(wt, iso, devices[d], deviceSizes[d])) {
-				errors.push_back(std::move(*error));
+			if (auto error = checkCapacity(iso, devices[d], deviceSizes[d])) {
+				errors.push_back(formatUsbValidationDiagnostic(*error));
 			} else {
 				pairs.emplace_back(iso, devices[d]);
 			}
@@ -231,7 +232,7 @@ int handleWriteUsb(const ParsedArgs& args) {
 		std::erase_if(errors, [&seenErrors](const auto& error) {
 			return !seenErrors.insert(error).second;
 		});
-		printValidationErrors(wt, errors);
+		UsbDiagnosticPresentation::printValidationErrors(wt, errors);
 		return 1;
 	}
 

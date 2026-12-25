@@ -8,7 +8,7 @@
 export module isocmd.frontend.util.write2usb.screen;
 
 import std;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.write2usb.state.task;
 
 export {

@@ -11,16 +11,12 @@ import std;
 import isocmd.backend.platform.fileOwnership;
 import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
-import isocmd.backend.display.themes;
 import isocmd.backend.ops.shared.results;
-import isocmd.backend.display.sourcePath;
+import isocmd.backend.ops.shared.diagnostics;
 import isocmd.backend.text.manipulation;
 
-/**
- * @brief Record one failure in the worker's batch and shared counters.
- */
-void OperationContext::fail(std::string message, bool cancelled) {
-	reporter.addError(std::move(message));
+/** @brief Account for a failure independently of its diagnostic representation. */
+void OperationContext::accountFailure(bool cancelled) {
 	if (cancelled && cancelledTasks) {
 		cancelledTasks->fetch_add(1, std::memory_order_relaxed);
 	}
@@ -31,7 +27,7 @@ void OperationContext::fail(std::string message, bool cancelled) {
 }
 
 /** @brief Classify source, destination and cleanup errors for transfer diagnostics. */
-enum class TransferError { SameFile, SourceCollision, MissingFile, Exists, RemoveSource };
+using TransferError = diagnostics::Error;
 
 /**
  * @brief Report a validation or source cleanup failure.
@@ -39,35 +35,15 @@ enum class TransferError { SameFile, SourceCollision, MissingFile, Exists, Remov
 static void reportErrorCpMvRm(OperationContext& ctx, TransferError errorType,
                               std::string_view srcDir, std::string_view srcFile,
                               std::string_view destDir = {}) {
-	const auto vt = getVerboseTheme();
-	const auto label = resolveVerboseTheme().label;
-	const std::string displaySrc = buildDisplaySrc(srcDir, srcFile);
-
-	std::string errorMsg;
-	errorMsg.reserve(256 + displaySrc.size());
-
-	errorMsg.append(vt.red).append("✗ ");
-	if (errorType == TransferError::SameFile) {
-		appendText(errorMsg, {vt.yellow, srcDir, "/", srcFile, label, ": ", vt.red, "SameFile"});
-	} else if (errorType == TransferError::SourceCollision) {
-		appendText(errorMsg, {vt.yellow, displaySrc, label, " → ", vt.yellow, destDir, srcFile, label, ": ",
-		                      vt.red, "SelectedSource"});
-	} else if (errorType == TransferError::Exists) {
-		appendText(errorMsg, {vt.yellow, displaySrc, label, " → ", vt.yellow, destDir, srcFile, label, ": ",
-		                      vt.red, "ISOalrExists (use -o)"});
-	} else if (errorType == TransferError::RemoveSource) {
-		appendText(errorMsg, {vt.yellow, displaySrc, label, ": ", vt.red, "RemoveSrcFailed"});
-	} else {
-		appendText(errorMsg, {vt.yellow, displaySrc, label, ": ", vt.purple, "MissingFile"});
-	}
-	errorMsg.append(vt.reset);
-	ctx.fail(std::move(errorMsg));
+	ctx.records.push_back({diagnostics::Kind::Validation, diagnostics::Outcome::Failed, errorType,
+		std::string(srcDir), std::string(srcFile), std::string(destDir), {}});
+	ctx.accountFailure(false);
 }
 
 /**
  * @brief Logs the final result of a move or copy operation.
  *
- * Updates the reporter and the operation-context counters.
+ * Updates structured records and the operation-context counters.
  */
 bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
                         bool success, const std::error_code& ec) {
@@ -75,36 +51,21 @@ bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
 	if (success && ctx.changeOwnership) {
 		ctx.changeOwnership(dst);
 	}
-	const CpMvRmColors colors = getCpMvRmColors();
-	const std::string displaySrc = buildDisplaySrc(srcDir, srcFile);
-
-	std::string msg;
-	msg.reserve(160 + displaySrc.size() + destDirProcessed.size() + destFile.size());
-	if (!success || ec) {
-		const bool cancelled = ec == std::errc::operation_canceled;
-		const std::string_view errorDetail = cancelled ? "Cancelled" :
-			(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? "NoAccess" :
-			(ec == std::errc::no_such_file_or_directory) ? "MissingFile" :
-			(ec == std::errc::no_space_on_device) ? "NoSpace" : "Failed";
-
-		appendText(msg, {colors.error_label, "✗ ", colors.error_path, displaySrc, colors.success_label, " → ",
-		                 colors.error_path, destDirProcessed, destFile, colors.success_label, ": ",
-		                 errorDetail == "MissingFile" ? getConversionThemeStrings().missingLabel
-		                                              : colors.error_label,
-		                 errorDetail, UI::Palette::BoldReset});
-
-		ctx.fail(std::move(msg), cancelled);
-	} else {
-		appendText(msg, {colors.success_path, "✓ ", displaySrc, colors.success_label, " → ", colors.dest_path,
-		                 destDirProcessed, destFile, UI::Palette::BoldReset});
-
-		ctx.reporter.addSuccess(std::move(msg));
-
-		if (ctx.completedTasks) {
-			ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
-		}
+	using diagnostics::Error;
+	const bool failed = !success || bool(ec);
+	const auto error = !failed ? Error::None :
+		ec == std::errc::operation_canceled ? Error::Cancelled :
+		(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? Error::NoAccess :
+		ec == std::errc::no_such_file_or_directory ? Error::MissingFile :
+		ec == std::errc::no_space_on_device ? Error::NoSpace : Error::Failed;
+	ctx.records.push_back({diagnostics::Kind::Transfer,
+		failed ? diagnostics::Outcome::Failed : diagnostics::Outcome::Completed, error,
+		std::string(srcDir), std::string(srcFile), std::string(destDirProcessed), std::string(destFile)});
+	if (failed) {
+		ctx.accountFailure(error == Error::Cancelled);
+	} else if (ctx.completedTasks) {
+		ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
 	}
-
 	return success;
 }
 
@@ -376,9 +337,9 @@ void protectTransferSources(FileOperationOptions& options, const std::unordered_
 /**
  * @brief Handles copy, move, or delete operations for a chunk of ISO files.
  *
- * Creates a batch reporter and operation context, processes each selected
+ * Creates worker-local records and an operation context, processes each selected
  * file, restores ownership of newly created files to the invoking user,
- * and flushes pending report messages before returning.
+ * and publishes pending diagnostic records before returning.
  *
  * @param options File-operation options.
  * @param chunk 1-based indices into options.isoFiles.
@@ -389,8 +350,8 @@ void executeFileOperationChunk(
 	const std::vector<int>& chunk,
 	FileOperationProgress& progress
 ) {
-	// Thread-local batched reporter.
-	BatchReporter reporter;
+	// Worker-local diagnostics.
+	std::vector<diagnostics::TransferRecord> records;
 
 	std::atomic<bool> operationSuccessful(true);
 
@@ -398,7 +359,7 @@ void executeFileOperationChunk(
 	const auto [real_uid, real_gid] = invokingOwner();
 
 	OperationContext ctx{
-		.reporter = reporter,
+		.records = records,
 		.completedTasks = &progress.completedTasks,
 		.failedTasks = &progress.failedTasks,
 		.operationSuccessful = operationSuccessful,
@@ -414,7 +375,10 @@ void executeFileOperationChunk(
 	const auto destinations = parseDestinationDirs(options.destinationInput);
 	for (int index : chunk) {
 		const fs::path source(options.isoFiles[index - 1]);
-		const auto [dir, name] = extractDirectoryAndFilename(source.native(), "cp_mv_rm");
+		const std::string_view path = source.native();
+		const auto slash = path.find_last_of('/');
+		const auto dir = slash == std::string_view::npos ? std::string_view{} : path.substr(0, slash);
+		const auto name = path.substr(slash + 1);
 		if (!fs::exists(source)) {
 			reportErrorCpMvRm(ctx, TransferError::MissingFile, dir, name);
 			continue;
@@ -430,6 +394,8 @@ void executeFileOperationChunk(
 		}
 	}
 
-	// Flush any remaining batched messages.
-	reporter.flush();
+	// Publish worker-local diagnostics.
+	if (!records.empty()) {
+		verboseResults.publish(records);
+	}
 }

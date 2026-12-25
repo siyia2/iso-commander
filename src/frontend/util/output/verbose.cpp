@@ -9,8 +9,6 @@ module isocmd.frontend.util.output.verbose;
 
 import std;
 import isocmd.backend.text.manipulation;
-import isocmd.backend.ops.mounts.umount;
-import isocmd.backend.ops.mounts.mount;
 import isocmd.backend.ops.mounts.records;
 import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;
@@ -19,8 +17,10 @@ import isocmd.backend.database.refresh;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.util.terminal.syncOutput;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.ops.shared.results;
+import isocmd.backend.ops.shared.diagnostics;
+import isocmd.frontend.util.display.diagnostics;
 
 /**
  * @brief Inserts the fixed-color operation label after a result's status symbol.
@@ -119,11 +119,21 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
 				forEachUmountLine(*kind == MountRecKind::Completed, emit);
 			}
 		};
-		group(verboseResults.view().operationCompleted, MountRecKind::Completed);
-		if (layout != VerboseLayout::Basic) {
-			group(verboseResults.view().operationSkipped, MountRecKind::Skipped);
+		const auto& results = verboseResults.view();
+		const bool structured = !results.transferRecords.empty() || !results.conversionRecords.empty();
+		auto completed = !structured ? std::unordered_set<std::string>{} : results.operationCompleted;
+		auto failed = !structured ? std::unordered_set<std::string>{} : results.operationFailed;
+		for (const auto& record : results.transferRecords) {
+			auto& target = record.outcome == diagnostics::Outcome::Completed ? completed : failed;
+			target.insert(formatTransferDiagnostic(record));
 		}
-		group(verboseResults.view().operationFailed, MountRecKind::Failed, mount);
+		auto skipped = results.conversionRecords.empty() ? std::unordered_set<std::string>{} : results.operationSkipped;
+		collectConversionDiagnostics(completed, failed, skipped);
+		group(!structured ? results.operationCompleted : completed, MountRecKind::Completed);
+		if (layout != VerboseLayout::Basic) {
+			group(results.conversionRecords.empty() ? results.operationSkipped : skipped, MountRecKind::Skipped);
+		}
+		group(!structured ? results.operationFailed : failed, MountRecKind::Failed, mount);
 		group(verboseResults.view().uniqueErrorTokenMessages, std::nullopt, mount);
 	});
 }
@@ -159,7 +169,9 @@ static bool hasNoValidInput() {
 		verboseResults.view().operationSkipped.empty() &&
 		verboseResults.view().operationCompleted.empty() &&
 		verboseResults.view().mountRecords.empty() &&
-		verboseResults.view().umountRecords.empty();
+		verboseResults.view().umountRecords.empty() &&
+		verboseResults.view().transferRecords.empty() &&
+		verboseResults.view().conversionRecords.empty();
 }
 
 /**

@@ -96,7 +96,7 @@ namespace isocmd_tests {
 			std::cout << "PASS: interactive settings, validation and persistence\n";
 			return 0;
 		} catch (const std::exception& e) {
-			std::cerr << "FAIL: interactive settings: " << e.what() << '\n'; return 1;
+			std::cerr << "FAIL: interactive settings: " << terminal_diagnostics::preview(e.what()) << '\n'; return 1;
 		}
 	}
 
@@ -228,7 +228,7 @@ namespace isocmd_tests {
 			std::cout << "PASS: interactive themes, palette, resize and persistence\n";
 			return 0;
 		} catch (const std::exception& e) {
-			std::cerr << "FAIL: interactive appearance: " << e.what() << '\n'; return 1;
+			std::cerr << "FAIL: interactive appearance: " << terminal_diagnostics::preview(e.what()) << '\n'; return 1;
 		}
 	}
 } // namespace isocmd_tests

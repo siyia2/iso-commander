@@ -6,12 +6,10 @@
 module isocmd.backend.ops.cpMvRm.engine;
 
 import std;
-import isocmd.backend.text.manipulation;
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import isocmd.backend.infra.cancellation;
-import isocmd.backend.display.themes;
-import isocmd.backend.display.sourcePath;
+import isocmd.backend.ops.shared.diagnostics;
 
 /**
  * @brief Account for a successful rename without copying the file.
@@ -33,16 +31,8 @@ bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size
  * The copy still counts as completed and is eligible for import.
  */
 static void reportRetainedSource(OperationContext& ctx, const TransferPaths& paths) {
-	const auto* theme = getActiveTheme();
-	const bool original = globalTheme == "original";
-	const auto label = original ? UI::Palette::Red : theme->secondary;
-	const auto path = original ? UI::Palette::Yellow : theme->warning;
-	const auto source = buildDisplaySrc(paths.srcDir, paths.srcFile);
-	std::string msg;
-	msg.reserve(160 + source.size());
-	appendText(msg, {label, "✗ ", path, source, resolveVerboseTheme().label, ": ", label,
-	                 "RemoveSrcFailed", UI::Palette::BoldReset});
-	ctx.reporter.addError(std::move(msg));
+	ctx.records.push_back({diagnostics::Kind::RetainedSource, diagnostics::Outcome::Failed,
+		diagnostics::Error::RemoveSource, std::string(paths.srcDir), std::string(paths.srcFile), {}, {}});
 	if (ctx.completedTasks) {
 		ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
 	}

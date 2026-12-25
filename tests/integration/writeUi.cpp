@@ -13,9 +13,10 @@ import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.editor.bindings.hotkeys;
 import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.backend.config.settings;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.tui.write2usb.mapping;
+import isocmd.backend.write2usb.device.pairValidation;
 import isocmd.frontend.util.write2usb.dispatch;
 import isocmd.frontend.util.write2usb.screen;
 import isocmd.backend.write2usb.state.task;
@@ -37,12 +38,12 @@ namespace isocmd_tests {
 		 * @brief Resolve test mappings against the fixture device list.
 		 */
 		Pairs fakeValidate(const std::vector<std::pair<std::size_t, std::string>>& map,
-			const std::vector<IsoInfo>& isos, bool denied, std::vector<std::string>& errors) {
+			const std::vector<IsoInfo>& isos, bool denied, std::vector<UsbValidationRecord>& errors) {
 			Pairs result;
 			const auto devices = fakeDevices();
 			for (const auto& [index, device] : map) {
 				if (denied || index<1 || index>isos.size() || std::find(devices.begin(), devices.end(), device) == devices.end()) {
-					errors.emplace_back("fixture validation rejected mapping"); continue;
+					errors.push_back({UsbValidationError::MappingsChanged, {}, {}, {}, 0, 0}); continue;
 				}
 				result.emplace_back(isos[index-1], device);
 			}
@@ -53,7 +54,7 @@ namespace isocmd_tests {
 		 * Release a simulated drain at validation, after the mapping list was drawn.
 		 */
 		Pairs validateAfterDrain(const std::vector<std::pair<std::size_t, std::string>>& map,
-			const std::vector<IsoInfo>& isos, bool denied, std::vector<std::string>& errors) {
+			const std::vector<IsoInfo>& isos, bool denied, std::vector<UsbValidationRecord>& errors) {
 			g_drainingManager.releaseDevice("/dev/zero");
 			return fakeValidate(map, isos, denied, errors);
 		}
@@ -251,7 +252,7 @@ namespace isocmd_tests {
 				return std::vector<std::string>{"/dev/null", replaced ? "/dev/full" : "/dev/zero"};
 			};
 			auto validate = [](const std::vector<std::pair<std::size_t, std::string>>& map,
-				const std::vector<IsoInfo>& images, bool denied, std::vector<std::string>& errors) {
+				const std::vector<IsoInfo>& images, bool denied, std::vector<UsbValidationRecord>& errors) {
 				CHECK(!replaced);
 				auto pairs = fakeValidate(map, images, denied, errors);
 				CHECK(pairs.size() == 2);

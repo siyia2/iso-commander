@@ -8,6 +8,7 @@
 export module isocmd.frontend.tui.write2usb.mapping;
 
 import std;
+import isocmd.backend.write2usb.device.pairValidation;
 import isocmd.backend.write2usb.state.task;
 
 export {
@@ -23,11 +24,11 @@ export {
 		using Discover = std::vector<std::string> (*)();
 		using Validate = std::vector<std::pair<IsoInfo, std::string>> (*)(
 			const std::vector<std::pair<std::size_t, std::string>>&, const std::vector<IsoInfo>&,
-			bool, std::vector<std::string>&);
+			bool, std::vector<UsbValidationRecord>&);
 
 		using ValidateConfirmed = std::vector<std::pair<IsoInfo, std::string>> (*)(
 			const std::vector<std::pair<std::size_t, std::string>>&, const std::vector<IsoInfo>&,
-			bool, std::vector<std::string>&, const std::vector<std::pair<std::string, std::uint64_t>>&);
+			bool, std::vector<UsbValidationRecord>&, const std::vector<std::pair<std::string, std::uint64_t>>&);
 
 		/**
 		 * @brief Collect, confirm and revalidate mappings using the supplied discovery and validation callbacks.

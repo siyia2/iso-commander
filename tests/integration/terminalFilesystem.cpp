@@ -366,6 +366,6 @@ namespace isocmd_tests {
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout<<"PASS: interactive pagination, filtering and file operations\n";
 			return 0;
-		} catch (const std::exception& e) { std::cerr<<"FAIL: interactive workflows: "<<e.what()<<'\n'; return 1; }
+		} catch (const std::exception& e) { std::cerr<<"FAIL: interactive workflows: "<<terminal_diagnostics::preview(e.what())<<'\n'; return 1; }
 	}
 } // namespace isocmd_tests

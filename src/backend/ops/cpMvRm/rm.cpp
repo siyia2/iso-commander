@@ -8,10 +8,8 @@
 module isocmd.backend.ops.cpMvRm.engine;
 
 import std;
+import isocmd.backend.ops.shared.diagnostics;
 import isocmd.backend.infra.cancellation;
-import isocmd.backend.display.themes;
-import isocmd.backend.display.sourcePath;
-import isocmd.backend.text.manipulation;
 
 /**
  * @brief Deletes one file and logs the outcome.
@@ -33,32 +31,27 @@ void performDeleteOperation(
 	std::string_view srcFile,
 	std::size_t fileSize
 ) {
-	const CpMvRmColors colors = getCpMvRmColors();
-	const std::string displaySrc = buildDisplaySrc(srcDir, srcFile);
 
 	const bool cancelled = GlobalState::g_operationCancelled.load(std::memory_order_acquire);
 	std::error_code ec;
-	std::string msg;
-	msg.reserve(128 + displaySrc.size());
 
 	if (!cancelled && fs::remove(srcPath, ec)) {
 		if (ctx.completedBytes) {
 			ctx.completedBytes->fetch_add(fileSize, std::memory_order_relaxed);
 		}
-		appendText(msg, {colors.success_path, "✓ ", displaySrc, colors.success_label, ": Deleted",
-		                 UI::Palette::BoldReset});
-		ctx.reporter.addSuccess(std::move(msg));
+		ctx.records.push_back({diagnostics::Kind::Removal, diagnostics::Outcome::Completed,
+			diagnostics::Error::None, std::string(srcDir), std::string(srcFile), {}, {}});
 		if (ctx.completedTasks) {
 			ctx.completedTasks->fetch_add(1, std::memory_order_acq_rel);
 		}
 		return;
 	}
 
-	const std::string_view detail = cancelled ? "Cancelled" :
-		(!ec || ec == std::errc::no_such_file_or_directory) ? "MissingFile" :
-		(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? "NoAccess" : "Failed";
-	const auto label = detail == "MissingFile" ? getConversionThemeStrings().missingLabel : colors.error_label;
-	appendText(msg, {colors.error_label, "✗ ", colors.error_path, displaySrc, colors.success_label,
-	                 ": ", label, detail, UI::Palette::BoldReset});
-	ctx.fail(std::move(msg), cancelled);
+	using diagnostics::Error;
+	const auto error = cancelled ? Error::Cancelled :
+		(!ec || ec == std::errc::no_such_file_or_directory) ? Error::MissingFile :
+		(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? Error::NoAccess : Error::Failed;
+	ctx.records.push_back({diagnostics::Kind::Removal, diagnostics::Outcome::Failed,
+		error, std::string(srcDir), std::string(srcFile), {}, {}});
+	ctx.accountFailure(cancelled);
 }

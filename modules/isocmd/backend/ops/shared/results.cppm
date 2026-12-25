@@ -9,6 +9,7 @@ export module isocmd.backend.ops.shared.results;
 
 import std;
 import isocmd.backend.ops.mounts.records;
+import isocmd.backend.ops.shared.diagnostics;
 
 export {
 	/** @brief Final task counts. Cancelled mount, unmount and conversion entries also count as failures. */
@@ -39,7 +40,7 @@ export {
 	 * @brief Holds verbose output sets for operation results and user input.
 	 *
 	 * @details Four sets deduplicate formatted messages and input errors.
-	 * Separate vectors retain mount and unmount records for later formatting
+	 * Separate vectors retain mount, unmount and transfer records for later formatting
 	 * by the CLI and interactive result displays.
 	 *
 	 *   - operationCompleted        Success messages.
@@ -64,6 +65,12 @@ export {
 		 * @brief Unmount results; formatted at print time.
 		 */
 		std::vector<UmountRecord>       umountRecords;
+
+		/** @brief Transfer outcomes retained for deferred frontend formatting. */
+		std::vector<diagnostics::TransferRecord> transferRecords;
+
+		/** @brief Conversion outcomes retained for deferred frontend formatting. */
+		std::vector<diagnostics::ConversionRecord> conversionRecords;
 	};
 
 	/** @brief Own the result sets and serialize publication from concurrent workers. */
@@ -86,15 +93,20 @@ export {
 			std::lock_guard lock(mutex_);
 			sets_.operationFailed.insert(std::move(message));
 		}
-		/** @brief Move mount or unmount records into the shared store under one lock. */
+		/** @brief Move mount, unmount, transfer or conversion records into the shared store under one lock. */
 		template<class Record>
 		void publish(std::vector<Record>& records) {
 			std::lock_guard lock(mutex_);
 			auto& target = [&]() -> auto& {
 				if constexpr (std::is_same_v<Record, MountRecord>) {
 					return sets_.mountRecords;
-				} else {
+				} else if constexpr (std::is_same_v<Record, UmountRecord>) {
 					return sets_.umountRecords;
+				} else if constexpr (std::is_same_v<Record, diagnostics::TransferRecord>) {
+					return sets_.transferRecords;
+				} else {
+					static_assert(std::is_same_v<Record, diagnostics::ConversionRecord>);
+					return sets_.conversionRecords;
 				}
 			}();
 			target.insert(target.end(), std::make_move_iterator(records.begin()),

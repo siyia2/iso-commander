@@ -17,7 +17,7 @@ import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.util.terminal.size;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.util.terminal.textWidth;
 import isocmd.frontend.util.write2usb.truncate;

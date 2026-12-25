@@ -3,6 +3,7 @@
 
 #include "../common/testHarness.h"
 #include "../common/terminalSync.h"
+#include "../common/terminalDiagnostics.h"
 
 
 namespace isocmd_tests::terminal_detail {
@@ -219,24 +220,7 @@ namespace isocmd_tests::terminal_detail {
 			}
 		};
 
-		/**
-		 * Keep terminal control sequences from affecting failure diagnostics.
-		 */
-		/**
-		 * @brief Print captured terminal bytes for troubleshooting a failed expectation.
-		 */
-		inline void printOutput(std::string_view output) {
-			constexpr char hex[] = "0123456789abcdef";
-			std::cerr << "PTY output: ";
-			for (unsigned char c : output) {
-				if (c >= 32 && c < 127) {
-					std::cerr << static_cast<char>(c);
-				} else {
-					std::cerr << "\\x" << hex[c >> 4] << hex[c & 15];
-				}
-			}
-			std::cerr << '\n';
-		}
+		using terminal_diagnostics::printOutput;
 
 		/**
 		 * @brief Advances to the end of a CSI sequence, or the end of the input.

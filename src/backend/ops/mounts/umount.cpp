@@ -15,58 +15,7 @@ import std;
 import isocmd.backend.ops.mounts.records;
 import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
-import isocmd.backend.config.display;
-import isocmd.backend.display.themes;
 import isocmd.backend.ops.shared.results;
-import isocmd.backend.text.manipulation;
-
-namespace {
-	/**
-	 * @brief Formatter for unmount-specific verbose terminal messages.
-	 * @details Generates ANSI color-coded strings for unmounting operations,
-	 * utilizing std::string_view and buffer reservation to ensure high performance
-	 * and minimal heap allocations during batch processing.
-	 */
-	struct VerboseMessageFormatter {
-		const SemanticUIColors tc;
-
-		/**
-		 * @brief Resolve the colors used to format unmount results.
-		 */
-		VerboseMessageFormatter() : tc(resolveVerboseTheme()) {}
-
-		/**
-		 * Change parameters to std::string_view to avoid caller-side allocations
-		 */
-		/**
-		 * @brief Build the unmount result line for the supplied path and status.
-		 */
-		std::string format(std::string_view messageType, std::string_view path) const {
-			std::string buf;
-			// Pre-calculating a safe minimum size prevents multiple reallocations during append
-			buf.reserve(128 + path.size());
-
-			auto appendError = [&](std::string_view tag) {
-				appendText(buf, {tc.error, "✗ ", tc.warning, path, tc.label, " {", tag, "}", tc.reset});
-			};
-
-			// Compare mount paths without allocating strings.
-			if (messageType == "success") {
-				appendText(buf, {tc.path, "✓ ", path, tc.reset});
-			} else if (messageType == "root_error") {
-				appendError("needsRoot");
-			} else if (messageType == "error") {
-				appendError("notAnISO");
-			} else if (messageType == "cancel") {
-				appendError("cxl");
-			}
-
-			return buf;
-		}
-	};
-} // namespace
-
-namespace fs = std::filesystem;
 
 /**
  * @brief Checks if a directory is empty.
@@ -83,44 +32,6 @@ static bool isDirectoryEmpty(const std::string& path) {
 
 	return std::filesystem::directory_iterator(path) ==
 		std::filesystem::directory_iterator();
-}
-
-/**
- * @brief Formats a mount point path for console output.
- * @details Breaks the path into segments using parseMountPointComponents.
- * Converts non-owning string_views into a styled, owning std::string based
- * on ANSI palette settings and user display configuration.
- *
- * @param isoDir The directory path to format.
- * @return A fully constructed, styled string ready for display.
- */
-static std::string formatDirText(const std::string& isoDir) {
-	auto dirParts = parseMountPointComponents(isoDir);
-
-	std::string formattedDir{std::get<1>(dirParts)};
-	std::string_view squareColor = UI::Palette::DimGray;
-
-	if (displayConfig::toggleFullListUmount) {
-		formattedDir = std::string(std::get<0>(dirParts))
-		               + formattedDir
-		               + std::string(squareColor)
-		               + std::string(std::get<2>(dirParts))
-		               + std::string(UI::Palette::BoldReset);
-	}
-
-	return formattedDir;
-}
-
-/**
- * @brief Formats a mount-point path with the selected verbose message template.
- *
- * @param isoDir Directory path to display.
- * @param fmt Verbose message formatter.
- * @param messageKey Key of the message template.
- * @return Styled verbose message.
- */
-static std::string formatDirForDisplay(const std::string& isoDir, VerboseMessageFormatter& fmt, const char* messageKey) {
-	return fmt.format(messageKey, formatDirText(isoDir));
 }
 
 /**
@@ -226,19 +137,4 @@ void unmountISO(
 		maybeFlush();
 	}
 	flushTemporaryBuffers();
-}
-
-/**
- * Unmount results: records are turned into lines only when printed.
- */
-/**
- * @brief Emit sorted unmount messages for the selected outcome.
- */
-void forEachUmountLine(bool completed, const std::function<void(std::string_view)>& fn) {
-	VerboseMessageFormatter formatter;
-	mount_records::emitSorted(
-		verboseResults.view().umountRecords, [completed](const UmountRecord& r) { return r.completed == completed; },
-		[](const UmountRecord& r) { return formatDirText(r.mountPoint); },
-		[&](const UmountRecord& r) { return formatDirForDisplay(r.mountPoint, formatter, r.messageKey); },
-		fn);
 }

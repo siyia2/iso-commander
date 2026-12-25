@@ -13,7 +13,7 @@ import isocmd.backend.infra.cancellation;
 import isocmd.frontend.util.terminal.control;
 import isocmd.backend.config.settings;
 import isocmd.backend.threadpool.threadpool;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.text.sort;
 import isocmd.backend.write2usb.state.draining;
 import isocmd.frontend.util.write2usb.screen;

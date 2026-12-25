@@ -13,7 +13,7 @@ import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.config.display;
 import isocmd.frontend.util.terminal.control;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.write2usb.state.task;
 
 /**

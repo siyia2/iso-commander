@@ -8,6 +8,8 @@
 module isocmd.frontend.tui.config.settingsEditor;
 
 import isocmd.backend.config.settings;
+import isocmd.frontend.util.display.appearance;
+import isocmd.frontend.util.display.diagnostics;
 
 import isocmd.frontend.tui.list.resort;
 import std;
@@ -23,7 +25,7 @@ import isocmd.frontend.tui.input.parsing.tokenize;
 import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.util.terminal.syncOutput;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.ops.shared.results;
 import isocmd.frontend.util.output.verbose;
 
@@ -69,9 +71,14 @@ namespace settings_ops {
 		std::string& current, const std::function<void()>& drawEditCallback) {
 		configCache.set(key, newVal);
 		applyConfigEffects(configCache.values(), key);
+		applyAppearanceSettings(configCache.values(), key);
 
 		current = configCache.values().count(key) ? configCache.values().at(key) : "";
-		bool saved = flushCache(configPath);
+		const auto failure = flushCache(configPath);
+		if (failure) {
+			std::cerr << formatConfigDiagnostic(*failure);
+		}
+		bool saved = !failure;
 
 		tc = resolveOptionsTheme();
 
@@ -468,12 +475,17 @@ namespace {
 				configCache.set(e.key, e.defaultValue);
 			}
 			applyConfigEffects(configCache.values());
+			applyAppearanceSettings(configCache.values());
 			screen.tc = resolveOptionsTheme();
 
 			bool saved = false;
 			{
 				SyncOutput sync;
-				saved = flushCache(screen.configPath);
+				const auto failure = flushCache(screen.configPath);
+				if (failure) {
+					std::cerr << formatConfigDiagnostic(*failure);
+				}
+				saved = !failure;
 			}
 
 			auto render = [&] { view::paintResetStatus(screen, saved); };

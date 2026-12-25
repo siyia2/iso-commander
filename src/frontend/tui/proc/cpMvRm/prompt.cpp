@@ -20,9 +20,9 @@ import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.backend.ops.cpMvRm.engine;
 
 import isocmd.frontend.tui.nav.pagination;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.ops.shared.results;
-import isocmd.backend.display.sourcePath;
+import isocmd.frontend.util.display.sourcePath;
 import isocmd.backend.text.sort;
 import isocmd.backend.text.manipulation;
 

@@ -8,7 +8,8 @@
 #include "../common/testHarness.h"
 
 import isocmd.backend.app.execMode;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.diagnostics;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.write2usb.device.discovery;
 import isocmd.backend.write2usb.device.pairValidation;
 import isocmd.backend.write2usb.state.draining;
@@ -82,7 +83,7 @@ namespace isocmd_tests {
 		 */
 		void checkReady(const BusyFixture& f) {
 			std::uint64_t size = 0;
-			CHECK(!WriteValidation::checkDevice(getWriteTheme(), f.device, f.device, size, f.paths));
+			CHECK(!WriteValidation::checkDevice(f.device, f.device, size, f.paths));
 			CHECK(size == 4096ULL * 512);
 		}
 
@@ -91,8 +92,8 @@ namespace isocmd_tests {
 		 */
 		void checkRejected(const BusyFixture& f, std::string_view reason) {
 			std::uint64_t size = 0;
-			const auto error = WriteValidation::checkDevice(getWriteTheme(), f.device, f.device, size, f.paths);
-			CHECK(error && error->find(reason) != std::string::npos);
+			const auto error = WriteValidation::checkDevice(f.device, f.device, size, f.paths);
+			CHECK(error && formatUsbValidationDiagnostic(*error).find(reason) != std::string::npos);
 			CHECK(size == 0);
 		}
 	} // namespace

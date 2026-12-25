@@ -10,6 +10,9 @@ export module isocmd.backend.ops.mounts.records;
 import std;
 
 export {
+	/** @brief Derive the deterministic mount point for an image path. */
+	std::string buildMountPoint(const std::string& isoFile);
+
 	/** @brief Parse a mount point into directory prefix, filename and hash suffix. */
 	std::tuple<std::string_view, std::string_view, std::string_view> parseMountPointComponents(std::string_view dir);
 
@@ -17,7 +20,7 @@ export {
 	/**
 	 * @brief Outcome category of one mount result.
 	 */
-	enum class MountRecKind : std::uint8_t { Completed, Skipped, Failed };
+	enum class MountRecKind : std::uint8_t { Completed, Skipped, Failed, ContextFailed };
 
 	/**
 	 * @brief Compact result of one mount attempt.
@@ -30,7 +33,8 @@ export {
 	 *
 	 * @c code is a pointer to a string with static storage duration: the failure
 	 * reason for Failed records, the filesystem type for Completed records
-	 * (interned), and unused for Skipped records.
+	 * (interned), and unused for Skipped records. ContextFailed is a batch-level
+	 * failure with no image path or code.
 	 */
 	struct MountRecord {
 		std::string  isoPath;

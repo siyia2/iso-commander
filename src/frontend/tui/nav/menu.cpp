@@ -24,7 +24,7 @@ import isocmd.frontend.tui.selection.select;
 import isocmd.frontend.tui.list.loader;
 import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.util.terminal.syncOutput;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 
 /**
  * @brief Renders the multi-colored ASCII art banner to the terminal.

@@ -5,7 +5,7 @@
  * @brief Source path labels shared by file, mount and conversion operations.
  */
 
-export module isocmd.backend.display.sourcePath;
+export module isocmd.frontend.util.display.sourcePath;
 
 import std;
 import isocmd.backend.config.display;

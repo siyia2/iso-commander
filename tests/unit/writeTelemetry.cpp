@@ -13,7 +13,7 @@ import isocmd.backend.write2usb.state.telemetry;
 import isocmd.backend.units.speed;
 import isocmd.backend.write2usb.device.pairValidation;
 import isocmd.backend.write2usb.state.task;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.diagnostics;
 
 namespace isocmd_tests {
 	/**
@@ -142,42 +142,49 @@ namespace isocmd_tests {
 	 */
 	void usbMappingValidation() {
 		const std::vector<std::string> files{"one.iso", "two.iso"};
-		std::vector<std::string> errors;
+		std::vector<UsbValidationRecord> errors;
 		const auto null = fs::canonical("/dev/null").string();
 		const auto zero = fs::canonical("/dev/zero").string();
 		const auto full = fs::canonical("/dev/full").string();
 		const auto map = parseDeviceMappings(" 2 > /dev/zero ; 1 > /dev/null ; 1 > /dev/full ;", files.size(), errors);
 		CHECK(errors.empty());
 		CHECK(map == std::vector<std::pair<std::size_t, std::string>>({{2, zero}, {1, null}, {1, full}}));
-		auto rejected = [&](std::string_view input, std::string_view expected) {
+		auto rejected = [&](std::string_view input, UsbValidationError kind, std::string_view expected) {
 			parseDeviceMappings(std::string(input), files.size(), errors);
-			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& e) {return e.find(expected) != std::string::npos;}));
+			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& e) {return e.error == kind && formatUsbValidationDiagnostic(e).find(expected) != std::string::npos;}));
 		};
-		rejected("1>/dev/null;2>/dev/null", "used multiple times");
-		rejected("1>/dev/null;2>/dev/../dev/null", "used multiple times");
-		rejected("0>/dev/null", "Invalid index");
-		rejected("3>/dev/null", "Invalid index");
-		rejected("x>/dev/null", "Invalid index");
-		rejected("1abc>/dev/null", "Invalid index");
-		rejected("1.5>/dev/null", "Invalid index");
-		rejected("1 2>/dev/null", "Invalid index");
-		rejected("+1>/dev/null", "Invalid index");
-		rejected("-1>/dev/null", "Invalid index");
-		rejected("  >/dev/null", "Invalid index");
-		rejected("18446744073709551616>/dev/null", "Invalid index");
-		rejected("1 /dev/null", "Invalid pair format");
-		rejected("1>relative", "Invalid device path");
-		rejected("1>/dev/isocmd-test-nonexistent-device", "Device not found");
-		rejected("1>/dev/null", "Missing mapping");
-		rejected("", "Missing mapping");
+		rejected("1>/dev/null;2>/dev/null", UsbValidationError::DuplicateDevice, "used multiple times");
+		rejected("1>/dev/null;2>/dev/../dev/null", UsbValidationError::DuplicateDevice, "used multiple times");
+		rejected("0>/dev/null", UsbValidationError::IndexOutOfRange, "Invalid index");
+		rejected("3>/dev/null", UsbValidationError::IndexOutOfRange, "Invalid index");
+		rejected("x>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("1abc>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("1.5>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("1 2>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("+1>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("-1>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("  >/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("18446744073709551616>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("1 /dev/null", UsbValidationError::InvalidPair, "Invalid pair format");
+		rejected("1>relative", UsbValidationError::InvalidDevicePath, "Invalid device path");
+		rejected("1>/dev/isocmd-test-nonexistent-device", UsbValidationError::DeviceNotFound, "Device not found");
+		rejected("1>/dev/null", UsbValidationError::MissingMapping, "Missing mapping");
+		rejected("", UsbValidationError::MissingMapping, "Missing mapping");
+		
 		const std::vector<IsoInfo> isos{{"one.iso", "one.iso", 100, "100 B"}, {"two.iso", "two.iso", 200, "200 B"}};
-		errors.clear();
-		CHECK(validateDevices(map, isos, true, errors).empty());
-		CHECK(errors.size() == 1 && errors[0].find("Root privileges") != std::string::npos);
-		errors.clear();
-		CHECK(validateDevices(map, isos, false, errors).empty() && errors.size() == map.size());
-		const auto theme = getWriteTheme();
-		CHECK(!WriteValidation::checkCapacity(theme, isos[0], null, 100));
-		CHECK(WriteValidation::checkCapacity(theme, isos[0], null, 99).has_value());
+		std::vector<UsbValidationRecord> records;
+		CHECK(validateDevices(map, isos, true, records).empty());
+		CHECK(records.size() == 1 && records[0].error == UsbValidationError::RootRequired && formatUsbValidationDiagnostic(records[0]).find("Root privileges") != std::string::npos);
+		records.clear();
+		CHECK(validateDevices(map, isos, false, records).empty() && records.size() == map.size());
+		CHECK(!WriteValidation::checkCapacity(isos[0], null, 100));
+		const auto capacity = WriteValidation::checkCapacity(isos[0], null, 99);
+		CHECK(capacity.has_value());
+		CHECK(capacity->error == UsbValidationError::CapacityExceeded);
+		CHECK(capacity->isoSize == 100 && capacity->deviceSize == 99);
+		CHECK(capacity->value == null && capacity->isoFilename == "one.iso");
+		CHECK(std::ranges::all_of(records, [](const auto& record) {
+			return record.error == UsbValidationError::NotRemovable;
+		}));
 	}
 } // namespace isocmd_tests

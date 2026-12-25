@@ -9,7 +9,7 @@ export module isocmd.frontend.util.output.verbose;
 
 import std;
 import isocmd.backend.database.refresh;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 
 export {
 	/**

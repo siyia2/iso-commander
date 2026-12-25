@@ -25,7 +25,7 @@ import isocmd.frontend.util.output.bar.progress;
 import isocmd.backend.threadpool.threadpool;
 import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.util.terminal.syncOutput;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 
 /**
  * @brief Handles bulk image-to-ISO conversions with threading and progress

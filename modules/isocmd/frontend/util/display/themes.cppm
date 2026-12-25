@@ -5,7 +5,7 @@
  * @brief Terminal UI theme management system for ISO Commander.
  */
 
-export module isocmd.backend.display.themes;
+export module isocmd.frontend.util.display.themes;
 
 import std;
 

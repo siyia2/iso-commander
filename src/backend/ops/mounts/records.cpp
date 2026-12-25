@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /** @file records.cpp
- * @brief Cached mount-point component parsing.
+ * @brief Mount-point naming and cached component parsing.
  */
 module isocmd.backend.ops.mounts.records;
 
@@ -34,3 +34,44 @@ std::tuple<std::string_view, std::string_view, std::string_view> parseMountPoint
 	return it->second;
 }
 
+/**
+ * Mount point naming
+ */
+
+namespace {
+	/**
+	 * @brief Computes a deterministic 5-character base-36 mount point suffix from a path.
+	 *
+	 * Uses FNV-1a for a stable, platform-independent hash (unlike std::hash).
+	 */
+	std::string mountPointSuffix(const std::string& isoPath) {
+		std::uint64_t h = 14695981039346656037ULL;
+		for (unsigned char c : isoPath) {
+			h ^= c;
+			h *= 1099511628211ULL;
+		}
+
+		static constexpr std::string_view kBase36 =
+			"0123456789abcdefghijklmnopqrstuvwxyz";
+
+		char out[6] = {};
+		for (int i = 0; i < 5; ++i) {
+			out[i] = kBase36[h % 36];
+			h /= 36;
+		}
+		return out;
+	}
+} // namespace
+
+/**
+ * @brief "/mnt/ISOs/<stem>~<suffix>"
+ */
+std::string buildMountPoint(const std::string& isoFile) {
+	std::string mountPoint;
+	mountPoint.reserve(256); // Typical path length
+	mountPoint = "/mnt/ISOs/";
+	mountPoint += std::filesystem::path(isoFile).stem().string();
+	mountPoint += "~";
+	mountPoint += mountPointSuffix(isoFile);
+	return mountPoint;
+}

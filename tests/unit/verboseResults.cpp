@@ -2,17 +2,20 @@
 
 /**
  * @file verboseResults.cpp
- * @brief Checks compact mount and unmount results without requiring root or mounted images.
+ * @brief Checks compact mount, unmount and transfer results without filesystem operations.
  */
 
 #include "../common/testHarness.h"
 
 import isocmd.backend.ops.mounts.records;
-import isocmd.backend.ops.mounts.mount;
-import isocmd.backend.ops.mounts.umount;
+import isocmd.backend.write2usb.device.pairValidation;
+import isocmd.frontend.util.display.themes;
+import isocmd.backend.units.size;
 import isocmd.backend.config.display;
 import isocmd.backend.ops.shared.results;
 import isocmd.frontend.util.output.verbose;
+import isocmd.backend.ops.shared.diagnostics;
+import isocmd.frontend.util.display.diagnostics;
 
 namespace isocmd_tests {
 	namespace {
@@ -26,7 +29,7 @@ namespace isocmd_tests {
 					const auto end = line.find('m', i+2);
 					CHECK(end != std::string_view::npos);
 					i = end;
-				} else {
+				} else if (line[i] != '\001' && line[i] != '\002') {
 					text += line[i];
 				}
 			}
@@ -40,6 +43,7 @@ namespace isocmd_tests {
 			bool namesOnly = displayConfig::toggleNamesOnly;
 			bool fullMount = displayConfig::toggleFullListMount;
 			bool fullUmount = displayConfig::toggleFullListUmount;
+			bool fullTransfer = displayConfig::toggleFullListCpMvRm;
 
 			/**
 			 * @brief Isolate the global verbose results used by this test.
@@ -53,6 +57,7 @@ namespace isocmd_tests {
 				displayConfig::toggleNamesOnly = namesOnly;
 				displayConfig::toggleFullListMount = fullMount;
 				displayConfig::toggleFullListUmount = fullUmount;
+				displayConfig::toggleFullListCpMvRm = fullTransfer;
 				clearGlobalVerboseSets();
 			}
 		};
@@ -95,6 +100,9 @@ namespace isocmd_tests {
 			verboseResults.publish(records);
 			const auto lines = mountLines(MountRecKind::Completed);
 			CHECK(lines.size() == 5);
+			CHECK(buildMountPoint("/images/alpha disk.iso") == "/mnt/ISOs/alpha disk~7fwqb");
+			CHECK(buildMountPoint("/other/alpha disk.iso") == "/mnt/ISOs/alpha disk~37aff");
+			CHECK(lines[0] == "✓ mount: /images/alpha disk.iso → /mnt/ISOs/alpha disk~7fwqb {iso9660}");
 			CHECK(lines[0].starts_with("✓ mount: /images/alpha disk.iso → /mnt/ISOs/alpha disk~") && lines[0].ends_with(" {iso9660}"));
 			CHECK(lines[1].starts_with("✓ mount: /images/Beta.iso → ") && lines[1].ends_with(" {hfsplus}"));
 			CHECK(lines[2].ends_with(" {hfs}"));
@@ -125,6 +133,20 @@ namespace isocmd_tests {
 			}
 		}
 
+		/** @brief Check batch-level mount failures retain their wording, order and deduplication. */
+		void checkMountContextFailure() {
+			std::vector<MountRecord> records{
+				{{}, nullptr, MountRecKind::ContextFailed},
+				{{}, nullptr, MountRecKind::ContextFailed}
+			};
+			verboseResults.publish(records);
+			const auto lines = mountLines(MountRecKind::Failed);
+			CHECK(lines.size() == 8);
+			CHECK(lines.front() == "✗ mount: Failed to create mount context");
+			CHECK(verboseResults.view().operationFailed.empty());
+			CHECK(mountLines(MountRecKind::ContextFailed).empty());
+		}
+
 		/**
 		 * @brief Checks compact unmount results with full paths and the names-only display.
 		 */
@@ -145,6 +167,142 @@ namespace isocmd_tests {
 			displayConfig::toggleFullListUmount = false;
 			CHECK(umountLines(true) == std::vector<std::string>{"✓ umount: alpha"});
 		}
+		/** @brief Check deferred transfer rendering and path preferences. */
+		void checkTransferDiagnostics() {
+			using namespace diagnostics;
+			displayConfig::toggleFullListCpMvRm = true;
+			TransferRecord record{Kind::Transfer, Outcome::Completed, Error::None,
+				"/images", "alpha.iso", "/target/", "alpha.iso"};
+			displayConfig::toggleNamesOnly = false;
+			CHECK(plainResult(formatTransferDiagnostic(record)) == "✓ /images/alpha.iso → /target/alpha.iso");
+			record.outcome = Outcome::Failed;
+			record.error = Error::NoSpace;
+			CHECK(plainResult(formatTransferDiagnostic(record)) == "✗ /images/alpha.iso → /target/alpha.iso: NoSpace");
+			displayConfig::toggleNamesOnly = true;
+			record.kind = Kind::Validation;
+			record.error = Error::SameFile;
+			CHECK(plainResult(formatTransferDiagnostic(record)) == "✗ /images/alpha.iso: SameFile");
+			record.error = Error::Exists;
+			CHECK(plainResult(formatTransferDiagnostic(record)) == "✗ alpha.iso → /target/alpha.iso: ISOalrExists (use -o)");
+			record.kind = Kind::RetainedSource;
+			record.error = Error::RemoveSource;
+			CHECK(plainResult(formatTransferDiagnostic(record)) == "✗ alpha.iso: RemoveSrcFailed");
+			record.kind = Kind::Removal;
+			record.error = Error::MissingFile;
+			CHECK(plainResult(formatTransferDiagnostic(record)) == "✗ alpha.iso: MissingFile");
+			record.outcome = Outcome::Completed;
+			record.error = Error::None;
+			CHECK(plainResult(formatTransferDiagnostic(record)) == "✓ alpha.iso: Deleted");
+		}
+
+		/** @brief Verify deferred path presentation without changing owned diagnostic paths. */
+		void checkTransferPathModes() {
+			using namespace diagnostics;
+			const TransferRecord record{Kind::Transfer, Outcome::Completed, Error::None,
+				"/long-directory/abcdefghijklmnopqrst", "alpha.iso", "/target folder/", "alpha.iso"};
+			displayConfig::toggleNamesOnly = false;
+			displayConfig::toggleFullListCpMvRm = true;
+			CHECK(plainResult(formatVerboseLine("cp", formatTransferDiagnostic(record))) ==
+				"✓ cp: /long-directory/abcdefghijklmnopqrst/alpha.iso → /target folder/alpha.iso");
+			displayConfig::toggleFullListCpMvRm = false;
+			CHECK(plainResult(formatTransferDiagnostic(record)) ==
+				"✓ /long/abcdefghijklmnop/alpha.iso → /target folder/alpha.iso");
+			displayConfig::toggleNamesOnly = true;
+			CHECK(plainResult(formatTransferDiagnostic(record)) == "✓ alpha.iso → /target folder/alpha.iso");
+			CHECK(record.sourceDir == "/long-directory/abcdefghijklmnopqrst");
+			displayConfig::toggleNamesOnly = false;
+			displayConfig::toggleFullListCpMvRm = true;
+			CHECK(plainResult(formatTransferDiagnostic(record)) ==
+				"✓ /long-directory/abcdefghijklmnopqrst/alpha.iso → /target folder/alpha.iso");
+		}
+
+		/** @brief Verify remaining transfer error tokens and operation labels. */
+		void checkTransferErrorTokens() {
+			using namespace diagnostics;
+			displayConfig::toggleNamesOnly = true;
+			TransferRecord record{Kind::Transfer, Outcome::Failed, Error::Failed,
+				"/images", "alpha.iso", "/target/", "alpha.iso"};
+			for (const auto& [error, token] : std::initializer_list<std::pair<Error, std::string_view>>{
+				{Error::Cancelled, "Cancelled"}, {Error::NoAccess, "NoAccess"}, {Error::Failed, "Failed"},
+				{Error::MissingFile, "MissingFile"}}) {
+				record.error = error;
+				CHECK(plainResult(formatVerboseLine("mv", formatTransferDiagnostic(record))) ==
+					"✗ mv: alpha.iso → /target/alpha.iso: " + std::string(token));
+			}
+			record.kind = Kind::Validation;
+			record.error = Error::SourceCollision;
+			CHECK(plainResult(formatTransferDiagnostic(record)) == "✗ alpha.iso → /target/alpha.iso: SelectedSource");
+		}
+
+		/** @brief Verify concurrent structured publication, owned paths and batch cleanup. */
+		void checkTransferPublication() {
+			using namespace diagnostics;
+			VerboseResultStore store;
+			store.addFailure("legacy failure");
+			auto publish = [&](Outcome outcome, Error error, std::string file) {
+				std::vector<TransferRecord> records{{Kind::Transfer, outcome, error,
+					"/images", std::move(file), "/target/", "output.iso"}};
+				store.publish(records);
+			};
+			{
+				std::jthread first(publish, Outcome::Completed, Error::None, "first.iso");
+				std::jthread second(publish, Outcome::Failed, Error::NoSpace, "second.iso");
+			}
+			const auto& results = store.view();
+			CHECK(results.transferRecords.size() == 2);
+			CHECK(results.operationFailed.contains("legacy failure"));
+			for (const auto& record : results.transferRecords) {
+				CHECK(record.sourceDir == "/images");
+				CHECK(record.destinationDir == "/target/");
+				CHECK(record.destinationFile == "output.iso");
+				if (record.outcome == Outcome::Completed) {
+					CHECK(record.sourceFile == "first.iso" && record.error == Error::None);
+				} else {
+					CHECK(record.sourceFile == "second.iso" && record.error == Error::NoSpace);
+				}
+			}
+			CHECK(results.transferRecords[0].outcome != results.transferRecords[1].outcome);
+			store.clear();
+			CHECK(results.transferRecords.empty());
+			CHECK(results.operationFailed.empty());
+		}
+
+		/** @brief Verify all USB validation messages and the legacy palette contract. */
+		void checkUsbDiagnostics() {
+			using E = UsbValidationError;
+			const std::pair<E, std::string_view> cases[] = {
+				{E::RootRequired, "Root privileges are required"},
+				{E::IdentityChanged, "Device validation failed"},
+				{E::MappingsChanged, "Device mappings changed; select the devices again"},
+				{E::NotRemovable, "'x' is not a removable USB block device"},
+				{E::Draining, "'x' is still draining a cancelled write"},
+				{E::Mounted, "'x' or its partitions are mounted"},
+				{E::Busy, "'x' has pending kernel-level tasks"},
+				{E::SizeUnavailable, "Failed to get size for 'x'"},
+				{E::InvalidPair, "Invalid pair format: 'x'"},
+				{E::InvalidIndex, "Invalid index: 'x'"},
+				{E::IndexOutOfRange, "Invalid index 'x'"},
+				{E::InvalidDevicePath, "Invalid device path: 'x'"},
+				{E::DeviceNotFound, "Device not found: 'x'"},
+				{E::DuplicateDevice, "Device 'x' used multiple times"},
+				{E::MissingMapping, "Missing mapping for ISO 'x'"}
+			};
+			for (const auto& [error, expected] : cases) {
+				CHECK(plainResult(formatUsbValidationDiagnostic({error, "x", {}, {}, 0, 0})) == expected);
+			}
+			const auto wt = getWriteTheme();
+			CHECK(formatUsbValidationDiagnostic({E::RootRequired, {}, {}, {}, 0, 0}) ==
+				UsbDiagnosticPresentation::plainErr(wt, "Root privileges are required"));
+			CHECK(formatUsbValidationDiagnostic({E::Mounted, "x", {}, {}, 0, 0}) ==
+				UsbDiagnosticPresentation::pathErr(wt, "x", " or its partitions are mounted"));
+			CHECK(formatUsbValidationDiagnostic({E::InvalidPair, "x", {}, {}, 0, 0}) ==
+				wt.warnLabel + "Invalid pair format: '" + wt.errLabel + "x" + wt.warnLabel + "'");
+			const UsbValidationRecord capacity{E::CapacityExceeded, "/dev/test", "image.iso", "Test drive", 2048, 1024};
+			CHECK(plainResult(formatUsbValidationDiagnostic(capacity)) ==
+				"ISO exceeds target device capacity:\n    ISO    = " + formatFileSize(2048) +
+				" (image.iso)\n    Device = " + formatFileSize(1024) + " (/dev/test <Test drive>)");
+		}
+
 	} // namespace
 
 	/**
@@ -157,6 +315,12 @@ namespace isocmd_tests {
 		displayConfig::toggleFullListUmount = true;
 		checkMountSuccessLines();
 		checkMountErrorLines();
+		checkMountContextFailure();
 		checkUmountLines();
+		checkTransferDiagnostics();
+		checkTransferPathModes();
+		checkTransferErrorTokens();
+		checkTransferPublication();
+		checkUsbDiagnostics();
 	}
 } // namespace isocmd_tests

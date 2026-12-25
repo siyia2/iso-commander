@@ -55,7 +55,7 @@ layers.
 ## 2. Source tree and modules
 
 The public interfaces of project components are primarily in `modules/isocmd/`,
-while their implementations are in `src/`. Module names follow their interface paths. The source tree contains the application entry point `main.cpp` and two top-level directories: `backend/` and `frontend/`. The interface tree mirrors these responsibilities where interfaces exist. Backend modules use `isocmd.backend.`; frontend modules use `isocmd.frontend.cli.`, `isocmd.frontend.tui.` or `isocmd.frontend.util.`. Backend modules import no frontend modules; shared presentation imports neither CLI nor TUI, and CLI and TUI do not import each other. Application startup may import both. Existing engine diagnostic formatting (themes and source path labels) remains in backend to preserve dependency direction without changing result strings. For example, `isocmd.backend.ops.mounts.mount` is declared in
+while their implementations are in `src/`. Module names follow their interface paths. The source tree contains the application entry point `main.cpp` and two top-level directories: `backend/` and `frontend/`. The interface tree mirrors these responsibilities where interfaces exist. Backend modules use `isocmd.backend.`; frontend modules use `isocmd.frontend.cli.`, `isocmd.frontend.tui.` or `isocmd.frontend.util.`. Backend modules import no frontend modules; shared presentation imports neither CLI nor TUI, and CLI and TUI do not import each other. Application startup may import both. Shared diagnostic rendering, themes and source-path labels reside in frontend/util/display; backend engines publish structured diagnostic records. For example, `isocmd.backend.ops.mounts.mount` is declared in
 [`modules/isocmd/backend/ops/mounts/mount.cppm`](modules/isocmd/backend/ops/mounts/mount.cppm) and implemented in
 [`src/backend/ops/mounts/mount.cpp`](src/backend/ops/mounts/mount.cpp).
 
@@ -67,7 +67,7 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/frontend/tui/`](src/frontend/tui/) | Interactive menu, selection, prompts, settings editor and USB mapping. |
 | [`src/backend/`](src/backend/) | Shared execution subsystems and infrastructure. |
 | [`src/frontend/util/`](src/frontend/util/) | Presentation and terminal components used by both frontends. |
-| [`src/backend/display/`](src/backend/display/) | Existing theme and source-path formatting used by engine diagnostics. |
+| [`src/frontend/util/display/`](src/frontend/util/display/) | Shared themes, appearance application and diagnostic rendering; source-path labels are defined in the corresponding module interface. |
 | [`src/frontend/cli/ops/`](src/frontend/cli/ops/) | Command-specific automation handlers, with shared CLI logic in `shared/execCmd.cpp`. |
 | [`src/frontend/tui/selection/`](src/frontend/tui/selection/) | Interactive ISO and image selection sessions, staged selections and list state. |
 | [`src/frontend/tui/list/`](src/frontend/tui/list/) | List loading, rendering and sorting. |
@@ -85,7 +85,7 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/frontend/util/prompts/`](src/frontend/util/prompts/) | Pause prompts and resize callbacks. Pagination lives in `frontend/tui/nav/`. |
 | [`src/backend/write2usb/`](src/backend/write2usb/) | Device discovery, USB execution, telemetry, raw and Windows writers; mapping lives in `frontend/tui/write2usb/`. |
 | [`src/backend/threadpool/`](src/backend/threadpool/) | Reusable worker pool, task queue and completion machinery. |
-| [`src/backend/config/`](src/backend/config/) | Configuration defaults, loading, validation and paths for settings, history and the database. Interactive settings live in `frontend/tui/config/`. |
+| [`src/backend/config/`](src/backend/config/) | Configuration defaults, loading, validation and paths for settings, history and the database. Interactive settings live in `frontend/tui/config/`. Persistence failures return structured diagnostics; palette application and diagnostic rendering live in `frontend/util/display/`. |
 | [`src/backend/text/`](src/backend/text/) | Natural sorting, string handling and thread-local string caches. |
 | [`src/backend/units/`](src/backend/units/) | Shared decimal speed and binary size formatting. |
 | [`modules/isocmd/backend/app/`](modules/isocmd/backend/app/) | Application-wide execution mode and single-instance lock state. |
@@ -205,7 +205,13 @@ cancelled counts. Cancellation can be a subset of failures, as in conversion,
 so the four counts need not sum to the batch size. Take the final snapshot
 after workers finish. The module also owns `VerboseResultStore`,
 `VerboseSets`, `BatchReporter`, synchronized result publication and monotonic
-timing. `isocmd.frontend.util.output.verbose` consumes these results for presentation.
+timing. The store also accepts owned structured transfer records under its existing
+publication lock and clears them between batches. Copy, move and removal workers publish only structured records; the interactive
+frontend renders and deduplicates them alongside legacy results. Transfer workers do not import themes or source-path presentation modules; source directory shortening and filename-only selection occur during frontend rendering. A single-destination
+move retaining its source emits a failed diagnostic but retains its completed-task
+accounting; deferred multi-destination cleanup failures retain their failed-task
+accounting.
+`isocmd.frontend.util.output.verbose` consumes the existing results for presentation.
 
 Shared progress rendering receives a `ProgressBarContext` with owned display text
 and borrowed counters/flags; the caller joins the renderer before those objects
@@ -328,6 +334,9 @@ non-owning views of native Linux paths.
 `isocmd.backend.database.isoList` owns the in-memory ISO list and its mutex.
 `VerboseResultStore` in `isocmd.backend.ops.shared.results` owns the result mutex.
 `isocmd.frontend.util.output.verbose` reads the published results for display.
+Transfer engines publish owned, presentation-independent
+records in `isocmd.backend.ops.shared.diagnostics` and their renderer in
+`isocmd.frontend.util.display.diagnostics`. Transfer producers retain original path components and the frontend applies path shortening and themes. Mount and unmount already publish compact records; their sorted rendering now also lives in the shared frontend diagnostic module. Mount-point naming remains in the backend records module. Mount context initialization failure is a batch-level structured mount record, rendered once before per-image failures. Conversion workers also publish owned semantic outcomes, with CLI and TUI formatting and deduplication deferred to the shared frontend. USB validation and configuration persistence also publish structured diagnostic records. Backend engines do not import frontend display modules.
 
 New conversion outputs and
 existing regular ISO destinations are passed back to the batch controller for
@@ -665,7 +674,7 @@ responsibility:
 - `windows/`: Windows writer and writer engine.
 - `device/discovery.cppm`: device discovery and device information.
 - `frontend/tui/write2usb/monitor.cppm`: USB block event filtering and mount change notifications.
-- `device/pairValidation.cppm`: mapping and device validation, including status-label overloads for standalone checks and shared mount snapshots.
+- `device/pairValidation.cppm`: mapping and device validation, including status-label overloads for standalone checks and shared mount snapshots. Defines `UsbValidationError` and `UsbValidationRecord` for deferred rendering of mapping, eligibility and capacity failures. CLI/TUI consumers render records through the shared frontend diagnostic module, which also owns themed validation printing.
 - `state/task.cppm`: USB task identity, settings, progress state and batch
   synchronization and cancellation contracts.
 - `frontend/util/write2usb/screen.cppm`: progress screen interface and lifecycle.
@@ -867,11 +876,7 @@ buffered progress and USB frames before opening the scope; overwrite progress
 rows before clearing their tails. Do not retain a synchronized frame while
 waiting for input.
 
-Transfer and conversion workers buffer their verbose messages in
-`BatchReporter` from `isocmd.backend.ops.shared.results`. Each worker publishes all pending
-categories under one lock when a category reaches 50 entries or its batch
-ends. Mount, conversion and file operations use `buildDisplaySrc()` from
-`isocmd.backend.display.sourcePath` to honor the filename-only setting in result labels.
+Transfer and conversion workers buffer structured outcomes and publish them through the shared result store. Conversion workers flush when a category reaches 50 entries or their batch ends. The frontend uses `buildDisplaySrc()` to honor filename-only settings in result labels; successful conversion output paths remain unchanged.
 
 When changing presentation, keep rendering separate from actual operation
 outcomes. Completed, skipped, failed and cancelled records must match the final

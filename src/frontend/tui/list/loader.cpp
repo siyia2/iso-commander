@@ -22,7 +22,7 @@ import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.tui.list.print;
 import isocmd.frontend.tui.list.view;
 import isocmd.frontend.util.terminal.syncOutput;
-import isocmd.backend.display.themes;
+import isocmd.frontend.util.display.themes;
 import isocmd.backend.text.sort;
 
 /**
