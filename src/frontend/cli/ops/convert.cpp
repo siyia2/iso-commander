@@ -147,12 +147,13 @@ int handleConvert(const ParsedArgs& args) {
 	std::size_t bytes;
 	const auto tasks = planConversions(images, bytes);
 	std::vector<std::string> outputs;
+	ScopedVerboseResults batchResults;
 	bool verbose = false;
 	BatchProgress progress(ProgressMode::Cli, "c2iso", images.size(), bytes, verbose, args.silentMode);
 	auto& r = progress.results;
 	const auto workers =
 		std::min({tasks.size(), GlobalThreadCaps::CONV_THREAD_CAP, getStaticThreadPool().threadCount()});
-	runConvertWorkers(tasks, workers, r, outputs);
+	runConvertWorkers(tasks, workers, r, outputs, args.silentMode);
 	progress.finish();
 	if (!outputs.empty()) {
 		saveToDatabase(outputs, nullptr);

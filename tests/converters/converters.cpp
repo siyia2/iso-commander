@@ -95,6 +95,27 @@ namespace isocmd_tests {
 		clearGlobalVerboseSets();
 	}
 
+	/** @brief Silent batches still import successful and skipped outputs and count failures. */
+	static void checkSilentConversion() {
+		TempDir tmp;
+		const auto input = (tmp.path / "disc.img").string();
+		std::string sector(2352, 'x');
+		sector[15] = 1;
+		writeFile(input, sector);
+		std::vector<std::string> outputs;
+		std::mutex mutex;
+		OperationBatchResults counts;
+		const ConversionBatchData data{&counts.completedBytes, &counts.completedTasks, &counts.failedTasks,
+			&counts.skippedTasks, &outputs, &mutex, &counts.cancelledTasks, true};
+		clearGlobalVerboseSets();
+		convertToISO({input, input, (tmp.path / "missing.img").string()}, ImageFormat::Ccd, data);
+		CHECK(counts.completedTasks == 1 && counts.skippedTasks == 1 && counts.failedTasks == 1);
+		CHECK(counts.completedBytes == 2048 && counts.cancelledTasks == 0);
+		CHECK(outputs.size() == 2 && outputs.front() == outputs.back());
+		CHECK(readFile(outputs.front()) == std::string(2048, 'x'));
+		CHECK(verboseResults.view().conversionRecords.capacity() == 0);
+	}
+
 	/** @brief Exercise full batches, partial tails and markers on either side of a boundary. */
 	static void checkCcdBatches(const std::string& input, const std::string& output) {
 		std::string raw, expected;
@@ -137,6 +158,7 @@ namespace isocmd_tests {
 		// Run before other converters raise the process-wide peak RSS.
 		checkCompressedDaaIndexMemory(tmp.path / "large-index.daa", output);
 		checkConversionBatch();
+		checkSilentConversion();
 		checkCcdBatches(input, output);
 		checkUifReuse(tmp.path / "reuse.uif", output);
 		const auto write = [&](const std::string& data) {

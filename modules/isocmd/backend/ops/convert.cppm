@@ -22,7 +22,7 @@ export {
 	 * @brief The caller selects the worker limit and imports outputs after completion.
 	 */
 	void runConvertWorkers(const std::vector<ConversionTask>& tasks, std::size_t workers,
-		OperationBatchResults& results, std::vector<std::string>& outputs);
+		OperationBatchResults& results, std::vector<std::string>& outputs, bool silentMode = false);
 
 	/**
 	 * @brief Shared dependencies and output collection for a conversion batch.
@@ -46,6 +46,9 @@ export {
 		 * @brief Cancelled subset of failures.
 		 */
 		std::atomic<std::size_t>* cancelledTasks = nullptr;
+
+		/** @brief Skip diagnostic allocation while preserving counters and import paths. */
+		bool silentMode = false;
 	};
 
 	/**

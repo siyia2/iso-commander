@@ -294,6 +294,7 @@ int IsoCli::executeMountBatch(const ParsedArgs& args, const InputSet& paths, boo
 	const auto operation = mounting ? "mount" : "umount";
 	announceBatch(args.silentMode, paths.size(), mounting ? "ISO file" : "mount point",
 		mounting ? "mount" : "unmount");
+	ScopedVerboseResults batchResults;
 	bool verbose = false;
 	BatchProgress progress(ProgressMode::Cli, operation, paths.size(), 0, verbose, args.silentMode);
 	runMountBatch(paths, mounting, args.silentMode, progress.results);

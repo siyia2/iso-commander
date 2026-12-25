@@ -316,6 +316,26 @@ namespace isocmd_tests {
 			clearGlobalVerboseSets();
 		}
 
+		/** @brief Keep results through repaint and release their capacity on scope exit. */
+		void checkResultLifetime() {
+			const auto& results = verboseResults.view();
+			{
+				ScopedVerboseResults batchResults;
+				std::vector<MountRecord> mounts(2);
+				std::vector<UmountRecord> unmounts(2);
+				std::vector<diagnostics::TransferRecord> transfers(2);
+				std::vector<diagnostics::ConversionRecord> conversions(2);
+				verboseResults.publish(mounts);
+				verboseResults.publish(unmounts);
+				verboseResults.publish(transfers);
+				verboseResults.publish(conversions);
+				CHECK(results.mountRecords.size() == 2 && results.umountRecords.size() == 2);
+				CHECK(results.transferRecords.size() == 2 && results.conversionRecords.size() == 2);
+			}
+			CHECK(results.mountRecords.capacity() == 0 && results.umountRecords.capacity() == 0);
+			CHECK(results.transferRecords.capacity() == 0 && results.conversionRecords.capacity() == 0);
+		}
+
 		/** @brief Verify all USB validation messages and the legacy palette contract. */
 		void checkUsbDiagnostics() {
 			using E = UsbValidationError;
@@ -371,6 +391,7 @@ namespace isocmd_tests {
 		checkTransferErrorTokens();
 		checkTransferPublication();
 		checkResultOrder();
+		checkResultLifetime();
 		checkUsbDiagnostics();
 	}
 } // namespace isocmd_tests

@@ -142,7 +142,7 @@ namespace {
 
 			std::atomic<bool> cancelled{false};
 			if (backend.convert(input, output, batch.completedBytes, &cancelled)) {
-				return success(output, getFileType(name));
+				return success(output, batch.silentMode ? std::string_view{} : getFileType(name));
 			}
 
 			if (std::filesystem::exists(output)) {
@@ -184,6 +184,10 @@ namespace {
 		/** @brief Buffer one semantic result and update the corresponding task count. */
 		void record(diagnostics::ConversionOutcome outcome, diagnostics::Error error,
 			std::string_view path, std::atomic<std::size_t>* counter, std::string_view type = {}) {
+			if (batch.silentMode) {
+				counter->fetch_add(1, std::memory_order_acq_rel);
+				return;
+			}
 			records.push_back({outcome, error, std::string(path), std::string(type)});
 			counter->fetch_add(1, std::memory_order_acq_rel);
 			if (++categoryCounts[static_cast<std::size_t>(outcome)] >= 50) {
@@ -285,12 +289,12 @@ void convertToISO(
  * @brief Distribute planned conversions across the configured worker limit.
  */
 void runConvertWorkers(const std::vector<ConversionTask>& tasks, std::size_t workers,
-	OperationBatchResults& r, std::vector<std::string>& outputs) {
+	OperationBatchResults& r, std::vector<std::string>& outputs, bool silentMode) {
 	auto& pool = getStaticThreadPool();
 	std::mutex mutex;
 	const ConversionBatchData data{&r.completedBytes, &r.completedTasks, &r.failedTasks,
 		&r.skippedTasks,   &outputs,          &mutex,
-		&r.cancelledTasks};
+		&r.cancelledTasks, silentMode};
 	std::atomic<std::size_t> next{0};
 	WorkerGroup<void> jobs(pool, workers);
 	for (std::size_t t = 0; t < workers; ++t) {

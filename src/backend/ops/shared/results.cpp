@@ -47,7 +47,7 @@ void BatchReporter::flush() {
 }
 
 /**
- * @brief Clear operation messages and release stored mount, unmount and transfer records.
+ * @brief Clear operation messages and release all four record buffers.
  */
 void VerboseResultStore::clear() {
 	sets_.operationCompleted.clear();

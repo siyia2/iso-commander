@@ -92,6 +92,7 @@ namespace {
 		const std::string& operation, bool& resetFilterAfterOperation, bool& filterHistory,
 		bool useSourceList) {
 		clearScrollBuffer();
+		ScopedVerboseResults batchResults;
 		bool verbose = false;
 
 		const bool isUnmount = (operation == "umount");
@@ -424,6 +425,7 @@ namespace {
 					return clearPending();
 				}
 			}
+			ScopedVerboseResults batchResults;
 			bool verbose = false;
 			processInputForConversions(staged ? batch : input, files, imageFormatForKey(list.key), verbose);
 			auto restore = [&] {

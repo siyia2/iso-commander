@@ -117,6 +117,15 @@ export {
 	/** @brief Shared destination for ordinary operation diagnostics. */
 	extern VerboseResultStore verboseResults;
 
+	/** @brief Release batch results after workers, summaries and interactive repaints finish. */
+	class ScopedVerboseResults {
+	public:
+		ScopedVerboseResults() = default;
+		ScopedVerboseResults(const ScopedVerboseResults&) = delete;
+		ScopedVerboseResults& operator=(const ScopedVerboseResults&) = delete;
+		~ScopedVerboseResults() { verboseResults.clear(); }
+	};
+
 	/**
 	 * @brief Buffer worker messages and publish all categories under a single lock.
 	 * Call flush() before the worker returns. The alternate constructor redirects successes and errors only.
