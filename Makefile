@@ -15,6 +15,7 @@
 #    make STATIC=1         fully static build (isocmd_static)
 #    make SANITIZE=1       AddressSanitizer build
 #    make SANITIZE=2       ThreadSanitizer build
+#    make SANITIZE=3       UndefinedBehaviorSanitizer build
 #    make FAST=1           quick development build: -O0, no LTO (separate build/fast tree).
 #                          Much quicker edit-compile-link cycles; not for release use.
 #    make UNITY=0          compile each source file separately (default with FAST=1).
@@ -37,6 +38,7 @@
 #    make test-privileged        build as user, run loop-device, mount and CLI tests via sudo
 #    make test-unit SANITIZE=1         run unit/CLI tests with AddressSanitizer
 #    make test-unit SANITIZE=2         run unit/CLI tests with ThreadSanitizer
+#    make test-unit SANITIZE=3         run unit/CLI tests with UndefinedBehaviorSanitizer
 #    make V=1                     show full compiler command lines
 #    make install [BINDIR=/some/dir] [MANDIR=/some/share/man]
 #
@@ -144,6 +146,14 @@ else ifeq ($(SANITIZE),2)
     LDFLAGS_NORMAL  =
     LDFLAGS_STRIP   =
     VARIANT         = tsan
+else ifeq ($(SANITIZE),3)
+    # UndefinedBehaviorSanitizer
+    CXXFLAGS_EXTRA  = -fsanitize=undefined -fno-sanitize-recover=undefined
+    LDFLAGS_EXTRA   = -fsanitize=undefined
+    CXXFLAGS_NORMAL = -O1 -g -fno-omit-frame-pointer
+    LDFLAGS_NORMAL  =
+    LDFLAGS_STRIP   =
+    VARIANT         = ubsan
 else ifeq ($(FAST),1)
     # Development build: skip -O3 and whole-program LTO, which dominate the
     # link step and are re-run in full after every edit. Output is a normal,
@@ -651,7 +661,7 @@ help:
 	@echo "  make test-privileged       Build as user, run loop-device, mount and CLI tests via sudo"
 	@echo ""
 	@echo "  Run all test targets without sudo."
-	@echo "  Use SANITIZE=1 (ASan) or SANITIZE=2 (TSan) with any test suite."
+	@echo "  Use SANITIZE=1 (ASan), SANITIZE=2 (TSan) or SANITIZE=3 (UBSan) with any test suite."
 	@echo "  See tests/README.md for requirements and safety."
 	@echo ""
 	@echo "Cleanup:"
@@ -667,6 +677,7 @@ help:
 	@echo "  STATIC=1                   Build a static executable"
 	@echo "  SANITIZE=1                 Enable AddressSanitizer (ASan)"
 	@echo "  SANITIZE=2                 Enable ThreadSanitizer (TSan)"
+	@echo "  SANITIZE=3                 Enable UndefinedBehaviorSanitizer (UBSan)"
 	@echo "  FAST=1                     Enable fast development build (-O0, no LTO)"
 	@echo "  UNITY=0|1|2                Per file (0), hybrid (1, default), or full same-module group (2)"
 	@echo "                             FAST=1 defaults to UNITY=0"

@@ -67,7 +67,7 @@ GCC 15+ with libstdc++ C++23 module; libmount/libblkid; optional Windows partiti
 
 - Build: `make`; variants `FAST=1`, `UNITY=0`, `STATIC=1` (static libraries required).
 - Tests: `make test-unit`, `make test-converters`, `make test-integration`; editor: `sh tests/nativeEditor/run.sh`.
-- Sanitizers: `SANITIZE=1` (ASan), `SANITIZE=2` (TSan).
+- Sanitizers: `SANITIZE=1` (ASan), `SANITIZE=2` (TSan), `SANITIZE=3` (UBSan).
 - Run as ordinary user; no concurrent independent make invocations for the same variant. `make test-privileged` requires explicit authorization (isolated sudo runner). Automated tests use temporary fixtures/disposable loop devices only, never physical devices, live mounts or real user data.
 - Add focused regressions using `CHECK(...)`, `TempDir`, existing fault injection and registered runners. Test actual converter/writer bytes and outcomes; cover direct and buffered modes for shared I/O changes.
 - Never weaken assertions, disable tests, change compiler flags or alter production behavior merely to pass tests. Do not commit generated output or `.std-cache/`.

@@ -14,10 +14,13 @@ make test-converters       # converter backend and CLI dispatch tests
 make test-integration      # unprivileged filesystem, cancellation, writer, import and PTY tests
 make test-unit SANITIZE=1       # AddressSanitizer
 make test-unit SANITIZE=2       # ThreadSanitizer
+make test-unit SANITIZE=3       # UndefinedBehaviorSanitizer (fail-fast)
 make test-converters SANITIZE=1 # AddressSanitizer (including leak detection)
 make test-converters SANITIZE=2 # ThreadSanitizer
+make test-converters SANITIZE=3 # UndefinedBehaviorSanitizer
 make test-integration SANITIZE=1
 make test-integration SANITIZE=2
+make test-integration SANITIZE=3
 make test-unit FAST=1
 make test-unit STATIC=1         # requires the project's static libraries
 ```
@@ -96,7 +99,7 @@ transitions between raw and compressed chunks, and padded final chunks.
 Compressed index fixtures exercise little-endian sizes below and above 255 bytes.
 Malformed DAA fixtures exercise
 index-buffer cleanup after setup and decompression failures and missing volumes. The target accepts the same build
-options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `FAST=1` and
+options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `SANITIZE=3`, `FAST=1` and
 `STATIC=1`.
 
 ### Native line editor

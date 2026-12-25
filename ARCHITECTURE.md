@@ -869,7 +869,8 @@ make test-integration    # filesystem, cancellation, USB, import and PTY tests
 make test-privileged     # optional mount/loop-device/USB tests; runner uses sudo
 ```
 
-`SANITIZE=1` enables AddressSanitizer; `SANITIZE=2` enables ThreadSanitizer.
+`SANITIZE=1` enables AddressSanitizer; `SANITIZE=2` enables ThreadSanitizer;
+`SANITIZE=3` enables UndefinedBehaviorSanitizer (fails on the first detected violation).
 Do not run separate make invocations concurrently for the same build variant.
 The suites reuse production objects and use isolated fixtures, including generated
 image files, PTY sessions and test-only syscall fault injection. Privileged tests
