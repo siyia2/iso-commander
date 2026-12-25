@@ -7,11 +7,11 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.common.write2usb.isoDetection;
-import isocmd.common.write2usb.util.alignedBuffer;
-import isocmd.common.write2usb.state.task;
-import isocmd.common.write2usb.util.checksum;
-import isocmd.common.infra.cancellation;
+import isocmd.backend.write2usb.iso.detection;
+import isocmd.backend.write2usb.util.alignedBuffer;
+import isocmd.backend.write2usb.state.task;
+import isocmd.backend.write2usb.util.checksum;
+import isocmd.backend.infra.cancellation;
 
 namespace isocmd_tests {
 	/**

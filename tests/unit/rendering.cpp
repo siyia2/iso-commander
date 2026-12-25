@@ -7,26 +7,26 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.common.ops.mounts.records;
-import isocmd.common.ui.display.themes;
-import isocmd.common.util.stringManipulation;
-import isocmd.common.ui.terminal.resizeChannel;
-import isocmd.common.ui.info.verbose;
-import isocmd.common.config.settings;
-import isocmd.common.ui.terminal.textWidth;
-import isocmd.common.ui.interaction.pausePrompts;
-import isocmd.common.write2usb.ui.truncate;
-import isocmd.common.util.units.sizeFormatting;
-import isocmd.common.infra.refreshState;
-import isocmd.common.filter.backend.filterEngine;
-import isocmd.tui.display.printList;
-import isocmd.tui.display.listView;
-import isocmd.tui.interaction.pagination;
-import isocmd.common.database.isoList;
-import isocmd.common.search.backend.imageCacheStore;
-import isocmd.common.config.display;
-import isocmd.common.util.scopeGuards;
-import isocmd.common.converters.shared.imageFormat;
+import isocmd.backend.ops.mounts.records;
+import isocmd.backend.display.themes;
+import isocmd.backend.text.manipulation;
+import isocmd.frontend.common.terminal.resizeChannel;
+import isocmd.frontend.common.output.verbose;
+import isocmd.backend.config.settings;
+import isocmd.frontend.common.terminal.textWidth;
+import isocmd.frontend.common.prompts.pause;
+import isocmd.frontend.common.write2usb.truncate;
+import isocmd.backend.units.size;
+import isocmd.backend.infra.refreshState;
+import isocmd.backend.filter.engine;
+import isocmd.frontend.tui.list.print;
+import isocmd.frontend.tui.list.view;
+import isocmd.frontend.tui.nav.pagination;
+import isocmd.backend.database.isoList;
+import isocmd.backend.search.images.cache;
+import isocmd.backend.config.display;
+import isocmd.backend.infra.scopeGuards;
+import isocmd.backend.converters.shared.imageFormat;
 
 namespace isocmd_tests {
 	/**

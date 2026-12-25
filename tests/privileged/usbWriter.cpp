@@ -7,9 +7,9 @@
 
 #include "../common/ioFaults.h"
 
-import isocmd.common.write2usb.hybrid.writer;
-import isocmd.common.write2usb.state.task;
-import isocmd.common.infra.cancellation;
+import isocmd.backend.write2usb.iso.writer;
+import isocmd.backend.write2usb.state.task;
+import isocmd.backend.infra.cancellation;
 
 using namespace isocmd_tests;
 namespace isocmd_tests {

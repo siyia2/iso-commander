@@ -7,11 +7,11 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.common.infra.paths;
-import isocmd.common.database.isoList;
-import isocmd.common.infra.cancellation;
-import isocmd.common.database.refresh;
-import isocmd.common.database.ops;
+import isocmd.backend.config.paths;
+import isocmd.backend.database.isoList;
+import isocmd.backend.infra.cancellation;
+import isocmd.backend.database.refresh;
+import isocmd.backend.database.core;
 
 namespace isocmd_tests {
 	/**

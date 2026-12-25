@@ -7,12 +7,12 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.common.ops.mounts.records;
-import isocmd.common.ops.mounts.mount;
-import isocmd.common.ops.mounts.umount;
-import isocmd.common.config.display;
-import isocmd.common.ops.opResults;
-import isocmd.common.ui.info.verbose;
+import isocmd.backend.ops.mounts.records;
+import isocmd.backend.ops.mounts.mount;
+import isocmd.backend.ops.mounts.umount;
+import isocmd.backend.config.display;
+import isocmd.backend.ops.shared.results;
+import isocmd.frontend.common.output.verbose;
 
 namespace isocmd_tests {
 	namespace {

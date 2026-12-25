@@ -8,23 +8,23 @@
 #include "../common/testHarness.h"
 #include "../common/terminalSync.h"
 
-import isocmd.common.input.lineEditor.lineEditor;
-import isocmd.common.filter.backend.filterEngine;
-import isocmd.tui.filter.filterPreview;
-import isocmd.common.infra.refreshState;
-import isocmd.common.config.display;
-import isocmd.common.input.lineEditor.inputHandling;
-import isocmd.common.input.terminalControl;
-import isocmd.common.input.lineEditor.keybindings;
-import isocmd.common.input.lineEditor.completion;
-import isocmd.tui.input.lineEditor.guards;
-import isocmd.tui.search.prompts;
-import isocmd.tui.selection.guards;
-import isocmd.common.config.settings;
-import isocmd.tui.config.settingsEditor;
-import isocmd.common.ui.display.promptResize;
-import isocmd.common.ui.interaction.pausePrompts;
-import isocmd.tui.write2usb.guards;
+import isocmd.frontend.common.editor.lineEditor;
+import isocmd.backend.filter.engine;
+import isocmd.frontend.tui.filter.livePreview;
+import isocmd.backend.infra.refreshState;
+import isocmd.backend.config.display;
+import isocmd.frontend.common.editor.bindings.confirmation;
+import isocmd.frontend.common.terminal.control;
+import isocmd.frontend.common.editor.bindings.hotkeys;
+import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.tui.input.editorGuards;
+import isocmd.frontend.tui.search.prompts;
+import isocmd.frontend.tui.selection.guards;
+import isocmd.backend.config.settings;
+import isocmd.frontend.tui.config.settingsEditor;
+import isocmd.frontend.common.prompts.resize;
+import isocmd.frontend.common.prompts.pause;
+import isocmd.frontend.tui.write2usb.guards;
 
 namespace isocmd_tests {
 	namespace {

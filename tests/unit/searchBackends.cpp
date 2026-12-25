@@ -7,13 +7,13 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.common.infra.cancellation;
-import isocmd.common.search.backend.imageCacheStore;
-import isocmd.common.search.backend.imageDiscovery;
-import isocmd.common.search.backend.isoTraversal;
-import isocmd.common.search.backend.reporting;
-import isocmd.common.util.stringManipulation;
-import isocmd.common.converters.shared.imageFormat;
+import isocmd.backend.infra.cancellation;
+import isocmd.backend.search.images.cache;
+import isocmd.backend.search.images.discovery;
+import isocmd.backend.search.isoTraversal;
+import isocmd.backend.search.reporting;
+import isocmd.backend.text.manipulation;
+import isocmd.backend.converters.shared.imageFormat;
 
 namespace isocmd_tests {
 	namespace {
@@ -350,6 +350,38 @@ namespace isocmd_tests {
 			CHECK(progress == std::vector<std::size_t>({100, 200, 300}));
 		}
 
+		/** @brief Keep both full batches and pending matches on a later traversal error. */
+		void testPartialIsoTraversal() {
+			for (std::size_t count : {99, 100, 101}) {
+				TempDir tmp;
+				fs::create_directory(tmp.path / "a");
+				fs::create_directory(tmp.path / "b");
+				// Use the filesystem's enumeration order without assuming alphabetical names.
+				auto it = fs::directory_iterator(tmp.path);
+				const auto first = it->path();
+				const auto second = (++it)->path();
+				fs::create_symlink("loop", second / "loop");
+				std::unordered_set<std::string> expected;
+				for (std::size_t i = 0; i < count; ++i) {
+					const auto path = first / (std::to_string(i) + ".iso");
+					writeFile(path, "iso");
+					expected.insert(path.string());
+				}
+				for (bool details : {false, true}) {
+					std::vector<std::string> files;
+					std::atomic<std::size_t> total{0};
+					std::mutex mutex;
+					int errors = 0;
+					const SearchCallbacks callbacks{.error = [&](auto, auto) { ++errors; }};
+					discoverIsoFiles(tmp.path, files, total, mutex, -1, details, callbacks);
+					CHECK(files.size() == count);
+					CHECK(std::unordered_set<std::string>(files.begin(), files.end()) == expected);
+					CHECK(total == (details ? count : 0));
+					CHECK(errors == (details ? 1 : 0));
+				}
+			}
+		}
+
 		/**
 		 * @brief Check which ISO paths are discovered at each permitted depth.
 		 */
@@ -403,6 +435,7 @@ namespace isocmd_tests {
 			testCancelledImageSearch(kind, fs::path(names.front()).extension().string());
 		}
 		testBatchedTraversalCounts();
+		testPartialIsoTraversal();
 		testImageFormatDiscovery(fixture);
 		testImageSearchNotifications(fixture);
 		testIsoTraversal(fixture);

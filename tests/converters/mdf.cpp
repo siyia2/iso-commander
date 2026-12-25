@@ -2,14 +2,14 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.common.ops.conversion.convert;
-import isocmd.common.converters.api;
-import isocmd.common.ops.opResults;
-import isocmd.common.ui.info.verbose;
-import isocmd.common.infra.cancellation;
-import isocmd.common.converters.shared.imageFormat;
-import isocmd.common.converters.shared.sizeEstimation;
-import isocmd.common.converters.mdf2iso;
+import isocmd.backend.ops.convert;
+import isocmd.backend.converters.api;
+import isocmd.backend.ops.shared.results;
+import isocmd.frontend.common.output.verbose;
+import isocmd.backend.infra.cancellation;
+import isocmd.backend.converters.shared.imageFormat;
+import isocmd.backend.converters.shared.sizeEstimation;
+import isocmd.backend.converters.mdf2iso;
 
 #include "fixtures.h"
 

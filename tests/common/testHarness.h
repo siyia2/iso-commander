@@ -8,7 +8,7 @@
 #pragma once
 
 import std;
-import isocmd.common.platform.posix;
+import isocmd.backend.platform.posix;
 
 namespace isocmd_tests {
 	namespace fs = std::filesystem;

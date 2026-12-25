@@ -7,16 +7,16 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.tui.display.resort;
-import isocmd.common.search.backend.imageCacheStore;
-import isocmd.common.converters.shared.imageFormat;
-import isocmd.common.database.isoList;
-import isocmd.common.threadpool.threadCaps;
-import isocmd.common.threadpool.threadpool;
-import isocmd.common.util.scopeGuards;
-import isocmd.common.config.display;
-import isocmd.tui.display.listView;
-import isocmd.common.util.sort;
+import isocmd.frontend.tui.list.resort;
+import isocmd.backend.search.images.cache;
+import isocmd.backend.converters.shared.imageFormat;
+import isocmd.backend.database.isoList;
+import isocmd.backend.threadpool.threadCaps;
+import isocmd.backend.threadpool.threadpool;
+import isocmd.backend.infra.scopeGuards;
+import isocmd.backend.config.display;
+import isocmd.frontend.tui.list.view;
+import isocmd.backend.text.sort;
 
 namespace isocmd_tests {
 	/**

@@ -7,8 +7,8 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.common.converters.decoding.decompression;
-import isocmd.common.converters.decoding.legacySector;
+import isocmd.backend.converters.decoding.decompression;
+import isocmd.backend.converters.decoding.legacySector;
 
 #include "fixtures.h"
 

@@ -2,7 +2,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.common.ui.terminal.textWidth;
+import isocmd.frontend.common.terminal.textWidth;
 
 #include "terminalSession.h"
 
@@ -204,6 +204,14 @@ namespace isocmd_tests {
 					return end;
 				};
 				auto start = menu("Main Menu", 0);
+				const char* sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
+				CHECK(sandbox);
+				const auto lockPath = fs::path(sandbox) / "isocmd.lock";
+				ReadFd instance(lockPath);
+				posix::Stat before{};
+				CHECK(posix::fstat(instance.fd, &before) == 0);
+				CHECK(posix::flock(instance.fd, posix::kLOCK_EX | posix::kLOCK_NB) == -1);
+				CHECK(posix::error() == posix::kEWOULDBLOCK);
 				// Queue blank submissions together: every new menu must include its prompt.
 				terminal.send("\n\n\n\n");
 				for (int i = 0; i < 4; ++i) {
@@ -259,6 +267,10 @@ namespace isocmd_tests {
 				start = terminal.output.size(); terminal.send("\x1b");
 				menu("Main Menu", start);
 				terminal.send("5\n"); terminal.waitForExit();
+				posix::Stat after{};
+				CHECK(posix::stat(lockPath.c_str(), &after) == 0);
+				CHECK(before.st_dev == after.st_dev && before.st_ino == after.st_ino);
+				CHECK(posix::flock(instance.fd, posix::kLOCK_EX | posix::kLOCK_NB) == 0);
 			} catch (...) { printOutput(terminal.output); throw; }
 			std::cout << "PASS: interactive main menu, submenus, settings, import and resize\n";
 			return 0;

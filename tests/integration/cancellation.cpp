@@ -7,14 +7,14 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.common.input.terminalControl;
-import isocmd.common.infra.cancellation;
-import isocmd.common.ops.cpMvRm.engine;
-import isocmd.common.ops.opResults;
-import isocmd.common.ui.info.verbose;
-import isocmd.common.ui.display.themes;
-import isocmd.common.search.backend.isoTraversal;
-import isocmd.common.search.backend.reporting;
+import isocmd.frontend.common.terminal.control;
+import isocmd.backend.infra.cancellation;
+import isocmd.backend.ops.cpMvRm.engine;
+import isocmd.backend.ops.shared.results;
+import isocmd.frontend.common.output.verbose;
+import isocmd.backend.display.themes;
+import isocmd.backend.search.isoTraversal;
+import isocmd.backend.search.reporting;
 
 namespace isocmd_tests {
 	/**

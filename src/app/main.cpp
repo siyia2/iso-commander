@@ -6,32 +6,32 @@
  */
 
 import std;
-import isocmd.common.util.stringManipulation;
-import isocmd.cli.automation;
-import isocmd.tui.input.history;
-import isocmd.common.platform.posix;
-import isocmd.common.input.lineEditor.lineEditor;
-import isocmd.tui.menu;
-import isocmd.common.config.settings;
-import isocmd.tui.config.settingsEditor;
-import isocmd.common.infra.cancellation;
-import isocmd.common.search.backend.imageCacheStore;
-import isocmd.common.database.isoList;
-import isocmd.common.infra.paths;
-import isocmd.common.infra.refreshState;
-import isocmd.common.infra.execMode;
-import isocmd.common.infra.instanceLockState;
-import isocmd.common.database.ops;
-import isocmd.tui.search.prompts;
-import isocmd.common.input.terminalControl;
-import isocmd.common.input.lineEditor.keybindings;
-import isocmd.common.input.lineEditor.completion;
-import isocmd.common.threadpool.threadpool;
-import isocmd.common.ui.display.promptResize;
-import isocmd.common.ui.terminal.syncOutput;
-import isocmd.common.ui.display.themes;
-import isocmd.common.write2usb.state.draining;
-import isocmd.common.converters.shared.imageFormat;
+import isocmd.backend.text.manipulation;
+import isocmd.frontend.cli.automation;
+import isocmd.frontend.tui.input.history;
+import isocmd.backend.platform.posix;
+import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.tui.nav.menu;
+import isocmd.backend.config.settings;
+import isocmd.frontend.tui.config.settingsEditor;
+import isocmd.backend.infra.cancellation;
+import isocmd.backend.search.images.cache;
+import isocmd.backend.database.isoList;
+import isocmd.backend.config.paths;
+import isocmd.backend.infra.refreshState;
+import isocmd.backend.app.execMode;
+import isocmd.backend.app.instanceLockState;
+import isocmd.backend.database.bgImport;
+import isocmd.frontend.tui.search.prompts;
+import isocmd.frontend.common.terminal.control;
+import isocmd.frontend.common.editor.bindings.hotkeys;
+import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.backend.threadpool.threadpool;
+import isocmd.frontend.common.prompts.resize;
+import isocmd.frontend.common.terminal.syncOutput;
+import isocmd.backend.display.themes;
+import isocmd.backend.write2usb.state.draining;
+import isocmd.backend.converters.shared.imageFormat;
 
 namespace fs = std::filesystem;
 
@@ -94,22 +94,43 @@ namespace {
 		paginationSet(GlobalState::configPath);
 	}
 
-	/**
-	 * @brief Locks the supplied lock file so only one interactive instance can run.
-	 * On failure, print a diagnostic and close the descriptor. The caller keeps
-	 * the open descriptor on success; closing it releases the advisory lock.
-	 */
+	/** @brief Keep one persistent, readable lock inode across interactive sessions. */
+	int openInstanceLock(const char* path) {
+		constexpr int flags = posix::kO_RDONLY | posix::kO_CLOEXEC | posix::kO_NOFOLLOW | posix::kO_NONBLOCK;
+		int fd = posix::open(path, flags);
+		if (fd < 0 && posix::error() == posix::kENOENT) {
+			fd = posix::open(path, flags | posix::kO_CREAT | posix::kO_EXCL, 0644);
+			if (fd < 0) {
+				// Another instance may have created the file first.
+				return posix::open(path, flags);
+			}
+			// A restrictive umask must not block later users of the same terminal app.
+			if (posix::fchmod(fd, 0644) != 0) {
+				posix::close(fd);
+				return -1;
+			}
+		}
+		return fd;
+	}
+
+	/** @brief Lock the instance file until shutdown without requiring write access. */
 	bool acquireSingleInstanceLock(int& lockFd, const PrintListTheme& c, const char* lockFile) {
-		lockFd = posix::open(lockFile, posix::kO_CREAT | posix::kO_RDWR, 0666);
-		posix::FileLock fl = { posix::kF_WRLCK, posix::kSEEK_SET, 0, 0, 0 };
-		if (posix::fcntl(lockFd, posix::kF_SETLK, &fl) == -1) {
+		const int fd = openInstanceLock(lockFile);
+		posix::Stat info{};
+		// The read lock also conflicts with older versions' POSIX write locks.
+		posix::FileLock legacy = { posix::kF_RDLCK, posix::kSEEK_SET, 0, 0, 0 };
+		if (fd < 0 || posix::fstat(fd, &info) != 0 || !posix::isRegular(info.st_mode) ||
+			posix::flock(fd, posix::kLOCK_EX | posix::kLOCK_NB) != 0 ||
+			posix::fcntl(fd, posix::kF_SETLK, &legacy) == -1) {
+			if (fd >= 0) {
+				posix::close(fd);
+			}
 			std::cerr << c.indexA << "error: " << c.num
-			          << "failed to setup transaction (unable to lock database)\n  "
-			          << UI::Palette::BoldReset << "if you're sure isocmd isn't already running, you can remove '/tmp/isocmd.lock'\n"
-			          << UI::Palette::Reset;
-			posix::close(lockFd);
+			          << "unable to acquire the interactive instance lock: " << lockFile
+			          << UI::Palette::Reset << "\n";
 			return false;
 		}
+		lockFd = fd;
 		return true;
 	}
 
@@ -216,9 +237,8 @@ namespace {
 	 * @brief Performs graceful cleanup and resource release upon application shutdown.
 	 *
 	 * Shuts down thread pools, signals background tasks to stop, notifies worker condition variables,
-	 * joins all active threads, flushes terminal formatting, and releases/unlinks the single-instance lock file.
+	 * joins all active threads, flushes terminal formatting, and releases the single-instance lock.
 	 *
-	 * @param lockFile Path of the instance lock used by this process.
 	 * @param backgroundThreads Vector of background threads to join.
 	 * @param importState Shared pointer managing refresh state flags.
 	 * @param stopMessage Atomic flag signaling workers to terminate.
@@ -227,8 +247,7 @@ namespace {
 	void cleanupAndExit(std::vector<std::thread>& backgroundThreads,
 		std::shared_ptr<RefreshState>& importState,
 		std::atomic<bool>& stopMessage,
-		int lockFd,
-		const char* lockFile) {
+		int lockFd) {
 		// Publish the stop request under the mutex used by import waiters.
 		{
 			std::lock_guard lock(importState->workers.importMutex);
@@ -248,8 +267,8 @@ namespace {
 		getStaticThreadPool().shutdown();
 
 		std::cout << UI::Palette::Reset << std::flush;
+		// Keep the inode stable for processes already opening the same path.
 		posix::close(lockFd);
-		posix::unlink(lockFile);
 	}
 } // namespace
 
@@ -300,10 +319,7 @@ int main(int argc, char* argv[]) {
 
 	initializeEnvironment();
 
-	// Single-instance lock.
-	//
-	// Acquires an exclusive advisory lock on /tmp/isocmd.lock; on failure,
-	// prints a hint about the stale lock file and exits.
+	// Only interactive sessions take the instance lock.
 	const PrintListTheme c = getListColors();
 #ifdef ISOCMD_TEST_PRIVATE_LOCK
 	const char* sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
@@ -406,6 +422,6 @@ int main(int argc, char* argv[]) {
 	// Shut down the thread pool, signal background tasks to stop, and release
 	// system locks.
 	cleanupAndExit(backgroundThreads, importState, stopMessage,
-		GlobalState::lockFileDescriptor, lockFile);
+		GlobalState::lockFileDescriptor);
 	return 0;
 }

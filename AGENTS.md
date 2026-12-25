@@ -6,7 +6,7 @@ Repository-wide instructions for ISO Commander (`isocmd`), a feature-complete Li
 
 - Prioritize correctness, safety, reliability, compatibility and measurable performance. Keep changes minimal and task-scoped; no unsolicited features, dependencies, refactors or abstractions.
 - Preserve user-visible behavior unless requested otherwise. Do not change versions, packaging checksums or release metadata, or commit changes, without authorization.
-- Never edit root `README.md` or `src/tui/ui/info/help.cpp` without explicit permission; report needed updates instead.
+- Never edit root `README.md` or `src/frontend/tui/info/help.cpp` without explicit permission; report needed updates instead.
 
 ## Navigation
 
@@ -14,14 +14,14 @@ Inspect relevant implementations and callers before editing. Consult documentati
 - `ARCHITECTURE.md`: affected subsystem boundaries and invariants.
 - `tests/README.md`: relevant tests and safety restrictions.
 - `README.md`, `man/isocmd.1`, `man/isocmd.conf.5`: affected public contracts.
-- `src/common/input/lineEditor/README.md`: required for editor, completion, history or prompt changes.
+- `src/frontend/common/editor/README.md`: required for editor, completion, history or prompt changes.
 
 ## Code
 
 - Interfaces: `modules/isocmd/`; implementations: `src/`. Follow responsibility-based paths and naming.
-- Use named modules, `import std;`, explicit imports and minimal exports from owning interfaces. Keep imports acyclic; no umbrella modules or compatibility re-exports. Implementation units declare their module after any global module fragment. Prefer `isocmd.common.platform.posix` for POSIX APIs; localize specialized headers.
+- Use named modules, `import std;`, explicit imports and minimal exports from owning interfaces. Keep imports acyclic; no umbrella modules or compatibility re-exports. Implementation units declare their module after any global module fragment. Prefer `isocmd.backend.platform.posix` for POSIX APIs; localize specialized headers.
 - Preserve hybrid unity and `UNITY=0` builds; no implicit unity-only dependencies.
-- Keep CLI/TUI orchestration under `cli/` and `tui/` in both source and module trees. Neither frontend imports the other; shared modules must not import either frontend. Application startup may import both. Keep all shared subsystems under `common/` in both trees, with module names prefixed `isocmd.common.`. Keep common terminal/editor primitives, backends, batch execution and structured results shared. USB execution remains asynchronous, not a synchronous batch.
+- Keep CLI/TUI orchestration under `frontend/cli/` and `frontend/tui/`, shared presentation under `frontend/common/`, and execution subsystems under `backend/` in both trees. Module names mirror paths. Neither frontend imports the other; frontend/common imports neither CLI nor TUI; backend imports no frontend. Application startup may import both. Existing engine diagnostic formatting (themes and source path labels) remains in backend to preserve dependency direction. USB execution remains asynchronous, not a synchronous batch.
 - Preserve state ownership, mutex and thread-affinity contracts (`ImageCacheStore`, `RefreshState`); avoid new mutable globals.
 - Maximum 9 parameters and CCN 15 per function/constructor, including tests. Split responsibilities or group cohesive inputs; never bypass limits with generic bundles or warning suppression.
 - Prefer RAII, explicit ownership, narrow interfaces and allocation-efficient hot paths. Preserve native editor/converters; no Readline or converter subprocesses.
@@ -59,7 +59,7 @@ Compact 1TBS throughout C/C++ sources, interfaces, headers and tests:
 - Preserve raw/Windows layouts, file routing, direct/buffered I/O, alignment, short-transfer recovery, exact logical sizes and flush/verification ordering.
 - Use native libmount/libblkid; check returns. Signature wiping requires writable descriptors; failed probes/wipes are not successful cleanup.
 - CRC-64/ECMA-182: `writeCompleted` requires successful write and final flush; `completed` additionally requires requested verification to pass.
-- Keep format parsing separate from shared `common/converters/decoding/`; DAA/GBI and UIF remain independent. Preserve naming, size estimates, byte-exact extraction, malformed/truncated-input validation and incomplete-output cleanup.
+- Keep format parsing separate from shared `backend/converters/decoding/`; DAA/GBI and UIF remain independent. Preserve naming, size estimates, byte-exact extraction, malformed/truncated-input validation and incomplete-output cleanup.
 
 ## Validation
 

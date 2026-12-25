@@ -5,7 +5,7 @@
  */
 #include "../common/testHarness.h"
 
-import isocmd.common.platform.fileOwnership;
+import isocmd.backend.platform.fileOwnership;
 
 namespace isocmd_tests {
 	int ownershipEnvironmentTest(const char* uid, const char* gid) {

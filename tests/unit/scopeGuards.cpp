@@ -7,15 +7,15 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.common.infra.refreshState;
-import isocmd.tui.menu;
-import isocmd.common.input.lineEditor.lineEditor;
-import isocmd.tui.selection.pending;
-import isocmd.common.util.scopeGuards;
-import isocmd.tui.selection.guards;
-import isocmd.common.input.lineEditor.keybindings;
-import isocmd.common.input.lineEditor.completion;
-import isocmd.tui.input.lineEditor.guards;
+import isocmd.backend.infra.refreshState;
+import isocmd.frontend.tui.nav.menu;
+import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.tui.selection.pending;
+import isocmd.backend.infra.scopeGuards;
+import isocmd.frontend.tui.selection.guards;
+import isocmd.frontend.common.editor.bindings.hotkeys;
+import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.frontend.tui.input.editorGuards;
 
 namespace isocmd_tests {
 	namespace {

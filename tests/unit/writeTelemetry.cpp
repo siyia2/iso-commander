@@ -7,13 +7,13 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.common.input.lineEditor.lineEditor;
-import isocmd.common.input.lineEditor.completion;
-import isocmd.common.write2usb.state.telemetry;
-import isocmd.common.util.units.speedFormatting;
-import isocmd.common.write2usb.device.pairValidation;
-import isocmd.common.write2usb.state.task;
-import isocmd.common.ui.display.themes;
+import isocmd.frontend.common.editor.lineEditor;
+import isocmd.frontend.common.editor.bindings.completion;
+import isocmd.backend.write2usb.state.telemetry;
+import isocmd.backend.units.speed;
+import isocmd.backend.write2usb.device.pairValidation;
+import isocmd.backend.write2usb.state.task;
+import isocmd.backend.display.themes;
 
 namespace isocmd_tests {
 	/**

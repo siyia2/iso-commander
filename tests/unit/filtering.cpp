@@ -7,9 +7,9 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.common.filter.backend.filterEngine;
-import isocmd.common.filter.backend.filterQuery;
-import isocmd.common.util.stringManipulation;
+import isocmd.backend.filter.engine;
+import isocmd.backend.filter.query;
+import isocmd.backend.text.manipulation;
 
 namespace isocmd_tests {
 	/**
