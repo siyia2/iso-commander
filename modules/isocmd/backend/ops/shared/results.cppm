@@ -8,7 +8,7 @@
 export module isocmd.backend.ops.shared.results;
 
 import std;
-import isocmd.backend.ops.mounts.records;
+import isocmd.backend.ops.mounts.paths;
 import isocmd.backend.ops.shared.diagnostics;
 
 export {

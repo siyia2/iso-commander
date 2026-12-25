@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/** @file records.cpp
+/** @file paths.cpp
  * @brief Mount-point naming and cached component parsing.
  */
-module isocmd.backend.ops.mounts.records;
+module isocmd.backend.ops.mounts.paths;
 
 import std;
 import isocmd.backend.text.caches;

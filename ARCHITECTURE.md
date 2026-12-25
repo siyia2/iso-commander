@@ -68,7 +68,7 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/backend/`](src/backend/) | Shared execution subsystems and infrastructure. |
 | [`src/frontend/util/`](src/frontend/util/) | Presentation and terminal components used by both frontends. |
 | [`src/frontend/util/display/`](src/frontend/util/display/) | Shared themes, appearance application and diagnostic rendering; source-path labels are defined in the corresponding module interface. |
-| [`src/frontend/cli/ops/`](src/frontend/cli/ops/) | Command-specific automation handlers, with shared CLI logic in `shared/execCmd.cpp`. |
+| [`src/frontend/cli/ops/`](src/frontend/cli/ops/) | Command-specific automation handlers, with shared CLI logic in `shared/workflow.cpp`. |
 | [`src/frontend/tui/selection/`](src/frontend/tui/selection/) | Interactive ISO and image selection sessions, staged selections and list state. |
 | [`src/frontend/tui/list/`](src/frontend/tui/list/) | List loading, rendering and sorting. |
 | [`src/frontend/tui/nav/`](src/frontend/tui/nav/) | Menus and page navigation. |
@@ -119,7 +119,7 @@ The interactive batch interfaces are split into `conversionBatch`,
 execution are declared in `isocmd.backend.ops.cpMvRm.engine`. The shared progress renderer has its
 own `isocmd.frontend.util.output.bar.progress` interface. The mount and conversion CLI handlers
 share `collectInputs()` and its recursive directory scanner, `scanDirectory()`,
-in [`src/frontend/cli/ops/shared/execCmd.cpp`](src/frontend/cli/ops/shared/execCmd.cpp).
+in [`src/frontend/cli/ops/shared/workflow.cpp`](src/frontend/cli/ops/shared/workflow.cpp).
 Each handler supplies its own file acceptance predicate. The conversion CLI
 optionally filters the collected canonical paths by selected filename extensions
 before estimating output sizes, announcing the batch or scheduling workers.
@@ -166,7 +166,7 @@ corresponding `convert.cpp`, `mount.cpp`, `umount.cpp`, and `write.cpp` files in
 menu initialization and does not acquire the interactive single-instance lock.
 
 The CLI controls validation, silent mode and exit codes. The shared command
-implementation in `src/frontend/cli/ops/shared/execCmd.cpp` collects mount and conversion
+implementation in `src/frontend/cli/ops/shared/workflow.cpp` collects mount and conversion
 inputs and prints grouped summaries through `printSummary()`. Interactive
 results use `verbosePrint()`. Both call `formatVerboseLine()` for individual
 entries. After each handler validates its paths,
@@ -406,7 +406,7 @@ flag restoration lives in `isocmd.backend.infra.scopeGuards`, and both selection
 filter prompts use `isocmd.frontend.util.prompts.pause` to rewind onto the fixed prompt row.
 The filter prompt does not depend on selection-specific helpers.
 
-Natural sorting lives in `src/backend/text/sort.cpp`. Mount-point component parsing lives in `src/backend/ops/mounts/records.cpp`. Image selection compares unfiltered working lists against the backing cache
+Natural sorting lives in `src/backend/text/sort.cpp`. Mount-point component parsing lives in `src/backend/ops/mounts/paths.cpp`. Image selection compares unfiltered working lists against the backing cache
 and sorts the working list and cache independently when sorting is requested. Filtering has separate
 interfaces for backend and interactive responsibilities:
 

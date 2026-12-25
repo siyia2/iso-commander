@@ -9,7 +9,7 @@ module isocmd.frontend.util.output.verbose;
 
 import std;
 import isocmd.backend.text.manipulation;
-import isocmd.backend.ops.mounts.records;
+import isocmd.backend.ops.mounts.paths;
 import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.cancellation;

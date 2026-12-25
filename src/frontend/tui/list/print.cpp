@@ -7,7 +7,7 @@
 
 module isocmd.frontend.tui.list.print;
 
-import isocmd.backend.ops.mounts.records;
+import isocmd.backend.ops.mounts.paths;
 import std;
 import isocmd.frontend.tui.input.history;
 import isocmd.backend.database.isoList;

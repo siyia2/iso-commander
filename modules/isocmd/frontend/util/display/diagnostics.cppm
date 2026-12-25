@@ -11,7 +11,7 @@ import std;
 import isocmd.backend.config.settings;
 import isocmd.frontend.util.display.themes;
 import isocmd.backend.write2usb.device.pairValidation;
-import isocmd.backend.ops.mounts.records;
+import isocmd.backend.ops.mounts.paths;
 import isocmd.backend.ops.shared.diagnostics;
 
 /** @brief Render a structured transfer diagnostic using current display preferences. */

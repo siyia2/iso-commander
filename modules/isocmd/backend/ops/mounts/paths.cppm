@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file records.cppm
+ * @file paths.cppm
  * @brief Structured mount and unmount outcomes and mount-point parsing.
  */
 
-export module isocmd.backend.ops.mounts.records;
+export module isocmd.backend.ops.mounts.paths;
 
 import std;
 

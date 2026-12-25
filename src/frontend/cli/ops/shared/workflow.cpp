@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file execCmd.cpp
+ * @file workflow.cpp
  * @brief Command-line input collection, batch execution and result reporting.
  *
  * Mount and unmount workers claim paths from a sorted list. After cancellation,
@@ -14,7 +14,7 @@ import std;
 import isocmd.backend.text.sort;
 import isocmd.backend.text.manipulation;
 import isocmd.frontend.util.output.bar.progress;
-import isocmd.backend.ops.mounts.records;
+import isocmd.backend.ops.mounts.paths;
 import isocmd.frontend.util.display.diagnostics;
 import isocmd.frontend.util.output.verbose;
 import isocmd.frontend.util.terminal.syncOutput;

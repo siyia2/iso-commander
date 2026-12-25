@@ -12,7 +12,7 @@ module;
 module isocmd.backend.ops.mounts.umount;
 
 import std;
-import isocmd.backend.ops.mounts.records;
+import isocmd.backend.ops.mounts.paths;
 import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.ops.shared.results;

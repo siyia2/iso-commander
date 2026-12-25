@@ -7,7 +7,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.backend.ops.mounts.records;
+import isocmd.backend.ops.mounts.paths;
 import isocmd.frontend.util.display.themes;
 import isocmd.backend.text.manipulation;
 import isocmd.frontend.util.terminal.resizeChannel;
