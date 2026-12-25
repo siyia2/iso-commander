@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file mountBatch.cpp
+ * @file mount.cpp
  * @brief Processes interactive user input into mount and unmount batches,
  *        coordinating execution, progress and result collection.
  */
@@ -10,7 +10,7 @@
  * Resolves selected rows for mounting or unmounting and dispatches the operation.
  */
 
-module isocmd.frontend.tui.proc.mountBatch;
+module isocmd.frontend.tui.ops.mount;
 
 import std;
 import isocmd.backend.ops.shared.results;

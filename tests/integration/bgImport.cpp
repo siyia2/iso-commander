@@ -10,7 +10,7 @@
 import isocmd.backend.config.paths;
 import isocmd.backend.infra.refreshState;
 import isocmd.backend.database.bgImport;
-import isocmd.backend.database.core;
+import isocmd.backend.database.storage;
 
 namespace isocmd_tests {
 	/**

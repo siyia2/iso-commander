@@ -14,7 +14,7 @@ import isocmd.backend.search.images.cache;
 import isocmd.backend.database.isoList;
 import isocmd.backend.selection.state;
 import isocmd.backend.infra.refreshState;
-import isocmd.backend.database.core;
+import isocmd.backend.database.storage;
 import isocmd.backend.filter.engine;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.tui.selection.pending;

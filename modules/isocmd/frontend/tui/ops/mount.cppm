@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file mountBatch.cppm
+ * @file mount.cppm
  * @brief Processes interactive user input into mount and unmount batches,
  *        coordinating execution, progress and result collection.
  */
 
-export module isocmd.frontend.tui.proc.mountBatch;
+export module isocmd.frontend.tui.ops.mount;
 
 import std;
 

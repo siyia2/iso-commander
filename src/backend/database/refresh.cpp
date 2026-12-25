@@ -8,7 +8,7 @@
 module isocmd.backend.database.refresh;
 
 import std;
-import isocmd.backend.database.core;
+import isocmd.backend.database.storage;
 import isocmd.backend.database.isoList;
 import isocmd.backend.infra.cancellation;
 

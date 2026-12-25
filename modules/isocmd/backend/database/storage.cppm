@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file core.cppm
+ * @file storage.cppm
  * @brief ISO database persistence, path normalization and cleanup.
  */
 
-export module isocmd.backend.database.core;
+export module isocmd.backend.database.storage;
 
 import std;
 

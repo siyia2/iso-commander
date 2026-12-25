@@ -13,7 +13,7 @@ import isocmd.backend.ops.shared.results;
 import isocmd.backend.ops.shared.diagnostics;
 import isocmd.frontend.util.display.diagnostics;
 import isocmd.frontend.util.display.themes;
-import isocmd.backend.database.core;
+import isocmd.backend.database.storage;
 import isocmd.backend.search.isoTraversal;
 import isocmd.backend.search.reporting;
 

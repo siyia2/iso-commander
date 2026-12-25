@@ -5,7 +5,7 @@
  * @brief Transfer destination prompts, overwrite options and deletion confirmation.
  */
 
-export module isocmd.frontend.tui.proc.cpMvRm.prompt;
+export module isocmd.frontend.tui.ops.cpMvRm.prompt;
 
 import std;
 

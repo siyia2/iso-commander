@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file core.cpp
+ * @file storage.cpp
  * @brief ISO database loading, deduplication and size-limited persistence.
  */
 
@@ -9,7 +9,7 @@
  * Maintains the persistent ISO database: scan, add, load and remove missing paths.
  */
 
-module isocmd.backend.database.core;
+module isocmd.backend.database.storage;
 
 import std;
 import isocmd.backend.platform.posix;

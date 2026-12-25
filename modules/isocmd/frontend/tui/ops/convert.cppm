@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file conversionBatch.cppm
+ * @file convert.cppm
  * @brief Processes interactive user input into image conversion batches,
  *        coordinating execution, progress and result collection.
  */
 
-export module isocmd.frontend.tui.proc.conversionBatch;
+export module isocmd.frontend.tui.ops.convert;
 
 import std;
 import isocmd.backend.converters.shared.imageFormat;

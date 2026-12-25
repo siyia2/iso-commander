@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file conversionBatch.cpp
+ * @file convert.cpp
  * @brief Processes interactive user input into image conversion batches,
  *        coordinating execution, progress and result collection.
  */
@@ -10,14 +10,14 @@
  * Resolves selected disc images and dispatches conversion jobs with shared progress state.
  */
 
-module isocmd.frontend.tui.proc.conversionBatch;
+module isocmd.frontend.tui.ops.convert;
 
 import std;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.converters.shared.sizeEstimation;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.threadpool.threadCaps;
-import isocmd.backend.database.core;
+import isocmd.backend.database.storage;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.tui.input.parsing.tokenize;
 import isocmd.backend.ops.convert;

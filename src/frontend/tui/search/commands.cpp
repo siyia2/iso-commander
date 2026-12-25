@@ -14,7 +14,7 @@ import isocmd.frontend.tui.info.help;
 import isocmd.backend.platform.posix;
 import isocmd.backend.database.isoList;
 import isocmd.backend.config.paths;
-import isocmd.backend.database.core;
+import isocmd.backend.database.storage;
 import isocmd.frontend.tui.selection.select;
 import isocmd.backend.text.caches;
 import isocmd.backend.search.images.cache;

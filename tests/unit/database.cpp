@@ -11,7 +11,7 @@ import isocmd.backend.config.paths;
 import isocmd.backend.database.isoList;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.database.refresh;
-import isocmd.backend.database.core;
+import isocmd.backend.database.storage;
 
 namespace isocmd_tests {
 	/**

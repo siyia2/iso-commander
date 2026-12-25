@@ -14,7 +14,7 @@ import isocmd.backend.converters.shared.imageFormat;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.search.images.cache;
-import isocmd.backend.database.core;
+import isocmd.backend.database.storage;
 import isocmd.frontend.tui.input.history;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.editor.bindings.hotkeys;

@@ -23,26 +23,26 @@ flowchart TD
     Menu --> SearchUI[frontend/tui/search/ prompts]
     SearchUI --> Search[backend/search/ discovery]
     Search --> Cache[ImageCacheStore]
-    Select --> Proc[frontend/tui/proc/ batch processing]
+    Select --> TuiOps[frontend/tui/ops/ batch processing]
     Select --> USB[USB mapping and execution]
     Select --> Filter[backend/filter/ list filtering]
     SearchUI --> DB[backend/database/ persistence]
     Background[Background ISO import] --> Search
     Background --> DB
-    Proc --> Batch[Shared batch execution]
+    TuiOps --> Batch[Shared batch execution]
     CLI --> Batch
     Batch --> Ops[backend/ops/ operation backends]
-    Proc --> Counts[Structured batch counters]
+    TuiOps --> Counts[Structured batch counters]
     CLI --> Counts
     Counts --> Results
     CLI --> USB
     Ops --> Conv[backend/converters/ image extraction]
-    Proc --> DB
+    TuiOps --> DB
     CLI --> DB
     USB --> Writer[Raw / Windows writer]
     Batch --> Pool[backend/threadpool/ workers]
     USB --> Pool
-    Proc --> Results[frontend/util/ progress and results]
+    TuiOps --> Results[frontend/util/ progress and results]
     CLI --> Results
     USB --> Results
 ```
@@ -72,7 +72,7 @@ while their implementations are in `src/`. Module names follow their interface p
 | [`src/frontend/tui/selection/`](src/frontend/tui/selection/) | Interactive ISO and image selection sessions, staged selections and list state. |
 | [`src/frontend/tui/list/`](src/frontend/tui/list/) | List loading, rendering and sorting. |
 | [`src/frontend/tui/nav/`](src/frontend/tui/nav/) | Menus and page navigation. |
-| [`src/frontend/tui/proc/`](src/frontend/tui/proc/) | File operation prompts, interactive batch scheduling, progress accounting and follow-up. |
+| [`src/frontend/tui/ops/`](src/frontend/tui/ops/) | File operation prompts, interactive batch scheduling, progress accounting and follow-up. |
 | [`src/backend/ops/`](src/backend/ops/) | Shared operation results, mounting and unmounting (`mounts/`), file operations (`cpMvRm/`) and conversion dispatch (`convert.cpp`). |
 | [`src/backend/converters/`](src/backend/converters/) | Format-specific native disk-image conversion implementations; shared decoder and sector extraction implementations reside in named modules. |
 | [`src/backend/search/`](src/backend/search/) | Backend directory traversal, image discovery and image cache ownership (`images/cache.cpp`); interactive prompt controllers live in `frontend/tui/search/`. |
@@ -114,9 +114,9 @@ while their implementations are in `src/`. Module names follow their interface p
   preserve native ABI and allow test-only linker wrapping of system calls.
   Specialized library headers (e.g. libmount) remain in the relevant implementation.
 
-The interactive batch interfaces are split into `conversionBatch`,
-`cpMvRm.batch` and `mountBatch`; file-operation worker inputs and
-execution are declared in `isocmd.backend.ops.cpMvRm.engine`. The shared progress renderer has its
+The TUI coordinates batches through `tui.ops.convert`, `tui.ops.cpMvRm.workflow`
+and `tui.ops.mount`. The backend declares file-operation worker inputs and
+execution in `isocmd.backend.ops.cpMvRm.engine`. The shared progress renderer has its
 own `isocmd.frontend.util.output.bar.progress` interface. The mount and conversion CLI handlers
 share `collectInputs()` and its recursive directory scanner, `scanDirectory()`,
 in [`src/frontend/cli/ops/shared/workflow.cpp`](src/frontend/cli/ops/shared/workflow.cpp).
@@ -131,7 +131,7 @@ remain eligible; CLI and interactive conversion accept the same extensions.
 
 The search controller calls `finalizeDatabaseRefresh()` in
 `isocmd.backend.database.refresh` before rendering the report. Finalization
-delegates persistence to `saveToDatabase()` in `isocmd.backend.database.core`.
+delegates persistence to `saveToDatabase()` in `isocmd.backend.database.storage`.
 
 ## 3. Application lifecycle and execution paths
 
@@ -153,7 +153,7 @@ exports only the two selection entry points. List loading is owned by
 `isocmd.frontend.tui.list.loader` (`src/frontend/tui/list/loader.cpp`); pagination,
 operation input processing, USB dispatch and result reporting are imported
 from their respective interfaces (`tui.nav.pagination`,
-`proc.conversionBatch`, `proc.cpMvRm.batch`, `proc.mountBatch`,
+`tui.ops.convert`, `tui.ops.cpMvRm.workflow`, `tui.ops.mount`,
 `util.write2usb.dispatch` and `util.output.verbose`).
 
 ### Non-interactive mode
@@ -183,12 +183,12 @@ Copy, move and delete are interactive operations, not CLI actions.
 
 | Operation | Interactive entry point | Shared backend |
 | --- | --- | --- |
-| Mount / unmount | `processInputForMountOrUmount()` (`frontend/tui/proc/mountBatch.cpp`) | `mountIsoFiles()` / `unmountISO()` |
-| Copy / move / delete | `processInputForCpMvRm()` (`frontend/tui/proc/cpMvRm/batch.cpp`) | `executeFileOperationChunk()` and `ops/cpMvRm/{cp,mv,rm}.cpp` |
-| Convert to ISO | `processInputForConversions()` (`frontend/tui/proc/conversionBatch.cpp`) | `convertToISO()` |
+| Mount / unmount | `processInputForMountOrUmount()` (`frontend/tui/ops/mount.cpp`) | `mountIsoFiles()` / `unmountISO()` |
+| Copy / move / delete | `processInputForCpMvRm()` (`frontend/tui/ops/cpMvRm/workflow.cpp`) | `executeFileOperationChunk()` and `ops/cpMvRm/{cp,mv,rm}.cpp` |
+| Convert to ISO | `processInputForConversions()` (`frontend/tui/ops/convert.cpp`) | `convertToISO()` |
 | Write to USB | `writeToUsb()` (`frontend/tui/write2usb/workflow.cpp`) | `writeIsoToDevice()` |
 
-The `src/frontend/tui/proc/` controllers generally resolve selection tokens, group or distribute
+The `src/frontend/tui/ops/` controllers generally resolve selection tokens, group or distribute
 jobs, schedule workers, track completion and publish results. CLI handlers perform
 analogous orchestration from filesystem paths rather than interactive list indices.
 
@@ -247,7 +247,7 @@ history, progress callbacks and scan errors for ISO imports and conversion searc
 Only ISO imports normalize roots and suppress nested directories at the prompt.
 Conversion searches group paths in the image search backend.
 
-[`src/backend/database/core.cpp`](src/backend/database/core.cpp)
+[`src/backend/database/storage.cpp`](src/backend/database/storage.cpp)
 loads, saves and removes stale database entries using locking and temporary-file
 replacement. All database mutations hold an exclusive flock on a persistent
 `iso_commander_database.txt.lock` sidecar across the full transaction, in addition
@@ -267,7 +267,7 @@ clearing is delegated to the persistence backend.
 exports `backgroundDatabaseImport()`. Startup and interactive selection launch it
 on a worker to scan saved FolderPaths, including those from conversion searches.
 The [implementation](src/backend/database/bgImport.cpp) imports
-`isocmd.backend.database.core` for path normalization, directory checks
+`isocmd.backend.database.storage` for path normalization, directory checks
 and persistence. Only the background worker coordinates scan groups and signals
 completion to import waiters. Inaccessible roots are skipped. Both interactive
 and background traversal retain matches collected before a filesystem error.
@@ -448,8 +448,8 @@ Moves onto hardlinks remain rejected to avoid a successful no-op rename.
 Before worker dispatch, selected source entries and their symlink referents are
 snapshotted using resolved directory paths. Transfers cannot overwrite another
 selected source, even with `-o` or through a directory alias (`SelectedSource`).
-Transfer destination prompting, validation and deletion confirmation live in `src/frontend/tui/proc/cpMvRm/prompt.cpp`
-(`isocmd.frontend.tui.proc.cpMvRm.prompt`); reusable editor scope guards live in
+Transfer destination prompting, validation and deletion confirmation live in `src/frontend/tui/ops/cpMvRm/prompt.cpp`
+(`isocmd.frontend.tui.ops.cpMvRm.prompt`); reusable editor scope guards live in
 `src/frontend/tui/input/editorGuards.cpp` (`isocmd.frontend.tui.input.editorGuards`). The actual copy, move
 and removal implementations are separated into `cp.cpp`, `mv.cpp` and `rm.cpp`
 within `src/backend/ops/cpMvRm/`. Their common module interface is
@@ -945,7 +945,7 @@ rules, coverage and known limitations.
 | --- | --- | --- |
 | CLI syntax or exit status | `src/frontend/cli/automation.cpp` and action handler | `make test-unit`; action-specific suites |
 | Selection, filtering or sorting | `src/frontend/tui/selection/`, `src/backend/filter/`, `src/backend/text/sort.cpp`, `src/frontend/tui/list/resort.cpp` | Unit and integration |
-| File operations or database updates | `src/frontend/tui/proc/cpMvRm/batch.cpp`, `src/backend/ops/`, `src/backend/database/` | Unit and integration; privileged for mounts and ownership |
+| File operations or database updates | `src/frontend/tui/ops/cpMvRm/workflow.cpp`, `src/backend/ops/`, `src/backend/database/` | Unit and integration; privileged for mounts and ownership |
 | Image compatibility | `src/backend/ops/convert.cpp`, `src/backend/converters/`, size estimation helpers | Converter suite; real-image comparisons |
 | USB validation or writing | `src/backend/write2usb/device/`, `iso/writer.cpp`, `windows/` and shared checksum/aligned I/O within the USB subsystem | Unit, integration and privileged |
 | Cancellation or progress | Operation batch controller, `infra/cancellation.cppm`, UI reporting | Unit and integration; relevant privileged tests |

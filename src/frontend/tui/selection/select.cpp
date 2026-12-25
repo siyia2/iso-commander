@@ -17,15 +17,15 @@ import isocmd.backend.selection.state;
 import isocmd.backend.infra.refreshState;
 import isocmd.backend.config.display;
 import isocmd.backend.database.bgImport;
-import isocmd.backend.database.core;
+import isocmd.backend.database.storage;
 import isocmd.backend.filter.engine;
 import isocmd.frontend.tui.filter.prompt;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.editor.bindings.hotkeys;
 import isocmd.frontend.tui.selection.guards;
 import isocmd.frontend.tui.selection.pending;
-import isocmd.frontend.tui.proc.cpMvRm.batch;
-import isocmd.frontend.tui.proc.mountBatch;
+import isocmd.frontend.tui.ops.cpMvRm.workflow;
+import isocmd.frontend.tui.ops.mount;
 import isocmd.frontend.tui.list.loader;
 import isocmd.frontend.tui.list.print;
 import isocmd.frontend.tui.nav.pagination;
@@ -38,7 +38,7 @@ import isocmd.backend.ops.shared.results;
 import isocmd.frontend.util.output.verbose;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.search.images.cache;
-import isocmd.frontend.tui.proc.conversionBatch;
+import isocmd.frontend.tui.ops.convert;
 
 namespace {
 	using namespace select_shared;

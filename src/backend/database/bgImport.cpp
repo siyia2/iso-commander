@@ -13,7 +13,7 @@ module isocmd.backend.database.bgImport;
 
 import std;
 
-import isocmd.backend.database.core;
+import isocmd.backend.database.storage;
 import isocmd.backend.config.paths;
 import isocmd.backend.infra.refreshState;
 import isocmd.backend.search.isoTraversal;

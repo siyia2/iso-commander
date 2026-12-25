@@ -5,7 +5,7 @@
  * @brief Interactive transfer destination collection, overwrite selection and deletion confirmation.
  */
 
-module isocmd.frontend.tui.proc.cpMvRm.prompt;
+module isocmd.frontend.tui.ops.cpMvRm.prompt;
 
 import std;
 import isocmd.backend.platform.fileOwnership;

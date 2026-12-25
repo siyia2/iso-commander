@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file batch.cpp
+ * @file workflow.cpp
  * @brief Processes interactive user input into copy, move and delete batches,
  *        coordinating execution, progress and result collection.
  */
@@ -10,16 +10,16 @@
  * Turns a selection of ISO rows into file-operation tasks and coordinates progress reporting.
  */
 
-module isocmd.frontend.tui.proc.cpMvRm.batch;
+module isocmd.frontend.tui.ops.cpMvRm.workflow;
 
 import std;
 import isocmd.backend.ops.shared.results;
 import isocmd.backend.threadpool.workerGroup;
-import isocmd.frontend.tui.proc.cpMvRm.prompt;
+import isocmd.frontend.tui.ops.cpMvRm.prompt;
 import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.threadpool.threadCaps;
-import isocmd.backend.database.core;
+import isocmd.backend.database.storage;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.tui.input.parsing.tokenize;
 import isocmd.backend.ops.cpMvRm.engine;

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file batch.cppm
+ * @file workflow.cppm
  * @brief Processes interactive user input into copy, move and delete batches,
  *        coordinating execution, progress and result collection.
  */
 
-export module isocmd.frontend.tui.proc.cpMvRm.batch;
+export module isocmd.frontend.tui.ops.cpMvRm.workflow;
 
 import std;
 
