@@ -1,8 +1,13 @@
+
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * @file monitor.cppm
  * @brief Kernel device and mount notification monitor.
+ *
+ * Provides nonblocking notifications for USB-backed block-device changes
+ * and mount-table updates. Periodic reconciliation handles missed events
+ * and unavailable notification sources.
  */
 
 export module isocmd.write2usb.device.monitor;
@@ -10,34 +15,75 @@ export module isocmd.write2usb.device.monitor;
 import std;
 
 export namespace WriteDeviceMonitor {
-	/** @brief Own kernel notification descriptors for one mapping prompt. */
+	/**
+	 * @brief Monitor USB block-device and mount changes.
+	 *
+	 * Owns kernel notification descriptors for one mapping prompt.
+	 * Device events are filtered by block subsystem, action and USB ancestry.
+	 */
 	class Monitor {
 		int deviceFd = -1;
 		int mountFd = -1;
 
-		/** @brief Subscribe before taking the initial device snapshot. */
+		/**
+		 * @brief Subscribe to Linux kernel device uevents.
+		 * @return Netlink socket descriptor, or -1 on failure.
+		 */
 		static int subscribe();
 
-		/** @brief Drain a bounded event batch; reconcile on loss or failure. */
+		/**
+		 * @brief Drain a bounded batch of pending device notifications.
+		 * @return true when changes require reconciliation.
+		 *
+		 * Reports notification loss and socket failures so the caller
+		 * can fall back to periodic device discovery.
+		 */
 		bool devicesChanged();
 
 	public:
-		/** @brief Readiness snapshot for both notification descriptors. */
+		/**
+		 * @brief Notification readiness snapshot.
+		 *
+		 * Indicates whether device or mount changes require refreshing.
+		 */
 		struct Changes {
 			bool devices = false;
 			bool mounts = false;
 		};
 
+		/**
+		 * @brief Initialize notification monitoring.
+		 * @param enabled Whether notification sources should be opened.
+		 */
 		explicit Monitor(bool enabled);
+
+		/** @brief Disable copying of notification descriptor ownership. */
 		Monitor(const Monitor&) = delete;
+
+		/** @brief Disable copy assignment of notification descriptor ownership. */
 		Monitor& operator=(const Monitor&) = delete;
+
+		/** @brief Release owned notification descriptors. */
 		~Monitor();
+
+		/**
+		 * @brief Check whether kernel device notifications are available.
+		 * @return true if the device notification socket is active.
+		 */
 		bool active() const;
 
-		/** @brief Recognize USB-backed block add, remove and change events. */
+		/**
+		 * @brief Recognize relevant USB block-device notifications.
+		 * @param data Null-separated kernel uevent properties.
+		 * @param size Size of the notification in bytes.
+		 * @return true for valid USB block add, remove or change events.
+		 */
 		static bool blockEvent(const char* data, std::size_t size);
 
-		/** @brief Check both notification sources in one nonblocking poll. */
+		/**
+		 * @brief Check both notification sources using nonblocking polling.
+		 * @return Device and mount change indicators.
+		 */
 		Changes changes();
 	};
 } // namespace WriteDeviceMonitor
