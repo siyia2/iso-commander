@@ -9,6 +9,56 @@ import isocmd.ui.terminal.textWidth;
 namespace isocmd_tests {
 	using namespace terminal_detail;
 
+	/** @brief Require only changed snapshots to repaint and retain an interior edit position. */
+	static std::size_t checkLiveRefresh(TerminalSession& term, std::size_t end) {
+		const auto liveStart = end;
+		end = waitForNewInput(term, end);
+		CHECK(has(listFrame(term, liveStart, end), "Removable USB Block Devices:"));
+		CHECK(has(listFrame(term, liveStart, end), "No devices detected!"));
+		CHECK(!has(listFrame(term, liveStart, end), "/dev/zero"));
+		term.send("1>\033[D2");
+		end = waitForInputRow(term, term.waitFor("12>", end));
+		const auto inserted = end;
+		end = waitForRepaintedInput(term, inserted);
+		CHECK(has(listFrame(term, inserted, end), "/dev/zero"));
+		CHECK(has(listFrame(term, inserted, end), "[BUSY]"));
+		CHECK(inputRow(term, end).ends_with("12>"));
+		const auto released = end;
+		end = waitForRepaintedInput(term, released);
+		CHECK(has(listFrame(term, released, end), "/dev/zero"));
+		CHECK(!has(listFrame(term, released, end), "[BUSY]"));
+		const auto removed = end;
+		end = waitForRepaintedInput(term, removed);
+		CHECK(!has(listFrame(term, removed, end), "/dev/zero"));
+		CHECK(inputRow(term, end).ends_with("12>"));
+		// A preserved cursor inserts before the trailing delimiter after all three repaints.
+		term.send("3");
+		end = waitForInputRow(term, term.waitFor("123>", end));
+		CHECK(inputRow(term, end).ends_with("123>"));
+		term.send("\x1b");
+		end = term.waitFor("TEST-LIVE-DEVICES-DONE", end);
+		return end;
+	}
+
+	/** @brief A missing target rejects both pairs and reopens selection with fresh devices. */
+	static std::size_t checkChangedTarget(TerminalSession& term, std::size_t start) {
+		auto end = waitForNewInput(term, start);
+		CHECK(has(listFrame(term, start, end), "/dev/zero"));
+		term.send("1>/dev/null;2>/dev/zero\n");
+		end = waitForNewInput(term, end);
+		term.send("y\n");
+		end = term.waitFor("Device validation failed", end);
+		end = term.waitFor(terminal_sync::pause, end);
+		term.send("\n");
+		const auto retry = waitForNewInput(term, end);
+		const auto frame = listFrame(term, end, retry);
+		CHECK(has(frame, "/dev/null") && has(frame, "/dev/full"));
+		CHECK(!has(frame, "/dev/zero"));
+		CHECK(!has(inputRow(term, retry), "1>/dev/null"));
+		term.send("\x1b");
+		return term.waitFor("TEST-CHANGED-TARGET-DONE", retry);
+	}
+
 	/**
 	 * @brief Check the elapsed time reported for the USB batch.
 	 */
@@ -102,28 +152,8 @@ namespace isocmd_tests {
 				CHECK(inputRow(term, end).ends_with("1>/dev/zero;2>/dev/null"));
 				term.send("\x1b");
 				end = term.waitFor("TEST-MAPPING-CANCELLED", end);
-				const auto liveStart = end;
-				end = waitForNewInput(term, end);
-				CHECK(has(listFrame(term, liveStart, end), "Removable USB Block Devices:"));
-				CHECK(has(listFrame(term, liveStart, end), "No devices detected!"));
-				CHECK(!has(listFrame(term, liveStart, end), "/dev/zero"));
-				term.send("1>");
-				end = waitForInputRow(term, term.waitFor("1>", end));
-				const auto inserted = end;
-				end = waitForRepaintedInput(term, inserted);
-				CHECK(has(listFrame(term, inserted, end), "/dev/zero"));
-				CHECK(has(listFrame(term, inserted, end), "[BUSY]"));
-				CHECK(inputRow(term, end).ends_with("1>"));
-				const auto released = end;
-				end = waitForRepaintedInput(term, released);
-				CHECK(has(listFrame(term, released, end), "/dev/zero"));
-				CHECK(!has(listFrame(term, released, end), "[BUSY]"));
-				const auto removed = end;
-				end = waitForRepaintedInput(term, removed);
-				CHECK(!has(listFrame(term, removed, end), "/dev/zero"));
-				CHECK(inputRow(term, end).ends_with("1>"));
-				term.send("\x1b");
-				end = term.waitFor("TEST-LIVE-DEVICES-DONE", end);
+				end = checkLiveRefresh(term, end);
+				end = checkChangedTarget(term, end);
 				const auto busyStart = end;
 				end = waitForNewInput(term, end);
 				CHECK(has(listFrame(term, busyStart, end), "[BUSY]"));
@@ -156,7 +186,8 @@ namespace isocmd_tests {
 				term.send("1>/dev/zero;2>/dev/null\n"); end = waitForNewInput(term, end);
 				term.send("y\n");
 				term.waitFor("TEST-WRITE-UI-PASS", end); term.waitForExit();
-				// Exactly nine line-editor sessions: initial cancellation, live refresh,
+				// The changed-target check adds mapping, confirmation and retry to the
+				// original nine sessions: initial cancellation, live refresh,
 				// mapping attempt, retry, confirmation, decline/retry, confirmation,
 				// and the final mapping/confirmation pair.
 				std::size_t sessions = 0;
@@ -164,7 +195,7 @@ namespace isocmd_tests {
 					pos += std::string_view(terminal_sync::input).size()) {
 					++sessions;
 				}
-				CHECK(sessions == 9);
+				CHECK(sessions == 12);
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout<<"PASS: USB mapping, confirmation and task results\n";
 			return 0;

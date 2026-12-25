@@ -8,37 +8,12 @@
 #include "../common/testHarness.h"
 
 import isocmd.write2usb.device.discovery;
-import isocmd.write2usb.device.monitor;
 
 namespace isocmd_tests {
-	/** @brief Exercise USB block notification filtering without live devices. */
-	static void deviceMonitorEvents() {
-		using WriteDeviceMonitor::Monitor;
-		const auto matches = [](const char* data, std::size_t size) {
-			return Monitor::blockEvent(data, size);
-		};
-		constexpr char add[] = "ACTION=add\0SUBSYSTEM=block\0DEVPATH=/devices/pci/usb12/12-1/block/sdc";
-		constexpr char remove[] = "DEVPATH=/devices/pci/usb2/2-1/block/sdc\0ACTION=remove\0SUBSYSTEM=block";
-		constexpr char change[] = "SUBSYSTEM=block\0ACTION=change\0DEVPATH=/devices/pci/usb2/2-1/block/sdc/sdc1";
-		constexpr char sata[] = "ACTION=change\0SUBSYSTEM=block\0DEVPATH=/devices/pci/ata1/block/sda";
-		constexpr char fake[] = "ACTION=add\0SUBSYSTEM=block\0DEVPATH=/devices/usb_storage/block/sda";
-		constexpr char other[] = "ACTION=bind\0SUBSYSTEM=block\0DEVPATH=/devices/usb2/block/sdc";
-		constexpr char subsystem[] = "ACTION=add\0SUBSYSTEM=usb\0DEVPATH=/devices/usb2/2-1";
-		CHECK(matches(add, sizeof(add)));
-		CHECK(matches(remove, sizeof(remove)));
-		CHECK(matches(change, sizeof(change)));
-		CHECK(!matches(sata, sizeof(sata)));
-		CHECK(!matches(fake, sizeof(fake)));
-		CHECK(!matches(other, sizeof(other)));
-		CHECK(!matches(subsystem, sizeof(subsystem)));
-		CHECK(!matches(add, sizeof(add) - 1));
-	}
-
 	/**
 	 * @brief Exercise USB discovery and mount classification.
 	 */
 	void deviceDiscovery() {
-		deviceMonitorEvents();
 		TempDir tmp;
 		const DeviceDiscoveryPaths paths{tmp.path/"sys/block", tmp.path/"dev", tmp.path/"mounts"};
 		fs::create_directories(paths.sysBlock);

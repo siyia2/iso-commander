@@ -229,6 +229,10 @@ namespace isocmd_tests {
 				if (probes >= 10) {
 					return std::vector<std::string>{"/dev/null"};
 				}
+				if (probes == 5 || probes == 8) {
+					// Enumeration order alone must not replace the displayed snapshot.
+					return std::vector<std::string>{"/dev/zero", "/dev/null"};
+				}
 				if (probes >= 4) {
 					return std::vector<std::string>{"/dev/null", "/dev/zero"};
 				}
@@ -237,6 +241,26 @@ namespace isocmd_tests {
 			CHECK(WriteMapping::collectWithDevices(isos, changingDevices, fakeValidate, false).empty());
 			CHECK(!g_drainingManager.isDeviceDraining("/dev/zero"));
 			std::cout << "TEST-LIVE-DEVICES-DONE\n" << std::flush;
+		}
+
+		/** @brief Replace one selected target between initial validation and confirmation. */
+		void checkChangedTarget(const std::vector<IsoInfo>& isos) {
+			static bool replaced = false;
+			replaced = false;
+			auto devices = [] {
+				return std::vector<std::string>{"/dev/null", replaced ? "/dev/full" : "/dev/zero"};
+			};
+			auto validate = [](const std::vector<std::pair<std::size_t, std::string>>& map,
+				const std::vector<IsoInfo>& images, bool denied, std::vector<std::string>& errors) {
+				CHECK(!replaced);
+				auto pairs = fakeValidate(map, images, denied, errors);
+				CHECK(pairs.size() == 2);
+				replaced = true;
+				return pairs;
+			};
+			CHECK(WriteMapping::collectWithDevices(isos, devices, validate, false).empty());
+			CHECK(replaced);
+			std::cout << "TEST-CHANGED-TARGET-DONE\n" << std::flush;
 		}
 	} // namespace
 
@@ -255,6 +279,7 @@ namespace isocmd_tests {
 			CHECK(cancelled.empty());
 			std::cout<<"TEST-MAPPING-CANCELLED\n"<<std::flush;
 			checkLiveDevices(isos);
+			checkChangedTarget(isos);
 			configCache.set("verify_checksum", "on");
 			g_drainingManager.reserveDevice("/dev/zero");
 			auto mappings = WriteMapping::collectWithDevices(isos, fakeDevices, validateAfterDrain, false);

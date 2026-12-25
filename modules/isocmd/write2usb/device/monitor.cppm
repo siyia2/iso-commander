@@ -86,4 +86,35 @@ export namespace WriteDeviceMonitor {
 		 */
 		Changes changes();
 	};
+
+	/** @brief Decide which part of the mapping display to refresh on an editor tick. */
+	class RefreshSchedule {
+		using Clock = std::chrono::steady_clock;
+		static constexpr auto statusInterval = std::chrono::milliseconds(300);
+		Clock::time_point nextProbe, nextStatus;
+
+		/** @brief Retain periodic discovery even with a working notification socket. */
+		static constexpr auto interval(bool active) {
+			return active ? std::chrono::milliseconds(1000) : statusInterval;
+		}
+
+	public:
+		enum class Action { None, Status, Discover };
+
+		/** @brief Start both deadlines after the initial device snapshot. */
+		RefreshSchedule(Clock::time_point now, bool active)
+			: nextProbe(now + interval(active)), nextStatus(now + statusInterval) {}
+
+		/** @brief A scan includes status. Use socket availability after draining notifications. */
+		Action tick(Clock::time_point now, Monitor::Changes changes, bool active, bool haveDevices) {
+			const bool scan = changes.devices || now >= nextProbe;
+			if (scan) {
+				nextProbe = now + interval(active);
+			} else if (!haveDevices || (!changes.mounts && now < nextStatus)) {
+				return Action::None;
+			}
+			nextStatus = now + statusInterval;
+			return scan ? Action::Discover : Action::Status;
+		}
+	};
 } // namespace WriteDeviceMonitor

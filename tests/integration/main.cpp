@@ -63,6 +63,9 @@ namespace isocmd_tests {
 	 */
 	void usbWriter();
 
+	/** @brief Check USB notification delivery, loss and descriptor recovery. */
+	void monitorNotifications();
+
 	/**
 	 * @brief Exercise Windows copy I/O retries and short transfers.
 	 */
@@ -255,6 +258,7 @@ int main(int argc, char** argv) {
 		{"active copy cancellation and recovery", activeCancellation},
 		{"SIGKILL copy recovery", killedCopyRecovery},
 		{"USB writer validation and Windows copy engine", usbWriter},
+		{"USB notification delivery, loss and descriptor recovery", monitorNotifications},
 		{"Windows copy I/O retries and short transfers", windowsIoRecovery},
 		{"CCD read recovery at end markers", ccdReadRecovery},
 		{"Windows double-buffered read/write overlap", windowsDoubleBuffering},

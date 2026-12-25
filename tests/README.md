@@ -339,6 +339,7 @@ tests/
 │   ├── database.cpp
 │   ├── threadPool.cpp     # worker pool, batch lifetime and result counters
 │   ├── deviceDiscovery.cpp
+│   ├── deviceMonitor.cpp   # uevent filtering and refresh deadlines
 │   ├── history.cpp
 │   ├── writeTelemetry.cpp
 │   ├── usbBusy.cpp
@@ -372,6 +373,7 @@ tests/
 │   ├── editorGuards.cpp    # editor guard and restoration tests
 │   ├── usbWriter.cpp
 │   ├── ioRecovery.cpp       # Windows copy engine syscall faults
+│   ├── deviceMonitor.cpp   # local datagrams and notification faults
 │   ├── writeUi.cpp         # safe mapping, progress and injected writer child
 │   └── run.sh
 ├── nativeEditor/
@@ -410,7 +412,8 @@ tests/
 | Unit: USB utilities | ISO 9660/UDF and Windows signature detection (including the 8 MiB scan boundary), CRC-64 reference vector and readback, latched cancellation, progress moves and aligned buffers |
 | Unit: USB busy | Synthetic in-flight counters, mounted/busy status priority, shared mount snapshot consistency, fresh validation and drain reservations |
 | Unit: scope guards | Atomic flag restoration, nesting and release; selection cleanup and unmount-sensitive list restoration |
-| Unit: device discovery | USB block uevent filtering and malformed input rejection. Synthetic sysfs/dev/proc fixtures, USB ancestry, removable flag, ignored device names, symlink aliases (including unexpected enumeration aliases), malformed removable attributes, whitespace-delimited mount sources, model and partition mount detection, same-path disk generation changes and missing/malformed `diskseq` fallback |
+| Unit: USB monitor | USB block uevent filtering, malformed and truncated fields, synthetic timestamps for status updates, fallback discovery and missed-event recovery |
+| Unit: device discovery | Synthetic sysfs/dev/proc fixtures, USB ancestry, removable flag, ignored device names, symlink aliases (including unexpected enumeration aliases), malformed removable attributes, whitespace-delimited mount sources, model and partition mount detection, same-path disk generation changes and missing/malformed `diskseq` fallback |
 | Unit: history | Independent path/filter histories, newest-entry deduplication, limits, disabled history, missing/empty files |
 | CLI | Version/parser errors on stderr; conversion discovery, depth, deduplication, symlink exclusion, success, existing output skip and database registration (including silent and mixed batches), backend failure and cleanup, mixed validation/backend batches, final progress status, per-file messages and summary counters; raw silent output; exact ISO bytes; unprivileged permission errors for mount/unmount/write even in silent mode |
 | Integration: filesystem | Actual copy/move/delete, copy and failed publication near the Linux path length limit, source aliases in overwrite and mixed-destination moves, symlink replacement, independent hardlink copies, copy under a shared directory lock, preservation of unmarked v2 and v3 filenames, preservation of existing `.part` files and symlinks during copy, overwrite, failed publication and move fallback, counters, callbacks, missing source, failed rename cleanup, scan depth and directory symlinks; database eligibility for existing regular destinations, mixed batches, semicolon filenames, cancellation and non-regular conflicts |
@@ -428,7 +431,8 @@ tests/
 | Integration: interactive appearance | Switch original → dracula → ocean through Settings, change base and skin, assert raw ANSI palette on menu borders, prompts, settings headers and ISO rows, row reset and width after resize, restart persistence and restoration of defaults |
 | Integration: interactive import | Invalid and mixed directory input, overlapping directory scans, exact database contents, repeat import, report resize, statistics, independent history clearing and database clearing without deleting source files |
 | Integration: interactive conversion | BIN/IMG discovery and empty cache, shared FolderPath history persistence for valid conversion search paths, retention of existing import paths and exclusion of invalid paths, staged selection clearing, filtering, executing a staged source index from a different filtered view, exact ISO bytes, invalid-sector failure and cleanup, existing output preservation, database registration of new and skipped regular ISO outputs, shared statistics and filter-history clearing from image search, cache listing and clearing; accept/decline verbose results, assert compact success/failure/skip symbols and original diagnostic codes and dismiss with Enter/Esc/Ctrl+d |
-| Integration: USB UI | Injected discovery/validation using harmless device names; empty device list message, live insertion/removal and busy-state transitions with retained input, invalid mapping retry, confirmation resize, decline and prefill, multi-device task ordering, completed/partial/failed summaries |
+| Integration: USB monitor | Subscription failures, descriptor cleanup, sender checks, bounded event draining, oversized datagrams, mount readiness and recovery from interrupted or failed I/O |
+| Integration: USB UI | Injected discovery/validation using harmless device names; empty device list message, live insertion/removal and busy-state transitions with retained text and cursor position, reordered snapshots, batch rejection and fresh selection after a target disappears at confirmation, invalid mapping retry, confirmation resize, decline and prefill, multi-device task ordering, completed/partial/failed summaries |
 | Integration: progress | Real WriteScreen rendering at 10/50/99/100%, kB/s, MB/s and GB/s speed alignment, bar glyphs, filename clipping, active/result resize, DONE/PASS/FAIL/CXL, verification bars and interrupted summary; copy result resize at verbose prompt and shared zero-speed formatting and binary database capacity labels |
 | Privileged | Raw writer on verified disposable loop device; 19 raw I/O scenarios (EINTR, short reads, aligned and unaligned short writes with bounded restart, premature EOF, EIO, ENOSPC, zero writes, final fsync EINTR retries and hard failure, close EIO during failure cleanup, active cancellation, clean retry and source growth with and without verification), actual source and target FD_CLOEXEC flags, exact device prefix/padding and untouched tail; CLI USB argument and device validation (including multiple errors and duplicate targets); 26 real raw-writer CLI cases (14 ordinary and 12 with `--verify`): single/broadcast/paired success, invalid image, mixed batch, capacity/duplicate/mounted/busy rejection, verbose per-job status and summary, silent output, exit codes and full-device data checks; optional full Windows FAT-only and FAT32 + NTFS verified writes in direct and buffered modes on disposable partitioned loops, competing exclusive claim rejection before successful retry, unchanged initial disk prefix, independent read-only remount and byte comparisons; optional private-namespace ISO mount/read/unmount and CLI success, skip, failure, mixed results, status/summary and silent mode; empty mount-parent cleanup and preservation of nonempty parents through CLI batch dispatch |
 
@@ -466,8 +470,11 @@ The settings guard checks observe each actual line-editor session and assert its
 keybindings and hooks directly.
 The USB UI tests inject discovery, validation and a writer callback. Injected
 discovery bypasses the kernel monitor and uses the 300 ms fallback. The unit
-tests exercise the event parser with synthetic messages. Neither test establishes
-live netlink delivery, mount notification timing or physical hotplug behavior.
+tests use synthetic messages and timestamps. Separate monitor integration
+tests use linker wrappers scoped to the test thread. They substitute a local
+datagram socket pair for netlink and simulate readiness on the read-only
+mount descriptor. These checks do not establish live netlink delivery,
+mount notification timing or physical hotplug behavior.
 The fake writer never opens or writes any device. `/dev/null`, `/dev/zero` and
 `/dev/full` are used only as existing canonical path fixtures for mapping and
 read-only metadata checks. Telemetry tests inject timestamps, not wall-clock waits.
@@ -479,7 +486,7 @@ The database test additionally refuses to modify a database outside the runner's
 sandbox or an already-existing database file. A failing group exits nonzero and
 reports the failed assertion and source line.
 
-The fault-injection wrappers are linked only into the integration and privileged
+The file I/O fault-injection wrappers are linked only into the integration and privileged
 test executables. They match an explicitly registered file/device identity and
 are inactive outside a scoped scenario. Short transfers perform real reduced-size
 I/O; injected failures return the requested errno without touching the target.

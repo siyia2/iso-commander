@@ -601,7 +601,9 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `ui/dispatch.cpp`.
   messages request a rescan.
 - `ui/mapping.cpp`: mapping input, confirmation and final target validation.
   The production prompt subscribes before discovery. Its 100 ms editor hook
-  checks both descriptors in one nonblocking poll. Relevant events trigger
+  checks both descriptors in one nonblocking poll. `RefreshSchedule` in
+  `device/monitor.cppm` uses the result and the steady clock to choose
+  between discovery, a status update and no work. Relevant events trigger
   discovery, with a one-second rescan deadline reset after each scan.
   Without a device socket or with injected discovery, the interval is 300 ms.
   Mount notifications refresh status independently. Nonempty lists also

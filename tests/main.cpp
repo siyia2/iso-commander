@@ -120,6 +120,9 @@ namespace isocmd_tests {
 	 */
 	void deviceDiscovery();
 
+	/** @brief Check USB event filtering and refresh deadlines. */
+	void deviceMonitor();
+
 	/**
 	 * @brief Exercise USB mounted and busy indicators.
 	 */
@@ -194,6 +197,7 @@ int main(int argc, char** argv) {
 								{"database persistence and concurrent updates", database},
 								{"headless search backends and notifications", searchBackends},
 								{"USB discovery and mount classification", deviceDiscovery},
+								{"USB event filtering and refresh deadlines", deviceMonitor},
 								{"USB mounted and busy indicators", usbBusyIndicators},
 								{"USB busy rejection in interactive and CLI modes", usbBusyValidation},
 								{"USB in-flight counter parsing", usbInflightParsing},
