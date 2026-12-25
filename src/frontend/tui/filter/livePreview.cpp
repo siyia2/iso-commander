@@ -14,7 +14,6 @@ module isocmd.frontend.tui.filter.livePreview;
 import std;
 import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;
-import isocmd.backend.infra.refreshState;
 import isocmd.backend.config.display;
 import isocmd.backend.filter.query;
 import isocmd.frontend.util.terminal.syncOutput;

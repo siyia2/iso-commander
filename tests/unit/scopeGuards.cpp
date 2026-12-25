@@ -14,7 +14,6 @@ import isocmd.frontend.tui.selection.pending;
 import isocmd.backend.infra.scopeGuards;
 import isocmd.frontend.tui.selection.guards;
 import isocmd.frontend.util.editor.bindings.hotkeys;
-import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.frontend.tui.input.editorGuards;
 
 namespace isocmd_tests {

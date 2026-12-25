@@ -25,7 +25,6 @@ import isocmd.frontend.tui.input.parsing.tokenize;
 import isocmd.backend.ops.cpMvRm.engine;
 import isocmd.frontend.util.output.bar.progress;
 import isocmd.backend.threadpool.threadpool;
-import isocmd.frontend.util.output.verbose;
 
 /**
  * @brief High-level processing functions for copy, move and remove operations.

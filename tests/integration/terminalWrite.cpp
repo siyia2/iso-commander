@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "../common/testHarness.h"
-
-import isocmd.frontend.util.terminal.textWidth;
-
 #include "terminalSession.h"
 
 namespace isocmd_tests {

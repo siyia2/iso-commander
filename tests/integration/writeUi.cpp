@@ -11,7 +11,6 @@ import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.cancellation;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.editor.bindings.hotkeys;
-import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.backend.config.settings;
 import isocmd.frontend.util.display.themes;
 import isocmd.frontend.util.prompts.pause;

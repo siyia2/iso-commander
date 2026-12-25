@@ -19,7 +19,6 @@ import isocmd.backend.app.execMode;
 import isocmd.frontend.util.editor.bindings.confirmation;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.editor.bindings.hotkeys;
-import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.frontend.util.output.bar.resize;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.util.terminal.size;

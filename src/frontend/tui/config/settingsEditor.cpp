@@ -27,7 +27,6 @@ import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.util.display.themes;
 import isocmd.backend.ops.shared.results;
-import isocmd.frontend.util.output.verbose;
 
 import isocmd.frontend.tui.nav.pagination;
 

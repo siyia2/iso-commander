@@ -2,11 +2,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.backend.ops.convert;
 import isocmd.backend.converters.api;
-import isocmd.backend.ops.shared.results;
-import isocmd.frontend.util.output.verbose;
-import isocmd.backend.infra.cancellation;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.converters.shared.sizeEstimation;
 

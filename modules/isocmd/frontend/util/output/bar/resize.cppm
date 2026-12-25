@@ -7,7 +7,6 @@
 
 export module isocmd.frontend.util.output.bar.resize;
 
-import std;
 import isocmd.frontend.util.terminal.size;
 
 export {

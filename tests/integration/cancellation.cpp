@@ -13,7 +13,6 @@ import isocmd.backend.ops.cpMvRm.engine;
 import isocmd.backend.ops.shared.results;
 import isocmd.backend.ops.shared.diagnostics;
 import isocmd.frontend.util.display.diagnostics;
-import isocmd.frontend.util.output.verbose;
 import isocmd.frontend.util.display.themes;
 import isocmd.backend.search.isoTraversal;
 import isocmd.backend.search.reporting;

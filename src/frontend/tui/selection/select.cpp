@@ -22,7 +22,6 @@ import isocmd.backend.filter.engine;
 import isocmd.frontend.tui.filter.prompt;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.editor.bindings.hotkeys;
-import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.frontend.tui.selection.guards;
 import isocmd.frontend.tui.selection.pending;
 import isocmd.frontend.tui.proc.cpMvRm.batch;

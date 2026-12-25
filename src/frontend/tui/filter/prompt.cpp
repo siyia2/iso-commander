@@ -15,7 +15,6 @@ import isocmd.frontend.util.prompts.pause;
 import isocmd.backend.filter.engine;
 import isocmd.frontend.tui.input.history;
 import isocmd.frontend.util.editor.bindings.hotkeys;
-import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.backend.config.display;
 import isocmd.frontend.tui.list.print;
 import isocmd.frontend.util.prompts.resize;

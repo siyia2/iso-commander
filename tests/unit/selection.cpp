@@ -11,7 +11,6 @@ import isocmd.frontend.tui.input.parsing.tokenize;
 import isocmd.frontend.tui.input.parsing.indices;
 import isocmd.frontend.tui.selection.pending;
 import isocmd.backend.ops.shared.results;
-import isocmd.frontend.util.output.verbose;
 
 namespace isocmd_tests {
 	/**

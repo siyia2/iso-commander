@@ -8,7 +8,6 @@ import isocmd.backend.converters.api;
 import isocmd.backend.ops.shared.results;
 import isocmd.backend.ops.shared.diagnostics;
 import isocmd.frontend.util.display.diagnostics;
-import isocmd.frontend.util.output.verbose;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.converters.shared.sizeEstimation;

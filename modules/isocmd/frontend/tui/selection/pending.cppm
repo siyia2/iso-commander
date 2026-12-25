@@ -9,7 +9,6 @@ export module isocmd.frontend.tui.selection.pending;
 
 import std;
 import isocmd.backend.selection.state;
-import isocmd.backend.infra.refreshState;
 
 export {
 	namespace select_shared {

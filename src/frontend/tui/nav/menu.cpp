@@ -19,7 +19,6 @@ import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.refreshState;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.editor.bindings.hotkeys;
-import isocmd.frontend.util.editor.bindings.completion;
 import isocmd.frontend.tui.selection.select;
 import isocmd.frontend.tui.list.loader;
 import isocmd.frontend.util.prompts.resize;
