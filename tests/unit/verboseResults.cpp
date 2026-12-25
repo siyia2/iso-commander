@@ -267,6 +267,55 @@ namespace isocmd_tests {
 			CHECK(results.operationFailed.empty());
 		}
 
+		/** @brief Preserve natural order, ties and visible deduplication across worker arrival and repaint. */
+		void checkResultOrder() {
+			using namespace diagnostics;
+			displayConfig::toggleNamesOnly = true;
+			const std::vector<ConversionRecord> inputs{
+				{ConversionOutcome::Failed, Error::Failed, "/a/disc10.img", {}},
+				{ConversionOutcome::Failed, Error::NoAccess, "/b/disc2.img", {}},
+				{ConversionOutcome::Failed, Error::Failed, "/b/disc2.img", {}},
+				{ConversionOutcome::Failed, Error::Failed, "/a/disc2.img", {}},
+				{ConversionOutcome::Skipped, Error::Exists, "/a/disc1.img", {}}
+			};
+			const std::vector<std::string> expected{
+				"✗ disc2.img: Failed", "✗ disc2.img: NoAccess", "✗ disc10.img: Failed"
+			};
+			auto render = [](std::optional<MountRecKind> kind) {
+				std::vector<std::string> lines;
+				forEachResultLine(kind, [&](std::string_view line) { lines.push_back(plainResult(line)); });
+				return lines;
+			};
+			for (bool reverse : {false, true}) {
+				clearGlobalVerboseSets();
+				auto records = inputs;
+				if (reverse) {
+					std::ranges::reverse(records);
+				}
+				verboseResults.publish(records);
+				CHECK(render(MountRecKind::Failed) == expected);
+				CHECK(render(MountRecKind::Failed) == expected);
+				CHECK(render(MountRecKind::Skipped).size() == 1);
+				CHECK(verboseResults.view().conversionRecords.size() == inputs.size());
+			}
+
+			clearGlobalVerboseSets();
+			std::vector<TransferRecord> transfers;
+			for (const auto* name : {"disc10.iso", "disc2.iso", "Disc2.iso", "disc2.iso"}) {
+				transfers.push_back({Kind::Removal, Outcome::Completed, Error::None, "/a", name, {}, {}});
+			}
+			verboseResults.publish(transfers);
+			const std::vector<std::string> removed{
+				"✓ Disc2.iso: Deleted", "✓ disc2.iso: Deleted", "✓ disc10.iso: Deleted"
+			};
+			CHECK(render(MountRecKind::Completed) == removed);
+			verboseResults.addInputError("alpha");
+			verboseResults.addInputError("Alpha");
+			const std::vector<std::string> errors{"Alpha", "alpha"};
+			CHECK(render(std::nullopt) == errors);
+			clearGlobalVerboseSets();
+		}
+
 		/** @brief Verify all USB validation messages and the legacy palette contract. */
 		void checkUsbDiagnostics() {
 			using E = UsbValidationError;
@@ -321,6 +370,7 @@ namespace isocmd_tests {
 		checkTransferPathModes();
 		checkTransferErrorTokens();
 		checkTransferPublication();
+		checkResultOrder();
 		checkUsbDiagnostics();
 	}
 } // namespace isocmd_tests

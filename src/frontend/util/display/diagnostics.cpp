@@ -19,6 +19,73 @@ import isocmd.backend.ops.shared.diagnostics;
 import isocmd.frontend.util.display.themes;
 import isocmd.frontend.util.display.sourcePath;
 import isocmd.backend.text.manipulation;
+import isocmd.backend.text.sort;
+
+namespace {
+	/**
+	 * @brief Case-insensitive three-way compare, with equal case variants resolved by the caller.
+	 */
+	inline int compareIgnoreCase(std::string_view a, std::string_view b) {
+		const std::size_t n = std::min(a.size(), b.size());
+		for (std::size_t i = 0; i < n; ++i) {
+			const int x = std::tolower(static_cast<unsigned char>(a[i]));
+			const int y = std::tolower(static_cast<unsigned char>(b[i]));
+			if (x != y) {
+				return x < y ? -1 : 1;
+			}
+		}
+		if (a.size() == b.size()) {
+			return 0;
+		}
+		return a.size() < b.size() ? -1 : 1;
+	}
+
+	/**
+	 * @brief Sort compact references, materializing full lines only for ties and output.
+	 */
+	template <class Record, class Select, class Key, class Format, class Compare = decltype(&compareIgnoreCase)>
+	void emitSorted(const std::vector<Record>& records, Select select, Key key, Format format,
+		const std::function<void(std::string_view)>& emit, Compare compare = compareIgnoreCase) {
+		// Sort by a derived key while borrowing the original record.
+		struct Ref {
+			std::invoke_result_t<Key, const Record&> key;
+			const Record* record;
+		};
+
+		std::vector<Ref> refs;
+		refs.reserve(std::count_if(records.begin(), records.end(), select));
+		for (const auto& r : records) {
+			if (select(r)) {
+				refs.push_back({key(r), &r});
+			}
+		}
+
+		std::sort(refs.begin(), refs.end(), [&](const Ref& a, const Ref& b) {
+			if (int c = compare(a.key, b.key)) {
+				return c < 0;
+			}
+			if (a.record == b.record) {
+				return false;
+			}
+			const auto left = format(*a.record);
+			const auto right = format(*b.record);
+			if (int c = compareIgnoreCase(left, right)) {
+				return c < 0;
+			}
+			return left < right;
+		});
+		std::optional<std::string> previous;
+		for (const auto& ref : refs) {
+			auto line = format(*ref.record);
+			if (previous && line == *previous) {
+				continue;
+			}
+			emit(line);
+			previous = std::move(line);
+		}
+	}
+} // namespace
+
 
 namespace {
 	using diagnostics::Error;
@@ -172,7 +239,7 @@ void forEachMountLine(MountRecKind kind, const std::function<void(std::string_vi
 		appendText(line, {tc.error, "✗ Failed to create mount context", tc.reset});
 		fn(line);
 	}
-	mount_records::emitSorted(
+	emitSorted(
 		records, [kind](const MountRecord& r) { return r.kind == kind; },
 		[](const MountRecord& r) { return displayedPathKey(r.isoPath); },
 		[&](const MountRecord& r) { return formatMountLine(tc, r); }, fn);
@@ -267,7 +334,7 @@ static std::string formatDirForDisplay(const std::string& isoDir, VerboseMessage
  */
 void forEachUmountLine(bool completed, const std::function<void(std::string_view)>& fn) {
 	VerboseMessageFormatter formatter;
-	mount_records::emitSorted(
+	emitSorted(
 		verboseResults.view().umountRecords, [completed](const UmountRecord& r) { return r.completed == completed; },
 		[](const UmountRecord& r) { return formatDirText(r.mountPoint); },
 		[&](const UmountRecord& r) { return formatDirForDisplay(r.mountPoint, formatter, r.messageKey); },
@@ -295,15 +362,61 @@ std::string formatConversionDiagnostic(const diagnostics::ConversionRecord& r) {
 	return msg;
 }
 
-/** @brief Merge conversion records into the existing formatted result categories. */
-void collectConversionDiagnostics(std::unordered_set<std::string>& completed,
-	std::unordered_set<std::string>& failed, std::unordered_set<std::string>& skipped) {
-	using diagnostics::ConversionOutcome;
-	for (const auto& record : verboseResults.view().conversionRecords) {
-		auto& target = record.outcome == ConversionOutcome::Completed ? completed :
-			record.outcome == ConversionOutcome::Skipped ? skipped : failed;
-		target.insert(formatConversionDiagnostic(record));
+namespace {
+	/** @brief Select the existing messages for one group, including standalone input errors. */
+	const std::unordered_set<std::string>& messagesFor(std::optional<MountRecKind> kind) {
+		const auto& results = verboseResults.view();
+		if (!kind) {
+			return results.uniqueErrorTokenMessages;
+		}
+		if (*kind == MountRecKind::Completed) {
+			return results.operationCompleted;
+		}
+		return *kind == MountRecKind::Skipped ? results.operationSkipped : results.operationFailed;
 	}
+
+	/** @brief Emit legacy messages deterministically, including paths differing only in case. */
+	void emitMessages(const std::unordered_set<std::string>& messages,
+		const std::function<void(std::string_view)>& emit) {
+		std::vector<std::string_view> views(messages.begin(), messages.end());
+		std::sort(views.begin(), views.end(), [](auto a, auto b) {
+			const auto order = compareIgnoreCase(a, b);
+			return order ? order < 0 : a < b;
+		});
+		for (auto message : views) {
+			emit(message);
+		}
+	}
+} // namespace
+
+/** @brief Borrow filenames for natural ordering. Only ties and emitted rows need full formatting. */
+void forEachResultLine(std::optional<MountRecKind> kind, const std::function<void(std::string_view)>& emit) {
+	using namespace diagnostics;
+	if (kind == MountRecKind::ContextFailed) {
+		return;
+	}
+	const auto& messages = messagesFor(kind);
+	emitMessages(messages, emit);
+	if (!kind) {
+		return;
+	}
+	const auto& results = verboseResults.view();
+	auto distinct = [&](std::string_view line) {
+		if (messages.empty() || !messages.contains(std::string(line))) {
+			emit(line);
+		}
+	};
+	if (*kind != MountRecKind::Skipped) {
+		const auto outcome = *kind == MountRecKind::Completed ? Outcome::Completed : Outcome::Failed;
+		emitSorted(results.transferRecords, [outcome](const TransferRecord& r) { return r.outcome == outcome; },
+			[](const TransferRecord& r) { return std::string_view(r.sourceFile); },
+			formatTransferDiagnostic, distinct, naturalCompare);
+	}
+	const auto outcome = *kind == MountRecKind::Completed ? ConversionOutcome::Completed :
+		*kind == MountRecKind::Skipped ? ConversionOutcome::Skipped : ConversionOutcome::Failed;
+	emitSorted(results.conversionRecords, [outcome](const ConversionRecord& r) { return r.outcome == outcome; },
+		[](const ConversionRecord& r) { return std::string_view(r.path).substr(r.path.rfind('/') + 1); },
+		formatConversionDiagnostic, distinct, naturalCompare);
 }
 
 namespace {

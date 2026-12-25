@@ -234,7 +234,7 @@ void IsoCli::printSummary(std::string_view operation, const OperationResultCount
 	std::cout << "\n";
 	const bool unmount = operation == "umount";
 	bool printedGroup = false;
-	auto group = [&](const auto& messages, MountRecKind kind) {
+	auto group = [&](MountRecKind kind) {
 		bool first = true;
 		auto emit = [&](std::string_view line) {
 			if (first && printedGroup) {
@@ -244,9 +244,7 @@ void IsoCli::printSummary(std::string_view operation, const OperationResultCount
 			printedGroup = true;
 			std::cout << formatVerboseLine(operation, line) << UI::Palette::BoldReset << "\n";
 		};
-		for (const auto& line : messages) {
-			emit(line);
-		}
+		forEachResultLine(kind, emit);
 		if (operation == "mount") {
 			forEachMountLine(kind, emit);
 		}
@@ -254,17 +252,11 @@ void IsoCli::printSummary(std::string_view operation, const OperationResultCount
 			forEachUmountLine(kind == MountRecKind::Completed, emit);
 		}
 	};
-	const auto& results = verboseResults.view();
-	const bool structured = !results.conversionRecords.empty();
-	auto completed = structured ? results.operationCompleted : std::unordered_set<std::string>{};
-	auto failed = structured ? results.operationFailed : std::unordered_set<std::string>{};
-	auto skipped = structured ? results.operationSkipped : std::unordered_set<std::string>{};
-	collectConversionDiagnostics(completed, failed, skipped);
-	group(structured ? completed : results.operationCompleted, MountRecKind::Completed);
+	group(MountRecKind::Completed);
 	if (!unmount) {
-		group(structured ? skipped : results.operationSkipped, MountRecKind::Skipped);
+		group(MountRecKind::Skipped);
 	}
-	group(structured ? failed : results.operationFailed, MountRecKind::Failed);
+	group(MountRecKind::Failed);
 
 	const auto title = unmount ? "Unmount" : operation == "mount" ? "Mount" : "Conversion";
 	std::cout << "\n" << title << " summary:\n Successful: " << counts.successful << "\n";

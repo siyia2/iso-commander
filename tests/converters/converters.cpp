@@ -3,6 +3,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.backend.ops.convert;
+import isocmd.backend.ops.mounts.paths;
 import isocmd.backend.converters.api;
 import isocmd.backend.ops.shared.results;
 import isocmd.backend.ops.shared.diagnostics;
@@ -84,7 +85,9 @@ namespace isocmd_tests {
 		CHECK(results.conversionRecords.front().error == diagnostics::Error::MissingFile);
 		CHECK(results.conversionRecords.back().outcome == diagnostics::ConversionOutcome::Skipped);
 		std::unordered_set<std::string> completed, failures, skips;
-		collectConversionDiagnostics(completed, failures, skips);
+		forEachResultLine(MountRecKind::Completed, [&](std::string_view line) { completed.emplace(line); });
+		forEachResultLine(MountRecKind::Failed, [&](std::string_view line) { failures.emplace(line); });
+		forEachResultLine(MountRecKind::Skipped, [&](std::string_view line) { skips.emplace(line); });
 		CHECK(completed.size() == 51);
 		CHECK(skips.size() == 1);
 		CHECK(failures.size() == 1);

@@ -26,9 +26,8 @@ export void forEachUmountLine(bool completed, const std::function<void(std::stri
 /** @brief Render a conversion outcome using current display preferences. */
 export std::string formatConversionDiagnostic(const diagnostics::ConversionRecord& record);
 
-/** @brief Deduplicate formatted conversion outcomes together with legacy messages. */
-export void collectConversionDiagnostics(std::unordered_set<std::string>& completed,
-	std::unordered_set<std::string>& failed, std::unordered_set<std::string>& skipped);
+/** @brief Emit distinct group messages and sorted file outcomes. An absent kind selects input errors. */
+export void forEachResultLine(std::optional<MountRecKind> kind, const std::function<void(std::string_view)>& emit);
 
 /** @brief Render a structured USB validation failure using the active write palette. */
 export std::string formatUsbValidationDiagnostic(const UsbValidationRecord& record);
