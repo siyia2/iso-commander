@@ -12,7 +12,7 @@
 module isocmd.backend.write2usb.device.pairValidation;
 
 import std;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.backend.write2usb.device.discovery;
 import isocmd.backend.write2usb.state.task;
 import isocmd.backend.write2usb.state.draining;

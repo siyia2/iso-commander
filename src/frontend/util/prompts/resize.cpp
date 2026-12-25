@@ -12,7 +12,7 @@
 module isocmd.frontend.util.prompts.resize;
 
 import std;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.backend.infra.scopeGuards;
 import isocmd.frontend.util.terminal.resizeChannel;
 import isocmd.backend.platform.posix;

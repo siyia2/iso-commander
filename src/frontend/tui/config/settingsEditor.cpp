@@ -14,7 +14,7 @@ import isocmd.frontend.util.display.diagnostics;
 import isocmd.frontend.tui.list.resort;
 import std;
 import isocmd.frontend.tui.input.editorGuards;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.frontend.tui.info.help;
 import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;

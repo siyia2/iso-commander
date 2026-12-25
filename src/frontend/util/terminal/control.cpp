@@ -11,7 +11,7 @@ import std;
 import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.cancellation;
-import isocmd.backend.app.instanceLockState;
+import isocmd.backend.app.instanceLock;
 
 /**
  * @brief Disables EOF (Ctrl+D) processing in the terminal.

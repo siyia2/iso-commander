@@ -24,7 +24,7 @@ import isocmd.frontend.util.display.themes;
 import isocmd.backend.ops.shared.results;
 import isocmd.frontend.util.display.sourcePath;
 import isocmd.backend.text.sort;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 
 namespace fs = std::filesystem;
 

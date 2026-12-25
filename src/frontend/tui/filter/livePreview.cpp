@@ -21,7 +21,7 @@ import isocmd.frontend.tui.list.print;
 import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.tui.list.view;
 import isocmd.frontend.util.display.themes;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 
 /**
  * Constants

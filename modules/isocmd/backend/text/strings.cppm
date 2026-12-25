@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file manipulation.cppm
+ * @file strings.cppm
  * @brief String assembly and path splitting.
  */
 
-export module isocmd.backend.text.manipulation;
+export module isocmd.backend.text.strings;
 
 import std;
 

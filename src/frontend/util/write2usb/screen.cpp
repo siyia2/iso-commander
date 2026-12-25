@@ -22,7 +22,7 @@ import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.util.terminal.textWidth;
 import isocmd.frontend.util.write2usb.truncate;
 import isocmd.backend.units.speed;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.backend.write2usb.device.discovery;
 import isocmd.backend.write2usb.state.task;
 

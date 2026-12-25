@@ -8,7 +8,7 @@
 module isocmd.frontend.tui.selection.select;
 
 import std;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.frontend.tui.write2usb.workflow;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.cancellation;

@@ -18,7 +18,7 @@ import isocmd.backend.config.paths;
 import isocmd.backend.infra.refreshState;
 import isocmd.backend.search.isoTraversal;
 import isocmd.backend.threadpool.threadpool;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 
 namespace {
 	using Roots = std::vector<std::string>;

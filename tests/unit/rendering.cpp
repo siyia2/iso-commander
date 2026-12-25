@@ -9,7 +9,7 @@
 
 import isocmd.backend.ops.mounts.paths;
 import isocmd.frontend.util.display.themes;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.frontend.util.terminal.resizeChannel;
 import isocmd.frontend.util.output.verbose;
 import isocmd.backend.config.settings;

@@ -12,7 +12,7 @@
 module isocmd.frontend.util.display.themes;
 
 import std;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 
 
 namespace UI::Palette {

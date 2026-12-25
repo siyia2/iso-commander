@@ -12,7 +12,7 @@ import isocmd.backend.search.images.cache;
 import isocmd.backend.search.images.discovery;
 import isocmd.backend.search.isoTraversal;
 import isocmd.backend.search.reporting;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.backend.converters.shared.imageFormat;
 
 namespace isocmd_tests {

@@ -28,7 +28,7 @@ import isocmd.frontend.util.terminal.size;
 import isocmd.frontend.util.display.themes;
 import isocmd.backend.ops.shared.results;
 import isocmd.frontend.util.output.verbose;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.backend.database.refresh;
 import isocmd.backend.platform.posix;
 import isocmd.backend.search.isoTraversal;

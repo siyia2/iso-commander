@@ -6,7 +6,7 @@
  */
 
 import std;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.frontend.cli.automation;
 import isocmd.frontend.tui.input.history;
 import isocmd.backend.platform.posix;
@@ -20,8 +20,8 @@ import isocmd.backend.search.images.cache;
 import isocmd.backend.database.isoList;
 import isocmd.backend.config.paths;
 import isocmd.backend.infra.refreshState;
-import isocmd.backend.app.execMode;
-import isocmd.backend.app.instanceLockState;
+import isocmd.backend.app.mode;
+import isocmd.backend.app.instanceLock;
 import isocmd.backend.database.bgImport;
 import isocmd.frontend.tui.search.prompts;
 import isocmd.frontend.util.terminal.control;

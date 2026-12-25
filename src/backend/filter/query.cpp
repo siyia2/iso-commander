@@ -18,7 +18,7 @@ module isocmd.backend.filter.query;
 import std;
 import isocmd.backend.threadpool.threadCaps;
 import isocmd.backend.threadpool.workerGroup;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 
 /**
  * @brief Borrows the full path, basename, or basename without its final ~hash.

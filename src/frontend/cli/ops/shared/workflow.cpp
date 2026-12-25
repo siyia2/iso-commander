@@ -12,7 +12,7 @@ module isocmd.frontend.cli.automation;
 
 import std;
 import isocmd.backend.text.sort;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.frontend.util.output.bar.progress;
 import isocmd.backend.ops.mounts.paths;
 import isocmd.frontend.util.display.diagnostics;

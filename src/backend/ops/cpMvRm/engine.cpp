@@ -13,7 +13,7 @@ import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.ops.shared.results;
 import isocmd.backend.ops.shared.diagnostics;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 
 /** @brief Bound local storage even when one source has many destinations. */
 void OperationContext::record(diagnostics::TransferRecord entry) {

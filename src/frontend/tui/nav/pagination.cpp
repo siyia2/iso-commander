@@ -27,7 +27,7 @@ import isocmd.frontend.util.terminal.size;
 import isocmd.frontend.util.terminal.textWidth;
 import isocmd.frontend.util.display.themes;
 import isocmd.frontend.util.output.verbose;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 
 /**
  * @brief Parse a decimal prefix just as the editor's previous stoi/stoul calls did.

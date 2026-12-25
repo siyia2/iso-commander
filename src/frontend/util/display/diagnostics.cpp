@@ -9,7 +9,7 @@ module isocmd.frontend.util.display.diagnostics;
 
 import std;
 import isocmd.backend.config.settings;
-import isocmd.backend.app.execMode;
+import isocmd.backend.app.mode;
 import isocmd.backend.write2usb.device.pairValidation;
 import isocmd.backend.units.size;
 import isocmd.backend.ops.mounts.paths;
@@ -18,7 +18,7 @@ import isocmd.backend.config.display;
 import isocmd.backend.ops.shared.diagnostics;
 import isocmd.frontend.util.display.themes;
 import isocmd.frontend.util.display.sourcePath;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.backend.text.sort;
 
 namespace {

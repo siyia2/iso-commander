@@ -9,7 +9,7 @@ export module isocmd.frontend.util.display.sourcePath;
 
 import std;
 import isocmd.backend.config.display;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 
 /** @brief Show the filename alone or the full source path according to the display setting. */
 export inline std::string buildDisplaySrc(std::string_view srcDir, std::string_view srcFile) {

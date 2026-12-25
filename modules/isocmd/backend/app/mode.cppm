@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file execMode.cppm
+ * @file mode.cppm
  * @brief Shared flag for noninteractive command execution.
  */
 
-export module isocmd.backend.app.execMode;
+export module isocmd.backend.app.mode;
 
 import std;
 

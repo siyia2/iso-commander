@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * @file manipulation.cpp
+ * @file strings.cpp
  * @brief Path transformations and string formatting for displayed entries.
  */
 
-module isocmd.backend.text.manipulation;
+module isocmd.backend.text.strings;
 
 import std;
 import isocmd.backend.text.caches;

@@ -12,7 +12,7 @@
 module isocmd.frontend.tui.nav.menu;
 
 import std;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.frontend.tui.search.prompts;
 import isocmd.frontend.util.editor.lineEditor;

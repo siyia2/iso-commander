@@ -10,7 +10,7 @@ module isocmd.backend.search.isoTraversal;
 import std;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.search.reporting;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 
 /**
  * @brief Traverses ISO files without formatting output or managing terminal state.

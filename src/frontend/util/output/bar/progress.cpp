@@ -8,14 +8,14 @@
 module isocmd.frontend.util.output.bar.progress;
 
 import std;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.backend.units.speed;
 import isocmd.backend.units.size;
 import isocmd.backend.ops.shared.results;
 import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.cancellation;
-import isocmd.backend.app.execMode;
+import isocmd.backend.app.mode;
 import isocmd.frontend.util.editor.bindings.confirmation;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.editor.bindings.hotkeys;

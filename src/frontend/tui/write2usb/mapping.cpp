@@ -24,7 +24,7 @@ import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.util.terminal.size;
 import isocmd.frontend.util.display.themes;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.backend.infra.scopeGuards;
 import isocmd.frontend.tui.write2usb.guards;
 import isocmd.frontend.util.terminal.textWidth;

@@ -9,7 +9,7 @@
 
 import isocmd.backend.filter.engine;
 import isocmd.backend.filter.query;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 
 namespace isocmd_tests {
 	/**

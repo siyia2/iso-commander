@@ -8,7 +8,7 @@
 module isocmd.frontend.tui.search.prompts;
 
 import std;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.backend.platform.posix;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.output.bar.resize;

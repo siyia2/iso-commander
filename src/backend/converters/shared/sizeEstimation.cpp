@@ -13,7 +13,7 @@ import isocmd.backend.converters.daa2iso;
 import isocmd.backend.converters.mdf2iso;
 import isocmd.backend.converters.api;
 import isocmd.backend.converters.shared.imageFormat;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 
 /**
  * @brief Get the uncompressed ISO size from a DAA file

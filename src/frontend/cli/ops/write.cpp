@@ -9,7 +9,7 @@ module isocmd.frontend.cli.automation;
 
 import std;
 import isocmd.frontend.util.display.diagnostics;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.backend.platform.posix;
 import isocmd.backend.threadpool.threadpool;
 import isocmd.frontend.util.display.themes;

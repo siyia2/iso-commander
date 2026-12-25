@@ -383,9 +383,9 @@ miscellaneous UI state module:
 | State | Owning module |
 | --- | --- |
 | `IsoListStore::dirty_` | `isocmd.backend.database.isoList` |
-| `isNonInteractive` | `isocmd.backend.app.execMode` |
+| `isNonInteractive` | `isocmd.backend.app.mode` |
 | `ITEMS_PER_PAGE` | `isocmd.backend.config.display` |
-| `lockFileDescriptor` | `isocmd.backend.app.instanceLockState` |
+| `lockFileDescriptor` | `isocmd.backend.app.instanceLock` |
 
 These variables retain their process-wide storage duration, initial values and
 existing synchronization contracts.

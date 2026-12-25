@@ -7,7 +7,7 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.backend.app.execMode;
+import isocmd.backend.app.mode;
 import isocmd.frontend.util.display.diagnostics;
 import isocmd.frontend.util.display.themes;
 import isocmd.backend.write2usb.device.discovery;

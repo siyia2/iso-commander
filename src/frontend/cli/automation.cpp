@@ -8,10 +8,10 @@
 module isocmd.frontend.cli.automation;
 
 import std;
-import isocmd.backend.text.manipulation;
+import isocmd.backend.text.strings;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.infra.cancellation;
-import isocmd.backend.app.execMode;
+import isocmd.backend.app.mode;
 import isocmd.frontend.util.terminal.control;
 
 /**
