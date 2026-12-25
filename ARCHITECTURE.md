@@ -19,28 +19,28 @@ There is no separate GUI, service, plugin runtime or converter subprocess per im
 flowchart TD
     Main[main.cpp] --> Menu[Interactive menus]
     Main --> CLI[frontend/cli/ CLI handlers]
-    Menu --> Select[selection/ selection sessions]
+    Menu --> Select[frontend/tui/selection/ selection sessions]
     Menu --> SearchUI[frontend/tui/search/ prompts]
     SearchUI --> Search[backend/search/ discovery]
     Search --> Cache[ImageCacheStore]
-    Select --> Proc[proc/ batch processing]
+    Select --> Proc[frontend/tui/proc/ batch processing]
     Select --> USB[USB mapping and execution]
-    Select --> Filter[filter/ list filtering]
-    SearchUI --> DB[database/ persistence]
+    Select --> Filter[backend/filter/ list filtering]
+    SearchUI --> DB[backend/database/ persistence]
     Background[Background ISO import] --> Search
     Background --> DB
     Proc --> Batch[Shared batch execution]
     CLI --> Batch
-    Batch --> Ops[ops/ operation backends]
+    Batch --> Ops[backend/ops/ operation backends]
     Proc --> Counts[Structured batch counters]
     CLI --> Counts
     Counts --> Results
     CLI --> USB
-    Ops --> Conv[converters/ image extraction]
+    Ops --> Conv[backend/converters/ image extraction]
     Proc --> DB
     CLI --> DB
     USB --> Writer[Raw / Windows writer]
-    Batch --> Pool[threadpool/ workers]
+    Batch --> Pool[backend/threadpool/ workers]
     USB --> Pool
     Proc --> Results[frontend/util/ progress and results]
     CLI --> Results
