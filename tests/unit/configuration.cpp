@@ -26,7 +26,7 @@ namespace isocmd_tests {
 			CHECK(keys.insert(entry.key).second);
 			CHECK(entry.validate(entry.defaultValue));
 		}
-		const auto* checksum = findConfigEntry("verify_checksum");
+		const auto* checksum = findConfigEntry("checksum_verification");
 		CHECK(checksum && checksum->defaultValue == "off");
 		CHECK(checksum->validate("on") && checksum->validate("off"));
 		CHECK(!checksum->validate("yes") && !checksum->validate(""));
@@ -37,9 +37,9 @@ namespace isocmd_tests {
 	}
 
 	/**
-	 * @brief Check that the USB options appear in the intended configuration section.
+	 * @brief Check that USB and filename display options appear in the intended sections.
 	 */
-	static void verifyUsbSettingsSection() {
+	static void verifySettingsSections() {
 		std::string section;
 		std::vector<std::string> usbKeys;
 		for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
@@ -49,11 +49,11 @@ namespace isocmd_tests {
 			if (section == "Write2USB Settings") {
 				usbKeys.push_back(entry.key);
 			}
-			if (entry.key == "write2usb_list") {
+			if (entry.key == "write2usb_list" || entry.key == "filenames_only") {
 				CHECK(section == "Display Modes");
 			}
 		}
-		CHECK(usbKeys == std::vector<std::string>{"verify_checksum", "buffered_writes"});
+		CHECK(usbKeys == std::vector<std::string>{"checksum_verification", "buffered_writes"});
 	}
 
 	/**
@@ -65,7 +65,7 @@ namespace isocmd_tests {
 		CHECK(configCache.values().at("pagination") == "25");
 		CHECK(configCache.values().at("auto_update") == "on");
 		CHECK(configCache.values().at("theme") == "original");
-		CHECK(configCache.values().at("verify_checksum") == "off");
+		CHECK(configCache.values().at("checksum_verification") == "off");
 		CHECK(!write2usbChecksumEnabled());
 		CHECK(configCache.values().at("buffered_writes") == "on");
 		CHECK(write2usbBufferedEnabled());
@@ -99,7 +99,7 @@ namespace isocmd_tests {
 	 * @brief Reload the saved USB options and verify invalid values fall back to defaults.
 	 */
 	static void verifyUsbSettingsPersistence(const std::string& file) {
-		configCache.set("verify_checksum", "on");
+		configCache.set("checksum_verification", "on");
 		configCache.set("buffered_writes", "off");
 		CHECK(write2usbChecksumEnabled());
 		CHECK(!write2usbBufferedEnabled());
@@ -109,14 +109,14 @@ namespace isocmd_tests {
 		CHECK(write2usbChecksumEnabled());
 		CHECK(configCache.values().at("buffered_writes") == "off");
 		CHECK(!write2usbBufferedEnabled());
-		configCache.set("verify_checksum", "off");
+		configCache.set("checksum_verification", "off");
 		CHECK(!write2usbChecksumEnabled());
-		configCache.set("verify_checksum", "invalid");
+		configCache.set("checksum_verification", "invalid");
 		configCache.set("buffered_writes", "invalid");
 		CHECK(writeConfig(file, configCache.values()));
 		configCache.clear();
 		syncCache(file);
-		CHECK(configCache.values().at("verify_checksum") == "off");
+		CHECK(configCache.values().at("checksum_verification") == "off");
 		CHECK(!write2usbChecksumEnabled());
 		CHECK(configCache.values().at("buffered_writes") == "on");
 		CHECK(write2usbBufferedEnabled());
@@ -154,7 +154,7 @@ namespace isocmd_tests {
 	 */
 	void configuration() {
 		validateConfigDefaults();
-		verifyUsbSettingsSection();
+		verifySettingsSections();
 		TempDir tmp;
 		const auto file = (tmp.path / "config").string();
 		verifyConfigRepair(file);

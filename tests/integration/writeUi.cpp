@@ -280,7 +280,7 @@ namespace isocmd_tests {
 			std::cout<<"TEST-MAPPING-CANCELLED\n"<<std::flush;
 			checkLiveDevices(isos);
 			checkChangedTarget(isos);
-			configCache.set("verify_checksum", "on");
+			configCache.set("checksum_verification", "on");
 			g_drainingManager.reserveDevice("/dev/zero");
 			auto mappings = WriteMapping::collectWithDevices(isos, fakeDevices, validateAfterDrain, false);
 			CHECK(!g_drainingManager.isDeviceDraining("/dev/zero"));
@@ -297,7 +297,7 @@ namespace isocmd_tests {
 				const bool expectedSuccess = result == 0 || result == 3;
 				bool allSucceeded = !expectedSuccess; // Start with the opposite expected result.
 				if (result == 3) {
-					configCache.set("verify_checksum", "off");
+					configCache.set("checksum_verification", "off");
 				}
 				expectVerification = result != 3;
 				auto screen = WriteExecution::performWithWriter(mappings, fakeWriter, &allSucceeded, write2usbChecksumEnabled());

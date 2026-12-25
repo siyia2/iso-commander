@@ -61,7 +61,7 @@ void applyConfigEffects(const std::map<std::string, std::string>& cache,
 	static constexpr std::string_view nonThreadKeys[] = {
 		"mount_list", "umount_list", "cp_mv_rm_list", "write2usb_list",
 		"convert2iso_lists", "filenames_only", "skin", "theme", "base",
-		"pagination", "verify_checksum", "buffered_writes"
+		"pagination", "checksum_verification", "buffered_writes"
 	};
 	if (onlyKey.empty() || std::ranges::find(nonThreadKeys, onlyKey) == std::end(nonThreadKeys)) {
 		applyThreadCapsAndHistoryLimits(cache);

@@ -81,10 +81,9 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 
 	{"auto_update", "off", "Refresh ISO DB on startup using FolderPath history", "General Settings",
 		&ConfigValues::onOff},
-	{"filenames_only", "off", "Display only filenames instead of full paths", "", &ConfigValues::onOff},
 	{"pagination", "25", "Items per page in list view (0 to disable)", "", nullptr, 0, 1000},
 
-	{"verify_checksum", "off", "Verify data integrity after writing to USB (CRC-64)", "Write2USB Settings",
+	{"checksum_verification", "off", "Verify USB write integrity (CRC-64)", "Write2USB Settings",
 		&ConfigValues::onOff},
 	{"buffered_writes", "on", "Use buffered I/O for Windows ISO writes", "", &ConfigValues::onOff},
 
@@ -94,7 +93,8 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 	{"filter_history_lines", "15", "Max unique FilterTerms to persist in history (0 to disable)", "", nullptr,
 		0, 1000},
 
-	{"mount_list", "compact", "Display mode for mount operations", "Display Modes", &ConfigValues::display},
+	{"filenames_only", "off", "Display only filenames instead of full paths", "Display Modes", &ConfigValues::onOff},
+	{"mount_list", "compact", "Display mode for mount operations", "", &ConfigValues::display},
 	{"umount_list", "full", "Display mode for unmount operations", "", &ConfigValues::display},
 	{"cp_mv_rm_list", "full", "Display mode for file operations", "", &ConfigValues::display},
 	{"write2usb_list", "compact", "Display mode for write2usb operations", "", &ConfigValues::display},
@@ -113,7 +113,7 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 		1, 128},
 	{"thread_cap_for_database_cleanup", "4",
 		"Max concurrent threads for ISO DB cleanup within the global pool", "", nullptr, 1, 128},
-	{"thread_cap_for_list_sorting", "2", "Worker limit for ordinary sorts, chunk sizing for filename-only toggles", "",
+	{"thread_cap_for_list_sorting", "2", "Worker limit for list sorting", "",
 		nullptr, 1, 64},
 	{"thread_cap_for_list_filtering", "2", "Max concurrent threads for list filtering within the global pool",
 		"", nullptr, 1, 64},
@@ -226,7 +226,7 @@ bool readUserConfigUpdates(const std::string& filePath) {
  * @brief Returns the current interactive USB checksum verification setting.
  */
 bool write2usbChecksumEnabled() {
-	const auto it = configCache.values().find("verify_checksum");
+	const auto it = configCache.values().find("checksum_verification");
 	return it != configCache.values().end() && it->second == "on";
 }
 

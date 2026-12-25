@@ -42,16 +42,12 @@ Refresh the ISO database on startup using shared ImportISO and Convert2ISO
 folder path history.
 Values: on, off. Default: off.
 .TP
-.B filenames_only
-Display filenames instead of full paths, except in the unmount list.
-Values: on, off. Default: off.
-.TP
 .B pagination
 Items per page (0 disables pagination).
 Range: 0\-1000. Default: 25.
 .SS Write2USB settings
 .TP
-.B verify_checksum
+.B checksum_verification
 Verify USB write integrity using CRC-64 in interactive mode.
 Requires an x86-64 CPU with PCLMULQDQ and SSSE3 support; no software fallback.
 Values: on, off. Default: off.
@@ -69,8 +65,12 @@ Range: 0\-5000. Default: 30.
 Maximum unique filters to persist (0 disables history).
 Range: 0\-1000. Default: 15.
 .SS Display modes
-All list display settings accept full or compact. Filename-only display
-overrides these settings, except for the unmount list.
+Operation-specific list settings accept full or compact. Filename-only
+display overrides these settings, except for the unmount list.
+.TP
+.B filenames_only
+Display filenames instead of full paths, except in the unmount list.
+Values: on, off. Default: off.
 .TP
 .B mount_list
 Mount operations. Default: compact.

@@ -26,10 +26,11 @@ namespace isocmd_tests {
 				expectStep(term, "?", returnPrompt, "Selecting Edits");
 				step(term, "\n", selectionPrompt);
 				// Select two settings; navigate without applying anything.
-				expectStep(term, "5 6\n", valuePrompt, "Setting: filenames_only");
-				expectStep(term, "\x1b[6~", valuePrompt, "Setting: pagination");
-				expectStep(term, "\x1b[5~", valuePrompt, "Setting: filenames_only");
-				expectStep(term, "g2\n", valuePrompt, "Setting: pagination");
+				expectStep(term, "5 10\n", valuePrompt, "Setting: pagination");
+				expectStep(term, "\x1b[6~", valuePrompt, "Setting: filenames_only");
+				expectStep(term, "\x1b[5~", valuePrompt, "Setting: pagination");
+				expectStep(term, "g2\n", valuePrompt, "Setting: filenames_only");
+				expectStep(term, "g1\n", valuePrompt, "Setting: pagination");
 				expectStep(term, "1001\n", pausePrompt, "Invalid value:");
 				CHECK(readFile(config) == original);
 				expectStep(term, "\n", valuePrompt, "Current: 2");
@@ -46,22 +47,22 @@ namespace isocmd_tests {
 				// Skip the remaining batch item; no change to its value.
 				step(term, "\n", selectionPrompt);
 				CHECK(has(readFile(config), "filenames_only = off\n"));
-				step(term, "5\n", valuePrompt);
+				expectStep(term, "10\n", valuePrompt, "Setting: filenames_only");
 				step(term, "\x1b", selectionPrompt);
 				CHECK(has(readFile(config), "filenames_only = off\n"));
 				step(term, "r", inputPrompt);
 				step(term, "n\n", selectionPrompt);
 				CHECK(has(readFile(config), "pagination = 3\n"));
-				CHECK(has(readFile(config), "verify_checksum = off\n"));
-				expectStep(term, "7\n", valuePrompt, "Setting: verify_checksum");
+				CHECK(has(readFile(config), "checksum_verification = off\n"));
+				expectStep(term, "6\n", valuePrompt, "Setting: checksum_verification");
 				expectStep(term, "yes\n", pausePrompt, "Invalid value:");
-				CHECK(has(readFile(config), "verify_checksum = off\n"));
+				CHECK(has(readFile(config), "checksum_verification = off\n"));
 				step(term, "\n", valuePrompt);
 				expectStep(term, "on\n", continuePrompt, "Updated and saved to:");
-				CHECK(has(readFile(config), "verify_checksum = on\n"));
+				CHECK(has(readFile(config), "checksum_verification = on\n"));
 				step(term, "\n", selectionPrompt);
 				CHECK(has(readFile(config), "buffered_writes = on\n"));
-				expectStep(term, "8\n", valuePrompt, "Setting: buffered_writes");
+				expectStep(term, "7\n", valuePrompt, "Setting: buffered_writes");
 				expectStep(term, "off\n", continuePrompt, "Updated and saved to:");
 				CHECK(has(readFile(config), "buffered_writes = off\n"));
 				step(term, "\n", selectionPrompt);
@@ -74,11 +75,11 @@ namespace isocmd_tests {
 			// New process must load the persisted value, not just the old cache.
 			runMenuWorkflow(binary, [&](TerminalSession& term) {
 				step(term, "4\n", selectionPrompt);
-				expectStep(term, "6\n", valuePrompt, "Current: 3");
+				expectStep(term, "5\n", valuePrompt, "Current: 3");
 				step(term, "\x1b", selectionPrompt);
-				expectStep(term, "7\n", valuePrompt, "Current: on");
+				expectStep(term, "6\n", valuePrompt, "Current: on");
 				step(term, "\x1b", selectionPrompt);
-				expectStep(term, "8\n", valuePrompt, "Current: off");
+				expectStep(term, "7\n", valuePrompt, "Current: off");
 				step(term, "\x1b", selectionPrompt);
 				expectStep(term, "14\n", valuePrompt, "Current: full");
 				step(term, "\x1b", selectionPrompt);
@@ -86,10 +87,10 @@ namespace isocmd_tests {
 				expectStep(term, "y\n", continuePrompt, "Defaults applied");
 				CHECK(has(readFile(config), "pagination = 25\n"));
 				CHECK(has(readFile(config), "buffered_writes = on\n"));
-				CHECK(has(readFile(config), "verify_checksum = off\n"));
+				CHECK(has(readFile(config), "checksum_verification = off\n"));
 				CHECK(has(readFile(config), "write2usb_list = compact\n"));
 				step(term, "\n", selectionPrompt);
-				expectStep(term, "6\n", valuePrompt, "Current: 25");
+				expectStep(term, "5\n", valuePrompt, "Current: 25");
 				step(term, "\x1b", selectionPrompt);
 				step(term, "\x1b", mainPrompt);
 			});
