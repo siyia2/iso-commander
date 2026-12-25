@@ -420,7 +420,7 @@ namespace {
 
 		// Keep notification handling and repainting on the editor thread.
 		using namespace std::chrono;
-		auto nextProbe = steady_clock::now() + (monitor.active() ? milliseconds(5000) : milliseconds(300));
+		auto nextProbe = steady_clock::now() + (monitor.active() ? milliseconds(1000) : milliseconds(300));
 		auto nextStatus = steady_clock::now() + milliseconds(300);
 		std::function<void()> refresh = [&] {
 			const auto now = steady_clock::now();
@@ -428,7 +428,7 @@ namespace {
 			const bool rescan = changes.devices || now >= nextProbe;
 			const bool status = changes.mounts || now >= nextStatus;
 			if (rescan) {
-				nextProbe = now + (monitor.active() ? milliseconds(5000) : milliseconds(300));
+				nextProbe = now + (monitor.active() ? milliseconds(1000) : milliseconds(300));
 				auto devices = discover();
 				auto identities = captureDeviceIdentities(devices);
 				if (!std::is_permutation(identities.begin(), identities.end(),
