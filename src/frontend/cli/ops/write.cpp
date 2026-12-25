@@ -63,9 +63,9 @@ static bool validatePrerequisitesAndArgs(const ParsedArgs& args, const WriteThem
 	}
 	if (isoArgs.size() != 1 && isoArgs.size() != devArgs.size()) {
 		std::string message;
-		appendText(message, {"Got ", std::to_string(isoArgs.size()), " ISOs and ",
+		appendText(message, {"ISO count: ", std::to_string(isoArgs.size()), ", device count: ",
 			std::to_string(devArgs.size()),
-			" devices; use 1 ISO for all devices, or one device per ISO"});
+			"; use one ISO for all devices or one device per ISO"});
 		UsbDiagnosticPresentation::printValidationErrors(wt, {UsbDiagnosticPresentation::plainErr(wt, message)});
 		return false;
 	}

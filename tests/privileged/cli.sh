@@ -26,7 +26,7 @@ if [ "$1" = validation ]; then
         cli_run "w2usb: $mode no device arguments" 1 w2usb "$@" "$PWD/valid-name.iso"
         cli_has stderr 'Validation errors:'; cli_line stderr ' • No target devices specified.'; cli_empty stdout; cli_pass
         cli_run "w2usb: $mode mismatched counts" 1 w2usb "$@" "$PWD/valid-name.iso" "$PWD/empty.iso" /dev/null
-        cli_line stderr ' • Got 2 ISOs and 1 devices; use 1 ISO for all devices, or one device per ISO.'; cli_empty stdout; cli_pass
+        cli_line stderr ' • ISO count: 2, device count: 1; use one ISO for all devices or one device per ISO.'; cli_empty stdout; cli_pass
         cli_run "w2usb: $mode invalid device" 1 w2usb "$@" "$PWD/valid-name.iso" /dev/null
         cli_line stderr " • '/dev/null' is not a removable USB block device."; cli_empty stdout; cli_pass
         cli_run "w2usb: $mode aggregated validation and duplicate target" 1 w2usb "$@" "$PWD/missing.iso" "$PWD/wrong.txt" "$PWD/empty.iso" /dev/null /dev/null /dev/null
