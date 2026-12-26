@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Runs unit groups and unprivileged CLI regression cases.
@@ -11,8 +11,10 @@ fi
 unit=$(realpath "$1")
 app=$(realpath "$2")
 test_dir=$(realpath "$(dirname "$0")")
+bash "$test_dir/common/cliDiagnostics.sh"
 . "$test_dir/common/sandbox.sh"
 setup_sandbox
+cli_test_source=tests/run.sh
 . "$test_dir/common/cli.sh"
 timeout -k 5s 180s "$unit"
 # Each case has an independent environment; no process-global mutation in C++.
@@ -137,6 +139,9 @@ fi
         cli_line stdout 'ImportISO summary:'
         cli_line stdout " Found:  $1"
         cli_line stdout " New:    $2"
+        printf '\n\nImportISO summary:\n Found:  %s\n New:    %s\n\n' "$1" "$2" >expected-summary
+        tail -c "$(wc -c <expected-summary)" cli.stdout | cmp expected-summary - ||
+            cli_fail 'incorrect import summary spacing'
     }
     export HOME="$sandbox/import-home"
     mkdir -p "$HOME" import-work
@@ -146,16 +151,17 @@ fi
     db="$dbdir/iso_commander_database.txt"
     expect_error 'import requires at least one path.' import --silent
     expect_error "Option '-d0' must precede all paths." import images -d0
-    cli_run 'import: match warning spacing to CLI errors' 1 import missing.iso
-    cli_empty stdout
-    printf "\nWarning: 'missing.iso' does not exist, skipping.\n\n" >expected-warning
+    cli_run 'import: invalid operand reports warning and zero summary' 1 import missing.iso
+    import_summary 0 0
+    cmp expected-summary cli.stdout || cli_fail 'unexpected import output'
+    printf "\nWarning: 'missing.iso' does not exist, skipping." >expected-warning
     cmp expected-warning cli.stderr || cli_fail 'incorrect warning spacing'
     cli_pass
 
-    cli_run 'import: consecutive warnings share one trailing blank line' 1 import missing.iso other.iso
-    cli_empty stdout
+    cli_run 'import: consecutive warnings and zero summary' 1 import missing.iso other.iso
+    import_summary 0 0
+    cmp expected-summary cli.stdout || cli_fail 'unexpected import output'
     printf "\nWarning: '%s' does not exist, skipping." missing.iso other.iso >expected-warning
-    printf '\n\n' >>expected-warning
     cmp expected-warning cli.stderr || cli_fail 'incorrect warning group spacing'
     cli_pass
 
@@ -211,17 +217,21 @@ fi
         grep -Fxq "$PWD/restricted/readable/kept.iso" "$db" || cli_fail 'explicit descendant lost'
         cli_pass
 
-        cli_run 'import: blank line after final traversal error' 1 import restricted/blocked-a
+        cli_run 'import: final traversal error reports zero summary' 1 import restricted/blocked-a
         cli_has stderr "Error traversing path: $PWD/restricted/blocked-a - "
-        cli_lacks stdout 'ImportISO summary:'
-        printf '\n\n' >expected-ending
-        tail -c 2 cli.stderr | cmp expected-ending - || cli_fail 'missing blank line before shell prompt'
+        import_summary 0 0
+        printf '\n' >expected-ending
+        if tail -c 1 cli.stderr | cmp -s expected-ending -; then
+            cli_fail 'unexpected trailing newline after traversal error'
+        fi
         cli_pass
 
         cli_run 'import: separate operand warnings from scans and traversal errors' 1 import restricted/blocked-a asd
         printf "\nWarning: 'asd' does not exist, skipping.\n\nScanning directory %s (max depth: unlimited)..." \
             "$PWD/restricted/blocked-a" >expected-scan
-        { head -n 2 cli.stderr; cat cli.stdout; } | cmp expected-scan - || cli_fail 'incorrect warning to scan spacing'
+        import_summary 0 0
+        { head -n 2 cli.stderr; head -c "$(($(wc -c <cli.stdout) - $(wc -c <expected-summary)))" cli.stdout; } |
+            cmp expected-scan - || cli_fail 'incorrect warning to scan spacing'
         [ "$(grep -n '^Error traversing path:' cli.stderr | cut -d: -f1)" = 5 ] ||
             cli_fail 'incorrect scan to error spacing'
         cli_pass

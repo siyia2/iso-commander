@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Runs the converter backend and CLI regression tests in a private sandbox.
@@ -13,6 +13,7 @@ app=$(realpath "$2")
 test_dir=$(realpath "$(dirname "$0")/..")
 . "$test_dir/common/sandbox.sh"
 setup_sandbox
+cli_test_source=tests/converters/run.sh
 . "$test_dir/common/cli.sh"
 timeout -k 5s 180s "$binary"
 

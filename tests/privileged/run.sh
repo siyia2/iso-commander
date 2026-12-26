@@ -56,7 +56,7 @@ binary="$sandbox/isocmd-privileged-tests"
 install -m 700 -- "$app" "$sandbox/isocmd-cli"
 install -m 600 -- "$test_dir/cli.sh" "$sandbox/cli-tests.sh"
 install -m 600 -- "$test_dir/../common/cli.sh" "$sandbox/cli-helpers.sh"
-sh "$sandbox/cli-tests.sh" validation
+bash "$sandbox/cli-tests.sh" validation
 truncate -s 16M backing.img
 loop=$(losetup --find --show -- "$sandbox/backing.img")
 case "$loop" in /dev/loop[0-9]*) ;; *) echo 'Not a loop device' >&2; exit 1;; esac
@@ -83,7 +83,7 @@ done
 install -m 600 -- "$test_dir/writeCli.sh" "$sandbox/write-cli-tests.sh"
 parent_ns=$(stat -Lc '%i' /proc/self/ns/mnt)
 write_cli_rc=0
-timeout -k 5s 600s unshare --mount --propagation private sh "$sandbox/write-cli-tests.sh" setup "$parent_ns" "$loop" "$loop2" || write_cli_rc=$?
+timeout -k 5s 600s unshare --mount --propagation private bash "$sandbox/write-cli-tests.sh" setup "$parent_ns" "$loop" "$loop2" || write_cli_rc=$?
 
 
 # The Windows workflow needs real optical images, partition and format tools.
@@ -189,7 +189,7 @@ fi
 timeout -k 5s 300s unshare --mount --propagation private sh -eu -c '
     mount --bind "$ISOCMD_TEST_SANDBOX/mnt" /mnt
     "$1" --mount-test
-    exec sh "$ISOCMD_TEST_SANDBOX/cli-tests.sh" mount
+    exec bash "$ISOCMD_TEST_SANDBOX/cli-tests.sh" mount
 ' sh "$binary"
 
 [ "$raw_rc" -eq 0 ] || exit "$raw_rc"

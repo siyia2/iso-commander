@@ -121,11 +121,13 @@ own `isocmd.frontend.util.output.bar.progress` interface. The mount and conversi
 share operand validation through `collectInputs()` in
 [`src/frontend/cli/ops/shared/workflow.cpp`](src/frontend/cli/ops/shared/workflow.cpp).
 Only mount uses `scanDirectory()`. The conversion CLI and interactive Convert2ISO
-use the same parallel image search in `backend/search/images/discovery.cpp`.
-CLI conversion scans all supported extensions in one pass through `discoverImageFiles()`,
+share grouped image traversal in `backend/search/images/discovery.cpp`.
+CLI conversion uses `discoverImageFiles()` to scan eligible extensions in one pass,
 skips nested symlinks and leaves the interactive image caches untouched.
-The CLI optionally filters the collected canonical paths by selected filename extensions
-before estimating output sizes, announcing the batch or scheduling workers.
+Selected filename extensions are checked during traversal before storing matches;
+explicit file operands are filtered during input collection. A single uncached
+search group runs on the calling thread, while multiple groups use the shared
+thread pool. Interactive cache searches retain worker-based traversal.
 
 The `c2iso` format flags are combinable and extension-specific, including
 extensions that share a backend. They may appear in any order with `--silent`
@@ -176,7 +178,10 @@ them to stderr after the search unless silent or cancelled. It combines discover
 paths with explicit files and merges distinct rows through `saveToDatabase()`
 once per scan. It leaves terminal input, folder history and
 stale entries alone, subject to normal database capacity limits. Path errors
-allow a partial import and produce exit status 1. Only this caller supplies
+allow a partial import and produce exit status 1. After database handling,
+non-silent imports print the Found/New summary even if all operands or scans
+failed. Missing operands, cancellation before a completed save and database
+save failures return before the summary. Only this caller supplies
 a cancellation flag to interrupt the writer lock wait and check for cancellation
 before atomic replacement.
 

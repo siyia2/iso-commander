@@ -109,12 +109,8 @@ int handleImport(const ParsedArgs& args) {
 		errMsg("Failed to update the ISO database.");
 		return 1;
 	}
-	if (!args.silentMode && batch.hasErrors) {
-		// Close the last diagnostic. A following summary supplies its own leading newline.
-		std::cerr << (batch.files.empty() ? "\n\n" : "\n");
-	}
-	if (!args.silentMode && (!batch.hasErrors || !batch.files.empty())) {
-		std::cout << UI::Palette::BoldReset << "\nImportISO summary:\n Found:  " << batch.files.size()
+	if (!args.silentMode) {
+		std::cout << UI::Palette::BoldReset << "\n\nImportISO summary:\n Found:  " << batch.files.size()
 			<< "\n New:    " << saved.added << UI::Palette::Reset << "\n\n";
 	}
 	return batch.hasErrors ? 1 : 0;

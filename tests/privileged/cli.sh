@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Checks privileged CLI validation and isolated mount/unmount operations.
@@ -9,6 +9,7 @@ set -eu
 sandbox=${ISOCMD_TEST_SANDBOX:?}
 [ "$PWD" = "$sandbox" ] && [ "$(stat -c '%u:%a' "$sandbox")" = 0:700 ] || exit 2
 app="$sandbox/isocmd-cli"
+cli_test_source=tests/privileged/cli.sh
 . "$sandbox/cli-helpers.sh"
 
 if [ "$1" = validation ]; then

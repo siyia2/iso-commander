@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises real raw USB CLI writes on two verified disposable loop devices.
@@ -13,6 +13,7 @@ self="$sandbox/write-cli-tests.sh"
 a=/dev/sdzzy
 b=/dev/sdzzz
 sys="$sandbox/write-sys-block"
+cli_test_source=tests/privileged/writeCli.sh
 . "$sandbox/cli-helpers.sh"
 
 verify_isolation() {
@@ -122,7 +123,7 @@ PTY
         total=$((total + 1))
         # Separate shells preserve errexit while allowing other cases to run
         # after a failed assertion.
-        if sh "$self" case "$scenario"; then :; else
+        if bash "$self" case "$scenario"; then :; else
             failed=$((failed + 1))
             printf 'FAIL: w2usb scenario %s\n' "$scenario" >&2
         fi

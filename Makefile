@@ -620,10 +620,10 @@ $(TEST_BIN) $(TEST_CONVERTER_BIN) $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN)
 	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(if $(filter $(TEST_INTEGRATION_BIN),$@),$(TEST_INTEGRATION_LIB_OBJS),$(TEST_LIB_OBJS)) $(filter $(TEST_OBJS),$^) -o $@ $(LIBS) $(if $(filter $(TEST_INTEGRATION_BIN),$@),-lutil $(TEST_SYNC_WRAP)) $(if $(filter $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN),$@),$(TEST_FAULT_WRAP))
 
 test-unit: $(TARGET) $(TEST_BIN)
-	$(Q)sh tests/run.sh "$(TEST_BIN)" "$(TARGET)"
+	$(Q)bash tests/run.sh "$(TEST_BIN)" "$(TARGET)"
 
 test-converters: $(TARGET) $(TEST_CONVERTER_BIN)
-	$(Q)sh tests/converters/run.sh "$(TEST_CONVERTER_BIN)" "$(TARGET)"
+	$(Q)bash tests/converters/run.sh "$(TEST_CONVERTER_BIN)" "$(TARGET)"
 
 $(TEST_MENU_OBJ): src/main.cpp Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
 	@echo "  TEST CXX $< (private menu lock)"

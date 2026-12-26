@@ -4,8 +4,42 @@
 
 # Source after setup_sandbox; caller sets app to an absolute executable path.
 # Preserve raw streams for diagnostics and strip ANSI CSI and line-editor nonprinting delimiters for assertions.
+# Entry-point hints, not a diagnosis of the underlying production failure.
+cli_implementation_for() {
+    local root=src/frontend/cli
+    case "$1" in
+        'CLI parser:'*|'CLI version:'*) printf '%s\n' "$root/automation.cpp"; return ;;
+    esac
+    case "$2" in
+        import) printf '%s\n' "$root/ops/import.cpp" ;;
+        mount) printf '%s\n' "$root/ops/mount.cpp" ;;
+        umount|unmount) printf '%s\n' "$root/ops/umount.cpp" ;;
+        c2iso) printf '%s\n' "$root/ops/convert.cpp" ;;
+        w2usb) printf '%s\n' "$root/ops/write.cpp" ;;
+        *) printf '%s\n' "$root/automation.cpp" ;;
+    esac
+}
 cli_fail() {
-    printf 'FAIL: %s: %s\n' "$cli_case" "$*" >&2
+    local frame source line
+    local helper=${BASH_SOURCE[0]}
+    # Skip shared assertions; show the actual test assertion and any wrappers.
+    for ((frame=1; frame<${#BASH_SOURCE[@]}; ++frame)); do
+        source=${BASH_SOURCE[frame]}
+        [[ "$source" != "$helper" ]] || continue
+        line=${BASH_LINENO[frame-1]}
+        # Privileged scripts are staged under temporary names; report the original.
+        if [[ "$source" == "$0" ]]; then source=${cli_test_source:-$source}; fi
+        printf 'FAIL: %s:%s: %s: %s\n' "$source" "$line" "$cli_case" "$*" >&2
+        for ((++frame; frame<${#BASH_SOURCE[@]}; ++frame)); do
+            source=${BASH_SOURCE[frame]}
+            if [[ "$source" == "$0" ]]; then source=${cli_test_source:-$source}; fi
+            printf '  called from %s:%s\n' "$source" "${BASH_LINENO[frame-1]}" >&2
+        done
+        break
+    done
+    if [[ -n ${cli_implementation:-} ]]; then
+        printf '  Implementation: %s\n' "$cli_implementation" >&2
+    fi
     printf '%s\n' '--- stdout ---' >&2; cat cli.stdout.raw >&2
     printf '\n%s\n' '--- stderr ---' >&2; cat cli.stderr.raw >&2
     exit 1
@@ -18,6 +52,7 @@ cli_run() {
 # Allow tests to verify side effects and output before checking the exit code.
 cli_capture() {
     cli_case=$1; shift
+    cli_implementation=$(cli_implementation_for "$cli_case" "${1:-}")
     rc=0
     timeout -k 2s 30s "$app" "$@" </dev/null >cli.stdout.raw 2>cli.stderr.raw || rc=$?
     # CSI includes SGR, cursor movement, erase and private terminal modes.

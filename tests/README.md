@@ -45,7 +45,9 @@ root errors, explicit descendants, depth limits and symlink exclusion. These tes
 `make test-unit`, which covers CLI parsing, permissions and the `import` command.
 Import cases exercise depth, deduplication, symlinks, silent mode, partial
 imports, grouped traversal errors, explicit descendants, history isolation,
-stale paths and database failures. The
+stale paths and database failures. Import tests check exact summary spacing,
+including zero-count summaries for invalid operands and failed traversal,
+and warning grouping and silent output. The
 CLI parser tests reject all 11 format flags before the action, after paths,
 and for actions other than `c2iso`, and reject `--ccd` as unknown. Conversion dispatch tests cover combined
 and duplicate flags, case-insensitive extensions, depth limits, silent mode,
@@ -573,3 +575,15 @@ directory groups and setgid bits while transferred files receive the invoking
 UID/GID. No real user files or accounts are modified by these fixtures.
 
 Conversion batch tests assert owned structured outcomes and deduplicated frontend messages across a full buffer and partial tail.
+
+### CLI failure locations
+
+CLI regression runners use Bash (test-only dependency). Failures report the
+original test file and assertion line, followed by caller locations for nested
+helpers and the captured stdout/stderr. Privileged staged scripts report their
+repository paths rather than temporary filenames. Run the diagnostic self-test
+with `bash tests/common/cliDiagnostics.sh` (also included in `make test-unit`).
+
+CLI failures also report an `Implementation:` hint for the command entry point.
+Parser and version cases point to `src/frontend/cli/automation.cpp`. This is a
+source navigation aid, not proof that the reported file caused the failure.
