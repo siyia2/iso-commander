@@ -96,6 +96,7 @@ static bool parseDepthOption(const std::string& arg, ParsedArgs& out) {
 		}
 
 		if (depth < 0) {
+			out.depthWarning = !out.silentMode;
 			warnMsg(out.silentMode,
 				"Negative depth; using unlimited depth.", "");
 		}
@@ -136,6 +137,14 @@ static bool parseOption(const std::string& arg, ParsedArgs& out) {
 	return true;
 }
 
+/** @brief Reserve the bare all keyword for a complete unmount request. */
+static bool validateOperands(const ParsedArgs& args) {
+	if (args.action == CliAction::Umount && args.paths.size() > 1 && std::ranges::contains(args.paths, "all")) {
+		return rejectOption("'all' must be used as the sole unmount argument.");
+	}
+	return true;
+}
+
 /**
  * @brief The caller checks argc. Only the leading option group may silence depth warnings.
  */
@@ -163,7 +172,7 @@ static bool parseArgs(int argc, char* argv[], ParsedArgs& out) {
 		}
 	}
 
-	return true;
+	return validateOperands(out);
 }
 
 /**

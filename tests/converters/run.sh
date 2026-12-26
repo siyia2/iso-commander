@@ -67,6 +67,11 @@ cli_empty stdout; cli_empty stderr
 cmp expected.iso selected/four_bin.iso || cli_fail 'incorrect selected BIN bytes'
 cmp expected.iso selected/surface_img.iso || cli_fail 'incorrect selected IMG bytes'
 cli_pass
+cli_run 'c2iso: filtered explicit file spacing' 0 c2iso --mdf "$sample"
+printf '\nNo convertible image files found.\n\n' >expected-notice
+cmp expected-notice cli.stdout || cli_fail 'incorrect standalone notice spacing'
+cli_empty stderr
+cli_pass
 cli_run 'c2iso: no matching format' 0 c2iso --mdf "$PWD/selected"
 cli_has stdout 'No convertible image files found.'; cli_empty stderr; cli_pass
 mkdir -p descriptor-only
@@ -122,7 +127,9 @@ cli_summary Conversion 0 4; cli_empty stderr
 cli_pass
 
 cli_run 'c2iso: no paths' 0 c2iso
-cli_has stdout 'No files to c2iso.'; cli_empty stderr; cli_pass
+printf '\nNo files to c2iso.\n\n' >expected-notice
+cmp expected-notice cli.stdout || cli_fail 'incorrect no-path notice spacing'
+cli_empty stderr; cli_pass
 cli_run 'c2iso: empty directory' 0 c2iso "$PWD/empty"
 cli_has stdout 'Scanning directory '; cli_has stdout '(max depth: unlimited)...'
 cli_has stdout 'No convertible image files found.'; cli_empty stderr; cli_pass

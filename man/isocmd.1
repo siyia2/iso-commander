@@ -74,7 +74,11 @@ Unmount specified ISO mount points. With no paths,
 .B all
 as the only path, or
 .IR /mnt/ISOs ,
-scan the immediate subdirectories of the mount directory. Requires root.
+scan the immediate subdirectories of the mount directory. Combining
+.B all
+with another operand, including a second
+.BR all ,
+returns 1 before any unmount is attempted. Requires root.
 .TP
 .B c2iso
 Convert individual disc images or recursively scan directories for supported

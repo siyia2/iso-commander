@@ -108,15 +108,16 @@ static std::vector<ConversionTask> planConversions(const InputSet& images, std::
 int handleConvert(const ParsedArgs& args) {
 	std::unordered_set<std::string> images;
 	bool hasErrors = false;
+	bool noScanDir = true;
 
 	if (args.paths.empty()) {
-		verboseWarn(args.silentMode, "No files to c2iso.");
+		verboseWarn(args.silentMode, "No files to c2iso.", args.depthWarning);
 		return 0;
 	}
 
 	if (collectInputs(
 			args, images, hasErrors, [](const fs::path& p) { return classifyImage(p).has_value(); },
-			"is not a supported image (bin/img/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping.")) {
+			"is not a supported image (bin/img/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping.", &noScanDir)) {
 		return 1;
 	}
 
@@ -133,8 +134,8 @@ int handleConvert(const ParsedArgs& args) {
 	}
 
 	if (images.empty()) {
-		verboseWarn(args.silentMode, "No convertible image files found.");
-
+		verboseWarn(args.silentMode, "No convertible image files found.",
+			!noScanDir || hasErrors || args.depthWarning);
 		return hasErrors ? 1 : 0;
 	}
 

@@ -44,6 +44,9 @@ struct ParsedArgs {
 	 * @brief Maximum directory scan depth; -1 means unlimited
 	 */
 	int                      maxDepth   = -1;
+
+	/** @brief A negative depth option emitted a warning before dispatch. */
+	bool depthWarning = false;
 };
 
 namespace IsoCli {
@@ -62,8 +65,9 @@ namespace IsoCli {
 	 *
 	 * @param silentMode Whether warning output should be suppressed.
 	 * @param msg        Warning message to print.
+	 * @param afterOutput Whether a previous announcement or warning needs a line ending.
 	 */
-	void verboseWarn(bool silentMode, std::string_view msg);
+	void verboseWarn(bool silentMode, std::string_view msg, bool afterOutput = true);
 
 	/**
 	 * @brief Prints a warning message with an optional associated path.

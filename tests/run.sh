@@ -102,6 +102,15 @@ for action in w2usb umount unmount; do
     done
 done
 
+# The bare all keyword cannot be combined with any other operand.
+for action in umount unmount; do
+    message="'all' must be used as the sole unmount argument."
+    expect_error "$message" "$action" all asd
+    expect_error "$message" "$action" asd all
+    expect_error "$message" "$action" all all
+    expect_error "$message" "$action" --silent first all last
+done
+
 # Only dispatch privileged actions here when permission checks must reject them.
 if [ "$(id -u)" -ne 0 ]; then
     mkdir -p empty

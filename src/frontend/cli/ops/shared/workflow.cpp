@@ -63,12 +63,12 @@ void IsoCli::verboseInfo(bool silentMode, std::initializer_list<std::string_view
  * @brief Print a themed warning notice to stdout and append a blank line.
  *        Gated by silentMode.
  */
-void IsoCli::verboseWarn(bool silentMode, std::string_view msg) {
+void IsoCli::verboseWarn(bool silentMode, std::string_view msg, bool afterOutput) {
 	if (silentMode) {
 		return;
 	}
 	const PrintListTheme c = getListColors();
-	std::cout << c.num << "\n\n" << msg << UI::Palette::Reset << "\n\n";
+	std::cout << c.num << (afterOutput ? "\n\n" : "\n") << msg << UI::Palette::Reset << "\n\n";
 }
 
 /**
@@ -222,9 +222,9 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 					disableInput();
 					announceScan(args, path.native());
 					scanDirectory(path, args, 0, files, hasErrors, accept);
-					if (noScanDir) {
-						*noScanDir = false;
-					}
+				}
+				if (noScanDir) {
+					*noScanDir = false;
 				}
 				continue;
 			} else {
@@ -343,7 +343,9 @@ int IsoCli::executeMountBatch(const ParsedArgs& args, const InputSet& paths, boo
 		if (GlobalState::g_operationCancelled.load()) {
 			return 1;
 		}
-		verboseWarn(args.silentMode, emptyMessage);
+		// Unmount scans the mount directory even when no operands are supplied.
+		const bool afterOutput = args.action == CliAction::Umount || !args.paths.empty() || args.depthWarning;
+		verboseWarn(args.silentMode, emptyMessage, afterOutput);
 		return hasErrors ? 1 : 0;
 	}
 

@@ -62,7 +62,9 @@ printf 'not an ISO' > bad.iso
 printf 'wrong extension' > wrong-mount.txt
 
 cli_run 'mount: no paths' 0 mount
-cli_has stdout 'No ISO files to mount.'; cli_empty stderr; cli_pass
+printf '\nNo ISO files to mount.\n\n' >expected-mount-notice
+cmp expected-mount-notice cli.stdout || cli_fail 'incorrect standalone mount notice spacing'
+cli_empty stderr; cli_pass
 cli_run 'mount: empty surface scan' 0 mount -d0 "$PWD/empty-mount-input"
 cli_has stdout '(surface scan)...'; cli_has stdout 'No ISO files found to mount.'; cli_empty stderr; cli_pass
 cli_run 'mount: repeated invalid paths' 1 mount "$PWD/missing.iso" "$PWD/wrong-mount.txt" "$PWD/missing.iso" "$PWD/wrong-mount.txt"
@@ -93,6 +95,11 @@ cli_record stdout '– mount: ' 'mount.iso' '{alrMounted}'; cli_summary Mount 0 
 cli_has stdout '] 100% (0/1)'; cli_pass
 cli_run 'mount: mixed skip and failure' 1 mount "$PWD/mount.iso" "$PWD/bad.iso"
 cli_summary Mount 0 1 1; cli_has stdout '] 100% (0/2)'; cli_pass
+cli_run 'umount: reject mixed all before touching the mount' 1 umount all "$mount_point"
+cli_line stderr "Error: 'all' must be used as the sole unmount argument."
+cli_empty stdout
+[ "$(cat "$mount_point/marker.txt")" = 'isocmd mount test' ] || cli_fail 'mixed all unmounted the fixture'
+cli_pass
 cli_run 'umount: verbose success' 0 umount "$mount_point"
 cli_has stdout 'Located 1 mount point; Attempting to unmount...'
 cli_has stdout "✓ umount: $mount_point"; cli_summary Unmount 1 0
