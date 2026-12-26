@@ -134,9 +134,8 @@ Maximum threads for checking ISO database entries.
 Range: 1\-128. Default: 4.
 .TP
 .B thread_cap_for_list_sorting
-Normally, all lists being sorted at once share this thread limit.
-When you switch between filenames and full paths, the refresh can
-use more threads. In that case, this setting only affects batch size.
+Thread limit shared by concurrent list sorts. When re-sorting after a
+filename_ony/path toggle, it only affects batch size, not thread count.
 Range: 1\-64. Default: 2.
 .TP
 .B thread_cap_for_list_filtering
