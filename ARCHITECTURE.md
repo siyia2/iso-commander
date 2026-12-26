@@ -312,10 +312,9 @@ in the final reports.
 
 Legacy-image discovery and cache selection use the canonical `ImageFormat`
 enumeration and shared format-key lookup. Its lexical path normalization
-preserves legacy path spelling. Explicit nested roots are deferred until an
-ancestor traversal completes successfully and reaches them as real directories.
-Uncovered roots (including symlink paths) are scanned explicitly; failed
-traversals conservatively retry deferred roots unless cancelled.
+preserves legacy path spelling. Within each group, parent scans skip explicitly
+requested descendants. The traversal scans those roots separately in lexical
+order, even if an ancestor scan fails. Cancellation stops further scans.
 Conversion dispatch uses the shared
 `ImageFormat` type and the same supported extensions in CLI and interactive discovery.
 
@@ -837,8 +836,9 @@ Important shared-state contracts:
   exit publishes the monitor stop under `importMutex` and notifies waiters.
   The import coordinator alone publishes actual completion. Exit joins background
   producers and USB drain coordinators before stopping the shared pool.
-  Each traversal group joins
-  before the next group starts or the import publishes its result.
+  Background import workers claim roots dynamically as they finish each scan.
+  The coordinator also scans roots and joins all workers before saving any
+  results and signaling completion.
   Editor callback bindings are confined to the editor thread.
 - Visible USB batches use a latched `std::stop_source` in `WriteSync` and
   a `std::stop_token` in each `ProgressInfo` row. Silent batches pass no
