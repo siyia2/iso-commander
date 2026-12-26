@@ -9,6 +9,13 @@ import isocmd.frontend.util.terminal.textWidth;
 namespace isocmd_tests {
 	using namespace terminal_detail;
 
+	/** @brief Check both the configured cap and its effective runtime pool size. */
+	static void checkThreadCap(std::string_view frame, unsigned cap) {
+		const auto size = std::min(cap, std::max(2u, std::thread::hardware_concurrency()));
+		CHECK(has(frame, "Setting: combined_thread_cap\nCurrent: " + std::to_string(cap) +
+			"\nActive:  " + std::to_string(size) + "\n"));
+	}
+
 	/**
 	 * @brief Drive the pseudo-terminal scenario for settings validation and persistence.
 	 */
@@ -26,7 +33,9 @@ namespace isocmd_tests {
 				expectStep(term, "?", returnPrompt, "Selecting Edits");
 				step(term, "\n", selectionPrompt);
 				// Select two settings; navigate without applying anything.
-				expectStep(term, "5 10\n", valuePrompt, "Setting: pagination");
+				const auto pagination = step(term, "5 10\n", valuePrompt);
+				CHECK(has(pagination, "Setting: pagination"));
+				CHECK(!has(pagination, "Active:"));
 				expectStep(term, "\x1b[6~", valuePrompt, "Setting: filenames_only");
 				expectStep(term, "\x1b[5~", valuePrompt, "Setting: pagination");
 				expectStep(term, "g2\n", valuePrompt, "Setting: filenames_only");
@@ -70,12 +79,16 @@ namespace isocmd_tests {
 				expectStep(term, "full\n", continuePrompt, "Updated and saved to:");
 				CHECK(has(readFile(config), "write2usb_list = full\n"));
 				step(term, "\n", selectionPrompt);
-				expectStep(term, "16\n", valuePrompt, "Setting: combined_thread_cap");
-				expectStep(term, "1\n", continuePrompt, "Updated and saved to:");
+				checkThreadCap(step(term, "16\n", valuePrompt), 16);
+				const auto reduced = step(term, "1\n", continuePrompt);
+				checkThreadCap(reduced, 1);
+				CHECK(has(reduced, "Updated and saved to:"));
 				CHECK(has(readFile(config), "combined_thread_cap = 1\n"));
 				step(term, "\n", selectionPrompt);
-				expectStep(term, "16\n", valuePrompt, "Current: 1");
-				expectStep(term, "4\n", continuePrompt, "Updated and saved to:");
+				checkThreadCap(step(term, "16\n", valuePrompt), 1);
+				const auto increased = step(term, "4\n", continuePrompt);
+				checkThreadCap(increased, 4);
+				CHECK(has(increased, "Updated and saved to:"));
 				CHECK(has(readFile(config), "combined_thread_cap = 4\n"));
 				step(term, "\n", selectionPrompt);
 				step(term, "\x1b", mainPrompt);
@@ -91,6 +104,8 @@ namespace isocmd_tests {
 				step(term, "\x1b", selectionPrompt);
 				expectStep(term, "14\n", valuePrompt, "Current: full");
 				step(term, "\x1b", selectionPrompt);
+				checkThreadCap(step(term, "16\n", valuePrompt), 4);
+				step(term, "\x1b", selectionPrompt);
 				step(term, "r", inputPrompt);
 				expectStep(term, "y\n", continuePrompt, "Defaults applied");
 				CHECK(has(readFile(config), "pagination = 25\n"));
@@ -100,6 +115,8 @@ namespace isocmd_tests {
 				CHECK(has(readFile(config), "combined_thread_cap = 16\n"));
 				step(term, "\n", selectionPrompt);
 				expectStep(term, "5\n", valuePrompt, "Current: 25");
+				step(term, "\x1b", selectionPrompt);
+				checkThreadCap(step(term, "16\n", valuePrompt), 16);
 				step(term, "\x1b", selectionPrompt);
 				step(term, "\x1b", mainPrompt);
 			});

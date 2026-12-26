@@ -109,7 +109,7 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 		128},
 	{"thread_cap_for_cp_mv", "4", "Target concurrency for copying or moving files", "", nullptr, 1,
 		128},
-	{"thread_cap_for_rm", "8", "Target concurrency for removing files", "", nullptr, 1, 128},
+	{"thread_cap_for_rm", "8", "Target concurrency for deleting files", "", nullptr, 1, 128},
 	{"thread_cap_for_convert2iso", "4", "Target concurrency for ISO conversion", "", nullptr,
 		1, 128},
 	{"thread_cap_for_database_cleanup", "4",

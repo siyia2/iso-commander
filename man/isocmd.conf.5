@@ -104,6 +104,8 @@ counts to the respective operation setting.
 .B combined_thread_cap
 Global thread pool limit. Changes apply immediately; excess workers finish
 their current jobs before retiring. Queued work is preserved.
+The settings editor displays the effective, hardware-capped pool size
+separately from the configured limit.
 Range: 1\-256. Default: 16.
 .TP
 .B thread_cap_for_mount
@@ -119,7 +121,7 @@ Target concurrency for copying or moving files.
 Range: 1\-128. Default: 4.
 .TP
 .B thread_cap_for_rm
-Target concurrency for removing files.
+Target concurrency for deleting files.
 Range: 1\-128. Default: 8.
 .TP
 .B thread_cap_for_convert2iso

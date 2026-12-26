@@ -8,6 +8,7 @@
 module isocmd.frontend.tui.config.settingsEditor;
 
 import isocmd.backend.config.settings;
+import isocmd.backend.threadpool.threadpool;
 import isocmd.frontend.util.display.appearance;
 import isocmd.frontend.util.display.diagnostics;
 
@@ -455,6 +456,16 @@ namespace {
 
 			std::cout << tc.str << "Setting: " << tc.reset << tc.warning << key << tc.reset << "\n";
 			std::cout << tc.str << "Current: " << tc.reset << currentColor << current << tc.reset << "\n";
+			if (key == "combined_thread_cap") {
+				std::cout << tc.str << "Active:  " << tc.reset;
+				try {
+					const auto size = getStaticThreadPool().threadCount();
+					std::cout << tc.highlight << size;
+				} catch (const std::exception&) {
+					std::cout << tc.warning << "Unavailable";
+				}
+				std::cout << tc.reset << "\n";
+			}
 			std::cout << "\nDescription: " << formatDescriptionComment(entry.comment) << tc.reset << "\n\n";
 			drawValidValuesSection(entry, tc);
 			drawBatchNavigationFooter(tc, pos, total);
