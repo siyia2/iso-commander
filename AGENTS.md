@@ -44,7 +44,7 @@ Compact 1TBS throughout C/C++ sources, interfaces, headers and tests:
 - Check both CLI/TUI callers of shared backends. Preserve CLI syntax, exit/error codes, `--silent`, `--verify`, verbose output and summaries. Distinguish success, failure, skip and cancellation; a cancellation request is not completed cleanup.
 - Preserve path-based selections through sorting/filtering/refresh and staged target identity.
 - Preserve DB locking, atomic replacement and batched imports (including partial batches): successful outputs and existing regular ISO destinations from conversion skips or copy/move conflicts only. Never import cancelled, failed or incomplete outputs.
-- Interactive ImportISO/Convert2ISO persist searched FolderPath history; copy/move recall without persisting edits.
+- Interactive ImportISO/Convert2ISO persist searched FolderPath history; copy/move recall without persisting edits. CLI automation does not modify interactive history.
 - Preserve destination creation, permissions, overwrite protection, conflict reporting and same-device moves. Use filesystem paths.
 
 **Concurrency and terminal**
