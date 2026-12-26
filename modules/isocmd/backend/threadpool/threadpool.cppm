@@ -191,6 +191,12 @@ export {
 		void resize(std::size_t n);
 
 		/**
+		 * @brief Join retired workers and return the number of handles collected.
+		 * @pre Called by the owner, serialized with resize and shutdown.
+		 */
+		std::size_t reapRetiredWorkers();
+
+		/**
 		 * @brief Blocks until no task is pending or running.
 		 */
 		void waitAllTasksCompleted();

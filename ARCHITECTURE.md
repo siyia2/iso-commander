@@ -763,8 +763,10 @@ queue is destroyed after all workers join.
 
 Initial thread creation failure stops and joins any workers already created
 before propagating the exception. Failed growth preserves the previous limit;
-partially started excess workers retire. Retired thread handles are joined
-before reuse or at shutdown. The worker lifecycle mutex is not used for
+partially started excess workers retire. The owner joins retired workers before
+resizing and after the user dismisses a cap update or a reset that changed
+the cap. Workers still finishing jobs are skipped. Remaining handles are
+joined before slot reuse or at shutdown. The worker lifecycle mutex is not used for
 normal claims or submission. Shutdown is sequentially idempotent.
 
 ### Operation scheduling and shared state

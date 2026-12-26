@@ -183,6 +183,8 @@ a batch propagates after scope cleanup and that a later job has finished.
 The queue stress test also runs two pools concurrently and recreates one.
 Live-resize regressions cover idle and busy shrink, growth, simultaneous
 submissions, exactly-once execution and the configuration update/reset path.
+The busy shrink test checks that cleanup skips busy workers, collects each
+retired handle once and allows the pool to grow again.
 The USB UI fixture checks silent argument order and verification with a
 fake writer. Configuration tests cover duplicate keys and comment retention.
 

@@ -421,6 +421,7 @@ namespace isocmd_tests {
 		pool.resize(1);
 		const auto active = pool.activeCount();
 		const auto limit = pool.threadCount();
+		const auto joinedWhileBusy = pool.reapRetiredWorkers();
 		std::vector<std::future<std::uint64_t>> queued;
 		for (int i = 0; i < 128; ++i) {
 			queued.push_back(pool.enqueue([&] { return pool.activeCount(); }));
@@ -430,11 +431,22 @@ namespace isocmd_tests {
 			job.get();
 		}
 		CHECK(active == 4 && limit == 1);
+		CHECK(joinedWhileBusy == 0);
 		for (auto& job : queued) {
 			CHECK(job.get() == 1);
 		}
 		pool.waitAllTasksCompleted();
 		CHECK(pool.isIdle());
+
+		// Idle can precede the last worker marking its slot retired.
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		std::size_t joined = 0;
+		while (joined < 3 && std::chrono::steady_clock::now() < deadline) {
+			joined += pool.reapRetiredWorkers();
+			std::this_thread::yield();
+		}
+		CHECK(joined == 3);
+		CHECK(pool.reapRetiredWorkers() == 0);
 		pool.resize(4);
 		checkWorkerCount(pool, 4);
 	}

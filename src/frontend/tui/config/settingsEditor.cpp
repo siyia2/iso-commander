@@ -69,6 +69,7 @@ namespace settings_ops {
 	bool commitSetting(const std::string& configPath, const std::string& key,
 		const std::string& newVal, ThemeT& tc,
 		std::string& current, const std::function<void()>& drawEditCallback) {
+		const bool capChanged = key == "combined_thread_cap" && current != newVal;
 		configCache.set(key, newVal);
 		if (!applyConfigEffects(configCache.values(), key)) {
 			configCache.set(key, current);
@@ -107,7 +108,9 @@ namespace settings_ops {
 		};
 		pressEnterToContinueWithRepaint(render);
 
-		if (key == "filenames_only") {
+		if (capChanged) {
+			getStaticThreadPool().reapRetiredWorkers();
+		} else if (key == "filenames_only") {
 			sortAfterFilenamesOnlyFlag();
 		}
 
@@ -521,6 +524,9 @@ namespace {
 
 			auto render = [&] { view::paintResetStatus(screen, saved); };
 			pressEnterToContinueWithRepaint(render);
+			if (previous.at("combined_thread_cap") != configCache.values().at("combined_thread_cap")) {
+				getStaticThreadPool().reapRetiredWorkers();
+			}
 		}
 
 		/**

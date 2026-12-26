@@ -301,6 +301,22 @@ void ThreadPool::publishLimit(std::size_t n) {
 	task_state.notify_all();
 }
 
+/** @brief Collect workers that have committed to retirement, skipping busy slots. */
+std::size_t ThreadPool::reapRetiredWorkers() {
+	std::unique_lock lock(workerMutex);
+	std::size_t joined = 0;
+	for (auto& worker : workers) {
+		if (!worker.running && worker.thread.joinable()) {
+			// Only the owner changes handles. Other workers can retire during the join.
+			lock.unlock();
+			worker.thread.join();
+			lock.lock();
+			++joined;
+		}
+	}
+	return joined;
+}
+
 /**
  * @brief Start missing workers before publishing growth; shrink without joining active workers.
  */
@@ -308,6 +324,7 @@ void ThreadPool::resize(std::size_t n) {
 	if (n == 0 || n > (LIMIT_MASK >> LIMIT_SHIFT)) {
 		throw std::invalid_argument("ThreadPool: worker count out of range");
 	}
+	reapRetiredWorkers();
 	std::lock_guard lock(workerMutex);
 	if (stopFromState(task_state.load(std::memory_order_acquire))) {
 		throw std::logic_error("ThreadPool: cannot resize after shutdown");
