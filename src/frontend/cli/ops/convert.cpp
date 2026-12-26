@@ -136,6 +136,9 @@ int handleConvert(const ParsedArgs& args) {
 	}
 
 	if (images.empty()) {
+		if (GlobalState::g_operationCancelled.load()) {
+			return 1;
+		}
 		verboseWarn(args.silentMode, "No convertible image files found.",
 			!noScanDir || hasErrors || args.depthWarning);
 		return hasErrors ? 1 : 0;
