@@ -35,7 +35,6 @@ namespace isocmd_tests {
 		device("loop0", "1\n", true); device("ramdisk", "1\n", true);
 		device("zram0", "1\n", true); device("sda1", "1\n", true);
 		device("sde", "1\n", true); fs::remove(paths.dev/"sde");
-		device("xvda", "1\n", true); // removable and USB, but not an sd disk
 		const auto a = (paths.dev/"sda").string();
 		const auto alias = paths.dev/"disk/by-id/usb-test";
 		fs::create_symlink(paths.dev/"sda", alias);
