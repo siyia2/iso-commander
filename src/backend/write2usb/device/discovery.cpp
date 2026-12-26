@@ -57,6 +57,18 @@ namespace {
 		return line.substr(0, line.find_first_of(whitespace));
 	}
 
+	/** @brief Strip the configured device directory from a node or mount source. */
+	static std::string_view deviceNameWithoutPrefix(std::string_view name, std::string_view prefix) {
+		return name.starts_with(prefix) ? name.substr(prefix.size()) : name;
+	}
+
+	/** @brief Match an exact disk name or a partition with a numeric suffix. */
+	static bool matchesMountSource(std::string_view source, std::string_view deviceName, std::string_view prefix) {
+		source = deviceNameWithoutPrefix(source, prefix);
+		return source == deviceName || (source.starts_with(deviceName) &&
+			std::isdigit(static_cast<unsigned char>(source[deviceName.size()])));
+	}
+
 	/**
 	 * @brief Reads and right-trims the first line of a sysfs attribute file.
 	 *
@@ -190,7 +202,7 @@ bool isRemovableUsbDevice(const std::string& devicePath, const DeviceDiscoveryPa
 /**
  * @brief Enumerates removable USB block devices visible in /sys/block.
  *
- * Only whole sdX disks that pass isRemovableUsbDevice are returned.
+ * Ordinary nodes use their kernel name directly. Aliases require target resolution.
  *
  * @param paths Filesystem roots for device discovery.
  * @return Device paths under paths.dev (normally /dev).
@@ -201,9 +213,21 @@ std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& path
 	try {
 		for (const auto& entry : fs::directory_iterator(paths.sysBlock)) {
 			const auto name = entry.path().filename().string();
-			const auto devPath = (paths.dev / name).string();
-			if (isSdDiskName(name) && isRemovableUsbDevice(devPath, paths)) {
-				devices.push_back(devPath);
+			if (!isSdDiskName(name)) {
+				continue;
+			}
+
+			const auto devPath = paths.dev / name;
+			std::error_code ec;
+			const auto status = fs::symlink_status(devPath, ec);
+			if (ec || !fs::exists(status)) {
+				continue;
+			}
+
+			// Only aliases can change the kernel name used for sysfs checks.
+			if (fs::is_symlink(status) ? isRemovableUsbDevice(devPath.string(), paths)
+			                           : isRemovableUsbDisk(name, paths)) {
+				devices.push_back(devPath.string());
 			}
 		}
 	} catch (const fs::filesystem_error& e) {
@@ -226,7 +250,17 @@ std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& path
  *         table cannot be opened.
  */
 bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& paths) {
-	return isDeviceMounted(device, paths, readMountSources(paths));
+	std::ifstream mountsFile(paths.mounts);
+	const auto prefix = paths.dev.string() + "/";
+	const auto deviceName = deviceNameWithoutPrefix(device, prefix);
+	std::string line;
+	while (std::getline(mountsFile, line)) {
+		const auto source = mountSource(line);
+		if (!source.empty() && matchesMountSource(source, deviceName, prefix)) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /** @brief Read the source column of the mount table for a single batch. */
@@ -247,20 +281,10 @@ std::vector<std::string> readMountSources(const DeviceDiscoveryPaths& paths) {
 bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& paths,
 	const std::vector<std::string>& mountSources) {
 	const auto prefix = paths.dev.string() + "/";
-	std::string_view deviceName = device;
-	if (deviceName.starts_with(prefix)) {
-		deviceName.remove_prefix(prefix.size());
-	}
-	for (std::string_view source : mountSources) {
-		if (source.starts_with(prefix)) {
-			source.remove_prefix(prefix.size());
-		}
-		if (source == deviceName || (source.starts_with(deviceName) &&
-			std::isdigit(static_cast<unsigned char>(source[deviceName.size()])))) {
-			return true;
-		}
-	}
-	return false;
+	const auto deviceName = deviceNameWithoutPrefix(device, prefix);
+	return std::ranges::any_of(mountSources, [&](std::string_view source) {
+		return matchesMountSource(source, deviceName, prefix);
+	});
 }
 
 /**

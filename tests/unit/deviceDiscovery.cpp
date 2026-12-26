@@ -60,6 +60,14 @@ namespace isocmd_tests {
 		CHECK(getRemovableUsbDevices(paths).empty());
 		fs::remove(paths.dev/"sda");
 		writeFile(paths.dev/"sda", "");
+		// An alias with a non-removable namesake must use the target's metadata.
+		fs::remove(paths.dev/"sdb");
+		fs::create_symlink(paths.dev/"sda", paths.dev/"sdb");
+		auto aliases = getRemovableUsbDevices(paths);
+		std::ranges::sort(aliases);
+		CHECK(aliases == std::vector<std::string>{a, (paths.dev/"sdb").string()});
+		fs::remove(paths.dev/"sdb");
+		writeFile(paths.dev/"sdb", "");
 		const std::vector<std::string> discovered{a};
 		const auto diskseq = paths.sysBlock / "sda" / "diskseq";
 		const auto unavailable = captureDeviceIdentities(discovered, paths);
@@ -88,6 +96,13 @@ namespace isocmd_tests {
 		CHECK(!isDeviceMounted((paths.dev/"sdb").string(), paths, mountSources));
 		writeFile(paths.mounts, a+" /mnt/test ext4 rw 0 0\n");
 		CHECK(isDeviceMounted(a, paths));
+		writeFile(paths.mounts, "sdaa1 /other ext4 rw 0 0\n" + a + "12 /mnt/test ext4 rw 0 0\n");
+		const auto partitions = readMountSources(paths);
+		for (const auto* name : {"sda", "sdaa", "sd"}) {
+			const bool expected = std::string_view(name) != "sd";
+			CHECK(isDeviceMounted(name, paths) == expected);
+			CHECK(isDeviceMounted(name, paths, partitions) == expected);
+		}
 		fs::remove(paths.mounts); CHECK(!isDeviceMounted(a, paths));
 		CHECK(isDeviceMounted(a, paths, mountSources));
 		CHECK(readMountSources(paths).empty());

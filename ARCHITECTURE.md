@@ -626,7 +626,7 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `frontend/util/writ
 
 ### Main components
 
-- `device/discovery.cpp`: Linux sysfs device discovery and mounted-device checks. Enumeration and target validation share eligibility checks requiring a whole `sdX` disk, a removable attribute of `1` and USB ancestry. Device aliases are resolved before validation. Standalone and batch mount checks share mount-source parsing and matching. Mount-table readers extract the source field using string views, copying only sources retained in a batch snapshot.
+- `device/discovery.cpp`: Linux sysfs device discovery and mounted-device checks. Enumeration and target validation share eligibility checks requiring a whole `sdX` disk, a removable attribute of `1` and USB ancestry. Enumeration uses the kernel name for ordinary device nodes and resolves aliases before validating their targets. Standalone mount checks stream the table until the first match. Batch checks reuse a snapshot of mount sources. Both share source parsing and matching.
 - `device/pairValidation.cpp`: mapping validation, capacity checks and device status labels. Status labels can use a caller-supplied mount-source snapshot; mounted status takes priority over busy status.
 - `frontend/tui/write2usb/monitor.cpp`: nonblocking netlink and mount-table readiness checks.
   Each check drains up to 64 messages. The filter accepts block add, remove
