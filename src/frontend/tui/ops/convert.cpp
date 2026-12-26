@@ -113,6 +113,6 @@ void processInputForConversions(const std::string& input,
 	progress.finish();
 
 	if (!importableOutputPaths.empty()) {
-		saveToDatabase(importableOutputPaths, nullptr);
+		saveToDatabase(importableOutputPaths);
 	}
 }

@@ -145,6 +145,35 @@ namespace isocmd_tests {
 		CHECK(results.transferRecords[2].kind == Kind::Removal && results.transferRecords[2].error == Error::Failed);
 	}
 
+	/** @brief Check source lookup errors before any file operation can run. */
+	static void checkSourceStatErrors() {
+		TempDir tmp;
+		const auto hidden = tmp.path / "private";
+		const auto loop = tmp.path / "loop.iso";
+		fs::create_directory(hidden);
+		writeFile(hidden / "file.iso", "keep");
+		writeFile(tmp.path / "regular", "file");
+		fs::create_symlink(loop, loop);
+		std::vector<std::string> sources{(hidden / "file.iso").string(),
+			(tmp.path / "regular/file.iso").string(), loop.string()};
+		std::atomic<std::size_t> bytes{0}, done{0}, failed{0};
+		std::vector<std::string> paths;
+		std::mutex mutex;
+		FileOperationOptions options{sources, {}, FileOperation::Remove};
+		FileOperationProgress progress{bytes, done, failed, paths, mutex, nullptr};
+		clearGlobalVerboseSets();
+		fs::permissions(hidden, fs::perms::none);
+		executeFileOperationChunk(options, {1, 2, 3}, progress);
+		fs::permissions(hidden, fs::perms::owner_all);
+		const auto& records = verboseResults.view().transferRecords;
+		CHECK(records.size() == 3 && failed == 3 && done == 0);
+		CHECK(records[0].error == diagnostics::Error::NoAccess);
+		CHECK(records[1].error == diagnostics::Error::MissingFile);
+		CHECK(records[2].error == diagnostics::Error::Failed);
+		CHECK(readFile(hidden / "file.iso") == "keep" && fs::is_symlink(loop));
+		clearGlobalVerboseSets();
+	}
+
 	/** @brief Verify removal batch diagnostics, accounting and filesystem effects. */
 	static void checkStructuredRemoval() {
 		TempDir tmp;
@@ -209,6 +238,7 @@ namespace isocmd_tests {
 		checkCompactTransferErrors();
 		checkLongCopyPath();
 		checkStructuredRemoval();
+		checkSourceStatErrors();
 	}
 
 	struct TransferResult {
@@ -709,6 +739,36 @@ namespace isocmd_tests {
 		checkMixedDeviceMultiMove();
 	}
 
+	/** @brief Only matches visited before an inaccessible child survive. */
+	static void checkTraversalDenial(const TempDir& tmp) {
+		const auto blocked = tmp.path / "blocked";
+		fs::create_directory(blocked);
+		fs::permissions(blocked, fs::perms::none);
+		std::vector<std::string> found;
+		std::atomic<std::size_t> count{0};
+		std::mutex mutex;
+		std::vector<std::string> failures;
+		discoverIsoFiles(tmp.path, found, count, mutex, -1, true,
+			{.error = [&](std::string_view path, std::string_view) { failures.emplace_back(path); }});
+		fs::permissions(blocked, fs::perms::owner_all);
+		CHECK(failures == std::vector<std::string>{tmp.path.string()});
+		// Enumeration order determines which files precede the failed directory.
+		std::vector<std::string> expectedBeforeError;
+		std::size_t visited = 0;
+		for (const auto& entry : fs::recursive_directory_iterator(tmp.path)) {
+			if (entry.path() == blocked) {
+				break;
+			}
+			if (entry.is_regular_file()) {
+				++visited;
+				if (entry.path().extension() != ".txt") {
+					expectedBeforeError.push_back(entry.path().string());
+				}
+			}
+		}
+		CHECK(found == expectedBeforeError && count == visited);
+	}
+
 	/**
 	 * @brief Exercise directory traversal and depth.
 	 */
@@ -717,6 +777,7 @@ namespace isocmd_tests {
 		writeFile(tmp.path/"a.ISO", "a"); writeFile(tmp.path/"ignore.txt", "x");
 		writeFile(tmp.path/"nested/b.iso", "b"); writeFile(tmp.path/"nested/deeper/c.iso", "c");
 		fs::create_directory_symlink(tmp.path/"nested", tmp.path/"alias");
+		checkTraversalDenial(tmp);
 		CHECK(isValidDirectory(tmp.path.string()) && !isValidDirectory((tmp.path/"a.ISO").string()));
 		for (int depth : {0, 1, -1}) {
 			std::vector<std::string> files; std::unordered_set<std::string> errors;

@@ -7,6 +7,22 @@ namespace isocmd_tests {
 	using namespace terminal_detail;
 
 
+	/** @brief Two inaccessible children end one root with the native iterator diagnostic. */
+	static void checkImportDenial(TerminalSession& term, const fs::path& root) {
+		for (const auto& name : {"one", "two"}) {
+			fs::create_directories(root/name);
+			fs::permissions(root/name, fs::perms::none);
+		}
+		const auto frame = step(term, root.string()+"\n", continuePrompt);
+		for (const auto& name : {"one", "two"}) {
+			fs::permissions(root/name, fs::perms::owner_all);
+		}
+		const auto prefix = "Error traversing path: " + root.string() + " - ";
+		CHECK(has(frame, prefix) && frame.find(prefix) == frame.rfind(prefix));
+		CHECK(has(frame, "cannot increment recursive directory iterator"));
+		step(term, "\n", inputPrompt);
+	}
+
 	/**
 	 * @brief Drive the pseudo-terminal scenario for database import and history.
 	 */
@@ -65,6 +81,7 @@ namespace isocmd_tests {
 				CHECK(has(frame, "=== ISO Database ===") && has(frame, "Entries: 2"));
 				CHECK(has(frame, std::to_string(std::filesystem::file_size(db)) + " B / 1024 KiB ("));
 				step(term, "\n", inputPrompt);
+				checkImportDenial(term, fixture.path/"denied");
 				expectStep(term, "!clr_paths\n", continuePrompt, "FolderPath database cleared successfully.");
 				CHECK(readFile(paths).empty() && fileLines(db) == expected);
 				CHECK(readFile(filters) == "fixture-filter\n");
@@ -74,6 +91,19 @@ namespace isocmd_tests {
 				step(term, "\n", inputPrompt);
 				expectStep(term, "!clr\n", continuePrompt, "ISO database cleared successfully.");
 				CHECK(readFile(db).empty());
+				step(term, "\n", inputPrompt);
+				expectStep(term, "!clr_paths\n", continuePrompt, "Error clearing FolderPath database: Already Empty.");
+				step(term, "\n", inputPrompt);
+				CHECK(fs::remove(filters));
+				expectStep(term, "!clr_filter\n", continuePrompt, "Error clearing FilterTerm database: Already Empty.");
+				CHECK(!fs::exists(filters));
+				step(term, "\n", inputPrompt);
+				CHECK(fs::create_directory(filters));
+				expectStep(term, "!clr_filter\n", continuePrompt, "Error clearing FilterTerm database: File Inaccessible.");
+				CHECK(fs::remove(filters));
+				writeFile(filters, "");
+				step(term, "\n", inputPrompt);
+				expectStep(term, "!clr\n", continuePrompt, "Error clearing ISO database: Already Empty.");
 				step(term, "\n", inputPrompt);
 				step(term, "\x1b", mainPrompt);
 			});

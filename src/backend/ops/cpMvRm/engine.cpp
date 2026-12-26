@@ -45,6 +45,17 @@ void OperationContext::accountFailure(bool cancelled) {
 /** @brief Classify source, destination and cleanup errors for transfer diagnostics. */
 using TransferError = diagnostics::Error;
 
+/** @brief Distinguish missing path components from inaccessible sources and other stat failures. */
+static TransferError sourceStatError(int error) {
+	if (error == posix::kENOENT || error == posix::kENOTDIR) {
+		return TransferError::MissingFile;
+	}
+	if (error == posix::kEACCES || error == posix::kEPERM) {
+		return TransferError::NoAccess;
+	}
+	return TransferError::Failed;
+}
+
 /**
  * @brief Report a validation or source cleanup failure.
  */
@@ -237,7 +248,7 @@ namespace {
 		bool ready(const TransferPaths& paths) const {
 			posix::Stat src{}, dst{};
 			if (posix::stat(source.c_str(), &src) != 0) {
-				reportErrorCpMvRm(ctx, TransferError::MissingFile, dir, name);
+				reportErrorCpMvRm(ctx, sourceStatError(posix::error()), dir, name);
 			} else if (posix::lstat(paths.destPath.c_str(), &dst) != 0) {
 				const int error = posix::error();
 				if (error == posix::kENOENT) {
@@ -395,13 +406,12 @@ void executeFileOperationChunk(
 		const auto slash = path.find_last_of('/');
 		const auto dir = slash == std::string_view::npos ? std::string_view{} : path.substr(0, slash);
 		const auto name = path.substr(slash + 1);
-		if (!fs::exists(source)) {
-			reportErrorCpMvRm(ctx, TransferError::MissingFile, dir, name);
+		posix::Stat st{};
+		if (posix::stat(source.c_str(), &st) != 0) {
+			reportErrorCpMvRm(ctx, sourceStatError(posix::error()), dir, name);
 			continue;
 		}
-
-		posix::Stat st{};
-		const auto bytes = posix::stat(source.c_str(), &st) == 0 ? std::size_t(st.st_size) : 0;
+		const auto bytes = static_cast<std::size_t>(st.st_size);
 		if (options.operation == FileOperation::Remove) {
 			performDeleteOperation(ctx, source, dir, name, bytes);
 		} else {

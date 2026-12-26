@@ -127,70 +127,37 @@ namespace {
 				posix::close(fd);
 			}
 			std::cerr << c.indexA << "error: " << c.num
-			          << "unable to acquire the interactive instance lock: " << lockFile
-			          << UI::Palette::Reset << "\n";
+			          << "failed to start interactive session (unable to acquire instance lock)\n "
+			          << UI::Palette::BoldReset << "if you're sure isocmd isn't already running, you can remove '" << lockFile << "'\n"
+			          << UI::Palette::Reset;
 			return false;
 		}
 		lockFd = fd;
 		return true;
 	}
 
-	/**
-	 * @brief Conditionally launches the background database import thread.
-	 *
-	 * Starts background database synchronization if auto-updates are enabled and valid history paths exist.
-	 *
-	 * @param search Atomic boolean tracking whether user config updates require searching.
-	 * @param importState Shared pointer managing background refresh state coordination.
-	 * @param backgroundThreads Vector tracking active background worker threads.
-	 */
-	void initializeBackgroundImport(std::atomic<bool>& search,
-		std::shared_ptr<RefreshState>& importState,
-		std::vector<std::thread>& backgroundThreads) {
-		if (search.load() && (!(isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath)))) {
-			importState->workers.isImportRunning.store(true);
-			backgroundThreads.emplace_back([importState, &search] {
-				backgroundDatabaseImport(importState);
-				search.store(false);
-			});
+	/** @brief Start the status monitor even when a short import finishes before the first draw. */
+	std::string startAutoUpdate(const std::shared_ptr<RefreshState>& state,
+		std::atomic<bool>& messageActive, std::atomic<bool>& stopMessage,
+		std::vector<std::thread>& threads, std::jthread& monitor) {
+		std::string status;
+		if (!readUserConfigUpdates(GlobalState::configPath)) {
+			return status;
 		}
-	}
-
-	/**
-	 * @brief Updates the main-menu status for background database imports.
-	 * Starts a monitor only once for a running import, or a timed message when
-	 * auto-update is enabled but no stored scan folders are available.
-	 */
-	void updateStatusLine(std::atomic<bool>& search,
-		std::shared_ptr<RefreshState>& importState,
-		std::atomic<bool>& messageActive,
-		std::atomic<bool>& stopMessage,
-		std::atomic<bool>& monitorThreadSpawned,
-		std::vector<std::thread>& backgroundThreads,
-		bool& messagePrinted,
-		std::string& statusLine) {
-		if (search.load() && !isHistoryFileEmpty(GlobalState::historyFilePath) &&
-			importState && importState->workers.isImportRunning.load()) {
-			statusLine.clear();
-			appendText(statusLine, {UI::Palette::Dim,
-				"[Auto-Update: running in the background...]\n", UI::Palette::Reset});
-			messageActive = true;
-			if (!monitorThreadSpawned.exchange(true)) {
-				backgroundThreads.emplace_back(monitorAndClearMessage,
-					importState, std::ref(messageActive),
-					std::ref(stopMessage));
-			}
-		} else if ((search.load() && !messagePrinted) &&
-			(isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath))) {
-			statusLine.clear();
-			appendText(statusLine, {UI::Palette::Dim,
+		messageActive = true;
+		if (isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath)) {
+			appendText(status, {UI::Palette::Dim,
 				"[Auto-Update: no stored FolderPaths to scan...]\n", UI::Palette::Reset});
-			messagePrinted = true;
-			messageActive = true;
-			backgroundThreads.emplace_back(clearMessageAfterTimeoutInMain, 4,
-				importState, std::ref(messageActive),
-				std::ref(stopMessage));
+			monitor = std::jthread(clearMessageAfterTimeoutInMain, 4,
+				state, std::ref(messageActive), std::ref(stopMessage));
+		} else {
+			appendText(status, {UI::Palette::Dim,
+				"[Auto-Update: running in the background...]\n", UI::Palette::Reset});
+			state->workers.isImportRunning.store(true);
+			threads.emplace_back(backgroundDatabaseImport, state);
+			monitor = std::jthread(monitorAndClearMessage, state, std::ref(messageActive), std::ref(stopMessage));
 		}
+		return status;
 	}
 
 	/**
@@ -314,7 +281,7 @@ int main(int argc, char* argv[]) {
 	//
 	// Atomic booleans coordinating concurrency and UI state between the main
 	// thread and background workers.
-	std::atomic<bool> messageActive{false}, stopMessage{false}, monitorThreadSpawned{false};
+	std::atomic<bool> messageActive{false}, stopMessage{false};
 	auto importState = std::make_shared<RefreshState>();
 	std::atomic<bool>& isAtMain    = importState->refresh.isAtMain;
 	std::atomic<bool>& isAtISOList = importState->refresh.isAtISOList;
@@ -339,7 +306,6 @@ int main(int argc, char* argv[]) {
 	}
 
 	bool exitProgram = false;
-	std::atomic<bool> search{readUserConfigUpdates(GlobalState::configPath)};
 
 	std::vector<std::thread> backgroundThreads;
 
@@ -347,9 +313,9 @@ int main(int argc, char* argv[]) {
 	// stopImport, worker sync).
 	RefreshHookScope refreshHook(importState);
 
-	initializeBackgroundImport(search, importState, backgroundThreads);
-
-	bool messagePrinted = false;
+	// Manual refresh joins import workers only, never the presentation timer.
+	std::jthread monitor;
+	const auto statusLine = startAutoUpdate(importState, messageActive, stopMessage, backgroundThreads, monitor);
 
 	// Main interactive loop.
 	//
@@ -364,19 +330,6 @@ int main(int argc, char* argv[]) {
 		importState->refresh.pendingRefreshKind.store(PendingRefreshKind::None);
 		isAtMain.store(true);
 		isAtISOList.store(false);
-
-		// Status-line logic (runs once per iteration, not on resize
-		// repaints).
-		//
-		// Picks the background-task status to show and starts the helper
-		// threads that later clear it:
-		// 1. Auto-update running in the background (with a monitor thread).
-		// 2. No stored folder paths available for scanning (one-time message).
-		// The text is kept in @c statusLine; drawMain() only prints it.
-		std::string statusLine;
-		updateStatusLine(search, importState, messageActive, stopMessage,
-			monitorThreadSpawned, backgroundThreads,
-			messagePrinted, statusLine);
 
 		// Draws the main menu screen: clear, banner, status line (while the
 		// message is active), menu. Ends just after the menu's last line; the

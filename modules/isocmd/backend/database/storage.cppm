@@ -39,22 +39,16 @@ export {
 	 */
 	void loadFromDatabase(std::vector<std::string>& globalIsoFileList);
 
-	/**
-	 * @brief Adds discovered ISO paths to the persistent database.
-	 *
-	 * Duplicate paths are ignored. Oldest entries are evicted as needed to keep
-	 * the serialized database within its 1 MiB byte limit. The process-local
-	 * mutex and persistent sidecar writer lock cover the entire read/merge/write
-	 * transaction. All cooperating writers must retain the same sidecar inode.
-	 *
-	 * @param globalIsoFileList Discovered ISO paths to merge into the database.
-	 * @param newISOFound Optional output flag set to true if new paths were saved.
-	 * @return true if new entries were successfully saved; false otherwise.
-	 */
-	bool saveToDatabase(
-		const std::vector<std::string>& globalIsoFileList,
-		bool* newISOFound
-	);
+	/** @brief Result of one locked merge, counting unique new paths retained after eviction. */
+	enum class DatabaseSaveStatus { Failed, Unchanged, Updated };
+
+	struct DatabaseSaveResult {
+		DatabaseSaveStatus status = DatabaseSaveStatus::Failed;
+		std::size_t added = 0;
+	};
+
+	/** @brief Merge under the sidecar lock, retaining the newest complete rows within 1 MiB. */
+	DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO);
 
 	/**
 	 * @brief Removes database entries whose paths no longer exist on disk.
@@ -69,11 +63,11 @@ export {
 		std::vector<std::string>& globalIsoFileList
 	);
 
-	/**
-	 * @brief Truncates the ISO database under the exclusive writer lock and clears
-	 * transformed entries on success.
-	 */
-	bool clearIsoDatabase();
+	enum class DatabaseKind { Iso, FolderPath, FilterTerm };
+	enum class ClearResult { Cleared, AlreadyEmpty, Inaccessible };
+
+	/** @brief Clear an existing locked database without creating missing data files. */
+	ClearResult clearDatabase(DatabaseKind kind);
 
 	/**
 	 * @brief Releases the in-memory ISO list after interactive confirmation.

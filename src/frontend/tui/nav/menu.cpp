@@ -329,9 +329,12 @@ void monitorAndClearMessage(std::shared_ptr<RefreshState> state, std::atomic<boo
 		state->workers.importCV.wait(lock, [&] {
 			return !state->workers.isImportRunning.load() || stopSignal.load();
 		});
+		// Keep the banner visible without delaying database completion or shutdown.
+		state->workers.importCV.wait_for(lock, std::chrono::milliseconds(500), [&] {
+			return stopSignal.load();
+		});
 	}
-	if (state && messageActive.load() && !stopSignal.load() && state->refresh.isAtMain.load()) {
-		messageActive.store(false);
+	if (state && !stopSignal.load() && messageActive.exchange(false) && state->refresh.isAtMain.load()) {
 		state->refresh.pendingRefreshKind.store(PendingRefreshKind::MainMenu);
 	}
 }
@@ -372,8 +375,7 @@ void clearMessageAfterTimeoutInMain(int timeoutTicks,
 		}
 	}
 	if (state && !state->workers.isImportRunning.load()) {
-		if (messageActive.load() && state->refresh.isAtMain.load()) {
-			messageActive.store(false);
+		if (messageActive.exchange(false) && state->refresh.isAtMain.load()) {
 			state->refresh.pendingRefreshKind.store(PendingRefreshKind::MainMenu);
 		}
 	}

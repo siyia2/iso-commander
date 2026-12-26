@@ -9,18 +9,23 @@ module isocmd.backend.search.isoTraversal;
 
 import std;
 import isocmd.backend.infra.cancellation;
+import isocmd.backend.search.traversal;
+import isocmd.backend.threadpool.threadpool;
+import isocmd.backend.threadpool.workerGroup;
 import isocmd.backend.search.reporting;
 import isocmd.backend.text.strings;
 
 /**
- * @brief Traverses ISO files without formatting output or managing terminal state.
+ * @brief Collect ISO matches in batches to reduce contention on the result mutex.
+ *
+ * Uses the shared traversal engine and publishes remaining matches even when
+ * a scan ends early due to an error or cancellation.
  */
-void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string>& isoFiles,
+static void scanIsoGroup(SearchGroup group, std::vector<std::string>& isoFiles,
 	std::atomic<std::size_t>& totalFiles, std::mutex& traverseFilesMutex,
 	int maxDepth, bool collectDetails, const SearchCallbacks& callbacks) {
 	const std::size_t BATCH_SIZE = 100;
 	std::vector<std::string> localIsoFiles;
-	SearchFileCounter fileCounter(totalFiles, callbacks);
 	auto publish = [&] {
 		if (localIsoFiles.empty()) {
 			return;
@@ -31,52 +36,50 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
 		localIsoFiles.clear();
 	};
 
-	try {
-		auto options = std::filesystem::directory_options::none;
-		for (auto it = std::filesystem::recursive_directory_iterator(path, options);
-			it != std::filesystem::recursive_directory_iterator(); ++it) {
-			if (GlobalState::g_operationCancelled.load()) {
-				fileCounter.flush();
-				if (callbacks.cancelled) {
-					callbacks.cancelled();
-				}
-				break;
-			}
-
-			if (maxDepth >= 0 && it.depth() > maxDepth) {
-				it.disable_recursion_pending();
-				continue;
-			}
-
-			const auto& entry = *it;
-
-			if (!entry.is_regular_file()) {
-				continue;
-			}
-			if (collectDetails) {
-				fileCounter.recordFile();
-			}
-
-			const auto& filePath = entry.path();
-
-			if (!matchesExtension(filenameExtension(filePath.native()), ".iso")) {
-				continue;
-			}
-
+	traverseSearchGroup(std::move(group), callbacks, totalFiles, [&](const std::filesystem::path& filePath) {
+		if (matchesExtension(filenameExtension(filePath.native()), ".iso")) {
 			localIsoFiles.push_back(filePath.string());
-
 			if (localIsoFiles.size() >= BATCH_SIZE) {
 				publish();
 			}
 		}
-		publish();
-	} catch (const std::filesystem::filesystem_error& e) {
-		// A later traversal error does not invalidate matches already collected.
-		publish();
-		fileCounter.flush();
-		if (collectDetails && callbacks.error) {
-			callbacks.error(path.string(), e.what());
-		}
+	}, maxDepth, collectDetails);
+	publish();
+}
+
+/**
+ * @brief Scan one root for background discovery or depth-limited callers.
+ *
+ * A negative depth permits unlimited traversal. Disabling details skips file
+ * counting and error reporting. Partial results remain available on cancellation.
+ */
+void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string>& isoFiles,
+	std::atomic<std::size_t>& totalFiles, std::mutex& traverseFilesMutex,
+	int maxDepth, bool collectDetails, const SearchCallbacks& callbacks) {
+	scanIsoGroup({path.native(), {}}, isoFiles, totalFiles, traverseFilesMutex, maxDepth, collectDetails, callbacks);
+}
+
+/**
+ * @brief Search explicit root groups in parallel using the shared thread pool.
+ *
+ * Preserves explicitly requested descendants and waits for all workers before
+ * reporting the final file count. Clears the result buffer if cancelled.
+ */
+void discoverIsoPaths(const std::vector<std::string>& paths, std::vector<std::string>& files,
+	std::atomic<std::size_t>& total, const SearchCallbacks& callbacks) {
+	auto groups = groupSearchPaths(paths);
+	std::mutex results;
+	WorkerGroup<void> jobs(getStaticThreadPool(), groups.size());
+	for (auto& group : groups) {
+		jobs.submit([&, group = std::move(group)]() mutable {
+			scanIsoGroup(std::move(group), files, total, results, -1, true, callbacks);
+		});
 	}
-	fileCounter.flush();
+	jobs.wait();
+	if (callbacks.progress && !groups.empty()) {
+		callbacks.progress(total.load());
+	}
+	if (GlobalState::g_operationCancelled.load()) {
+		files.clear();
+	}
 }

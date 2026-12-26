@@ -100,10 +100,15 @@ namespace {
 		out.append(buf, len);
 	}
 
+	/** @brief Keep visual feedback separate from the flag that gates user operations. */
+	bool showSyncBanner(const WorkerCoordination& workers) {
+		return workers.isImportRunning.load() || workers.isWatcherRunning.load();
+	}
+
 	/**
 	 * @brief Prepares the background synchronization indicator text if a database import is active.
 	 *
-	 * ListFrame::flush inserts the banner only if the import is still running.
+	 * Keep the banner through the short presentation interval after a scan.
 	 * Suppress it for non-ISO views, an empty ISO store or no filter matches.
 	 * Missing or empty folder history selects the no-history message.
 	 *
@@ -118,7 +123,7 @@ namespace {
 	 */
 	std::string prepareSyncLine(bool isIsoMode, bool noFilterResults, const std::shared_ptr<RefreshState>& state, bool disablePagination) {
 		const bool wantSync = isIsoMode && !noFilterResults && !isoListStore.view().empty();
-		const bool maybeSyncing = wantSync && state->workers.isImportRunning.load(std::memory_order_acquire);
+		const bool maybeSyncing = wantSync && showSyncBanner(state->workers);
 
 		if (!maybeSyncing) {
 			return "";
@@ -133,7 +138,7 @@ namespace {
 			syncLine.append(disablePagination
 					? "[↻ Syncing: NewISO → Restructure]\n\n"
 					: "\n\n[↻ Syncing: NewISO → Restructure]");
-			if (state->refresh.filteringIndicator.load()) {
+			if (state->workers.isImportRunning.load() && state->refresh.filteringIndicator.load()) {
 				syncLine.append(disablePagination
 						? "\033[1A\033[K[ℹ  Filtering locked during sync]\n\n"
 						: "\n[ℹ  Filtering locked during sync]");
@@ -339,7 +344,7 @@ namespace {
 		void flush(const std::string& banner, std::size_t position) {
 			std::lock_guard lock(ctx.state->workers.printMutex);
 			SyncOutput sync;
-			if (!banner.empty() && ctx.state->workers.isImportRunning.load(std::memory_order_acquire)) {
+			if (!banner.empty() && showSyncBanner(ctx.state->workers)) {
 				std::cout.write(out.data(), position);
 				std::cout.write(banner.data(), banner.size());
 				std::cout.write(out.data() + position, out.size() - position);

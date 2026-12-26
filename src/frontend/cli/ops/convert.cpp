@@ -156,7 +156,7 @@ int handleConvert(const ParsedArgs& args) {
 	runConvertWorkers(tasks, workers, r, outputs, args.silentMode);
 	progress.finish();
 	if (!outputs.empty()) {
-		saveToDatabase(outputs, nullptr);
+		saveToDatabase(outputs);
 	}
 	const auto counts = r.snapshot();
 	if (!args.silentMode && verbose) {

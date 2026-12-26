@@ -14,7 +14,7 @@ export {
 	/**
 	 * @brief Recursively discovers ISO paths, appending under the supplied mutex.
 	 *
-	 * Matches found before a filesystem error are retained.
+	 * The first filesystem error ends this root and retains earlier matches.
 	 * A negative maxDepth allows unlimited traversal. collectDetails enables
 	 * regular-file counting and filesystem error notifications. Cancellation is
 	 * observed regardless of collectDetails and is never reset by this function.
@@ -24,4 +24,8 @@ export {
 		std::atomic<std::size_t>& totalFiles,
 		std::mutex& traverseFilesMutex, int maxDepth, bool collectDetails,
 		const SearchCallbacks& callbacks = {});
+
+	/** @brief Collect an interactive scan in a dedicated result buffer, cleared on cancellation. */
+	void discoverIsoPaths(const std::vector<std::string>& paths, std::vector<std::string>& files,
+		std::atomic<std::size_t>& total, const SearchCallbacks& callbacks);
 }

@@ -56,6 +56,17 @@ namespace isocmd_tests {
 			checkWorkflowPage(term, "g1\n", "Page 1/4", "groupalpha1.iso", "groupbeta1.iso");
 		}
 
+		/** @brief A short manual scan must show a banner and repaint the same list on completion. */
+		void checkRefreshBanner(TerminalSession& term) {
+			const auto start = term.output.size();
+			term.send("R");
+			const auto shown = waitForNewInput(term, start);
+			CHECK(has(listFrame(term, start, shown), "Syncing: NewISO"));
+			const auto next = term.waitFor("groupalpha1.iso", shown);
+			const auto frame = listFrame(term, shown, waitForInputRow(term, next));
+			CHECK(has(frame, "groupalpha1.iso") && !has(frame, "Syncing: NewISO"));
+		}
+
 		/**
 		 * @brief Verify cursor placement when the filter exceeds the visible row.
 		 */
@@ -347,6 +358,7 @@ namespace isocmd_tests {
 			TerminalSession term(binary, nullptr, 120);
 			try {
 				checkWorkflowPagination(term);
+				checkRefreshBanner(term);
 				checkWorkflowFilterPreview(term);
 				checkWorkflowCommittedFilters(term);
 				const auto filters = db.parent_path()/"iso_commander_filter_database.txt";

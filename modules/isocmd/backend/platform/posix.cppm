@@ -181,6 +181,7 @@ export namespace posix {
 	inline constexpr auto kEIO = EIO;
 	inline constexpr auto kENOBUFS = ENOBUFS;
 	inline constexpr auto kENOENT = ENOENT;
+	inline constexpr auto kENOTDIR = ENOTDIR;
 	inline constexpr auto kENOMEM = ENOMEM;
 	inline constexpr auto kENOSPC = ENOSPC;
 	inline constexpr auto kEOF = EOF;
@@ -191,6 +192,7 @@ export namespace posix {
 	inline constexpr auto kF_DUPFD_CLOEXEC = F_DUPFD_CLOEXEC;
 	inline constexpr auto kF_GETFL = F_GETFL;
 	inline constexpr auto kF_OK = F_OK;
+	inline constexpr auto kW_OK = W_OK;
 	inline constexpr auto kF_RDLCK = F_RDLCK;
 	inline constexpr auto kF_SETFD = F_SETFD;
 	inline constexpr auto kF_SETFL = F_SETFL;

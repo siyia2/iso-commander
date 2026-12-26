@@ -11,9 +11,6 @@ import std;
 import isocmd.backend.converters.shared.imageFormat;
 
 /**
- * Keep iterator-heavy algorithms out of the exported module interface.
- */
-/**
  * @brief Copy the cached paths into a lookup set for concurrent discovery.
  */
 std::unordered_set<std::string> ImageCacheStore::lookupSnapshot(ImageFormat kind) {

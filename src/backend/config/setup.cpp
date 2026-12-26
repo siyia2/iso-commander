@@ -8,6 +8,7 @@
 module isocmd.backend.config.settings;
 
 import std;
+import isocmd.backend.platform.posix;
 import isocmd.backend.config.paths;
 import isocmd.backend.threadpool.threadCaps;
 import isocmd.backend.threadpool.threadpool;
@@ -101,38 +102,79 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 	{"write2usb_list", "compact", "Display mode for write2usb operations", "", &ConfigValues::display},
 	{"convert2iso_lists", "compact", "Display mode for convert2iso operations", "", &ConfigValues::display},
 
-	{"combined_thread_cap", "16", "Global thread pool size limit",
+	{"combined_thread_cap", "16", "Maximum threads in the shared pool",
 		"Thread Configuration", nullptr, 1, 256},
-	{"thread_cap_for_mount", "8", "Target concurrency for mounting", "", nullptr, 1,
+	{"thread_cap_for_mount", "8", "Target number of ISOs to mount at once", "", nullptr, 1,
 		128},
-	{"thread_cap_for_umount", "8", "Target concurrency for unmounting", "", nullptr, 1,
+	{"thread_cap_for_umount", "8", "Target number of ISOs to unmount at once", "", nullptr, 1,
 		128},
-	{"thread_cap_for_cp_mv", "4", "Target concurrency for copying or moving files", "", nullptr, 1,
+	{"thread_cap_for_cp_mv", "4", "Target number of files to copy or move at once", "", nullptr, 1,
 		128},
-	{"thread_cap_for_rm", "8", "Target concurrency for deleting files", "", nullptr, 1, 128},
-	{"thread_cap_for_convert2iso", "4", "Target concurrency for ISO conversion", "", nullptr,
+	{"thread_cap_for_rm", "8", "Target number of files to delete at once", "", nullptr, 1, 128},
+	{"thread_cap_for_convert2iso", "4", "Target number of images to convert to ISO at once", "", nullptr,
 		1, 128},
 	{"thread_cap_for_database_cleanup", "4",
-		"Max concurrent threads for ISO DB cleanup within the global pool", "", nullptr, 1, 128},
-	{"thread_cap_for_list_sorting", "2", "Worker limit for list sorting", "",
+		"Maximum threads for checking ISO DB entries", "", nullptr, 1, 128},
+	{"thread_cap_for_list_sorting", "2", "Maximum threads normally shared by all lists being sorted", "",
 		nullptr, 1, 64},
-	{"thread_cap_for_list_filtering", "2", "Max concurrent threads for list filtering within the global pool",
+	{"thread_cap_for_list_filtering", "2", "Maximum threads for filtering a list",
 		"", nullptr, 1, 64},
 };
 
-/**
- * Core Config I/O
- */
-
-/**
- * @brief Logic to write the current configuration state back to disk.
- */
-bool writeConfig(const std::string& configPath, const std::map<std::string, std::string>& config) {
-	std::ofstream outFile(configPath);
-	if (!outFile) {
-		return false;
+namespace {
+	/** @brief Write every byte and detect deferred I/O failures before publication. */
+	bool writeConfigBytes(int fd, std::string_view bytes) {
+		while (!bytes.empty()) {
+			const auto count = posix::write(fd, bytes.data(), bytes.size());
+			if (count < 0 && posix::error() == posix::kEINTR) {
+				continue;
+			}
+			if (count <= 0) {
+				return false;
+			}
+			bytes.remove_prefix(count);
+		}
+		return posix::fsync(fd) == 0;
 	}
 
+	/** @brief Keep existing symlinks, ownership and permissions when replacing settings. */
+	bool publishConfig(const fs::path& path, std::string_view bytes) {
+		std::error_code ec;
+		auto target = fs::canonical(path, ec);
+		const bool existing = !ec;
+		posix::Stat info{};
+		if (existing) {
+			if (posix::stat(target.c_str(), &info) != 0 || !posix::isRegular(info.st_mode) ||
+				posix::access(target.c_str(), posix::kW_OK) != 0) {
+				return false;
+			}
+		} else {
+			if (ec != std::errc::no_such_file_or_directory ||
+				fs::symlink_status(path, ec).type() != fs::file_type::not_found) {
+				return false;
+			}
+			target = path;
+		}
+		auto temp = (target.parent_path() / ".isocmd-config-XXXXXX").string();
+		const int fd = posix::mkstemp(temp.data());
+		if (fd < 0) {
+			return false;
+		}
+		const bool ready = !existing ||
+			(posix::fchown(fd, info.st_uid, info.st_gid) == 0 && posix::fchmod(fd, info.st_mode & 0777) == 0);
+		const bool written = ready && writeConfigBytes(fd, bytes);
+		const bool closed = posix::close(fd) == 0;
+		if (!written || !closed || std::rename(temp.c_str(), target.c_str()) != 0) {
+			posix::unlink(temp.c_str());
+			return false;
+		}
+		return true;
+	}
+} // namespace
+
+/** @brief Serialize the canonical settings before creating the replacement file. */
+bool writeConfig(const std::string& configPath, const std::map<std::string, std::string>& config) {
+	std::ostringstream outFile;
 	outFile << "############################################################\n# ISO COMMANDER'S CONFIGURATION FILE                        #\n############################################################\n\n";
 	for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
 		if (!entry.section.empty()) {
@@ -141,7 +183,7 @@ bool writeConfig(const std::string& configPath, const std::map<std::string, std:
 		auto it = config.find(entry.key);
 		outFile << "# " << entry.comment << "\n" << entry.key << " = " << (it != config.end() ? it->second : entry.defaultValue) << "\n";
 	}
-	return true;
+	return outFile && publishConfig(configPath, outFile.view());
 }
 
 /**
@@ -154,6 +196,7 @@ void syncCache(const std::string& filePath) {
 	std::map<std::string, std::string> config;
 	std::size_t count = 0;
 	bool rewrite = false;
+	bool readable = false;
 	{
 		std::ifstream file(filePath);
 		for (std::string line; std::getline(file, line);) {
@@ -169,6 +212,8 @@ void syncCache(const std::string& filePath) {
 			++count;
 			config[key] = trim(line.substr(eq + 1));
 		}
+		std::error_code ec;
+		readable = file.is_open() ? file.eof() && !file.bad() : !fs::exists(filePath, ec) && !ec;
 	}
 	for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
 		auto it = config.find(entry.key);
@@ -179,7 +224,7 @@ void syncCache(const std::string& filePath) {
 		rewrite = true;
 	}
 	configCache.replace(filePath, std::move(config));
-	if (rewrite) {
+	if (rewrite && readable) {
 		writeConfig(filePath, configCache.values());
 	}
 }

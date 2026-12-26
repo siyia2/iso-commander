@@ -18,7 +18,7 @@ import isocmd.backend.database.storage;
 import isocmd.frontend.tui.selection.select;
 import isocmd.backend.text.caches;
 import isocmd.backend.search.images.cache;
-import isocmd.frontend.tui.input.history;
+import isocmd.frontend.util.editor.lineEditor;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.util.terminal.syncOutput;
@@ -185,6 +185,36 @@ static void prepareIsoDatabaseCommand() {
 	disable_ctrl_d();
 }
 
+/** @brief Clear once and replay the same result on terminal resize. */
+static void clearDatabaseCommand(DatabaseKind kind, const std::function<void()>& repaintHeader) {
+	prepareIsoDatabaseCommand();
+	const auto db = resolveDatabaseTheme();
+	const auto result = clearDatabase(kind);
+	const auto name = kind == DatabaseKind::Iso ? "ISO" :
+		kind == DatabaseKind::FolderPath ? "FolderPath" : "FilterTerm";
+	if (result != ClearResult::Inaccessible && kind != DatabaseKind::Iso) {
+		editorClearHistory();
+	}
+	bool firstDraw = true;
+	pressEnterToContinueWithRepaint([&] {
+		SyncOutput sync;
+		if (!firstDraw && repaintHeader) {
+			repaintHeader();
+		}
+		firstDraw = false;
+		if (result == ClearResult::Cleared) {
+			std::cout << "\n" << db.highlight << name << " database cleared successfully.\033[J" << std::endl;
+		} else {
+			const auto reason = result == ClearResult::AlreadyEmpty ? "Already Empty" : "File Inaccessible";
+			std::cerr << "\n" << db.error << "Error clearing " << name << " database: "
+			          << db.warning << reason << db.error << ".\033[J" << std::endl;
+		}
+	});
+	if (kind == DatabaseKind::Iso && result != ClearResult::Inaccessible) {
+		clearIsoDatabaseList();
+	}
+}
+
 /**
  * @brief Handles commands common to both interactive search interfaces.
  */
@@ -203,62 +233,11 @@ static bool dispatchSharedSearchCommand(const std::string& input, bool ImportISO
 		return true;
 	}
 	if (input == "!clr_paths" || input == "!clr_filter") {
-		if (ImportISO) {
-			prepareIsoDatabaseCommand();
-		}
-		clearHistory(input, repaintHeader);
+		clearDatabaseCommand(input == "!clr_paths" ? DatabaseKind::FolderPath : DatabaseKind::FilterTerm,
+			repaintHeader);
 		return true;
 	}
 	return false;
-}
-
-/**
- * @brief Clears the ISO database and displays the result.
- */
-static void clearIsoDatabaseCommand(const std::function<void()>& repaintHeader) {
-	prepareIsoDatabaseCommand();
-	auto db = resolveDatabaseTheme();
-
-	if (!clearIsoDatabase()) {
-		auto render = [&] {
-			SyncOutput sync;
-			clearScrollBuffer();
-
-			// Screen was just cleared, so the header is always needed here.
-			if (repaintHeader) {
-				repaintHeader();
-			}
-
-			std::cerr
-				<< "\n" << db.error
-				<< "Error clearing ISO database: "
-				<< db.warning << "File missing or inaccessible"
-				<< db.error << ".\033[J" << std::endl;
-		};
-
-		pressEnterToContinueWithRepaint(render);
-	} else {
-		bool firstDraw = true;
-
-		auto render = [&] {
-			SyncOutput sync;
-
-			if (!firstDraw && repaintHeader) {
-				repaintHeader();
-			}
-
-			firstDraw = false;
-
-			std::cout
-				<< "\n" << db.highlight
-				<< "ISO database cleared successfully."
-				<< "\033[J" << std::endl;
-		};
-
-		pressEnterToContinueWithRepaint(render);
-
-		clearIsoDatabaseList();
-	}
 }
 
 /**
@@ -270,7 +249,7 @@ bool dispatchIsoSearchCommand(const std::string& input,
 		return true;
 	}
 	if (input == "!clr") {
-		clearIsoDatabaseCommand(repaintHeader);
+		clearDatabaseCommand(DatabaseKind::Iso, repaintHeader);
 		return true;
 	}
 	return input.find_first_not_of(" \t\n\r") == std::string::npos;

@@ -96,63 +96,52 @@ namespace {
 		return reduceRoots(std::move(paths));
 	}
 
-	/**
-	 * @brief Run bounded groups of independent scans. Joining each group is the
-	 * completion barrier, including when a stop arrives during a scan.
-	 */
+	/** @brief Workers claim the next root immediately when their current scan ends. */
 	void importFiles(WorkerCoordination& state, const Roots& roots) {
 		std::vector<std::string> files;
-		std::atomic<std::size_t> total{0};
+		std::atomic<std::size_t> total{0}, next{0};
 		std::mutex mutex;
-		const auto limit = std::max<std::size_t>(1, getStaticThreadPool().threadCount());
-		std::vector<std::jthread> workers;
-		workers.reserve(std::min(limit, roots.size()));
-
-		for (auto group : roots | std::views::chunk(static_cast<std::ptrdiff_t>(limit))) {
-			for (const auto& path : group) {
-				if (state.stopImport.load()) {
+		const auto limit = std::min<std::size_t>(getStaticThreadPool().threadCount(), roots.size());
+		auto scan = [&] {
+			state.activeWorkers.fetch_add(1, std::memory_order_relaxed);
+			while (!state.stopImport.load()) {
+				const auto index = next.fetch_add(1, std::memory_order_relaxed);
+				if (index >= roots.size()) {
 					break;
 				}
-				if (!isValidDirectory(path)) {
-					continue;
-				}
-				state.activeWorkers.fetch_add(1, std::memory_order_relaxed);
 				try {
-					workers.emplace_back([&, path] {
-						try {
-							discoverIsoFiles(path, files, total, mutex, -1, false);
-						} catch (...) {
-							// A failed root must not terminate the other scans.
-						}
-						state.activeWorkers.fetch_sub(1, std::memory_order_acq_rel);
-					});
+					discoverIsoFiles(roots[index], files, total, mutex, -1, false);
 				} catch (...) {
-					state.activeWorkers.fetch_sub(1, std::memory_order_relaxed);
+					// Continue with the remaining roots.
 				}
 			}
-			// Destroying the jthreads joins this group, including on unwind.
-			workers.clear();
-			if (state.stopImport.load()) {
-				return;
+			state.activeWorkers.fetch_sub(1, std::memory_order_acq_rel);
+		};
+		std::vector<std::jthread> workers;
+		workers.reserve(limit);
+		while (workers.size() + 1 < limit && next.load() < roots.size()) {
+			try {
+				workers.emplace_back(scan);
+			} catch (const std::system_error&) {
+				break;
 			}
 		}
-		if (!state.stopImport.load()) {
-			saveToDatabase(files, nullptr);
+		scan();
+		workers.clear();
+		if (!state.stopImport.load() && !files.empty()) {
+			saveToDatabase(files);
 		}
 	}
 } // namespace
 
 /**
- * @brief Publish completion after all traversal groups and database writes finish.
+ * @brief Publish completion after all traversal workers and database writes finish.
  */
 void backgroundDatabaseImport(std::shared_ptr<RefreshState> state) {
 	try {
 		const auto roots = importRoots(state->workers);
 		if (!roots.empty() && !state->workers.stopImport.load()) {
 			importFiles(state->workers, roots);
-		}
-		if (!state->workers.stopImport.load()) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(500));
 		}
 	} catch (...) {
 		// Background work is best effort. Always release completion waiters.

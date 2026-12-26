@@ -9,7 +9,6 @@
 module isocmd.frontend.tui.search.prompts;
 
 import std;
-import isocmd.backend.text.sort;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.cancellation;
@@ -32,8 +31,6 @@ import isocmd.backend.text.strings;
 import isocmd.backend.database.refresh;
 import isocmd.backend.platform.posix;
 import isocmd.backend.search.isoTraversal;
-import isocmd.backend.threadpool.threadpool;
-import isocmd.backend.threadpool.workerGroup;
 import isocmd.frontend.util.prompts.pause;
 
 /**
@@ -212,21 +209,13 @@ namespace {
 		}
 
 		/**
-		 * @brief Normalize and sort ISO roots, then suppress redundant descendants.
+		 * @brief Retain explicit roots for separate traversal within each group.
 		 */
 		void prepareIsoRoots(const std::string& input) {
 			parse(input, true);
 			if (!history.empty()) {
 				editorAddHistory(history);
 			}
-			sortStringsLexically(roots);
-			Paths filtered;
-			for (auto& root : roots) {
-				if (filtered.empty() || !root.starts_with(filtered.back() + "/")) {
-					filtered.push_back(std::move(root));
-				}
-			}
-			roots.swap(filtered);
 		}
 
 		/**
@@ -235,7 +224,7 @@ namespace {
 		SearchCallbacks callbacks(const VerboseAndDatabaseTheme& dt, const std::string& label = {}) {
 			std::string prefix, message;
 			if (label.empty()) {
-				appendText(prefix, {"\n", dt.red, "Error: "});
+				appendText(prefix, {"\n", dt.red, "Error traversing path: "});
 				appendText(message, {"\n", dt.yellow, "ISO search interrupted by user", dt.reset});
 			} else {
 				appendText(prefix, {dt.red, "Error traversing path: "});
@@ -257,20 +246,6 @@ namespace {
 						errors.insert(message);
 					}};
 		}
-
-		/**
-		 * @brief Submit one ISO traversal per root and wait before releasing the output buffers.
-		 */
-		void discover(Paths& files, const SearchPrompt& prompt) {
-			auto& pool = getStaticThreadPool();
-			std::mutex results;
-			const auto scanCallbacks = callbacks(prompt.theme);
-			WorkerGroup<void> jobs(pool, roots.size());
-			for (const auto& path : roots) {
-				jobs.submit(
-					[&, path] { discoverIsoFiles(path, files, total, results, -1, true, scanCallbacks); });
-			}
-		}
 	};
 
 	/**
@@ -286,7 +261,10 @@ namespace {
 			scan.prepareIsoRoots(input);
 			if (!scan.roots.empty()) {
 				GlobalState::g_operationCancelled.store(false);
-				runSearchWithProgress([&] { scan.discover(files, prompt); }, scan.total, prompt);
+				const auto callbacks = scan.callbacks(prompt.theme);
+				runSearchWithProgress([&] {
+					discoverIsoPaths(scan.roots, files, scan.total, callbacks);
+				}, scan.total, prompt);
 			}
 		}
 		resetLineEditorPagination();

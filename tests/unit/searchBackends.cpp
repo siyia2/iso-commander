@@ -350,6 +350,37 @@ namespace isocmd_tests {
 			CHECK(progress == std::vector<std::size_t>({100, 200, 300}));
 		}
 
+		/** @brief Check both searches with the failing sibling before or after the explicit child. */
+		void testSearchTraversalParity(bool failFirst) {
+			TempDir tmp;
+			fs::create_directory(tmp.path/"a");
+			fs::create_directory(tmp.path/"b");
+			auto it = fs::directory_iterator(tmp.path);
+			const auto first = it->path();
+			const auto second = (++it)->path();
+			const auto& child = failFirst ? second : first;
+			fs::create_symlink("loop", (failFirst ? first : second)/"loop");
+			writeFile(child/"disc.iso", "iso");
+			writeFile(child/"disc.mdf", "mdf");
+			std::vector<std::string> roots{tmp.path.string(), child.string(), child.string()};
+			std::vector<std::string> files, errors;
+			std::atomic<std::size_t> total{0};
+			const SearchCallbacks callbacks{.error = [&](std::string_view root, std::string_view detail) {
+				errors.emplace_back(std::string(root) + " - " + std::string(detail));
+			}};
+			discoverIsoPaths(roots, files, total, callbacks);
+			CHECK(files == std::vector<std::string>{(child/"disc.iso").string()});
+			CHECK(total == 2 && errors.size() == 1 && errors.front().starts_with(tmp.path.string() + " - "));
+			const auto expected = std::exchange(errors, std::vector<std::string>{});
+			std::unordered_set<std::string> images;
+			int previous = 0;
+			total = 0;
+			discoverAndCacheImageFiles(roots, images, previous, Kind::Mdf, callbacks, total);
+			CHECK(total == 2 && errors == expected);
+			CHECK(images == std::unordered_set<std::string>{(child/"disc.mdf").string()});
+			imageCaches.erasePath(Kind::Mdf, (child/"disc.mdf").string());
+		}
+
 		/** @brief Keep both full batches and pending matches on a later traversal error. */
 		void testPartialIsoTraversal() {
 			for (std::size_t count : {99, 100, 101}) {
@@ -436,6 +467,8 @@ namespace isocmd_tests {
 		}
 		testBatchedTraversalCounts();
 		testPartialIsoTraversal();
+		testSearchTraversalParity(true);
+		testSearchTraversalParity(false);
 		testImageFormatDiscovery(fixture);
 		testImageSearchNotifications(fixture);
 		testIsoTraversal(fixture);

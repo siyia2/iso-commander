@@ -31,76 +31,70 @@ import isocmd.backend.threadpool.threadpool;
  */
 
 namespace {
-	/**
-	 * @brief Groups file indices into chunks for parallel processing, preventing
-	 *        race conditions by grouping identical filenames.
-	 *
-	 * When @p isDelete is false, indices whose files share a base filename are
-	 * kept in the same chunk so concurrent workers cannot race on the same
-	 * destination name (e.g. two copies into the same directory that would
-	 * collide). Remaining unique-name indices are then spread evenly across the
-	 * leftover threads. When @p isDelete is true, no such collision is possible,
-	 * so indices are spread across at most @p numThreads nonempty chunks.
-	 *
-	 * @param processedIndices Set of indices selected by the user.
-	 * @param isoFiles         Master list of file paths.
-	 * @param numThreads       Desired concurrency level.
-	 * @param isDelete         True for deletion (skips name-collision grouping).
-	 * @return A vector of chunks, where each chunk is a vector of indices.
-	 */
-	std::vector<std::vector<int>> groupFilesIntoChunksForCpMvRm(
-		const std::unordered_set<int>& processedIndices, const std::vector<std::string>& isoFiles,
-		unsigned int numThreads, bool isDelete) {
-		std::vector<std::vector<int>> chunks;
-		std::vector<int> independent;
-		if (isDelete) {
-			independent.assign(processedIndices.begin(), processedIndices.end());
-		} else {
-			std::unordered_map<std::string, std::vector<int>> groups;
-			for (int idx : processedIndices) {
-				groups[std::filesystem::path(isoFiles[idx - 1]).filename().string()].push_back(idx);
-			}
-			for (auto& [name, indices] : groups) {
-				if (indices.size() == 1) {
-					independent.push_back(indices.front());
-				} else {
-					chunks.push_back(std::move(indices));
-				}
-			}
-		}
-
-		const auto offset = chunks.size();
-		const auto available = numThreads > offset ? numThreads - offset : 1;
-		const auto count = std::min(available, independent.size());
-		chunks.resize(offset + count);
-		for (std::size_t i = 0; i < independent.size(); ++i) {
-			chunks[offset + i % count].push_back(independent[i]);
+	/** @brief Build the confirmation selection and distribute deletion work by count. */
+	std::vector<std::vector<int>> selectionChunks(const std::unordered_set<int>& indices,
+		std::size_t target) {
+		std::vector<std::vector<int>> chunks(std::min(target, indices.size()));
+		std::size_t slot = 0;
+		for (int index : indices) {
+			chunks[slot++ % chunks.size()].push_back(index);
 		}
 		return chunks;
 	}
 
-	/**
-	 * @brief Calculates the total byte size of all files contained within the index chunks.
-	 *
-	 * Iterates through each chunk of file indices, queries the filesystem using `stat`,
-	 * and accumulates the file sizes for progress tracking.
-	 *
-	 * @param indexChunks Vector of index chunks grouping the file indices to process.
-	 * @param isoFiles    Master list of files used for index resolution.
-	 * @return size_t     Total size in bytes of all targeted files.
-	 */
-	std::size_t calculateTotalBytes(const std::vector<std::vector<int>>& indexChunks,
-		const std::vector<std::string>& isoFiles) {
-		std::size_t totalBytes = 0;
-		for (const auto& chunk : indexChunks) {
-			for (int idx : chunk) {
-				posix::Stat st;
-				if (posix::stat(isoFiles[idx - 1].c_str(), &st) == 0) {
-					totalBytes += st.st_size;
-				}
-			}
+	/** @brief Treat each equal-filename group as one indivisible transfer. */
+	struct TransferGroup {
+		std::vector<int> indices;
+		std::size_t bytes = 0;
+	};
+
+	/** @brief Largest groups first, with job count breaking ties for empty files. */
+	void balanceTransfers(std::vector<TransferGroup>& groups, std::vector<std::vector<int>>& chunks,
+		std::size_t target) {
+		std::ranges::sort(groups, std::greater{}, &TransferGroup::bytes);
+		chunks.clear();
+		chunks.resize(std::min(target, groups.size()));
+		using Load = std::tuple<std::size_t, std::size_t, std::size_t>;
+		std::priority_queue<Load, std::vector<Load>, std::greater<>> loads;
+		for (std::size_t i = 0; i < chunks.size(); ++i) {
+			loads.emplace(0, 0, i);
 		}
-		return totalBytes;
+		for (const auto& group : groups) {
+			const auto [bytes, jobs, slot] = loads.top();
+			loads.pop();
+			auto& chunk = chunks[slot];
+			chunk.insert(chunk.end(), group.indices.begin(), group.indices.end());
+			loads.emplace(bytes + group.bytes, jobs + group.indices.size(), slot);
+		}
+	}
+
+	/** @brief Reuse progress metadata to distribute transfers after confirmation. */
+	std::size_t prepareChunks(std::vector<std::vector<int>>& chunks,
+		const std::vector<std::string>& files, std::size_t target, bool isDelete) {
+		std::size_t total = 0;
+		std::vector<TransferGroup> groups;
+		std::unordered_map<std::string_view, std::size_t> names;
+		for (int index : chunks | std::views::join) {
+			const auto& path = files[index - 1];
+			posix::Stat st{};
+			const auto bytes = posix::stat(path.c_str(), &st) == 0 ? std::size_t(st.st_size) : 0;
+			total += bytes;
+			if (isDelete || target == 1) {
+				continue;
+			}
+			const auto name = std::string_view(path).substr(path.find_last_of('/') + 1);
+			const auto [it, added] = names.try_emplace(name, groups.size());
+			if (added) {
+				groups.emplace_back();
+			}
+			auto& group = groups[it->second];
+			group.indices.push_back(index);
+			group.bytes += bytes;
+		}
+		if (!groups.empty()) {
+			balanceTransfers(groups, chunks, target);
+		}
+		return total;
 	}
 
 	/**
@@ -190,7 +184,7 @@ void processInputForCpMvRm(const std::string& input,
 
 	ThreadPool& pool = getStaticThreadPool();
 	const std::size_t numThreads = computeTargetThreadCount(processedIndices.size(), isDelete, pool.threadCount());
-	std::vector<std::vector<int>> indexChunks = groupFilesIntoChunksForCpMvRm(processedIndices, isoFiles, numThreads, isDelete);
+	auto indexChunks = selectionChunks(processedIndices, isDelete ? numThreads : 1);
 
 	FileOperationOptions options{isoFiles, {}, op};
 	const bool accepted = promptForFileOperation(options, indexChunks, resetFilterAfterOperation, filterHistory);
@@ -204,7 +198,7 @@ void processInputForCpMvRm(const std::string& input,
 
 	const auto destinations = 1 + std::ranges::count(options.destinationInput, ';');
 	const auto totalTasks = processedIndices.size() * destinations;
-	const auto totalBytes = calculateTotalBytes(indexChunks, isoFiles) * destinations;
+	const auto totalBytes = prepareChunks(indexChunks, isoFiles, numThreads, isDelete) * destinations;
 
 	BatchProgress bar(ProgressMode::FileOperation, process, totalTasks, totalBytes, verbose);
 	auto& r = bar.results;
@@ -220,6 +214,6 @@ void processInputForCpMvRm(const std::string& input,
 	}
 	bar.finish();
 	if (!isDelete && !importableDestPaths.empty()) {
-		saveToDatabase(importableDestPaths, nullptr);
+		saveToDatabase(importableDestPaths);
 	}
 }

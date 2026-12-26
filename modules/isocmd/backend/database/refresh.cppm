@@ -13,13 +13,14 @@ export {
 	/** @brief Return scan totals, persistence status and diagnostics to the report renderer. */
 	struct DatabaseRefreshReport {
 		std::size_t totalProcessed = 0;
-		int deltaCount = 0;
+		std::size_t deltaCount = 0;
 		double totalElapsed = 0.0;
 
 		bool hasValidPaths = false;
 		bool hasIsoFiles = false;
 		bool newISOFound = false;
 		bool saveSuccess = false;
+		bool saveFailed = false;
 		bool cancelled = false;
 
 		std::unordered_set<std::string> invalidPaths;
@@ -30,8 +31,7 @@ export {
 	 * @brief Inputs to a completed ISO database refresh.
 	 *
 	 * Bundles the scan outputs that `finalizeDatabaseRefresh` needs to
-	 * persist, reconcile, and report. `newISOFound` is passed by pointer to
-	 * `saveToDatabase()` and may be mutated.
+	 * persist, reconcile, and report. `newISOFound` records whether the merge added paths.
 	 */
 	struct DatabaseRefreshResult {
 		/**

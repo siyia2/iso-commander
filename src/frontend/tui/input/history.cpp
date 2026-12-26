@@ -11,10 +11,6 @@ import std;
 import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.config.paths;
-import isocmd.frontend.util.terminal.control;
-import isocmd.frontend.util.prompts.pause;
-import isocmd.frontend.util.terminal.syncOutput;
-import isocmd.frontend.util.display.themes;
 
 /**
  * @brief Validates whether a folder-path history file is effectively empty.
@@ -198,84 +194,6 @@ void saveHistory(HistoryKind kind) {
 	withHistoryFile(path, true, [&](std::FILE* file) {
 		for (const auto& line : collectUniqueHistoryLines(kind, limit)) {
 			std::fprintf(file, "%s\n", line.c_str());
-		}
-	});
-}
-
-/**
- * @brief Clears the specified history database file and the current session history.
- *
- * Ignores SIGINT and disables Ctrl-D handling, then resolves the theme and
- * dispatches on @p inputSearch:
- *   "!clr_paths"  — targets the folder-path history file
- *   "!clr_filter" — targets the filter-term history file
- *   anything else — prints an invalid-command error to std::cerr and returns
- *                   without prompting or modifying anything
- *
- * The target file is derived from $HOME/.local/share/isocmd/database/ rather
- * than GlobalState::historyFilePath / filterHistoryFilePath; this is a
- * hardcoded path that assumes those globals point at the same location.
- * The file is truncated via std::ofstream with trunc; on success
- * editorClearHistory() is called immediately (not from inside the render lambda),
- * and on failure nothing in memory is cleared.
- *
- * The success or failure message is rendered via a `render` lambda so it can
- * be replayed by the resize watcher and the press-Enter prompt without drift.
- * The side effects (file truncation and, on success, editorClearHistory) happen
- * exactly once before the render lambda is first invoked; subsequent replays
- * only redraw. repaintHeader is skipped on the first draw because the prompt
- * is still visible, and invoked on later (resize) redraws.
- *
- * @param inputSearch   The command string ("!clr_paths" or "!clr_filter");
- *                      any other value produces an error message and returns.
- * @param repaintHeader Callback invoked to repaint the screen header on
- *                      redraws after the first; may be empty.
- */
-void clearHistory(const std::string& inputSearch,
-	const std::function<void()>& repaintHeader) {
-	std::signal(posix::kSIGINT, posix::ignoreSignal());
-	disable_ctrl_d();
-
-	auto hc = resolveDatabaseTheme();
-
-	const std::string basePath = std::string(std::getenv("HOME")) + "/.local/share/isocmd/database/";
-	std::string filePath;
-	std::string historyType;
-
-	if (inputSearch == "!clr_paths") {
-		filePath = basePath + "iso_commander_path_database.txt";
-		historyType = "FolderPath";
-	} else if (inputSearch == "!clr_filter") {
-		filePath = basePath + "iso_commander_filter_database.txt";
-		historyType = "FilterTerm";
-	} else {
-		std::cerr << "\n" << (hc.error) << "Invalid command: "
-		          << (hc.warning) << "'" << inputSearch << "'"
-		          << (hc.error) << ".\033[J" << std::endl;
-		return;
-	}
-
-	// First draw: the prompt is still on screen. Later draws
-	// (resize repaints) come after a clear, so redraw the header.
-	bool firstDraw = true;
-
-	std::ofstream ofs(filePath, std::ofstream::out | std::ofstream::trunc);
-	const bool cleared = ofs.is_open();
-	if (cleared) {
-		ofs.close();
-		editorClearHistory();
-	}
-	pressEnterToContinueWithRepaint([&] {
-		SyncOutput sync;
-		if (!firstDraw && repaintHeader) {
-			repaintHeader();
-		}
-		firstDraw = false;
-		if (cleared) {
-			std::cout << "\n" << hc.highlight << historyType << " database cleared successfully.\033[J" << std::endl;
-		} else {
-			std::cerr << "\n" << hc.error << "Error clearing " << historyType << " database: "
-			          << hc.warning << "File missing or inaccessible" << hc.error << ".\033[J" << std::endl;
 		}
 	});
 }

@@ -244,8 +244,8 @@ database. Paths are derived from `HOME` and declared in
 
 [`src/frontend/tui/search/prompts.cpp`](src/frontend/tui/search/prompts.cpp) owns the shared folder prompt,
 history, progress callbacks and scan errors for ISO imports and conversion searches.
-Only ISO imports normalize roots and suppress nested directories at the prompt.
-Conversion searches group paths in the image search backend.
+ISO imports normalize roots at the prompt. Both searches group explicit roots
+and traverse them in `backend/search/traversal.cpp`.
 
 [`src/backend/database/storage.cpp`](src/backend/database/storage.cpp)
 loads, saves and removes stale database entries using locking and temporary-file
@@ -259,6 +259,12 @@ writers must use this protocol. Database directory initialization accepts creati
 by another process before acquiring the writer lock; filesystem errors abort
 the registration.
 
+Imports and cleanup read complete snapshots, retrying short and interrupted reads.
+Only confirmed missing paths are pruned. A failed merge is reported separately
+from an unchanged database. The merge counts unique new rows retained after
+eviction so the UI needs no second hash table. Settings are serialized into a
+sibling temporary file, synced and closed before replacement.
+
 `src/frontend/tui/search/commands.cpp` owns ISO and disc-image search command dispatch, shared help and history
 commands, statistics rendering, and image cache clearing/listing; ISO database
 clearing is delegated to the persistence backend.
@@ -267,11 +273,14 @@ clearing is delegated to the persistence backend.
 exports `backgroundDatabaseImport()`. Startup and interactive selection launch it
 on a worker to scan saved FolderPaths, including those from conversion searches.
 The [implementation](src/backend/database/bgImport.cpp) imports
-`isocmd.backend.database.storage` for path normalization, directory checks
-and persistence. Only the background worker coordinates scan groups and signals
-completion to import waiters. Inaccessible roots are skipped. Both interactive
-and background traversal retain matches collected before a filesystem error.
-Import waiters are notified even if a scan or database write fails.
+`isocmd.backend.database.storage` for path normalization and persistence.
+Bounded workers claim roots dynamically. The coordinator joins the workers
+and signals completion immediately after persistence, including on failure.
+The main menu and ISO list keep their own 500 ms visual feedback interval.
+Both searches retain matches visited before the first filesystem error in each
+root and report the root with the native filesystem diagnostic. Parent scans skip explicitly requested subdirectories. Each such root is
+scanned separately unless cancelled, so a later error cannot repeat earlier visits.
+The ISO list arms its completion watcher before reading the display snapshot.
 
 Interactive ISO discovery and background import share search-root normalization
 before deduplication and directory grouping. Redundant separators and dot
@@ -778,8 +787,9 @@ waiting for excess active workers to finish. Operation-specific
 settings in `src/backend/config/setup.cpp` guide scheduling. Interactive
 controllers can submit more jobs than the configured operation cap. For example,
 interactive conversion submits at least two jobs, mount batches use chunks
-of at most 100 entries, and copy or move batches keep each duplicate filename
-group together. CLI conversion uses the minimum of the task count, conversion
+of at most 100 entries, and copy or move batches assign the largest filename groups first to the
+least loaded chunk using the sizes collected for progress. Equal filenames
+stay together. CLI conversion uses the minimum of the task count, conversion
 cap and pool size, without the interactive two-job minimum.
 USB streaming, progress rendering and background imports also use dedicated threads.
 

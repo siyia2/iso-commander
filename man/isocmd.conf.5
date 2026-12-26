@@ -102,44 +102,45 @@ The command-line mount, unmount and conversion handlers also limit job
 counts to the respective operation setting.
 .TP
 .B combined_thread_cap
-Global thread pool limit. Changes apply immediately; excess workers finish
-their current jobs before retiring. Queued work is preserved.
+Maximum number of threads in the shared pool. Changes apply immediately.
+When you lower the limit, extra threads finish their current jobs
+before exiting. Queued work is preserved.
 The settings editor displays the effective, hardware-capped pool size
 separately from the configured limit.
 Range: 1\-256. Default: 16.
 .TP
 .B thread_cap_for_mount
-Target concurrency for mounting.
+Target number of ISOs to mount at once.
 Range: 1\-128. Default: 8.
 .TP
 .B thread_cap_for_umount
-Target concurrency for unmounting.
+Target number of ISOs to unmount at once.
 Range: 1\-128. Default: 8.
 .TP
 .B thread_cap_for_cp_mv
-Target concurrency for copying or moving files.
+Target number of files to copy or move at once.
 Range: 1\-128. Default: 4.
 .TP
 .B thread_cap_for_rm
-Target concurrency for deleting files.
+Target number of files to delete at once.
 Range: 1\-128. Default: 8.
 .TP
 .B thread_cap_for_convert2iso
-Target concurrency for ISO conversion.
+Target number of images to convert to ISO at once.
 Range: 1\-128. Default: 4.
 .TP
 .B thread_cap_for_database_cleanup
-Maximum threads for ISO database cleanup.
+Maximum threads for checking ISO database entries.
 Range: 1\-128. Default: 4.
 .TP
 .B thread_cap_for_list_sorting
-Maximum workers shared by ordinary list sorts. When toggling
-filename-only mode, this setting affects chunk sizes. Sort jobs for
-that refresh use the shared pool without reserving ordinary sort slots.
+Normally, all lists being sorted at once share this thread limit.
+When you switch between filenames and full paths, the refresh can
+use more threads. In that case, this setting only affects batch size.
 Range: 1\-64. Default: 2.
 .TP
 .B thread_cap_for_list_filtering
-Maximum threads for list filtering.
+Maximum threads for filtering a list.
 Range: 1\-64. Default: 2.
 .SH FILES
 .TP

@@ -24,12 +24,6 @@ export {
 	void saveHistory(HistoryKind kind);
 
 	/**
-	 * @brief Clear the specified history and report the result.
-	 */
-	void clearHistory(const std::string& inputSearch,
-		const std::function<void()>& repaintHeader);
-
-	/**
 	 * Validation for history state
 	 */
 	/**

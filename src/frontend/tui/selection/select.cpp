@@ -120,11 +120,20 @@ namespace {
 	 * @brief Wait for background import to finish before requesting a list refresh.
 	 */
 	void refreshListAfterAutoUpdate(const std::shared_ptr<RefreshState>& state) {
-		{
-			std::unique_lock<std::mutex> lock(state->workers.importMutex);
-			state->workers.importCV.wait(lock, [&] {
-				return !state->workers.isImportRunning.load(std::memory_order_acquire);
+		auto& workers = state->workers;
+		std::unique_lock lock(workers.importMutex);
+		do {
+			workers.importCV.wait(lock, [&] {
+				return !workers.isImportRunning.load() || workers.stopImport.load();
 			});
+			// A new refresh during the visual delay reuses the same watcher.
+			workers.importCV.wait_for(lock, std::chrono::milliseconds(500), [&] {
+				return workers.stopImport.load() || workers.isImportRunning.load();
+			});
+		} while (workers.isImportRunning.load() && !workers.stopImport.load());
+		workers.isWatcherRunning.store(false);
+		if (workers.stopImport.load()) {
+			return;
 		}
 		if (state->refresh.isAtISOList.load()) {
 			state->refresh.pendingRefreshKind.store(PendingRefreshKind::IsoList);
@@ -236,10 +245,12 @@ namespace {
 			if (!state->workers.isWatcherRunning.compare_exchange_strong(expected, true)) {
 				return;
 			}
-			std::thread([owner = state] {
-				refreshListAfterAutoUpdate(owner);
-				owner->workers.isWatcherRunning.store(false);
-			}).detach();
+			try {
+				std::thread(refreshListAfterAutoUpdate, state).detach();
+			} catch (...) {
+				state->workers.isWatcherRunning.store(false);
+				throw;
+			}
 		}
 
 		/**
@@ -259,11 +270,23 @@ namespace {
 				return true;
 			});
 			redraw = true;
-			state->workers.isImportRunning.store(true);
-			list.threads.emplace_back([owner = state] {
-				backgroundDatabaseImport(owner);
-				owner->workers.isWatcherRunning.store(false);
-			});
+			{
+				std::lock_guard lock(state->workers.importMutex);
+				state->workers.isImportRunning.store(true);
+			}
+			state->workers.importCV.notify_all();
+			try {
+				// Arm the banner before even an empty import can publish completion.
+				watch();
+				list.threads.emplace_back(backgroundDatabaseImport, state);
+			} catch (...) {
+				{
+					std::lock_guard lock(state->workers.importMutex);
+					state->workers.isImportRunning.store(false);
+				}
+				state->workers.importCV.notify_all();
+				throw;
+			}
 			return true;
 		}
 
@@ -510,6 +533,10 @@ namespace {
 		void run() {
 			for (;;) {
 				begin();
+				if constexpr (iso) {
+					// Observe completion before drawing consumes the database dirty flag.
+					watch();
+				}
 				SyncOutput frame;
 				if (!redraw) {
 					rewindToPromptRow();
@@ -518,9 +545,6 @@ namespace {
 						break;
 					}
 					std::cout << "\n";
-				}
-				if constexpr (iso) {
-					watch();
 				}
 				auto input = prompt();
 				if (!input) {

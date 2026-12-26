@@ -268,7 +268,7 @@ namespace {
 		const VerboseAndDatabaseTheme& vt, bool cancelled) {
 		if (cancelled) {
 			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.yellow << "Cancelled" << vt.green << "]" << vt.bold << "\n";
-		} else if (report.hasIsoFiles && report.newISOFound && !report.saveSuccess) {
+		} else if (report.saveFailed) {
 			std::cout << "\n" << vt.red << "Database Refresh failed: [" << vt.yellow << "Unable to access the database file" << vt.red << "]" << vt.bold << "\n";
 		} else if (!report.hasValidPaths) {
 			std::cout << "\n" << vt.red << "Database refresh failed: [" << vt.yellow << "Lack of valid paths" << vt.red << "]" << vt.bold << "\n";
