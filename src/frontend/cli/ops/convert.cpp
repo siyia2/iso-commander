@@ -79,34 +79,36 @@ static std::vector<ConversionTask> planConversions(const InputSet& images, std::
 	return tasks;
 }
 
-/**
- * @brief Converts supported disk images into ISO files.
- *
- * Returns immediately with a notice if no paths were supplied.
- * Otherwise validates the supplied input paths, recursively discovers
- * supported disk images according to the configured scan depth, and
- * prepares conversion tasks grouped by their respective backends.
- *
- * Calculates the estimated total output size and initializes the
- * progress display when silent mode is disabled. Conversion tasks
- * are executed concurrently through the shared worker infrastructure,
- * which manages task distribution, conversion progress, and failures.
- *
- * Waits for all conversion workers and the progress-monitoring thread
- * to finish, saves new and existing regular ISO output paths to the database,
- * and optionally displays detailed operation results.
- *
- * @param args Parsed command-line arguments containing input paths,
- *             maximum scan depth, and silent-mode settings.
- *
- * @return 0 if all conversions completed successfully, or if no paths
- *         were given, or if no convertible images were found and no
- *         path errors occurred.
- *         Returns 1 if any input path was invalid, any conversion
- *         failed, or the operation was cancelled.
- */
+/** @brief Run selected conversions, register outputs and report input or worker failures. */
+static int executeConversionBatch(const ParsedArgs& args, const InputSet& images, bool hasErrors) {
+	if (hasErrors && !args.silentMode) {
+		std::cerr << '\n';
+	}
+	announceBatch(args.silentMode, images.size(), "image file", "convert");
+	std::size_t bytes;
+	const auto tasks = planConversions(images, bytes);
+	std::vector<std::string> outputs;
+	ScopedVerboseResults batchResults;
+	bool verbose = false;
+	BatchProgress progress(ProgressMode::Cli, "c2iso", images.size(), bytes, verbose, args.silentMode);
+	auto& r = progress.results;
+	const auto workers =
+		std::min({tasks.size(), GlobalThreadCaps::CONV_THREAD_CAP, getStaticThreadPool().threadCount()});
+	runConvertWorkers(tasks, workers, r, outputs, args.silentMode);
+	progress.finish();
+	if (!outputs.empty()) {
+		saveToDatabase(outputs);
+	}
+	const auto counts = r.snapshot();
+	if (!args.silentMode && verbose) {
+		printSummary("c2iso", counts);
+	}
+	return counts.failed || hasErrors || counts.cancelled ? 1 : 0;
+}
+
+/** @brief Validate and filter conversion inputs before dispatching a nonempty batch. */
 int handleConvert(const ParsedArgs& args) {
-	std::unordered_set<std::string> images;
+	InputSet images;
 	bool hasErrors = false;
 	bool noScanDir = true;
 
@@ -139,28 +141,5 @@ int handleConvert(const ParsedArgs& args) {
 		return hasErrors ? 1 : 0;
 	}
 
-	// Group and sort images by conversion backend.
-	if (hasErrors && !args.silentMode) {
-		std::cerr << '\n';
-	}
-	announceBatch(args.silentMode, images.size(), "image file", "convert");
-	std::size_t bytes;
-	const auto tasks = planConversions(images, bytes);
-	std::vector<std::string> outputs;
-	ScopedVerboseResults batchResults;
-	bool verbose = false;
-	BatchProgress progress(ProgressMode::Cli, "c2iso", images.size(), bytes, verbose, args.silentMode);
-	auto& r = progress.results;
-	const auto workers =
-		std::min({tasks.size(), GlobalThreadCaps::CONV_THREAD_CAP, getStaticThreadPool().threadCount()});
-	runConvertWorkers(tasks, workers, r, outputs, args.silentMode);
-	progress.finish();
-	if (!outputs.empty()) {
-		saveToDatabase(outputs);
-	}
-	const auto counts = r.snapshot();
-	if (!args.silentMode && verbose) {
-		printSummary("c2iso", counts);
-	}
-	return counts.failed || hasErrors || counts.cancelled ? 1 : 0;
+	return executeConversionBatch(args, images, hasErrors);
 }
