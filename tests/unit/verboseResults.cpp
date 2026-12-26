@@ -99,10 +99,10 @@ namespace isocmd_tests {
 			};
 			verboseResults.publish(records);
 			const auto lines = mountLines(MountRecKind::Completed);
-			CHECK(lines.size() == 5);
-			CHECK(buildMountPoint("/images/alpha disk.iso") == "/mnt/ISOs/alpha disk~7fwqb");
-			CHECK(buildMountPoint("/other/alpha disk.iso") == "/mnt/ISOs/alpha disk~37aff");
-			CHECK(lines[0] == "✓ mount: /images/alpha disk.iso → /mnt/ISOs/alpha disk~7fwqb {iso9660}");
+			CHECK_EQ(lines.size(), 5);
+			CHECK_EQ(buildMountPoint("/images/alpha disk.iso"), "/mnt/ISOs/alpha disk~7fwqb");
+			CHECK_EQ(buildMountPoint("/other/alpha disk.iso"), "/mnt/ISOs/alpha disk~37aff");
+			CHECK_EQ(lines[0], "✓ mount: /images/alpha disk.iso → /mnt/ISOs/alpha disk~7fwqb {iso9660}");
 			CHECK(lines[0].starts_with("✓ mount: /images/alpha disk.iso → /mnt/ISOs/alpha disk~") && lines[0].ends_with(" {iso9660}"));
 			CHECK(lines[1].starts_with("✓ mount: /images/Beta.iso → ") && lines[1].ends_with(" {hfsplus}"));
 			CHECK(lines[2].ends_with(" {hfs}"));
@@ -126,7 +126,7 @@ namespace isocmd_tests {
 			}
 			verboseResults.publish(records);
 			const auto lines = mountLines(MountRecKind::Failed);
-			CHECK(lines.size() == 7);
+			CHECK_EQ(lines.size(), 7);
 			for (std::string_view code : {"badFS", "cxl", "missingISO", "mkdirFailed", "needsRoot", "needsHFS", "needsHFSPlus"}) {
 				const auto expected = "✗ mount: /images/broken.iso {" + std::string(code) + "}";
 				CHECK(std::find(lines.begin(), lines.end(), expected) != lines.end());
@@ -141,8 +141,8 @@ namespace isocmd_tests {
 			};
 			verboseResults.publish(records);
 			const auto lines = mountLines(MountRecKind::Failed);
-			CHECK(lines.size() == 8);
-			CHECK(lines.front() == "✗ mount: Failed to create mount context");
+			CHECK_EQ(lines.size(), 8);
+			CHECK_EQ(lines.front(), "✗ mount: Failed to create mount context");
 			CHECK(verboseResults.view().operationFailed.empty());
 			CHECK(mountLines(MountRecKind::ContextFailed).empty());
 		}
@@ -158,14 +158,14 @@ namespace isocmd_tests {
 				{"/mnt/ISOs/root~abcde", "root_error", false}
 			};
 			verboseResults.publish(records);
-			CHECK(umountLines(true) == std::vector<std::string>{"✓ umount: /mnt/ISOs/alpha~abcde"});
-			CHECK(umountLines(false) == (std::vector<std::string>{
+			CHECK_EQ(umountLines(true), std::vector<std::string>{"✓ umount: /mnt/ISOs/alpha~abcde"});
+			CHECK_EQ(umountLines(false), (std::vector<std::string>{
 				"✗ umount: /mnt/ISOs/beta~abcde {notAnISO}",
 				"✗ umount: /mnt/ISOs/cancel~abcde {cxl}",
 				"✗ umount: /mnt/ISOs/root~abcde {needsRoot}"
 			}));
 			displayConfig::toggleFullListUmount = false;
-			CHECK(umountLines(true) == std::vector<std::string>{"✓ umount: alpha"});
+			CHECK_EQ(umountLines(true), std::vector<std::string>{"✓ umount: alpha"});
 		}
 		/** @brief Check deferred transfer rendering and path preferences. */
 		void checkTransferDiagnostics() {
@@ -174,25 +174,25 @@ namespace isocmd_tests {
 			TransferRecord record{Kind::Transfer, Outcome::Completed, Error::None,
 				"/images", "alpha.iso", "/target/", "alpha.iso"};
 			displayConfig::toggleNamesOnly = false;
-			CHECK(plainResult(formatTransferDiagnostic(record)) == "✓ /images/alpha.iso → /target/alpha.iso");
+			CHECK_EQ(plainResult(formatTransferDiagnostic(record)), "✓ /images/alpha.iso → /target/alpha.iso");
 			record.outcome = Outcome::Failed;
 			record.error = Error::NoSpace;
-			CHECK(plainResult(formatTransferDiagnostic(record)) == "✗ /images/alpha.iso → /target/alpha.iso: NoSpace");
+			CHECK_EQ(plainResult(formatTransferDiagnostic(record)), "✗ /images/alpha.iso → /target/alpha.iso: NoSpace");
 			displayConfig::toggleNamesOnly = true;
 			record.kind = Kind::Validation;
 			record.error = Error::SameFile;
-			CHECK(plainResult(formatTransferDiagnostic(record)) == "✗ /images/alpha.iso: SameFile");
+			CHECK_EQ(plainResult(formatTransferDiagnostic(record)), "✗ /images/alpha.iso: SameFile");
 			record.error = Error::Exists;
-			CHECK(plainResult(formatTransferDiagnostic(record)) == "✗ alpha.iso → /target/alpha.iso: ISOalrExists (use -o)");
+			CHECK_EQ(plainResult(formatTransferDiagnostic(record)), "✗ alpha.iso → /target/alpha.iso: ISOalrExists (use -o)");
 			record.kind = Kind::RetainedSource;
 			record.error = Error::RemoveSource;
-			CHECK(plainResult(formatTransferDiagnostic(record)) == "✗ alpha.iso: RemoveSrcFailed");
+			CHECK_EQ(plainResult(formatTransferDiagnostic(record)), "✗ alpha.iso: RemoveSrcFailed");
 			record.kind = Kind::Removal;
 			record.error = Error::MissingFile;
-			CHECK(plainResult(formatTransferDiagnostic(record)) == "✗ alpha.iso: MissingFile");
+			CHECK_EQ(plainResult(formatTransferDiagnostic(record)), "✗ alpha.iso: MissingFile");
 			record.outcome = Outcome::Completed;
 			record.error = Error::None;
-			CHECK(plainResult(formatTransferDiagnostic(record)) == "✓ alpha.iso: Deleted");
+			CHECK_EQ(plainResult(formatTransferDiagnostic(record)), "✓ alpha.iso: Deleted");
 		}
 
 		/** @brief Verify deferred path presentation without changing owned diagnostic paths. */
@@ -202,17 +202,17 @@ namespace isocmd_tests {
 				"/long-directory/abcdefghijklmnopqrst", "alpha.iso", "/target folder/", "alpha.iso"};
 			displayConfig::toggleNamesOnly = false;
 			displayConfig::toggleFullListCpMvRm = true;
-			CHECK(plainResult(formatVerboseLine("cp", formatTransferDiagnostic(record))) ==
+			CHECK_EQ(plainResult(formatVerboseLine("cp", formatTransferDiagnostic(record))),
 				"✓ cp: /long-directory/abcdefghijklmnopqrst/alpha.iso → /target folder/alpha.iso");
 			displayConfig::toggleFullListCpMvRm = false;
-			CHECK(plainResult(formatTransferDiagnostic(record)) ==
+			CHECK_EQ(plainResult(formatTransferDiagnostic(record)),
 				"✓ /long/abcdefghijklmnop/alpha.iso → /target folder/alpha.iso");
 			displayConfig::toggleNamesOnly = true;
-			CHECK(plainResult(formatTransferDiagnostic(record)) == "✓ alpha.iso → /target folder/alpha.iso");
+			CHECK_EQ(plainResult(formatTransferDiagnostic(record)), "✓ alpha.iso → /target folder/alpha.iso");
 			CHECK(record.sourceDir == "/long-directory/abcdefghijklmnopqrst");
 			displayConfig::toggleNamesOnly = false;
 			displayConfig::toggleFullListCpMvRm = true;
-			CHECK(plainResult(formatTransferDiagnostic(record)) ==
+			CHECK_EQ(plainResult(formatTransferDiagnostic(record)),
 				"✓ /long-directory/abcdefghijklmnopqrst/alpha.iso → /target folder/alpha.iso");
 		}
 
@@ -226,12 +226,12 @@ namespace isocmd_tests {
 				{Error::Cancelled, "Cancelled"}, {Error::NoAccess, "NoAccess"}, {Error::Failed, "Failed"},
 				{Error::MissingFile, "MissingFile"}}) {
 				record.error = error;
-				CHECK(plainResult(formatVerboseLine("mv", formatTransferDiagnostic(record))) ==
+				CHECK_EQ(plainResult(formatVerboseLine("mv", formatTransferDiagnostic(record))),
 					"✗ mv: alpha.iso → /target/alpha.iso: " + std::string(token));
 			}
 			record.kind = Kind::Validation;
 			record.error = Error::SourceCollision;
-			CHECK(plainResult(formatTransferDiagnostic(record)) == "✗ alpha.iso → /target/alpha.iso: SelectedSource");
+			CHECK_EQ(plainResult(formatTransferDiagnostic(record)), "✗ alpha.iso → /target/alpha.iso: SelectedSource");
 		}
 
 		/** @brief Verify concurrent structured publication, owned paths and batch cleanup. */
@@ -293,9 +293,9 @@ namespace isocmd_tests {
 					std::ranges::reverse(records);
 				}
 				verboseResults.publish(records);
-				CHECK(render(MountRecKind::Failed) == expected);
-				CHECK(render(MountRecKind::Failed) == expected);
-				CHECK(render(MountRecKind::Skipped).size() == 1);
+				CHECK_EQ(render(MountRecKind::Failed), expected);
+				CHECK_EQ(render(MountRecKind::Failed), expected);
+				CHECK_EQ(render(MountRecKind::Skipped).size(), 1);
 				CHECK(verboseResults.view().conversionRecords.size() == inputs.size());
 			}
 
@@ -308,11 +308,11 @@ namespace isocmd_tests {
 			const std::vector<std::string> removed{
 				"✓ Disc2.iso: Deleted", "✓ disc2.iso: Deleted", "✓ disc10.iso: Deleted"
 			};
-			CHECK(render(MountRecKind::Completed) == removed);
+			CHECK_EQ(render(MountRecKind::Completed), removed);
 			verboseResults.addInputError("alpha");
 			verboseResults.addInputError("Alpha");
 			const std::vector<std::string> errors{"Alpha", "alpha"};
-			CHECK(render(std::nullopt) == errors);
+			CHECK_EQ(render(std::nullopt), errors);
 			clearGlobalVerboseSets();
 		}
 
@@ -357,17 +357,17 @@ namespace isocmd_tests {
 				{E::MissingMapping, "Missing mapping for ISO 'x'"}
 			};
 			for (const auto& [error, expected] : cases) {
-				CHECK(plainResult(formatUsbValidationDiagnostic({error, "x", {}, {}, 0, 0})) == expected);
+				CHECK_EQ(plainResult(formatUsbValidationDiagnostic({error, "x", {}, {}, 0, 0})), expected);
 			}
 			const auto wt = getWriteTheme();
-			CHECK(formatUsbValidationDiagnostic({E::RootRequired, {}, {}, {}, 0, 0}) ==
+			CHECK_EQ(formatUsbValidationDiagnostic({E::RootRequired, {}, {}, {}, 0, 0}),
 				UsbDiagnosticPresentation::plainErr(wt, "Root privileges are required"));
-			CHECK(formatUsbValidationDiagnostic({E::Mounted, "x", {}, {}, 0, 0}) ==
+			CHECK_EQ(formatUsbValidationDiagnostic({E::Mounted, "x", {}, {}, 0, 0}),
 				UsbDiagnosticPresentation::pathErr(wt, "x", " or its partitions are mounted"));
-			CHECK(formatUsbValidationDiagnostic({E::InvalidPair, "x", {}, {}, 0, 0}) ==
+			CHECK_EQ(formatUsbValidationDiagnostic({E::InvalidPair, "x", {}, {}, 0, 0}),
 				wt.warnLabel + "Invalid pair format: '" + wt.errLabel + "x" + wt.warnLabel + "'");
 			const UsbValidationRecord capacity{E::CapacityExceeded, "/dev/test", "image.iso", "Test drive", 2048, 1024};
-			CHECK(plainResult(formatUsbValidationDiagnostic(capacity)) ==
+			CHECK_EQ(plainResult(formatUsbValidationDiagnostic(capacity)),
 				"ISO exceeds target device capacity:\n    ISO    = " + formatFileSize(2048) +
 				" (image.iso)\n    Device = " + formatFileSize(1024) + " (/dev/test <Test drive>)");
 		}

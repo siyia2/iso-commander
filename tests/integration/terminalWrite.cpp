@@ -217,6 +217,6 @@ namespace isocmd_tests {
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout<<"PASS: USB mapping, confirmation and task results\n";
 			return 0;
-		} catch (const std::exception& e) { std::cerr<<"FAIL: USB write UI: "<<terminal_diagnostics::preview(e.what())<<'\n'; return 1; }
+		} catch (const std::exception& e) { std::cerr << isocmd_tests::failureReport("USB write UI", terminal_diagnostics::preview(e.what())); return 1; }
 	}
 } // namespace isocmd_tests

@@ -102,12 +102,12 @@ namespace isocmd_tests {
 	void textWidth() {
 		checkNestedResize();
 
-		CHECK(utf8Cols("αβ日本語") == 5);
-		CHECK(visibleWidth("\033[31mαβ日本語\033[0m") == 5);
-		CHECK(clipToWidth("\033[31mαβ日本語\033[0m", 2) == "\033[31mαβ");
+		CHECK_EQ(utf8Cols("αβ日本語"), 5);
+		CHECK_EQ(visibleWidth("\033[31mαβ日本語\033[0m"), 5);
+		CHECK_EQ(clipToWidth("\033[31mαβ日本語\033[0m", 2), "\033[31mαβ");
 		CHECK(clipToWidth("abc", 0).empty());
-		CHECK(clipToWidth("\033[31mabc", 0) == "\033[31m");
-		CHECK(clipToWidth("αβ\033[0m", 2) == "αβ\033[0m");
+		CHECK_EQ(clipToWidth("\033[31mabc", 0), "\033[31m");
+		CHECK_EQ(clipToWidth("αβ\033[0m", 2), "αβ\033[0m");
 		for (std::size_t w = 0; w < 40; ++w) {
 			CHECK(visibleWidth(clipToWidth("\033[31mαβ日本語abcdefghijklmnop\033[0m", w)) <= w);
 		}
@@ -125,7 +125,7 @@ namespace isocmd_tests {
 			~Redirect() { std::cout.rdbuf(old); }
 		} redirect{std::cout.rdbuf(out.rdbuf())};
 		rewindToPromptRow();
-		CHECK(out.str() == "\033[1A\r\033[K");
+		CHECK_EQ(out.str(), "\033[1A\r\033[K");
 	}
 
 	/**
@@ -134,14 +134,14 @@ namespace isocmd_tests {
 	void textWidthEdges() {
 		checkPromptRewind();
 
-		CHECK(visibleWidth("prefix\033[31mαβ\033[0m", 6) == 2);
-		CHECK(visibleWidth("αβ", 1) == 1); // Offset in a continuation byte.
-		CHECK(visibleWidth("abc", 100) == 0);
-		CHECK(visibleWidth("α\033[31") == 1);
-		CHECK(clipToWidth("α\033[31", 1) == "α\033[31");
-		CHECK(clipToWidth("\033[31m\033[0m", 0) == "\033[31m\033[0m");
+		CHECK_EQ(visibleWidth("prefix\033[31mαβ\033[0m", 6), 2);
+		CHECK_EQ(visibleWidth("αβ", 1), 1); // Offset in a continuation byte.
+		CHECK_EQ(visibleWidth("abc", 100), 0);
+		CHECK_EQ(visibleWidth("α\033[31"), 1);
+		CHECK_EQ(clipToWidth("α\033[31", 1), "α\033[31");
+		CHECK_EQ(clipToWidth("\033[31m\033[0m", 0), "\033[31m\033[0m");
 		CHECK(clipToWidth("", 10).empty());
-		CHECK(utf8Cols("\033[0m") == 4); // Plain text does not interpret CSI.
+		CHECK_EQ(utf8Cols("\033[0m"), 4); // Plain text does not interpret CSI.
 		CHECK(tailColumns("αβ日本語", 2) == "本語");
 		CHECK(tailColumns("αβ", 0).empty());
 		CHECK(tailColumns("αβ", 5) == "αβ");
@@ -189,7 +189,7 @@ namespace isocmd_tests {
 		std::string row = "prefix\033[31mαβγδ\033[0m";
 		fitRowToWidth(row, 6, 3);
 		CHECK(row == "prefix\033[31mαβ…");
-		CHECK(visibleWidth(row, 6) == 3);
+		CHECK_EQ(visibleWidth(row, 6), 3);
 		row = "prefixαβ\033[0m";
 		fitRowToWidth(row, 6, 2);
 		CHECK(row == "prefixαβ\033[0m");

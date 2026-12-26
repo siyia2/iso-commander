@@ -148,7 +148,7 @@ namespace isocmd_tests {
 		}
 		configCache.clear();
 		syncCache(file);
-		CHECK(readFile(file) == canonical + "# custom note\n");
+		CHECK_EQ(readFile(file), canonical + "# custom note\n");
 	}
 
 	/** @brief Apply pool settings immediately to the existing shared pool, including reset. */
@@ -196,7 +196,7 @@ namespace isocmd_tests {
 		const auto saved = readFile(file);
 		fs::permissions(file, fs::perms::owner_read);
 		CHECK(!writeConfig(file, {{"pagination", "17"}}));
-		CHECK(readFile(file) == saved);
+		CHECK_EQ(readFile(file), saved);
 		fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write);
 		verifyUsbSettingsPersistence(file);
 		verifyLiveThreadCap();

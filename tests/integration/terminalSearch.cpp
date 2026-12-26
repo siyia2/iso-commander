@@ -112,7 +112,7 @@ namespace isocmd_tests {
 			std::cout << "PASS: interactive import, duplicate scan, statistics, history and database cleanup\n";
 			return 0;
 		} catch (const std::exception& e) {
-			std::cerr << "FAIL: interactive import: " << terminal_diagnostics::preview(e.what()) << '\n'; return 1;
+			std::cerr << isocmd_tests::failureReport("interactive import", terminal_diagnostics::preview(e.what())); return 1;
 		}
 	}
 
@@ -282,7 +282,7 @@ namespace isocmd_tests {
 			std::cout << "PASS: interactive image discovery and conversion\n";
 			return 0;
 		} catch (const std::exception& e) {
-			std::cerr << "FAIL: interactive conversion: " << terminal_diagnostics::preview(e.what()) << '\n'; return 1;
+			std::cerr << isocmd_tests::failureReport("interactive conversion", terminal_diagnostics::preview(e.what())); return 1;
 		}
 	}
 } // namespace isocmd_tests

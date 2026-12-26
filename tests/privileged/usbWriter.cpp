@@ -333,7 +333,7 @@ namespace {
 				std::cout << "PASS: raw I/O: " << name << '\n';
 			} catch (const std::exception& e) {
 				++failures;
-				std::cerr << "FAIL: raw I/O: " << name << ": " << e.what() << '\n';
+				std::cerr << isocmd_tests::failureReport(std::format("raw I/O: {}", name), e.what());
 			}
 		};
 		{
@@ -458,5 +458,5 @@ int main(int argc, char** argv) {
 		}
 		checkRawWrite(sandbox, device, pinned.fd, sector);
 		return 0;
-	} catch (const std::exception& e) { std::cerr << "FAIL: privileged: " << e.what() << '\n'; return 1; }
+	} catch (const std::exception& e) { std::cerr << isocmd_tests::failureReport("privileged", e.what()); return 1; }
 }

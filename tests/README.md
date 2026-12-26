@@ -6,6 +6,23 @@ copy of that entry point with a private sandbox lock instead of `/tmp/isocmd.loc
 No Python or external C++ test framework is required. Normal builds do not
 compile test sources. The usual GCC 15+ and project dependencies apply.
 
+## CLI tests
+
+The C++ runner in `tests/cli/` launches the actual application with a vector of
+arguments, a 30-second timeout and separate output files for each process.
+It keeps raw bytes for failure reports and silence checks. Text assertions use
+copies with ANSI sequences and editor delimiters removed and carriage returns
+converted to newlines. The runner checks exit codes and sanitizer reports
+before checking output, converted files and database contents.
+
+Use `make test-unit` for parser, permission and import cases, or
+`make test-converters` for conversion and concurrent registration cases.
+Both targets build `isocmd-cli-tests` and pass it to the shell runner alongside
+the backend test executable and the application. The scripts set up an isolated
+environment, run backend tests and prepare fixtures.
+The privileged runner stages the same C++ executable for validation, mount and
+USB assertions. Shell scripts own the namespace, loop setup, PTY and cleanup.
+
 ## Running
 
 ```sh
@@ -236,7 +253,7 @@ To rerun both stages of an already-built release manually:
 
 ```sh
 sudo sh tests/privileged/ownership.sh build/release/tests/isocmd-integration-tests build/release/tests/isocmd-menu-test
-sudo sh tests/privileged/run.sh build/release/tests/isocmd-privileged-tests ./isocmd
+sudo sh tests/privileged/run.sh build/release/tests/isocmd-privileged-tests ./isocmd build/release/tests/isocmd-cli-tests
 ```
 
 If an older Makefile was run under sudo, restore ownership of existing generated
@@ -280,7 +297,7 @@ images and mixed success/failure batches in both modes, plus a multi-chunk
 image with a partial final sector (nonzero padding sentinel and untouched
 tail marker). Successful verified verbose rows must
 report PASS rather than DONE, and all cases check exact exit status and both
-full devices. Verbose verified runs assert separate Successful and Verified
+full devices. Verbose verified runs assert separate Written and Verified
 counts, and ordinary writes must omit Verified. Checksum mismatch and readback
 cancellation are injected in the separate privileged writer executable, which
 asserts that a flushed write remains successful even if readback fails or is
@@ -340,10 +357,20 @@ management processes.
 
 ```text
 tests/
+├── cli/
+│   ├── runner.h            # shared command results and fixture helpers
+│   ├── main.cpp            # process capture, timeouts and diagnostics
+│   ├── arguments.cpp       # CLI parser and permission checks
+│   ├── import.cpp          # import diagnostics, scans and persistence
+│   ├── convert.cpp         # dispatch, output bytes and database registration
+│   ├── diagnostics.cpp     # shared result checks and failure-report self-tests
+│   ├── privileged.cpp      # root validation and isolated mount/unmount cases
+│   └── write.cpp           # USB status, output and read-only device comparisons
 ├── common/
 │   ├── testHarness.h       # release-active checks, fixtures, group runner
+│   ├── comparison.h        # CHECK_EQ and value, byte and vector comparisons
+│   ├── failureReport.h     # shared failure layout and source locations
 │   ├── sandbox.sh          # private HOME, XDG, TMPDIR and cleanup
-│   ├── cli.sh              # stdout/stderr, exit code and result assertions
 │   ├── ioFaults.h          # scoped inode-specific fault scripts
 │   ├── monitorIo.h         # integration-only monitor I/O declarations
 │   ├── ioFaults.cpp        # test-only linker wrappers
@@ -408,11 +435,10 @@ tests/
 │   ├── usbWriter.cpp
 │   ├── windowsWriter.cpp   # real Windows verification in both write modes
 │   ├── ownership.sh        # isolated sudo ownership checks
-│   ├── cli.sh              # root validation and isolated mount/unmount CLI
 │   ├── writeCli.sh         # isolated real w2usb CLI, PTY and data checks
 │   └── run.sh
 ├── main.cpp                # unit test registry
-├── run.sh                  # unit runner and CLI regression tests
+├── run.sh                  # unit and CLI sandbox setup
 └── README.md
 ```
 
@@ -556,7 +582,7 @@ The filter and search backend tests also cover committed-filter refresh and
 source-index remapping (including short and long borrowed path keys), cache snapshot/erase isolation, shared pre-scan snapshots across directory workers
 with concurrent live-cache changes, and sysfs device size
 queries using synthetic roots. CLI conversion discovery and depth handling,
-including symlink exclusion, remain covered by `tests/converters/run.sh`. Conversion estimates are checked with explicit
+including symlink exclusion, are covered by `tests/cli/convert.cpp`. Conversion estimates are checked with explicit
 single- and multi-format selections.
 
 Shared size-formatting unit checks cover spaced byte and binary unit formatting from B through EiB, plus exact database byte counts below 1024 and rounded KiB above, both with spaced units. Interactive database statistics checks also cover the spaced capacity separator and units.
@@ -576,14 +602,35 @@ UID/GID. No real user files or accounts are modified by these fixtures.
 
 Conversion batch tests assert owned structured outcomes and deduplicated frontend messages across a full buffer and partial tail.
 
-### CLI failure locations
+### Reading failure reports
 
-CLI regression runners use Bash (test-only dependency). Failures report the
-original test file and assertion line, followed by caller locations for nested
-helpers and the captured stdout/stderr. Privileged staged scripts report their
-repository paths rather than temporary filenames. Run the diagnostic self-test
-with `bash tests/common/cliDiagnostics.sh` (also included in `make test-unit`).
+C++ failures start with the test name and group available source locations
+above the diagnostic. The `Assertion:` line identifies the failed check.
+For CLI failures in a helper, follow
+`CLI invocation:` to the case that launched the process. The `Implementation:`
+line points to the command entry point. The underlying defect can also be in
+a shared component. The report includes raw stdout and stderr.
 
-CLI failures also report an `Implementation:` hint for the command entry point.
-Parser and version cases point to `src/frontend/cli/automation.cpp`. This is a
-source navigation aid, not proof that the reported file caused the failure.
+Use `ExpectedText` where the expected output is built. The `Expected format:`
+location can then point to a shared helper even when the assertion is in a
+different file. Exact and prefix checks show the first differing byte
+(zero-based) and escape whitespace. Import suffix checks compare the report
+after the last scan announcement. Missing fragments show an excerpt near
+the longest matching prefix. Record checks show the line matching the most
+requested fields. These excerpts are hints.
+
+All suites using `testHarness.h` can use `CHECK_EQ(actual, expected)` for
+equality. It evaluates each operand once and reports the assertion location,
+values, or the first different byte or vector index. Parenthesize the first
+operand if it contains an unprotected comma. Use `CHECK(...)` for predicates
+and short-circuit conditions. Neither macro can infer which code to edit.
+
+For USB cases, `tests/privileged/writeCli.sh` runs each command after checking
+the isolated devices. It passes the exit code, captured streams and two
+read-only descriptors to the C++ checker. A byte mismatch identifies the
+target, expected fixture and first differing offset.
+
+The unit and converter launchers use `sh`. The privileged Write2USB launcher
+requires Bash. The C++ diagnostic self-test runs under
+`make test-unit` and checks source locations, command hints, normalization
+and preservation of the raw output streams.

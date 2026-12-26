@@ -10,6 +10,7 @@ import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;
 
 #include "../common/terminalDiagnostics.h"
+#include "../common/failureReport.h"
 
 namespace {
 	using namespace std::chrono;
@@ -17,9 +18,9 @@ namespace {
 	/**
 	 * @brief Report an unmet native editor assertion.
 	 */
-	void check(bool ok, const char* message) {
+	void check(bool ok, const char* message, std::source_location where = std::source_location::current()) {
 		if (!ok) {
-			throw std::runtime_error(message);
+			throw std::runtime_error(std::format("{}:{}: {}", where.file_name(), where.line(), message));
 		}
 	}
 	using Line = std::optional<std::string>;
@@ -509,7 +510,7 @@ namespace {
 			testSessionCleanup(before);
 			std::puts("NATIVE-EDITOR-PASS");
 			return 0;
-		} catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n';
+		} catch (const std::exception& e) { std::cerr << isocmd_tests::failureReport("native editor", e.what());
 			return 1;
 		}
 	}
@@ -594,7 +595,7 @@ namespace {
 			std::fflush(posix::outputStream());
 			return 0;
 		} catch (const std::exception& e) {
-			std::cerr << "FAIL: " << e.what() << '\n';
+			std::cerr << isocmd_tests::failureReport("missed resize", e.what());
 			return 1;
 		}
 	}
@@ -707,7 +708,7 @@ namespace {
 		} catch (const std::exception& e) {
 			posix::kill(pid, posix::kSIGKILL);
 			posix::waitpid(pid, nullptr, 0);
-			std::cerr << "FAIL: " << e.what() << '\n';
+			std::cerr << isocmd_tests::failureReport("editor job control", e.what());
 			return 1;
 		}
 	}

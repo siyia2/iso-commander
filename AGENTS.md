@@ -71,6 +71,12 @@ GCC 15+ with libstdc++ C++23 module; libmount/libblkid; optional Windows partiti
 - Sanitizers: `SANITIZE=1` (ASan), `SANITIZE=2` (TSan), `SANITIZE=3` (UBSan).
 - Run as ordinary user; no concurrent independent make invocations for the same variant. `make test-privileged` requires explicit authorization (isolated sudo runner). Automated tests use temporary fixtures/disposable loop devices only, never physical devices, live mounts or real user data.
 - Add focused regressions using `CHECK(...)`, `TempDir`, existing fault injection and registered runners. Test actual converter/writer bytes and outcomes; cover direct and buffered modes for shared I/O changes.
+- Keep CLI behavioral assertions in `tests/cli/` using the shared C++ runner. Use `ExpectedText` where the format is defined and `CHECK_EQ(actual, expected)` for value comparisons.
+- Avoid `std::regex` in `tests/cli/`. GCC 15 can fail to compile regex operations with `import std;`. Prefer direct string checks for CLI output.
+- Keep `tests/run.sh`, `tests/converters/run.sh` and their shared sandbox setup compatible with `/bin/sh`. The privileged Write2USB runner still requires Bash.
+- Exercise the actual application executable for CLI regressions. Preserve checks for exit status, stdout, stderr and filesystem changes.
+- Keep shell scripts focused on sandbox setup, fixture generation, process orchestration, privileged device isolation and cleanup.
+- Preserve source locations, production implementation hints and raw stdout and stderr in failure reports.
 - Never weaken assertions, disable tests, change compiler flags or alter production behavior merely to pass tests. Do not commit generated output or `.std-cache/`.
 
 ## Finish

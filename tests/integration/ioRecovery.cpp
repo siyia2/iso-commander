@@ -349,7 +349,7 @@ namespace isocmd_tests {
 				std::cout << "PASS: Windows cleanup: " << name << '\n';
 			} catch (const std::exception& e) {
 				++failures;
-				std::cerr << "FAIL: Windows cleanup: " << name << ": " << e.what() << '\n';
+				std::cerr << isocmd_tests::failureReport(std::format("Windows cleanup: {}", name), e.what());
 			}
 		};
 		scenario("ftruncate EINTR is retried", [] {

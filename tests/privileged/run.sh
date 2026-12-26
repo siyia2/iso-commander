@@ -4,12 +4,13 @@
 # Stages and validates disposable loop and mount-namespace fixtures.
 
 set -eu
-[ "$#" -eq 2 ] || { echo "Usage: $0 PRIVILEGED_BINARY ISOCMD_BINARY" >&2; exit 2; }
+[ "$#" -eq 3 ] || { echo "Usage: $0 PRIVILEGED_BINARY ISOCMD_BINARY CLI_TEST_BINARY" >&2; exit 2; }
 binary=$(realpath "$1")
 app=$(realpath "$2")
+runner=$(realpath "$3")
 test_dir=$(realpath "$(dirname "$0")")
 if [ "$(id -u)" -ne 0 ]; then
-    printf 'Privilege required. Build as an ordinary user, then explicitly run:\n  sudo sh %s %s %s\n' "$(realpath "$0")" "$binary" "$app" >&2
+    printf 'Privilege required. Build as an ordinary user, then explicitly run:\n  sudo sh %s %s %s %s\n' "$(realpath "$0")" "$binary" "$app" "$runner" >&2
     exit 2
 fi
 for cmd in losetup truncate timeout stat install; do command -v "$cmd" >/dev/null || { echo "Missing $cmd" >&2; exit 2; }; done
@@ -54,9 +55,8 @@ trap cleanup EXIT
 install -m 700 -- "$binary" "$sandbox/isocmd-privileged-tests"
 binary="$sandbox/isocmd-privileged-tests"
 install -m 700 -- "$app" "$sandbox/isocmd-cli"
-install -m 600 -- "$test_dir/cli.sh" "$sandbox/cli-tests.sh"
-install -m 600 -- "$test_dir/../common/cli.sh" "$sandbox/cli-helpers.sh"
-bash "$sandbox/cli-tests.sh" validation
+install -m 700 -- "$runner" "$sandbox/isocmd-cli-tests"
+"$sandbox/isocmd-cli-tests" "$sandbox/isocmd-cli" validation
 truncate -s 16M backing.img
 loop=$(losetup --find --show -- "$sandbox/backing.img")
 case "$loop" in /dev/loop[0-9]*) ;; *) echo 'Not a loop device' >&2; exit 1;; esac
@@ -189,7 +189,7 @@ fi
 timeout -k 5s 300s unshare --mount --propagation private sh -eu -c '
     mount --bind "$ISOCMD_TEST_SANDBOX/mnt" /mnt
     "$1" --mount-test
-    exec bash "$ISOCMD_TEST_SANDBOX/cli-tests.sh" mount
+    exec "$ISOCMD_TEST_SANDBOX/isocmd-cli-tests" "$ISOCMD_TEST_SANDBOX/isocmd-cli" mount
 ' sh "$binary"
 
 [ "$raw_rc" -eq 0 ] || exit "$raw_rc"

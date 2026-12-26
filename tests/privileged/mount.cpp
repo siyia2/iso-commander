@@ -76,6 +76,6 @@ namespace isocmd_tests {
 			checkMountLifecycle(sandbox);
 			std::cout << "PASS: ISO mount, read and unmount in private namespace\n";
 			return 0;
-		} catch (const std::exception& e) { std::cerr << "FAIL: mount integration: " << e.what() << '\n'; return 1; }
+		} catch (const std::exception& e) { std::cerr << isocmd_tests::failureReport("mount integration", e.what()); return 1; }
 	}
 } // namespace isocmd_tests

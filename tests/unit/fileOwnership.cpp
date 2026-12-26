@@ -17,7 +17,7 @@ namespace isocmd_tests {
 			CHECK(invokingOwner() == std::make_pair(expectedUid, expectedGid));
 			return 0;
 		} catch (const std::exception& e) {
-			std::cerr << "FAIL: invoking ownership: " << e.what() << '\n';
+			std::cerr << isocmd_tests::failureReport("invoking ownership", e.what());
 			return 1;
 		}
 	}

@@ -553,6 +553,9 @@ $(OBJ_DIR)/mod/%.o: $(MOD_DIR)/%.cppm Makefile $(CONFIG_STAMP) | $(MAPPER)
 # ---------- Regression tests ----------
 # Reuse production objects and the same module mapper/flags; never link the
 # application entry point into the unit-test executable. Tests stay outside src/.
+TEST_CLI_SRCS := $(sort $(wildcard tests/cli/*.cpp))
+TEST_CLI_OBJS := $(TEST_CLI_SRCS:%.cpp=$(OBJ_DIR)/%.o)
+TEST_CLI_BIN := $(OBJ_DIR)/tests/isocmd-cli-tests
 TEST_UNIT_SRCS := tests/main.cpp $(sort $(wildcard tests/unit/*.cpp))
 TEST_INTEGRATION_SRCS := $(sort $(wildcard tests/integration/*.cpp))
 TEST_PRIVILEGED_SRCS := $(sort $(wildcard tests/privileged/*.cpp))
@@ -568,7 +571,7 @@ TEST_MONITOR_OBJ := $(OBJ_DIR)/tests/monitor.o
 TEST_EDITOR_OBJ := $(OBJ_DIR)/tests/lineEditor.o
 TEST_FAULT_OBJ := $(OBJ_DIR)/tests/common/ioFaults.o
 TEST_FAULT_WRAP := -Wl,--wrap=read,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=sync_file_range,--wrap=posix_fallocate,--wrap=ftruncate,--wrap=close
-TEST_OBJS := $(sort $(TEST_UNIT_OBJS) $(TEST_CONVERTER_OBJS)) $(TEST_INTEGRATION_OBJS) $(TEST_PRIVILEGED_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ)
+TEST_OBJS := $(TEST_CLI_OBJS) $(sort $(TEST_UNIT_OBJS) $(TEST_CONVERTER_OBJS)) $(TEST_INTEGRATION_OBJS) $(TEST_PRIVILEGED_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ)
 TEST_BIN := $(OBJ_DIR)/tests/isocmd-tests
 TEST_CONVERTER_BIN := $(OBJ_DIR)/tests/isocmd-converter-tests
 TEST_INTEGRATION_BIN := $(OBJ_DIR)/tests/isocmd-integration-tests
@@ -584,10 +587,11 @@ TEST_INTEGRATION_LIB_OBJS := $(filter-out $(OBJ_DIR)/frontend/tui/write2usb/moni
 # (directly or via ioFaults.h). The platform CMI is also an explicit prerequisite.
 # Project module prerequisites are generated per source in moddeps.mk.
 
+$(TEST_CLI_OBJS): tests/cli/runner.h
 $(TEST_CONVERTER_OBJS): tests/converters/fixtures.h
 $(TEST_INTEGRATION_OBJS): tests/integration/terminalSession.h
 
-$(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) $(GCM_DIR)/isocmd.backend.platform.posix.gcm | $(MAPPER)
+$(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h tests/common/comparison.h tests/common/failureReport.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) $(GCM_DIR)/isocmd.backend.platform.posix.gcm | $(MAPPER)
 	@echo "  TEST CXX $<"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -c $< -o $@
@@ -619,11 +623,16 @@ $(TEST_BIN) $(TEST_CONVERTER_BIN) $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN)
 	@echo "  TEST LD  $@"
 	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(if $(filter $(TEST_INTEGRATION_BIN),$@),$(TEST_INTEGRATION_LIB_OBJS),$(TEST_LIB_OBJS)) $(filter $(TEST_OBJS),$^) -o $@ $(LIBS) $(if $(filter $(TEST_INTEGRATION_BIN),$@),-lutil $(TEST_SYNC_WRAP)) $(if $(filter $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN),$@),$(TEST_FAULT_WRAP))
 
-test-unit: $(TARGET) $(TEST_BIN)
-	$(Q)bash tests/run.sh "$(TEST_BIN)" "$(TARGET)"
+# The CLI suite launches the application as a separate process.
+$(TEST_CLI_BIN): $(TEST_CLI_OBJS) $(OBJ_DIR)/mod/isocmd/backend/platform/posix.o $(STD_MODULE_OBJ)
+	@echo "  TEST LD  $@"
+	$(Q)$(CXX) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test-converters: $(TARGET) $(TEST_CONVERTER_BIN)
-	$(Q)bash tests/converters/run.sh "$(TEST_CONVERTER_BIN)" "$(TARGET)"
+test-unit: $(TARGET) $(TEST_BIN) $(TEST_CLI_BIN)
+	$(Q)sh tests/run.sh "$(TEST_BIN)" "$(TARGET)" "$(TEST_CLI_BIN)"
+
+test-converters: $(TARGET) $(TEST_CONVERTER_BIN) $(TEST_CLI_BIN)
+	$(Q)sh tests/converters/run.sh "$(TEST_CONVERTER_BIN)" "$(TARGET)" "$(TEST_CLI_BIN)"
 
 $(TEST_MENU_OBJ): src/main.cpp Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
 	@echo "  TEST CXX $< (private menu lock)"
@@ -640,9 +649,9 @@ test-integration: $(TEST_INTEGRATION_BIN) $(TEST_MENU_BIN)
 	$(Q)sh tests/integration/run.sh "$(TEST_INTEGRATION_BIN)" "$(TEST_MENU_BIN)"
 
 # Elevate only after all compilation and dependency generation have finished.
-test-privileged: $(TEST_PRIVILEGED_BIN) $(TARGET) $(TEST_INTEGRATION_BIN) $(TEST_MENU_BIN)
+test-privileged: $(TEST_PRIVILEGED_BIN) $(TEST_CLI_BIN) $(TARGET) $(TEST_INTEGRATION_BIN) $(TEST_MENU_BIN)
 	$(Q)sudo sh tests/privileged/ownership.sh "$(TEST_INTEGRATION_BIN)" "$(TEST_MENU_BIN)"
-	$(Q)sudo sh tests/privileged/run.sh "$(TEST_PRIVILEGED_BIN)" "$(TARGET)"
+	$(Q)sudo sh tests/privileged/run.sh "$(TEST_PRIVILEGED_BIN)" "$(TARGET)" "$(TEST_CLI_BIN)"
 
 -include $(wildcard $(TEST_OBJS:.o=.d) $(TEST_MENU_OBJ:.o=.d) $(TEST_EDITOR_OBJ:.o=.d) $(TEST_MONITOR_OBJ:.o=.d))
 

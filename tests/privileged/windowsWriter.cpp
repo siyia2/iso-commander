@@ -326,7 +326,7 @@ namespace isocmd_tests {
 			          << " (" << mode << ") verified write, partition layout, readback bytes and cleanup\n";
 			return 0;
 		} catch (const std::exception& e) {
-			std::cerr << "FAIL: Windows " << layout << " (" << mode << ") verification: " << e.what() << '\n';
+			std::cerr << isocmd_tests::failureReport(std::format("Windows {} ({}) verification", layout, mode), e.what());
 			return 1;
 		}
 	}

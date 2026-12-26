@@ -134,7 +134,7 @@ namespace isocmd_tests {
 		std::vector<std::string> displayed{"/original.iso"};
 		removeNonExistentPathsFromDatabase(displayed);
 		CHECK(displayed == std::vector<std::string>{"/original.iso"});
-		CHECK(readFile(GlobalState::databaseFilePath) == "/original.iso\n");
+		CHECK_EQ(readFile(GlobalState::databaseFilePath), "/original.iso\n");
 		CHECK(fs::remove(lockPath));
 		CHECK(saveToDatabase({"/new.iso"}).status == DatabaseSaveStatus::Updated);
 		CHECK(clearDatabase(DatabaseKind::Iso) == ClearResult::Cleared);
@@ -154,7 +154,7 @@ namespace isocmd_tests {
 		const auto failed = saveToDatabase({"/new.iso"});
 		fs::permissions(db, fs::perms::owner_all);
 		CHECK(failed.status == DatabaseSaveStatus::Failed);
-		CHECK(readFile(db) == "/existing.iso\n");
+		CHECK_EQ(readFile(db), "/existing.iso\n");
 		TempDir tmp;
 		const auto hidden = tmp.path / "private";
 		fs::create_directory(hidden);
@@ -166,7 +166,7 @@ namespace isocmd_tests {
 		removeNonExistentPathsFromDatabase(displayed);
 		fs::permissions(hidden, fs::perms::owner_all);
 		CHECK(displayed == std::vector<std::string>{kept});
-		CHECK(readFile(db) == kept + "\n");
+		CHECK_EQ(readFile(db), kept + "\n");
 		fs::remove(db);
 	}
 
@@ -177,7 +177,7 @@ namespace isocmd_tests {
 		const auto result = saveToDatabase({"/cancelled.iso"}, &cancelled);
 		CHECK(result.status != DatabaseSaveStatus::Updated);
 		CHECK(result.added == 0);
-		CHECK(readFile(GlobalState::databaseFilePath) == before);
+		CHECK_EQ(readFile(GlobalState::databaseFilePath), before);
 	}
 
 	/**

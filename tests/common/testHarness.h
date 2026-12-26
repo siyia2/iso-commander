@@ -10,6 +10,9 @@
 import std;
 import isocmd.backend.platform.posix;
 
+#include "comparison.h"
+#include "failureReport.h"
+
 namespace isocmd_tests {
 	namespace fs = std::filesystem;
 	using Indices = std::vector<std::size_t>;
@@ -113,10 +116,10 @@ namespace isocmd_tests {
 				std::cout << "PASS: " << name << std::endl;
 			} catch (const std::exception& e) {
 				++failures;
-				std::cerr << "FAIL: " << name << ": " << e.what() << '\n';
+				std::cerr << failureReport(name, e.what()) << '\n';
 			} catch (...) {
 				++failures;
-				std::cerr << "FAIL: " << name << ": unknown exception\n";
+				std::cerr << failureReport(name, "unknown exception") << '\n';
 			}
 		}
 		std::cout << tests.size() - failures << '/' << tests.size() << ' ' << suite << " groups passed\n";
