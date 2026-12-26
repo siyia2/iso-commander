@@ -797,6 +797,11 @@ The sort setting influences chunk size, but these jobs bypass the ordinary
 sort slot limit. The caller joins the coordinators before repainting.
 Database cleanup and both filter projections share the contiguous partitioner in `processChunks()`.
 
+Both interfaces limit each USB batch to one job per effective pool worker.
+Each ISO-to-device pair counts separately. The TUI first rejects selections
+that cannot fit, then checks the validated pair count before confirmation.
+An oversized mapping returns to the editor with the input preserved.
+
 The USB writer shares task submission and progress initialization across
 silent and visible runs. Silent runs retain argument order and wait for every
 job. Visible runs sort indices by natural filename order, then by device

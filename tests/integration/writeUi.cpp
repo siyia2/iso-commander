@@ -9,6 +9,7 @@
 
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.cancellation;
+import isocmd.backend.threadpool.threadpool;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.editor.bindings.hotkeys;
 import isocmd.backend.config.settings;
@@ -243,6 +244,18 @@ namespace isocmd_tests {
 			std::cout << "TEST-LIVE-DEVICES-DONE\n" << std::flush;
 		}
 
+		/** @brief Three targets for one image must be reduced to the two-worker limit. */
+		void checkMappedJobLimit(const IsoInfo& iso) {
+			auto& pool = getStaticThreadPool();
+			pool.resize(2);
+			const auto pairs = WriteMapping::collectWithDevices({iso}, fakeDevices, fakeValidate, false);
+			CHECK(pairs.size() == 2);
+			CHECK(pairs[0].second == "/dev/zero" && pairs[1].second == "/dev/null");
+			// The following three-target fixture must also work on two-core hosts.
+			pool.resize(3);
+			std::cout << "TEST-JOB-LIMIT-DONE\n" << std::flush;
+		}
+
 		/** @brief Replace one selected target between initial validation and confirmation. */
 		void checkChangedTarget(const std::vector<IsoInfo>& isos) {
 			static bool replaced = false;
@@ -280,6 +293,7 @@ namespace isocmd_tests {
 			std::cout<<"TEST-MAPPING-CANCELLED\n"<<std::flush;
 			checkLiveDevices(isos);
 			checkChangedTarget(isos);
+			checkMappedJobLimit(isos.front());
 			configCache.set("checksum_verification", "on");
 			g_drainingManager.reserveDevice("/dev/zero");
 			auto mappings = WriteMapping::collectWithDevices(isos, fakeDevices, validateAfterDrain, false);

@@ -113,16 +113,16 @@ namespace MappingPrompt {
 	}
 
 	/**
-	 * @brief Validates whether the number of selected ISOs exceeds the thread pool capacity.
+	 * @brief Reject a batch that exceeds the effective worker limit.
 	 *
-	 * @param pool Reference to the application thread pool.
-	 * @param selectedIsos Vector of ISO files chosen by the user.
+	 * @param limit Effective thread pool size.
+	 * @param jobCount Minimum jobs before mapping or actual jobs after validation.
 	 * @param wt The active write theme configuration.
 	 * @return true If the selection limit has been exceeded.
 	 * @return false If within safe execution limits.
 	 */
-	bool checkWriteJobsExceedThreadPool(ThreadPool& pool, const std::vector<IsoInfo>& selectedIsos, const WriteTheme& wt) {
-		if (selectedIsos.size() <= pool.threadCount()) {
+	bool checkWriteJobsExceedThreadPool(std::size_t limit, std::size_t jobCount, const WriteTheme& wt) {
+		if (jobCount <= limit) {
 			return false;
 		}
 		auto render = [&] {
@@ -132,7 +132,7 @@ namespace MappingPrompt {
 			          << wt.colorFailure << "Error: "
 			          << UI::Palette::Yellow << "write2usb"
 			          << wt.colorFailure << " selection limit" << wt.colorFailure << " is "
-			          << wt.colorWarning << pool.threadCount()
+			          << wt.colorWarning << limit
 			          << wt.colorFailure << " (thread pool size)."
 			          << wt.speedCol << "\n";
 		};
@@ -555,8 +555,9 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 	std::vector<IsoInfo> sortedIsos;
 	while (true) {
 		TerminalStateGuard termGuard;
-		ThreadPool& pool = getStaticThreadPool();
-		if (MappingPrompt::checkWriteJobsExceedThreadPool(pool, selectedIsos, wt)) {
+		// Every selected ISO requires at least one target.
+		const auto limit = getStaticThreadPool().threadCount();
+		if (MappingPrompt::checkWriteJobsExceedThreadPool(limit, selectedIsos.size(), wt)) {
 			return {};
 		}
 
@@ -612,7 +613,8 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 			continue;
 		}
 
-		if (validPairs.empty()) {
+		// One ISO can map to several devices. Keep an oversized mapping editable.
+		if (validPairs.empty() || MappingPrompt::checkWriteJobsExceedThreadPool(limit, validPairs.size(), wt)) {
 			pendingInput = std::move(mainInputString);
 			continue;
 		}

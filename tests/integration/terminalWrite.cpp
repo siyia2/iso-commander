@@ -37,6 +37,26 @@ namespace isocmd_tests {
 		return end;
 	}
 
+	/** @brief Reject excess targets before confirmation and allow editing at the limit. */
+	static std::size_t checkMappedJobLimit(TerminalSession& term, std::size_t start) {
+		auto end = waitForNewInput(term, start);
+		const std::string allowed = "1>/dev/zero;1>/dev/null";
+		const auto oversized = allowed + ";1>/dev/full";
+		term.send(oversized + "\n");
+		const auto pause = term.waitFor(terminal_sync::pause, end);
+		const auto error = plain(std::string_view(term.output).substr(end, pause - end));
+		CHECK(has(error, "selection limit is 2 (thread pool size)."));
+		CHECK(!has(error, "ERASE ALL DATA"));
+		term.send("\n");
+		end = waitForNewInput(term, pause);
+		CHECK(inputRow(term, end).ends_with(oversized));
+		term.send("\x15" + allowed + "\n");
+		const auto confirm = waitForNewInput(term, end);
+		CHECK(has(listFrame(term, end, confirm), "ERASE ALL DATA"));
+		term.send("y\n");
+		return term.waitFor("TEST-JOB-LIMIT-DONE", confirm);
+	}
+
 	/** @brief A missing target rejects both pairs and reopens selection with fresh devices. */
 	static std::size_t checkChangedTarget(TerminalSession& term, std::size_t start) {
 		auto end = waitForNewInput(term, start);
@@ -151,6 +171,7 @@ namespace isocmd_tests {
 				end = term.waitFor("TEST-MAPPING-CANCELLED", end);
 				end = checkLiveRefresh(term, end);
 				end = checkChangedTarget(term, end);
+				end = checkMappedJobLimit(term, end);
 				const auto busyStart = end;
 				end = waitForNewInput(term, end);
 				CHECK(has(listFrame(term, busyStart, end), "[BUSY]"));
@@ -183,7 +204,7 @@ namespace isocmd_tests {
 				term.send("1>/dev/zero;2>/dev/null\n"); end = waitForNewInput(term, end);
 				term.send("y\n");
 				term.waitFor("TEST-WRITE-UI-PASS", end); term.waitForExit();
-				// The changed-target check adds mapping, confirmation and retry to the
+				// Changed-target and job-limit checks add three sessions each to the
 				// original nine sessions: initial cancellation, live refresh,
 				// mapping attempt, retry, confirmation, decline/retry, confirmation,
 				// and the final mapping/confirmation pair.
@@ -192,7 +213,7 @@ namespace isocmd_tests {
 					pos += std::string_view(terminal_sync::input).size()) {
 					++sessions;
 				}
-				CHECK(sessions == 12);
+				CHECK(sessions == 15);
 			} catch (...) { printOutput(term.output); throw; }
 			std::cout<<"PASS: USB mapping, confirmation and task results\n";
 			return 0;

@@ -306,7 +306,10 @@ unavailable, it scans about every 300 ms. Mount changes and periodic
 status checks update the labels independently of full discovery.
 After confirmation, the program rechecks the selected targets.
 A failed check returns to selection without starting any writes.
-The number of simultaneous USB write jobs cannot exceed the thread pool size.
+Each target device counts as one write job, even when multiple devices
+receive the same ISO. Both interactive and command-line batches are limited
+to the effective thread pool size. An oversized batch starts no writes.
+In interactive mode, edit the mapping to reduce the number of targets.
 .SS Boot compatibility
 .TP
 .B Windows 10/11
