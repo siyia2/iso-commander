@@ -373,7 +373,7 @@ static void checkDisposableDevice(const fs::path& sandbox, const fs::path& backi
 	CHECK(posix::lstat(sandbox.c_str(), &ss) == 0 && posix::isDirectory(ss.st_mode) && ss.st_uid == 0 && (ss.st_mode&077) == 0);
 	CHECK(posix::lstat(backing.c_str(), &bs) == 0 && posix::isRegular(bs.st_mode) && bs.st_uid == 0 && bs.st_nlink == 1);
 	if (verifyOnly) {
-		CHECK(device == (backingName == "backing.img" ? "/dev/testa" : "/dev/testb"));
+		CHECK(device == (backingName == "backing.img" ? "/dev/sdzzy" : "/dev/sdzzz"));
 	} else {
 		CHECK(device.starts_with("/dev/loop") && device.size()>9 &&
 			std::all_of(device.begin()+9, device.end(), [](char c) {return c >= '0'&&c <= '9';}));

@@ -99,14 +99,24 @@ namespace {
 		return false;
 	}
 
+	/** @brief True only for whole disk names of the form sdX (sda, sdc, sdaa). */
+	static bool isSdDiskName(std::string_view name) {
+		return name.size() > 2 && name.starts_with("sd") &&
+			std::ranges::all_of(name.substr(2), [](char c) { return c >= 'a' && c <= 'z'; });
+	}
+
 	/**
 	 * @brief The single definition of an eligible drive, cheapest checks first.
 	 *
 	 * @param name Kernel disk name (e.g. sdc).
 	 * @param paths Filesystem locations used to query device metadata.
-	 * @return true if the disk is removable and USB-attached.
+	 * @return true if the disk is named sdX, removable and USB-attached.
 	 */
 	static bool isRemovableUsbDisk(const std::string& name, const DeviceDiscoveryPaths& paths) {
+		if (!isSdDiskName(name)) {
+			return false;
+		}
+
 		const fs::path sysPath = paths.sysBlock / name;
 		const auto removable = readTrimmedSysfsAttribute(sysPath / "removable");
 		if (!removable || *removable != "1") {
@@ -151,8 +161,8 @@ std::vector<DeviceIdentity> captureDeviceIdentities(
 /**
  * @brief Returns true if @p devicePath is a removable USB block device.
  *
- * Resolves symlinks (e.g. /dev/disk/by-id/...), requires a whole disk
- * whose sysfs "removable" attribute reads "1", and confirms USB
+ * Resolves symlinks (e.g. /dev/disk/by-id/...), requires the target to be a
+ * whole sdX disk whose sysfs "removable" attribute reads "1", and confirms USB
  * ancestry. Fails closed on any error.
  *
  * @param devicePath Block-device path (must start with /dev/).
@@ -180,8 +190,7 @@ bool isRemovableUsbDevice(const std::string& devicePath, const DeviceDiscoveryPa
 /**
  * @brief Enumerates removable USB block devices visible in /sys/block.
  *
- * Skips loop devices, RAM disks, zram devices, and any name ending in a
- * digit. Each remaining device must pass isRemovableUsbDevice.
+ * Only whole sdX disks that pass isRemovableUsbDevice are returned.
  *
  * @param paths Filesystem roots for device discovery.
  * @return Device paths under paths.dev (normally /dev).
@@ -192,13 +201,8 @@ std::vector<std::string> getRemovableUsbDevices(const DeviceDiscoveryPaths& path
 	try {
 		for (const auto& entry : fs::directory_iterator(paths.sysBlock)) {
 			const auto name = entry.path().filename().string();
-			if (name.starts_with("loop") || name.starts_with("ram") || name.starts_with("zram") ||
-				(!name.empty() && std::isdigit(static_cast<unsigned char>(name.back())))) {
-				continue;
-			}
-
 			const auto devPath = (paths.dev / name).string();
-			if (isRemovableUsbDevice(devPath, paths)) {
+			if (isSdDiskName(name) && isRemovableUsbDevice(devPath, paths)) {
 				devices.push_back(devPath);
 			}
 		}

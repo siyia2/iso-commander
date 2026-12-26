@@ -35,11 +35,13 @@ namespace isocmd_tests {
 		device("loop0", "1\n", true); device("ramdisk", "1\n", true);
 		device("zram0", "1\n", true); device("sda1", "1\n", true);
 		device("sde", "1\n", true); fs::remove(paths.dev/"sde");
+		// Removable and USB, but not named sdX.
+		device("testa", "1\n", true); device("xvda", "1\n", true);
 		const auto a = (paths.dev/"sda").string();
 		const auto alias = paths.dev/"disk/by-id/usb-test";
 		fs::create_symlink(paths.dev/"sda", alias);
 		CHECK(isRemovableUsbDevice(a, paths) && isRemovableUsbDevice(alias.string(), paths));
-		for (const auto* name : {"sdb", "sdc", "sdd", "sde", "missing"}) {
+		for (const auto* name : {"sdb", "sdc", "sdd", "sde", "sda1", "testa", "xvda", "missing"}) {
 			CHECK(!isRemovableUsbDevice((paths.dev/name).string(), paths));
 		}
 		CHECK(!isRemovableUsbDevice("/outside/sda", paths));

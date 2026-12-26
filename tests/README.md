@@ -259,7 +259,7 @@ bytes, alignment padding, completion flag and untouched trailing byte.
 The end-to-end `w2usb` CLI suite creates a second 16 MiB backing file and
 runs 26 independent scenarios against the two disposable loops. A private
 mount namespace replaces `/dev` with a fresh tmpfs (only two verified block
-nodes, `/dev/testa` and `/dev/testb`, plus minimal character devices and a
+nodes, `/dev/sdzzy` and `/dev/sdzzz`, plus minimal character devices and a
 private devpts instance). A synthetic `/sys/block` supplies removable USB
 metadata, capacity and in-flight counters. Both aliases are independently
 checked with `LOOP_GET_STATUS64` against their root-owned backing files;

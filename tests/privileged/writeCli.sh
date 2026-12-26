@@ -10,8 +10,8 @@ sandbox=${ISOCMD_TEST_SANDBOX:?}
 app="$sandbox/isocmd-cli"
 verify="$sandbox/isocmd-privileged-tests"
 self="$sandbox/write-cli-tests.sh"
-a=/dev/testa
-b=/dev/testb
+a=/dev/sdzzy
+b=/dev/sdzzz
 sys="$sandbox/write-sys-block"
 . "$sandbox/cli-helpers.sh"
 
@@ -57,7 +57,7 @@ if [ "$1" = setup ]; then
     mknod -m 600 "$b" b 7 "$minor_b"
     printf '%s\n' "$sandbox" >/dev/.isocmd-write-fixture
     mkdir -p "$sys"
-    for name in testa testb; do
+    for name in sdzzy sdzzz; do
         mkdir -p "$sys/$name/device"
         printf '1\n' >"$sys/$name/removable"
         printf '1234\n' >"$sys/$name/idVendor"
@@ -198,8 +198,8 @@ case "$scenario" in
         cli_capture 'w2usb: mounted target rejection' w2usb "$PWD/a.iso" "$a"
         validation_result; cli_has stderr "'$a' or its partitions are mounted"; cli_expect_rc 1 ;;
     busy)
-        printf '0 1\n' >"$sys/testa/inflight"
-        trap 'printf "0 0\\n" >"$sys/testa/inflight"' EXIT
+        printf '0 1\n' >"$sys/sdzzy/inflight"
+        trap 'printf "0 0\\n" >"$sys/sdzzy/inflight"' EXIT
         cli_capture 'w2usb: busy target rejection' w2usb --silent "$PWD/a.iso" "$a"
         validation_result; cli_has stderr "'$a' has pending kernel-level tasks"; cli_expect_rc 1 ;;
     invalid-image-silent)
