@@ -11,7 +11,7 @@ import std;
 import isocmd.backend.ops.shared.results;
 
 /** @brief Select the handler and the options accepted before the first path. */
-enum class CliAction { Mount, Umount, Convert, WriteUsb };
+enum class CliAction { Mount, Umount, Import, Convert, WriteUsb };
 
 /**
  * @brief Stores parsed command-line arguments and action options.
@@ -91,6 +91,9 @@ namespace IsoCli {
  */
 int handleMount(const ParsedArgs& args);
 
+/** @brief Import ISO paths into the database without mounting them. */
+int handleImport(const ParsedArgs& args);
+
 /**
  * @brief Executes the non-interactive unmount operation.
  *
@@ -110,7 +113,7 @@ int handleConvert(const ParsedArgs& args);
 int handleWriteUsb(const ParsedArgs& args);
 
 /**
- * @brief Primary entry point for handling mount/umount/convert/write CLI commands.
+ * @brief Primary entry point for handling non-interactive commands.
  */
 export int handleCliOps(int argc, char* argv[]);
 
@@ -119,6 +122,9 @@ namespace IsoCli {
 	void printSummary(std::string_view operation, const OperationResultCounts& counts);
 	/** @brief Deduplicate accepted command operands before scheduling. */
 	using InputSet = std::unordered_set<std::string>;
+
+	/** @brief Match ISO filenames for mount and import. */
+	bool acceptsIso(const std::filesystem::path& path);
 
 	/**
 	 * @brief Collect distinct eligible input paths and report invalid operands separately.

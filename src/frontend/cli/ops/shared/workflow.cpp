@@ -113,6 +113,17 @@ void IsoCli::errMsg(std::string_view msg) {
 }
 
 /**
+ * @brief Check the filename extension for an ISO image without regard to case.
+ */
+bool IsoCli::acceptsIso(const fs::path& path) {
+	auto ext = path.extension().string();
+	for (char& ch : ext) {
+		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+	}
+	return ext == ".iso";
+}
+
+/**
  * @brief Recursion skips symlinks. Explicit input paths still follow them.
  */
 static void scanDirectory(const fs::path& dir, const ParsedArgs& args, int depth, InputSet& files,
@@ -164,7 +175,9 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 				}
 				warnMsg(args.silentMode, invalid, raw);
 			} else if (fs::is_directory(path)) {
-				disableInput();
+				if (args.action != CliAction::Import) {
+					disableInput();
+				}
 				if (!args.silentMode) {
 					const std::string depth = args.maxDepth == 0 ? "surface scan"
 						: "max depth: " + (args.maxDepth < 0 ? "unlimited" : std::to_string(args.maxDepth));

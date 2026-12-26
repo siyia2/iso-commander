@@ -68,6 +68,8 @@ static bool parseAction(const std::string& arg, ParsedArgs& out) {
 		out.action = CliAction::Convert;
 	} else if (arg == "w2usb") {
 		out.action = CliAction::WriteUsb;
+	} else if (arg == "import") {
+		out.action = CliAction::Import;
 	} else if (arg == "mount") {
 		out.action = CliAction::Mount;
 	} else if (arg == "umount" || arg == "unmount") {
@@ -83,7 +85,7 @@ static bool parseAction(const std::string& arg, ParsedArgs& out) {
  */
 static bool parseDepthOption(const std::string& arg, ParsedArgs& out) {
 	if (out.action == CliAction::WriteUsb || out.action == CliAction::Umount) {
-		return rejectOption("Option '", arg, "' is only supported by mount and c2iso.");
+		return rejectOption("Option '", arg, "' is only supported by mount, import and c2iso.");
 	}
 	const auto value = arg.substr(2);
 	try {
@@ -169,10 +171,7 @@ static bool parseArgs(int argc, char* argv[], ParsedArgs& out) {
  */
 
 /**
- * @brief Primary entry point for handling mount/umount/convert/write CLI commands.
- *
- * Parses arguments via parseArgs(), then dispatches to handleMount(),
- * handleUmount(), or (with c2iso / w2usb) handleConvert() / handleWriteUsb().
+ * @brief Parse arguments and dispatch the selected CLI action.
  *
  * @param argc Argument count from main.
  * @param argv Argument vector from main.
@@ -191,6 +190,9 @@ int handleCliOps(int argc, char* argv[]) {
 	ParsedArgs args;
 	if (!parseArgs(argc, argv, args)) {
 		return 1;
+	}
+	if (args.action == CliAction::Import) {
+		return handleImport(args);
 	}
 	if (args.action == CliAction::Convert) {
 		return handleConvert(args);

@@ -170,6 +170,16 @@ namespace isocmd_tests {
 		fs::remove(db);
 	}
 
+	/** @brief A cancelled import must leave the saved snapshot intact. */
+	static void testCancelledImport() {
+		const auto before = readFile(GlobalState::databaseFilePath);
+		const std::atomic<bool> cancelled{true};
+		const auto result = saveToDatabase({"/cancelled.iso"}, &cancelled);
+		CHECK(result.status != DatabaseSaveStatus::Updated);
+		CHECK(result.added == 0);
+		CHECK(readFile(GlobalState::databaseFilePath) == before);
+	}
+
 	/**
 	 * @brief Exercise database persistence and concurrent updates.
 	 */
@@ -196,6 +206,7 @@ namespace isocmd_tests {
 		CHECK(saveToDatabase({b, a}).status == DatabaseSaveStatus::Unchanged);
 		std::vector<std::string> loaded;
 		loadFromDatabase(loaded); CHECK(loaded == std::vector<std::string>({a, b}));
+		testCancelledImport();
 		// Concurrent writers with overlapping paths: each unique path persists once.
 		std::vector<std::string> expected{a, b};
 		for (int i = 0; i<32; ++i) {

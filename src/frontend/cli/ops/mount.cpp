@@ -10,20 +10,8 @@ module isocmd.frontend.cli.automation;
 import std;
 import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
-namespace fs = std::filesystem;
 
 using namespace IsoCli;
-
-/**
- * @brief Check the filename extension for an ISO image without regard to case.
- */
-static bool acceptsIso(const fs::path& path) {
-	auto ext = path.extension().string();
-	for (char& ch : ext) {
-		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-	}
-	return ext == ".iso";
-}
 
 /**
  * @brief Mounts ISO files supplied as command-line arguments.

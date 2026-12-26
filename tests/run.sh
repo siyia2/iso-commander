@@ -56,7 +56,7 @@ expect_error "Unknown action: 'not-an-action'." not-an-action
 expect_error "Unknown action: 'not-an-action'." not-an-action dummy
 expect_error "Unknown option '--invalid'." --invalid
 expect_error "Option '--silent' must follow the action keyword." --silent
-for action in mount umount unmount c2iso w2usb; do
+for action in import mount umount unmount c2iso w2usb; do
     for flag in --invalid -x --; do
         expect_error "Unknown option '$flag'." "$action" "$flag"
         expect_error "Unknown option '$flag'." "$action" --silent "$flag" dummy
@@ -64,7 +64,7 @@ for action in mount umount unmount c2iso w2usb; do
     done
 done
 # Parser failures remain visible even when --silent follows a negative depth.
-for action in mount c2iso; do
+for action in import mount c2iso; do
     expect_error "Invalid depth option: '-dinvalid'." "$action" -d-1 -dinvalid --silent
     expect_error "Unknown option '--invalid'." "$action" -d-1 --invalid --silent
 done
@@ -78,7 +78,7 @@ expect_error "Option '-d0' must precede all paths." c2iso dummy -d0
 expect_error 'ISO paths must precede device paths' w2usb /dev/isocmd-test-does-not-exist dummy.iso
 expect_error "Option '--silent' must precede all paths." w2usb dummy.iso --silent
 expect_error "Option '--verify' must precede all paths." w2usb dummy.iso --verify
-for action in mount umount unmount c2iso; do
+for action in import mount umount unmount c2iso; do
     expect_error "Option '--verify' is only supported by w2usb." "$action" --verify dummy
     expect_error "Option '--verify' is only supported by w2usb." "$action" --silent --verify dummy
 done
@@ -90,15 +90,15 @@ expect_error "Unknown option '--ccd'." c2iso dummy --ccd
 for flag in --bin --img --mdf --nrg --daa --gbi --uif --b5i --bwi --cdi --pdi; do
     expect_error "Option '$flag' must follow the action keyword." "$flag" c2iso
     expect_error "Option '$flag' must precede all paths." c2iso dummy "$flag"
-    for action in mount umount unmount w2usb; do
+    for action in import mount umount unmount w2usb; do
         expect_error "Option '$flag' is only supported by c2iso." "$action" --silent "$flag" dummy
     done
 done
 # Depth options must be rejected before dispatch, even in silent mode.
 for action in w2usb umount unmount; do
     for depth in -d1 -d0 -d-1 -dinvalid -d; do
-        expect_error "Option '$depth' is only supported by mount and c2iso." "$action" "$depth" dummy
-        expect_error "Option '$depth' is only supported by mount and c2iso." "$action" --silent "$depth" dummy
+        expect_error "Option '$depth' is only supported by mount, import and c2iso." "$action" "$depth" dummy
+        expect_error "Option '$depth' is only supported by mount, import and c2iso." "$action" --silent "$depth" dummy
     done
 done
 
@@ -121,3 +121,83 @@ if [ "$(id -u)" -ne 0 ]; then
 else
     printf '%s\n' 'SKIP: unprivileged CLI permission checks (root)'
 fi
+
+# Import uses its own HOME so earlier unit fixtures cannot influence the merge.
+(
+    import_summary() {
+        cli_line stdout 'ImportISO summary:'
+        cli_line stdout " Found:  $1"
+        cli_line stdout " New:    $2"
+    }
+    export HOME="$sandbox/import-home"
+    mkdir -p "$HOME" import-work
+    cd import-work
+    mkdir -p images/nested empty-dir
+    dbdir="$HOME/.local/share/isocmd/database"
+    db="$dbdir/iso_commander_database.txt"
+    expect_error 'import requires at least one path.' import --silent
+    expect_error "Option '-d0' must precede all paths." import images -d0
+    cli_run 'import: empty scan' 0 import empty-dir
+    import_summary 0 0
+    cli_empty stderr
+    cli_pass
+
+    touch 'images/one image.ISO' images/nested/two.iso images/ignore.bin extra.iso
+    ln -s "$PWD/extra.iso" images/link.iso
+    cli_run 'import: depth, mixed case and duplicate operands' 0 import -d0 images 'images/one image.ISO'
+    import_summary 1 1
+    cli_empty stderr
+    printf '%s\n' "$PWD/images/one image.ISO" >expected-db
+    cmp expected-db "$db" || cli_fail 'unexpected surface scan'
+    cli_pass
+
+    cli_run 'import: repeat scan' 0 import -d0 images
+    import_summary 1 0
+    cli_empty stderr
+    cmp expected-db "$db" || cli_fail 'duplicate import'
+    cli_pass
+
+    rm 'images/one image.ISO'
+    cli_run 'import: recursive silent import and explicit symlink' 0 import --silent images images/link.iso
+    cli_quiet
+    printf '%s\n' "$PWD/images/nested/two.iso" "$PWD/extra.iso" >>expected-db
+    sort expected-db >expected-sorted
+    sort "$db" >actual-sorted
+    cmp expected-sorted actual-sorted || cli_fail 'incorrect merge or stale row removed'
+    [ ! -e "$dbdir/iso_commander_path_database.txt" ] || cli_fail 'updated folder history'
+    cli_pass
+
+    touch valid.iso
+    cli_run 'import: partial import' 1 import missing.iso valid.iso images/ignore.bin
+    cli_has stderr 'does not exist'
+    cli_has stderr 'is not an ISO file'
+    import_summary 1 1
+    grep -Fxq "$PWD/valid.iso" "$db" || cli_fail 'missing valid path'
+    cli_pass
+
+    mkdir batch
+    for i in $(seq 1 116); do touch "batch/$i.iso"; done
+    cli_run 'import: seed alignment fixture' 0 import --silent batch
+    cli_quiet
+    cli_pass
+    for i in $(seq 117 124); do touch "batch/$i.iso"; done
+    cli_run 'import: align counts of different widths' 0 import batch
+    import_summary 124 8
+    cli_empty stderr
+    cli_pass
+
+    cp "$db" original-db
+    bad=$(printf 'two\nlines.iso')
+    touch "$bad"
+    cli_run 'import: unrepresentable database row' 1 import --silent "$bad"
+    cli_quiet
+    cmp original-db "$db" || cli_fail 'stored a multiline path'
+    cli_pass
+
+    rm "$db"
+    mkdir "$db"
+    cli_run 'import: database failure remains visible' 1 import --silent valid.iso
+    cli_empty stdout
+    cli_has stderr 'Failed to update the ISO database.'
+    cli_pass
+)

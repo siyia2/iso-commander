@@ -47,8 +47,9 @@ export {
 		std::size_t added = 0;
 	};
 
-	/** @brief Merge under the sidecar lock, retaining the newest complete rows within 1 MiB. */
-	DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO);
+	/** @brief Merge under the sidecar lock, retaining the newest complete rows within 1 MiB. Optional cancellation applies until replacement. */
+	DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO,
+		const std::atomic<bool>* cancelled = nullptr);
 
 	/**
 	 * @brief Removes database entries whose paths no longer exist on disk.

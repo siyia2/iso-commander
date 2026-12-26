@@ -11,6 +11,9 @@ isocmd \- manage ISO images, convert disc images and write bootable USB media
 .B isocmd
 .RB { \-v | \-\-version }
 .br
+.B isocmd import
+.RI [ options ] " path ..."
+.br
 .B isocmd mount
 .RI [ options ] " path ..."
 .br
@@ -43,6 +46,18 @@ for filenames beginning with a hyphen.
 .TP
 .BR \-v ", " \-\-version
 Show the program version and exit.
+.TP
+.B import
+Import ISO files from one or more files or directories into the current
+user's database. No root privileges are required. Directory scans are
+recursive by default and skip symbolic links. Explicit paths follow links.
+Matching is case-insensitive by extension. Duplicate canonical paths
+are ignored. The command leaves folder history unchanged and does not
+prune missing paths. The usual 1 MiB database limit still applies.
+The summary shows how many distinct eligible paths were found (Found)
+and how many were newly added to the database (New).
+Valid discoveries are saved even when another path fails, with exit
+status 1. Cancelling before replacement discards the pending import.
 .TP
 .B mount
 Mount ISO files or recursively scan directories for ISO files and mount
@@ -94,9 +109,7 @@ setting.
 .TP
 .BI \-d N
 Maximum recursion depth for directory scans by
-.B mount
-and
-.BR c2iso .
+.BR mount ", " import " and " c2iso .
 Depth 0 scans only the specified directories. The default is unlimited;
 negative values also select unlimited depth. Rejected by
 .BR umount ", " unmount " and " w2usb .
@@ -113,7 +126,7 @@ in any order before the first path.
 .SH EXIT STATUS
 Non-interactive commands return 0 on success and 1 on error or
 cancellation, including failure or cancellation of requested verification.
-Mount, unmount and conversion commands can return 0 when no eligible
+Import, mount, unmount and conversion commands can return 0 when no eligible
 files or mount points are found and no errors occur.
 .PP
 Already-mounted images and conversions with an existing output ISO are
@@ -133,6 +146,14 @@ and database
 usage use a spaced slash separator.
 Capacity checks use exact byte counts.
 .SH EXAMPLES
+.SS Database import
+.TP
+.B isocmd import /path/to/images /other/disc.iso
+Import ISO files from a directory tree and an individual file.
+.TP
+.B isocmd import \-\-silent \-d0 /path/to/downloads
+Import only ISO files directly inside the directory. An unchanged database
+is a successful result.
 .SS Mounting and unmounting
 .TP
 .B isocmd mount a.iso b.iso

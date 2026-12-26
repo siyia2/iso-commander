@@ -153,7 +153,7 @@ namespace {
 	};
 
 	/** @brief Acquire the stable cross-process writer lock before reading or modifying the database. */
-	int lockDatabaseWriter() {
+	int lockDatabaseWriter(const std::atomic<bool>* cancelled = nullptr) {
 		const auto path = GlobalState::databaseFilePath + ".lock";
 		const int fd = posix::open(path.c_str(), posix::kO_RDWR | posix::kO_CREAT |
 			posix::kO_CLOEXEC | posix::kO_NOFOLLOW, 0600);
@@ -161,7 +161,7 @@ namespace {
 			return -1;
 		}
 		while (posix::flock(fd, posix::kLOCK_EX) != 0) {
-			if (posix::error() == posix::kEINTR) {
+			if (posix::error() == posix::kEINTR && !(cancelled && cancelled->load())) {
 				continue;
 			}
 			posix::close(fd);
@@ -212,7 +212,8 @@ namespace {
 	 * @brief Serialize the retained suffix and replace the database atomically.
 	 * Imports also require successful parent directory sync.
 	 */
-	bool atomicWriteCache(const std::filesystem::path& path, DatabaseRows& rows, DatabaseWrite mode) {
+	bool atomicWriteCache(const std::filesystem::path& path, DatabaseRows& rows, DatabaseWrite mode,
+		const std::atomic<bool>* cancelled = nullptr) {
 		std::string output;
 		output.reserve(trimCacheToByteLimit(rows));
 		for (const auto& row : rows) {
@@ -229,7 +230,7 @@ namespace {
 		const bool written = posix::fchmod(fd, 0644) == 0 &&
 			writeRows(fd, output, mode) && posix::fsync(fd) == 0;
 		const bool closed = posix::close(fd) == 0;
-		if (!written || !closed ||
+		if (!written || !closed || (cancelled && cancelled->load()) ||
 		    std::rename(temp.c_str(), path.c_str()) != 0) {
 			posix::unlink(temp.c_str());
 			return false;
@@ -352,7 +353,8 @@ namespace {
 } // namespace
 
 /** @brief Merge a batch only after a complete read or a confirmed first import. */
-DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO) {
+DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO,
+	const std::atomic<bool>* cancelled) {
 	if (discoveredISO.empty()) {
 		return {DatabaseSaveStatus::Unchanged};
 	}
@@ -365,8 +367,8 @@ DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO)
 
 	std::lock_guard<std::mutex> fileLock(dbFileMutex);
 
-	Snapshot writer{lockDatabaseWriter()};
-	if (writer.fd < 0) {
+	Snapshot writer{lockDatabaseWriter(cancelled)};
+	if (writer.fd < 0 || (cancelled && cancelled->load())) {
 		return {};
 	}
 
@@ -399,7 +401,7 @@ DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO)
 		return {DatabaseSaveStatus::Unchanged};
 	}
 
-	if (!atomicWriteCache(cachePath, combinedCache, DatabaseWrite::Import)) {
+	if (!atomicWriteCache(cachePath, combinedCache, DatabaseWrite::Import, cancelled)) {
 		return {};
 	}
 

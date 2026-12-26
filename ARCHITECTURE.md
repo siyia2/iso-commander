@@ -117,10 +117,10 @@ while their implementations are in `src/`. Module names follow their interface p
 The TUI coordinates batches through `tui.ops.convert`, `tui.ops.cpMvRm.workflow`
 and `tui.ops.mount`. The backend declares file-operation worker inputs and
 execution in `isocmd.backend.ops.cpMvRm.engine`. The shared progress renderer has its
-own `isocmd.frontend.util.output.bar.progress` interface. The mount and conversion CLI handlers
+own `isocmd.frontend.util.output.bar.progress` interface. The mount, import and conversion CLI handlers
 share `collectInputs()` and its recursive directory scanner, `scanDirectory()`,
 in [`src/frontend/cli/ops/shared/workflow.cpp`](src/frontend/cli/ops/shared/workflow.cpp).
-Each handler supplies its own file acceptance predicate. The conversion CLI
+Mount and import share `acceptsIso()`. The conversion CLI
 optionally filters the collected canonical paths by selected filename extensions
 before estimating output sizes, announcing the batch or scheduling workers.
 
@@ -161,12 +161,19 @@ from their respective interfaces (`tui.nav.pagination`,
 `handleCliOps()` in
 [`src/frontend/cli/automation.cpp`](src/frontend/cli/automation.cpp) parses arguments into
 a module-private `ParsedArgs` with a single `CliAction` value and dispatches to `handleMount()`, `handleUmount()`,
-`handleConvert()` or `handleWriteUsb()`. Their implementations are in the
-corresponding `convert.cpp`, `mount.cpp`, `umount.cpp`, and `write.cpp` files in `src/frontend/cli/ops/`. CLI execution returns before interactive
+`handleImport()`, `handleConvert()` or `handleWriteUsb()`. Each handler lives in the
+corresponding action file in `src/frontend/cli/ops/`. CLI execution returns before interactive
 menu initialization and does not acquire the interactive single-instance lock.
 
+`import` requires explicit operands and merges canonical ISO paths through
+`saveToDatabase()` once per scan. It leaves terminal input, folder history and
+stale entries alone, subject to normal database capacity limits. Path errors
+allow a partial import and produce exit status 1. Only this caller supplies
+a cancellation flag to interrupt the writer lock wait and check for cancellation
+before atomic replacement.
+
 The CLI controls validation, silent mode and exit codes. The shared command
-implementation in `src/frontend/cli/ops/shared/workflow.cpp` collects mount and conversion
+implementation in `src/frontend/cli/ops/shared/workflow.cpp` collects mount, import and conversion
 inputs and prints grouped summaries through `printSummary()`. Interactive
 results use `verbosePrint()`. Both call `formatVerboseLine()` for individual
 entries. After each handler validates its paths,
