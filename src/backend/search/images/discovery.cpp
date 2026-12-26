@@ -36,24 +36,40 @@ static bool matchesImageFormat(const fs::path& path, std::optional<ImageFormat> 
 static void scanPathsParallel(std::vector<SearchGroup> groups,
 	std::optional<ImageFormat> kind, int maxDepth, FileSymlinks links,
 	const SearchCallbacks& callbacks, std::atomic<std::size_t>& totalFiles,
-	std::unordered_set<std::string>& discoveredImagePaths) {
+	std::unordered_set<std::string>& discoveredImagePaths,
+	const std::unordered_set<std::string>& extensions = {}) {
 	// Only single-format searches use a cache snapshot. It outlives every submitted job.
 	const auto cacheSet = kind ? imageCaches.lookupSnapshot(*kind) : std::unordered_set<std::string>{};
-	auto& pool = getStaticThreadPool();
-	WorkerGroup<std::unordered_set<std::string>> scans(pool, groups.size());
-	for (auto& group : groups) {
-		scans.submit([group = std::move(group), kind, maxDepth, links, &cacheSet, &callbacks, &totalFiles]() mutable {
-			std::unordered_set<std::string> matches;
-			traverseSearchGroup(std::move(group), callbacks, totalFiles, [&](const fs::path& path) {
-				if (matchesImageFormat(path, kind) && !cacheSet.contains(path.native())) {
-					matches.insert(path.native());
+	const auto scan = [&](SearchGroup group) {
+		std::unordered_set<std::string> matches;
+		traverseSearchGroup(std::move(group), callbacks, totalFiles, [&](const fs::path& path) {
+			if (!extensions.empty()) {
+				const auto suffix = filenameExtension(path.native());
+				if (suffix.size() != 4 || !std::ranges::any_of(extensions, [&](const auto& ext) {
+					return matchesExtension(suffix.substr(1), ext);
+				})) {
+					return;
 				}
-			}, maxDepth, true, links);
-			return matches;
-		});
+			}
+			if (matchesImageFormat(path, kind) && !cacheSet.contains(path.native())) {
+				matches.insert(path.native());
+			}
+		}, maxDepth, true, links);
+		return matches;
+	};
+	if (!kind && groups.size() == 1) {
+		discoveredImagePaths.merge(scan(std::move(groups.front())));
+	} else {
+		auto& pool = getStaticThreadPool();
+		WorkerGroup<std::unordered_set<std::string>> scans(pool, groups.size());
+		for (auto& group : groups) {
+			scans.submit([group = std::move(group), &scan]() mutable {
+				return scan(std::move(group));
+			});
+		}
+		scans.wait();
+		scans.collect([&](auto result) { discoveredImagePaths.merge(result); });
 	}
-	scans.wait();
-	scans.collect([&](auto result) { discoveredImagePaths.merge(result); });
 	if (callbacks.progress && !groups.empty()) {
 		callbacks.progress(totalFiles.load());
 	}
@@ -61,12 +77,13 @@ static void scanPathsParallel(std::vector<SearchGroup> groups,
 
 /** @brief Return uncached conversion candidates, discarding cancelled discoveries. */
 std::unordered_set<std::string> discoverImageFiles(const std::vector<std::string>& inputPaths,
-	int maxDepth, const SearchCallbacks& callbacks) {
+	int maxDepth, const SearchCallbacks& callbacks,
+	const std::unordered_set<std::string>& extensions) {
 	std::unordered_set<std::string> files;
 	std::atomic<std::size_t> total{0};
 	auto groups = groupSearchPaths(inputPaths);
 	if (!groups.empty()) {
-		scanPathsParallel(std::move(groups), std::nullopt, maxDepth, FileSymlinks::Skip, callbacks, total, files);
+		scanPathsParallel(std::move(groups), std::nullopt, maxDepth, FileSymlinks::Skip, callbacks, total, files, extensions);
 	}
 	if (GlobalState::g_operationCancelled.load()) {
 		files.clear();

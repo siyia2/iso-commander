@@ -15,9 +15,11 @@ import isocmd.backend.converters.shared.imageFormat;
 export {
 	/** @brief Search all supported formats in one pass without reading or updating image caches.
 	 * Explicit roots are scanned separately at the requested depth. Nested symlinks are skipped.
+	 * Optional lowercase extension keys select exact suffixes, not entire backends.
 	 */
 	std::unordered_set<std::string> discoverImageFiles(const std::vector<std::string>& inputPaths,
-		int maxDepth, const SearchCallbacks& callbacks);
+		int maxDepth, const SearchCallbacks& callbacks,
+		const std::unordered_set<std::string>& extensions = {});
 
 	/**
 	 * @brief Scans paths in parallel and returns the selected cache after merging.

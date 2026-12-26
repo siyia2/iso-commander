@@ -237,7 +237,7 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 	}
 	if (!conversionRoots.empty()) {
 		scanRoots(args, conversionRoots, hasErrors, [&](const SearchCallbacks& callbacks) {
-			files.merge(discoverImageFiles(conversionRoots, args.maxDepth, callbacks));
+			files.merge(discoverImageFiles(conversionRoots, args.maxDepth, callbacks, args.conversionExtensions));
 		});
 	}
 	return false;

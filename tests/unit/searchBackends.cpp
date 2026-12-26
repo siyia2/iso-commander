@@ -149,6 +149,11 @@ namespace isocmd_tests {
 			const std::vector<std::string> roots{f.tmp.path.string()};
 			CHECK(discoverImageFiles(roots, 0, {}).empty());
 			CHECK(discoverImageFiles(roots, 1, {}) == expected);
+			CHECK(discoverImageFiles(roots, 1, {}, {"bin", "gbi", "bwi"}) ==
+				(std::unordered_set<std::string>{cached, (f.nested / "b.GBI").string(),
+					(f.nested / "b.BWI").string()}));
+			CHECK(discoverImageFiles(roots, 1, {}, {"img"}) ==
+				(std::unordered_set<std::string>{(f.nested / "b.IMG").string()}));
 			CHECK(discoverImageFiles({roots.front(), f.nested.string()}, 0, {}) == expected);
 			CHECK(imageCaches.entry(Kind::Ccd).files == std::vector<std::string>{cached});
 			CHECK(imageCaches.entry(Kind::Mdf).files.empty());
