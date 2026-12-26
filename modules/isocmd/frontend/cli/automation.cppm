@@ -8,6 +8,7 @@
 export module isocmd.frontend.cli.automation;
 
 import std;
+import isocmd.backend.search.reporting;
 import isocmd.backend.ops.shared.results;
 
 /** @brief Select the handler and the options accepted before the first path. */
@@ -63,9 +64,6 @@ namespace IsoCli {
 	 * @param msg        Warning message to print.
 	 */
 	void verboseWarn(bool silentMode, std::string_view msg);
-
-	/** @brief Report cancellation during input collection or ISO import. */
-	void warnCancellation(const ParsedArgs& args);
 
 	/**
 	 * @brief Prints a warning message with an optional associated path.
@@ -126,8 +124,9 @@ namespace IsoCli {
 	/** @brief Deduplicate accepted command operands before scheduling. */
 	using InputSet = std::unordered_set<std::string>;
 
-	/** @brief Match ISO filenames for mount and import. */
-	bool acceptsIso(const std::filesystem::path& path);
+	/** @brief Announce distinct roots and report traversal diagnostics after the search. */
+	void scanRoots(const ParsedArgs& args, std::vector<std::string>& roots, bool& hasErrors,
+		const std::function<void(const SearchCallbacks&)>& search);
 
 	/**
 	 * @brief Collect distinct eligible input paths and report invalid operands separately.

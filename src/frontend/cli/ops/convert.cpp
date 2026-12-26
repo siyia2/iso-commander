@@ -122,6 +122,7 @@ int handleConvert(const ParsedArgs& args) {
 
 	if (GlobalState::g_operationCancelled.load()) {
 		verboseWarn(args.silentMode, "Conversion cancelled by user.");
+		return 1;
 	}
 
 	// Filter canonical paths before estimating sizes or scheduling any work.
@@ -132,17 +133,15 @@ int handleConvert(const ParsedArgs& args) {
 	}
 
 	if (images.empty()) {
-		if (GlobalState::g_operationCancelled.load()) {
-			return 1;
-		}
-
-		verboseWarn(args.silentMode,
-			"No convertible image files found.");
+		verboseWarn(args.silentMode, "No convertible image files found.");
 
 		return hasErrors ? 1 : 0;
 	}
 
 	// Group and sort images by conversion backend.
+	if (hasErrors && !args.silentMode) {
+		std::cerr << '\n';
+	}
 	announceBatch(args.silentMode, images.size(), "image file", "convert");
 	std::size_t bytes;
 	const auto tasks = planConversions(images, bytes);

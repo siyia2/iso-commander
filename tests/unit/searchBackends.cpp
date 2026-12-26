@@ -135,6 +135,27 @@ namespace isocmd_tests {
 			CHECK(f.progress.empty() && f.total == 0 && f.oldSize == 1);
 		}
 
+		/** @brief Uncached conversion scans see all supported files without changing interactive caches. */
+		void testUncachedImageDiscovery() {
+			SearchBackendFixture f;
+			std::unordered_set<std::string> expected;
+			for (const auto& [kind, names] : f.formats) {
+				for (const auto& name : names) {
+					expected.insert((f.nested / name).string());
+				}
+			}
+			const auto cached = (f.nested / "a.BIN").string();
+			imageCaches.entry(Kind::Ccd).files.push_back(cached);
+			const std::vector<std::string> roots{f.tmp.path.string()};
+			CHECK(discoverImageFiles(roots, 0, {}).empty());
+			CHECK(discoverImageFiles(roots, 1, {}) == expected);
+			CHECK(discoverImageFiles({roots.front(), f.nested.string()}, 0, {}) == expected);
+			CHECK(imageCaches.entry(Kind::Ccd).files == std::vector<std::string>{cached});
+			CHECK(imageCaches.entry(Kind::Mdf).files.empty());
+			GlobalState::g_operationCancelled.store(true);
+			CHECK(discoverImageFiles(roots, -1, {}).empty());
+		}
+
 		/**
 		 * @brief Eliminates covered nested roots even when siblings interleave.
 		 */
@@ -457,6 +478,7 @@ namespace isocmd_tests {
 	 */
 	void searchBackends() {
 		testExtensionMatching();
+		testUncachedImageDiscovery();
 		testInterleavedNestedPaths();
 		testExplicitSymlinkPaths();
 		testWorkerMergeDeduplication();

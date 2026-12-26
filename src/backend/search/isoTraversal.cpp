@@ -66,13 +66,13 @@ void discoverIsoFiles(const std::filesystem::path& path, std::vector<std::string
  * reporting the final file count. Clears the result buffer if cancelled.
  */
 void discoverIsoPaths(const std::vector<std::string>& paths, std::vector<std::string>& files,
-	std::atomic<std::size_t>& total, const SearchCallbacks& callbacks) {
+	std::atomic<std::size_t>& total, const SearchCallbacks& callbacks, int maxDepth) {
 	auto groups = groupSearchPaths(paths);
 	std::mutex results;
 	WorkerGroup<void> jobs(getStaticThreadPool(), groups.size());
 	for (auto& group : groups) {
 		jobs.submit([&, group = std::move(group)]() mutable {
-			scanIsoGroup(std::move(group), files, total, results, -1, true, callbacks);
+			scanIsoGroup(std::move(group), files, total, results, maxDepth, true, callbacks);
 		});
 	}
 	jobs.wait();

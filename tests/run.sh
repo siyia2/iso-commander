@@ -137,6 +137,19 @@ fi
     db="$dbdir/iso_commander_database.txt"
     expect_error 'import requires at least one path.' import --silent
     expect_error "Option '-d0' must precede all paths." import images -d0
+    cli_run 'import: match warning spacing to CLI errors' 1 import missing.iso
+    cli_empty stdout
+    printf "\nWarning: 'missing.iso' does not exist, skipping.\n\n" >expected-warning
+    cmp expected-warning cli.stderr || cli_fail 'incorrect warning spacing'
+    cli_pass
+
+    cli_run 'import: consecutive warnings share one trailing blank line' 1 import missing.iso other.iso
+    cli_empty stdout
+    printf "\nWarning: '%s' does not exist, skipping." missing.iso other.iso >expected-warning
+    printf '\n\n' >>expected-warning
+    cmp expected-warning cli.stderr || cli_fail 'incorrect warning group spacing'
+    cli_pass
+
     cli_run 'import: empty scan' 0 import empty-dir
     import_summary 0 0
     cli_empty stderr
@@ -145,14 +158,14 @@ fi
     touch 'images/one image.ISO' images/nested/two.iso images/ignore.bin extra.iso
     ln -s "$PWD/extra.iso" images/link.iso
     cli_run 'import: depth, mixed case and duplicate operands' 0 import -d0 images 'images/one image.ISO'
-    import_summary 1 1
+    import_summary 2 2
     cli_empty stderr
-    printf '%s\n' "$PWD/images/one image.ISO" >expected-db
-    cmp expected-db "$db" || cli_fail 'unexpected surface scan'
+    printf '%s\n' "$PWD/images/link.iso" "$PWD/images/one image.ISO" >expected-db
+    cmp expected-db "$db" || cli_fail 'unexpected surface scan or symlink spelling'
     cli_pass
 
     cli_run 'import: repeat scan' 0 import -d0 images
-    import_summary 1 0
+    import_summary 2 0
     cli_empty stderr
     cmp expected-db "$db" || cli_fail 'duplicate import'
     cli_pass
@@ -160,12 +173,55 @@ fi
     rm 'images/one image.ISO'
     cli_run 'import: recursive silent import and explicit symlink' 0 import --silent images images/link.iso
     cli_quiet
-    printf '%s\n' "$PWD/images/nested/two.iso" "$PWD/extra.iso" >>expected-db
+    printf '%s\n' "$PWD/images/nested/two.iso" >>expected-db
     sort expected-db >expected-sorted
     sort "$db" >actual-sorted
     cmp expected-sorted actual-sorted || cli_fail 'incorrect merge or stale row removed'
     [ ! -e "$dbdir/iso_commander_path_database.txt" ] || cli_fail 'updated folder history'
     cli_pass
+
+    mkdir -p limited/child/grandchild
+    touch limited/child/one.iso limited/child/grandchild/two.iso
+    cli_run 'import: depth restarts at an explicit descendant' 0 import -d0 limited limited/child
+    import_summary 1 1
+    cli_empty stderr
+    cli_pass
+
+    if [ "$(id -u)" -ne 0 ]; then
+        mkdir -p restricted/blocked-a restricted/blocked-b restricted/readable
+        touch restricted/readable/kept.iso
+        chmod 000 restricted/blocked-a restricted/blocked-b
+        cli_run 'import: one traversal diagnostic per failed root' 1 import restricted restricted/. restricted/readable
+        import_summary 1 1
+        cli_has stderr "Error traversing path: $PWD/restricted - "
+        cli_has stderr 'Permission denied'
+        [ "$(grep -n '^Error traversing path:' cli.stderr | cut -d: -f1)" = 3 ] ||
+            cli_fail 'expected one blank line between scan announcement and first error'
+        cli_lacks stderr 'Error scanning directory'
+        [ "$(grep -c 'Error traversing path:' cli.stderr)" -eq 1 ] || cli_fail 'repeated root diagnostic'
+        grep -Fxq "$PWD/restricted/readable/kept.iso" "$db" || cli_fail 'explicit descendant lost'
+        cli_pass
+
+        cli_run 'import: blank line after final traversal error' 1 import restricted/blocked-a
+        cli_has stderr "Error traversing path: $PWD/restricted/blocked-a - "
+        cli_lacks stdout 'ImportISO summary:'
+        printf '\n\n' >expected-ending
+        tail -c 2 cli.stderr | cmp expected-ending - || cli_fail 'missing blank line before shell prompt'
+        cli_pass
+
+        cli_run 'import: separate operand warnings from scans and traversal errors' 1 import restricted/blocked-a asd
+        printf "\nWarning: 'asd' does not exist, skipping.\n\nScanning directory %s (max depth: unlimited)..." \
+            "$PWD/restricted/blocked-a" >expected-scan
+        { head -n 2 cli.stderr; cat cli.stdout; } | cmp expected-scan - || cli_fail 'incorrect warning to scan spacing'
+        [ "$(grep -n '^Error traversing path:' cli.stderr | cut -d: -f1)" = 5 ] ||
+            cli_fail 'incorrect scan to error spacing'
+        cli_pass
+
+        cli_run 'import: silent traversal failures still return 1' 1 import --silent restricted
+        cli_quiet
+        cli_pass
+        chmod 700 restricted/blocked-a restricted/blocked-b
+    fi
 
     touch valid.iso
     cli_run 'import: partial import' 1 import missing.iso valid.iso images/ignore.bin

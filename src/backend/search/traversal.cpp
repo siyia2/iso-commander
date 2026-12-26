@@ -62,6 +62,7 @@ namespace {
 		const std::function<void(const fs::path&)>& visit;
 		int maxDepth;
 		bool details;
+		FileSymlinks links;
 
 		/**
 		 * @brief Visit regular files beneath one root within the depth limit.
@@ -83,6 +84,9 @@ namespace {
 					const auto& entry = *it;
 					if (it.depth() == maxDepth || (!pending.empty() && pending.contains(entry.path().native()))) {
 						it.disable_recursion_pending();
+					}
+					if (links == FileSymlinks::Skip && entry.is_symlink()) {
+						continue;
 					}
 					if (entry.is_regular_file()) {
 						if (details) {
@@ -111,8 +115,8 @@ namespace {
  */
 void traverseSearchGroup(SearchGroup group, const SearchCallbacks& callbacks,
 	std::atomic<std::size_t>& totalFiles, const std::function<void(const fs::path&)>& visit,
-	int maxDepth, bool collectDetails) {
-	const DirectoryScan scan{callbacks, totalFiles, visit, maxDepth, collectDetails};
+	int maxDepth, bool collectDetails, FileSymlinks links) {
+	const DirectoryScan scan{callbacks, totalFiles, visit, maxDepth, collectDetails, links};
 	scan.scan(group.root, group.descendants);
 	std::vector<std::string> remaining(group.descendants.begin(), group.descendants.end());
 	sortStringsLexically(remaining);

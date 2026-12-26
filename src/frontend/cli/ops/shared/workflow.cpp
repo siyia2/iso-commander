@@ -11,6 +11,8 @@
 module isocmd.frontend.cli.automation;
 
 import std;
+import isocmd.backend.search.reporting;
+import isocmd.backend.search.images.discovery;
 import isocmd.backend.text.sort;
 import isocmd.backend.text.strings;
 import isocmd.frontend.util.output.bar.progress;
@@ -69,18 +71,12 @@ void IsoCli::verboseWarn(bool silentMode, std::string_view msg) {
 	std::cout << c.num << "\n\n" << msg << UI::Palette::Reset << "\n\n";
 }
 
-/** @brief Keep the import operation name consistent across cancellation points. */
-void IsoCli::warnCancellation(const ParsedArgs& args) {
-	verboseWarn(args.silentMode, args.action == CliAction::Import
-		? "ImportISO cancelled by user." : "Operation cancelled by user.");
-}
-
 /**
  * @brief Emit a coloured warning to stderr, gated by silentMode.
  *
  * Prints the optional path in the list theme’s index colour, followed by the reason.
  * Pass an empty @p path to omit the quoted-path segment entirely.
- * Adds a terminating period if the reason does not already have one.
+ * Adds a terminating period if needed. The next message or final report closes the line.
  */
 void IsoCli::warnMsg(bool silentMode, std::string_view reason, std::string_view path) {
 	if (silentMode) {
@@ -119,17 +115,6 @@ void IsoCli::errMsg(std::string_view msg) {
 }
 
 /**
- * @brief Check the filename extension for an ISO image without regard to case.
- */
-bool IsoCli::acceptsIso(const fs::path& path) {
-	auto ext = path.extension().string();
-	for (char& ch : ext) {
-		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-	}
-	return ext == ".iso";
-}
-
-/**
  * @brief Recursion skips symlinks. Explicit input paths still follow them.
  */
 static void scanDirectory(const fs::path& dir, const ParsedArgs& args, int depth, InputSet& files,
@@ -156,15 +141,65 @@ static void scanDirectory(const fs::path& dir, const ParsedArgs& args, int depth
 	}
 }
 
+/** @brief Describe the requested directory and recursion limit. */
+static void announceScan(const ParsedArgs& args, std::string_view path) {
+	if (args.silentMode) {
+		return;
+	}
+	const std::string depth = args.maxDepth == 0 ? "surface scan"
+		: "max depth: " + (args.maxDepth < 0 ? "unlimited" : std::to_string(args.maxDepth));
+	verboseInfo(false, {"Scanning directory ", path, " (", depth, ")..."});
+}
+
+/** @brief Share scan announcements and deferred errors across import and conversion. */
+void IsoCli::scanRoots(const ParsedArgs& args, std::vector<std::string>& roots, bool& hasErrors,
+	const std::function<void(const SearchCallbacks&)>& search) {
+	if (roots.empty() || GlobalState::g_operationCancelled.load()) {
+		return;
+	}
+	sortStringsLexically(roots);
+	roots.erase(std::unique(roots.begin(), roots.end()), roots.end());
+	if (!args.silentMode) {
+		if (hasErrors) {
+			std::cerr << '\n';
+		}
+		for (const auto& root : roots) {
+			announceScan(args, root);
+		}
+		std::cout.flush();
+	}
+
+	std::mutex errorMutex;
+	std::set<std::string> errors;
+	SearchCallbacks callbacks;
+	callbacks.error = [&](std::string_view root, std::string_view detail) {
+		std::lock_guard lock(errorMutex);
+		hasErrors = true;
+		if (!args.silentMode) {
+			std::string message;
+			appendText(message, {"Error traversing path: ", root, " - ", detail});
+			errors.insert(std::move(message));
+		}
+	};
+	search(callbacks);
+	if (!errors.empty() && !GlobalState::g_operationCancelled.load()) {
+		const auto theme = getDatabaseTheme();
+		for (const auto& message : errors) {
+			std::cerr << "\n\n" << theme.red << message << theme.reset;
+		}
+	}
+}
+
 /**
  * @brief Collect distinct eligible input paths and report invalid operands separately.
  */
 bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErrors,
 	bool (*accept)(const fs::path&), std::string_view invalid, bool* noScanDir) {
+	std::vector<std::string> conversionRoots;
 	std::unordered_set<std::string_view> seen;
 	for (const auto& raw : args.paths) {
 		if (GlobalState::g_operationCancelled.load()) {
-			warnCancellation(args);
+			verboseWarn(args.silentMode, "Operation cancelled by user.");
 			return true;
 		}
 		if (!seen.insert(raw).second) {
@@ -181,17 +216,15 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 				}
 				warnMsg(args.silentMode, invalid, raw);
 			} else if (fs::is_directory(path)) {
-				if (args.action != CliAction::Import) {
+				if (args.action == CliAction::Convert) {
+					conversionRoots.push_back(fs::canonical(path).string());
+				} else {
 					disableInput();
-				}
-				if (!args.silentMode) {
-					const std::string depth = args.maxDepth == 0 ? "surface scan"
-						: "max depth: " + (args.maxDepth < 0 ? "unlimited" : std::to_string(args.maxDepth));
-					verboseInfo(false, {"Scanning directory ", path.native(), " (", depth, ")..."});
-				}
-				scanDirectory(path, args, 0, files, hasErrors, accept);
-				if (noScanDir) {
-					*noScanDir = false;
+					announceScan(args, path.native());
+					scanDirectory(path, args, 0, files, hasErrors, accept);
+					if (noScanDir) {
+						*noScanDir = false;
+					}
 				}
 				continue;
 			} else {
@@ -201,6 +234,11 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 			warnFilesystemError(args.silentMode, "Error processing path: ", e, raw);
 		}
 		hasErrors = true;
+	}
+	if (!conversionRoots.empty()) {
+		scanRoots(args, conversionRoots, hasErrors, [&](const SearchCallbacks& callbacks) {
+			files.merge(discoverImageFiles(conversionRoots, args.maxDepth, callbacks));
+		});
 	}
 	return false;
 }

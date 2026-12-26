@@ -25,7 +25,7 @@ export {
 		std::mutex& traverseFilesMutex, int maxDepth, bool collectDetails,
 		const SearchCallbacks& callbacks = {});
 
-	/** @brief Collect an interactive scan in a dedicated result buffer, cleared on cancellation. */
+	/** @brief Collect a grouped ISO scan in a dedicated result buffer, cleared on cancellation. */
 	void discoverIsoPaths(const std::vector<std::string>& paths, std::vector<std::string>& files,
-		std::atomic<std::size_t>& total, const SearchCallbacks& callbacks);
+		std::atomic<std::size_t>& total, const SearchCallbacks& callbacks, int maxDepth = -1);
 }

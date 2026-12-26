@@ -19,51 +19,59 @@ import isocmd.backend.converters.shared.imageFormat;
 
 namespace fs = std::filesystem;
 
-/**
- * @brief Matches the selected format's extensions case-insensitively.
- */
-static bool matchesImageFormat(const fs::path& entry, ImageFormat kind) {
-	const auto extension = filenameExtension(entry.native());
-
-	using Kind = ImageFormat;
-	switch (kind) {
-		case Kind::Daa: return matchesExtension(extension, ".daa") || matchesExtension(extension, ".gbi");
-		case Kind::Mdf: return matchesExtension(extension, ".mdf");
-		case Kind::Nrg: return matchesExtension(extension, ".nrg");
-		case Kind::Uif: return matchesExtension(extension, ".uif");
-		case Kind::B5i: return matchesExtension(extension, ".b5i") || matchesExtension(extension, ".bwi");
-		case Kind::Cdi: return matchesExtension(extension, ".cdi");
-		case Kind::Pdi: return matchesExtension(extension, ".pdi");
-		case Kind::Ccd: return matchesExtension(extension, ".bin") || matchesExtension(extension, ".img");
+/** @brief Match a filename against the shared conversion keys and aliases. */
+static bool matchesImageFormat(const fs::path& path, std::optional<ImageFormat> kind) {
+	auto suffix = filenameExtension(path.native());
+	if (suffix.size() < 2) {
+		return false;
 	}
-	return false;
+	suffix.remove_prefix(1);
+	const auto matches = [suffix](const ImageFormatInfo& info) {
+		return matchesExtension(suffix, info.key) || matchesExtension(suffix, info.alias);
+	};
+	return kind ? matches(imageInfo(*kind)) : std::ranges::any_of(imageFormats, matches);
 }
 
-/**
- * @brief Shares one immutable cache snapshot and joins all directory tasks before merging results.
- */
+/** @brief Run the same grouped image search for uncached batches and single-format cache updates. */
 static void scanPathsParallel(std::vector<SearchGroup> groups,
-	ImageFormat kind,
-	const SearchCallbacks& callbacks,
-	std::atomic<std::size_t>& totalFiles,
+	std::optional<ImageFormat> kind, int maxDepth, FileSymlinks links,
+	const SearchCallbacks& callbacks, std::atomic<std::size_t>& totalFiles,
 	std::unordered_set<std::string>& discoveredImagePaths) {
-	// The snapshot outlives every task, including on partial submission failure.
-	const auto cacheSet = imageCaches.lookupSnapshot(kind);
+	// Only single-format searches use a cache snapshot. It outlives every submitted job.
+	const auto cacheSet = kind ? imageCaches.lookupSnapshot(*kind) : std::unordered_set<std::string>{};
 	auto& pool = getStaticThreadPool();
 	WorkerGroup<std::unordered_set<std::string>> scans(pool, groups.size());
 	for (auto& group : groups) {
-		scans.submit([group = std::move(group), kind, &cacheSet, &callbacks, &totalFiles]() mutable {
+		scans.submit([group = std::move(group), kind, maxDepth, links, &cacheSet, &callbacks, &totalFiles]() mutable {
 			std::unordered_set<std::string> matches;
 			traverseSearchGroup(std::move(group), callbacks, totalFiles, [&](const fs::path& path) {
 				if (matchesImageFormat(path, kind) && !cacheSet.contains(path.native())) {
 					matches.insert(path.native());
 				}
-			});
+			}, maxDepth, true, links);
 			return matches;
 		});
 	}
 	scans.wait();
 	scans.collect([&](auto result) { discoveredImagePaths.merge(result); });
+	if (callbacks.progress && !groups.empty()) {
+		callbacks.progress(totalFiles.load());
+	}
+}
+
+/** @brief Return uncached conversion candidates, discarding cancelled discoveries. */
+std::unordered_set<std::string> discoverImageFiles(const std::vector<std::string>& inputPaths,
+	int maxDepth, const SearchCallbacks& callbacks) {
+	std::unordered_set<std::string> files;
+	std::atomic<std::size_t> total{0};
+	auto groups = groupSearchPaths(inputPaths);
+	if (!groups.empty()) {
+		scanPathsParallel(std::move(groups), std::nullopt, maxDepth, FileSymlinks::Skip, callbacks, total, files);
+	}
+	if (GlobalState::g_operationCancelled.load()) {
+		files.clear();
+	}
+	return files;
 }
 
 /**
@@ -110,10 +118,7 @@ std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::strin
 		return entry.files;
 	}
 
-	scanPathsParallel(std::move(groups), kind, callbacks, totalFiles, discoveredImagePaths);
-	if (callbacks.progress) {
-		callbacks.progress(totalFiles.load());
-	}
+	scanPathsParallel(std::move(groups), kind, -1, FileSymlinks::Follow, callbacks, totalFiles, discoveredImagePaths);
 	std::lock_guard lock(entry.mutex);
 	// Do not commit discoveries from a cancelled scan.
 	if (GlobalState::g_operationCancelled.load()) {

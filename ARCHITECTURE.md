@@ -117,11 +117,14 @@ while their implementations are in `src/`. Module names follow their interface p
 The TUI coordinates batches through `tui.ops.convert`, `tui.ops.cpMvRm.workflow`
 and `tui.ops.mount`. The backend declares file-operation worker inputs and
 execution in `isocmd.backend.ops.cpMvRm.engine`. The shared progress renderer has its
-own `isocmd.frontend.util.output.bar.progress` interface. The mount, import and conversion CLI handlers
-share `collectInputs()` and its recursive directory scanner, `scanDirectory()`,
-in [`src/frontend/cli/ops/shared/workflow.cpp`](src/frontend/cli/ops/shared/workflow.cpp).
-Mount and import share `acceptsIso()`. The conversion CLI
-optionally filters the collected canonical paths by selected filename extensions
+own `isocmd.frontend.util.output.bar.progress` interface. The mount and conversion CLI handlers
+share operand validation through `collectInputs()` in
+[`src/frontend/cli/ops/shared/workflow.cpp`](src/frontend/cli/ops/shared/workflow.cpp).
+Only mount uses `scanDirectory()`. The conversion CLI and interactive Convert2ISO
+use the same parallel image search in `backend/search/images/discovery.cpp`.
+CLI conversion scans all supported extensions in one pass through `discoverImageFiles()`,
+skips nested symlinks and leaves the interactive image caches untouched.
+The CLI optionally filters the collected canonical paths by selected filename extensions
 before estimating output sizes, announcing the batch or scheduling workers.
 
 The `c2iso` format flags are combinable and extension-specific, including
@@ -165,15 +168,20 @@ a module-private `ParsedArgs` with a single `CliAction` value and dispatches to 
 corresponding action file in `src/frontend/cli/ops/`. CLI execution returns before interactive
 menu initialization and does not acquire the interactive single-instance lock.
 
-`import` requires explicit operands and merges canonical ISO paths through
-`saveToDatabase()` once per scan. It leaves terminal input, folder history and
+`import` resolves explicit operands to absolute paths and uses the same
+`discoverIsoPaths()` traversal as interactive ImportISO. The CLI passes its
+depth limit for each explicit root. The interactive caller retains unlimited depth.
+Worker callbacks collect unique traversal errors under a mutex. The CLI prints
+them to stderr after the search unless silent or cancelled. It combines discovered
+paths with explicit files and merges distinct rows through `saveToDatabase()`
+once per scan. It leaves terminal input, folder history and
 stale entries alone, subject to normal database capacity limits. Path errors
 allow a partial import and produce exit status 1. Only this caller supplies
 a cancellation flag to interrupt the writer lock wait and check for cancellation
 before atomic replacement.
 
 The CLI controls validation, silent mode and exit codes. The shared command
-implementation in `src/frontend/cli/ops/shared/workflow.cpp` collects mount, import and conversion
+implementation in `src/frontend/cli/ops/shared/workflow.cpp` collects mount and conversion
 inputs and prints grouped summaries through `printSummary()`. Interactive
 results use `verbosePrint()`. Both call `formatVerboseLine()` for individual
 entries. After each handler validates its paths,
@@ -289,7 +297,7 @@ root and report the root with the native filesystem diagnostic. Parent scans ski
 scanned separately unless cancelled, so a later error cannot repeat earlier visits.
 The ISO list arms its completion watcher before reading the display snapshot.
 
-Interactive ISO discovery and background import share search-root normalization
+Interactive ISO discovery, CLI import and background import share search-root normalization
 before deduplication and directory grouping. Redundant separators and dot
 components are removed; parent components are resolved without changing the
 filesystem target. Explicit symlink roots retain their spelling. Saved history
@@ -332,7 +340,7 @@ and its mutex. `kindFor()` maps search modes to cache kinds. Consumers import
 `imageCaches.entry(kind)` on the UI thread after workers join, or while holding the
 entry mutex.
 
-Parallel discovery takes one immutable `lookupSnapshot()` before
+Interactive image discovery takes one immutable `lookupSnapshot()` before
 submitting directory tasks and shares it by const reference until all submitted
 tasks finish, including on submission failure. The cache mutex is not held during
 traversal. Conversion cleanup uses `erasePath()`; both operations lock the owning

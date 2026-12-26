@@ -50,9 +50,15 @@ Show the program version and exit.
 .B import
 Import ISO files from one or more files or directories into the current
 user's database. No root privileges are required. Directory scans are
-recursive by default and skip symbolic links. Explicit paths follow links.
-Matching is case-insensitive by extension. Duplicate canonical paths
-are ignored. The command leaves folder history unchanged and does not
+recursive by default. As in interactive ImportISO, the first filesystem
+error ends the scan of that root. Earlier matches are retained and other
+explicit roots, including nested directories, are scanned independently.
+The depth limit applies to each root. Traversal errors are reported once
+per failed root after scanning unless silent mode is enabled.
+Matching is case-insensitive by extension. Symbolic links to regular files
+are matched by link name. Directory links are traversed only when explicitly
+requested. Duplicate normalized paths are ignored. Different link names
+can refer to the same file. The command leaves folder history unchanged and does not
 prune missing paths. The usual 1 MiB database limit still applies.
 The summary shows how many distinct eligible paths were found (Found)
 and how many were newly added to the database (New).
@@ -74,6 +80,11 @@ scan the immediate subdirectories of the mount directory. Requires root.
 Convert individual disc images or recursively scan directories for supported
 images. Supported extensions are BIN, IMG, MDF, NRG, DAA, GBI, UIF, B5I,
 BWI, CDI and PDI.
+Directory searches use the same traversal as interactive Convert2ISO.
+The first filesystem error ends the affected root and is reported once.
+Earlier matches and other explicit roots remain eligible for conversion.
+The command returns 1 if a search failed, even if some conversions succeed.
+Directory scans skip symbolic links. Explicit operands follow links.
 Output files are saved alongside the source as name_extension.iso,
 preserving the source extension case (for example, game.bin becomes
 game_bin.iso).

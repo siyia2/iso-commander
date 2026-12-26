@@ -77,6 +77,35 @@ cli_run 'c2iso: explicit CCD rejected' 1 c2iso "$PWD/descriptor-only/raw.CCD"
 cli_has stderr 'is not a supported image'; cli_pass
 [ -z "$(find descriptor-only -name '*.iso' -print)" ] || cli_fail 'CCD converted'
 rm -rf descriptor-only selected
+# Grouped conversion discovery reports one error for each failing root.
+if [ "$(id -u)" -ne 0 ]; then
+    mkdir -p restricted/blocked-a restricted/blocked-b restricted/readable/nested
+    chmod 000 restricted/blocked-a restricted/blocked-b
+    cli_run 'c2iso: one error for repeated failed root' 1 c2iso restricted restricted/.
+    cli_has stderr "Error traversing path: $PWD/restricted - "
+    cli_has stderr 'Permission denied'
+    cli_lacks stderr 'Error scanning directory'
+    [ "$(grep -c 'Error traversing path:' cli.stderr)" -eq 1 ] || cli_fail 'repeated root error'
+    cli_pass
+
+    cp "$sample" restricted/readable/kept.img
+    cp "$sample" restricted/readable/nested/deeper.bin
+    ln -s "$sample" restricted/readable/ignored.img
+
+    cli_run 'c2iso: explicitly requested descendant survives parent failure' 1 c2iso --img -d1 restricted restricted/readable
+    cli_has stdout 'Located 1 image file; Attempting to convert...'
+    cli_has stderr "Error traversing path: $PWD/restricted - "
+    cmp expected.iso restricted/readable/kept_img.iso || cli_fail 'lost explicit descendant'
+    [ ! -e restricted/readable/nested/deeper_bin.iso ] || cli_fail 'ignored format filter'
+    [ ! -e restricted/readable/ignored_img.iso ] || cli_fail 'followed discovered symlink'
+    cli_pass
+
+    cli_run 'c2iso: silent traversal errors preserve failure status' 1 c2iso --silent restricted/blocked-a
+    cli_quiet
+    cli_pass
+    chmod 700 restricted/blocked-a restricted/blocked-b
+fi
+
 rm -f "$database"
 
 # No complete payload means no output and no database import.

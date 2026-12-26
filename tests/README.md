@@ -40,10 +40,12 @@ preview does not change the raw bytes used by assertions.
 ### Image converters
 
 `make test-converters` runs the byte-exact converter regression tests and the
-`c2iso` CLI dispatch tests in a private sandbox. These tests are not run by
+`c2iso` CLI dispatch tests in a private sandbox. Discovery cases cover grouped
+root errors, explicit descendants, depth limits and symlink exclusion. These tests are not run by
 `make test-unit`, which covers CLI parsing, permissions and the `import` command.
 Import cases exercise depth, deduplication, symlinks, silent mode, partial
-imports, history isolation, stale paths and database failures. The
+imports, grouped traversal errors, explicit descendants, history isolation,
+stale paths and database failures. The
 CLI parser tests reject all 11 format flags before the action, after paths,
 and for actions other than `c2iso`, and reject `--ccd` as unknown. Conversion dispatch tests cover combined
 and duplicate flags, case-insensitive extensions, depth limits, silent mode,

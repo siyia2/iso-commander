@@ -70,6 +70,8 @@ expected=$(printf '%s\n' \
     "Warning: '$PWD/missing.iso' does not exist, skipping." \
     "Warning: '$PWD/wrong-mount.txt' is not an ISO file, skipping.")
 [ "$(grep -F 'Warning: ' cli.stderr)" = "$expected" ] || cli_fail 'unexpected mount path warnings or order'
+printf '\n%s\n\nNo ISO files to mount.\n\n' "$expected" >expected-mount-output
+cat cli.stderr cli.stdout | cmp expected-mount-output - || cli_fail 'incorrect mount warning spacing'
 cli_has stdout 'No ISO files to mount.'; cli_pass
 cli_run 'mount: silent repeated invalid paths' 1 mount --silent "$PWD/missing.iso" "$PWD/missing.iso"
 cli_quiet; cli_pass
