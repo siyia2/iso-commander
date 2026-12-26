@@ -69,6 +69,12 @@ void IsoCli::verboseWarn(bool silentMode, std::string_view msg) {
 	std::cout << c.num << "\n\n" << msg << UI::Palette::Reset << "\n\n";
 }
 
+/** @brief Keep the import operation name consistent across cancellation points. */
+void IsoCli::warnCancellation(const ParsedArgs& args) {
+	verboseWarn(args.silentMode, args.action == CliAction::Import
+		? "ImportISO cancelled by user." : "Operation cancelled by user.");
+}
+
 /**
  * @brief Emit a coloured warning to stderr, gated by silentMode.
  *
@@ -158,7 +164,7 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 	std::unordered_set<std::string_view> seen;
 	for (const auto& raw : args.paths) {
 		if (GlobalState::g_operationCancelled.load()) {
-			verboseWarn(args.silentMode, "Operation cancelled by user.");
+			warnCancellation(args);
 			return true;
 		}
 		if (!seen.insert(raw).second) {

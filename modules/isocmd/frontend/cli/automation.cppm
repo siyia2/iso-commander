@@ -64,6 +64,9 @@ namespace IsoCli {
 	 */
 	void verboseWarn(bool silentMode, std::string_view msg);
 
+	/** @brief Report cancellation during input collection or ISO import. */
+	void warnCancellation(const ParsedArgs& args);
+
 	/**
 	 * @brief Prints a warning message with an optional associated path.
 	 *

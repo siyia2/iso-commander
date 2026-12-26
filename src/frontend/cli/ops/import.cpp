@@ -46,12 +46,12 @@ int handleImport(const ParsedArgs& args) {
 	const auto paths = takeImportPaths(files, args.silentMode, hasErrors);
 	const auto& cancelled = GlobalState::g_operationCancelled;
 	if (cancelled.load()) {
-		verboseWarn(args.silentMode, "Import cancelled by user.");
+		warnCancellation(args);
 		return 1;
 	}
 	const auto saved = saveToDatabase(paths, &cancelled);
 	if (saved.status != DatabaseSaveStatus::Updated && cancelled.load()) {
-		verboseWarn(args.silentMode, "Import cancelled by user.");
+		warnCancellation(args);
 		return 1;
 	}
 	if (saved.status == DatabaseSaveStatus::Failed) {
