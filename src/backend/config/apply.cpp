@@ -55,8 +55,9 @@ std::optional<ConfigDiagnostic> flushCache(const std::string& configPath) {
  *
  * @param cache Configuration key-value map to read values from.
  * @param onlyKey Optional setting key to apply selectively; empty applies all settings.
+ * @return False if the live pool could not be resized; no effects are applied.
  */
-void applyConfigEffects(const std::map<std::string, std::string>& cache,
+bool applyConfigEffects(const std::map<std::string, std::string>& cache,
 	const std::string& onlyKey) {
 	static constexpr std::string_view nonThreadKeys[] = {
 		"mount_list", "umount_list", "cp_mv_rm_list", "write2usb_list",
@@ -64,7 +65,9 @@ void applyConfigEffects(const std::map<std::string, std::string>& cache,
 		"pagination", "checksum_verification", "buffered_writes"
 	};
 	if (onlyKey.empty() || std::ranges::find(nonThreadKeys, onlyKey) == std::end(nonThreadKeys)) {
-		applyThreadCapsAndHistoryLimits(cache);
+		if (!applyThreadCapsAndHistoryLimits(cache, true)) {
+			return false;
+		}
 	}
 
 	applyDisplaySettings(cache, onlyKey);
@@ -76,6 +79,7 @@ void applyConfigEffects(const std::map<std::string, std::string>& cache,
 			}
 		}
 	}
+	return true;
 }
 
 /**

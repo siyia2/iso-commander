@@ -13,7 +13,7 @@ export {
 	/** @brief Global concurrency limits for worker threads. */
 	namespace GlobalThreadCaps {
 		/** @brief Global upper limit on worker thread usage. */
-		inline std::size_t MAX_USEFUL_THREADS = 16;
+		inline std::atomic<std::size_t> MAX_USEFUL_THREADS{16};
 
 		/**
 		 * High I/O

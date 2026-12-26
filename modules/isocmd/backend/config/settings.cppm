@@ -123,13 +123,14 @@ export {
 	/**
 	 * @brief Propagates cached configuration values to live runtime state and UI settings.
 	 */
-	void applyConfigEffects(const std::map<std::string, std::string>& cache,
+	bool applyConfigEffects(const std::map<std::string, std::string>& cache,
 		const std::string& onlyKey = {});
 
 	/**
-	 * @brief Load worker limits and history capacities with defaults for missing or invalid fields.
+	 * @brief Load worker limits and history capacities; optionally resize the live pool before applying.
 	 */
-	void applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& configMap);
+	bool applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& configMap,
+		bool resizePool);
 
 	/**
 	 * @brief Finds the default metadata entry matching a configuration key.

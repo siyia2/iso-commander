@@ -18,17 +18,18 @@ import isocmd.backend.threadpool.moveOnlyTask;
 
 export {
 	/**
-	 * @brief Runs submitted jobs on a fixed number of worker threads.
+	 * @brief Runs submitted jobs on a resizable set of worker threads.
 	 *
 	 * enqueue() returns a future: the caller can wait for the result or receive
 	 * an exception thrown by the job. The destructor shuts down the pool.
 	 *
 	 * A single atomic 64-bit state tracks pending jobs (bits 63–32), the shutdown
-	 * flag (bit 31) and running jobs (bits 30–0). Updating the shutdown flag in
-	 * this same value wakes waiting workers without losing either count.
+	 * flag (bit 31), worker limit (bits 30–16) and running jobs (bits 15–0).
+	 * Publishing a new limit or shutdown flag wakes waiting workers without
+	 * losing either count. Workers above the limit retire between jobs.
 	 * Workers wait when no work is pending and are notified on submission or shutdown.
 	 * Concurrent producers are supported while the pool is running. The owner
-	 * must stop and join producers before shutdown; shutdown calls must be
+	 * must stop and join producers before shutdown; resize and shutdown calls must be
 	 * serialized and must not originate from a pool worker. No submission is
 	 * permitted after shutdown. Workers must not wait for the pool to become idle.
 	 * Queue publication precedes the pending credit; claiming transfers one
@@ -43,16 +44,23 @@ export {
 	 */
 	class ThreadPool {
 	private:
-		const std::size_t num_threads;
-
 		alignas(64) std::atomic<std::uint64_t> task_state{0};
 
 		static constexpr std::uint64_t PENDING_ONE = std::uint64_t(1) << 32;
 		static constexpr std::uint64_t ACTIVE_ONE  = std::uint64_t(1);
 		static constexpr std::uint64_t STOP_BIT    = std::uint64_t(1) << 31;
-		static constexpr std::uint64_t ACTIVE_MASK = STOP_BIT - 1;
+		static constexpr unsigned LIMIT_SHIFT = 16;
+		static constexpr std::uint64_t ACTIVE_MASK = (std::uint64_t(1) << LIMIT_SHIFT) - 1;
+		static constexpr std::uint64_t LIMIT_MASK = STOP_BIT - 1 - ACTIVE_MASK;
 
-		std::vector<std::thread> workers;
+		/** @brief Worker slot retained until its thread can be joined safely. */
+		struct Worker {
+			std::thread thread;
+			bool running = false;
+		};
+		/** @brief Serialize slot reuse with retirement, never task execution. */
+		std::mutex workerMutex;
+		std::vector<Worker> workers;
 
 		/**
 		 * @brief Embedded Michael–Scott FIFO for MoveOnlyTask, reclaimed via hazard pointers.
@@ -117,6 +125,11 @@ export {
 			return static_cast<std::uint32_t>(s & ACTIVE_MASK);
 		}
 
+		/** @brief Extract the current worker limit from the packed state. */
+		static std::size_t limitFromState(std::uint64_t s) noexcept {
+			return static_cast<std::size_t>((s & LIMIT_MASK) >> LIMIT_SHIFT);
+		}
+
 		/**
 		 * @brief Test the shutdown bit in the packed worker state.
 		 */
@@ -135,7 +148,13 @@ export {
 		/**
 		 * @brief Claim queued tasks until shutdown, waiting on the packed task state when idle.
 		 */
-		void workerThread();
+		void workerThread(std::size_t index);
+
+		/** @brief Retire a worker unless its slot has been re-enabled by a resize. */
+		bool retireWorker(std::size_t index);
+
+		/** @brief Publish the new limit without modifying task credits or the shutdown bit. */
+		void publishLimit(std::size_t n);
 
 	public:
 		/**
@@ -165,13 +184,20 @@ export {
 		}
 
 		/**
+		 * @brief Change the worker limit without cancelling running or queued jobs.
+		 * @pre Not called by a worker; serialized with shutdown and other resizes.
+		 * @note Excess workers retire after their current job; failed growth preserves the prior limit.
+		 */
+		void resize(std::size_t n);
+
+		/**
 		 * @brief Blocks until no task is pending or running.
 		 */
 		void waitAllTasksCompleted();
 
 		/**
 		 * @brief Stops all workers and discards tasks that never started.
-		 * @pre No concurrent producers or shutdown calls; caller is not a pool worker.
+		 * @pre No concurrent producers, resize or shutdown calls; caller is not a pool worker.
 		 */
 		void shutdown();
 
@@ -184,9 +210,9 @@ export {
 		}
 
 		/**
-		 * @brief Return the configured number of worker threads.
+		 * @brief Return the current worker limit (retiring workers may still finish a job).
 		 */
-		std::size_t threadCount() const { return num_threads; }
+		std::size_t threadCount() const { return limitFromState(task_state.load(std::memory_order_acquire)); }
 
 		/**
 		 * @brief Return the current number of queued tasks.
@@ -208,4 +234,7 @@ export {
 	 *        Defined in src/backend/threadpool/threadpool.cpp.
 	 */
 	ThreadPool& getStaticThreadPool();
+
+	/** @brief Apply a hardware-capped worker limit; return false if growth fails. */
+	bool tryResizeStaticThreadPool(std::size_t cap);
 }

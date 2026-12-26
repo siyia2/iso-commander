@@ -70,6 +70,14 @@ namespace isocmd_tests {
 				expectStep(term, "full\n", continuePrompt, "Updated and saved to:");
 				CHECK(has(readFile(config), "write2usb_list = full\n"));
 				step(term, "\n", selectionPrompt);
+				expectStep(term, "16\n", valuePrompt, "Setting: combined_thread_cap");
+				expectStep(term, "1\n", continuePrompt, "Updated and saved to:");
+				CHECK(has(readFile(config), "combined_thread_cap = 1\n"));
+				step(term, "\n", selectionPrompt);
+				expectStep(term, "16\n", valuePrompt, "Current: 1");
+				expectStep(term, "4\n", continuePrompt, "Updated and saved to:");
+				CHECK(has(readFile(config), "combined_thread_cap = 4\n"));
+				step(term, "\n", selectionPrompt);
 				step(term, "\x1b", mainPrompt);
 			});
 			// New process must load the persisted value, not just the old cache.
@@ -89,6 +97,7 @@ namespace isocmd_tests {
 				CHECK(has(readFile(config), "buffered_writes = on\n"));
 				CHECK(has(readFile(config), "checksum_verification = off\n"));
 				CHECK(has(readFile(config), "write2usb_list = compact\n"));
+				CHECK(has(readFile(config), "combined_thread_cap = 16\n"));
 				step(term, "\n", selectionPrompt);
 				expectStep(term, "5\n", valuePrompt, "Current: 25");
 				step(term, "\x1b", selectionPrompt);

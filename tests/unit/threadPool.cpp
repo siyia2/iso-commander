@@ -390,6 +390,98 @@ namespace isocmd_tests {
 		CHECK(values == std::vector<int>{12});
 	}
 
+	/** @brief Prove a resized pool runs the requested number of jobs simultaneously. */
+	static void checkWorkerCount(ThreadPool& pool, std::size_t count) {
+		std::latch started(static_cast<std::ptrdiff_t>(count));
+		std::latch release(1);
+		std::vector<std::future<void>> jobs;
+		for (std::size_t i = 0; i < count; ++i) {
+			jobs.push_back(pool.enqueue([&] { started.count_down(); release.wait(); }));
+		}
+		started.wait();
+		const auto active = pool.activeCount();
+		release.count_down();
+		for (auto& job : jobs) {
+			job.get();
+		}
+		pool.waitAllTasksCompleted();
+		CHECK(active == count);
+		CHECK(pool.threadCount() == count);
+	}
+
+	/** @brief Shrink while all workers are busy; no running or queued work may be lost. */
+	static void checkBusyShrink() {
+		ThreadPool pool(4);
+		std::latch started(4), release(1);
+		std::vector<std::future<void>> running;
+		for (int i = 0; i < 4; ++i) {
+			running.push_back(pool.enqueue([&] { started.count_down(); release.wait(); }));
+		}
+		started.wait();
+		pool.resize(1);
+		const auto active = pool.activeCount();
+		const auto limit = pool.threadCount();
+		std::vector<std::future<std::uint64_t>> queued;
+		for (int i = 0; i < 128; ++i) {
+			queued.push_back(pool.enqueue([&] { return pool.activeCount(); }));
+		}
+		release.count_down();
+		for (auto& job : running) {
+			job.get();
+		}
+		CHECK(active == 4 && limit == 1);
+		for (auto& job : queued) {
+			CHECK(job.get() == 1);
+		}
+		pool.waitAllTasksCompleted();
+		CHECK(pool.isIdle());
+		pool.resize(4);
+		checkWorkerCount(pool, 4);
+	}
+
+	/** @brief Growing a busy pool lets queued jobs start without waiting for the old worker. */
+	static void checkBusyGrowth() {
+		ThreadPool pool(1);
+		std::latch started(1), release(1), added(2);
+		auto first = pool.enqueue([&] { started.count_down(); release.wait(); });
+		started.wait();
+		auto second = pool.enqueue([&] { added.count_down(); release.wait(); });
+		auto third = pool.enqueue([&] { added.count_down(); release.wait(); });
+		pool.resize(3);
+		added.wait();
+		const auto active = pool.activeCount();
+		release.count_down();
+		first.get();
+		second.get();
+		third.get();
+		CHECK(active == 3 && pool.threadCount() == 3);
+	}
+
+	/** @brief Resize repeatedly during concurrent submissions and exercise idle shrink/grow. */
+	static void checkLiveResize() {
+		ThreadPool pool(2);
+		checkWorkerCount(pool, 2);
+		pool.resize(8);
+		checkWorkerCount(pool, 8);
+		pool.resize(1);
+		checkWorkerCount(pool, 1);
+		auto submit = std::async(std::launch::async, [&] { checkConcurrentSubmission(pool); });
+		for (int round = 0; round < 40; ++round) {
+			pool.resize(1 + static_cast<std::size_t>(round % 8));
+		}
+		submit.get();
+		checkWorkerCount(pool, 8);
+		bool rejected = false;
+		try {
+			pool.resize(0);
+		} catch (const std::invalid_argument&) {
+			rejected = true;
+		}
+		CHECK(rejected && pool.threadCount() == 8);
+		checkBusyShrink();
+		checkBusyGrowth();
+	}
+
 	/**
 	 * @brief Exercise thread pool stress and shutdown.
 	 */
@@ -422,6 +514,7 @@ namespace isocmd_tests {
 				submit.get();
 			}
 		}
+		checkLiveResize();
 		checkPendingShutdown();
 		checkShutdownIdlePublication();
 		checkResultLifetime();

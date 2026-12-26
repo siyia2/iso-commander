@@ -753,20 +753,26 @@ queue is destroyed after all workers join.
 | Concern | Contract |
 | --- | --- |
 | Submission | Concurrent producers may submit while the pool is running. Link the queue node before publishing its pending credit. |
-| Claim | A single CAS transfers one pending credit to active without changing the stop bit. Credits are aggregate, not tied to particular nodes. |
+| Claim | A single CAS transfers one pending credit to active without changing the stop bit or worker limit; it cannot claim above that limit. Credits are aggregate, not tied to particular nodes. |
 | Completion | Release the active credit after invocation; notify idle waiters on the transition to zero pending and active credits. |
 | Idle | A snapshot, not a barrier against future submissions. Never wait for global idle from a pool worker. |
+| Resize | The owner serializes resizing with shutdown; the limit is published in the packed state and excess workers retire between tasks. Queue and pool identity remain stable. Growth starts missing workers before publishing the new limit. |
 | Shutdown | Owner serializes shutdown, stops and joins producers first, then joins workers and abandons queued jobs. Abandoned futures report `broken_promise`. No submission after shutdown. |
 | Queue reclamation | Hazard publication, root validation, unlink and reclamation scans use sequential consistency. Do not weaken these operations independently. Slot ownership protects retired lists; slots remain linked until teardown. |
 | Borrowed data | Declare `WorkerGroup` after captured state; keep the pool alive through group destruction. Do not wait on same-pool work from a worker if progress depends on available workers. |
 
-Thread creation failure stops and joins any workers already created before
-propagating the exception. Shutdown is sequentially idempotent, not a concurrent
-operation. These contracts avoid adding locks to the normal submission path.
+Initial thread creation failure stops and joins any workers already created
+before propagating the exception. Failed growth preserves the previous limit;
+partially started excess workers retire. Retired thread handles are joined
+before reuse or at shutdown. The worker lifecycle mutex is not used for
+normal claims or submission. Shutdown is sequentially idempotent.
 
 ### Operation scheduling and shared state
 
-The combined thread cap limits the size of the shared pool. Operation-specific
+The combined thread cap limits the size of the shared pool, bounded by the
+reported hardware concurrency (at least two before applying the cap).
+Editing or resetting it updates the live pool without cancelling jobs or
+waiting for excess active workers to finish. Operation-specific
 settings in `src/backend/config/setup.cpp` guide scheduling. Interactive
 controllers can submit more jobs than the configured operation cap. For example,
 interactive conversion submits at least two jobs, mount batches use chunks

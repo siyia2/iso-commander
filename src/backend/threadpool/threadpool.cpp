@@ -226,35 +226,42 @@ void ThreadPool::runTask(MoveOnlyTask &task) {
 }
 
 /**
- * @brief Main loop of every worker thread.
- *
- * Each iteration:
- *  1. Returns if the stop bit is set in @c task_state.
- *  2. Parks on @c task_state.wait() while no task is pending, re-checking
- *     the stop bit after every wakeup.
- *  3. Claims a task by CAS-ing @c task_state from "pending" to "active"
- *     (pause/yield and retry if another worker won the race).
- *  4. Dequeues and runs the task via runTask(). If the queue is
- *     unexpectedly empty, the defensive rollback restores the pending
- *     credit and the thread yields. Submission links the node before
- *     publishing its credit; an empty queue is not expected here.
- *
- * Scheduling uses the packed atomic state; idle workers may block in atomic wait.
+ * @brief Retire an excess worker, unless a concurrent resize has re-enabled it.
  */
-void ThreadPool::workerThread() {
+bool ThreadPool::retireWorker(std::size_t index) {
+	std::lock_guard lock(workerMutex);
+	const auto state = task_state.load(std::memory_order_acquire);
+	if (index < limitFromState(state)) {
+		return false;
+	}
+	workers[index].running = false;
+	// A submission may have notified this retiring worker instead of an eligible one.
+	task_state.notify_all();
+	return true;
+}
+
+/**
+ * @brief Claim work while below the current limit; retire excess workers between jobs.
+ *
+ * The packed limit participates in the claim CAS, so a resize cannot race a
+ * successful claim using an obsolete limit. Running jobs are never interrupted.
+ */
+void ThreadPool::workerThread(std::size_t index) {
 	while (true) {
 		std::uint64_t current_state = task_state.load(std::memory_order_acquire);
-
 		if (stopFromState(current_state)) {
 			return;
 		}
-
-		while (pendingFromState(current_state) == 0) {
-			task_state.wait(current_state, std::memory_order_relaxed);
-			current_state = task_state.load(std::memory_order_acquire);
-			if (stopFromState(current_state)) {
+		const auto limit = limitFromState(current_state);
+		if (index >= limit) {
+			if (retireWorker(index)) {
 				return;
 			}
+			continue;
+		}
+		if (pendingFromState(current_state) == 0 || activeFromState(current_state) >= limit) {
+			task_state.wait(current_state, std::memory_order_relaxed);
+			continue;
 		}
 
 		std::uint64_t expected = current_state;
@@ -284,29 +291,51 @@ void ThreadPool::workerThread() {
 	}
 }
 
-/**
- * @brief Constructs the pool and starts @p n worker threads.
- *
- * @param n Number of worker threads to spawn.
- * @throws std::invalid_argument if @p n is zero.
- */
-ThreadPool::ThreadPool(std::size_t n) : num_threads(n) {
-	if (n == 0) {
-		throw std::invalid_argument("ThreadPool: n > 0 required");
+/** @brief Update the limit atomically with respect to job claims and completion. */
+void ThreadPool::publishLimit(std::size_t n) {
+	auto state = task_state.load(std::memory_order_acquire);
+	while (!task_state.compare_exchange_weak(state,
+		(state & ~LIMIT_MASK) | (std::uint64_t(n) << LIMIT_SHIFT),
+		std::memory_order_acq_rel, std::memory_order_relaxed)) {
 	}
-	workers.reserve(n);
+	task_state.notify_all();
+}
+
+/**
+ * @brief Start missing workers before publishing growth; shrink without joining active workers.
+ */
+void ThreadPool::resize(std::size_t n) {
+	if (n == 0 || n > (LIMIT_MASK >> LIMIT_SHIFT)) {
+		throw std::invalid_argument("ThreadPool: worker count out of range");
+	}
+	std::lock_guard lock(workerMutex);
+	if (stopFromState(task_state.load(std::memory_order_acquire))) {
+		throw std::logic_error("ThreadPool: cannot resize after shutdown");
+	}
+	if (n > workers.size()) {
+		workers.resize(n);
+	}
+	for (std::size_t i = 0; i < n; ++i) {
+		auto& worker = workers[i];
+		if (!worker.running) {
+			if (worker.thread.joinable()) {
+				worker.thread.join();
+			}
+			worker.thread = std::thread(&ThreadPool::workerThread, this, i);
+			worker.running = true;
+		}
+	}
+	// Newly started workers above the old limit recheck it under workerMutex.
+	// If creation threw, they retire instead and the previous limit is unchanged.
+	publishLimit(n);
+}
+
+/** @brief Start the initial workers, joining partial construction on failure. */
+ThreadPool::ThreadPool(std::size_t n) {
 	try {
-		for (std::size_t i = 0; i < n; ++i) {
-			workers.emplace_back(&ThreadPool::workerThread, this);
-		}
+		resize(n);
 	} catch (...) {
-		// A partially constructed pool has no external users. Join the
-		// workers already started before their std::thread objects unwind.
-		task_state.fetch_or(STOP_BIT, std::memory_order_release);
-		task_state.notify_all();
-		for (auto& worker : workers) {
-			worker.join();
-		}
+		shutdown();
 		throw;
 	}
 }
@@ -347,9 +376,9 @@ void ThreadPool::shutdown() {
 	task_state.fetch_or(STOP_BIT, std::memory_order_release);
 	task_state.notify_all();
 
-	for (std::thread &worker : workers) {
-		if (worker.joinable()) {
-			worker.join();
+	for (auto& worker : workers) {
+		if (worker.thread.joinable()) {
+			worker.thread.join();
 		}
 	}
 
@@ -361,18 +390,32 @@ void ThreadPool::shutdown() {
 	task_state.notify_all();
 }
 
-/**
- * @brief Returns the process-wide ThreadPool singleton.
- *
- * Created on first use (thread-safe function-local static) with
- * `max(2, hardware_concurrency())` workers, capped at
- * GlobalThreadCaps::MAX_USEFUL_THREADS.
- *
- * @return Reference to the shared pool; valid until program exit.
- */
-ThreadPool &getStaticThreadPool() {
-	unsigned int maxThreads = std::max(2u, std::thread::hardware_concurrency());
-	static ThreadPool instance(
-		std::min({static_cast<std::size_t>(maxThreads), GlobalThreadCaps::MAX_USEFUL_THREADS}));
+/** @brief Bound the requested worker limit by the reported hardware concurrency. */
+static std::size_t effectiveWorkerCount(std::size_t cap) {
+	return std::min(static_cast<std::size_t>(std::max(2u, std::thread::hardware_concurrency())), cap);
+}
+
+/** @brief Lazily initialize at the requested limit, otherwise use the startup setting. */
+static ThreadPool& sharedPool(std::optional<std::size_t> initial = std::nullopt) {
+	static ThreadPool instance(effectiveWorkerCount(initial.value_or(GlobalThreadCaps::MAX_USEFUL_THREADS.load(std::memory_order_relaxed))));
 	return instance;
+}
+
+/** @brief Return the stable process-wide pool, valid until program exit. */
+ThreadPool& getStaticThreadPool() {
+	return sharedPool();
+}
+
+/** @brief Try to apply the hardware-capped limit without destroying the shared queue. */
+bool tryResizeStaticThreadPool(std::size_t cap) {
+	try {
+		auto& pool = sharedPool(cap);
+		const auto target = effectiveWorkerCount(cap);
+		if (target != pool.threadCount()) {
+			pool.resize(target);
+		}
+		return true;
+	} catch (const std::exception&) {
+		return false;
+	}
 }

@@ -62,14 +62,24 @@ namespace settings_ops {
 	}
 
 	/**
-	 * @brief Apply a validated value and report whether writing the configuration succeeded.
+	 * @brief Apply a validated value; return false to retry if the pool could not grow.
 	 */
 	template <typename ThemeT>
 	bool commitSetting(const std::string& configPath, const std::string& key,
 		const std::string& newVal, ThemeT& tc,
 		std::string& current, const std::function<void()>& drawEditCallback) {
 		configCache.set(key, newVal);
-		applyConfigEffects(configCache.values(), key);
+		if (!applyConfigEffects(configCache.values(), key)) {
+			configCache.set(key, current);
+			auto render = [&] {
+				SyncOutput sync;
+				drawEditCallback();
+				std::cout << "\n" << tc.error << "Unable to resize thread pool; setting unchanged."
+				          << tc.reset << "\n";
+			};
+			pressEnterToTryWithRepaint(render);
+			return false;
+		}
 		applyAppearanceSettings(configCache.values(), key);
 
 		current = configCache.values().count(key) ? configCache.values().at(key) : "";
@@ -100,7 +110,7 @@ namespace settings_ops {
 			sortAfterFilenamesOnlyFlag();
 		}
 
-		return saved;
+		return true;
 	}
 } // namespace settings_ops
 
@@ -470,10 +480,21 @@ namespace {
 		 * @param screen Settings screen state updated with refreshed theme colors.
 		 */
 		void applyDefaultsAndReport(view::SettingsScreen& screen) {
+			auto previous = configCache.values();
 			for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
 				configCache.set(e.key, e.defaultValue);
 			}
-			applyConfigEffects(configCache.values());
+			if (!applyConfigEffects(configCache.values())) {
+				configCache.replace(screen.configPath, std::move(previous));
+				auto render = [&] {
+					SyncOutput sync;
+					screen.draw();
+					std::cout << "\n" << screen.tc.error << "Unable to resize thread pool; settings unchanged."
+					          << screen.tc.reset << "\n";
+				};
+				pressEnterToContinueWithRepaint(render);
+				return;
+			}
 			applyAppearanceSettings(configCache.values());
 			screen.tc = resolveOptionsTheme();
 
@@ -664,8 +685,9 @@ static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
 		if (!settings_ops::validate(&entry, newVal, tc, drawEdit)) {
 			continue;
 		}
-		settings_ops::commitSetting(configPath, key, newVal, tc, current, drawEdit);
-		return true;
+		if (settings_ops::commitSetting(configPath, key, newVal, tc, current, drawEdit)) {
+			return true;
+		}
 	}
 }
 

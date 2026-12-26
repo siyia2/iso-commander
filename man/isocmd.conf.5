@@ -14,9 +14,9 @@ Lines beginning with # are comments. Numeric settings accept non-negative
 integers without signs, decimal points or leading zeros, within the
 ranges below. Missing or invalid settings are replaced with defaults.
 .PP
-Most settings take effect immediately when changed in the interactive
-settings editor. The global thread pool limit requires a restart;
-automatic database updates are a startup setting.
+Most settings, including the global thread pool limit, take effect immediately
+when changed in the interactive settings editor. Automatic database updates
+are a startup setting.
 .SH CONFIGURATION
 .SS Appearance settings
 .TP
@@ -102,7 +102,8 @@ The command-line mount, unmount and conversion handlers also limit job
 counts to the respective operation setting.
 .TP
 .B combined_thread_cap
-Global thread pool limit (requires restart).
+Global thread pool limit. Changes apply immediately; excess workers finish
+their current jobs before retiring. Queued work is preserved.
 Range: 1\-256. Default: 16.
 .TP
 .B thread_cap_for_mount

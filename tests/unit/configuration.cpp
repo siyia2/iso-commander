@@ -9,6 +9,8 @@
 
 import isocmd.backend.config.settings;
 import isocmd.backend.config.display;
+import isocmd.backend.threadpool.threadCaps;
+import isocmd.backend.threadpool.threadpool;
 import isocmd.frontend.util.display.diagnostics;
 
 namespace isocmd_tests {
@@ -149,6 +151,28 @@ namespace isocmd_tests {
 		CHECK(readFile(file) == canonical + "# custom note\n");
 	}
 
+	/** @brief Apply pool settings immediately to the existing shared pool, including reset. */
+	static void verifyLiveThreadCap() {
+		auto& pool = getStaticThreadPool();
+		const auto original = GlobalThreadCaps::MAX_USEFUL_THREADS.load(std::memory_order_relaxed);
+		std::map<std::string, std::string> values{{"combined_thread_cap", "1"}};
+		CHECK(applyConfigEffects(values, "combined_thread_cap"));
+		CHECK(pool.threadCount() == 1 && GlobalThreadCaps::MAX_USEFUL_THREADS == 1);
+		CHECK(pool.enqueue([] { return 7; }).get() == 7);
+		values["combined_thread_cap"] = "4";
+		CHECK(applyConfigEffects(values, "combined_thread_cap"));
+		const auto hardware = std::max(2u, std::thread::hardware_concurrency());
+		CHECK(pool.threadCount() == std::min(4u, hardware));
+		CHECK(&getStaticThreadPool() == &pool);
+		values["combined_thread_cap"] = "0";
+		CHECK(!applyConfigEffects(values, "combined_thread_cap"));
+		CHECK(pool.threadCount() == std::min(4u, hardware));
+		CHECK(GlobalThreadCaps::MAX_USEFUL_THREADS == 4);
+		values["combined_thread_cap"] = std::to_string(original);
+		CHECK(applyConfigEffects(values));
+		CHECK(pool.threadCount() == std::min(original, static_cast<std::size_t>(hardware)));
+	}
+
 	/**
 	 * @brief Exercise configuration and self-repair.
 	 */
@@ -162,6 +186,7 @@ namespace isocmd_tests {
 		verifyConfigOrder(file);
 		CHECK(readFile(file).find("# --- Write2USB Settings ---\n") != std::string::npos);
 		verifyUsbSettingsPersistence(file);
+		verifyLiveThreadCap();
 		const auto failure = flushCache(tmp.path.string());
 		CHECK(failure && failure->error == ConfigError::AccessFailed);
 		CHECK(failure->path == tmp.path.string());

@@ -10,6 +10,7 @@ module isocmd.backend.config.settings;
 import std;
 import isocmd.backend.config.paths;
 import isocmd.backend.threadpool.threadCaps;
+import isocmd.backend.threadpool.threadpool;
 import isocmd.backend.config.display;
 
 namespace fs = std::filesystem;
@@ -100,7 +101,7 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 	{"write2usb_list", "compact", "Display mode for write2usb operations", "", &ConfigValues::display},
 	{"convert2iso_lists", "compact", "Display mode for convert2iso operations", "", &ConfigValues::display},
 
-	{"combined_thread_cap", "16", "Global thread pool size limit (requires restart to apply)",
+	{"combined_thread_cap", "16", "Global thread pool size limit",
 		"Thread Configuration", nullptr, 1, 256},
 	{"thread_cap_for_mount", "8", "Target concurrency for mounting", "", nullptr, 1,
 		128},
@@ -186,7 +187,7 @@ void syncCache(const std::string& filePath) {
 /**
  * @brief Load worker limits and history capacities with defaults for missing or invalid fields.
  */
-void applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& configMap) {
+bool applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& configMap, bool resizePool) {
 	auto getVal = [&](const std::string& key, std::size_t defaultVal) -> std::size_t {
 		auto it = configMap.find(key);
 		if (it == configMap.end()) {
@@ -195,10 +196,16 @@ void applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& c
 		return decimal<unsigned long long>(it->second).value_or(defaultVal);
 	};
 
+	const auto combinedCap = getVal("combined_thread_cap", 16);
+	if (resizePool && combinedCap != GlobalThreadCaps::MAX_USEFUL_THREADS.load(std::memory_order_relaxed) &&
+		!tryResizeStaticThreadPool(combinedCap)) {
+		return false;
+	}
+
 	GlobalState::MAX_HISTORY_LINES         		 = getVal("folder_path_history_lines",    30);
 	GlobalState::MAX_HISTORY_PATTERN_LINES 		 = getVal("filter_history_lines",         15);
 
-	GlobalThreadCaps::MAX_USEFUL_THREADS        = getVal("combined_thread_cap",               16);
+	GlobalThreadCaps::MAX_USEFUL_THREADS.store(combinedCap, std::memory_order_relaxed);
 	GlobalThreadCaps::MOUNT_THREAD_CAP          = getVal("thread_cap_for_mount",             8);
 	GlobalThreadCaps::UMOUNT_THREAD_CAP         = getVal("thread_cap_for_umount",            8);
 	GlobalThreadCaps::CPMV_THREAD_CAP           = getVal("thread_cap_for_cp_mv",             4);
@@ -207,6 +214,7 @@ void applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& c
 	GlobalThreadCaps::CLEAN_THREAD_CAP          = getVal("thread_cap_for_database_cleanup",  4);
 	GlobalThreadCaps::SORT_THREAD_CAP           = getVal("thread_cap_for_list_sorting",      2);
 	GlobalThreadCaps::FILTER_THREAD_CAP         = getVal("thread_cap_for_list_filtering",    2);
+	return true;
 }
 
 /**
@@ -266,7 +274,7 @@ std::map<std::string, std::string> readUserConfigLists(const std::string& filePa
 
 	// Existing configuration mappings
 	applyDisplaySettings(configCache.values(), {});
-	applyThreadCapsAndHistoryLimits(configCache.values());
+	applyThreadCapsAndHistoryLimits(configCache.values(), false);
 
 	return configCache.values();
 }
