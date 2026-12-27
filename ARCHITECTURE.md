@@ -55,9 +55,22 @@ layers.
 ## 2. Source tree and modules
 
 The public interfaces of project components are primarily in `modules/isocmd/`,
-while their implementations are in `src/`. Module names follow their interface paths. The source tree contains the application entry point `main.cpp` and two top-level directories: `backend/` and `frontend/`. The interface tree mirrors these responsibilities where interfaces exist. Backend modules use `isocmd.backend.`; frontend modules use `isocmd.frontend.cli.`, `isocmd.frontend.tui.` or `isocmd.frontend.util.`. Backend modules import no frontend modules; shared presentation imports neither CLI nor TUI, and CLI and TUI do not import each other. Application startup may import both. Shared diagnostic rendering, themes and source-path labels reside in frontend/util/display; backend engines publish structured diagnostic records. For example, `isocmd.backend.ops.mounts.mount` is declared in
+with implementations in `src/`. Module names follow their interface paths. The
+source tree has the entry point `main.cpp` and two top-level directories,
+`backend/` and `frontend/`; the interface tree mirrors them where interfaces
+exist. For example, `isocmd.backend.ops.mounts.mount` is declared in
 [`modules/isocmd/backend/ops/mounts/mount.cppm`](modules/isocmd/backend/ops/mounts/mount.cppm) and implemented in
 [`src/backend/ops/mounts/mount.cpp`](src/backend/ops/mounts/mount.cpp).
+
+Layering rules:
+
+- Backend modules use `isocmd.backend.`; frontend modules use
+  `isocmd.frontend.cli.`, `isocmd.frontend.tui.` or `isocmd.frontend.util.`.
+- Backend modules import no frontend modules.
+- Shared presentation imports neither CLI nor TUI, and CLI and TUI do not import
+  each other. Application startup may import both.
+- Backend engines publish structured diagnostics and `frontend/util/display`
+  renders them (see [Results and diagnostics](#results-and-diagnostics)).
 
 | Path | Responsibility |
 | --- | --- |
@@ -120,23 +133,7 @@ execution in `isocmd.backend.ops.cpMvRm.engine`. The shared progress renderer ha
 own `isocmd.frontend.util.output.bar.progress` interface. The mount and conversion CLI handlers
 share operand validation through `collectInputs()` in
 [`src/frontend/cli/ops/shared/workflow.cpp`](src/frontend/cli/ops/shared/workflow.cpp).
-Only mount uses `scanDirectory()`. The conversion CLI and interactive Convert2ISO
-share grouped image traversal in `backend/search/images/discovery.cpp`.
-CLI conversion uses `discoverImageFiles()` to scan eligible extensions in one pass,
-skips nested symlinks and leaves the interactive image caches untouched.
-Selected filename extensions are checked during traversal before storing matches;
-explicit file operands are filtered during input collection. A single uncached
-search group runs on the calling thread, while multiple groups use the shared
-thread pool. Interactive cache searches retain worker-based traversal.
-
-The `c2iso` format flags are combinable and extension-specific, including
-extensions that share a backend. They may appear in any order with `--silent`
-and `-dN` before the first path. Without format flags, all supported extensions
-remain eligible; CLI and interactive conversion accept the same extensions.
-
-The search controller calls `finalizeDatabaseRefresh()` in
-`isocmd.backend.database.refresh` before rendering the report. Finalization
-delegates persistence to `saveToDatabase()` in `isocmd.backend.database.storage`.
+Only mount uses `scanDirectory()`.
 
 ## 3. Application lifecycle and execution paths
 
@@ -199,6 +196,11 @@ before their destruction. Both interfaces dispatch conversions through
 `runConvertWorkers()` and use the format metadata in `shared/imageFormat.cppm`.
 Copy, move and delete are interactive operations, not CLI actions.
 
+The `c2iso` format flags are combinable and extension-specific, including
+extensions that share a backend. They may appear in any order with `--silent`
+and `-dN` before the first path. Without format flags, all supported extensions
+remain eligible; CLI and interactive conversion accept the same extensions.
+
 ### Operation entry points
 
 | Operation | Interactive entry point | Shared backend |
@@ -218,21 +220,6 @@ for synchronous worker submission and waiting. Worker partitioning, cancellation
 validation and reporting policies remain with the callers. USB execution retains
 its separate lifetime and drain contracts.
 
-[`isocmd.backend.ops.shared.results`](modules/isocmd/backend/ops/shared/results.cppm) provides
-`OperationBatchResults`, which owns atomic byte and outcome counters, and
-`OperationResultCounts`, a plain snapshot of successful, failed, skipped and
-cancelled counts. Cancellation can be a subset of failures, as in conversion,
-so the four counts need not sum to the batch size. Take the final snapshot
-after workers finish. The module also owns `VerboseResultStore`,
-`VerboseSets`, `BatchReporter`, synchronized result publication and monotonic
-timing. The store also accepts owned structured transfer records under its existing
-publication lock and clears them between batches. Copy, move and removal workers publish only structured records; the interactive
-frontend renders and deduplicates them alongside legacy results. Transfer workers do not import themes or source-path presentation modules; source directory shortening and filename-only selection occur during frontend rendering. A single-destination
-move retaining its source emits a failed diagnostic but retains its completed-task
-accounting; deferred multi-destination cleanup failures retain their failed-task
-accounting.
-`isocmd.frontend.util.output.verbose` consumes the existing results for presentation.
-
 Shared progress rendering receives a `ProgressBarContext` with owned display text
 and borrowed counters/flags; the caller joins the renderer before those objects
 expire. Interactive conversion dispatch reuses `ImageFormat`. Pagination
@@ -248,7 +235,58 @@ work, joins outstanding threads and USB drain tasks, stops the static pool, rest
 formatting and closes the lock descriptor. The file stays in place so successive
 sessions always lock the same inode. See `cleanupAndExit()` in `main.cpp`.
 
+### Results and diagnostics
+
+**Counters and storage.**
+[`isocmd.backend.ops.shared.results`](modules/isocmd/backend/ops/shared/results.cppm) provides:
+
+- `OperationBatchResults`: atomic byte and outcome counters.
+- `OperationResultCounts`: a plain snapshot of successful, failed, skipped and
+  cancelled counts. Cancellation can be a subset of failures, as in conversion,
+  so the four need not sum to the batch size. Take the final snapshot after
+  workers finish.
+- `VerboseResultStore`, `VerboseSets`, `BatchReporter`, synchronized result
+  publication and monotonic timing. The store owns its mutex, also accepts owned
+  structured transfer records under that lock and clears them between batches.
+
+**Publication.** Transfer and conversion workers buffer structured outcomes and
+publish them through the shared result store. Backend engines publish owned, presentation-independent records
+(`isocmd.backend.ops.shared.diagnostics`) and do not import frontend display,
+theme or source-path modules.
+
+- Copy, move and removal workers publish only structured records, every 50
+  records, and flush the remainder at chunk completion.
+- Conversion workers flush when a category reaches 50 entries or their batch ends.
+- Mount and unmount publish compact records; mount-point naming stays in the
+  backend paths module. A mount context initialization failure is one
+  batch-level record, rendered once before per-image failures.
+- USB validation and configuration persistence also publish structured records.
+- Silent CLI mount, unmount and conversion batches create no records.
+- A single-destination move retaining its source emits a failed diagnostic but
+  keeps completed-task accounting; deferred multi-destination cleanup failures
+  keep failed-task accounting.
+
+**Rendering.** `isocmd.frontend.util.output.verbose` presents the published
+results. The diagnostic renderer (`isocmd.frontend.util.display.diagnostics`,
+implemented in `src/frontend/util/display/diagnostics/`) separates result
+ordering and mount rendering (including sorted mount/unmount output), file
+operations, USB validation and configuration messages.
+
+- Producers keep original path components. The frontend shortens paths and
+  applies themes; `buildDisplaySrc()` honors filename-only settings in result
+  labels. Successful conversion output paths are unchanged.
+- The interactive frontend renders and deduplicates transfer records alongside
+  legacy results. Conversion and transfer summaries share one renderer for CLI
+  and TUI: within each outcome group it sorts borrowed record references by
+  natural filename order, breaks ties by rendered text and suppresses duplicate
+  lines. Records stay available for repaint without a second set of messages.
+- The frontend holds a `ScopedVerboseResults` guard through worker completion and
+  any summary or resize repaint. Leaving the operation releases all four record
+  buffers, including when verbose output is declined.
+
 ## 4. Discovery, database and list state
+
+### Database and history
 
 The persistent database is a newline-separated list of ISO paths, not a relational
 database. Paths are derived from `HOME` and declared in
@@ -261,11 +299,6 @@ database. Paths are derived from `HOME` and declared in
   FolderPath history. Copy/move destination prompts load that history for
   recall without saving paths or edits. Explicit history clearing remains
   available. Existing entries are retained across upgrades.
-
-[`src/frontend/tui/search/prompts.cpp`](src/frontend/tui/search/prompts.cpp) owns the shared folder prompt,
-history, progress callbacks and scan errors for ISO imports and conversion searches.
-ISO imports normalize roots at the prompt. Both searches group explicit roots
-and traverse them in `backend/search/traversal.cpp`.
 
 [`src/backend/database/storage.cpp`](src/backend/database/storage.cpp)
 loads, saves and removes stale database entries using locking and temporary-file
@@ -286,6 +319,31 @@ are pruned. A failed merge is reported separately
 from an unchanged database. The merge counts unique new rows retained after
 eviction so the UI needs no second hash table. Settings are serialized into a
 sibling temporary file, synced and closed before replacement.
+
+The search controller calls `finalizeDatabaseRefresh()` in
+`isocmd.backend.database.refresh` before rendering the report. Finalization
+delegates persistence to `saveToDatabase()` in `isocmd.backend.database.storage`.
+
+Imports skip paths containing CR, LF or NUL because database rows are line-delimited.
+Root state files require root-owned directories without untrusted write access
+except sticky ancestors. Root rejects symlinks in those paths.
+The frontend escapes ASCII control bytes in path and device labels before adding colors.
+
+New conversion outputs and
+existing regular ISO destinations are passed back to the batch controller for
+database import. Interactive and CLI conversion and interactive copy/move pass
+collected paths directly to `saveToDatabase()` in one batch, without serializing
+paths through a delimiter. Copy/move also registers existing regular destination
+files reported as `ISOalrExists (use -o)`, including batches with no successful
+transfers. Conflict reporting, counters and overwrite protection are unchanged;
+registration does not imply a successful transfer or matching file contents.
+
+### Search and background import
+
+[`src/frontend/tui/search/prompts.cpp`](src/frontend/tui/search/prompts.cpp) owns the shared folder prompt,
+history, progress callbacks and scan errors for ISO imports and conversion searches.
+ISO imports normalize roots at the prompt. Both searches group explicit roots
+and traverse them in `backend/search/traversal.cpp`.
 
 `src/frontend/tui/search/commands.cpp` owns ISO and disc-image search command dispatch, shared help and history
 commands, statistics rendering, and image cache clearing/listing; ISO database
@@ -332,6 +390,8 @@ is unchanged. The counter is width-limited with autowrap disabled during its
 write; the final frame is rebuilt after the coordinator joins. Exact totals remain
 in the final reports.
 
+### Image discovery and cache
+
 Legacy-image discovery and cache selection use the canonical `ImageFormat`
 enumeration and shared format-key lookup. Its lexical path normalization
 preserves legacy path spelling. Within each group, parent scans skip explicitly
@@ -339,6 +399,15 @@ requested descendants. The traversal scans those roots separately in lexical
 order, even if an ancestor scan fails. Cancellation stops further scans.
 Conversion dispatch uses the shared
 `ImageFormat` type and the same supported extensions in CLI and interactive discovery.
+
+The conversion CLI and interactive Convert2ISO share grouped image traversal in
+`backend/search/images/discovery.cpp`. CLI conversion uses `discoverImageFiles()`
+to scan eligible extensions in one pass, skips nested symlinks and leaves the
+interactive image caches untouched. Selected filename extensions are checked
+during traversal before storing matches; explicit file operands are filtered
+during input collection. A single uncached search group runs on the calling
+thread, while multiple groups use the shared thread pool. Interactive cache
+searches retain worker-based traversal.
 
 [`isocmd.backend.search.images.cache`](modules/isocmd/backend/search/images/cache.cppm) owns
 `ImageCacheStore`, with eight typed cache entries, each containing a file vector
@@ -360,29 +429,10 @@ rebuilding the live-cache lookup set; nonempty results still deduplicate under
 the entry mutex. ISO and legacy-image traversal match filename extensions using
 non-owning views of native Linux paths.
 
-`IsoListStore` in
-`isocmd.backend.database.isoList` owns the in-memory ISO list and its mutex.
-`VerboseResultStore` in `isocmd.backend.ops.shared.results` owns the result mutex.
-`isocmd.frontend.util.output.verbose` reads the published results for display.
-Transfer engines publish owned, presentation-independent
-records in `isocmd.backend.ops.shared.diagnostics` and their renderer in
-`isocmd.frontend.util.display.diagnostics`. Copy, move and removal workers publish every 50 records and flush the remainder at chunk completion. The frontend holds a `ScopedVerboseResults` guard through worker completion and any summary or resize repaint. Leaving the operation releases all four record buffers, including when verbose output is declined. Silent CLI mount, unmount and conversion batches skip record creation. The implementation in `src/frontend/util/display/diagnostics/` separates result ordering and mount rendering, file operations, USB validation and configuration messages. Transfer producers retain original path components and the frontend applies path shortening and themes. Mount and unmount already publish compact records; their sorted rendering now also lives in the shared frontend diagnostic module. Mount-point naming remains in the backend paths module. Mount context initialization failure is a batch-level structured mount record, rendered once before per-image failures. Conversion and transfer summaries use the same CLI and TUI renderer. Within each outcome group it sorts borrowed record references by natural filename order, resolves ties by rendered text and suppresses duplicate lines. Records remain available for repaint without retaining an additional set of formatted messages. USB validation and configuration persistence also publish structured diagnostic records. Backend engines do not import frontend display modules.
+### List and session state
 
-Imports skip paths containing CR, LF or NUL because database rows are line-delimited.
-Root state files require root-owned directories without untrusted write access
-except sticky ancestors. Root rejects symlinks in those paths.
-The frontend escapes ASCII control bytes in path and device labels before adding colors.
-
-New conversion outputs and
-existing regular ISO destinations are passed back to the batch controller for
-database import. Interactive and CLI conversion and interactive copy/move pass
-collected paths directly to `saveToDatabase()` in one batch, without serializing
-paths through a delimiter. Copy/move also registers existing regular destination
-files reported as `ISOalrExists (use -o)`, including batches with no successful
-transfers. Conflict reporting, counters and overwrite protection are unchanged;
-registration does not imply a successful transfer or matching file contents.
-
-`isoListStore` (an `IsoListStore`) is the in-memory ISO list. `RefreshState` carries
+`isoListStore` (an `IsoListStore` in `isocmd.backend.database.isoList`, which also
+owns its mutex) is the in-memory ISO list. `RefreshState` carries
 `RefreshCoordination`, `IsoListViewState` and `WorkerCoordination` by value.
 The three groups separate access responsibilities without changing session lifetime:
 
@@ -425,6 +475,8 @@ miscellaneous UI state module:
 
 These variables retain their process-wide storage duration, initial values and
 existing synchronization contracts.
+
+### Selection, sorting and filtering
 
 The selection and filter code preserves the relationship between the displayed list
 and the underlying paths as lists are refreshed or reordered. Staged selections
@@ -965,7 +1017,8 @@ buffered progress and USB frames before opening the scope; overwrite progress
 rows before clearing their tails. Do not retain a synchronized frame while
 waiting for input.
 
-Transfer and conversion workers buffer structured outcomes and publish them through the shared result store. Conversion workers flush when a category reaches 50 entries or their batch ends. The frontend uses `buildDisplaySrc()` to honor filename-only settings in result labels; successful conversion output paths remain unchanged.
+Result publication and label rendering are described in
+[Results and diagnostics](#results-and-diagnostics).
 
 When changing presentation, keep rendering separate from actual operation
 outcomes. Completed, skipped, failed and cancelled records must match the final

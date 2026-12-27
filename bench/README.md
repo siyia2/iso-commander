@@ -131,3 +131,17 @@ The separate script runs unit, converter and integration suites under ASan,
 TSan and UBSan sequentially. It attempts every configuration and returns
 nonzero if any failed. It reuses the project build directories and never calls
 make clean. Run make again to restore the normal release executable afterward.
+
+## Changing benchmarks
+
+- When measured behavior, module names, exported APIs or build targets change,
+  update the affected drivers, fixtures and documentation together. Keep
+  compatibility code in `bench/`.
+- Use Bash for local orchestration and C++ for backend measurements. Exercise
+  production entry points with isolated synthetic fixtures, and keep setup and
+  result checks outside timed regions.
+- Avoid storage-intensive benchmarks such as repeated large file copies or bulk
+  moves. Prefer in-memory workloads or small temporary fixtures, and account for
+  cumulative writes across warm-ups, measured runs and both builds.
+- Preserve skips for features unsupported on older releases. Report unexpected
+  skips, build errors and incorrect results.

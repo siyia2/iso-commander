@@ -658,6 +658,24 @@ files are automatically discovered by the Makefile. Keep tests outside `src/`
 and keep physical devices, real user data and system mount targets out of
 all suites. Only the explicitly invoked privileged runner may create loop devices.
 
+### Test-writing rules
+
+- Add focused regressions using existing fault injection and registered runners.
+  Assert actual converter and writer bytes and outcomes, and cover both direct
+  and buffered modes for shared I/O changes.
+- Keep CLI behavioral assertions in `tests/cli/` using the shared C++ runner.
+  Exercise the real application executable and preserve checks of exit status,
+  stdout, stderr and filesystem changes. Use `ExpectedText` where the format is
+  defined and `CHECK_EQ(actual, expected)` for value comparisons.
+- Avoid `std::regex` in `tests/cli/`: GCC 15 can fail to compile regex
+  operations with `import std;`. Prefer direct string checks.
+- Keep `tests/run.sh`, `tests/converters/run.sh` and their shared sandbox setup
+  compatible with `/bin/sh`. The privileged Write2USB runner requires Bash.
+- Keep shell scripts focused on sandbox setup, fixture generation, process
+  orchestration, privileged device isolation and cleanup.
+- Preserve source locations, production implementation hints and raw stdout and
+  stderr in failure reports.
+
 ### USB checksum verification
 
 The unit suite checks the CRC-64/ECMA-182 reference vector, an independent bitwise oracle across folding boundaries and all 16 alignment offsets, 4 MiB buffers, chunked updates, file sizes, corruption, cancellation and progress-state moves. Hardware checksum calculations require PCLMULQDQ and SSSE3. The unit suite also simulates unavailable CPU support and checks that completed writes retain their byte counts and successful completion state. The terminal integration suite simulates N/A after writing and checks the ordinary Written/Verified summary without an extra diagnostic. Integration tests exercise checksum capture in the Windows copy engine and the interactive USB flow with the persistent checksum setting enabled and disabled, without a second confirmation prompt. Settings tests cover migration, invalid values, persistence and reset. On CPUs without hardware checksum support, privileged tests check N/A, zero verified bytes and independent target contents. Only readback-specific fault injections are skipped. The privileged suite tests verified raw writes on its disposable loop fixture, including readback EINTR, short reads, corruption, EIO and cancellation. The real CLI suite also exercises `--verify` in verbose and silent modes (including multiple devices, partial batches, invalid images and sector padding). The optional privileged Windows tests now exercise the complete FAT-only and FAT32 + NTFS partition/format/copy/flush/unmount/read-only-remount/checksum workflow in both direct and buffered modes and independently compare the resulting file contents. The buffered full-layout case also covers checksum mismatch and cancellation.
