@@ -286,9 +286,9 @@ namespace {
 			const auto position = out.size();
 			prefix(i);
 			if (iso || image) {
-				file(items[i], position);
+				file(terminalText(items[i]), position);
 			} else if (mounted) {
-				mountPoint(items[i]);
+				mountPoint(terminalText(items[i]));
 			}
 			if (usable) {
 				fitRowToWidth(out, position, usable);

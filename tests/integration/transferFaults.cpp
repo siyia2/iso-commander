@@ -174,7 +174,13 @@ namespace isocmd_tests {
 			std::vector<diagnostics::TransferRecord> records;
 			std::atomic<std::size_t> done{0}, failed{0}, bytes{0};
 			std::atomic<bool> ok{true};
-			OperationContext ctx{records, &done, &failed, ok, {}, &bytes};
+			OperationContext ctx{
+				.records = records,
+				.completedTasks = &done,
+				.failedTasks = &failed,
+				.operationSuccessful = ok,
+				.completedBytes = &bytes,
+			};
 			ctx.policy = {false, &original};
 			const TransferPaths paths{src, dst, "", "original.iso", "", "other.iso"};
 			writeFile(dst, "other writer");
@@ -207,7 +213,13 @@ namespace isocmd_tests {
 			std::atomic<std::size_t> bytes{0}, done{0}, failed{0};
 			std::atomic<bool> ok{true};
 			std::vector<diagnostics::TransferRecord> records;
-			OperationContext ctx{records, &done, &failed, ok, {}, &bytes};
+			OperationContext ctx{
+				.records = records,
+				.completedTasks = &done,
+				.failedTasks = &failed,
+				.operationSuccessful = ok,
+				.completedBytes = &bytes,
+			};
 			ctx.policy = {true, &original};
 			const TransferPaths paths{src, dst, "", "original.iso", "", "other.iso"};
 			std::error_code ec;

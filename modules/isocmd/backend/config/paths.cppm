@@ -11,6 +11,9 @@ import std;
 
 export {
 	namespace GlobalState {
+		/** @brief Require trusted directories and a private regular file for root state. */
+		bool safeStatePath(const std::filesystem::path& path);
+
 		/** @brief Directory containing the ISO database and input history files. */
 		extern const std::string databaseDirectory;
 

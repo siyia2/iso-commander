@@ -275,6 +275,7 @@ namespace isocmd_tests {
 			auto frame = workflowStep(term, "4\n", selectPrompt); CHECK(has(frame, "groupalpha2.iso"));
 			workflowStep(term, "1\n", inputPrompt);
 			checkFilePreviewResize(term, "groupalpha2.iso");
+			const auto original = ownershipStat(source/"groupalpha2.iso");
 			CHECK(!fs::exists(dest));
 			const auto begin = term.output.size(); term.send(dest.string()+"\n");
 			waitForNewInput(term, begin);
@@ -286,7 +287,10 @@ namespace isocmd_tests {
 			CHECK(fs::exists(source/"groupalpha3.iso"));
 			checkTransferOwner(dest.parent_path(), true);
 			checkTransferOwner(dest, true);
-			checkTransferOwner(dest/"groupalpha2.iso");
+			// A same-filesystem rename preserves the original inode and its ownership.
+			const auto moved = ownershipStat(dest/"groupalpha2.iso");
+			CHECK(moved.st_dev == original.st_dev && moved.st_ino == original.st_ino);
+			CHECK(moved.st_uid == original.st_uid && moved.st_gid == original.st_gid);
 		}
 
 		/**

@@ -152,9 +152,7 @@ export {
 	/**
 	 * @brief Bundles all shared state that flows through every file operation.
 	 *
-	 * Groups counters, batch reporting, the operation success flag, and an optional
-	 * ownership-change callback into a single object. This eliminates the need to
-	 * pass 8-12 separate parameters to every operation function.
+	 * Groups progress counters, structured diagnostics, copy policy and recovery state.
 	 *
 	 * Thread-local; one instance per worker thread.
 	 */
@@ -178,11 +176,6 @@ export {
 		 * @brief Set to false on any failure
 		 */
 		std::atomic<bool>&   operationSuccessful;
-
-		/**
-		 * @brief Optional callback to chown newly created files to the real user.
-		 */
-		std::function<void(const std::filesystem::path&)> changeOwnership;
 
 		/**
 		 * @brief Bytes processed counter (copy/move/delete progress). Optional.

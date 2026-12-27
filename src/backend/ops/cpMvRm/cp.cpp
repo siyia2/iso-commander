@@ -11,6 +11,7 @@ import std;
 
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.platform.posix;
+import isocmd.backend.platform.fileOwnership;
 
 /** @brief Refuse a replaced, resized or modified source even after a complete read. */
 bool CopyPolicy::unchanged(const fs::path& path) const {
@@ -207,24 +208,36 @@ namespace {
 		return {};
 	}
 
+	/** @brief Check cancellation before and after the final source check. */
+	std::error_code validateCopySource(const fs::path& src, const CopyPolicy& policy) {
+		if (copyCancelled()) {
+			return std::make_error_code(std::errc::operation_canceled);
+		}
+		const bool unchanged = policy.unchanged(src);
+		if (copyCancelled()) {
+			return std::make_error_code(std::errc::operation_canceled);
+		}
+		if (!unchanged) {
+			return std::make_error_code(std::errc::io_error);
+		}
+		return {};
+	}
+
 	/** @brief Publish or discard the partial using only names relative to the destination directory. */
 	std::error_code finishCopy(int dirFd, const fs::path& tmp, const fs::path& name,
 		CopyFd& output, bool marked, std::error_code failure, const fs::path& src, CopyPolicy policy) {
 		if (!failure && marked && posix::fremovexattr(output.fd, copyMarker) != 0) {
 			failure = {posix::error(), std::generic_category()};
 		}
+		if (!failure && posix::geteuid() == 0) {
+			const auto [uid, gid] = invokingOwner();
+			posix::fchown(output.fd, uid, gid);
+		}
 		if (posix::close(std::exchange(output.fd, -1)) != 0 && !failure) {
 			failure = std::make_error_code(std::errc::io_error);
 		}
-		if (!failure && copyCancelled()) {
-			failure = std::make_error_code(std::errc::operation_canceled);
-		} else if (!failure) {
-			const bool unchanged = policy.unchanged(src);
-			if (copyCancelled()) {
-				failure = std::make_error_code(std::errc::operation_canceled);
-			} else if (!unchanged) {
-				failure = std::make_error_code(std::errc::io_error);
-			}
+		if (!failure) {
+			failure = validateCopySource(src, policy);
 		}
 		if (!failure && policy.publish(dirFd, tmp.c_str(), name.c_str()) != 0) {
 			failure = {posix::error(), std::generic_category()};

@@ -173,7 +173,8 @@ namespace MappingPrompt {
 	 * @brief Shorten the directory first and reserve space for the ISO size.
 	 */
 	std::string selectedIsoRow(const IsoInfo& iso, std::size_t index, std::size_t usableCols, const WriteTheme& wt) {
-		const auto [dir, name] = extractDirectoryAndFilename(iso.path, "write2usb");
+		const auto label = terminalText(iso.path);
+		const auto [dir, name] = extractDirectoryAndFilename(label, "write2usb");
 		std::string row;
 		appendText(row, {wt.indexCol, " ", std::to_string(index), "> "});
 		const auto fixed = visibleWidth(row) + utf8Cols(iso.sizeStr) + 3; // " (size)"
@@ -233,9 +234,9 @@ namespace MappingPrompt {
 			const auto mountSources = readMountSources(paths);
 			for (const auto& dev : deviceInfos) {
 				if (dev.error) {
-					appendText(text, {" ", wt.colorFailure, dev.path, " (error)", wt.editorResetCol, "\n"});
+					appendText(text, {" ", wt.colorFailure, terminalText(dev.path), " (error)", wt.editorResetCol, "\n"});
 				} else {
-					appendText(text, {wt.deviceCol, " ", dev.path, wt.infoLabel, " <", dev.driveName,
+					appendText(text, {wt.deviceCol, " ", terminalText(dev.path), wt.infoLabel, " <", terminalText(dev.driveName),
 						"> ", UI::Palette::DimGray, "(", wt.sizeCol, dev.sizeStr, UI::Palette::DimGray, ")"});
 					const auto status = WriteValidation::deviceStatusLabel(dev.path, paths, mountSources);
 					if (!status.empty()) {
@@ -289,7 +290,7 @@ namespace MappingPrompt {
 		if (clearFirst) {
 			std::cout << "\033[H\033[2J\033[3J";
 			std::cout << promptHeaderForRepaint(devicePrompt.render(cols));
-			std::cout << buildIdxPrompt(wt) << mainInputString << "\n";
+			std::cout << buildIdxPrompt(wt) << terminalText(mainInputString) << "\n";
 			std::cout << "\n";
 		} else {
 			std::cout << "\n";
@@ -307,11 +308,11 @@ namespace MappingPrompt {
 			const std::size_t fixedWidth = 17 + r.device.size() + utf8Cols(r.driveName)
 									+ utf8Cols(r.deviceSizeStr) + utf8Cols(r.iso.sizeStr);
 			const std::size_t availForName = usableCols > fixedWidth ? usableCols - fixedWidth : 0;
-			const std::string shownName = truncateIsoName(r.iso.filename, availForName);
+			const std::string shownName = truncateIsoName(terminalText(r.iso.filename), availForName);
 
 			std::string row;
-			appendText(row, {UI::Palette::DimGray, " {", wt.deviceCol, r.device,
-				" ", wt.infoLabel, "<", r.driveName, ">", UI::Palette::DimGray, " (",
+			appendText(row, {UI::Palette::DimGray, " {", wt.deviceCol, terminalText(r.device),
+				" ", wt.infoLabel, "<", terminalText(r.driveName), ">", UI::Palette::DimGray, " (",
 				wt.sizeCol, r.deviceSizeStr, UI::Palette::DimGray, ")} ", color, "←",
 				UI::Palette::DimGray, " {", wt.fileCol, shownName, UI::Palette::DimGray, " (",
 				wt.sizeCol, r.iso.sizeStr, UI::Palette::DimGray, ")}"});
@@ -394,7 +395,7 @@ namespace {
 			SyncOutput sync;
 			clearScrollBuffer();
 			std::cout << promptHeaderForRepaint(devicePrompt.render(terminalSize().cols));
-			std::cout << MappingPrompt::buildIdxPrompt(wt) << rawInput << "\n";
+			std::cout << MappingPrompt::buildIdxPrompt(wt) << terminalText(rawInput) << "\n";
 			std::cerr << "\n" << wt.editorErrorCol << "Errors:" << wt.editorResetCol << "\n";
 			std::ranges::for_each(messages, [](const auto& error) {
 				std::cerr << color << " • " << error << "\n";
@@ -525,13 +526,17 @@ namespace {
 
 	/** @brief Bind each accepted mapping to the target metadata seen at confirmation. */
 	bool attachTargets(std::vector<std::pair<IsoInfo, std::string>>& pairs,
-		const std::vector<DeviceIdentity>& identities) {
+		const std::vector<DeviceIdentity>& identities, const std::vector<std::pair<std::string, std::uint64_t>>& sizes) {
 		for (auto& [iso, device] : pairs) {
 			const auto id = std::ranges::find(identities, device, &DeviceIdentity::first);
 			if (id == identities.end()) {
 				return false;
 			}
-			iso.target.sequence = id->second;
+			const auto size = std::ranges::find(sizes, device, &std::pair<std::string, std::uint64_t>::first);
+			if (size == sizes.end()) {
+				return false;
+			}
+			iso.target = {id->second, size->second};
 		}
 		return true;
 	}
@@ -638,7 +643,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 			auto checkedPairs = revalidateConfirmedMappings(deviceMap, sortedIsos, validate,
 				noPermissions, validPairs.size(), validationErrors, validateConfirmed, sizes);
 			if (validationErrors.empty()) {
-				if (!attachTargets(checkedPairs, deviceIdentities)) {
+				if (!attachTargets(checkedPairs, deviceIdentities, sizes)) {
 					return {};
 				}
 				setupSignalHandlerCancellations();

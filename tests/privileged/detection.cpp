@@ -113,13 +113,13 @@ namespace isocmd_tests {
 		struct Case {
 			std::string name, image;
 			std::string type; // "iso", "hfsplus", "hfs" or "" when the image must be rejected.
-			std::string options = "loop,ro";
+			std::string options = "loop,ro,nosuid,nodev";
 		};
 
 		std::vector<Case> cases() {
 			std::vector<Case> list;
 			const auto add = [&](std::string name, std::string image, std::string type,
-				std::string options = "loop,ro") {
+				std::string options = "loop,ro,nosuid,nodev") {
 				list.push_back({std::move(name), std::move(image), std::move(type), std::move(options)});
 			};
 
@@ -150,7 +150,7 @@ namespace isocmd_tests {
 			put(classic, 1024, "BD");
 			add("classic hfs", classic, "hfs");
 
-			const std::string at32k = "loop,ro,offset=32768,sizelimit=8192";
+			const std::string at32k = "loop,ro,nosuid,nodev,offset=32768,sizelimit=8192";
 			add("apm 512", apm(), "hfsplus", at32k);
 			add("apm 1024", apm({.declared = 1024, .layout = 1024, .start = 32, .count = 8}), "hfsplus", at32k);
 			add("apm 2048", apm({.declared = 2048, .layout = 2048, .start = 16, .count = 4}), "hfsplus", at32k);
@@ -158,8 +158,8 @@ namespace isocmd_tests {
 			add("apm wrong declared size", apm({.declared = 512, .layout = 2048, .start = 16, .count = 4}), "hfsplus", at32k);
 			add("apm invalid declared size", apm({.declared = 777}), "hfsplus", at32k);
 			add("apm huge entry count", apm({.entries = 0xffffffffu}), "hfsplus", at32k);
-			add("apm partition past end", apm({.count = 0x100000}), "hfsplus", "loop,ro,offset=32768");
-			add("apm zero length", apm({.count = 0}), "hfsplus", "loop,ro,offset=32768");
+			add("apm partition past end", apm({.count = 0x100000}), "hfsplus", "loop,ro,nosuid,nodev,offset=32768");
+			add("apm zero length", apm({.count = 0}), "hfsplus", "loop,ro,nosuid,nodev,offset=32768");
 			auto outside = apm();
 			be32(outside, 512 + 8, 0x100000);
 			add("apm start past end", outside, "");
@@ -168,9 +168,9 @@ namespace isocmd_tests {
 			add("apm without entries", noEntry, "");
 
 			add("gpt 512", gpt(), "hfsplus", at32k);
-			add("gpt 4096", gpt({.sector = 4096}), "hfsplus", "loop,ro,offset=262144,sizelimit=65536");
+			add("gpt 4096", gpt({.sector = 4096}), "hfsplus", "loop,ro,nosuid,nodev,offset=262144,sizelimit=65536");
 			add("gpt after empty entries", gpt({.index = 2}), "hfsplus", at32k);
-			add("gpt partition past end", gpt({.last = 1u << 20}), "hfsplus", "loop,ro,offset=32768");
+			add("gpt partition past end", gpt({.last = 1u << 20}), "hfsplus", "loop,ro,nosuid,nodev,offset=32768");
 			add("gpt last before first", gpt({.first = 64, .last = 63}), "");
 			add("gpt entry size too small", gpt({.entrySize = 47}), "");
 			add("gpt entry size too large", gpt({.entrySize = 4097}), "");

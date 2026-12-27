@@ -165,11 +165,59 @@ namespace {
 	 */
 
 	namespace proc {
+		/** @brief Wait for the helper and terminate it once if cancellation is requested. */
+		int waitForCommand(posix::pid_t pid) {
+			// Poll so a cancel does not leave us blocked behind a long
+			// mkfs/parted child that may also be holding resources.
+			int status = 0;
+			bool terminated = false;
+
+			for (;;) {
+				const posix::pid_t w = posix::waitpid(pid, &status, posix::kWNOHANG);
+
+				if (w == pid) {
+					break;
+				}
+
+				if (w < 0) {
+					if (posix::error() == posix::kEINTR) {
+						continue;
+					}
+					return -1;
+				}
+
+				if (!terminated && windowsCancelled()) {
+					posix::kill(pid, posix::kSIGTERM);
+					terminated = true;
+				}
+
+				std::this_thread::sleep_for(std::chrono::milliseconds(50));
+			}
+
+			if (terminated) {
+				return -1;
+			}
+
+			return posix::exited(status) ? posix::exitStatus(status) : -1;
+		}
+
 		/**
 		 * @brief Runs an external command with stdout/stderr suppressed.
 		 */
 		int runCommand(const std::vector<std::string>& args) {
-			if (args.empty() || windowsCancelled()) {
+			if (args.empty() || args.front().contains('/') || windowsCancelled()) {
+				return -1;
+			}
+
+			std::string executable;
+			for (const auto* dir : {"/usr/sbin/", "/usr/bin/", "/sbin/", "/bin/"}) {
+				const auto candidate = dir + args.front();
+				if (posix::access(candidate.c_str(), posix::kX_OK) == 0) {
+					executable = candidate;
+					break;
+				}
+			}
+			if (executable.empty()) {
 				return -1;
 			}
 
@@ -207,7 +255,7 @@ namespace {
 
 			posix::pid_t pid;
 			int rc = posix::posix_spawnp(
-				&pid, argv[0], &fileActions, nullptr, argv.data(), spawnEnv);
+				&pid, executable.c_str(), &fileActions, nullptr, argv.data(), spawnEnv);
 
 			posix::posix_spawn_file_actions_destroy(&fileActions);
 			posix::close(devNull);
@@ -216,38 +264,7 @@ namespace {
 				return -1;
 			}
 
-			// Poll so a cancel does not leave us blocked behind a long
-			// mkfs/parted child that may also be holding resources.
-			int status = 0;
-			bool terminated = false;
-
-			for (;;) {
-				const posix::pid_t w = posix::waitpid(pid, &status, posix::kWNOHANG);
-
-				if (w == pid) {
-					break;
-				}
-
-				if (w < 0) {
-					if (posix::error() == posix::kEINTR) {
-						continue;
-					}
-					return -1;
-				}
-
-				if (!terminated && windowsCancelled()) {
-					posix::kill(pid, posix::kSIGTERM);
-					terminated = true;
-				}
-
-				std::this_thread::sleep_for(std::chrono::milliseconds(50));
-			}
-
-			if (terminated) {
-				return -1;
-			}
-
-			return posix::exited(status) ? posix::exitStatus(status) : -1;
+			return waitForCommand(pid);
 		}
 
 		/** @brief Recheck the whole disk before each destructive helper invocation. */
@@ -285,12 +302,14 @@ namespace {
 				return -1;
 			}
 
-			mnt_context_set_source(ctx, src);
-			mnt_context_set_target(ctx, target);
+			if (mnt_context_set_source(ctx, src) != 0 || mnt_context_set_target(ctx, target) != 0 ||
+				mnt_context_append_options(ctx, options) != 0) {
+				mnt_free_context(ctx);
+				return -1;
+			}
 			if (kernelDriver) {
 				mnt_context_set_fstype(ctx, kernelDriver);
 			}
-			mnt_context_append_options(ctx, options);
 			if (kernelDriver) {
 				mnt_context_disable_helpers(ctx, true);
 			}
@@ -475,6 +494,9 @@ namespace {
 						continue;
 					}
 
+					if (!entry.is_regular_file() && !entry.is_directory()) {
+						return false;
+					}
 					const fs::path rel = fs::relative(entry.path(), isoMnt);
 					const bool toESP = isEspEntry(rel, isoType);
 					const fs::path dest =
@@ -571,7 +593,7 @@ namespace {
 				return false;
 			}
 
-			if (!plan.target.matches(fd)) {
+			if (!plan.target.matches(fd, plan.total)) {
 				posix::close(fd);
 				return false;
 			}
@@ -706,7 +728,7 @@ namespace {
 		bool mountTargetFilesystems(IsoType isoType, const std::string& fatPart,
 			const std::string& ntfsPart, mnt::ScopedMount& fatScope,
 			mnt::ScopedMount& ntfsScope, std::string& ntfsDriver) {
-			if (!fatScope.mount(fatPart, "noatime")) {
+			if (!fatScope.mount(fatPart, "noatime,nosuid,nodev,noexec")) {
 				return false;
 			}
 			if (isoType == IsoType::WindowsInstall) {
@@ -714,7 +736,7 @@ namespace {
 				if (ntfsDriver.empty()) {
 					return false;
 				}
-				if (!ntfsScope.mount(ntfsPart, "noatime", ntfsDriver.c_str())) {
+				if (!ntfsScope.mount(ntfsPart, "noatime,nosuid,nodev,noexec", ntfsDriver.c_str())) {
 					return false;
 				}
 			}
@@ -868,7 +890,7 @@ namespace {
 			// drivers. Readback needs no mount helper or external command.
 			if (retry::withBackoff([&] {
 					return posix::mount(partition.c_str(), scope.path.c_str(), filesystemType,
-						posix::kMS_RDONLY | posix::kMS_NOATIME, nullptr);
+						posix::kMS_RDONLY | posix::kMS_NOATIME | posix::kSafeMount, nullptr);
 				}) != 0) {
 				return false;
 			}
@@ -1049,7 +1071,7 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
 
 	mnt::ScopedMount isoScope(isoMntBuf);
 
-	if (!isoScope.mount(isoPath, "ro,loop")) {
+	if (!isoScope.mount(isoPath, "ro,loop,nosuid,nodev,noexec")) {
 		return slot.failUnlessCancelled();
 	}
 

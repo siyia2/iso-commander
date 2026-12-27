@@ -32,6 +32,8 @@ namespace {
 	/**
 	 * Upstream represents decoded block and index lengths as unsigned 32-bit values.
 	 */
+	constexpr std::uint64_t indexLimit = 64u << 20;
+	constexpr std::uint64_t blockLimit = 256u << 20;
 	constexpr std::uint64_t uifLimit = std::numeric_limits<std::uint32_t>::max();
 	constexpr std::uint64_t uifFooterSize = 64;
 
@@ -185,7 +187,8 @@ namespace {
 		if (block.type == 3) {
 			return true; // upstream ignores the stored payload
 		}
-		return block.type == 5 && block.stored != 0;
+		return block.type == 5 && block.stored != 0 && block.stored <= blockLimit &&
+			block.count * uifSector <= blockLimit;
 	}
 
 	/**
@@ -202,12 +205,12 @@ namespace {
 		}
 		const auto field = [&](std::size_t off) { return uifLe(std::span(bytes).subspan(off, 4)); };
 		const auto stored = field(4), compressed = field(8), count = field(12);
-		if (field(0) != 0x72686c62 || stored < 8 || !count || count > uifLimit / 24) {
+		if (field(0) != 0x72686c62 || stored < 8 || !count || count > indexLimit / 24) {
 			return {};
 		}
 		const auto size = count * 24;
 		const auto payload = compressed ? stored - 8 : size;
-		if (!payload || payload > uifLimit || payload > h.footer - h.index - 16) {
+		if (!payload || payload > indexLimit || payload > h.footer - h.index - 16) {
 			return {};
 		}
 		UifBytes table(static_cast<std::size_t>(size));

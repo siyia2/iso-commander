@@ -19,7 +19,7 @@ std::string formatConfigDiagnostic(const ConfigDiagnostic& record) {
 	switch (record.error) {
 		case ConfigError::AccessFailed:
 			appendText(message, {"\n", error, "Error: Unable to access configuration file: ",
-				warning, "'", record.path, "'", error, ".\033[J\n", reset});
+				warning, "'", terminalText(record.path), "'", error, ".\033[J\n", reset});
 			break;
 	}
 	return message;

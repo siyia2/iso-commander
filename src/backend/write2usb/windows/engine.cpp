@@ -548,6 +548,23 @@ namespace windowsWriter_engine::copy {
 			return copyFileChunks(ctx, buffers);
 		}
 
+		/** @brief Open a regular ISO entry for sequential reads without following links. */
+		int openCopySource(const IsoCopyEntry& entry) {
+			const int fd = posix::open(entry.src.c_str(),
+				posix::kO_RDONLY | posix::kO_NOFOLLOW | posix::kO_NONBLOCK | posix::kO_CLOEXEC);
+			if (fd < 0) {
+				return -1;
+			}
+
+			posix::Stat source{};
+			if (posix::fstat(fd, &source) != 0 || !posix::isRegular(source.st_mode)) {
+				posix::close(fd);
+				return -1;
+			}
+			posix::posix_fadvise(fd, 0, 0, posix::kPOSIX_FADV_SEQUENTIAL);
+			return fd;
+		}
+
 		/**
 		 * @brief Buffered mode (default) writes exact logical bytes with rolling 4 MiB
 		 *        writeback pacing. Direct mode uses O_DIRECT on both filesystems,
@@ -564,12 +581,10 @@ namespace windowsWriter_engine::copy {
 				return false;
 			}
 
-			const int fd_in = posix::open(entry.src.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC);
+			const int fd_in = openCopySource(entry);
 			if (fd_in < 0) {
 				return false;
 			}
-
-			posix::posix_fadvise(fd_in, 0, 0, posix::kPOSIX_FADV_SEQUENTIAL);
 			if (cancelToken.requested()) { posix::close(fd_in); return false; }
 
 			const int fd_out = posix::open(entry.dst.c_str(),

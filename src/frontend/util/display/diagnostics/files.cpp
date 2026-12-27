@@ -43,12 +43,12 @@ namespace {
 		std::string msg;
 		appendText(msg, {vt.red, "✗ ", vt.yellow});
 		if (r.error == Error::SameFile) {
-			appendText(msg, {directory, "/", r.sourceFile});
+			appendText(msg, {terminalText(directory), "/", terminalText(r.sourceFile)});
 		} else {
 			msg.append(source);
 		}
 		if (r.error == Error::SourceCollision || r.error == Error::Exists) {
-			appendText(msg, {label, " → ", vt.yellow, r.destinationDir, r.sourceFile});
+			appendText(msg, {label, " → ", vt.yellow, terminalText(r.destinationDir), terminalText(r.sourceFile)});
 		}
 		appendText(msg, {label, ": ", r.error == Error::MissingFile ? vt.purple : vt.red,
 			errorToken(r.error), vt.reset});
@@ -94,7 +94,7 @@ std::string formatTransferDiagnostic(const diagnostics::TransferRecord& r) {
 	}
 	if (r.kind == Kind::Transfer) {
 		appendText(msg, {colors.success_label, " → ", success ? colors.dest_path : colors.error_path,
-			r.destinationDir, r.destinationFile});
+			terminalText(r.destinationDir), terminalText(r.destinationFile)});
 	}
 	if (!success) {
 		appendText(msg, {colors.success_label, ": ", r.error == Error::MissingFile ?
@@ -112,7 +112,7 @@ std::string formatConversionDiagnostic(const diagnostics::ConversionRecord& r) {
 	const auto themes = getConversionThemeStrings();
 	std::string msg;
 	if (r.outcome == ConversionOutcome::Completed) {
-		appendText(msg, {themes.okPath, "✓ ", themes.okPath, r.path, themes.okLabel, ": ", r.sourceType, " → ISO"});
+		appendText(msg, {themes.okPath, "✓ ", themes.okPath, terminalText(r.path), themes.okLabel, ": ", r.sourceType, " → ISO"});
 	} else {
 		const auto [dir, name] = extractDirectoryAndFilename(r.path, "conversions");
 		const auto path = buildDisplaySrc(dir, name);

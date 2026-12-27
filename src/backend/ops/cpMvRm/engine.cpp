@@ -8,7 +8,6 @@
 module isocmd.backend.ops.cpMvRm.engine;
 
 import std;
-import isocmd.backend.platform.fileOwnership;
 import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.ops.shared.results;
@@ -101,9 +100,6 @@ static TransferError transferError(const std::error_code& ec, bool overwrite) {
 bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
                         bool success, const std::error_code& ec) {
 	const auto& [src, dst, srcDir, srcFile, destDirProcessed, destFile] = paths;
-	if (success && ctx.changeOwnership) {
-		ctx.changeOwnership(dst);
-	}
 	using diagnostics::Error;
 	const bool failed = !success || bool(ec);
 	const auto error = failed ? transferError(ec, ctx.policy.overwrite) : Error::None;
@@ -396,17 +392,11 @@ void executeFileOperationChunk(
 
 	std::atomic<bool> operationSuccessful(true);
 
-	// Resolve the real user for ownership changes.
-	const auto [real_uid, real_gid] = invokingOwner();
-
 	OperationContext ctx{
 		.records = records,
 		.completedTasks = &progress.completedTasks,
 		.failedTasks = &progress.failedTasks,
 		.operationSuccessful = operationSuccessful,
-		.changeOwnership = [&](const fs::path& path) {
-			posix::chown(path.c_str(), real_uid, real_gid);
-		},
 		.completedBytes = &progress.completedBytes,
 		.cancelledTasks = progress.cancelledTasks,
 		.recovery = &progress.recovery,

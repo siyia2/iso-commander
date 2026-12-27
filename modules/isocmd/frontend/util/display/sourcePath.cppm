@@ -17,7 +17,7 @@ export inline std::string buildDisplaySrc(std::string_view srcDir, std::string_v
 		std::string s;
 		s.reserve(srcDir.size() + srcFile.size() + 1);
 		appendText(s, {srcDir, "/", srcFile});
-		return s;
+		return terminalText(s);
 	}
-	return std::string(srcFile);
+	return terminalText(srcFile);
 }

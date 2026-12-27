@@ -637,8 +637,11 @@ static u32 decompressChunk(DaaContext &ctx, u32 chunksize, u32 in_len,
  */
 static void writeValidatedChunk(DaaContext &ctx, u32 outlen, bool is_last,
 	u32 chunksize, u64 isosize, u64 &total_out) {
+	if (total_out > isosize || (!is_last && outlen > isosize - total_out)) {
+		throw DaaError("output exceeds image size");
+	}
 	if (is_last) {
-		if ((total_out + outlen) > isosize) {
+		if (outlen > isosize - total_out) {
 			outlen = static_cast<u32>(isosize - total_out);
 		}
 	} else if (outlen != chunksize) {
@@ -688,6 +691,14 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, const u8* data,
 		throw DaaError("output size mismatch");
 	}
 	return true;
+}
+
+/** @brief Bound decoded chunks and index buffers before allocating storage. */
+static void validateDaaBufferSizes(const daa_t& daa, const VersionLayout& layout) {
+	constexpr u32 limit = 64u << 20;
+	if (!daa.chunksize || daa.chunksize > limit || layout.daas_mem > limit || layout.daa_dataz > limit) {
+		throw DaaError("unsupported chunk or index size");
+	}
 }
 
 /**
@@ -757,6 +768,7 @@ bool convertDaaToIso(const std::string &inputFile,
 
 		VersionLayout layout;
 		setupVersionData(ctx, daa, layout);
+		validateDaaBufferSizes(daa, layout);
 
 		processPreDataRecords(ctx, daa);
 		setupMultiPartFiles(ctx, inputFile, daa);

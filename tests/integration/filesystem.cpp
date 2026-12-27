@@ -35,7 +35,12 @@ namespace isocmd_tests {
 	 * @brief Check source removal and the resulting destination files.
 	 */
 	static void checkMoveAndDelete(OperationContext& ctx, const fs::path& dst, const fs::path& moved, const std::string& payload, const std::atomic<std::size_t>& done, const std::atomic<std::size_t>& failed, const std::atomic<std::size_t>& bytes, const std::atomic<bool>& ok) {
+		posix::Stat before{}, after{};
+		CHECK(posix::lstat(dst.c_str(), &before) == 0);
+		CHECK(before.st_uid == posix::geteuid());
 		CHECK(performMoveOperation(ctx, {dst, moved, "test", "copy.iso", "test/", "moved.iso"}, payload.size()));
+		CHECK(posix::lstat(moved.c_str(), &after) == 0);
+		CHECK(after.st_uid == before.st_uid && after.st_gid == before.st_gid);
 		CHECK(!fs::exists(dst) && readFile(moved) == payload && done == 2 && bytes == 2*payload.size());
 		performDeleteOperation(ctx, moved, "test", "moved.iso", payload.size());
 		CHECK(!fs::exists(moved) && done == 3 && bytes == 3*payload.size());
@@ -49,7 +54,12 @@ namespace isocmd_tests {
 		std::vector<diagnostics::TransferRecord> records;
 		std::atomic<std::size_t> done{0}, failed{0};
 		std::atomic<bool> ok{true};
-		OperationContext ctx{records, &done, &failed, ok, {}, nullptr};
+		OperationContext ctx{
+			.records = records,
+			.completedTasks = &done,
+			.failedTasks = &failed,
+			.operationSuccessful = ok,
+		};
 		const auto& published = verboseResults.view().transferRecords;
 		for (int i = 1; i <= 103; ++i) {
 			const auto name = std::to_string(i) + ".iso";
@@ -75,7 +85,12 @@ namespace isocmd_tests {
 		std::vector<diagnostics::TransferRecord> records;
 
 		std::atomic<std::size_t> done{0}, failed{0}; std::atomic<bool> ok{true};
-		OperationContext ctx{records, &done, &failed, ok, {}, nullptr};
+		OperationContext ctx{
+			.records = records,
+			.completedTasks = &done,
+			.failedTasks = &failed,
+			.operationSuccessful = ok,
+		};
 		const std::pair<std::errc, std::string_view> cases[] = {
 			{std::errc::permission_denied, "NoAccess"},
 			{std::errc::no_such_file_or_directory, "MissingFile"},
@@ -221,16 +236,21 @@ namespace isocmd_tests {
 		std::vector<diagnostics::TransferRecord> records;
 
 		std::atomic<std::size_t> done{0}, failed{0}, bytes{0}; std::atomic<bool> ok{true};
-		int ownershipCalls = 0;
-		OperationContext ctx{records, &done, &failed, ok, [&](const fs::path&) {++ownershipCalls;}, &bytes};
+		OperationContext ctx{
+			.records = records,
+			.completedTasks = &done,
+			.failedTasks = &failed,
+			.operationSuccessful = ok,
+			.completedBytes = &bytes,
+		};
 		CHECK(performBufferedCopyOperation(ctx, {src, dst, "test", "source.iso", "test/", "copy.iso"}));
 		CHECK(readFile(src) == payload && readFile(dst) == payload && copyPartials(dst.parent_path()).empty());
-		CHECK(done == 1 && failed == 0 && bytes == payload.size() && ownershipCalls == 1 && ok);
+		CHECK(done == 1 && failed == 0 && bytes == payload.size() && ok);
 		checkMoveAndDelete(ctx, dst, moved, payload, done, failed, bytes, ok);
 		for (const auto& record : records) {
 			(record.outcome == diagnostics::Outcome::Completed ? successes : errors).insert(formatTransferDiagnostic(record));
 		}
-		CHECK(successes.size() == 3 && errors.size() == 1 && ownershipCalls == 2);
+		CHECK(successes.size() == 3 && errors.size() == 1);
 		CHECK(errors.begin()->contains(std::string(resolveVerboseTheme().label) + ": " +
 		          std::string(getConversionThemeStrings().missingLabel) + "MissingFile") && !errors.begin()->contains('\n'));
 		checkCopyFailures(tmp.path, src, dst, payload, bytes);

@@ -140,6 +140,9 @@ namespace {
 	/** @brief Keep existing symlinks, ownership and permissions when replacing settings. */
 	bool publishConfig(const fs::path& path, std::string_view bytes) {
 		std::error_code ec;
+		if (!GlobalState::safeStatePath(path)) {
+			return false;
+		}
 		auto target = fs::canonical(path, ec);
 		const bool existing = !ec;
 		posix::Stat info{};
@@ -186,6 +189,20 @@ bool writeConfig(const std::string& configPath, const std::map<std::string, std:
 	return outFile && publishConfig(configPath, outFile.view());
 }
 
+/** @brief Restore defaults for missing or invalid settings. */
+static bool repairSettings(std::map<std::string, std::string>& config) {
+	bool repaired = false;
+	for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
+		auto it = config.find(entry.key);
+		if (it != config.end() && entry.validate(it->second)) {
+			continue;
+		}
+		config[entry.key] = entry.defaultValue;
+		repaired = true;
+	}
+	return repaired;
+}
+
 /**
  * @brief Read and validate the settings in one pass, checking key order and duplicates.
  */
@@ -197,7 +214,7 @@ void syncCache(const std::string& filePath) {
 	std::size_t count = 0;
 	bool rewrite = false;
 	bool readable = false;
-	{
+	if (GlobalState::safeStatePath(filePath)) {
 		std::ifstream file(filePath);
 		for (std::string line; std::getline(file, line);) {
 			line = trim(std::move(line));
@@ -215,16 +232,9 @@ void syncCache(const std::string& filePath) {
 		std::error_code ec;
 		readable = file.is_open() ? file.eof() && !file.bad() : !fs::exists(filePath, ec) && !ec;
 	}
-	for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
-		auto it = config.find(entry.key);
-		if (it != config.end() && entry.validate(it->second)) {
-			continue;
-		}
-		config[entry.key] = entry.defaultValue;
-		rewrite = true;
-	}
+	const bool repaired = repairSettings(config);
 	configCache.replace(filePath, std::move(config));
-	if (rewrite && readable) {
+	if ((rewrite || repaired) && readable) {
 		writeConfig(filePath, configCache.values());
 	}
 }
@@ -311,7 +321,8 @@ bool paginationSet(const std::string& filePath) {
  */
 std::map<std::string, std::string> readUserConfigLists(const std::string& filePath) {
 	fs::path configFilePath(filePath);
-	if (!fs::exists(configFilePath.parent_path()) && !configFilePath.parent_path().empty()) {
+	if (GlobalState::safeStatePath(configFilePath) && !configFilePath.parent_path().empty() &&
+		!fs::exists(configFilePath.parent_path())) {
 		fs::create_directories(configFilePath.parent_path());
 	}
 

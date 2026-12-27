@@ -85,7 +85,7 @@ void IsoCli::warnMsg(bool silentMode, std::string_view reason, std::string_view 
 	const PrintListTheme c = getListColors();
 	std::cerr << c.num << "\n" << "Warning: ";
 	if (!path.empty()) {
-		std::cerr << "'" << c.indexA << path << c.num << "' ";
+		std::cerr << "'" << c.indexA << terminalText(path) << c.num << "' ";
 	}
 	std::cerr << reason;
 	if (!reason.empty() && reason.back() != '.') {
@@ -101,7 +101,7 @@ void IsoCli::warnFilesystemError(bool silentMode, std::string_view prefix,
 		return;
 	}
 	std::string reason;
-	appendText(reason, {prefix, error.what()});
+	appendText(reason, {prefix, terminalText(error.what())});
 	warnMsg(silentMode, reason, path);
 }
 

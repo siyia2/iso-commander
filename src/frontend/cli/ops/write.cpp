@@ -116,7 +116,7 @@ static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs
 	return isos;
 }
 
-/** @brief Keep the capacity local to CLI validation and pass only identity to the writer. */
+/** @brief Carry the validated capacity and identity through to the writer. */
 struct ValidatedWriteTarget {
 	std::uint64_t capacity;
 	TargetSnapshot identity;
@@ -158,7 +158,7 @@ static void validateDevices(const std::vector<std::string>& devArgs,
 			continue;
 		}
 		devices.push_back(dev);
-		targets.push_back({size, {sequence}});
+		targets.push_back({size, {sequence, size}});
 	}
 }
 

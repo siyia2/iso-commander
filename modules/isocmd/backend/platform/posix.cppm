@@ -134,8 +134,8 @@ export namespace posix {
 	using ::renameat;
 
 	/** @brief Publish without replacing a directory entry created by a concurrent writer. */
-	inline int renameNoReplace(int dir, const char* from, const char* to) noexcept {
-		return static_cast<int>(::syscall(SYS_renameat2, dir, from, dir, to, RENAME_NOREPLACE));
+	inline int renameNoReplace(int dir, const char* from, const char* to, int targetDir = -1) noexcept {
+		return static_cast<int>(::syscall(SYS_renameat2, dir, from, targetDir == -1 ? dir : targetDir, to, RENAME_NOREPLACE));
 	}
 	using ::rmdir;
 	using ::setpgid;
@@ -228,6 +228,7 @@ export namespace posix {
 	inline constexpr auto kMNT_DETACH = MNT_DETACH;
 	inline constexpr auto kMSG_TRUNC = MSG_TRUNC;
 	inline constexpr auto kMS_NOATIME = MS_NOATIME;
+	inline constexpr auto kSafeMount = MS_NOSUID | MS_NODEV | MS_NOEXEC;
 	inline constexpr auto kMS_RDONLY = MS_RDONLY;
 	inline constexpr auto kNCCS = NCCS;
 	inline constexpr auto kNSIG = NSIG;

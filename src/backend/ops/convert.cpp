@@ -96,6 +96,54 @@ namespace {
 		return outputPath;
 	}
 
+	/** @brief Keep converter cleanup inside a private directory on the destination filesystem. */
+	struct StagedIso {
+		int parent = -1;
+		int dir = -1;
+		std::string folder;
+
+		/** @brief Pin the private directory for both path-based codecs and publication. */
+		bool create(const std::filesystem::path& output) {
+			auto base = output.parent_path();
+			parent = posix::open(base.empty() ? "." : base.c_str(),
+				posix::kO_PATH | posix::kO_DIRECTORY | posix::kO_CLOEXEC);
+			if (parent < 0) {
+				return false;
+			}
+			auto path = "/proc/self/fd/" + std::to_string(parent) + "/.isocmd-XXXXXX";
+			if (!posix::mkdtemp(path.data())) {
+				return false;
+			}
+			folder = std::move(path);
+			const int opened = posix::open(folder.c_str(), posix::kO_PATH | posix::kO_DIRECTORY |
+				posix::kO_NOFOLLOW | posix::kO_CLOEXEC);
+			posix::Stat st{};
+			if (opened < 0) {
+				return false;
+			}
+			if (posix::fstat(opened, &st) != 0 || st.st_uid != posix::geteuid() || (st.st_mode & 0077)) {
+				posix::close(opened);
+				return false;
+			}
+			dir = opened;
+			return true;
+		}
+
+		/** @brief Remove only the staged output and release the pinned directories. */
+		~StagedIso() {
+			if (dir >= 0) {
+				posix::unlinkat(dir, "image.iso", 0);
+				posix::close(dir);
+			}
+			if (!folder.empty()) {
+				posix::rmdir(folder.c_str());
+			}
+			if (parent >= 0) {
+				posix::close(parent);
+			}
+		}
+	};
+
 	/**
 	 * @brief Own the record buffer and immutable options for one conversion batch.
 	 */
@@ -141,13 +189,10 @@ namespace {
 			}
 
 			std::atomic<bool> cancelled{false};
-			if (backend.convert(input, output, batch.completedBytes, &cancelled)) {
+			if (convertStaged(input, output, cancelled)) {
 				return success(output, batch.silentMode ? std::string_view{} : getFileType(name));
 			}
 
-			if (std::filesystem::exists(output)) {
-				std::filesystem::remove(output);
-			}
 			if (cancelled.load(std::memory_order_relaxed)) {
 				return cancel(input);
 			}
@@ -169,6 +214,33 @@ namespace {
 		std::vector<diagnostics::ConversionRecord> records;
 		std::array<std::size_t, 3> categoryCounts{};
 		const std::pair<posix::uid_t, posix::gid_t> owner = invokingOwner();
+
+		/** @brief Publish a completed image without replacing a late destination. */
+		bool convertStaged(const std::string& input, const std::filesystem::path& output,
+			std::atomic<bool>& cancelled) const {
+			StagedIso stage;
+			if (!stage.create(output)) {
+				return false;
+			}
+			const auto path = "/proc/self/fd/" + std::to_string(stage.dir) + "/image.iso";
+			if (!backend.convert(input, path, batch.completedBytes, &cancelled)) {
+				return false;
+			}
+			const int fd = posix::openat(stage.dir, "image.iso", posix::kO_RDONLY |
+				posix::kO_NOFOLLOW | posix::kO_NONBLOCK | posix::kO_CLOEXEC);
+			if (fd < 0) {
+				return false;
+			}
+			if (posix::geteuid() == 0) {
+				posix::fchown(fd, owner.first, owner.second);
+			}
+			posix::close(fd);
+			if (GlobalState::g_operationCancelled.load(std::memory_order_relaxed)) {
+				cancelled.store(true);
+				return false;
+			}
+			return posix::renameNoReplace(stage.dir, "image.iso", output.filename().c_str(), stage.parent) == 0;
+		}
 
 		/**
 		 * @brief Register a successful output or an existing regular ISO for import.
@@ -218,11 +290,9 @@ namespace {
 		}
 
 		/**
-		 * @brief Restore ownership, register the output and report its source type.
+		 * @brief Register the output and report its source type.
 		 */
 		void success(const std::string& output, std::string_view type) {
-			const auto& [uid, gid] = owner;
-			[[maybe_unused]] int ret = posix::chown(output.c_str(), uid, gid);
 			collect(output);
 			record(diagnostics::ConversionOutcome::Completed, diagnostics::Error::None, output, batch.completedTasks, type);
 		}

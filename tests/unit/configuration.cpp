@@ -190,9 +190,10 @@ namespace isocmd_tests {
 		ReadFd before(file);
 		posix::Stat original{}, replaced{};
 		CHECK(posix::fstat(before.fd, &original) == 0);
-		CHECK(writeConfig(alias.string(), configCache.values()));
+		CHECK(writeConfig(alias.string(), configCache.values()) == (posix::geteuid() != 0));
 		CHECK(fs::is_symlink(alias) && posix::stat(file.c_str(), &replaced) == 0);
-		CHECK(original.st_ino != replaced.st_ino && original.st_mode == replaced.st_mode);
+		CHECK((original.st_ino != replaced.st_ino) == (posix::geteuid() != 0));
+		CHECK(original.st_mode == replaced.st_mode);
 		const auto saved = readFile(file);
 		fs::permissions(file, fs::perms::owner_read);
 		CHECK(!writeConfig(file, {{"pagination", "17"}}));

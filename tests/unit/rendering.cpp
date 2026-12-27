@@ -33,6 +33,7 @@ namespace isocmd_tests {
 	 * @brief Checks fixed IDX inline labels, themed colon colors and original body colors.
 	 */
 	static void checkOperationColors() {
+		CHECK_EQ(terminalText("β\x1b[2J\n\x7f"), "β\\x1B[2J\\x0A\\x7F");
 		using namespace UI::Palette;
 		// Result separators use the same label color as the operation prefix.
 		CHECK(getConversionThemeStrings().okLabel == resolveVerboseTheme().label);

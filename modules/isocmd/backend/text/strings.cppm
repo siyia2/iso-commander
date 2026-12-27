@@ -10,6 +10,23 @@ export module isocmd.backend.text.strings;
 import std;
 
 export {
+	/** @brief Escape terminal control bytes in data before adding UI colors. */
+	inline std::string terminalText(std::string_view input) {
+		constexpr std::string_view hex = "0123456789ABCDEF";
+		std::string out;
+		out.reserve(input.size());
+		for (const unsigned char c : input) {
+			if (c < 32 || c == 127) {
+				out += "\\x";
+				out += hex[c >> 4];
+				out += hex[c & 15];
+			} else {
+				out += static_cast<char>(c);
+			}
+		}
+		return out;
+	}
+
 	/**
 	 * @brief Append non-aliasing text fragments to an existing display buffer.
 	 */

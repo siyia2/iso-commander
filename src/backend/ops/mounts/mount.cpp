@@ -708,7 +708,7 @@ namespace {
 	 * driver sees only the partition, not the partition table.
 	 */
 	std::string buildMountOptions(const ImageInfo& imgInfo) {
-		std::string opts = "loop,ro";
+		std::string opts = "loop,ro,nosuid,nodev";
 		if (imgInfo.offset > 0) {
 			opts += ",offset=" + std::to_string(static_cast<long long>(imgInfo.offset));
 		}
@@ -806,12 +806,15 @@ namespace {
 				return recordFail(isoFile, "mkdirFailed");
 			}
 
-			const FsDriver driver = configureMount(isoFile, mountPoint, imgInfo);
+			const auto driver = configureMount(isoFile, mountPoint, imgInfo);
+			if (!driver) {
+				return onMountFailure(isoFile, mountPoint, {});
+			}
 
 			if (mnt_context_mount(ctx_) == 0) {
 				onMountSuccess(isoFile, mountPoint, isoStat);
 			} else {
-				onMountFailure(isoFile, mountPoint, driver);
+				onMountFailure(isoFile, mountPoint, *driver);
 			}
 		}
 
@@ -878,14 +881,15 @@ namespace {
 		/**
 		 * @brief Prepare the libmount context for the selected image, target and driver.
 		 */
-		FsDriver configureMount(const std::string& isoFile, const std::string& mountPoint,
+		std::optional<FsDriver> configureMount(const std::string& isoFile, const std::string& mountPoint,
 			const ImageInfo& imgInfo) {
 			const std::string mountOpts = buildMountOptions(imgInfo);
 
-			mnt_reset_context(ctx_);
-			mnt_context_set_source(ctx_, isoFile.c_str());
-			mnt_context_set_target(ctx_, mountPoint.c_str());
-			mnt_context_set_options(ctx_, mountOpts.c_str());
+			if (mnt_reset_context(ctx_) != 0 || mnt_context_set_source(ctx_, isoFile.c_str()) != 0 ||
+				mnt_context_set_target(ctx_, mountPoint.c_str()) != 0 ||
+				mnt_context_set_options(ctx_, mountOpts.c_str()) != 0) {
+				return std::nullopt;
+			}
 
 			const FsDriver driver = prepareDriver(imgInfo.kind);
 			if (driver.fsType) {

@@ -368,6 +368,11 @@ Transfer engines publish owned, presentation-independent
 records in `isocmd.backend.ops.shared.diagnostics` and their renderer in
 `isocmd.frontend.util.display.diagnostics`. Copy, move and removal workers publish every 50 records and flush the remainder at chunk completion. The frontend holds a `ScopedVerboseResults` guard through worker completion and any summary or resize repaint. Leaving the operation releases all four record buffers, including when verbose output is declined. Silent CLI mount, unmount and conversion batches skip record creation. The implementation in `src/frontend/util/display/diagnostics/` separates result ordering and mount rendering, file operations, USB validation and configuration messages. Transfer producers retain original path components and the frontend applies path shortening and themes. Mount and unmount already publish compact records; their sorted rendering now also lives in the shared frontend diagnostic module. Mount-point naming remains in the backend paths module. Mount context initialization failure is a batch-level structured mount record, rendered once before per-image failures. Conversion and transfer summaries use the same CLI and TUI renderer. Within each outcome group it sorts borrowed record references by natural filename order, resolves ties by rendered text and suppresses duplicate lines. Records remain available for repaint without retaining an additional set of formatted messages. USB validation and configuration persistence also publish structured diagnostic records. Backend engines do not import frontend display modules.
 
+Imports skip paths containing CR, LF or NUL because database rows are line-delimited.
+Root state files require root-owned directories without untrusted write access
+except sticky ancestors. Root rejects symlinks in those paths.
+The frontend escapes ASCII control bytes in path and device labels before adding colors.
+
 New conversion outputs and
 existing regular ISO destinations are passed back to the batch controller for
 database import. Interactive and CLI conversion and interactive copy/move pass
@@ -540,7 +545,12 @@ is exported by [`isocmd.backend.converters.shared.imageFormat`](modules/isocmd/b
 and imported by the conversion interface.
 [`src/backend/ops/convert.cpp`](src/backend/ops/convert.cpp) implements batch dispatch, input
 validation, output naming, existing-destination checks, outcome reporting and
-incomplete-output cleanup after failed or cancelled conversions where applicable.
+cleanup of failed or cancelled conversions. Each job uses a private directory
+beside its destination and addresses it through Linux /proc/self/fd. Publication
+uses renameat2 with RENAME_NOREPLACE. A concurrent destination is preserved.
+Copies and conversions set ownership through descriptors. Renames preserve ownership.
+DAA decoded chunks and index buffers and UIF index buffers are limited to
+64 MiB each. UIF compressed blocks have a 256 MiB limit per input or output buffer.
 Both controllers build a list of `ConversionTask` values, each pairing a path
 with its backend. The interactive controller uses the selected format. The CLI
 groups inputs by backend. Both pass their worker count to `runConvertWorkers()`.
@@ -688,10 +698,13 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `frontend/util/writ
   After confirmation the selected targets are checked for identity, capacity
   and model changes. Validation repeats with fresh sizes and one mount snapshot.
   The first failure rejects the batch. Unrelated device changes do not invalidate
-  a selection. Both frontends compare the ISO byte count with the device
+  a selection. ISO mounts use nosuid and nodev. Internal Windows
+  mounts also use noexec. The Windows writer skips symlinks, rejects special
+  entries before wiping and resolves tools only in system bin and sbin directories.
+  Both frontends compare the ISO byte count with the device
   capacity before dispatch. Writers check the opened block device against
-  the selected disk sequence with `BLKGETDISKSEQ` when available. They do
-  not recheck capacity or include raw sector padding in the size comparison.
+  the selected disk sequence with `BLKGETDISKSEQ` when available. They also
+  recheck confirmed capacity with BLKGETSIZE64 and include raw sector padding.
 - `frontend/tui/write2usb/workflow.cpp`: interactive selection and confirmation orchestration.
 - `frontend/util/write2usb/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
 - `frontend/util/write2usb/screen.cpp`: per-device progress rows, screen repaint and resize handling.

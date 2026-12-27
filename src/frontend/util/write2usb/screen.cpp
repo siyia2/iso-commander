@@ -526,7 +526,7 @@ private:
 		for (const auto& prog : progressData_) {
 			auto [it, inserted] = deviceNames.try_emplace(prog.device);
 			if (inserted) {
-				it->second = getDriveName(prog.device);
+				it->second = terminalText(getDriveName(prog.device));
 			}
 			rowShortNames_.push_back(it->second);
 			maxDeviceLen_ = std::max(maxDeviceLen_, prog.device.size());
@@ -806,7 +806,7 @@ private:
 		std::string paddedFilename = shortFile;
 		paddedFilename.append(maxFilenameWidth - utf8Cols(shortFile), ' ');
 
-		const std::string paddedDevice = padRight(prog.device, maxDeviceLen_);
+		const std::string paddedDevice = padRight(terminalText(prog.device), maxDeviceLen_);
 
 		const std::string& name = rowShortNames_[i];
 		const std::string namePad(maxNameWidth_ - utf8Cols(name), ' ');
@@ -874,7 +874,7 @@ private:
 		std::vector<std::string> shortFiles;
 		shortFiles.reserve(rowsData.size());
 		for (const auto& prog : rowsData) {
-			shortFiles.push_back(truncateIsoName(prog.filename, allowedFilenameWidth));
+			shortFiles.push_back(truncateIsoName(terminalText(prog.filename), allowedFilenameWidth));
 			maxFilenameWidth = std::max(maxFilenameWidth, utf8Cols(shortFiles.back()));
 		}
 

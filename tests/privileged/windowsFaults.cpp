@@ -77,7 +77,7 @@ int windowsTestUnmount(libmnt_context* ctx) {
 /** @brief Simulate failure to start an external setup command. */
 extern "C" int __wrap_posix_spawnp(pid_t* pid, const char* file, const posix_spawn_file_actions_t* actions,
 	const posix_spawnattr_t* attrs, char* const args[], char* const env[]) {
-	if (activeFault && rejectCommand(activeFault->stage, file)) {
+	if (activeFault && rejectCommand(activeFault->stage, args[0])) {
 		++activeFault->hits;
 		return posix::kEIO;
 	}

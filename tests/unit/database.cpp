@@ -27,6 +27,7 @@ namespace isocmd_tests {
 			paths.push_back(path + ".iso");
 		}
 		CHECK(saveToDatabase(paths).status == DatabaseSaveStatus::Updated);
+		CHECK(saveToDatabase({"/a\n/b.iso", "/a\r.iso", std::string("/a\0b", 4)}).status == DatabaseSaveStatus::Unchanged);
 		CHECK(fs::file_size(GlobalState::databaseFilePath) == GlobalState::maxDatabaseSize);
 		std::vector<std::string> loaded;
 		loadFromDatabase(loaded);

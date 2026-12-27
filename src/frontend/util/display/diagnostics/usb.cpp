@@ -29,7 +29,7 @@ namespace {
 			default: return {};
 		}
 		std::string message;
-		appendText(message, {wt.warnLabel, label, "'", wt.errLabel, record.value, wt.warnLabel, "'", suffix});
+		appendText(message, {wt.warnLabel, label, "'", wt.errLabel, terminalText(record.value), wt.warnLabel, "'", suffix});
 		return message;
 	}
 
@@ -42,9 +42,9 @@ namespace {
 				UI::Palette::DimGray, "("});
 		};
 		sizeLabel("    ISO    = ", formatFileSize(record.isoSize));
-		appendText(message, {wt.fileCol, record.isoFilename, UI::Palette::DimGray, ")\n"});
+		appendText(message, {wt.fileCol, terminalText(record.isoFilename), UI::Palette::DimGray, ")\n"});
 		sizeLabel("    Device = ", formatFileSize(record.deviceSize));
-		appendText(message, {wt.warnLabel, record.value, wt.infoLabel, " <", record.driveName, ">",
+		appendText(message, {wt.warnLabel, terminalText(record.value), wt.infoLabel, " <", terminalText(record.driveName), ">",
 			UI::Palette::DimGray, ")", wt.editorResetCol});
 		return message;
 	}
@@ -66,12 +66,12 @@ std::string formatUsbValidationDiagnostic(const UsbValidationRecord& record) {
 		case UsbValidationError::Mounted: suffix = " or its partitions are mounted"; break;
 		case UsbValidationError::Busy: suffix = " has pending kernel-level tasks"; break;
 		case UsbValidationError::SizeUnavailable:
-			appendText(message, {wt.errLabel, "Failed to get size for ", wt.errPath, "'", record.value, "'", wt.editorResetCol});
+			appendText(message, {wt.errLabel, "Failed to get size for ", wt.errPath, "'", terminalText(record.value), "'", wt.editorResetCol});
 			return message;
 		case UsbValidationError::CapacityExceeded: return formatUsbCapacity(wt, record);
 		default: return formatUsbMappingError(wt, record);
 	}
-	appendText(message, {wt.errPath, "'", record.value, "'", wt.editorResetCol, wt.errLabel, suffix, wt.editorResetCol});
+	appendText(message, {wt.errPath, "'", terminalText(record.value), "'", wt.editorResetCol, wt.errLabel, suffix, wt.editorResetCol});
 	return message;
 }
 
@@ -103,7 +103,7 @@ namespace UsbDiagnosticPresentation {
 	 */
 	std::string pathErr(const WriteTheme& wt, const std::string& path, const std::string& msg) {
 		std::string s;
-		appendText(s, {wt.errPath, "'", path, "'", wt.editorResetCol, wt.errLabel, msg, wt.editorResetCol});
+		appendText(s, {wt.errPath, "'", terminalText(path), "'", wt.editorResetCol, wt.errLabel, msg, wt.editorResetCol});
 		return s;
 	}
 

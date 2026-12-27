@@ -156,6 +156,9 @@ namespace {
 	/** @brief Acquire the stable cross-process writer lock before reading or modifying the database. */
 	int lockDatabaseWriter(const std::atomic<bool>* cancelled = nullptr) {
 		const auto path = GlobalState::databaseFilePath + ".lock";
+		if (!GlobalState::safeStatePath(path)) {
+			return -1;
+		}
 		const int fd = posix::open(path.c_str(), posix::kO_RDWR | posix::kO_CREAT |
 			posix::kO_CLOEXEC | posix::kO_NOFOLLOW, 0600);
 		if (fd < 0) {
@@ -244,7 +247,10 @@ namespace {
 
 	/** @brief Read the entire locked snapshot before exposing any rows. */
 	SnapshotStatus readSnapshot(const std::filesystem::path& path, std::string& buffer) {
-		Snapshot file{posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC | posix::kO_NONBLOCK)};
+		if (!GlobalState::safeStatePath(path)) {
+			return SnapshotStatus::Failed;
+		}
+		Snapshot file{posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC | posix::kO_NONBLOCK | posix::kO_NOFOLLOW)};
 		if (file.fd < 0) {
 			return posix::error() == posix::kENOENT ? SnapshotStatus::Missing : SnapshotStatus::Failed;
 		}
@@ -370,7 +376,7 @@ DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO,
 	std::filesystem::path cachePath = GlobalState::databaseDirectory;
 	cachePath /= GlobalState::databaseFilename;
 
-	if (!ensureDatabaseDirectory(GlobalState::databaseDirectory)) {
+	if (!GlobalState::safeStatePath(cachePath) || !ensureDatabaseDirectory(GlobalState::databaseDirectory)) {
 		return {};
 	}
 
@@ -398,6 +404,9 @@ DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO,
 
 	// Append new paths straight into combinedCache.
 	for (const auto& iso : discoveredISO) {
+		if (iso.find_first_of("\r\n\0", 0, 3) != std::string::npos) {
+			continue;
+		}
 		if (seen.insert(iso).second) {
 			combinedCache.push_back(iso);
 		}
@@ -424,7 +433,10 @@ void loadFromDatabase(std::vector<std::string>& outList) {
 
 /** @brief Check size and truncate under the same exclusive file lock. */
 static ClearResult clearDatabaseFile(const std::string& path) {
-	Snapshot file{posix::open(path.c_str(), posix::kO_WRONLY | posix::kO_CLOEXEC | posix::kO_NONBLOCK)};
+	if (!GlobalState::safeStatePath(path)) {
+		return ClearResult::Inaccessible;
+	}
+	Snapshot file{posix::open(path.c_str(), posix::kO_WRONLY | posix::kO_CLOEXEC | posix::kO_NONBLOCK | posix::kO_NOFOLLOW)};
 	if (file.fd < 0) {
 		return posix::error() == posix::kENOENT ? ClearResult::AlreadyEmpty : ClearResult::Inaccessible;
 	}
@@ -434,7 +446,7 @@ static ClearResult clearDatabaseFile(const std::string& path) {
 		}
 	}
 	posix::Stat info{};
-	if (posix::fstat(file.fd, &info) != 0 || !posix::isRegular(info.st_mode)) {
+	if (posix::fstat(file.fd, &info) != 0 || !posix::isRegular(info.st_mode) || info.st_nlink != 1) {
 		return ClearResult::Inaccessible;
 	}
 	if (info.st_size == 0) {

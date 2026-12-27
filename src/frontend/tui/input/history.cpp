@@ -27,7 +27,8 @@ import isocmd.backend.config.paths;
  */
 bool isHistoryFileEmpty(const std::string& filePath) {
 	posix::Stat fileInfo;
-	if (posix::stat(filePath.c_str(), &fileInfo) != 0 || !fileInfo.st_size) {
+	if (!GlobalState::safeStatePath(filePath) || posix::lstat(filePath.c_str(), &fileInfo) != 0 ||
+		!posix::isRegular(fileInfo.st_mode) || !fileInfo.st_size) {
 		return true;
 	}
 
@@ -53,12 +54,17 @@ namespace {
 
 	/** @brief Share the lock and stream lifetime. Only truncate after exclusive acquisition. */
 	void withHistoryFile(const std::string& path, bool writing, auto process) {
+		if (!GlobalState::safeStatePath(path)) {
+			return;
+		}
 		const int flags = writing ? posix::kO_WRONLY | posix::kO_CREAT : posix::kO_RDONLY;
-		const int fd = posix::open(path.c_str(), flags, 0644);
+		const int fd = posix::open(path.c_str(), flags | posix::kO_NOFOLLOW | posix::kO_CLOEXEC | posix::kO_NONBLOCK, 0600);
 		if (fd < 0) {
 			return;
 		}
-		if (posix::flock(fd, writing ? posix::kLOCK_EX : posix::kLOCK_SH) != 0) {
+		posix::Stat st{};
+		if (posix::fstat(fd, &st) != 0 || !posix::isRegular(st.st_mode) || st.st_nlink != 1 ||
+			st.st_uid != posix::geteuid() || posix::flock(fd, writing ? posix::kLOCK_EX : posix::kLOCK_SH) != 0) {
 			posix::close(fd);
 			return;
 		}
@@ -99,7 +105,7 @@ namespace {
 void loadHistory(HistoryKind kind) {
 	editorClearHistory();
 	const auto [path, limit] = historySettings(kind);
-	if (!limit || !std::filesystem::exists(path)) {
+	if (!limit || !GlobalState::safeStatePath(path) || !std::filesystem::exists(path)) {
 		return;
 	}
 	withHistoryFile(path, false, [](std::FILE* file) {
@@ -183,7 +189,7 @@ static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std:
  */
 void saveHistory(HistoryKind kind) {
 	const auto [path, limit] = historySettings(kind);
-	if (!limit) {
+	if (!limit || !GlobalState::safeStatePath(path)) {
 		return editorClearHistory();
 	}
 

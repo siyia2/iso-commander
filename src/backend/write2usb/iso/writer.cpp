@@ -70,6 +70,12 @@ namespace {
 			FdGuard& operator=(const FdGuard&) = delete;
 		};
 
+		/** @brief Request read access only when the raw writer can perform verification. */
+		int openRawTarget(const std::string& device, bool verifyRequested) {
+			const int access = verifyRequested && usb_verify::checksumSupported() ? posix::kO_RDWR : posix::kO_WRONLY;
+			return posix::open(device.c_str(), access | posix::kO_DIRECT | posix::kO_EXCL | posix::kO_CLOEXEC);
+		}
+
 		/** @brief Serialize cooperating writers across all stages, including external formatters. */
 		bool lockWriter(int fd) {
 			posix::FileLock lock{};
@@ -508,7 +514,7 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 
 	if (iso_detect::hasWindowsInstallSignatures(iso.fd, sb.st_size)) {
 		io::FdGuard claim(posix::open(device.c_str(), posix::kO_RDWR | posix::kO_CLOEXEC));
-		if (!io::lockWriter(claim.fd)) {
+		if (!io::lockWriter(claim.fd) || !row.target.matches(claim.fd, sb.st_size)) {
 			return row.fail();
 		}
 		return writeWindowsIsoToDevice(isoPath, device, progressIndex, progressData);
@@ -522,9 +528,8 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	if (observeUsbWriteCancellation(token, &row.cancelObserved)) {
 		return false;
 	}
-	io::FdGuard dev(posix::open(device.c_str(),
-		(row.verifyRequested && usb_verify::checksumSupported() ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT | posix::kO_EXCL | posix::kO_CLOEXEC));
-	if (!io::lockWriter(dev.fd) || !row.target.matches(dev.fd)) {
+	io::FdGuard dev(io::openRawTarget(device, row.verifyRequested));
+	if (!io::lockWriter(dev.fd)) {
 		return row.fail();
 	}
 
@@ -539,6 +544,9 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	}
 
 	const std::uint64_t paddedSize = ((fileSize + sectorSize - 1) / sectorSize) * sectorSize;
+	if (!row.target.matches(dev.fd, paddedSize)) {
+		return row.fail();
+	}
 
 	const auto alignment = static_cast<std::size_t>(sectorSize);
 	const auto bufferSize = std::max(alignment, io::kDesiredBuffer / alignment * alignment);

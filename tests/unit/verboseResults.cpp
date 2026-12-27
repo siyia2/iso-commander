@@ -167,6 +167,21 @@ namespace isocmd_tests {
 			displayConfig::toggleFullListUmount = false;
 			CHECK_EQ(umountLines(true), std::vector<std::string>{"✓ umount: alpha"});
 		}
+		/** @brief Preserve theme colors while escaping control bytes from mount names. */
+		void checkUmountEscaping() {
+			VerboseResultGuard guard;
+			std::vector<UmountRecord> records{
+				{"/mnt/ISOs/a\033[31mb~abcde", "success", true},
+				{"/mnt/ISOs/a\nb~abcde", "error", false}
+			};
+			verboseResults.publish(records);
+			displayConfig::toggleFullListUmount = true;
+			CHECK_EQ(umountLines(true), std::vector<std::string>{"✓ umount: /mnt/ISOs/a\\x1B[31mb~abcde"});
+			CHECK_EQ(umountLines(false), std::vector<std::string>{"✗ umount: /mnt/ISOs/a\\x0Ab~abcde {notAnISO}"});
+			displayConfig::toggleFullListUmount = false;
+			CHECK_EQ(umountLines(true), std::vector<std::string>{"✓ umount: a\\x1B[31mb"});
+		}
+
 		/** @brief Check deferred transfer rendering and path preferences. */
 		void checkTransferDiagnostics() {
 			using namespace diagnostics;
@@ -393,5 +408,6 @@ namespace isocmd_tests {
 		checkResultOrder();
 		checkResultLifetime();
 		checkUsbDiagnostics();
+		checkUmountEscaping();
 	}
 } // namespace isocmd_tests

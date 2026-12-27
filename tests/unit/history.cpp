@@ -52,6 +52,12 @@ namespace isocmd_tests {
 		editorAddHistory("ignored"); loadHistory(mode); CHECK(editorHistoryList().size() == 0);
 		mode = HistoryKind::FolderPath; writeFile(path, " \nrelative\n /leading-space\n"); CHECK(isHistoryFileEmpty(path.string()));
 		editorClearHistory(); saveHistory(mode); CHECK(readFile(path).empty());
+		fs::remove(path);
+		fs::create_symlink(filter, path);
+		editorAddHistory("/replacement");
+		saveHistory(mode);
+		CHECK(readFile(filter) == "bar\n");
+		CHECK(fs::is_symlink(path));
 		fs::remove(path); fs::remove(filter); editorAddHistory("stale"); loadHistory(mode); CHECK(editorHistoryList().size() == 0);
 	}
 } // namespace isocmd_tests

@@ -23,7 +23,15 @@ namespace isocmd_tests {
 		std::unordered_set<std::string> successes, errors;
 		std::vector<diagnostics::TransferRecord> records;
 		std::atomic<bool> ok{true};
-		std::atomic<std::size_t> done{0}, failed{0}, cancelled{0}; OperationContext ctx{records, &done, &failed, ok, {}, &bytes, &cancelled};
+		std::atomic<std::size_t> done{0}, failed{0}, cancelled{0};
+		OperationContext ctx{
+			.records = records,
+			.completedTasks = &done,
+			.failedTasks = &failed,
+			.operationSuccessful = ok,
+			.completedBytes = &bytes,
+			.cancelledTasks = &cancelled,
+		};
 		CHECK(!performMoveOperation(ctx, {src, dst, "test", "source.iso", "test/", "dest.iso"}, 6));
 		performDeleteOperation(ctx, src, "test", "source.iso", 6);
 		CHECK(readFile(src) == "source" && readFile(dst) == "sentinel" && failed == 2 && cancelled == 2 && done == 0 && !ok);

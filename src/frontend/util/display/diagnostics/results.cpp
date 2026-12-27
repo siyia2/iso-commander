@@ -114,7 +114,7 @@ namespace {
 			} else {
 				appendText(line, {tc.path, "✓ "});
 			}
-			appendText(line, {path, tc.label, " → ", tc.highlight, dir, "/", name});
+			appendText(line, {path, tc.label, " → ", tc.highlight, terminalText(dir), "/", terminalText(name)});
 		}
 
 		if (!code.empty() || r.kind == MountRecKind::Failed) {
@@ -203,19 +203,15 @@ namespace {
  * @return A fully constructed, styled string ready for display.
  */
 static std::string formatDirText(const std::string& isoDir) {
-	auto dirParts = parseMountPointComponents(isoDir);
-
-	std::string formattedDir{std::get<1>(dirParts)};
-	std::string_view squareColor = UI::Palette::DimGray;
-
-	if (displayConfig::toggleFullListUmount) {
-		formattedDir = std::string(std::get<0>(dirParts))
-		               + formattedDir
-		               + std::string(squareColor)
-		               + std::string(std::get<2>(dirParts))
-		               + std::string(UI::Palette::BoldReset);
+	const auto [dir, name, suffix] = parseMountPointComponents(isoDir);
+	if (!displayConfig::toggleFullListUmount) {
+		return terminalText(name);
 	}
 
+	// Escape path data before adding the theme's control sequences.
+	std::string formattedDir;
+	appendText(formattedDir, {terminalText(dir), terminalText(name), UI::Palette::DimGray,
+		terminalText(suffix), UI::Palette::BoldReset});
 	return formattedDir;
 }
 

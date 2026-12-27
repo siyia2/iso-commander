@@ -58,6 +58,7 @@ namespace isocmd_tests {
 		} else {
 			std::cout << "SKIP: loop disk sequence unavailable\n";
 		}
+		CHECK(refused(iso, device, {std::nullopt, 1}));
 		competingWriter(iso, device, target);
 		CHECK(posix::pread(pinned, after.data(), after.size(), 0) == 65536);
 		CHECK(before == after);

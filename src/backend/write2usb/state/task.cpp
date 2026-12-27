@@ -13,9 +13,14 @@ import isocmd.backend.units.size;
 import isocmd.backend.platform.posix;
 
 /** @brief Check the opened block device against the optional disk generation. */
-bool TargetSnapshot::matches(int fd) const {
+bool TargetSnapshot::matches(int fd, std::uint64_t minimum) const {
 	posix::Stat st{};
 	if (posix::fstat(fd, &st) != 0 || !posix::isBlock(st.st_mode)) {
+		return false;
+	}
+	std::uint64_t bytes = 0;
+	if ((capacity || minimum) && (posix::ioctl(fd, posix::kBLKGETSIZE64, &bytes) != 0 ||
+		bytes < minimum || (capacity && bytes != capacity))) {
 		return false;
 	}
 	std::uint64_t current = 0;

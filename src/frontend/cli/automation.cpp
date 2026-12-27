@@ -31,7 +31,7 @@ static bool rejectOption(std::string_view message) {
 /** @brief Assemble an argument diagnostic without chained temporary strings. */
 static bool rejectOption(std::string_view prefix, std::string_view arg, std::string_view suffix) {
 	std::string message;
-	appendText(message, {prefix, arg, suffix});
+	appendText(message, {prefix, terminalText(arg), suffix});
 	return rejectOption(message);
 }
 

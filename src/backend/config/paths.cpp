@@ -8,8 +8,37 @@
 module isocmd.backend.config.paths;
 
 import std;
+import isocmd.backend.platform.posix;
 
 namespace GlobalState {
+	/** @brief Root must not follow user-controlled state paths, even through parent directories. */
+	bool safeStatePath(const std::filesystem::path& path) {
+		if (posix::geteuid() != 0) {
+			return true;
+		}
+		if (!path.is_absolute()) {
+			return false;
+		}
+		std::filesystem::path prefix;
+		for (const auto& part : path) {
+			prefix /= part;
+			posix::Stat st{};
+			if (posix::lstat(prefix.c_str(), &st) != 0) {
+				return posix::error() == posix::kENOENT;
+			}
+			if (st.st_uid != 0) {
+				return false;
+			}
+			if (prefix == path) {
+				return posix::isRegular(st.st_mode) && st.st_nlink == 1 && !(st.st_mode & 0022);
+			}
+			if (!posix::isDirectory(st.st_mode) || ((st.st_mode & 0022) && !(st.st_mode & 01000))) {
+				return false;
+			}
+		}
+		return false;
+	}
+
 	/** @brief Directory containing the ISO database and input history files. */
 	extern const std::string databaseDirectory = std::string(std::getenv("HOME") ? std::getenv("HOME") : "").append("/.local/share/isocmd/database/");
 

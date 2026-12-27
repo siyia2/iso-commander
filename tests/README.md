@@ -681,8 +681,9 @@ copy sources and conflicting destination files retain ownership.
 `make test-privileged` additionally runs the same interactive workflow in
 private temporary fixtures with synthetic sudo IDs (12345:23456), both with
 ordinary directories and a setgid parent (group 23457). It verifies inherited
-directory groups and setgid bits while transferred files receive the invoking
-UID/GID. No real user files or accounts are modified by these fixtures.
+directory groups and setgid bits. Copies receive the invoking UID/GID.
+Same-filesystem renames preserve the source inode, owner and group.
+No real user files or accounts are modified by these fixtures.
 
 Conversion batch tests assert owned structured outcomes and deduplicated frontend messages across a full buffer and partial tail.
 
