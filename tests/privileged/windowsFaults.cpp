@@ -11,6 +11,7 @@
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.write2usb.iso.writer;
 import isocmd.backend.write2usb.state.task;
+import isocmd.backend.write2usb.support.checksum;
 
 namespace {
 	using namespace isocmd_tests;
@@ -173,10 +174,14 @@ namespace isocmd_tests {
 		}
 	} // namespace
 
-	/** @brief Each failure reuses the same device, followed by a fully verified clean write. */
+	/** @brief Each failure reuses the same device, followed by a clean write and independent byte comparison. */
 	void windowsFaults(const fs::path& iso, const fs::path& device) {
 		for (auto stage : {Stage::Partition, Stage::FormatFat, Stage::FormatNtfs, Stage::MountNtfs,
 			Stage::Copy, Stage::Flush, Stage::CancelCopy, Stage::Corrupt, Stage::CancelVerify}) {
+			if ((stage == Stage::Corrupt || stage == Stage::CancelVerify) && !usb_verify::checksumSupported()) {
+				std::cout << "SKIP: Windows readback fault " << static_cast<int>(stage) << " requires hardware checksum support\n";
+				continue;
+			}
 			try {
 				failWindowsWrite(iso, device, stage);
 			} catch (const std::exception& e) {

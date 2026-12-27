@@ -10,6 +10,7 @@
 
 import isocmd.backend.write2usb.iso.writer;
 import isocmd.backend.write2usb.state.task;
+import isocmd.backend.write2usb.support.checksum;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.config.settings;
 
@@ -256,8 +257,10 @@ namespace isocmd_tests {
 		// satisfy the partition, labels, contents or exact byte-count assertions.
 		const bool success = writeIsoToDevice(iso.string(), device.string(), 0, progress);
 		CHECK(readFile("/proc/self/mountinfo") == before);
-		CHECK(success && slot.writeCompleted && slot.completed && !slot.failed && slot.verifying && slot.progress == 100);
-		CHECK(slot.bytesWritten == total && slot.bytesVerified == total);
+		const bool supported = usb_verify::checksumSupported();
+		CHECK(success && slot.writeCompleted && slot.completed && !slot.failed && slot.progress == 100);
+		CHECK(slot.verifying == supported && slot.verificationUnavailable == !supported);
+		CHECK(slot.bytesWritten == total && slot.bytesVerified == (supported ? total : 0));
 	}
 
 	/**
@@ -338,7 +341,7 @@ namespace isocmd_tests {
 			checkWindowsLayout(sys, device, fatPart, full);
 			checkWindowsVolumes(sandbox, source, sys, fatPart, ntfsPart, full, before);
 			std::cout << "PASS: Windows " << (full ? "FAT32 + NTFS" : "FAT-only")
-			          << " (" << mode << ") verified write, partition layout, readback bytes and cleanup\n";
+			          << " (" << mode << ") write, partition layout, independent byte comparison and cleanup\n";
 			return 0;
 		} catch (const std::exception& e) {
 			std::cerr << isocmd_tests::failureReport(std::format("Windows {} ({}) verification", layout, mode), e.what());

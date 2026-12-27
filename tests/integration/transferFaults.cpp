@@ -141,6 +141,29 @@ namespace isocmd_tests {
 			CHECK(!fs::exists(src) && readFile(good / "source.iso") == payload && entries(bad) == 0);
 		}
 
+		/** @brief Check move and copy diagnostics without replacing the competing file. */
+		void checkLateConflictReporting(OperationContext& ctx, const TransferPaths& paths) {
+			const auto directory = paths.destPath.parent_path();
+			const auto& records = ctx.records;
+			const auto& done = *ctx.completedTasks;
+			const auto& failed = *ctx.failedTasks;
+			const auto& bytes = *ctx.completedBytes;
+			Plan plan;
+			plan[Call::Write].setOutputsIn(directory, {io_faults::error(EIO)});
+			{
+				Scope scope(plan);
+				CHECK(!performMoveOperation(ctx, paths, 6));
+			}
+			CHECK(!plan[Call::Write].consumed());
+			CHECK(failed == 1 && !done && !bytes && entries(directory) == 2);
+			CHECK(records.size() == 1 && records.front().error == diagnostics::Error::Exists);
+			CHECK(records.front().destinationFile == "other.iso");
+			CHECK(!performBufferedCopyOperation(ctx, paths));
+			CHECK(records.size() == 2 && records.back().error == diagnostics::Error::Exists);
+			CHECK(!done && failed == 2 && bytes == 6 && entries(directory) == 2);
+			CHECK(readFile(paths.srcPath) == "source" && readFile(paths.destPath) == "other writer");
+		}
+
 		/** @brief Reproduce a late conflict after the initial check on the rename fast path. */
 		void lateRenameConflict() {
 			TempDir tmp;
@@ -160,19 +183,16 @@ namespace isocmd_tests {
 			CHECK(ec == std::errc::file_exists);
 			CHECK(!done && !bytes && records.empty());
 			CHECK(readFile(src) == "source" && readFile(dst) == "other writer");
-			Plan plan;
-			plan[Call::Write].setOutputsIn(tmp.path, {io_faults::error(EIO)});
-			{
-				Scope scope(plan);
-				CHECK(!performMoveOperation(ctx, paths, 6));
-			}
-			CHECK(!plan[Call::Write].consumed());
-			CHECK(failed == 1 && !done && !bytes && entries(tmp.path) == 2);
-			CHECK(readFile(src) == "source" && readFile(dst) == "other writer");
+			std::vector<std::string> imports;
+			std::mutex mutex;
+			FileOperationProgress progress{bytes, done, failed, imports, mutex};
+			ctx.progress = &progress;
+			checkLateConflictReporting(ctx, paths);
+			CHECK(imports == std::vector<std::string>(2, dst.string()));
 			ctx.policy.overwrite = true;
 			CHECK(renameTransfer(ctx, paths, 6, ec));
 			CHECK(!ec);
-			CHECK(done == 1 && bytes == 6 && !fs::exists(src) && readFile(dst) == "source");
+			CHECK(done == 1 && bytes == 12 && !fs::exists(src) && readFile(dst) == "source");
 		}
 
 		/** @brief Reject an already modified source before any buffered writes. */
@@ -245,7 +265,8 @@ namespace isocmd_tests {
 				result = transfer(raceSource, dir.string(), op, overwrite);
 			}
 			CHECK(plan[Call::Write].consumed());
-			CHECK(!result.done && result.failed == 1 && !result.imported);
+			CHECK(!result.done && result.failed == 1);
+			CHECK_EQ(result.imported, scenario == Change::Destination ? 1u : 0u);
 			CHECK(entries(dir) == 1);
 			CHECK_EQ(readFile(raceDestination), overwrite ? "previous" : "other writer");
 			const auto retained = readFile(raceSource);

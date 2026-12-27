@@ -17,7 +17,12 @@ import isocmd.backend.ops.shared.diagnostics;
  */
 bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize, std::error_code& ec) {
 	ec.clear();
-	if (!ctx.policy.unchanged(paths.srcPath)) {
+	const bool unchanged = ctx.policy.unchanged(paths.srcPath);
+	if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
+		ec = std::make_error_code(std::errc::operation_canceled);
+		return false;
+	}
+	if (!unchanged) {
 		return false;
 	}
 	const auto from = paths.srcPath.c_str(), to = paths.destPath.c_str();
@@ -55,7 +60,7 @@ bool performMoveOperation(OperationContext& ctx, const TransferPaths& paths, std
 		return true;
 	}
 
-	if (ec == std::errc::file_exists) {
+	if (ec == std::errc::file_exists || ec == std::errc::operation_canceled) {
 		return logOperationResult(ctx, paths, false, ec);
 	}
 	if (!bufferedCopyWithProgress(paths.srcPath, paths.destPath, ctx.completedBytes, ec, ctx.recovery, ctx.policy)) {

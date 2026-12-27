@@ -360,6 +360,21 @@ namespace isocmd_tests {
 			waitProgressInput();
 			stopWriteScreen(*lateScreen);
 		}
+
+		// Freeze after N/A is published but before complete() stores its flag.
+		auto& pending = (*rows)[1];
+		pending.completed = false;
+		pending.verifying = false;
+		pending.readbackComplete = false;
+		pending.verificationUnavailable = true;
+		sync->finishedTasks = 2;
+		sync->completedTasks = 2;
+		GlobalState::g_operationCancelled = true;
+		auto unavailable = createWriteScreen(rows, sync, getWriteTheme());
+		startWriteScreen(*unavailable);
+		CHECK(finishWriteScreen(*unavailable, 1s));
+		waitProgressInput();
+		stopWriteScreen(*unavailable);
 	}
 
 	/**

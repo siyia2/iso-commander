@@ -67,6 +67,32 @@ static void reportErrorCpMvRm(OperationContext& ctx, TransferError errorType,
 	ctx.accountFailure(false);
 }
 
+/** @brief Queue a destination for the batch database update. */
+static void collectDestination(FileOperationProgress& progress, const fs::path& path) {
+	std::lock_guard lock(progress.destPathsMutex);
+	progress.importableDestPaths.push_back(path.string());
+}
+
+/** @brief Apply the same import rules to validation and publication conflicts. */
+static void collectConflict(FileOperationProgress& progress, const fs::path& path) {
+	std::error_code ec;
+	const auto status = fs::symlink_status(path, ec);
+	if (!ec && fs::is_regular_file(status) &&
+	    !GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
+		collectDestination(progress, path);
+	}
+}
+
+/** @brief Classify transfer errors, including conflicts during final publication. */
+static TransferError transferError(const std::error_code& ec, bool overwrite) {
+	using diagnostics::Error;
+	return ec == std::errc::operation_canceled ? Error::Cancelled :
+		!overwrite && ec == std::errc::file_exists ? Error::Exists :
+		(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? Error::NoAccess :
+		ec == std::errc::no_such_file_or_directory ? Error::MissingFile :
+		ec == std::errc::no_space_on_device ? Error::NoSpace : Error::Failed;
+}
+
 /**
  * @brief Logs the final result of a move or copy operation.
  *
@@ -80,11 +106,10 @@ bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
 	}
 	using diagnostics::Error;
 	const bool failed = !success || bool(ec);
-	const auto error = !failed ? Error::None :
-		ec == std::errc::operation_canceled ? Error::Cancelled :
-		(ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted) ? Error::NoAccess :
-		ec == std::errc::no_such_file_or_directory ? Error::MissingFile :
-		ec == std::errc::no_space_on_device ? Error::NoSpace : Error::Failed;
+	const auto error = failed ? transferError(ec, ctx.policy.overwrite) : Error::None;
+	if (error == Error::Exists && ctx.progress) {
+		collectConflict(*ctx.progress, dst);
+	}
 	ctx.record({diagnostics::Kind::Transfer,
 		failed ? diagnostics::Outcome::Failed : diagnostics::Outcome::Completed, error,
 		std::string(srcDir), std::string(srcFile), std::string(destDirProcessed), std::string(destFile)});
@@ -220,24 +245,9 @@ namespace {
 		std::size_t bytes;
 		bool removeAfterCopy = false;
 
-		/**
-		 * @brief Queue a successful output or eligible conflict for database import.
-		 */
-		void collect(const fs::path& path) const {
-			std::lock_guard lock(progress.destPathsMutex);
-			progress.importableDestPaths.push_back(path.string());
-		}
-
-		/**
-		 * @brief Keep regular-file conflicts eligible for database import.
-		 */
+		/** @brief Report a destination conflict detected during validation. */
 		void reportConflict(const TransferPaths& paths) const {
-			std::error_code ec;
-			const auto status = fs::symlink_status(paths.destPath, ec);
-			if (!ec && fs::is_regular_file(status) &&
-			    !GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
-				collect(paths.destPath);
-			}
+			collectConflict(progress, paths.destPath);
 			reportErrorCpMvRm(ctx, TransferError::Exists, dir, name, paths.destDirProcessed);
 		}
 
@@ -312,7 +322,7 @@ namespace {
 				}
 			} else if (last && renameLast(paths, renameError)) {
 				removeAfterCopy = false;
-			} else if (renameError == std::errc::file_exists) {
+			} else if (renameError == std::errc::file_exists || renameError == std::errc::operation_canceled) {
 				logOperationResult(ctx, paths, false, renameError);
 				return;
 			} else {
@@ -321,7 +331,7 @@ namespace {
 				}
 				removeAfterCopy = move;
 			}
-			collect(destination);
+			collectDestination(progress, destination);
 		}
 
 		/**
@@ -400,6 +410,7 @@ void executeFileOperationChunk(
 		.completedBytes = &progress.completedBytes,
 		.cancelledTasks = progress.cancelledTasks,
 		.recovery = &progress.recovery,
+		.progress = &progress,
 	};
 
 	// Parse destinations.

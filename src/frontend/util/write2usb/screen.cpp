@@ -688,13 +688,16 @@ private:
 		finalRows_.reserve(progressData_.size());
 		for (const auto& source : progressData_) {
 			auto& row = finalRows_.emplace_back(source.filename, source.device, source.totalSize, source.sourcePath);
-			row.completed = source.completed.load();
+			// Capture N/A after completed so either terminal publication is enough.
+			const bool done = source.completed.load();
+			const bool unavailable = source.verificationUnavailable.load();
+			row.completed = done || unavailable;
 			row.failed = source.failed.load();
 			row.writeCompleted = source.writeCompleted.load();
 			row.verifying = source.verifying.load();
 			row.readbackComplete = source.readbackComplete.load();
 			row.verifyRequested = source.verifyRequested;
-			row.verificationUnavailable = source.verificationUnavailable.load();
+			row.verificationUnavailable = unavailable;
 			row.progress = source.progress.load();
 			row.speed = source.speed.load();
 			row.verificationSpeed = source.verificationSpeed.load();

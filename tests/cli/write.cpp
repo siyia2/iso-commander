@@ -65,17 +65,32 @@ namespace isocmd_tests::cli {
 		return false;
 	}
 
+	/** @brief The standalone CLI runner checks the host independently of the writer. */
+	static bool supportsVerification() {
+		return __builtin_cpu_supports("pclmul") && __builtin_cpu_supports("ssse3");
+	}
+
+	/** @brief Keep the denominator even when the CPU cannot verify any device. */
+	static std::string verifiedCounts(std::string_view written) {
+		return supportsVerification() ? std::string(written) : "0" + std::string(written.substr(written.find('/')));
+	}
+
+	/** @brief Expected terminal status for a successful device. */
+	static std::string_view successStatus(bool verify) {
+		return !verify ? "DONE" : supportsVerification() ? "PASS" : "N/A";
+	}
+
 	static void checkProgress(const Result& r, const WriteCase& item, bool verify) {
 		CHECK(ExpectedText("").matches(r.rawErr));
 		CHECK(ExpectedText(std::format("Status: write2usb → {}", item.status)).presentIn(r.out));
 		const auto counts = std::format("Written: {} | ", item.counts);
 		if (verify) {
-			CHECK(ExpectedText(counts + std::format("Verified: {} | Time Elapsed:", item.counts)).presentIn(r.out));
+			CHECK(ExpectedText(counts + std::format("Verified: {} | Time Elapsed:", verifiedCounts(item.counts))).presentIn(r.out));
 		} else {
 			CHECK(ExpectedText(counts + "Time Elapsed:").presentIn(r.out));
 			CHECK(ExpectedText("Verified:").absentFrom(r.out));
 		}
-		const auto success = verify ? "PASS" : "DONE";
+		const auto success = successStatus(verify);
 		CHECK(!hasStatus(r.out, verify ? "] DONE" : "] PASS"));
 		if (item.first == "zero") {
 			CHECK(hasRecord(r.out, "bad-write.iso", "/dev/sdzzy", "FAIL"));
@@ -96,7 +111,7 @@ namespace isocmd_tests::cli {
 		CHECK(ExpectedText("").matches(r.rawErr));
 		CHECK(ExpectedText(std::format("Status: write2usb → {}", status)).presentIn(r.out));
 		if (verify) {
-			CHECK(ExpectedText(std::format("Written: {} | Verified: {} | Time Elapsed:", counts, counts)).presentIn(r.out));
+			CHECK(ExpectedText(std::format("Written: {} | Verified: {} | Time Elapsed:", counts, verifiedCounts(counts))).presentIn(r.out));
 		} else {
 			CHECK(ExpectedText(std::format("Written: {} | Time Elapsed:", counts)).presentIn(r.out));
 			CHECK(ExpectedText("Verified:").absentFrom(r.out));
@@ -108,7 +123,7 @@ namespace isocmd_tests::cli {
 		// A FAT-only layout is exercised by the mixed case; too-small needs the full layout.
 		const std::string image = std::string("windows-") +
 			(mixed ? "fat-only" : (tooSmall ? "full" : std::string(scenario))) + ".iso";
-		CHECK(hasRecord(r.out, image, "/dev/sdzzy", tooSmall ? "FAIL" : (verify ? "PASS" : "DONE")));
+		CHECK(hasRecord(r.out, image, "/dev/sdzzy", tooSmall ? "FAIL" : successStatus(verify)));
 		if (mixed) {
 			CHECK(hasRecord(r.out, "bad-write.iso", "/dev/sdzzz", "FAIL"));
 		}

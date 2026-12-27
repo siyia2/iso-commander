@@ -99,5 +99,17 @@ namespace isocmd_tests {
 		CHECK(!payloadFits(single, 103 * mib, fat, {}));
 		ntfs.front().size = std::numeric_limits<std::uint64_t>::max();
 		CHECK(!payloadFits(full, 8192 * mib, fat, ntfs));
+
+		// Two MiB of partition overhead put the volume boundary at 8194 MiB.
+		fat.assign(20000, IsoCopyEntry{{}, {}, 1024, false});
+		fat.push_back({{}, {}, 3800 * mib, false});
+		fat.push_back({{}, {}, 3800 * mib, false});
+		for (auto size : {8193, 8194, 8195, 8400}) {
+			CHECK(!payloadFits(single, size * mib, fat, {}));
+		}
+		CHECK(payloadFits(single, 8500 * mib, fat, {}));
+		fat.pop_back();
+		CHECK(payloadFits(single, 8194 * mib, fat, {}));
+		CHECK(payloadFits(single, 8195 * mib, fat, {}));
 	}
 } // namespace isocmd_tests

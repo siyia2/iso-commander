@@ -192,6 +192,9 @@ export {
 		CopyRecovery* recovery = nullptr;
 		CopyPolicy policy{};
 
+		/** @brief Optional batch destination list for conflicts detected at publication. */
+		FileOperationProgress* progress = nullptr;
+
 		/** @brief Publish each full batch of 50 transfer diagnostics. */
 		void record(diagnostics::TransferRecord entry);
 

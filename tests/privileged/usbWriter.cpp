@@ -9,6 +9,7 @@
 
 import isocmd.backend.write2usb.iso.writer;
 import isocmd.backend.write2usb.state.task;
+import isocmd.backend.write2usb.support.checksum;
 import isocmd.backend.infra.cancellation;
 
 using namespace isocmd_tests;
@@ -184,7 +185,11 @@ namespace {
 		CHECK(row.writeCompleted.load() == (success || (verify && written == paddedSize)));
 		CHECK(row.failed.load() == (!success && !cancelled));
 		CHECK(GlobalState::g_operationCancelled.load() == cancelled);
-		if (verify && written == paddedSize) {
+		const bool unavailable = verify && !usb_verify::checksumSupported();
+		CHECK(row.verificationUnavailable == (success && unavailable));
+		if (unavailable) {
+			CHECK(!row.verifying && row.bytesVerified == 0);
+		} else if (verify && written == paddedSize) {
 			CHECK(row.verifying);
 			if (success) {
 				CHECK(row.bytesVerified == paddedSize);
@@ -354,12 +359,20 @@ namespace {
 		checkRawTransfers(run, input, output, sector, chunk, paddedImage);
 		checkDirectWriteRestarts(run, output, sector, paddedImage);
 		checkRawCleanup(run, output, sector, paddedImage);
-		checkRawVerification(run, output, sector, paddedImage);
+		if (usb_verify::checksumSupported()) {
+			checkRawVerification(run, output, sector, paddedImage);
+		} else {
+			Plan unavailable;
+			unavailable[Call::Read].set(output, {});
+			run("verification unavailable without readback", unavailable, true, false, paddedImage.size(), 1, 0, 0, true);
+			CHECK(unavailable[Call::Read].calls == 0);
+			std::cout << "SKIP: raw readback faults require hardware checksum support\n";
+		}
 		checkRawLatchedCancellation(src, device, output, sector, resetDevice, checkDevice);
 		for (bool verify : {false, true}) {
 			Plan growth;
 			growth[Call::Read].set(input, {{}, observeBefore(growRawSource)});
-			run(verify ? "verified source growth preserves zero padding" : "source growth preserves zero padding",
+			run(verify ? "source growth preserves zero padding with verification requested" : "source growth preserves zero padding",
 				growth, true, false, paddedImage.size(), 1, 0, 0, verify);
 			CHECK(fs::file_size(src) == actualSize + 8192);
 			fs::resize_file(src, actualSize);

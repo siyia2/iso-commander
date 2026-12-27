@@ -136,6 +136,11 @@ namespace isocmd_tests {
 				CHECK(has(frame, "[⠶⠶⠶  ] FAIL"));
 			}
 		}
+		start = term.output.size();
+		term.send("\n");
+		const auto frame = screenFrame(term, start, "COMPLETED");
+		CHECK(has(frame, "[     ] N/A") && has(frame, "Written: 3/3 | Verified: 2/3"));
+		CHECK(!has(frame, "CXL") && !has(frame, "INTERRUPTED"));
 	}
 
 	/**

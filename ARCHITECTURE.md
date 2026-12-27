@@ -703,7 +703,10 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `frontend/util/writ
   wiping, the writer checks the FAT32 file limit and separate volume budgets,
   including the 1 GiB ESP for full installations, GPT space, allocation
   rounding, directory records and estimated filesystem overhead. FAT reserves
-  1 MiB plus 2% and NTFS reserves 16 MiB plus 1%. These estimates can reject
+  1 MiB plus 2% and NTFS reserves 16 MiB plus 1%. FAT-only volumes up to
+  8 GiB must fit at 4 KiB allocation and also fit the 32 KiB estimate at
+  the 8 GiB boundary. Larger volumes use the 32 KiB estimate at their own
+  size. Increasing capacity cannot invalidate a passing estimate. These estimates can reject
   tight layouts and cannot guarantee that formatting or copying will succeed.
 - `windows/engine.cpp`: actual file and directory copy engine, buffered
   and direct I/O, alignment, short-write recovery and exact-length finalization.

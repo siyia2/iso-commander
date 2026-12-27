@@ -218,9 +218,13 @@ namespace {
 		}
 		if (!failure && copyCancelled()) {
 			failure = std::make_error_code(std::errc::operation_canceled);
-		}
-		if (!failure && !policy.unchanged(src)) {
-			failure = std::make_error_code(std::errc::io_error);
+		} else if (!failure) {
+			const bool unchanged = policy.unchanged(src);
+			if (copyCancelled()) {
+				failure = std::make_error_code(std::errc::operation_canceled);
+			} else if (!unchanged) {
+				failure = std::make_error_code(std::errc::io_error);
+			}
 		}
 		if (!failure && policy.publish(dirFd, tmp.c_str(), name.c_str()) != 0) {
 			failure = {posix::error(), std::generic_category()};
@@ -278,7 +282,10 @@ bool bufferedCopyWithProgress(const fs::path& src, const fs::path& dst,
 	CopyFd output;
 	const auto tmp = openCopyTemp(output, parent.fd);
 	if (tmp.empty()) {
-		ec = {posix::error(), std::generic_category()};
+		// Exhausted temporary names are not a conflict at the final destination.
+		const auto error = posix::error();
+		ec = error == static_cast<int>(std::errc::file_exists)
+			? std::make_error_code(std::errc::io_error) : std::error_code(error, std::generic_category());
 		return false;
 	}
 	const bool marked = markCopyTemp(output.fd, tmp);
