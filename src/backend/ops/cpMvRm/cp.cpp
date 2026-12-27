@@ -249,6 +249,9 @@ bool bufferedCopyWithProgress(const fs::path& src, const fs::path& dst,
 			return false;
 		}
 		policy.original = &initial;
+	} else if (!policy.unchanged(src)) {
+		ec = std::make_error_code(std::errc::io_error);
+		return false;
 	}
 	auto inputBuffer = std::make_unique_for_overwrite<char[]>(bufferSize);
 	std::ifstream input;

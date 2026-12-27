@@ -175,6 +175,35 @@ namespace isocmd_tests {
 			CHECK(done == 1 && bytes == 6 && !fs::exists(src) && readFile(dst) == "source");
 		}
 
+		/** @brief Reject an already modified source before any buffered writes. */
+		void modifiedSourceBeforeCopy() {
+			TempDir tmp;
+			const auto src = tmp.path / "original.iso", dst = tmp.path / "other.iso";
+			writeFile(src, "source");
+			posix::Stat original{};
+			CHECK(posix::stat(src.c_str(), &original) == 0);
+			writeFile(src, "modified source");
+			writeFile(dst, "previous");
+			std::atomic<std::size_t> bytes{0}, done{0}, failed{0};
+			std::atomic<bool> ok{true};
+			std::vector<diagnostics::TransferRecord> records;
+			OperationContext ctx{records, &done, &failed, ok, {}, &bytes};
+			ctx.policy = {true, &original};
+			const TransferPaths paths{src, dst, "", "original.iso", "", "other.iso"};
+			std::error_code ec;
+			Plan plan;
+			plan[Call::Write].setOutputsIn(tmp.path, {io_faults::error(EIO)});
+			{
+				Scope scope(plan);
+				CHECK(!bufferedCopyWithProgress(src, dst, &bytes, ec, nullptr, ctx.policy));
+				CHECK(ec == std::errc::io_error);
+				CHECK(!performMoveOperation(ctx, paths, 6));
+			}
+			CHECK(!plan[Call::Write].consumed());
+			CHECK(!bytes && !done && failed == 1 && entries(tmp.path) == 2);
+			CHECK(readFile(src) == "modified source" && readFile(dst) == "previous");
+		}
+
 		enum class Change { Grow, Shrink, Replace, Rewrite, Destination };
 		thread_local fs::path raceSource, raceDestination;
 		thread_local Change change;
@@ -287,6 +316,7 @@ namespace isocmd_tests {
 	void transferIoFailures() {
 		TempDir dir;
 		lateRenameConflict();
+		modifiedSourceBeforeCopy();
 		transferRaces(dir.path, FileOperation::Copy);
 		for (const auto& fault : faults()) {
 			try {
