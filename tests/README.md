@@ -308,9 +308,10 @@ stderr; silent cases require empty raw stdout and stderr on dispatched jobs.
 The 12 verified scenarios cover single, broadcast and paired writes, invalid
 images and mixed success/failure batches in both modes, plus a multi-chunk
 image with a partial final sector (nonzero padding sentinel and untouched
-tail marker). Successful verified verbose rows must
-report PASS rather than DONE, and all cases check exact exit status and both
-full devices. Verbose verified runs assert separate Written and Verified
+tail marker). With `--verify`, successful verbose rows show PASS after
+successful readback or N/A when the CPU lacks checksum support. N/A rows
+count toward Written only. All cases check exact exit status and the full
+contents of both devices. Verbose verified runs assert separate Written and Verified
 counts, and ordinary writes must omit Verified. Checksum mismatch and readback
 cancellation are injected in the separate privileged writer executable, which
 asserts that a flushed write remains successful even if readback fails or is
@@ -538,7 +539,7 @@ tests/
 | Integration: interactive conversion | BIN/IMG discovery and empty cache, shared FolderPath history persistence for valid conversion search paths, retention of existing import paths and exclusion of invalid paths, staged selection clearing, filtering, executing a staged source index from a different filtered view, exact ISO bytes, invalid-sector failure and cleanup, existing output preservation, database registration of new and skipped regular ISO outputs, shared statistics and filter-history clearing from image search, cache listing and clearing; accept/decline verbose results, assert compact success/failure/skip symbols and original diagnostic codes and dismiss with Enter/Esc/Ctrl+d |
 | Integration: USB monitor | Subscription failures, descriptor cleanup, sender checks, bounded event draining, oversized datagrams, mount readiness and recovery from interrupted or failed I/O |
 | Integration: USB UI | Injected discovery/validation using harmless device names; empty device list message, live insertion/removal and busy-state transitions with retained text and cursor position, rejection of excess targets for one ISO and retry at the worker limit, reordered snapshots, batch rejection and fresh selection after a target disappears at confirmation, invalid mapping retry, confirmation resize, decline and prefill, multi-device task ordering, completed/partial/failed summaries |
-| Integration: progress | Real WriteScreen rendering at 10/50/99/100%, kB/s, MB/s and GB/s speed alignment, bar glyphs, filename clipping, active/result resize, DONE/PASS/FAIL/CXL, verification bars and interrupted summary; copy result resize at verbose prompt and shared zero-speed formatting and binary database capacity labels |
+| Integration: progress | Real WriteScreen rendering at 10/50/99/100%, kB/s, MB/s and GB/s speed alignment, bar glyphs, filename clipping, active/result resize, DONE/PASS/N/A/FAIL/CXL, verification bars and interrupted summary; copy result resize at verbose prompt and shared zero-speed formatting and binary database capacity labels |
 | Privileged | Raw writer on verified disposable loop device; 19 raw I/O scenarios (EINTR, short reads, aligned and unaligned short writes with bounded restart, premature EOF, EIO, ENOSPC, zero writes, final fsync EINTR retries and hard failure, close EIO during failure cleanup, active cancellation, clean retry and source growth with and without verification), actual source and target FD_CLOEXEC flags, exact device prefix/padding and untouched tail; CLI USB argument and device validation (including multiple errors and duplicate targets); 26 real raw-writer CLI cases (14 ordinary and 12 with `--verify`): single/broadcast/paired success, invalid image, mixed batch, capacity/duplicate/mounted/busy rejection, verbose per-job status and summary, silent output, exit codes and full-device data checks; optional full Windows FAT-only and FAT32 + NTFS verified writes in direct and buffered modes on disposable partitioned loops, competing exclusive claim rejection before successful retry, unchanged initial disk prefix, independent read-only remount and byte comparisons; optional private-namespace ISO mount/read/unmount and CLI success, skip, failure, mixed results, status/summary and silent mode; empty mount-parent cleanup and preservation of nonempty parents through CLI batch dispatch |
 
 `transferFaults.cpp` injects `write()` and `close()` failures into copy, overwrite,

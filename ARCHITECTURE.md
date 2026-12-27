@@ -643,7 +643,10 @@ flowchart TD
     Layout --> Copy[Windows copy engine]
     Copy --> Flush
     Flush --> Verify{Verification requested?}
-    Verify -->|Yes| CRC[CRC-64 readback]
+    Verify -->|Yes| Support{CPU supports CRC-64?}
+    Support -->|Yes| CRC[CRC-64 readback]
+    Support -->|No| Unavailable["N/A (written, unverified)"]
+    Unavailable --> Done
     Verify -->|No| Done[Successful completion]
     CRC -->|Match| Done
     CRC -->|Mismatch or error| Fail[Failure / cancellation]

@@ -18,7 +18,8 @@ export {
 	 * writing and optional verification. A conflicting claim causes failure.
 	 * Exclusive claiming does not validate device identity.
 	 *
-	 * @return True on successful writing and requested verification; false on failure or cancellation.
+	 * @return True after writing and flushing succeed and any requested, supported verification passes.
+	 *         Unsupported CPUs skip requested verification (N/A). Failure or cancellation returns false.
 	 */
 	bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std::size_t progressIndex, std::vector<ProgressInfo>& progressData);
 }

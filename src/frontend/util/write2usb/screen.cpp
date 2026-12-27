@@ -205,7 +205,7 @@ std::optional<std::string> readWriteConfirmation(const std::string& prompt,
  * @endcode
  * The status may also be PARTIAL, FAILED or INTERRUPTED. Written counts
  * tasks whose write completed, even if verification failed or was cancelled.
- * Verified counts only successfully completed tasks that requested verification.
+ * Verified counts only tasks that passed readback. N/A rows count toward Written only.
  * The prompt itself is not printed by this class: after repaint() the
  * program's resize hook calls redisplayPrompt(), which redraws the prompt and
  * the user's typed input.

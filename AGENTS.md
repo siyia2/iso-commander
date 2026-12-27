@@ -59,7 +59,7 @@ Compact 1TBS throughout C/C++ sources, interfaces, headers and tests:
 - Never bypass destructive-operation identity, availability/mount, capacity, validation or confirmation checks.
 - Preserve raw/Windows layouts, file routing, direct/buffered I/O, alignment, short-transfer recovery, exact logical sizes and flush/verification ordering.
 - Use native libmount/libblkid; check returns. Signature wiping requires writable descriptors; failed probes/wipes are not successful cleanup.
-- CRC-64/ECMA-182: `writeCompleted` requires successful write and final flush; `completed` additionally requires requested verification to pass.
+- CRC-64/ECMA-182: `writeCompleted` requires successful write and final flush. When verification is requested and supported, `completed` also requires a passing checksum. If requested verification is unavailable on this CPU, skip readback, set `verificationUnavailable` and `completed` after a successful flush, and count the N/A row as written but unverified.
 - Keep format parsing separate from shared `backend/converters/decoding/`; DAA/GBI and UIF remain independent. Preserve naming, size estimates, byte-exact extraction, malformed/truncated-input validation and incomplete-output cleanup.
 
 ## Validation

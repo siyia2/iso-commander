@@ -16,7 +16,8 @@ export {
 	 * @brief Writes the given (ISO, device) pairs concurrently on the thread pool,
 	 * with a live progress display and a final status summary.
 	 * If allSucceeded is provided, stores whether every writer succeeded without cancellation.
-	 * verify enables readback before completion for every device in this batch.
+	 * Setting verify requests readback for every device. On unsupported CPUs,
+	 * successfully flushed writes complete with N/A and skip readback.
 	 */
 	std::shared_ptr<WriteScreen> performWriteOperation(
 		const std::vector<std::pair<IsoInfo, std::string>>&, bool* allSucceeded = nullptr, bool verify = false);
