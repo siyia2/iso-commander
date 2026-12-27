@@ -12,16 +12,14 @@ import isocmd.backend.infra.cancellation;
 import isocmd.backend.units.size;
 import isocmd.backend.platform.posix;
 
-/** @brief Check the opened block device against the confirmed size and optional generation. */
-std::uint64_t TargetSnapshot::check(int fd) const {
-	std::uint64_t bytes = 0, current = 0;
-	if (posix::ioctl(fd, posix::kBLKGETSIZE64, &bytes) != 0 || (capacity && bytes != capacity)) {
-		return 0;
+/** @brief Check the opened block device against the optional disk generation. */
+bool TargetSnapshot::matches(int fd) const {
+	posix::Stat st{};
+	if (posix::fstat(fd, &st) != 0 || !posix::isBlock(st.st_mode)) {
+		return false;
 	}
-	if (sequence && (posix::ioctl(fd, posix::kBLKGETDISKSEQ, &current) != 0 || current != *sequence)) {
-		return 0;
-	}
-	return bytes;
+	std::uint64_t current = 0;
+	return !sequence || (posix::ioctl(fd, posix::kBLKGETDISKSEQ, &current) == 0 && current == *sequence);
 }
 
 /** @brief Combine the source path and byte count with their display forms. */

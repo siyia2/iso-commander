@@ -32,10 +32,6 @@ export {
 			std::uint64_t size;
 			bool isDir;
 		};
-
-		/** @brief Check both volume budgets before modifying the target. */
-		bool payloadFits(IsoType layout, std::uint64_t capacity,
-			std::span<const IsoCopyEntry> fat, std::span<const IsoCopyEntry> ntfs);
 	} // namespace write2usb_detail
 
 	namespace windowsWriter_engine::copy {

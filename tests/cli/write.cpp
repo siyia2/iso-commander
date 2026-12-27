@@ -140,8 +140,13 @@ namespace isocmd_tests::cli {
 		const bool verbose = scenario.ends_with("-verbose");
 		CHECK(verbose || scenario.ends_with("-silent"));
 		scenario.remove_suffix(verbose ? 8 : 7);
-		if (scenario == "budget") {
-			scenario = "too-small";
+		if (scenario == "oversized") {
+			CHECK(ExpectedText("").matches(r.rawOut));
+			CHECK(ExpectedText("ISO exceeds target device capacity:").presentIn(r.err));
+			CHECK(ExpectedText("windows-oversized.iso").presentIn(r.err));
+			CHECK(ExpectedText("/dev/sdzzy").presentIn(r.err));
+			cli.verify(1, std::source_location::current());
+			return;
 		}
 		CHECK(scenario == "fat-only" || scenario == "full" || scenario == "mixed" || scenario == "too-small");
 		const bool mixed = scenario == "mixed", tooSmall = scenario == "too-small";

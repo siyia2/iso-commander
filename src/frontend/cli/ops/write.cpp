@@ -116,6 +116,12 @@ static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs
 	return isos;
 }
 
+/** @brief Keep the capacity local to CLI validation and pass only identity to the writer. */
+struct ValidatedWriteTarget {
+	std::uint64_t capacity;
+	TargetSnapshot identity;
+};
+
 /**
  * @brief Validates target storage devices for write operations.
  *
@@ -133,7 +139,7 @@ static void validateDevices(const std::vector<std::string>& devArgs,
 	const WriteTheme& wt,
 	std::vector<std::string>& errors,
 	std::vector<std::string>& devices,
-	std::vector<TargetSnapshot>& targets) {
+	std::vector<ValidatedWriteTarget>& targets) {
 	using namespace WriteValidation;
 	std::unordered_set<std::string> seen;
 	for (const auto& raw : devArgs) {
@@ -152,7 +158,7 @@ static void validateDevices(const std::vector<std::string>& devArgs,
 			continue;
 		}
 		devices.push_back(dev);
-		targets.push_back({size, sequence});
+		targets.push_back({size, {sequence}});
 	}
 }
 
@@ -211,7 +217,7 @@ int handleWriteUsb(const ParsedArgs& args) {
 	std::vector<IsoInfo> isos = validateIsos(isoArgs, wt, errors);
 
 	std::vector<std::string> devices;
-	std::vector<TargetSnapshot> targets;
+	std::vector<ValidatedWriteTarget> targets;
 	validateDevices(devArgs, wt, errors, devices, targets);
 
 	std::vector<std::pair<IsoInfo, std::string>> pairs;
@@ -222,7 +228,7 @@ int handleWriteUsb(const ParsedArgs& args) {
 			if (auto error = checkCapacity(iso, devices[d], targets[d].capacity)) {
 				errors.push_back(formatUsbValidationDiagnostic(*error));
 			} else {
-				pairs.emplace_back(iso, devices[d]).first.target = targets[d];
+				pairs.emplace_back(iso, devices[d]).first.target = targets[d].identity;
 			}
 		}
 	}

@@ -256,9 +256,9 @@ namespace {
 			if (fd < 0) {
 				return false;
 			}
-			const auto capacity = expected.check(fd);
+			const bool matches = expected.matches(fd);
 			posix::close(fd);
-			return capacity != 0;
+			return matches;
 		}
 
 		/** @brief Retry helper failures only while the original disk remains available. */
@@ -556,7 +556,7 @@ namespace {
 		/**
 		 * @brief Erase all detectable filesystem/partition signatures on @p device.
 		 *
-		 * Validates minimum partition geometry under an exclusive device claim. The claim is
+		 * Checks disk identity under an exclusive device claim. The claim is
 		 * released on return, before subsequent partitioning.
 		 */
 		bool wipeDeviceSignatures(const std::string& device, const Plan& plan) {
@@ -571,7 +571,7 @@ namespace {
 				return false;
 			}
 
-			if (!payloadFits(plan.isoType, plan.target.check(fd), plan.fat, plan.ntfs)) {
+			if (!plan.target.matches(fd)) {
 				posix::close(fd);
 				return false;
 			}

@@ -185,13 +185,7 @@ fi
 windows_cli_rc=0
 windows_cli_case() {
     scenario=$1
-    if [ "$scenario" = windows-budget-verbose ]; then
-        # The ISO and fixed ESP fit, but the remaining NTFS budget cannot hold install.wim.
-        mkfs.fat -F 32 -n PRESERVE -C "$sandbox/windows-backing.img" "$((1044 * 1024))" >/dev/null
-        cp --sparse=always "$sandbox/windows-backing.img" "$sandbox/budget.expected"
-    else
-        truncate -s 1280M "$sandbox/windows-backing.img"
-    fi
+    truncate -s 1280M "$sandbox/windows-backing.img"
     windows_loop=$(losetup --find --show --partscan -- "$sandbox/windows-backing.img")
     case "$windows_loop" in /dev/loop[0-9]*) ;; *) exit 2;; esac
     [ -b "$windows_loop" ] && [ ! -L "$windows_loop" ] && [ "$(stat -c %t "$windows_loop")" = 7 ] || exit 2
@@ -219,7 +213,7 @@ else
     install -m 600 -- "$test_dir/windowsWriteCli.sh" "$sandbox/windows-write-cli.sh"
     for scenario in fat-only-silent fat-only-verbose verify-fat-only-silent verify-fat-only-verbose \
         full-silent full-verbose verify-full-silent verify-full-verbose \
-        mixed-silent verify-mixed-verbose too-small-silent verify-too-small-verbose budget-verbose; do
+        mixed-silent verify-mixed-verbose too-small-silent verify-too-small-verbose oversized-verbose; do
         windows_cli_case "windows-$scenario"
     done
 fi

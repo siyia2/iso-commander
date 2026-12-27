@@ -450,7 +450,7 @@ namespace {
  * NTFS layout. Everything else is written as a raw image using O_DIRECT and O_EXCL.
  * The raw destination is exclusively claimed for writing and optional verification;
  * conflicting claims cause open to fail. The descriptor guard releases the claim on exit.
- * Both paths check capacity and any captured generation on the opened device.
+ * Both paths check any captured disk generation on the opened device.
  * An advisory open-file-description lock serializes cooperating writers on the same node.
  * Both the source ISO and raw destination descriptors use O_CLOEXEC.
  * The Windows writer does not use this raw destination open; it claims the
@@ -524,7 +524,7 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	}
 	io::FdGuard dev(posix::open(device.c_str(),
 		(row.verifyRequested && usb_verify::checksumSupported() ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT | posix::kO_EXCL | posix::kO_CLOEXEC));
-	if (!io::lockWriter(dev.fd)) {
+	if (!io::lockWriter(dev.fd) || !row.target.matches(dev.fd)) {
 		return row.fail();
 	}
 
@@ -539,10 +539,6 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	}
 
 	const std::uint64_t paddedSize = ((fileSize + sectorSize - 1) / sectorSize) * sectorSize;
-
-	if (row.target.check(dev.fd) < paddedSize) {
-		return row.fail();
-	}
 
 	const auto alignment = static_cast<std::size_t>(sectorSize);
 	const auto bufferSize = std::max(alignment, io::kDesiredBuffer / alignment * alignment);

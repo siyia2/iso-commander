@@ -40,11 +40,10 @@ export {
 
 	/** @brief Validated target metadata carried from selection to the open device. */
 	struct TargetSnapshot {
-		std::uint64_t capacity = 0;
 		std::optional<std::uint64_t> sequence{};
 
-		/** @brief Return the current capacity, or zero on mismatch or lookup failure. */
-		std::uint64_t check(int fd) const;
+		/** @brief Require a block device matching the disk generation when captured. */
+		bool matches(int fd) const;
 	};
 
 	/**

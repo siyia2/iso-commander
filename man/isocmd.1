@@ -162,7 +162,7 @@ show exact B below 1024 bytes and rounded KiB otherwise, without decimals.
 All displayed sizes include a space before the unit. Processed/total sizes
 and database
 usage use a spaced slash separator.
-The initial capacity check compares the ISO and device sizes in bytes.
+The capacity check compares the ISO and device sizes in bytes.
 .SH EXAMPLES
 .SS Database import
 .TP
@@ -350,18 +350,8 @@ receive the same ISO. Both interactive and command-line batches are limited
 to the effective thread pool size. An oversized batch starts no writes.
 In interactive mode, edit the mapping to reduce the number of targets.
 .PP
-Before erasing device signatures, the Windows writer checks whether the
-files assigned to each partition are likely to fit. Windows installation
-media use a fixed 1 GiB FAT32 system partition and a separate NTFS data
-partition. WinPE uses a single FAT32 partition. No individual FAT32 file
-may exceed 4 GiB minus one byte.
-.PP
-The estimate accounts for partition layout, allocation rounding and
-directory entries. It reserves 1 MiB plus 2% of the FAT32 partition and
-16 MiB plus 1% of the NTFS partition, when present, for filesystem overhead.
-A device larger than the ISO can therefore be rejected before wiping.
-Passing these checks does not guarantee that formatting or copying will
-succeed.
+Both writers compare the ISO file size with the whole device capacity
+before dispatch.
 .SS Boot compatibility
 .TP
 .B Windows 10/11

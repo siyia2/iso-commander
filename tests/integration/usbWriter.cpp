@@ -27,6 +27,8 @@ namespace isocmd_tests {
 		CHECK(progress[0].failed && !progress[0].completed && readFile(target) == "sentinel");
 		// A valid non-Windows signature reaches the device ioctl, which must fail on a regular file.
 		std::string image(65536, '\0'); image.replace(32768, 6, "\001CD001", 6); writeFile(src, image);
+		const ReadFd regular(target);
+		CHECK(!progress[0].target.matches(regular.fd));
 		progress[0].failed = false;
 		CHECK(!writeIsoToDevice(src.string(), target.string(), 0, progress));
 		CHECK(progress[0].failed && !progress[0].completed && readFile(target) == "sentinel");
@@ -70,46 +72,5 @@ namespace isocmd_tests {
 		GlobalState::g_operationCancelled = true;
 		CHECK(!processEntries({{src, fat/"cancelled", image.size(), false}}, IsoType::FatOnly, "", buf.size(), buf.data(), total));
 		CHECK(total == 0 && !fs::exists(fat/"cancelled"));
-	}
-} // namespace isocmd_tests
-
-namespace isocmd_tests {
-	/** @brief Exercise the pre-wipe estimator without allocating multi-gigabyte files. */
-	void windowsCapacity() {
-		using namespace write2usb_detail;
-		constexpr auto mib = 1024ULL * 1024;
-		constexpr auto full = IsoType::WindowsInstall, single = IsoType::FatOnly;
-		std::vector<IsoCopyEntry> fat{{{}, {}, 128 * mib, false}};
-		std::vector<IsoCopyEntry> ntfs{{{}, {}, 220 * mib, false}};
-		CHECK(payloadFits(full, 1280 * mib, fat, ntfs));
-		CHECK(!payloadFits(full, 1026 * mib, fat, ntfs));
-		ntfs.front().size = 255 * mib;
-		CHECK(!payloadFits(full, 1280 * mib, fat, ntfs));
-		ntfs.front().size = 250 * mib;
-		CHECK(!payloadFits(full, 1280 * mib, fat, ntfs));
-		ntfs.front().size = 128 * mib;
-		fat.push_back({{}, {}, 900 * mib, false});
-		CHECK(!payloadFits(full, 8192 * mib, fat, ntfs));
-		fat.resize(1);
-		fat.front().size = 0xffffffffULL;
-		CHECK(payloadFits(single, 8192 * mib, fat, {}));
-		++fat.front().size;
-		CHECK(!payloadFits(single, 8192 * mib, fat, {}));
-		fat.front().size = 100 * mib;
-		CHECK(!payloadFits(single, 103 * mib, fat, {}));
-		ntfs.front().size = std::numeric_limits<std::uint64_t>::max();
-		CHECK(!payloadFits(full, 8192 * mib, fat, ntfs));
-
-		// Two MiB of partition overhead put the volume boundary at 8194 MiB.
-		fat.assign(20000, IsoCopyEntry{{}, {}, 1024, false});
-		fat.push_back({{}, {}, 3800 * mib, false});
-		fat.push_back({{}, {}, 3800 * mib, false});
-		for (auto size : {8193, 8194, 8195, 8400}) {
-			CHECK(!payloadFits(single, size * mib, fat, {}));
-		}
-		CHECK(payloadFits(single, 8500 * mib, fat, {}));
-		fat.pop_back();
-		CHECK(payloadFits(single, 8194 * mib, fat, {}));
-		CHECK(payloadFits(single, 8195 * mib, fat, {}));
 	}
 } // namespace isocmd_tests

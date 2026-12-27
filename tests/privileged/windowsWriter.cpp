@@ -215,7 +215,6 @@ namespace isocmd_tests {
 	static void checkMountedRejection(const fs::path& iso, const fs::path& device) {
 		std::vector<ProgressInfo> progress;
 		auto& slot = progress.emplace_back(iso.filename().string(), device.string(), "test", iso.string());
-		slot.target.capacity = capacity;
 		CHECK(!writeIsoToDevice(iso.string(), device.string(), 0, progress));
 		CHECK(slot.failed && !slot.writeCompleted && !slot.completed);
 	}

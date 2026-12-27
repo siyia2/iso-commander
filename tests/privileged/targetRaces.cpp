@@ -40,11 +40,10 @@ namespace isocmd_tests {
 		}
 	} // namespace
 
-	/** @brief Model disappearance, stale size and same-path reuse without disconnecting hardware. */
+	/** @brief Model disappearance and same-path reuse without disconnecting hardware. */
 	TargetSnapshot targetRaces(const fs::path& iso, const std::string& device, int pinned) {
 		TargetSnapshot target;
-		target.capacity = target.check(pinned);
-		CHECK(target.capacity > 0);
+		CHECK(target.matches(pinned));
 		std::string before(65536, '\0'), after = before;
 		CHECK(posix::pread(pinned, before.data(), before.size(), 0) == 65536);
 		TempDir tmp;
@@ -52,11 +51,10 @@ namespace isocmd_tests {
 		fs::create_symlink(device, alias);
 		CHECK(fs::remove(alias));
 		CHECK(refused(iso, alias.string(), target));
-		CHECK(refused(iso, device, {target.capacity + 512, {}}));
 		std::uint64_t sequence = 0;
 		if (posix::ioctl(pinned, posix::kBLKGETDISKSEQ, &sequence) == 0) {
 			target.sequence = sequence;
-			CHECK(refused(iso, device, {target.capacity, sequence + 1}));
+			CHECK(refused(iso, device, {sequence + 1}));
 		} else {
 			std::cout << "SKIP: loop disk sequence unavailable\n";
 		}

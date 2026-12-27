@@ -335,12 +335,11 @@ It checks the requests, not that a kernel can mount the resulting volumes.
 
 `windowsWriteCli.sh` runs the application against disposable loop devices: FAT-only
 and FAT32 + NTFS writes, `--silent`, `--verify`, a mixed success/failure batch and a
-16 MiB undersized target preformatted as FAT16. Both rejection cases compare
-the entire target against the original filesystem image, including a nonzero
-marker halfway through the device. The suite checks exit status, summary
-counters and file placement. A 1044 MiB target also tests an ISO that fits
-on the device but exceeds the remaining NTFS payload budget after reserving
-space for metadata. It must retain the complete original FAT32 image.
+16 MiB target preformatted as FAT16. A 17 MiB ISO must fail validation and
+leave the entire target unchanged. A smaller installation ISO passes the byte
+comparison but cannot create its 1 GiB boot partition. The suite checks that
+the signature wipe occurred and the job reports failure in silent and verbose
+modes. Successful cases check summary counters and file placement.
 It needs the same tools as the Windows writer tests below, including `mkfs.ntfs`.
 
 ### Windows end-to-end verification
@@ -381,8 +380,7 @@ flags agree with the failure stage, and mounts and temporary directories are
 released. A final clean write verifies recovery on the same loop. A mounted
 partition must prevent a new write.
 
-The raw loop test removes a private alias, supplies stale capacity and generation
-snapshots, and runs a competing writer in a child process while the parent holds
+The raw loop test removes a private alias, supplies a stale disk generation, and runs a competing writer in a child process while the parent holds
 the writer lock. It checks the device prefix and then writes with a fresh
 snapshot. The generation case skips when the kernel lacks disk sequence support.
 

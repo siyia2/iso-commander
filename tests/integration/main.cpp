@@ -57,8 +57,6 @@ namespace isocmd_tests {
 	void transferIoFailures();
 	/** @brief Verify atomic save failures and interrupted publication. */
 	void persistenceFailures();
-	/** @brief Check Windows partition budgets. */
-	void windowsCapacity();
 
 	/**
 	 * @brief Exercise active copy cancellation and recovery.
@@ -259,7 +257,6 @@ int main(int argc, char** argv) {
 	}
 	return runTests("integration", {
 		{"atomic save failure and recovery", persistenceFailures},
-		{"Windows partition budgets", windowsCapacity},
 		{"copy, move, delete and failure cleanup", filesystemOperations},
 		{"multi-destination move rename optimization", multiDestinationMoves},
 		{"copy/move database destination eligibility", transferDestinationImports},

@@ -525,15 +525,13 @@ namespace {
 
 	/** @brief Bind each accepted mapping to the target metadata seen at confirmation. */
 	bool attachTargets(std::vector<std::pair<IsoInfo, std::string>>& pairs,
-		const std::vector<DeviceIdentity>& identities,
-		const std::vector<std::pair<std::string, std::uint64_t>>& sizes) {
+		const std::vector<DeviceIdentity>& identities) {
 		for (auto& [iso, device] : pairs) {
 			const auto id = std::ranges::find(identities, device, &DeviceIdentity::first);
-			const auto size = std::ranges::find(sizes, device, &std::pair<std::string, std::uint64_t>::first);
-			if (id == identities.end() || size == sizes.end()) {
+			if (id == identities.end()) {
 				return false;
 			}
-			iso.target = {size->second, id->second};
+			iso.target.sequence = id->second;
 		}
 		return true;
 	}
@@ -640,7 +638,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 			auto checkedPairs = revalidateConfirmedMappings(deviceMap, sortedIsos, validate,
 				noPermissions, validPairs.size(), validationErrors, validateConfirmed, sizes);
 			if (validationErrors.empty()) {
-				if (!attachTargets(checkedPairs, deviceIdentities, sizes)) {
+				if (!attachTargets(checkedPairs, deviceIdentities)) {
 					return {};
 				}
 				setupSignalHandlerCancellations();

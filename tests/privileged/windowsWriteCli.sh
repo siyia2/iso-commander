@@ -21,11 +21,11 @@ case "$name" in verify-*) verify=1; name=${name#verify-} ;; *) verify=0 ;; esac
 mode=${name##*-}
 layout=${name%-*}
 [ "$mode" = silent ] || [ "$mode" = verbose ] || exit 2
-case "$layout" in fat-only|full|mixed|too-small|budget) ;; *) exit 2;; esac
+case "$layout" in fat-only|full|mixed|too-small|oversized) ;; *) exit 2;; esac
 
 printf 'not an optical image\n' >bad-write.iso
 expected=zero.expected
-if [ "$layout" = too-small ]; then
+if [ "$layout" = too-small ] || [ "$layout" = oversized ]; then
     # A blank device cannot reveal a premature signature wipe.
     expected=undersized.expected
     rm -f -- "$expected"
@@ -59,18 +59,14 @@ for node in "$hostdev"/loop[0-9]*; do
     ln -s "$node" "/dev/${node##*/}"
 done
 
-# The undersized scenario uses the 16 MiB loop as its only target.
-if [ "$layout" = too-small ]; then
+# Each undersized scenario uses the 16 MiB loop as its only target.
+if [ "$layout" = too-small ] || [ "$layout" = oversized ]; then
     mknod -m 600 /dev/sdzzy b 7 "$minor_b"
     sectors_a=32768 partitions=$target_b
 else
     mknod -m 600 /dev/sdzzy b 7 "$minor_a"
     mknod -m 600 /dev/sdzzz b 7 "$minor_b"
     sectors_a=2621440 partitions=$target_a
-    if [ "$layout" = budget ]; then
-        sectors_a=$((1044 * 2048))
-        expected=budget.expected
-    fi
 fi
 for n in 1 2; do ln -s "$hostdev/${partitions##*/}p$n" "/dev/sdzzy$n"; done
 
@@ -90,9 +86,14 @@ done
 printf '%s\n' "$sectors_a" >"$sys/sdzzy/size"
 mount --bind "$sys" /sys/block
 
-case "$layout" in full|too-small|budget) image=full ;; *) image=fat-only ;; esac
+case "$layout" in full|too-small|oversized) image=full ;; *) image=fat-only ;; esac
 tree="$sandbox/windows-$image-tree"
 iso="$sandbox/windows-$image.iso"
+if [ "$layout" = oversized ]; then
+    cp -- "$iso" "$sandbox/windows-oversized.iso"
+    iso="$sandbox/windows-oversized.iso"
+    truncate -s 17M "$iso"
+fi
 set -- "$iso"
 [ "$layout" != mixed ] || set -- "$@" "$sandbox/bad-write.iso"
 set -- "$@" /dev/sdzzy
@@ -125,7 +126,13 @@ timeout -k 5s 600s "$app" w2usb "$@" </dev/null >cli.stdout.raw 2>cli.stderr.raw
 [ "$(cat /proc/self/mountinfo)" = "$mounts_before" ] || { echo 'CLI left a mount behind' >&2; exit 1; }
 
 # On success, compare every source file on the partition it belongs to.
-if [ "$layout" = too-small ] || [ "$layout" = budget ]; then
+if [ "$layout" = too-small ]; then
+    # The ISO fits, but the fixed 1 GiB partition cannot be created on this loop.
+    [ "$(stat -c %s "$iso")" -le 16777216 ] && [ "$rc" -eq 1 ] || exit 1
+    result=0
+    cmp -s -- "$expected" /dev/sdzzy || result=$?
+    [ "$result" -eq 1 ] || { echo 'Expected signature wipe before partition failure' >&2; exit 1; }
+elif [ "$layout" = oversized ]; then
     cmp -- "$expected" /dev/sdzzy || exit 1
 else
     [ "$rc" -le 1 ] || { cat cli.stdout.raw cli.stderr.raw >&2; exit 1; }

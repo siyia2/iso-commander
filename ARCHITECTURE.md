@@ -685,10 +685,10 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `frontend/util/writ
   After confirmation the selected targets are checked for identity, capacity
   and model changes. Validation repeats with fresh sizes and one mount snapshot.
   The first failure rejects the batch. Unrelated device changes do not invalidate
-  a selection. The CLI and TUI carry the validated capacity and optional disk
-  sequence through each mapping into its progress row. Writers compare those
-  values with the opened disk using `BLKGETSIZE64` and, when available at
-  selection, `BLKGETDISKSEQ`. A failed comparison rejects the operation.
+  a selection. Both frontends compare the ISO byte count with the device
+  capacity before dispatch. Writers check the opened block device against
+  the selected disk sequence with `BLKGETDISKSEQ` when available. They do
+  not recheck capacity or include raw sector padding in the size comparison.
 - `frontend/tui/write2usb/workflow.cpp`: interactive selection and confirmation orchestration.
 - `frontend/util/write2usb/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
 - `frontend/util/write2usb/screen.cpp`: per-device progress rows, screen repaint and resize handling.
@@ -702,15 +702,7 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `frontend/util/writ
   writing workflow. Each partitioning and formatting attempt rechecks the
   whole device before spawning the helper. A physical swap after a check and
   before the helper opens its path remains possible.
-- `windows/capacity.cpp` uses the same file lists as the copy engine. Before
-  wiping, the writer checks the FAT32 file limit and separate volume budgets,
-  including the 1 GiB ESP for full installations, GPT space, allocation
-  rounding, directory records and estimated filesystem overhead. FAT reserves
-  1 MiB plus 2% and NTFS reserves 16 MiB plus 1%. FAT-only volumes up to
-  8 GiB must fit at 4 KiB allocation and also fit the 32 KiB estimate at
-  the 8 GiB boundary. Larger volumes use the 32 KiB estimate at their own
-  size. Increasing capacity cannot invalidate a passing estimate. These estimates can reject
-  tight layouts and cannot guarantee that formatting or copying will succeed.
+  The Windows writer enumerates files before wiping the target.
 - `windows/engine.cpp`: actual file and directory copy engine, buffered
   and direct I/O, alignment, short-write recovery and exact-length finalization.
 - `iso/detection.cpp`: ISO 9660 and UDF descriptor checks and Windows media detection.
