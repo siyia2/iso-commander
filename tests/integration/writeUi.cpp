@@ -20,6 +20,7 @@ import isocmd.backend.write2usb.device.pairValidation;
 import isocmd.frontend.util.write2usb.dispatch;
 import isocmd.frontend.util.write2usb.screen;
 import isocmd.backend.write2usb.state.task;
+import isocmd.backend.write2usb.support.checksum;
 import isocmd.backend.write2usb.state.draining;
 
 namespace isocmd_tests {
@@ -83,6 +84,13 @@ namespace isocmd_tests {
 			if (mode == 2) { row.progress = 40; row.bytesWritten = 80; return false; }
 			row.progress = 100; row.speed = 20.0; row.bytesWritten = 200;
 			row.writeCompleted = true;
+			if (mode == 4) {
+				// Expose the publication boundary to the live renderer.
+				row.verificationUnavailable.store(true);
+				std::this_thread::sleep_for(400ms);
+				usb_verify::checkVerificationSupport(row, false);
+				return row.completed.load();
+			}
 			if (row.verifyRequested) {
 				row.verificationSpeed = 100.0; row.verifying = true; row.progress = 0;
 				std::this_thread::sleep_for(device == "/dev/zero" ? 400ms : 10ms);
@@ -305,14 +313,12 @@ namespace isocmd_tests {
 			CHECK(mappings[2].first.filename == "iso2.iso" && mappings[2].second == "/dev/full");
 			const std::vector<std::tuple<std::size_t, std::string, std::string>> expected{
 				{0, "/fixture/selected/images/collection/playstation/samples/iso2.iso", "/dev/full"}, {1, "/fixture/selected/images/collection/playstation/samples/iso2.iso", "/dev/zero"}, {2, "/fixture/iso10.iso", "/dev/null"}};
-			for (int result = 0;result<4;++result) {
+			for (int result = 0;result<5;++result) {
 				mode = result == 3?0:result; calls.clear();
 				setupSignalHandlerCancellations(); GlobalState::g_operationCancelled = false;
-				const bool expectedSuccess = result == 0 || result == 3;
+				const bool expectedSuccess = result == 0 || result == 3 || result == 4;
 				bool allSucceeded = !expectedSuccess; // Start with the opposite expected result.
-				if (result == 3) {
-					configCache.set("checksum_verification", "off");
-				}
+				configCache.set("checksum_verification", result == 3 ? "off" : "on");
 				expectVerification = result != 3;
 				auto screen = WriteExecution::performWithWriter(mappings, fakeWriter, &allSucceeded, write2usbChecksumEnabled());
 				CHECK(allSucceeded == expectedSuccess);
@@ -321,6 +327,7 @@ namespace isocmd_tests {
 				std::cout<<"TEST-WRITE-RESULT-"<<result<<'\n'<<std::flush;
 				waitInput();
 			}
+			configCache.set("checksum_verification", "off");
 			checkSilentBatch(mappings);
 			checkAsyncCancellation(mappings);
 			std::cout<<"TEST-VERIFY-OFF\n"<<std::flush;

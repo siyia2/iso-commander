@@ -203,6 +203,10 @@ namespace {
 	}
 
 	/**
+	 * Unlike a single-destination move, leave a failed rename to the normal
+	 * multi-destination copy/cleanup path so its error semantics stay unchanged.
+	 */
+	/**
 	 * @brief Per-source transfer state. Only a successful fallback copy in a
 	 * multi-destination move can require deferred removal of the source.
 	 */
@@ -271,21 +275,21 @@ namespace {
 		/**
 		 * @brief Revalidate the source and destination immediately before consuming the source.
 		 */
-		RenameResult renameLast(const TransferPaths& paths) const {
+		bool renameLast(const TransferPaths& paths) const {
 			posix::Stat st{};
 			if (!canRenameMultiDestSource(source, st)) {
-				return RenameResult::Fallback;
+				return false;
 			}
 			posix::Stat dst{};
 			if (posix::lstat(paths.destPath.c_str(), &dst) == 0) {
 				if (unsafeDestination(source, paths.destPath, st, dst, true)) {
-					return RenameResult::Fallback;
+					return false;
 				}
 			} else if (posix::error() != posix::kENOENT) {
-				return RenameResult::Fallback;
+				return false;
 			}
 			if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
-				return RenameResult::Fallback;
+				return false;
 			}
 			return renameTransfer(ctx, paths, bytes);
 		}
@@ -305,15 +309,13 @@ namespace {
 				if (!performMoveOperation(ctx, paths, bytes)) {
 					return;
 				}
+			} else if (last && renameLast(paths)) {
+				removeAfterCopy = false;
 			} else {
-				const auto result = last ? renameLast(paths) : RenameResult::Fallback;
-				if (result == RenameResult::Conflict) {
+				if (!performBufferedCopyOperation(ctx, paths)) {
 					return;
 				}
-				if (result == RenameResult::Fallback && !performBufferedCopyOperation(ctx, paths)) {
-					return;
-				}
-				removeAfterCopy = move && result == RenameResult::Fallback;
+				removeAfterCopy = move;
 			}
 			collect(destination);
 		}

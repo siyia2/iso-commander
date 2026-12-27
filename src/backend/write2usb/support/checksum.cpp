@@ -17,6 +17,20 @@ import isocmd.backend.write2usb.state.task;
 import isocmd.backend.write2usb.state.telemetry;
 
 namespace usb_verify {
+	bool checksumSupported() noexcept {
+		return __builtin_cpu_supports("pclmul") && __builtin_cpu_supports("ssse3");
+	}
+
+	bool checkVerificationSupport(ProgressInfo& row, bool supported) noexcept {
+		if (row.verifyRequested && !supported) {
+			row.progress.store(0);
+			row.verifying.store(true);
+			row.verificationUnavailable.store(true);
+			return row.fail();
+		}
+		return true;
+	}
+
 	namespace {
 		inline constexpr std::uint64_t crcPolynomial = 0x42F0E1EBA9EA3693ULL;
 
@@ -187,7 +201,7 @@ namespace usb_verify {
 	 */
 	bool readChecksum(int fd, std::uint64_t size, char* buffer, std::size_t bufferSize,
 		std::size_t alignment, ReadbackProgress& progress, std::uint64_t& result) {
-		if (!buffer || !bufferSize || !alignment ||
+		if (!checksumSupported() || !buffer || !bufferSize || !alignment ||
 			bufferSize % alignment || size % alignment ||
 			reinterpret_cast<std::uintptr_t>(buffer) % alignment) {
 			return false;

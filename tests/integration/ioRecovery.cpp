@@ -54,10 +54,10 @@ namespace isocmd_tests {
 				std::vector<std::uint64_t> checksums;
 				{
 					Scope scope(plan);
-					result = processEntries({{src, dst, data.size(), false}}, ntfs ? IsoType::WindowsInstall : IsoType::FatOnly, ntfs ? tmp.path.string() : "", buffer.size(), buffer.data(), total, windowsWriter_engine::copy::CopyOptions{.checksums = &checksums, .buffered = buffered});
+					result = processEntries({{src, dst, data.size(), false}}, ntfs ? IsoType::WindowsInstall : IsoType::FatOnly, ntfs ? tmp.path.string() : "", buffer.size(), buffer.data(), total, windowsWriter_engine::copy::CopyOptions{.checksums = usb_verify::checksumSupported() ? &checksums : nullptr, .buffered = buffered});
 				}
 				CHECK(result == success);
-				if (success) {
+				if (success && usb_verify::checksumSupported()) {
 					usb_verify::Checksum64 expected;
 					expected.update(data.data(), data.size());
 					CHECK(checksums == std::vector<std::uint64_t>{expected.value});

@@ -778,10 +778,14 @@ lanes, merges them and reduces the result once per complete-block run.
 Remaining words and bytes use carry-less multiplication and polynomial reduction.
 The implementation is single-threaded per update and requires an x86-64 CPU
 with PCLMULQDQ and SSSE3 support; there is no software fallback.
+Both writers check CPU support before accumulating checksums.
+Unsupported CPUs still complete writing and flushing; requested verification
+is then skipped with N/A status without reading back data. N/A is a per-row
+status only; the summary retains the ordinary Written and Verified counts.
 Raw verification checks the written sector range, including final padding;
 Windows verification checks copied files after flushing and read-only remounting.
 `writeCompleted` means the write and final flush succeeded; `completed` also
-requires successful verification when requested. Write speed excludes readback.
+requires successful verification when requested and available. Write speed excludes readback.
 
 ## 8. Concurrency, cancellation and resource ownership
 

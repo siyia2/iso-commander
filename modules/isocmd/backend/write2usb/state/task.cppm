@@ -123,6 +123,9 @@ export {
 		 */
 		bool verifyRequested = false;
 
+		/** @brief Requested verification is unavailable on this CPU. */
+		std::atomic<bool> verificationUnavailable{false};
+
 		/**
 		 * @brief Readback started; retained in terminal states.
 		 */
@@ -144,7 +147,7 @@ export {
 		std::atomic<bool> writeCompleted{false};
 
 		/**
-		 * @brief Write and any requested verification succeeded.
+		 * @brief Write succeeded and any available requested verification succeeded.
 		 */
 		std::atomic<bool> completed{false};
 

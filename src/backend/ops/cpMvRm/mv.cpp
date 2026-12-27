@@ -13,27 +13,20 @@ import isocmd.backend.infra.cancellation;
 import isocmd.backend.ops.shared.diagnostics;
 
 /**
- * @brief Report late conflicts immediately and allow other rename failures to fall back to copying.
+ * @brief Account for a successful rename without copying the file.
  */
-RenameResult renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize) {
+bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize) {
 	if (!ctx.policy.unchanged(paths.srcPath)) {
-		return RenameResult::Fallback;
+		return false;
 	}
 	const auto from = paths.srcPath.c_str(), to = paths.destPath.c_str();
 	if (ctx.policy.publish(posix::kAT_FDCWD, from, to) != 0) {
-		if (!ctx.policy.overwrite && posix::error() == static_cast<int>(std::errc::file_exists)) {
-			ctx.record({diagnostics::Kind::Validation, diagnostics::Outcome::Failed, diagnostics::Error::Exists,
-				std::string(paths.srcDir), std::string(paths.srcFile), std::string(paths.destDirProcessed), {}});
-			ctx.accountFailure(false);
-			return RenameResult::Conflict;
-		}
-		return RenameResult::Fallback;
+		return false;
 	}
 	if (ctx.completedBytes) {
 		ctx.completedBytes->fetch_add(fileSize, std::memory_order_relaxed);
 	}
-	logOperationResult(ctx, paths, true, {});
-	return RenameResult::Moved;
+	return logOperationResult(ctx, paths, true, {});
 }
 
 /**
@@ -55,9 +48,8 @@ bool performMoveOperation(OperationContext& ctx, const TransferPaths& paths, std
 	if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
 		return logOperationResult(ctx, paths, false, std::make_error_code(std::errc::operation_canceled));
 	}
-	const auto result = renameTransfer(ctx, paths, fileSize);
-	if (result != RenameResult::Fallback) {
-		return result == RenameResult::Moved;
+	if (renameTransfer(ctx, paths, fileSize)) {
+		return true;
 	}
 
 	std::error_code ec;

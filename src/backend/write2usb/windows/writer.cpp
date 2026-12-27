@@ -968,11 +968,12 @@ static bool copyAndVerifyWindowsIso(
 	}
 
 	std::vector<std::uint64_t> ntfsChecksums, espChecksums;
+	const bool verify = slot.verifyRequested && usb_verify::checksumSupported();
 	const bool buffered = slot.bufferedWrites ? *slot.bufferedWrites : write2usbBufferedEnabled();
 
 	auto runPass = [&](steps::EntryVec& entries, std::vector<std::uint64_t>& checksums, std::size_t size) {
 		const copy::CopyOptions options{
-			.checksums = slot.verifyRequested ? &checksums : nullptr,
+			.checksums = verify ? &checksums : nullptr,
 			.buffered = buffered,
 			.cancelToken = slot.cancelToken,
 			.cancelObserved = &slot.cancelObserved
@@ -997,6 +998,9 @@ static bool copyAndVerifyWindowsIso(
 
 	slot.speed.store(write_telemetry::averageSpeed(totalBytes, startTime));
 
+	if (!usb_verify::checkVerificationSupport(slot)) {
+		return true;
+	}
 	if (slot.verifyRequested) {
 		usb_verify::ReadbackProgress readback(slot, totalBytes);
 

@@ -50,6 +50,9 @@ Range: 0\-1000. Default: 25.
 .B checksum_verification
 Verify USB write integrity using CRC-64 in interactive mode.
 Requires an x86-64 CPU with PCLMULQDQ and SSSE3 support; no software fallback.
+On unsupported CPUs, writing proceeds normally but requested verification
+reports N/A in the device status column and does not count as verified.
+Unavailable verification alone does not cause an operation failure.
 Values: on, off. Default: off.
 .TP
 .B buffered_writes

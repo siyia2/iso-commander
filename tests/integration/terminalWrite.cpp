@@ -112,13 +112,19 @@ namespace isocmd_tests {
 	 * @brief Compare the aggregate USB outcome with the simulated device results.
 	 */
 	static void checkWriteResult(const std::string& frame, int i) {
-		const bool successful = i == 0 || i == 3;
+		const bool successful = i == 0 || i == 3 || i == 4;
 		CHECK(has(frame, successful?"COMPLETED":i == 1?"PARTIAL":"FAILED"));
 		CHECK(has(frame, i == 2?"Written: 0/3":"Written: 3/3"));
 		if (i == 3) {
 			CHECK(!has(frame, "Verified:"));
 		} else {
 			CHECK(has(frame, i == 0?"Verified: 3/3":i == 1?"Verified: 2/3":"Verified: 0/3"));
+		}
+		if (i == 4) {
+			CHECK(has(frame, "[     ] N/A"));
+			CHECK(!has(frame, "FAIL"));
+			CHECK(has(frame, "Written: 3/3 | Verified: 0/3 | Time Elapsed: "));
+			CHECK(!has(frame, "(N/A") && !has(frame, "PCLMULQDQ") && !has(frame, "SSSE3"));
 		}
 		checkWriteElapsed(frame, i);
 		CHECK(has(frame, "iso2.iso") && has(frame, "iso10.iso"));
@@ -191,7 +197,7 @@ namespace isocmd_tests {
 				// Declining retains the input for editing; resubmit it unchanged.
 				CHECK(inputRow(term, end).ends_with(mapping)); term.send("\n"); end = waitForNewInput(term, end);
 				const auto afterConfirm = term.output.size(); term.send("y\n");
-				for (int i = 0;i<4;++i) {
+				for (int i = 0;i<5;++i) {
 					const auto startResult = i == 0?afterConfirm:end;
 					end = term.waitFor("TEST-WRITE-RESULT-"+std::to_string(i), startResult);
 					const auto frame = plain(std::string_view(term.output).substr(startResult, end-startResult));

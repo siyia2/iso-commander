@@ -117,10 +117,28 @@ namespace isocmd_tests {
 		checkChecksumInput(payload.data() + 1, bufferSize + 1);
 	}
 
-	/**
-	 * @brief Checks CRC-64 calculation and readback verification outcomes.
-	 */
-	void checksumVerification() {
+	/** @brief Check unavailable verification without losing completed write state. */
+	static void checkUnavailableVerification() {
+		using namespace usb_verify;
+		ProgressInfo unsupported("test", "fixture", "9 B", "source");
+		CHECK(checkVerificationSupport(unsupported, false));
+		CHECK(!unsupported.failed && !unsupported.verificationUnavailable && !unsupported.verifying);
+		unsupported.verifyRequested = true;
+		unsupported.writeCompleted = true;
+		unsupported.progress = 99;
+		unsupported.bytesWritten = 9;
+		CHECK(checkVerificationSupport(unsupported, true));
+		CHECK(!unsupported.failed && !unsupported.verificationUnavailable);
+		CHECK(!checkVerificationSupport(unsupported, false));
+		CHECK(!unsupported.failed && unsupported.verificationUnavailable && unsupported.completed);
+		CHECK(unsupported.writeCompleted && !unsupported.verifying && unsupported.bytesWritten == 9);
+		ProgressInfo moved(std::move(unsupported));
+		CHECK(moved.verificationUnavailable && !moved.failed && moved.completed && moved.writeCompleted);
+		CHECK(moved.progress == 100 && moved.bytesVerified == 0 && !moved.readbackComplete);
+	}
+
+	/** @brief Check the standard CRC-64 vector and incremental updates. */
+	static void checkChecksumVector() {
 		using namespace usb_verify;
 		Checksum64 crc;
 		crc.update("123456789", 9);
@@ -130,10 +148,11 @@ namespace isocmd_tests {
 		CHECK(split.value == crc.value);
 		CHECK(Checksum64{}.value == 0);
 
-		checkChecksumFolding();
+	}
 
-		TempDir tmp;
-		const auto path = tmp.path / "payload";
+	/** @brief Check successful readback and progress completion. */
+	static void checkSuccessfulReadback(const fs::path& path) {
+		using namespace usb_verify;
 		writeFile(path, "123456789");
 		ProgressInfo row("test", "fixture", "9 B", "source");
 		row.bytesWritten = 9;
@@ -143,15 +162,21 @@ namespace isocmd_tests {
 		ReadbackProgress readback(row, 9);
 		CHECK(row.verifying && row.progress == 0 && !row.completed);
 		CHECK(row.speed == 25.0 && row.verificationSpeed == 0.0);
-		CHECK(verifyFile(path, 9, crc.value, buffer, sizeof buffer, readback));
+		CHECK(verifyFile(path, 9, 0x6C40DF5F0B497347ULL, buffer, sizeof buffer, readback));
 		CHECK(row.bytesVerified == 9 && row.bytesWritten == 9 && row.progress == 99 && !row.completed);
 		CHECK(readback.finish());
 		CHECK(row.completed && row.progress == 100 && row.speed == 25.0);
 
+	}
+
+	/** @brief Check mismatches, incomplete readback and invalid input. */
+	static void checkFailedReadback(const fs::path& path) {
+		using namespace usb_verify;
+		char buffer[4];
 		ProgressInfo bad("test", "fixture", "9 B", "source");
 		ReadbackProgress badProgress(bad, 9);
 		writeFile(path, "123456788");
-		CHECK(!verifyFile(path, 9, crc.value, buffer, sizeof buffer, badProgress));
+		CHECK(!verifyFile(path, 9, 0x6C40DF5F0B497347ULL, buffer, sizeof buffer, badProgress));
 		CHECK(!bad.completed && bad.progress < 100);
 		CHECK(bad.readbackComplete && bad.bytesVerified == 9);
 		ProgressInfo partial("test", "fixture", "100 B", "source");
@@ -159,11 +184,11 @@ namespace isocmd_tests {
 		incomplete.record(99);
 		CHECK(partial.progress == 99 && !partial.readbackComplete);
 		writeFile(path, "12345678");
-		CHECK(!verifyFile(path, 9, crc.value, buffer, sizeof buffer, badProgress));
+		CHECK(!verifyFile(path, 9, 0x6C40DF5F0B497347ULL, buffer, sizeof buffer, badProgress));
 		writeFile(path, "");
 		CHECK(verifyFile(path, 0, 0, buffer, sizeof buffer, badProgress));
 		CHECK(!verifyFile(path, 0, 1, buffer, sizeof buffer, badProgress));
-		const auto link = tmp.path / "symlink";
+		const auto link = path.parent_path() / "symlink";
 		fs::create_symlink(path, link);
 		CHECK(!verifyFile(link, 0, 0, buffer, sizeof buffer, badProgress));
 
@@ -175,6 +200,20 @@ namespace isocmd_tests {
 
 		GlobalState::g_operationCancelled = true;
 		CHECK(!verifyFile(path, 0, 0, buffer, sizeof buffer, badProgress));
+	}
+
+	/** @brief Check CRC-64 calculation and readback verification outcomes. */
+	void checksumVerification() {
+		checkUnavailableVerification();
+		if (!usb_verify::checksumSupported()) {
+			return;
+		}
+		checkChecksumVector();
+		checkChecksumFolding();
+		TempDir tmp;
+		const auto path = tmp.path / "payload";
+		checkSuccessfulReadback(path);
+		checkFailedReadback(path);
 	}
 
 	/**
@@ -205,8 +244,10 @@ namespace isocmd_tests {
 		std::stop_source fresh;
 		row.cancelToken = fresh.get_token();
 		ReadbackProgress active(row, 9);
-		CHECK(verifyFile(path, 9, 0x6C40DF5F0B497347ULL, buffer, sizeof buffer, active));
-		CHECK(active.finish() && row.completed);
+		if (checksumSupported()) {
+			CHECK(verifyFile(path, 9, 0x6C40DF5F0B497347ULL, buffer, sizeof buffer, active));
+			CHECK(active.finish() && row.completed);
+		}
 	}
 
 	/**

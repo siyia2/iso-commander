@@ -392,7 +392,12 @@ writeback. Set
 to off to select direct I/O instead. Raw ISO writes always use direct I/O.
 .PP
 Checksum verification requires an x86-64 CPU with PCLMULQDQ and SSSE3 support.
-There is no software fallback.
+There is no software fallback. CPU support is checked at runtime.
+On unsupported CPUs, writing and flushing proceed normally. Requested
+verification is then skipped with N/A status without reading back data.
+N/A appears only in the device status column. Successfully written devices
+count as written but not verified; unavailable verification alone does not
+cause an operation or CLI failure.
 .PP
 Optional CRC-64/ECMA-182 verification reads the written data back and checks
 it against checksums calculated during writing. Raw writes verify the
@@ -403,7 +408,8 @@ image authenticity or bootability.
 Writing and verification have separate progress phases. The final average
 write speed excludes verification. Failed or cancelled verification does
 not count as verified. The final status is DONE for an unverified write,
-PASS for a verified write, FAIL for failure or CXL for cancellation.
+PASS for a verified write, N/A for unavailable CPU verification,
+FAIL for other failures or CXL for cancellation.
 .PP
 After cancellation, pending writes may continue draining. Wait until the
 device is no longer busy before attempting another write or removing it.

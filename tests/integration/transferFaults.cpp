@@ -155,12 +155,11 @@ namespace isocmd_tests {
 			ctx.policy = {false, &original};
 			const TransferPaths paths{src, dst, "", "original.iso", "", "other.iso"};
 			writeFile(dst, "other writer");
-			CHECK(!performMoveOperation(ctx, paths, 6));
-			CHECK(!done && !bytes && failed == 1 && !ok);
-			CHECK(records.size() == 1 && records.front().error == diagnostics::Error::Exists);
+			CHECK(!renameTransfer(ctx, paths, 6));
+			CHECK(!done && !bytes && records.empty());
 			CHECK(readFile(src) == "source" && readFile(dst) == "other writer");
 			ctx.policy.overwrite = true;
-			CHECK(performMoveOperation(ctx, paths, 6));
+			CHECK(renameTransfer(ctx, paths, 6));
 			CHECK(done == 1 && bytes == 6 && !fs::exists(src) && readFile(dst) == "source");
 		}
 

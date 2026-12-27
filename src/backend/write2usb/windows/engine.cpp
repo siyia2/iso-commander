@@ -659,6 +659,9 @@ namespace windowsWriter_engine::copy {
 
 		const CopyCancellation cancellation{cancelToken, cancelObserved};
 
+		if (checksums && !usb_verify::checksumSupported()) {
+			return false;
+		}
 		if (checksums) {
 			checksums->clear();
 			checksums->reserve(entries.size());

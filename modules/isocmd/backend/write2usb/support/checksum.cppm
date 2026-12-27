@@ -13,6 +13,11 @@ import isocmd.backend.write2usb.state.telemetry;
 
 export {
 	namespace usb_verify {
+		/** @brief Check runtime CPU support for hardware CRC-64. */
+		bool checksumSupported() noexcept;
+
+		/** @brief Complete the write with N/A if verification is unavailable; return false to skip readback. */
+		bool checkVerificationSupport(ProgressInfo& row, bool supported = checksumSupported()) noexcept;
 		/**
 		 * @brief Incremental CRC-64/ECMA-182 accumulator.
 		 * Uses four-lane polynomial folding for complete 64-byte blocks and carry-less multiplication for tails.

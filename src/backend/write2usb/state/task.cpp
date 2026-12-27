@@ -88,6 +88,7 @@ ProgressInfo::ProgressInfo(ProgressInfo&& other) noexcept
 	  bufferedWrites(other.bufferedWrites),
 	  target(other.target),
 	  verifyRequested(other.verifyRequested),
+	  verificationUnavailable(other.verificationUnavailable.load()),
 	  verifying(other.verifying.load()),
 	  bytesVerified(other.bytesVerified.load()),
 	  readbackComplete(other.readbackComplete.load()),

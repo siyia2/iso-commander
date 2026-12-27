@@ -157,7 +157,7 @@ namespace {
 			IsoStreamer(int isoFd, int devFd, const StreamGeometry& geometry,
 				IsoBufferPool& buffers, ProgressInfo& row)
 				: isoFd_(isoFd), devFd_(devFd), geometry_(geometry), row_(row),
-				  verify_(row.verifyRequested), buffers_(buffers) {}
+				  verify_(row.verifyRequested && usb_verify::checksumSupported()), buffers_(buffers) {}
 
 			/**
 			 * @brief Runs the transfer to completion, failure or cancellation.
@@ -273,12 +273,15 @@ namespace {
 
 				// The complete image was written and fsynced independently of readback.
 				row_.writeCompleted.store(true);
-				if (verify_ && aborted()) {
+				if (row_.verifyRequested && aborted()) {
 					return false;
 				}
 
 				row_.speed.store(write_telemetry::averageSpeed(geometry_.fileSize, startTime_));
 				row_.bytesWritten.store(directBytesWritten_.load());
+				if (!usb_verify::checkVerificationSupport(row_)) {
+					return true;
+				}
 				if (verify_) {
 					usb_verify::ReadbackProgress readback(row_, geometry_.paddedSize);
 					std::uint64_t actual = 0;
@@ -520,7 +523,7 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 		return false;
 	}
 	io::FdGuard dev(posix::open(device.c_str(),
-		(row.verifyRequested ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT | posix::kO_EXCL | posix::kO_CLOEXEC));
+		(row.verifyRequested && usb_verify::checksumSupported() ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT | posix::kO_EXCL | posix::kO_CLOEXEC));
 	if (!io::lockWriter(dev.fd)) {
 		return row.fail();
 	}

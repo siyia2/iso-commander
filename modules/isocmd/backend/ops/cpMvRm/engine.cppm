@@ -220,11 +220,10 @@ export {
 	bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
 	                        bool success, const std::error_code& ec);
 
-	/** @brief Only a fallback result permits a buffered copy. */
-	enum class RenameResult { Moved, Conflict, Fallback };
-
-	/** @brief Account for successful moves and late no-overwrite conflicts. */
-	RenameResult renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize);
+	/**
+	 * @brief Attempt a rename and account for the full file on success.
+	 */
+	bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize);
 
 	/**
 	 * @brief Performs a buffered copy to one destination and reports its result.

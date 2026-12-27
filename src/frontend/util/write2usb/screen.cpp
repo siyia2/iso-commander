@@ -173,7 +173,7 @@ std::optional<std::string> readWriteConfirmation(const std::string& prompt,
  * cancelled verification retains the Braille bar at the fraction read,
  * including a full bar if all expected bytes were read.
  * The status column shows the live percentage, DONE (write only), PASS
- * (verified), FAIL or CXL (cancelled). Completed rows show the write-only
+ * (verified), N/A (unsupported CPU), FAIL or CXL (cancelled). Completed rows show the write-only
  * average speed; incomplete rows show verification speed once readback
  * has started, otherwise write speed.
  *
@@ -283,7 +283,7 @@ public:
 			}
 			if (prog.verifyRequested) {
 				verificationRequested = true;
-				if (complete) {
+				if (complete && !prog.verificationUnavailable.load()) {
 					++verified;
 				}
 			}
@@ -694,6 +694,7 @@ private:
 			row.verifying = source.verifying.load();
 			row.readbackComplete = source.readbackComplete.load();
 			row.verifyRequested = source.verifyRequested;
+			row.verificationUnavailable = source.verificationUnavailable.load();
 			row.progress = source.progress.load();
 			row.speed = source.speed.load();
 			row.verificationSpeed = source.verificationSpeed.load();
@@ -766,20 +767,31 @@ private:
 			? finalCancelled_ : isUsbWriteCancelled(prog.cancelToken));
 	}
 
+	/** @brief Select the row status in terminal outcome precedence order. */
+	static std::string rowStatus(bool completed, bool unavailable, bool showReadback, bool failed, bool cancelled, int pct) {
+		if (completed) {
+			return unavailable ? "N/A" : showReadback ? "PASS" : "DONE";
+		}
+		return failed ? "FAIL" : cancelled ? "CXL" : std::to_string(pct) + "%";
+	}
+
 	/** @brief Capture the status, bar and speed once for consistent frame sizing. */
 	RowSpeed captureRowSpeed(const ProgressInfo& prog) const {
-		const bool completed = prog.completed.load();
-		const bool failed = prog.failed.load();
+		// N/A is published only after a successful write and before completed.
+		// Treat it as terminal even if this frame straddles those stores.
+		const bool done = prog.completed.load();
+		const bool unavailable = prog.verificationUnavailable.load();
+		const bool completed = done || unavailable;
+		const bool failed = !completed && prog.failed.load();
 		const bool cancelled = isRowCancelled(prog, completed, failed);
-		const bool showReadback = prog.verifying.load();
+		const bool showReadback = unavailable || prog.verifying.load();
 		const bool fullBar = completed || (showReadback
 			? (failed || cancelled) && prog.readbackComplete.load()
 			: cancelled && prog.writeCompleted.load());
-		const int pct = fullBar ? 100 : std::clamp(prog.progress.load(), 0, 100);
+		const int pct = unavailable ? 0 : fullBar ? 100 : std::clamp(prog.progress.load(), 0, 100);
 		const double speed = !completed && showReadback
 			? prog.verificationSpeed.load() : prog.speed.load();
-		std::string status = completed ? (showReadback ? "PASS" : "DONE")
-			: failed ? "FAIL" : cancelled ? "CXL" : std::to_string(pct) + "%";
+		std::string status = rowStatus(completed, unavailable, showReadback, failed, cancelled, pct);
 		return {formatSpeed(speed), std::move(status), completed, failed, cancelled, showReadback, pct};
 	}
 
