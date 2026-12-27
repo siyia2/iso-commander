@@ -54,6 +54,22 @@ namespace isocmd_tests {
 			encoded.replace(40000, 16, encode("BOOT.WIM"));
 			encoded.replace(41000, 14, encode("bootmgr"));
 			check(encoded, true, true);
+
+			// Nonzero padding distinguishes the two byte orders. Place B at
+			// every SIMD offset and finish the other name in a short tail.
+			const auto image = encode("BOOT.WIM");
+			const auto manager = encode("bootmgr");
+			encoded.resize(40000);
+			encoded.resize(65535, 'x');
+			encoded.replace(encoded.size() - manager.size(), manager.size(), manager);
+			for (std::size_t offset = 0; offset < 16; ++offset) {
+				encoded.replace(39999, 34, 34, 'x');
+				const auto start = 40000 + offset - (little ? 0 : 1);
+				encoded.replace(start, image.size(), image);
+				check(encoded, true, true);
+				encoded[start + (little ? image.size() - 1 : 0)] = 'x';
+				check(encoded, true, false);
+			}
 		}
 
 

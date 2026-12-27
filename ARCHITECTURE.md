@@ -280,7 +280,9 @@ by another process before acquiring the writer lock; filesystem errors abort
 the registration.
 
 Imports and cleanup read complete snapshots, retrying short and interrupted reads.
-Only confirmed missing paths are pruned. A failed merge is reported separately
+Imports merge views into the snapshot and incoming batch while both remain
+alive. Lists returned to callers own their paths. Only confirmed missing paths
+are pruned. A failed merge is reported separately
 from an unchanged database. The merge counts unique new rows retained after
 eviction so the UI needs no second hash table. Settings are serialized into a
 sibling temporary file, synced and closed before replacement.
@@ -745,7 +747,9 @@ The initial image check reads descriptor headers starting at sector 16
 and ending no later than sector 23. Windows detection additionally requires
 an accepted descriptor at sector 16 itself. It looks for both `boot.wim`
 and `bootmgr` within the first 8 MiB using case-insensitive Shift-And matching
-in ASCII and both UTF-16 byte orders. A valid image that misses this heuristic
+in ASCII and both UTF-16 byte orders. An SSE2 scan skips 16-byte blocks with
+no `B` or `b` in either the current or preceding block, retaining a possible
+leading UTF-16BE zero. A valid image that misses this heuristic
 takes the raw write path. These checks do not establish bootability.
 
 The raw writer alternates between two sector-aligned buffers (nominally

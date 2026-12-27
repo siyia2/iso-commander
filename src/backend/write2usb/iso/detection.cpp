@@ -5,6 +5,10 @@
  * @brief ISO 9660/UDF recognition and multi-encoding Windows signature scanning.
  */
 
+module;
+
+#include <emmintrin.h>
+
 module isocmd.backend.write2usb.iso.detection;
 
 import std;
@@ -118,12 +122,34 @@ namespace {
 		static constexpr Signature image("boot.wim"), manager("bootmgr");
 		std::uint64_t imageState = 0, managerState = 0;
 		bool foundImage = false, foundManager = false;
-		for (unsigned char byte : bytes) {
-			foundImage |= image.advance(imageState, byte);
-			foundManager |= manager.advance(managerState, byte);
-			if (foundImage && foundManager) {
-				return true;
+		// Both names start with B/b and occupy at most 16 bytes, including UTF-16.
+		// Scan the following block too, so partial matches can finish there.
+		bool pending = false;
+		while (!bytes.empty()) {
+			const auto count = std::min<std::size_t>(bytes.size(), 16);
+			if (count == 16) {
+				const auto block = _mm_loadu_si128(reinterpret_cast<const __m128i*>(bytes.data()));
+				const auto folded = _mm_or_si128(block, _mm_set1_epi8(0x20));
+				const bool candidate = _mm_movemask_epi8(_mm_cmpeq_epi8(folded, _mm_set1_epi8('b'))) != 0;
+				const bool scan = pending || candidate;
+				pending = candidate;
+				if (!scan) {
+					// Only a leading UTF-16BE zero can carry into the next block.
+					imageState = managerState = 0;
+					image.advance(imageState, bytes[15]);
+					manager.advance(managerState, bytes[15]);
+					bytes.remove_prefix(16);
+					continue;
+				}
 			}
+			for (unsigned char byte : bytes.substr(0, count)) {
+				foundImage |= image.advance(imageState, byte);
+				foundManager |= manager.advance(managerState, byte);
+				if (foundImage && foundManager) {
+					return true;
+				}
+			}
+			bytes.remove_prefix(count);
 		}
 		return false;
 	}

@@ -115,7 +115,8 @@ static std::size_t checkPathsParallel(
  * @brief Keeps the newest complete entries within the serialized database byte limit.
  * @return Serialized size, including one newline per retained path.
  */
-static std::size_t trimCacheToByteLimit(std::vector<std::string>& cache) {
+template <class Row>
+static std::size_t trimCacheToByteLimit(std::vector<Row>& cache) {
 	std::size_t remaining = GlobalState::maxDatabaseSize;
 	auto first = cache.end();
 	while (first != cache.begin()) {
@@ -212,7 +213,8 @@ namespace {
 	 * @brief Serialize the retained suffix and replace the database atomically.
 	 * Imports also require successful parent directory sync.
 	 */
-	bool atomicWriteCache(const std::filesystem::path& path, DatabaseRows& rows, DatabaseWrite mode,
+	template <class Row>
+	bool atomicWriteCache(const std::filesystem::path& path, std::vector<Row>& rows, DatabaseWrite mode,
 		const std::atomic<bool>* cancelled = nullptr) {
 		std::string output;
 		output.reserve(trimCacheToByteLimit(rows));
@@ -269,16 +271,14 @@ namespace {
 		return SnapshotStatus::Loaded;
 	}
 
-	/** @brief Keep the previous list intact on missing or unreadable snapshots. */
-	SnapshotStatus readExistingCache(const std::filesystem::path& path, DatabaseRows& paths) {
-		std::string buffer;
-		const auto status = readSnapshot(path, buffer);
-		if (status != SnapshotStatus::Loaded) {
-			return status;
-		}
-		DatabaseRows loaded;
-		for (auto row : std::views::split(buffer, '\n')) {
-			std::string_view line(row.begin(), row.end());
+	/** @brief Loads own their paths. Imports borrow the snapshot until serialization finishes. */
+	template <class Row>
+	std::vector<Row> parseRows(std::string_view buffer) {
+		std::vector<Row> loaded;
+		while (!buffer.empty()) {
+			const auto end = buffer.find('\n');
+			auto line = buffer.substr(0, end);
+			buffer.remove_prefix(end == std::string_view::npos ? buffer.size() : end + 1);
 			if (line.ends_with('\r')) {
 				line.remove_suffix(1);
 			}
@@ -286,7 +286,16 @@ namespace {
 				loaded.emplace_back(line);
 			}
 		}
-		paths = std::move(loaded);
+		return loaded;
+	}
+
+	/** @brief Keep the previous list intact on missing or unreadable snapshots. */
+	SnapshotStatus readExistingCache(const std::filesystem::path& path, DatabaseRows& paths) {
+		std::string buffer;
+		const auto status = readSnapshot(path, buffer);
+		if (status == SnapshotStatus::Loaded) {
+			paths = parseRows<std::string>(buffer);
+		}
 		return status;
 	}
 } // namespace
@@ -372,16 +381,14 @@ DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO,
 		return {};
 	}
 
-	std::vector<std::string> combinedCache;
-	if (readExistingCache(cachePath, combinedCache) == SnapshotStatus::Failed) {
+	std::string snapshot;
+	if (readSnapshot(cachePath, snapshot) == SnapshotStatus::Failed) {
 		return {};
 	}
+
+	// Both backing stores remain unchanged through the atomic write.
+	auto combinedCache = parseRows<std::string_view>(snapshot);
 	const std::size_t oldSize = combinedCache.size();
-
-	// Reserve up front: no reallocation, so the string_views below stay valid.
-	combinedCache.reserve(oldSize + discoveredISO.size());
-
-	// Dedupe by view: no per-path string copies.
 	std::unordered_set<std::string_view> seen;
 	seen.reserve(oldSize + discoveredISO.size());
 
