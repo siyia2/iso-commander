@@ -33,6 +33,9 @@ Iso Commander is a multithreaded, single-binary utility for managing ISO
 files, converting disc images to ISO and creating bootable USB media.
 Run without arguments to open the interactive menu.
 .PP
+All operations in both CLI and TUI modes are designed to be thread-safe,
+with synchronized shared state and coordinated concurrent task execution.
+.PP
 Mounting, unmounting and USB writing require root privileges.
 ISO mount points are located under
 .IR /mnt/ISOs/ .

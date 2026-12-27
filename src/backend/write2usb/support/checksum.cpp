@@ -17,16 +17,20 @@ import isocmd.backend.write2usb.state.task;
 import isocmd.backend.write2usb.state.telemetry;
 
 namespace usb_verify {
+	/** @brief Detect whether the CPU supports hardware CRC-64 instructions. */
 	bool checksumSupported() noexcept {
 		return __builtin_cpu_supports("pclmul") && __builtin_cpu_supports("ssse3");
 	}
 
+	/**
+	 * @brief Publish unavailable verification when required CPU instructions are missing.
+	 * Returns false to skip verification without invalidating the completed write.
+	 */
 	bool checkVerificationSupport(ProgressInfo& row, bool supported) noexcept {
 		if (row.verifyRequested && !supported) {
-			row.progress.store(0);
-			row.verifying.store(true);
 			row.verificationUnavailable.store(true);
-			return row.fail();
+			row.complete();
+			return false;
 		}
 		return true;
 	}
