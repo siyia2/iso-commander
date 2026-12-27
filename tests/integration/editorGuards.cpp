@@ -25,6 +25,8 @@ import isocmd.frontend.tui.config.settingsEditor;
 import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.tui.write2usb.guards;
+import isocmd.frontend.tui.ops.cpMvRm.prompt;
+import isocmd.backend.ops.cpMvRm.engine;
 
 namespace isocmd_tests {
 	namespace {
@@ -594,6 +596,25 @@ namespace isocmd_tests {
 			g_editorCompletionMode = 0;
 			editorEventHook = nullptr;
 		}
+		/**
+		 * @brief Verify that staged selection text cannot prefill file operation prompts.
+		 */
+		void operationInputIsolation() {
+			const std::vector<std::string> files{"/tmp/selection.iso"};
+			const std::vector<std::vector<int>> chunks{{1}};
+			for (auto operation : {FileOperation::Copy, FileOperation::Move, FileOperation::Remove}) {
+				FileOperationOptions options{files, {}, operation};
+				bool resetFilter = false, filterHistory = false;
+				g_editorPendingText = "asd";
+				editorEventHook = [] {
+					CHECK(editorCopyText(0, editorBufferEnd).empty());
+					return exit_handler(1, 27);
+				};
+				CHECK(!promptForFileOperation(options, chunks, resetFilter, filterHistory));
+				CHECK(g_editorPendingText.empty());
+				editorEventHook = nullptr;
+			}
+		}
 	} // namespace
 
 	/**
@@ -632,6 +653,7 @@ namespace isocmd_tests {
 			sameTerminal(before, TerminalSnapshot{});
 			workerResizePrompt();
 			settingsBindings();
+			operationInputIsolation();
 			std::cout << "RAII-GUARDS-PASS\n" << std::flush;
 			return 0;
 		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

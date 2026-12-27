@@ -337,6 +337,7 @@ static bool chooseDestination(const Entries& entries, const std::string& prompt,
 bool promptForFileOperation(FileOperationOptions& options, const std::vector<std::vector<int>>& chunks,
 	bool& resetFilter, bool& filterHistory) {
 	PendingLineEditorTextClearGuard pending;
+	RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
 	editorCompletionHook = nullptr;
 	const auto entries = selectedEntries(options, chunks);
 	clearScrollBuffer();
