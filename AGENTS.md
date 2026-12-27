@@ -64,7 +64,6 @@ Compact 1TBS throughout C/C++ sources, interfaces, headers and tests:
 
 ### Security invariants
 
-- Preserve S01–S10 safeguards documented in the source.
 - Retain restrictive mount options and trusted executable lookup.
 - Preserve private conversion staging and atomic no-replace publication.
 - Apply ownership changes through file descriptors. Same-filesystem
