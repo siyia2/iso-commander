@@ -62,6 +62,21 @@ Compact 1TBS throughout C/C++ sources, interfaces, headers and tests:
 - CRC-64/ECMA-182: `writeCompleted` requires successful write and final flush. When verification is requested and supported, `completed` also requires a passing checksum. If requested verification is unavailable on this CPU, skip readback, set `verificationUnavailable` and `completed` after a successful flush, and count the N/A row as written but unverified.
 - Keep format parsing separate from shared `backend/converters/decoding/`; DAA/GBI and UIF remain independent. Preserve naming, size estimates, byte-exact extraction, malformed/truncated-input validation and incomplete-output cleanup.
 
+### Security invariants
+
+- Preserve S01–S10 safeguards documented in the source.
+- Retain restrictive mount options and trusted executable lookup.
+- Preserve private conversion staging and atomic no-replace publication.
+- Apply ownership changes through file descriptors. Same-filesystem
+  renames preserve existing ownership.
+- Preserve database path validation and privileged state-file checks.
+- Escape untrusted terminal text before applying ANSI styling.
+- Preserve Windows image entry validation and decoder allocation limits.
+- Revalidate USB identity and capacity before destructive operations,
+  including raw sector padding.
+- Update relevant regression tests and Doxygen documentation whenever
+  changing these safeguards.
+
 ## Validation
 
 GCC 15+ with libstdc++ C++23 module; libmount/libblkid; optional Windows partitioning/formatting tools.
