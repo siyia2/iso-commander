@@ -75,7 +75,7 @@ Before running tests, read "Safety and limitations" in `tests/README.md`. Also, 
 
 ### Safeguards
 
-Changing any of these requires updating its regression tests and Doxygen.
+Preserve all safeguards below. Any changes must maintain their security guarantees and update relevant regression tests and Doxygen documentation.
 
 - Never bypass destructive-operation identity, availability/mount, capacity, validation or confirmation checks. Revalidate USB identity and capacity (including raw sector padding) before destructive operations.
 - Keep restrictive mount options and trusted executable lookup.
