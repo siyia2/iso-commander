@@ -134,7 +134,7 @@ export namespace posix {
 	using ::renameat;
 
 	/**
-	 * @brief S02 — Atomically publish without replacing an existing entry.
+	 * @brief Security: 02 — Atomically publish without replacing an existing entry.
 	 *
 	 * @param dir Directory descriptor for @p from.
 	 * @param from Source name.
@@ -236,7 +236,7 @@ export namespace posix {
 	inline constexpr auto kMNT_DETACH = MNT_DETACH;
 	inline constexpr auto kMSG_TRUNC = MSG_TRUNC;
 	inline constexpr auto kMS_NOATIME = MS_NOATIME;
-	/** @brief S01 — Retain internal mount restrictions when reopening partitions for readback. */
+	/** @brief Security: 01 — Retain internal mount restrictions when reopening partitions for readback. */
 	inline constexpr auto kSafeMount = MS_NOSUID | MS_NODEV | MS_NOEXEC;
 	inline constexpr auto kMS_RDONLY = MS_RDONLY;
 	inline constexpr auto kNCCS = NCCS;

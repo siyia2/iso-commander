@@ -12,7 +12,7 @@ import isocmd.backend.platform.posix;
 
 namespace GlobalState {
 	/**
-	 * @brief S08 — Inspect each existing component with @c lstat when running as root.
+	 * @brief Security: 08 — Inspect each existing component with @c lstat when running as root.
 	 *
 	 * Reject links and non-root owners. Ancestors must be directories and
 	 * may be group- or world-writable only with the sticky bit set. An existing

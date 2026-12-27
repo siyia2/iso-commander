@@ -44,7 +44,7 @@ export {
 		std::uint64_t capacity = 0;
 
 		/**
-		 * @brief S10 — Validate the opened target before a destructive operation.
+		 * @brief Security: 10 — Validate the opened target before a destructive operation.
 		 *
 		 * @param fd Open descriptor for the whole target device.
 		 * @param minimum Required bytes including any raw sector padding.

@@ -549,7 +549,7 @@ namespace windowsWriter_engine::copy {
 		}
 
 		/**
-		 * @brief S07 — Recheck the opened source before copying its contents.
+		 * @brief Security: 07 — Recheck the opened source before copying its contents.
 		 *
 		 * Use @c O_NOFOLLOW for the final component and @c O_NONBLOCK to avoid
 		 * waiting for a FIFO writer. Verify the descriptor with @c fstat.

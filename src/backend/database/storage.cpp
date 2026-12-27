@@ -246,7 +246,7 @@ namespace {
 	enum class SnapshotStatus { Loaded, Missing, Failed };
 
 	/**
-	 * @brief S08 — Read a complete snapshot through a locked regular-file descriptor.
+	 * @brief Security: 08 — Read a complete snapshot through a locked regular-file descriptor.
 	 *
 	 * Apply the privileged path policy before opening. Use @c O_NOFOLLOW
 	 * for the final component and verify file type and size before reading.
@@ -374,7 +374,7 @@ namespace {
 } // namespace
 
 /**
- * @brief S05 — Merge paths without introducing extra database records.
+ * @brief Security: 05 — Merge paths without introducing extra database records.
  *
  * The database stores one path per line. Skip new paths containing CR,
  * LF or NUL before deduplication. Never split or rewrite such a path.
@@ -444,7 +444,7 @@ void loadFromDatabase(std::vector<std::string>& outList) {
 }
 
 /**
- * @brief S08 — Check and truncate the same locked file.
+ * @brief Security: 08 — Check and truncate the same locked file.
  *
  * Refuse a final symlink, a nonregular file or multiple hard links.
  * Truncating a shared inode would also clear every other name for it.

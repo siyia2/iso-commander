@@ -11,7 +11,7 @@ import std;
 
 export {
 	/**
-	 * @brief S06 — Render ASCII control bytes as visible hexadecimal escapes.
+	 * @brief Security: 06 — Render ASCII control bytes as visible hexadecimal escapes.
 	 *
 	 * @param input Unstyled text such as a filename, device label or CLI argument.
 	 * @return A display copy with bytes 0x00 through 0x1F and 0x7F escaped.

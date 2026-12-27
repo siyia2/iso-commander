@@ -15,7 +15,7 @@ import isocmd.backend.ops.shared.diagnostics;
 /**
  * @brief Account for a successful rename without copying the file.
  *
- * @par S03 — Preserve ownership
+ * @par Security: 03 — Preserve ownership
  * A rename moves the existing inode. Leave its UID and GID unchanged,
  * including when other hard links exist. A fallback copy creates a new
  * file and follows the copy ownership policy instead.

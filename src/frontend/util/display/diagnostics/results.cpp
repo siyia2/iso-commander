@@ -196,7 +196,7 @@ namespace {
 /**
  * @brief Formats a mount point path for console output.
  *
- * @par S06 — Escape each raw component before styling
+ * @par Security: 06 — Escape each raw component before styling
  * The returned label already contains trusted theme sequences. Pass it
  * directly to the result formatter to avoid printing color codes as text.
  * @details Breaks the path into segments using parseMountPointComponents.

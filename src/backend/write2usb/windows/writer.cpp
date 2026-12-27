@@ -204,7 +204,7 @@ namespace {
 		/**
 		 * @brief Runs an external command with stdout/stderr suppressed.
 		 *
-		 * @par S04 — Helper lookup
+		 * @par Security: 04 — Helper lookup
 		 * Accept a bare program name and search /usr/sbin, /usr/bin, /sbin and
 		 * /bin in that order. Pass an absolute path to @c posix_spawnp so the
 		 * parent PATH cannot select the executable. The child receives a fixed
@@ -274,7 +274,7 @@ namespace {
 		}
 
 		/**
-		 * @brief S10 — Recheck the whole disk before a destructive helper runs.
+		 * @brief Security: 10 — Recheck the whole disk before a destructive helper runs.
 		 *
 		 * Compare the opened device with the snapshot on each retry. The helper
 		 * opens its own path after this descriptor closes, so the check does
@@ -307,7 +307,7 @@ namespace {
 		/**
 		 * @brief Mount @p src at @p target using libmnt_context.
 		 *
-		 * @par S01 — Internal mounts
+		 * @par Security: 01 — Internal mounts
 		 * The writer only reads and copies data. Its ISO and output mounts use
 		 * @c nosuid, @c nodev and @c noexec. The source also uses @c ro. Abort
 		 * if libmount cannot accept the options. Keep the same restrictions on readback.
@@ -492,7 +492,7 @@ namespace {
 		/**
 		 * @brief Classify ISO entries into NTFS and ESP lists and reject empty images.
 		 *
-		 * @par S07 — Validate entries before wiping the target
+		 * @par Security: 07 — Validate entries before wiping the target
 		 * Skip symbolic links without following them. Accept only directories
 		 * and regular files among the remaining entries. A special file aborts
 		 * the plan before signature removal or partitioning begins.
@@ -600,7 +600,7 @@ namespace {
 		/**
 		 * @brief Erase all detectable filesystem/partition signatures on @p device.
 		 *
-		 * @par S10 — Last check before wiping
+		 * @par Security: 10 — Last check before wiping
 		 * Under the exclusive claim, check the captured target metadata and
 		 * require space for the summed file bytes before erasing signatures.
 		 * This basic check does not model partition or filesystem overhead.

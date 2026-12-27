@@ -97,7 +97,7 @@ namespace {
 	}
 
 	/**
-	 * @brief S02 — Keep incomplete images out of the destination namespace.
+	 * @brief Security: 02 — Keep incomplete images out of the destination namespace.
 	 *
 	 * Create a private subdirectory beside the output so publication stays on
 	 * the same filesystem. Path-based codecs use @c /proc/self/fd through
@@ -224,12 +224,12 @@ namespace {
 		const std::pair<posix::uid_t, posix::gid_t> owner = invokingOwner();
 
 		/**
-		 * @brief S02 — Publish a finished ISO with @c RENAME_NOREPLACE.
+		 * @brief Security: 02 — Publish a finished ISO with @c RENAME_NOREPLACE.
 		 *
 		 * The initial existence check handles ordinary skips. The atomic rename
 		 * protects a destination created during conversion. A failed rename leaves
 		 * that entry untouched and the staged file is discarded.
-		 * @par S03 — Output ownership
+		 * @par Security: 03 — Output ownership
 		 * Root attempts @c fchown on the opened staged file before publication.
 		 * Ownership adjustment is best effort. Never reopen the final name to change its owner.
 		 */

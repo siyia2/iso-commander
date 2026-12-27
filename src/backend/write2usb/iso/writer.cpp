@@ -458,7 +458,7 @@ namespace {
  * conflicting claims cause open to fail. The descriptor guard releases the claim on exit.
  * Both paths check any captured disk generation on the opened device.
  *
- * @par S10 — Capacity at write time
+ * @par Security: 10 — Capacity at write time
  * Recheck the captured capacity on the opened device. Raw writes must fit
  * the image rounded up to the effective sector size, including zero padding.
  * The Windows path checks the source size before handoff and the planned

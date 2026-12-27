@@ -138,7 +138,7 @@ namespace {
 	}
 
 	/**
-	 * @brief S08 — Check the configuration path before resolving its destination.
+	 * @brief Security: 08 — Check the configuration path before resolving its destination.
 	 *
 	 * Root rejects symlinks through GlobalState::safeStatePath(). For ordinary
 	 * users an existing symlink may still resolve to a writable regular file.
@@ -212,7 +212,7 @@ static bool repairSettings(std::map<std::string, std::string>& config) {
 /**
  * @brief Read and validate the settings in one pass, checking key order and duplicates.
  *
- * @note S08 — If privileged path validation fails on a cache miss, populate
+ * @note Security: 08 — If privileged path validation fails on a cache miss, populate
  * the cache with defaults and skip automatic repair of the file.
  */
 void syncCache(const std::string& filePath) {

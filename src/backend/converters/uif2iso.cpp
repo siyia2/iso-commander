@@ -29,9 +29,9 @@ namespace uif_codec = isocmd_decompression;
 namespace {
 	using UifBytes = std::vector<std::uint8_t>;
 	constexpr std::uint64_t uifSector = 2048;
-	/** @brief S09 — Maximum encoded or decoded UIF index size in bytes. */
+	/** @brief Security: 09 — Maximum encoded or decoded UIF index size in bytes. */
 	constexpr std::uint64_t indexLimit = 64u << 20;
-	/** @brief S09 — Per-buffer limit for a compressed block and its decoded data. */
+	/** @brief Security: 09 — Per-buffer limit for a compressed block and its decoded data. */
 	constexpr std::uint64_t blockLimit = 256u << 20;
 	/** @brief Upstream uses unsigned 32-bit lengths for decoded blocks. */
 	constexpr std::uint64_t uifLimit = std::numeric_limits<std::uint32_t>::max();
@@ -170,7 +170,7 @@ namespace {
 	 *
 	 * Decoded lengths must fit upstream's unsigned 32-bit representation.
 	 *
-	 * @par S09 — Block allocation limits
+	 * @par Security: 09 — Block allocation limits
 	 * Type 5 needs complete input and output buffers. Reject either size above
 	 * 256 MiB before resizing. Stored and zero-fill blocks stream in bounded
 	 * chunks and do not need this additional limit.
@@ -199,7 +199,7 @@ namespace {
 	/**
 	 * @brief Reads the BLHR header and obtains the raw or decompressed index table.
 	 *
-	 * @par S09 — Index allocation limits
+	 * @par Security: 09 — Index allocation limits
 	 * Check the entry count against the 64 MiB limit divided by the 24-byte
 	 * record size before multiplication. Bound the encoded payload separately
 	 * and require it to fit before the footer.

@@ -633,7 +633,7 @@ static u32 decompressChunk(DaaContext &ctx, u32 chunksize, u32 in_len,
  * @param[in,out] total_out   Running total of bytes written so far; incremented by
  *                            the actual byte count written.
  *
- * @par S09 — Output bounds
+ * @par Security: 09 — Output bounds
  * Check @p total_out before subtracting it from @p isosize. Only the last
  * chunk may be shortened to fit the declared remaining bytes.
  *
@@ -698,7 +698,7 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, const u8* data,
 }
 
 /**
- * @brief S09 — Bound DAA and GBI allocations after version-specific decoding.
+ * @brief Security: 09 — Bound DAA and GBI allocations after version-specific decoding.
  *
  * @throws DaaError If the chunk size is zero or the decoded chunk, index
  * workspace or compressed index exceeds 64 MiB individually.

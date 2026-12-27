@@ -53,7 +53,7 @@ namespace {
 	}
 
 	/**
-	 * @brief S08 — Validate history ownership before reading or truncating.
+	 * @brief Security: 08 — Validate history ownership before reading or truncating.
 	 *
 	 * Open without following the last symlink. Require a singly linked regular
 	 * file owned by the effective user. Truncate only after obtaining the

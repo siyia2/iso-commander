@@ -12,7 +12,7 @@ import std;
 export {
 	namespace GlobalState {
 		/**
-		 * @brief S08 — Check whether privileged code may use a state path.
+		 * @brief Security: 08 — Check whether privileged code may use a state path.
 		 *
 		 * @param path Configuration, database, lock or history filename.
 		 * @return True for non-root callers. For root, require an absolute path

@@ -224,7 +224,7 @@ namespace {
 	}
 
 	/**
-	 * @brief S03 — Finalize a copy through its open file and directory descriptors.
+	 * @brief Security: 03 — Finalize a copy through its open file and directory descriptors.
 	 *
 	 * When running as root, attempt to restore the invoking owner on the
 	 * partial file before closing it. An ownership error alone does not fail

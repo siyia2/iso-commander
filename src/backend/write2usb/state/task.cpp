@@ -12,7 +12,7 @@ import isocmd.backend.infra.cancellation;
 import isocmd.backend.units.size;
 import isocmd.backend.platform.posix;
 
-/** @brief S10 — Compare device size and optional disk generation on the same descriptor. */
+/** @brief Security: 10 — Compare device size and optional disk generation on the same descriptor. */
 bool TargetSnapshot::matches(int fd, std::uint64_t minimum) const {
 	posix::Stat st{};
 	if (posix::fstat(fd, &st) != 0 || !posix::isBlock(st.st_mode)) {
