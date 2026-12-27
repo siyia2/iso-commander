@@ -1,6 +1,6 @@
 # Local ISO Commander checks
 
-Extract the bench directory beside the ISO Commander Makefile. Run as an
+Run these checks as an
 ordinary user from the project root. Bash 5+, GNU coreutils and the project's
 usual GCC 15+ module toolchain are required. No network access is needed.
 
@@ -10,7 +10,7 @@ bash bench/run.sh --usb-only
 bash bench/run.sh --cli-only
 bash bench/run.sh --core-only
 bash bench/run.sh --list
-bash bench/run.sh --only copy_512m
+bash bench/run.sh --only sort_100k
 bash bench/run.sh --only filter_100k --baseline ../iso-commander-8.0.130
 bash bench/run.sh --baseline ../iso-commander-8.0.135
 bash bench/run.sh --usb-only --baseline ../iso-commander-8.0.135
@@ -45,7 +45,7 @@ after the remaining groups run and returns a nonzero status. Build failures
 still stop the run. For meaningful comparisons use the same machine and compiler,
 close other workloads and repeat surprising results.
 
-The default run covers 26 benchmarks. Use --only with a name from --list.
+The default run covers 23 benchmarks. Use --only with a name from --list.
 The nine USB rows run together under the name usb. Backend and CLI times
 are milliseconds (ms). USB times are microseconds (us). To convert a
 512 MiB result into MiB/s, divide 512000 by the elapsed milliseconds.
@@ -53,36 +53,23 @@ are milliseconds (ms). USB times are microseconds (us). To convert a
 ## Temporary storage
 
 The runner uses a private directory under TMPDIR (normally /tmp) with its
-own home, database and configuration. Allow 1.5 GiB of free space and
+own home, database and configuration. Allow 300 MiB of free space and
 about 41,000 free inodes. The CRC test allocates a 512 MiB memory buffer.
-The two copy tests together write 18 GiB of logical output per build over
-18 iterations, or 36 GiB for a comparison, plus fixture and conversion I/O.
-Outputs are removed between samples.
-
-On tmpfs, copies use RAM. To measure a specific filesystem, choose an
-existing writable directory on it.
-
-```bash
-env TMPDIR=/path/to/directory bash bench/run.sh --only copy_parallel
-```
-
-These are buffered application timings. Inputs are reused and contain
-highly compressible repeated bytes. Page caching and filesystem compression
-can strongly affect the results. The runner adds no extra disk flush.
+Discovery, conversion, Windows detection and database benchmarks still use
+temporary files. To keep these fixtures in memory, choose a writable tmpfs
+with sufficient space, for example `env TMPDIR=/dev/shm bash bench/run.sh`.
+The runner builds release binaries in each checkout.
 
 ## Backend benchmarks
 
 The C++ driver links the project's release objects. Each sample runs in a
 fresh process and uses a steady clock around the operation. Fixture setup
 and result checks are outside that interval. Checks include output bytes,
-move inode identity, sorted paths, filter indices, database rows, checksum
+sorted paths, filter indices, database rows, checksum
 and task results.
 
 | Row | Work measured per sample |
 | --- | --- |
-| copy_512m | Copy one 512 MiB ISO through the transfer engine |
-| copy_parallel | Copy eight 64 MiB ISOs concurrently on eight workers |
-| move_1000 | Move 1,000 small files on the same filesystem |
 | sort_100k | Naturally sort 100,000 shuffled mixed-case alphanumeric paths |
 | filter_100k | Run four queries across 100,000 paths, including negation and alternatives |
 | database_load | Load 10,000 rows totaling 1,040,000 bytes |

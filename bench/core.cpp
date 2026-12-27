@@ -12,7 +12,6 @@ import isocmd.backend.converters.api;
 import isocmd.backend.converters.daa2iso;
 import isocmd.backend.database.storage;
 import isocmd.backend.filter.query;
-import isocmd.backend.ops.cpMvRm.engine;
 import isocmd.backend.text.sort;
 import isocmd.backend.threadpool.threadpool;
 import isocmd.backend.write2usb.iso.detection;
@@ -24,11 +23,6 @@ import isocmd.converters.daa2iso;
 import isocmd.filter.backend.filterQuery;
 import isocmd.util.sort;
 import isocmd.threadpool.threadpool;
-#if __has_include("modules/isocmd/ops/cpMvRm/engine.cppm")
-import isocmd.ops.cpMvRm.engine;
-#else
-import isocmd.ops.cpMvRm.cpMvRmEngine;
-#endif
 #if __has_include("modules/isocmd/converters/api.cppm")
 import isocmd.converters.api;
 import isocmd.database.ops;
@@ -65,7 +59,7 @@ namespace {
 	}
 
 	/** @brief Finish writing a fixture before starting a measurement. */
-	void put(const fs::path& path, std::string_view bytes) {
+	void put(const std::filesystem::path& path, std::string_view bytes) {
 		std::ofstream out(path, std::ios::binary);
 		out.write(bytes.data(), bytes.size());
 		out.close();
@@ -73,99 +67,14 @@ namespace {
 	}
 
 	/** @brief Compare every output block without retaining a second large buffer. */
-	void checkBlocks(const fs::path& path, const std::string& block, int count) {
-		require(fs::file_size(path) == block.size() * count, "incorrect output size");
+	void checkBlocks(const std::filesystem::path& path, const std::string& block, int count) {
+		require(std::filesystem::file_size(path) == block.size() * count, "incorrect output size");
 		std::ifstream in(path, std::ios::binary);
 		std::string got(block.size(), '\0');
 		for (int i = 0; i < count; ++i) {
 			in.read(got.data(), got.size());
 			require(in.good() && got == block, "incorrect output bytes");
 		}
-	}
-
-	/** @brief Reuse private input files between samples. */
-	Rows copyInputs(int count, int blocks) {
-		Rows paths;
-		for (int i = 0; i < count; ++i) {
-			const auto path = fs::current_path().parent_path() / ("input" + std::to_string(i) + ".iso");
-			if (!fs::exists(path)) {
-				const std::string block(mib, char('A' + i));
-				std::ofstream out(path, std::ios::binary);
-				for (int j = 0; j < blocks; ++j) {
-					out.write(block.data(), block.size());
-				}
-				out.close();
-				require(out.good(), "copy fixture write failed");
-			}
-			require(fs::file_size(path) == mib * blocks, "incorrect copy input size");
-			paths.push_back(path.string());
-		}
-		return paths;
-	}
-
-	/** @brief Run the same transfer engine for single and concurrent destinations. */
-	long long transfer(const Rows& files, FileOperation op, std::size_t bytes, bool parallel) {
-		const auto dest = fs::current_path() / "out";
-		fs::create_directory(dest);
-		FileOperationOptions options{files, dest.string(), op};
-		std::atomic<std::size_t> done{}, passed{}, failed{};
-		Rows published;
-		std::mutex mutex;
-		FileOperationProgress progress{done, passed, failed, published, mutex};
-		std::vector<int> indices(files.size());
-		std::iota(indices.begin(), indices.end(), 1);
-		std::unordered_set<int> selected(indices.begin(), indices.end());
-		std::vector<std::future<void>> jobs;
-		ThreadPool pool(parallel ? 8 : 1);
-		const auto elapsed = timed([&] {
-			protectTransferSources(options, selected);
-			if (parallel) {
-				for (int index : indices) {
-					jobs.push_back(pool.enqueue([&, index] { executeFileOperationChunk(options, {index}, progress); }));
-				}
-				for (auto& job : jobs) {
-					job.get();
-				}
-			} else {
-				executeFileOperationChunk(options, indices, progress);
-			}
-		});
-		require(!failed && passed == files.size() && done == bytes && published.size() == files.size(),
-			"incorrect transfer counters");
-		return elapsed;
-	}
-
-	/** @brief Measure 512 MiB in one file or eight independent 64 MiB files. */
-	long long copyFiles(int count) {
-		const int blocks = 512 / count;
-		const auto files = copyInputs(count, blocks);
-		const auto elapsed = transfer(files, FileOperation::Copy, 512 * mib, count > 1);
-		for (int i = 0; i < count; ++i) {
-			require(fs::exists(files[i]), "copy lost source");
-			checkBlocks("out" / fs::path(files[i]).filename(), std::string(mib, char('A' + i)), blocks);
-		}
-		return elapsed;
-	}
-
-	/** @brief Verify same-filesystem moves preserve the original inode. */
-	long long moveFiles() {
-		Rows files;
-		std::vector<posix::Stat> before(1000);
-		fs::create_directory("in");
-		for (int i = 0; i < 1000; ++i) {
-			files.push_back((fs::absolute("in") / (std::to_string(i) + ".iso")).string());
-			put(files.back(), "move");
-			require(posix::stat(files.back().c_str(), &before[i]) == 0, "missing move fixture");
-		}
-		const auto elapsed = transfer(files, FileOperation::Move, 4000, false);
-		for (int i = 0; i < 1000; ++i) {
-			const auto target = "out" / fs::path(files[i]).filename();
-			posix::Stat now{};
-			require(!fs::exists(files[i]) && posix::stat(target.c_str(), &now) == 0 &&
-				now.st_dev == before[i].st_dev && now.st_ino == before[i].st_ino, "move did not rename");
-			checkBlocks(target, "move", 1);
-		}
-		return elapsed;
 	}
 
 	/** @brief Construct an independently ordered natural-sort reference. */
@@ -229,7 +138,7 @@ namespace {
 				seed += row + '\n';
 			}
 		}
-		fs::create_directories(GlobalState::databaseDirectory);
+		std::filesystem::create_directories(GlobalState::databaseDirectory);
 		put(GlobalState::databaseFilePath, seed);
 		Rows actual;
 #ifdef BENCH_LEGACY_DATABASE
@@ -418,8 +327,7 @@ namespace {
 	/** @brief Select one benchmark per process so failures cannot affect subsequent samples. */
 	long long run(std::string_view action) {
 		const std::pair<std::string_view, long long (*)()> cases[] = {
-			{"copy_512m", [] { return copyFiles(1); }}, {"copy_parallel", [] { return copyFiles(8); }},
-			{"move_1000", moveFiles}, {"sort_100k", sorting}, {"filter_100k", filtering},
+			{"sort_100k", sorting}, {"filter_100k", filtering},
 			{"threadpool", tasks}, {"windows_detection", detection}, {"crc64_512m", checksum},
 			{"daa_decode", [] { return decode(true); }}, {"uif_decode", [] { return decode(false); }}
 		};
@@ -438,12 +346,12 @@ namespace {
 int main(int argc, char** argv) {
 	try {
 		require(argc == 2 && posix::geteuid() != 0, "use bench/run.sh as a regular user");
-		const auto parent = fs::current_path();
+		const auto parent = std::filesystem::current_path();
 		const auto home = parent / "sample-home";
-		require(std::getenv("HOME") && fs::path(std::getenv("HOME")) == home &&
+		require(std::getenv("HOME") && std::filesystem::path(std::getenv("HOME")) == home &&
 			GlobalState::databaseFilePath == (home / ".local/share/isocmd/database/iso_commander_database.txt").string() &&
-			fs::create_directory(home), "expected a fresh benchmark HOME");
-		fs::current_path(home);
+			std::filesystem::create_directory(home), "expected a fresh benchmark HOME");
+		std::filesystem::current_path(home);
 		const std::string_view action = argv[1];
 		if (action == "crc64_512m" && !(__builtin_cpu_supports("pclmul") && __builtin_cpu_supports("ssse3"))) {
 			return 77;

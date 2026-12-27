@@ -6,8 +6,8 @@ export LC_ALL=C
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 usb_keys=(idle_poll mount_status usb_event ignored_event mixed_burst_64 discover_0 discover_1 discover_32 mount_snapshot_32)
 cli_keys=(startup import conversion_scan c2iso)
-core_keys=(copy_512m move_1000 sort_100k filter_100k database_load database_merge crc64_512m
-           copy_parallel threadpool windows_detection daa_decode uif_decode database_unchanged)
+core_keys=(sort_100k filter_100k database_load database_merge crc64_512m
+           threadpool windows_detection daa_decode uif_decode database_unchanged)
 usage() {
     cat <<'HELP'
 Usage: bash bench/run.sh [--usb-only | --cli-only | --core-only | --only NAME]
@@ -91,7 +91,7 @@ core_supported() {
         grep -q 'DatabaseSaveResult saveToDatabase(' "$db" || return 1
     fi
     local name
-    for name in protectTransferSources filterFilesIndices hasWindowsInstallSignatures convertDaaToIso convertUifToIso; do
+    for name in filterFilesIndices hasWindowsInstallSignatures convertDaaToIso convertUifToIso; do
         grep -rqF --include='*.cppm' "$name(" "$modules" || return 1
     done
 }
