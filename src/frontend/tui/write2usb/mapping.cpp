@@ -546,8 +546,8 @@ namespace {
  * for final user confirmation. After confirmation, compares selected targets against their
  * recorded generation (when available), capacity and model, then repeats mapping validation.
  * Any failure rejects the entire batch and returns to selection; unrelated device changes
- * do not invalidate confirmed targets. The writer checks the confirmed capacity and available
- * generation on the opened device.
+ * do not invalidate confirmed targets. Capacity is checked before dispatch. The writer
+ * checks the opened device against the recorded disk generation when available.
  *
  * @param discover Callback that supplies the available USB devices.
  * @param noPermissions Whether the caller lacks authorization to write the devices.
