@@ -68,7 +68,7 @@ GCC 15+ with libstdc++ C++23 module; libmount/libblkid; optional Windows partiti
 
 - Build: `make`; variants `FAST=1`, `UNITY=0`, `STATIC=1` (static libraries required).
 - Tests: `make test-unit`, `make test-converters`, `make test-integration`; editor: `sh tests/nativeEditor/run.sh`.
-- Sanitizers: `SANITIZE=1` (ASan), `SANITIZE=2` (TSan), `SANITIZE=3` (UBSan).
+- Sanitizers: `SANITIZE=1` (ASan), `SANITIZE=2` (TSan), `SANITIZE=3` (UBSan). Run all three sequentially with `bash bench/sanitizers.sh` for the unit, converter and integration suites.
 - Run as ordinary user; no concurrent independent make invocations for the same variant. `make test-privileged` requires explicit authorization (isolated sudo runner). Automated tests use temporary fixtures/disposable loop devices only, never physical devices, live mounts or real user data.
 - Add focused regressions using `CHECK(...)`, `TempDir`, existing fault injection and registered runners. Test actual converter/writer bytes and outcomes; cover direct and buffered modes for shared I/O changes.
 - Keep CLI behavioral assertions in `tests/cli/` using the shared C++ runner. Use `ExpectedText` where the format is defined and `CHECK_EQ(actual, expected)` for value comparisons.
@@ -78,6 +78,13 @@ GCC 15+ with libstdc++ C++23 module; libmount/libblkid; optional Windows partiti
 - Keep shell scripts focused on sandbox setup, fixture generation, process orchestration, privileged device isolation and cleanup.
 - Preserve source locations, production implementation hints and raw stdout and stderr in failure reports.
 - Never weaken assertions, disable tests, change compiler flags or alter production behavior merely to pass tests. Do not commit generated output or `.std-cache/`.
+
+## Benchmarks
+
+- Consult `bench/README.md` when changing measured behavior, module names, exported APIs or build targets. Update affected drivers, fixtures and documentation together. Keep compatibility code in `bench/`.
+- Use Bash for local orchestration and C++ for backend measurements. Exercise production entry points with isolated synthetic fixtures. Keep setup and result checks outside timed regions.
+- For performance-sensitive changes, use `bash bench/run.sh --list` and run affected cases with `bash bench/run.sh --only NAME` (`usb` runs the monitor group). Add `--baseline DIR` to compare against a separate checkout with matching build settings.
+- Preserve skips for unsupported features on older releases. Report unexpected skips, build errors and incorrect results. Treat timing warnings as advisory and repeat surprising comparisons.
 
 ## Finish
 
