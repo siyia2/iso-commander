@@ -303,6 +303,12 @@ void ThreadPool::publishLimit(std::size_t n) {
 
 /** @brief Collect workers that have committed to retirement, skipping busy slots. */
 std::size_t ThreadPool::reapRetiredWorkers() {
+	std::lock_guard owner(lifecycleMutex);
+	return reapRetiredLocked();
+}
+
+/** @brief Join retired handles with lifecycle ownership held throughout the traversal. */
+std::size_t ThreadPool::reapRetiredLocked() {
 	std::unique_lock lock(workerMutex);
 	std::size_t joined = 0;
 	for (auto& worker : workers) {
@@ -324,7 +330,8 @@ void ThreadPool::resize(std::size_t n) {
 	if (n == 0 || n > (LIMIT_MASK >> LIMIT_SHIFT)) {
 		throw std::invalid_argument("ThreadPool: worker count out of range");
 	}
-	reapRetiredWorkers();
+	std::lock_guard owner(lifecycleMutex);
+	reapRetiredLocked();
 	std::lock_guard lock(workerMutex);
 	if (stopFromState(task_state.load(std::memory_order_acquire))) {
 		throw std::logic_error("ThreadPool: cannot resize after shutdown");
@@ -387,9 +394,10 @@ void ThreadPool::waitAllTasksCompleted() {
  * Sets the stop bit in @c task_state and wakes every parked worker, then
  * joins them. Tasks already running finish; tasks still queued are
  * dequeued and dropped (their pending count is subtracted), so their
- * futures become ready with broken_promise. Sequential calls are safe.
+ * futures become ready with broken_promise. Concurrent lifecycle calls are serialized.
  */
 void ThreadPool::shutdown() {
+	std::lock_guard owner(lifecycleMutex);
 	task_state.fetch_or(STOP_BIT, std::memory_order_release);
 	task_state.notify_all();
 

@@ -89,6 +89,59 @@ namespace isocmd_tests::cli {
 		}
 	}
 
+	/** @brief Check Windows write summary and verification counts. */
+	static void checkWindowsSummary(const Result& r, bool mixed, bool tooSmall, bool verify) {
+		const std::string_view status = mixed ? "PARTIAL" : (tooSmall ? "FAILED" : "COMPLETED");
+		const std::string counts = mixed ? "1/2" : (tooSmall ? "0/1" : "1/1");
+		CHECK(ExpectedText("").matches(r.rawErr));
+		CHECK(ExpectedText(std::format("Status: write2usb → {}", status)).presentIn(r.out));
+		if (verify) {
+			CHECK(ExpectedText(std::format("Written: {} | Verified: {} | Time Elapsed:", counts, counts)).presentIn(r.out));
+		} else {
+			CHECK(ExpectedText(std::format("Written: {} | Time Elapsed:", counts)).presentIn(r.out));
+			CHECK(ExpectedText("Verified:").absentFrom(r.out));
+		}
+	}
+
+	/** @brief Check Windows per-device result records. */
+	static void checkWindowsRecords(const Result& r, std::string_view scenario, bool mixed, bool tooSmall, bool verify) {
+		// A FAT-only layout is exercised by the mixed case; too-small needs the full layout.
+		const std::string image = std::string("windows-") +
+			(mixed ? "fat-only" : (tooSmall ? "full" : std::string(scenario))) + ".iso";
+		CHECK(hasRecord(r.out, image, "/dev/sdzzy", tooSmall ? "FAIL" : (verify ? "PASS" : "DONE")));
+		if (mixed) {
+			CHECK(hasRecord(r.out, "bad-write.iso", "/dev/sdzzz", "FAIL"));
+		}
+	}
+
+	/**
+	 * @brief Check a Windows media write: windows-[verify-]LAYOUT-{silent,verbose}.
+	 * The shell has already compared the files on the target partitions.
+	 */
+	static void checkWindowsWrite(Runner& cli, std::string_view scenario) {
+		auto& r = cli.result;
+		const bool verify = scenario.starts_with("verify-");
+		if (verify) { scenario.remove_prefix(7); }
+		const bool verbose = scenario.ends_with("-verbose");
+		CHECK(verbose || scenario.ends_with("-silent"));
+		scenario.remove_suffix(verbose ? 8 : 7);
+		if (scenario == "budget") {
+			scenario = "too-small";
+		}
+		CHECK(scenario == "fat-only" || scenario == "full" || scenario == "mixed" || scenario == "too-small");
+		const bool mixed = scenario == "mixed", tooSmall = scenario == "too-small";
+		if (verbose) {
+			checkWindowsSummary(r, mixed, tooSmall, verify);
+			checkWindowsRecords(r, scenario, mixed, tooSmall, verify);
+		} else {
+			CHECK(r.expectQuiet());
+		}
+		if (mixed) {
+			compareDevice(4, "zero");
+		}
+		cli.verify(mixed || tooSmall ? 1 : 0, std::source_location::current());
+	}
+
 	/** @brief Inspect a completed shell invocation without opening a device by name. */
 	void checkWrite(Runner& cli, std::string_view scenario, int status) {
 		cli.begin("w2usb: " + std::string(scenario), "w2usb", std::source_location::current());
@@ -97,6 +150,10 @@ namespace isocmd_tests::cli {
 		r.rawOut = readFile("cli.stdout.raw");
 		r.rawErr = readFile("cli.stderr.raw");
 		r.normalize();
+		if (scenario.starts_with("windows-")) {
+			checkWindowsWrite(cli, scenario.substr(8));
+			return;
+		}
 		if (scenario == "capacity" || scenario == "duplicate" || scenario == "mounted" || scenario == "busy") {
 			checkRejection(r, scenario);
 			cli.verify(1, std::source_location::current());

@@ -53,6 +53,13 @@ namespace isocmd_tests {
 	 */
 	void cancellation();
 
+	/** @brief Fail the writes and closes of copy and move destinations. */
+	void transferIoFailures();
+	/** @brief Verify atomic save failures and interrupted publication. */
+	void persistenceFailures();
+	/** @brief Check Windows partition budgets. */
+	void windowsCapacity();
+
 	/**
 	 * @brief Exercise active copy cancellation and recovery.
 	 */
@@ -251,6 +258,8 @@ int main(int argc, char** argv) {
 		return 2;
 	}
 	return runTests("integration", {
+		{"atomic save failure and recovery", persistenceFailures},
+		{"Windows partition budgets", windowsCapacity},
 		{"copy, move, delete and failure cleanup", filesystemOperations},
 		{"multi-destination move rename optimization", multiDestinationMoves},
 		{"copy/move database destination eligibility", transferDestinationImports},
@@ -258,6 +267,7 @@ int main(int argc, char** argv) {
 		{"SIGINT cancellation and recovery", cancellation},
 		{"active copy cancellation and recovery", activeCancellation},
 		{"SIGKILL copy recovery", killedCopyRecovery},
+		{"copy and move write and close failures", transferIoFailures},
 		{"USB writer validation and Windows copy engine", usbWriter},
 		{"USB notification delivery, loss and descriptor recovery", monitorNotifications},
 		{"Windows copy I/O retries and short transfers", windowsIoRecovery},

@@ -20,6 +20,9 @@ namespace isocmd_tests {
 
 	/** @brief Exercise shared decoder boundaries and error paths. */
 	void decoderBranches();
+
+	/** @brief Cancel each converter while it is writing. */
+	void conversionCancellation();
 } // namespace isocmd_tests
 
 /**
@@ -31,5 +34,6 @@ int main() {
 		{"image converter regression tests", conversion},
 		{"conversion size estimation", conversionSizeEstimation},
 		{"shared decoder boundaries", decoderBranches},
+		{"output failure, repeated cancellation and retry across formats", conversionCancellation},
 	});
 }

@@ -6,11 +6,37 @@
  */
 
 #include <fcntl.h>
+#include <unistd.h>
 #include "ioFaults.h"
 
 namespace isocmd_tests::io_faults {
 	namespace {
 		std::atomic<Plan*> active{nullptr};
+
+		/**
+		 * @brief Match a regular file with the requested access mode whose parent is the scoped directory.
+		 */
+		bool matchesFile(int fd, const std::string& directory, bool reading) noexcept {
+			const int saved = posix::error();
+			bool match = false;
+			posix::Stat info{};
+			const int flags = ::fcntl(fd, F_GETFL);
+			if (flags >= 0 && ((flags & O_ACCMODE) == O_RDONLY) == reading && posix::fstat(fd, &info) == 0 &&
+				posix::isRegular(info.st_mode)) {
+				char link[64] = "/proc/self/fd/";
+				char path[4096];
+				// Avoid the variadic stdio wrapper in GCC static module builds.
+				const auto number = std::to_chars(link + std::strlen(link), link + sizeof link - 1, fd);
+				*number.ptr = '\0';
+				const auto length = number.ec == std::errc{} ? ::readlink(link, path, sizeof path) : -1;
+				if (length > 0) {
+					const std::string_view actual(path, static_cast<std::size_t>(length));
+					match = actual.substr(0, actual.find_last_of('/')) == directory;
+				}
+			}
+			posix::error() = saved;
+			return match;
+		}
 
 		/**
 		 * @brief Select the next scripted I/O action for the matching descriptor.
@@ -21,7 +47,7 @@ namespace isocmd_tests::io_faults {
 				return {};
 			}
 			auto& rule = (*plan)[op];
-			if (!rule.target || !rule.target->matches(fd)) {
+			if (rule.target ? !rule.target->matches(fd) : rule.directory.empty() || !matchesFile(fd, rule.directory, op == Call::Read)) {
 				return {};
 			}
 			{

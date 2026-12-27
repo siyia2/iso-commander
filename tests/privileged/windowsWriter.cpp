@@ -14,6 +14,7 @@ import isocmd.backend.infra.cancellation;
 import isocmd.backend.config.settings;
 
 namespace isocmd_tests {
+	void windowsFaults(const fs::path& iso, const fs::path& device);
 	namespace {
 		constexpr std::uint64_t capacity = 1280ULL * 1024 * 1024;
 
@@ -209,6 +210,15 @@ namespace isocmd_tests {
 		CHECK(partitions == (full ? 2u : 1u));
 	}
 
+	/** @brief A partition mounted after validation must block the destructive claim. */
+	static void checkMountedRejection(const fs::path& iso, const fs::path& device) {
+		std::vector<ProgressInfo> progress;
+		auto& slot = progress.emplace_back(iso.filename().string(), device.string(), "test", iso.string());
+		slot.target.capacity = capacity;
+		CHECK(!writeIsoToDevice(iso.string(), device.string(), 0, progress));
+		CHECK(slot.failed && !slot.writeCompleted && !slot.completed);
+	}
+
 	/**
 	 * @brief Inspect the filesystems created for the Windows installation image.
 	 */
@@ -223,6 +233,8 @@ namespace isocmd_tests {
 			const char* driver = fs::exists("/sys/module/ntfs") ? "ntfs" : "ntfs3";
 			ntfs.open(ntfsPart, driver);
 		}
+		const auto iso = sandbox / (full ? "windows-full.iso" : "windows-fat-only.iso");
+		checkMountedRejection(iso, fatPart.parent_path() / "target");
 		checkTree(source, fat.path, ntfs.path, full);
 		if (full) {
 			ntfs.close();
@@ -318,6 +330,9 @@ namespace isocmd_tests {
 				CHECK(posix::pread(pinned.fd, actual.data(), actual.size(), 0) == static_cast<long>(actual.size()));
 				CHECK(actual == initial);
 				CHECK(readFile("/proc/self/mountinfo") == before);
+			}
+			if (full && mode == "buffered") {
+				windowsFaults(iso, device);
 			}
 			checkWindowsWrite(iso, device, total, before);
 			checkWindowsLayout(sys, device, fatPart, full);

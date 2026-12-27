@@ -38,6 +38,15 @@ export {
 	 */
 	bool observeUsbWriteCancellation(const std::stop_token& token, std::atomic<bool>* observed) noexcept;
 
+	/** @brief Validated target metadata carried from selection to the open device. */
+	struct TargetSnapshot {
+		std::uint64_t capacity = 0;
+		std::optional<std::uint64_t> sequence{};
+
+		/** @brief Return the current capacity, or zero on mismatch or lookup failure. */
+		std::uint64_t check(int fd) const;
+	};
+
 	/**
 	 * @brief Information about an ISO image file.
 	 */
@@ -61,6 +70,8 @@ export {
 		 * @brief Human-readable size (e.g., "4.20 GiB").
 		 */
 		std::string sizeStr;
+
+		TargetSnapshot target{};
 	};
 
 	/** @brief Build display metadata for an already sized ISO path. */
@@ -104,6 +115,8 @@ export {
 		 * @brief Settings snapshot; unset for standalone callers.
 		 */
 		std::optional<bool> bufferedWrites;
+
+		TargetSnapshot target{};
 
 		/**
 		 * @brief Readback requested; immutable during execution.

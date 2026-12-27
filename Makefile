@@ -53,6 +53,9 @@ ifeq ($(shell id -u),0)
 endif
 endif
 
+# Leave one extra column for "TEST CXX" when building tests.
+TEST_PAD := $(if $(or $(filter test-%,$(MAKECMDGOALS)),$(findstring /tests/,$(MAKECMDGOALS))), )
+
 # ---------- Parallelism ----------
 NUM_PROCESSORS := $(shell nproc)
 ifeq ($(filter -j%, $(MAKEFLAGS)),)
@@ -482,7 +485,7 @@ $(STD_MODULE_MAPPER):
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 
 $(STD_MODULE_OBJ) $(STD_MODULE_GCM) &: $(STD_MODULE_MAPPER)
-	@echo "  MOD     std (libstdc++)"
+	@echo "  MOD     $(TEST_PAD)std (libstdc++)"
 	@mkdir -p $(STD_CACHE_DIR)
 	$(Q)rm -f $(STD_MODULE_GCM) $(STD_MODULE_OBJ)
 	$(Q)set -e; trap 'rm -f $(STD_MODULE_GCM) $(STD_MODULE_OBJ) $(STD_MODULE_DEP).tmp' EXIT; \
@@ -515,11 +518,11 @@ all: $(TARGET)
 nocache: all
 
 $(TARGET): $(STD_MODULE_OBJ) $(STD_MODULE_GCM) $(EARLY_OBJS) $(filter-out $(EARLY_OBJS),$(BUILD_OBJS)) $(LINK_STAMP)
-	@echo "  LD      $@"
+	@echo "  LD      $(TEST_PAD)$@"
 	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(OBJS) -o $@ $(LIBS)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp Makefile $(CONFIG_STAMP) | $(MAPPER)
-	@echo "  CXX     $<"
+	@echo "  CXX     $(TEST_PAD)$<"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -c $< -o $@
 	$(publish_depfile)
@@ -536,7 +539,7 @@ $(UNITY_OBJS:.o=.cpp): $(OBJ_DIR)/unity/%.cpp: FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 
 $(UNITY_OBJS): $(OBJ_DIR)/unity/%.o: $(OBJ_DIR)/unity/%.cpp Makefile $(CONFIG_STAMP) | $(MAPPER)
-	@echo "  CXX     $(dir $(firstword $(call group_srcs,$*))){$(basename $(notdir $(call group_srcs,$*)))}.cpp (combined)"
+	@echo "  CXX     $(TEST_PAD)$(dir $(firstword $(call group_srcs,$*))){$(basename $(notdir $(call group_srcs,$*)))}.cpp (combined)"
 	$(Q)$(CXX) $(CPPFLAGS) -iquote . $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -c $< -o $@
 	$(publish_depfile)
 
@@ -545,7 +548,7 @@ $(foreach g,$(UNITY_GROUPS),$(eval $(OBJ_DIR)/unity/$g.o: $(call group_srcs,$g))
 
 # Module interface units: GCC emits the .o and .gcm in one step.
 $(OBJ_DIR)/mod/%.o: $(MOD_DIR)/%.cppm Makefile $(CONFIG_STAMP) | $(MAPPER)
-	@echo "  MOD     $<"
+	@echo "  MOD     $(TEST_PAD)$<"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -x c++ -c $< -o $@
 	$(publish_depfile)
@@ -566,6 +569,7 @@ TEST_INTEGRATION_OBJS := $(TEST_INTEGRATION_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_PRIVILEGED_OBJS := $(TEST_PRIVILEGED_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_SYNC_OBJ := $(OBJ_DIR)/tests/common/terminalSync.o
 TEST_SYNC_WRAP := -Wl,--wrap=ppoll
+TEST_PERSIST_WRAP := -Wl,--wrap=rename
 # Only the integration runner substitutes local datagrams for monitor notifications.
 TEST_MONITOR_OBJ := $(OBJ_DIR)/tests/monitor.o
 TEST_EDITOR_OBJ := $(OBJ_DIR)/tests/lineEditor.o
@@ -616,12 +620,14 @@ $(TEST_BIN): $(TEST_UNIT_OBJS) $(TEST_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
 $(TEST_CONVERTER_BIN): $(TEST_CONVERTER_OBJS) $(TEST_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
 $(TEST_INTEGRATION_BIN): $(TEST_INTEGRATION_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ) $(TEST_INTEGRATION_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
 $(TEST_PRIVILEGED_BIN): $(TEST_PRIVILEGED_OBJS) $(TEST_FAULT_OBJ) $(TEST_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
+# Mount detection tests record the libmount requests made by the production code.
+TEST_MOUNT_WRAP := -Wl,--wrap=posix_spawnp,--wrap=syncfs,--wrap=mnt_context_umount,--wrap=mnt_context_mount,--wrap=mnt_context_set_options,--wrap=mnt_context_set_fstype,--wrap=mnt_context_set_fstype_pattern
 # The unity stamp also forces relinking when the production object list changes.
 # forkpty is in libc on modern glibc; -lutil also supports older glibc.
 # Only the integration executable needs it.
 $(TEST_BIN) $(TEST_CONVERTER_BIN) $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN):
 	@echo "  TEST LD  $@"
-	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(if $(filter $(TEST_INTEGRATION_BIN),$@),$(TEST_INTEGRATION_LIB_OBJS),$(TEST_LIB_OBJS)) $(filter $(TEST_OBJS),$^) -o $@ $(LIBS) $(if $(filter $(TEST_INTEGRATION_BIN),$@),-lutil $(TEST_SYNC_WRAP)) $(if $(filter $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN),$@),$(TEST_FAULT_WRAP))
+	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(if $(filter $(TEST_INTEGRATION_BIN),$@),$(TEST_INTEGRATION_LIB_OBJS),$(TEST_LIB_OBJS)) $(filter $(TEST_OBJS),$^) -o $@ $(LIBS) $(if $(filter $(TEST_INTEGRATION_BIN),$@),-lutil $(TEST_SYNC_WRAP) $(TEST_PERSIST_WRAP)) $(if $(filter $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN),$@),$(TEST_FAULT_WRAP)) $(if $(filter $(TEST_PRIVILEGED_BIN),$@),$(TEST_MOUNT_WRAP))
 
 # The CLI suite launches the application as a separate process.
 $(TEST_CLI_BIN): $(TEST_CLI_OBJS) $(OBJ_DIR)/mod/isocmd/backend/platform/posix.o $(STD_MODULE_OBJ)

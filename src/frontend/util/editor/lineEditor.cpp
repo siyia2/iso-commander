@@ -681,8 +681,13 @@ namespace native_editor {
 			if (c < 0) {
 				break;
 			}
+			if (c < 0x20 || c > 0x7e) {
+				// A malformed CSI must not consume Enter, another Escape or UTF-8 input.
+				queued.push_front(c);
+				break;
+			}
 			key += static_cast<char>(c);
-			if (c >= 0x40 && c <= 0x7e) {
+			if (c >= 0x40) {
 				break;
 			}
 		}

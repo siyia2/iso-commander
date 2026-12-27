@@ -132,6 +132,11 @@ export namespace posix {
 	using ::read;
 	using ::recvfrom;
 	using ::renameat;
+
+	/** @brief Publish without replacing a directory entry created by a concurrent writer. */
+	inline int renameNoReplace(int dir, const char* from, const char* to) noexcept {
+		return static_cast<int>(::syscall(SYS_renameat2, dir, from, dir, to, RENAME_NOREPLACE));
+	}
 	using ::rmdir;
 	using ::setpgid;
 	using ::setsid;
@@ -160,10 +165,12 @@ export namespace posix {
 	/**
 	 * Native constants retain the platform-defined values and types.
 	 */
+	inline constexpr auto kAT_FDCWD = AT_FDCWD;
 	inline constexpr auto kAT_EMPTY_PATH = AT_EMPTY_PATH;
 	inline constexpr auto kAT_STATX_DONT_SYNC = AT_STATX_DONT_SYNC;
 	inline constexpr auto kAT_SYMLINK_NOFOLLOW = AT_SYMLINK_NOFOLLOW;
 	inline constexpr auto kBLKFLSBUF = BLKFLSBUF;
+	inline constexpr auto kBLKGETDISKSEQ = BLKGETDISKSEQ;
 	inline constexpr auto kBLKGETSIZE64 = BLKGETSIZE64;
 	inline constexpr auto kBLKPBSZGET = BLKPBSZGET;
 	inline constexpr auto kBLKSSZGET = BLKSSZGET;
@@ -196,6 +203,7 @@ export namespace posix {
 	inline constexpr auto kF_RDLCK = F_RDLCK;
 	inline constexpr auto kF_SETFD = F_SETFD;
 	inline constexpr auto kF_SETFL = F_SETFL;
+	inline constexpr auto kF_OFD_SETLK = F_OFD_SETLK;
 	inline constexpr auto kF_SETLK = F_SETLK;
 	inline constexpr auto kF_WRLCK = F_WRLCK;
 	inline constexpr auto kICANON = ICANON;

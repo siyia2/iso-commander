@@ -203,10 +203,6 @@ namespace {
 	}
 
 	/**
-	 * Unlike a single-destination move, leave a failed rename to the normal
-	 * multi-destination copy/cleanup path so its error semantics stay unchanged.
-	 */
-	/**
 	 * @brief Per-source transfer state. Only a successful fallback copy in a
 	 * multi-destination move can require deferred removal of the source.
 	 */
@@ -275,21 +271,21 @@ namespace {
 		/**
 		 * @brief Revalidate the source and destination immediately before consuming the source.
 		 */
-		bool renameLast(const TransferPaths& paths) const {
+		RenameResult renameLast(const TransferPaths& paths) const {
 			posix::Stat st{};
 			if (!canRenameMultiDestSource(source, st)) {
-				return false;
+				return RenameResult::Fallback;
 			}
 			posix::Stat dst{};
 			if (posix::lstat(paths.destPath.c_str(), &dst) == 0) {
 				if (unsafeDestination(source, paths.destPath, st, dst, true)) {
-					return false;
+					return RenameResult::Fallback;
 				}
 			} else if (posix::error() != posix::kENOENT) {
-				return false;
+				return RenameResult::Fallback;
 			}
 			if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
-				return false;
+				return RenameResult::Fallback;
 			}
 			return renameTransfer(ctx, paths, bytes);
 		}
@@ -309,13 +305,15 @@ namespace {
 				if (!performMoveOperation(ctx, paths, bytes)) {
 					return;
 				}
-			} else if (last && renameLast(paths)) {
-				removeAfterCopy = false;
 			} else {
-				if (!performBufferedCopyOperation(ctx, paths)) {
+				const auto result = last ? renameLast(paths) : RenameResult::Fallback;
+				if (result == RenameResult::Conflict) {
 					return;
 				}
-				removeAfterCopy = move;
+				if (result == RenameResult::Fallback && !performBufferedCopyOperation(ctx, paths)) {
+					return;
+				}
+				removeAfterCopy = move && result == RenameResult::Fallback;
 			}
 			collect(destination);
 		}
@@ -337,7 +335,7 @@ namespace {
 			}
 
 			std::error_code ec;
-			if (removeAfterCopy && !fs::remove(source, ec)) {
+			if (removeAfterCopy && (!ctx.policy.unchanged(source) || !fs::remove(source, ec))) {
 				reportErrorCpMvRm(ctx, TransferError::RemoveSource, dir, name);
 			}
 		}
@@ -415,8 +413,10 @@ void executeFileOperationChunk(
 		if (options.operation == FileOperation::Remove) {
 			performDeleteOperation(ctx, source, dir, name, bytes);
 		} else {
+			ctx.policy = {options.overwriteExisting, &st};
 			Transfer transfer{ctx, options, progress, source, dir, name, bytes};
 			transfer.run(destinations);
+			ctx.policy = {};
 		}
 	}
 

@@ -41,7 +41,7 @@ cleanup() {
         [ -n "$target" ] || continue
         association=$(losetup -n -O BACK-FILE -- "$target" 2>/dev/null || :)
         if [ "$association" = "$backing" ]; then
-            if ! losetup -d -- "$target" || { [ "$slot" = windows ] && ! wait_windows_detach "$target"; }; then
+            if ! losetup -d "$target" || { [ "$slot" = windows ] && ! wait_windows_detach "$target"; }; then
                 echo "Failed to detach $target; keeping $sandbox" >&2
                 cleanup_failed=1
             fi
@@ -85,6 +85,16 @@ parent_ns=$(stat -Lc '%i' /proc/self/ns/mnt)
 write_cli_rc=0
 timeout -k 5s 600s unshare --mount --propagation private bash "$sandbox/write-cli-tests.sh" setup "$parent_ns" "$loop" "$loop2" || write_cli_rc=$?
 
+
+# Mount detection needs only root: libmount calls are intercepted, so it runs
+# without filesystem drivers or image creation tools. /mnt is still private.
+mkdir "$sandbox/detection-mnt"
+detection_rc=0
+timeout -k 5s 120s unshare --mount --propagation private sh -eu -c '
+    mount --bind "$ISOCMD_TEST_SANDBOX/detection-mnt" /mnt
+    exec "$1" --detection-test
+' sh "$binary" || detection_rc=$?
+[ "$detection_rc" -eq 0 ] || raw_rc=$detection_rc
 
 # The Windows workflow needs real optical images, partition and format tools.
 # Missing optional prerequisites are reported explicitly, not counted as passes.
@@ -148,7 +158,7 @@ windows_case() {
     # Do not reuse the fixture after a timeout or signal. EXIT cleanup owns it.
     [ "$result" -le 1 ] || exit "$result"
     [ "$(losetup -n -O BACK-FILE -- "$windows_loop")" = "$sandbox/windows-backing.img" ] || exit 2
-    losetup -d -- "$windows_loop"
+    losetup -d "$windows_loop"
     wait_windows_detach "$windows_loop" || exit 2
     windows_loop=''
     rm -- "$sandbox/windows-backing.img"
@@ -169,6 +179,51 @@ else
         echo 'SKIP: Windows FAT32 + NTFS verification (install mkfs.ntfs from ntfs-3g)'
     fi
 fi
+
+# End-to-end Windows writes through the w2usb CLI. Each scenario gets a fresh
+# target; loop2 (16 MiB) is the second or deliberately undersized target.
+windows_cli_rc=0
+windows_cli_case() {
+    scenario=$1
+    if [ "$scenario" = windows-budget-verbose ]; then
+        # The ISO and fixed ESP fit, but the remaining NTFS budget cannot hold install.wim.
+        mkfs.fat -F 32 -n PRESERVE -C "$sandbox/windows-backing.img" "$((1044 * 1024))" >/dev/null
+        cp --sparse=always "$sandbox/windows-backing.img" "$sandbox/budget.expected"
+    else
+        truncate -s 1280M "$sandbox/windows-backing.img"
+    fi
+    windows_loop=$(losetup --find --show --partscan -- "$sandbox/windows-backing.img")
+    case "$windows_loop" in /dev/loop[0-9]*) ;; *) exit 2;; esac
+    [ -b "$windows_loop" ] && [ ! -L "$windows_loop" ] && [ "$(stat -c %t "$windows_loop")" = 7 ] || exit 2
+    [ "$(losetup -n -O BACK-FILE -- "$windows_loop")" = "$sandbox/windows-backing.img" ] || exit 2
+    result=0
+    timeout -k 5s 900s unshare --mount --propagation private bash "$sandbox/windows-write-cli.sh" \
+        "$(stat -Lc '%i' /proc/self/ns/mnt)" "$windows_loop" "$loop2" "$scenario" || result=$?
+    # A timeout or signal may leave a writer behind: stop and let cleanup decide.
+    [ "$result" -le 1 ] || exit "$result"
+    [ "$(losetup -n -O BACK-FILE -- "$windows_loop")" = "$sandbox/windows-backing.img" ] || exit 2
+    losetup -d "$windows_loop"
+    wait_windows_detach "$windows_loop" || exit 2
+    windows_loop=''
+    rm -- "$sandbox/windows-backing.img"
+    if [ "$result" -ne 0 ]; then
+        windows_cli_rc=1
+        printf 'FAIL: w2usb Windows scenario %s\n' "$scenario" >&2
+    else
+        printf 'PASS: w2usb Windows scenario %s\n' "$scenario"
+    fi
+}
+if [ -z "$iso_tool" ] || ! command -v parted >/dev/null || ! command -v mkfs.fat >/dev/null || ! command -v mkfs.ntfs >/dev/null; then
+    echo 'SKIP: Windows w2usb CLI (install xorriso or genisoimage, parted, dosfstools and ntfs-3g)'
+else
+    install -m 600 -- "$test_dir/windowsWriteCli.sh" "$sandbox/windows-write-cli.sh"
+    for scenario in fat-only-silent fat-only-verbose verify-fat-only-silent verify-fat-only-verbose \
+        full-silent full-verbose verify-full-silent verify-full-verbose \
+        mixed-silent verify-mixed-verbose too-small-silent verify-too-small-verbose budget-verbose; do
+        windows_cli_case "windows-$scenario"
+    done
+fi
+[ "$windows_cli_rc" -eq 0 ] || windows_rc=1
 
 # Optional real ISO mounting test. The private mount namespace hides all host
 # /mnt contents, and only the generated ISO is handed to the application.

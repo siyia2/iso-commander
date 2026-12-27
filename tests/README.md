@@ -135,6 +135,17 @@ index-buffer cleanup after setup and decompression failures and missing volumes.
 options as the unit suite, including `SANITIZE=1`, `SANITIZE=2`, `SANITIZE=3`, `FAST=1` and
 `STATIC=1`.
 
+The NRG suite rejects maximum-width track offsets, lengths and footer offsets.
+The output failure fixture sets a 1 KiB file-size limit in a child for each
+format. It requires an actual SIGXFSZ, one failed conversion, no import and
+removal of the partial output.
+
+`cancellation.cpp` cancels every converter twice at its first progress report. The
+progress counter sits on a read-only page, so the first update faults, the handler
+requests cancellation and the update is retried. Each case checks partial-output
+removal, an unchanged source and a complete retry. If the handler cannot restore
+write access, it exits the test binary to prevent an endless fault loop.
+
 ### Native line editor
 
 The standalone PTY regression test compiles the native editor, its fixture
@@ -207,7 +218,9 @@ The queue stress test also runs two pools concurrently and recreates one.
 Live-resize regressions cover idle and busy shrink, growth, simultaneous
 submissions, exactly-once execution and the configuration update/reset path.
 The busy shrink test checks that cleanup skips busy workers, collects each
-retired handle once and allows the pool to grow again.
+retired handle once and allows the pool to grow again. A start latch races
+growth or shrink with shutdown while a running task throws. Its future must
+preserve the task exception and later resize attempts must be rejected.
 The USB UI fixture checks silent argument order and verification with a
 fake writer. Configuration tests cover duplicate keys and comment retention.
 
@@ -310,6 +323,25 @@ regressions do not prevent later cases from executing. All-success verbose
 cases require exit 0, guarding against the previous mismatch between UI and
 CLI progress vectors.
 
+### Mount detection
+
+`detection.cpp` passes generated ISO 9660, UDF, HFS, HFS+, APM and GPT images to
+`mountIsoFiles()` and records the libmount filesystem type, offset and size limit.
+The mount call is intercepted, so no filesystem driver or formatting tool is used.
+It checks the requests, not that a kernel can mount the resulting volumes.
+
+### Windows `w2usb` CLI
+
+`windowsWriteCli.sh` runs the application against disposable loop devices: FAT-only
+and FAT32 + NTFS writes, `--silent`, `--verify`, a mixed success/failure batch and a
+16 MiB undersized target preformatted as FAT16. Both rejection cases compare
+the entire target against the original filesystem image, including a nonzero
+marker halfway through the device. The suite checks exit status, summary
+counters and file placement. A 1044 MiB target also tests an ISO that fits
+on the device but exceeds the remaining NTFS payload budget after reserving
+space for metadata. It must retain the complete original FAT32 image.
+It needs the same tools as the Windows writer tests below, including `mkfs.ntfs`.
+
 ### Windows end-to-end verification
 
 With `xorriso` or `genisoimage`, `parted`, and `mkfs.fat` (dosfstools),
@@ -337,15 +369,30 @@ byte counts, completion state, and absence of leaked mounts. It independently
 remounts the resulting filesystems read-only and compares fixture file bytes,
 without using the production checksum algorithm. All four cases run separately
 with mode-specific PASS/FAIL messages; a failed case propagates a nonzero exit
-status. These are production-writer integration tests, not Windows
-CLI/bootability tests.
+status. These fixtures do not establish bootability.
+
+The buffered dual-partition case injects failures starting `parted`, `mkfs.fat`
+and `mkfs.ntfs`, NTFS mount failure after FAT succeeds, partial NTFS writes
+followed by ENOSPC, a final FAT sync error and failed normal and lazy libmount
+cleanup. It also cancels during copying and readback and corrupts a verification
+read. Each case checks that the injection took effect, the write and verification
+flags agree with the failure stage, and mounts and temporary directories are
+released. A final clean write verifies recovery on the same loop. A mounted
+partition must prevent a new write.
+
+The raw loop test removes a private alias, supplies stale capacity and generation
+snapshots, and runs a competing writer in a child process while the parent holds
+the writer lock. It checks the device prefix and then writes with a fresh
+snapshot. The generation case skips when the kernel lacks disk sequence support.
 
 ### ISO mounting
 
 If `xorriso` or `genisoimage` is installed, the runner also generates an ISO and
 calls the production mount/unmount functions in a separate private mount
 namespace, with a private empty directory bind-mounted over `/mnt`. It verifies
-the mounted file contents and removal of the mount point. It also invokes the real CLI in the same namespace and checks mount/unmount success, failure, skip, mixed results, summaries and silent mode. If neither ISO creation
+the mounted file contents and removal of the mount point. Three private empty
+tmpfs mounts exercise EBUSY and EINTR during lazy detach, mixed batch counts,
+per-target records and a successful retry. It also invokes the real CLI in the same namespace and checks mount/unmount success, failure, skip, mixed results, summaries and silent mode. If neither ISO creation
 tool is available, this part is explicitly skipped. No physical USB writes or
 host mount/unmount targets are used. Loop detach and temporary-file cleanup are
 attempted on exit; if detach fails, the backing directory is retained and its
@@ -398,6 +445,7 @@ tests/
 ├── converters/
 │   ├── main.cpp           # standalone converter test registry
 │   ├── converters.cpp     # shared batch and size estimation tests
+│   ├── cancellation.cpp
 │   ├── decoding.cpp       # shared decoder boundaries and failure paths
 │   ├── fixtures.h         # shared fixture helpers
 │   ├── legacy.cpp
@@ -408,6 +456,8 @@ tests/
 │   └── run.sh             # isolated converter test runner
 ├── integration/
 │   ├── main.cpp
+│   ├── persistence.cpp
+│   ├── transferFaults.cpp
 │   ├── filesystem.cpp
 │   ├── cancellation.cpp
 │   ├── bgImport.cpp
@@ -431,6 +481,11 @@ tests/
 │   ├── driver.cpp         # standalone editor PTY regression tests
 │   └── run.sh
 ├── privileged/
+│   ├── detection.cpp
+│   ├── targetRaces.cpp
+│   ├── unmountFaults.cpp
+│   ├── windowsFaults.cpp
+│   ├── windowsWriteCli.sh
 │   ├── mount.cpp
 │   ├── usbWriter.cpp
 │   ├── windowsWriter.cpp   # real Windows verification in both write modes
@@ -471,7 +526,7 @@ tests/
 | Integration: USB writer | Invalid ISO, rejection of regular-file target, Windows copy engine (file bytes, directories, empty files, early EOF, missing file, cancellation) |
 | Integration: I/O recovery | Windows copy engine: EINTR, short reads and positional writes, premature EOF, EIO, ENOSPC, zero writes, aligned/unaligned direct-write recovery, unsupported preallocation, active cancellation, exact partial-byte counters, truncation and clean retry (regular files); transient and permanent cleanup truncation faults, close EINTR/EIO after failed copies, FAT32 and NTFS O_DIRECT flags, configured FAT and NTFS chunk sizes, byte-exact direct tail zeroing and untouched buffered tails, exact CRC/progress, restart exhaustion and tail truncation failure; deterministic double-buffered read/write overlap in both write modes on both filesystem paths, worker cleanup and retry; buffered mode flags, unaligned short writes, exact CRC/progress, ENOSPC, cancellation and empty files |
 | Integration: background import | History parsing, shared ISO search-root normalization (dot components, repeated separators, parent paths and symlink semantics), nested discovery, duplicate suppression, completion and worker accounting, stopped import, restart and missing history |
-| Native editor: PTY | UTF-8 editing, Ctrl+g/Ctrl+u/Ctrl+k, ignored shortcuts, paste, history, completion, keybindings, hooks, cursor reports, EOF and terminal restoration in C and C.UTF-8 locales |
+| Native editor: PTY | Malformed CSI and SS3 input followed by Enter, cursor movement or UTF-8, UTF-8 editing, Ctrl+g/Ctrl+u/Ctrl+k, ignored shortcuts, paste, history, completion, keybindings, hooks, cursor reports, EOF and terminal restoration in C and C.UTF-8 locales |
 | Integration: editor guards | Exact handler and hook restoration, scope unwinding, signal and terminal state, settings and USB mapping guard policies |
 | Integration: live search progress | Shared production renderer with ISO and image prompts, stable count during width and height changes, clipping down to one column, synchronized full repaint, final counts and SIGWINCH restoration |
 | Integration: PTY | Terminal resizes and a rapid resize burst during typed input, independent resize/background hooks, repaint, input preservation, input styling with a clipped prompt label and line-editor/signal state restoration |
@@ -485,6 +540,15 @@ tests/
 | Integration: USB UI | Injected discovery/validation using harmless device names; empty device list message, live insertion/removal and busy-state transitions with retained text and cursor position, rejection of excess targets for one ISO and retry at the worker limit, reordered snapshots, batch rejection and fresh selection after a target disappears at confirmation, invalid mapping retry, confirmation resize, decline and prefill, multi-device task ordering, completed/partial/failed summaries |
 | Integration: progress | Real WriteScreen rendering at 10/50/99/100%, kB/s, MB/s and GB/s speed alignment, bar glyphs, filename clipping, active/result resize, DONE/PASS/FAIL/CXL, verification bars and interrupted summary; copy result resize at verbose prompt and shared zero-speed formatting and binary database capacity labels |
 | Privileged | Raw writer on verified disposable loop device; 19 raw I/O scenarios (EINTR, short reads, aligned and unaligned short writes with bounded restart, premature EOF, EIO, ENOSPC, zero writes, final fsync EINTR retries and hard failure, close EIO during failure cleanup, active cancellation, clean retry and source growth with and without verification), actual source and target FD_CLOEXEC flags, exact device prefix/padding and untouched tail; CLI USB argument and device validation (including multiple errors and duplicate targets); 26 real raw-writer CLI cases (14 ordinary and 12 with `--verify`): single/broadcast/paired success, invalid image, mixed batch, capacity/duplicate/mounted/busy rejection, verbose per-job status and summary, silent output, exit codes and full-device data checks; optional full Windows FAT-only and FAT32 + NTFS verified writes in direct and buffered modes on disposable partitioned loops, competing exclusive claim rejection before successful retry, unchanged initial disk prefix, independent read-only remount and byte comparisons; optional private-namespace ISO mount/read/unmount and CLI success, skip, failure, mixed results, status/summary and silent mode; empty mount-parent cleanup and preservation of nonempty parents through CLI batch dispatch |
+
+`transferFaults.cpp` injects `write()` and `close()` failures into copy, overwrite,
+multi-destination move and (when `/dev/shm` is a separate filesystem) cross-device
+move destinations. Position-dependent bytes expose incorrect offsets when
+a short write resumes. After a partial write, the fixture grows, shrinks,
+replaces or rewrites the source, or creates a competing destination. It checks
+source preservation, destination bytes, temporary-file cleanup, counters,
+import eligibility and retry for copies and cross-device moves. A separate
+same-device test creates a conflict just before the final rename.
 
 ## Safety and limitations
 
@@ -500,8 +564,13 @@ exit codes and filesystem effects. They do not depend on timing, theme colors or
 speed. Skips count as successful jobs, and validation errors affect the exit code but
 are not counted as dispatched-job failures. The privileged CLI USB validation-only tests use missing arguments or `/dev/null`,
 guarded as a character device without a sysfs block entry. End-to-end CLI writes
-are restricted to independently verified disposable loop devices in the private
-`/dev` and `/sys/block` namespace described above; no host block nodes are visible there. Real mount CLI tests run only inside the
+target only verified disposable loop devices. The raw writer tests expose
+only the two target block devices in their private `/dev`. The Windows CLI
+tests keep the host's `/dev` accessible through a bind mount inside the
+private namespace. They link loop devices and partition nodes into the
+private `/dev` for ISO loop allocation and access to the target partitions.
+
+Real mount CLI tests run only inside the
 private mount namespace with the sandbox bound over `/mnt`. The menu test uses a separately compiled app with
 a private lock. The workflow test seeds an isolated database with temporary regular files and checks real copy, move and delete operations only on those fixtures. Run unprivileged.
 The extended interactive settings, import and conversion cases each run in a fresh nested sandbox with an independent HOME, configuration, history, database and private menu lock. They launch the real menu binary and assert persisted configuration and exact file contents, not only rendered messages. No physical devices or privileged operations are used.
@@ -526,6 +595,9 @@ They substitute a local
 datagram socket pair for netlink and simulate readiness on the read-only
 mount descriptor. These checks do not establish live netlink delivery,
 mount notification timing or physical hotplug behavior.
+An integration case feeds monitor results into the refresh scheduler across
+notification loss, renewed delivery and a permanent receive failure. It checks
+the transition to 300 ms polling without sleeps.
 The fake writer never opens or writes any device. `/dev/null`, `/dev/zero` and
 `/dev/full` are used only as existing canonical path fixtures for mapping and
 read-only metadata checks. Telemetry tests inject timestamps, not wall-clock waits.
@@ -533,12 +605,18 @@ The database unit test also checks that failed sidecar lock acquisition leaves
 imports, pruning and clearing unable to modify the database, and that writes
 resume after the obstruction is removed.
 
+Integration tests inject a short write followed by ENOSPC, file sync failure
+and rename failure during configuration and database saves. They stop a child
+just before database publication, kill or resume it, and compare the old open
+reader with a fresh snapshot. A directory sync error after rename must report
+failure even though the new snapshot is visible. This does not test power loss.
+
 The database test additionally refuses to modify a database outside the runner's
 sandbox or an already-existing database file. A failing group exits nonzero and
 reports the failed assertion and source line.
 
 The file I/O fault-injection wrappers are linked only into the integration and privileged
-test executables. They match an explicitly registered file/device identity and
+test executables. They match an explicitly registered file, directory or device identity or a scoped fixture directory and
 are inactive outside a scoped scenario. Short transfers perform real reduced-size
 I/O; injected failures return the requested errno without touching the target.
 The raw writer uses the existing verified loop device, and the Windows copy
@@ -558,9 +636,15 @@ fsync EINTR retries, and Windows cleanup ftruncate EINTR retries. By default, Wi
 and exact final truncation. NTFS retains best-effort preallocation; FAT32 initializes
 one chunk at a time and drains any dirty final page after truncation.
 In both modes, the final syncfs covers filesystem metadata and device-cache flushing before successful completion.
-The suite does not yet simulate all cleanup syscalls (e.g. unmount/rmdir),
-full Windows filesystem syncfs/remount fault injection, Windows end-to-end CLI or corruption/cancellation cases on real FAT32/NTFS volumes, all converter edge cases, successful physical-device flashing through either CLI or UI, every interactive operation or all possible thread
-interleavings. The unprivileged Windows copy-engine tests use regular filesystem paths; the optional privileged Windows tests exercise actual FAT32/NTFS volumes. The privileged raw writer fixture has a synthetic
+
+The unprivileged Windows copy-engine tests use regular files. The privileged
+suite runs Windows CLI writes on disposable loop devices. Separate writer
+tests inject a final FAT32 `syncfs()` failure, corrupt verification reads and
+cancel copying and verification on the buffered FAT32 + NTFS layout.
+
+Gaps include `rmdir()` failures, read-only remount failures during verification,
+some converter edge cases, physical-device flashing, and exhaustive coverage
+of interactive workflows and thread interleavings. The privileged raw writer fixture has a synthetic
 ISO signature, not a bootable image. Passing sanitizers do not prove the absence
 of all races or undefined behavior.
 
@@ -576,7 +660,7 @@ all suites. Only the explicitly invoked privileged runner may create loop device
 
 ### USB checksum verification
 
-The unit suite checks the CRC-64/ECMA-182 reference vector, an independent bitwise oracle across folding boundaries and all 16 alignment offsets, 4 MiB buffers, chunked updates, file sizes, corruption, cancellation and progress-state moves. Checksum tests require PCLMULQDQ and SSSE3. Integration tests exercise checksum capture in the Windows copy engine and the interactive USB flow with the persistent checksum setting enabled and disabled, without a second confirmation prompt. Settings tests cover migration, invalid values, persistence and reset. The privileged suite tests verified raw writes on its disposable loop fixture, including readback EINTR, short reads, corruption, EIO and cancellation. The real CLI suite also exercises `--verify` in verbose and silent modes (including multiple devices, partial batches, invalid images and sector padding). The optional privileged Windows tests now exercise the complete FAT-only and FAT32 + NTFS partition/format/copy/flush/unmount/read-only-remount/checksum workflow in both direct and buffered modes and independently compare the resulting file contents. Windows checksum mismatch and cancellation remain covered at the file/copy-engine level, not by the full partitioned workflow.
+The unit suite checks the CRC-64/ECMA-182 reference vector, an independent bitwise oracle across folding boundaries and all 16 alignment offsets, 4 MiB buffers, chunked updates, file sizes, corruption, cancellation and progress-state moves. Checksum tests require PCLMULQDQ and SSSE3. Integration tests exercise checksum capture in the Windows copy engine and the interactive USB flow with the persistent checksum setting enabled and disabled, without a second confirmation prompt. Settings tests cover migration, invalid values, persistence and reset. The privileged suite tests verified raw writes on its disposable loop fixture, including readback EINTR, short reads, corruption, EIO and cancellation. The real CLI suite also exercises `--verify` in verbose and silent modes (including multiple devices, partial batches, invalid images and sector padding). The optional privileged Windows tests now exercise the complete FAT-only and FAT32 + NTFS partition/format/copy/flush/unmount/read-only-remount/checksum workflow in both direct and buffered modes and independently compare the resulting file contents. The buffered full-layout case also covers checksum mismatch and cancellation.
 
 The filter and search backend tests also cover committed-filter refresh and
 source-index remapping (including short and long borrowed path keys), cache snapshot/erase isolation, shared pre-scan snapshots across directory workers

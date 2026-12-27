@@ -250,14 +250,23 @@ namespace {
 			return posix::exited(status) ? posix::exitStatus(status) : -1;
 		}
 
-		/**
-		 * @brief Runs an external command, retrying on failure.
-		 */
-		int runCommandRetry(const std::vector<std::string>& args,
-			int attempts = 3,
-			int baseDelayMs = 500) {
-			return retry::withBackoff(
-				[&] { return runCommand(args); }, attempts, baseDelayMs);
+		/** @brief Recheck the whole disk before each destructive helper invocation. */
+		bool sameTarget(const std::string& device, const TargetSnapshot& expected) {
+			const auto fd = posix::open(device.c_str(), posix::kO_RDONLY | posix::kO_EXCL | posix::kO_CLOEXEC);
+			if (fd < 0) {
+				return false;
+			}
+			const auto capacity = expected.check(fd);
+			posix::close(fd);
+			return capacity != 0;
+		}
+
+		/** @brief Retry helper failures only while the original disk remains available. */
+		int runCommandRetry(const std::string& device, const TargetSnapshot& expected,
+			const std::vector<std::string>& args) {
+			return retry::withBackoff([&] {
+				return sameTarget(device, expected) ? runCommand(args) : -1;
+			});
 		}
 	} // namespace proc
 
@@ -473,6 +482,9 @@ namespace {
 					const std::uint64_t sz =
 						entry.is_regular_file() ? entry.file_size() : 0;
 
+					if (sz > std::numeric_limits<std::uint64_t>::max() - totalBytes) {
+						return false;
+					}
 					totalBytes += sz;
 
 					auto& entries = toESP ? espEntries : ntfsEntries;
@@ -524,13 +536,30 @@ namespace {
 			return {};
 		}
 
+		/** @brief Keep the planned entries and the selected device together until the wipe. */
+		struct Plan {
+			IsoType isoType;
+			TargetSnapshot target;
+			std::vector<iso::IsoCopyEntry> ntfs, fat;
+			std::uint64_t total = 0;
+		};
+
+		/** @brief Configure signature detection on the claimed device. */
+		bool configureSignatureProbe(blkid_probe pr, int fd) {
+			return pr && blkid_probe_set_device(pr, fd, 0, 0) == 0 &&
+				blkid_probe_enable_superblocks(pr, true) == 0 &&
+				blkid_probe_set_superblocks_flags(pr, BLKID_SUBLKS_MAGIC | BLKID_SUBLKS_TYPE) == 0 &&
+				blkid_probe_enable_partitions(pr, true) == 0 &&
+				blkid_probe_set_partitions_flags(pr, BLKID_PARTS_MAGIC) == 0;
+		}
+
 		/**
 		 * @brief Erase all detectable filesystem/partition signatures on @p device.
 		 *
-		 * Requires an exclusive close-on-exec device descriptor. The claim is
+		 * Validates minimum partition geometry under an exclusive device claim. The claim is
 		 * released on return, before subsequent partitioning.
 		 */
-		bool wipeDeviceSignatures(const std::string& device) {
+		bool wipeDeviceSignatures(const std::string& device, const Plan& plan) {
 			if (windowsCancelled()) {
 				return false;
 			}
@@ -539,6 +568,11 @@ namespace {
 			const int fd = posix::open(device.c_str(),
 				posix::kO_RDWR | posix::kO_EXCL | posix::kO_CLOEXEC);
 			if (fd < 0) {
+				return false;
+			}
+
+			if (!payloadFits(plan.isoType, plan.target.check(fd), plan.fat, plan.ntfs)) {
+				posix::close(fd);
 				return false;
 			}
 
@@ -557,12 +591,7 @@ namespace {
 				}
 			} resources{fd, pr};
 
-			if (!pr || blkid_probe_set_device(pr, fd, 0, 0) != 0 ||
-				blkid_probe_enable_superblocks(pr, true) != 0 ||
-				blkid_probe_set_superblocks_flags(
-					pr, BLKID_SUBLKS_MAGIC | BLKID_SUBLKS_TYPE) != 0 ||
-				blkid_probe_enable_partitions(pr, true) != 0 ||
-				blkid_probe_set_partitions_flags(pr, BLKID_PARTS_MAGIC) != 0) {
+			if (!configureSignatureProbe(pr, fd)) {
 				return false;
 			}
 
@@ -588,17 +617,18 @@ namespace {
 		 *        node paths with waitForDevice.
 		 */
 		bool setupPartitionedDevice(const std::string& device,
-			IsoType isoType,
+			const Plan& plan,
 			std::string& fatPart,
 			std::string& ntfsPart) {
-			if (!wipeDeviceSignatures(device)) {
+			const auto isoType = plan.isoType;
+			if (!wipeDeviceSignatures(device, plan)) {
 				return false;
 			}
 
 			int partResult = -1;
 
 			if (isoType == IsoType::WindowsInstall) {
-				partResult = proc::runCommandRetry({
+				partResult = proc::runCommandRetry(device, plan.target, {
 					"parted", "-s", device,
 					"mklabel", "gpt",
 					"mkpart", "ESP", "fat32", "1MiB", "1025MiB",
@@ -607,7 +637,7 @@ namespace {
 					"set", "1", "boot", "on"
 				});
 			} else {
-				partResult = proc::runCommandRetry({
+				partResult = proc::runCommandRetry(device, plan.target, {
 					"parted", "-s", device,
 					"mklabel", "gpt",
 					"mkpart", "WINPE", "fat32", "1MiB", "100%",
@@ -647,10 +677,10 @@ namespace {
 		/**
 		 * @brief Format the FAT32 partition and, for WindowsInstall, the NTFS one.
 		 */
-		bool formatTargetPartitions(const std::string& fatPart,
-			const std::string& ntfsPart,
-			IsoType isoType) {
-			if (proc::runCommandRetry({
+		bool formatTargetPartitions(const std::string& device, const Plan& plan,
+			const std::string& fatPart, const std::string& ntfsPart) {
+			const auto isoType = plan.isoType;
+			if (proc::runCommandRetry(device, plan.target, {
 					"mkfs.fat", "-F", "32", "-n",
 					(isoType == IsoType::WindowsInstall ? "WINBOOT" : "WINPE"),
 					fatPart
@@ -659,7 +689,7 @@ namespace {
 			}
 
 			if (isoType == IsoType::WindowsInstall) {
-				if (proc::runCommandRetry({
+				if (proc::runCommandRetry(device, plan.target, {
 						"mkfs.ntfs", "-f", "-c", "4096", "-L", "WINDATA",
 						ntfsPart
 					}) != 0) {
@@ -723,11 +753,12 @@ namespace {
 		 * @brief Partition and format the target before mounting either volume.
 		 */
 		bool prepareDevice(const std::string& device,
-			IsoType isoType,
+			const disk::Plan& plan,
 			std::string& fatPart,
 			std::string& ntfsPart) {
-			return disk::setupPartitionedDevice(device, isoType, fatPart, ntfsPart) &&
-				disk::formatTargetPartitions(fatPart, ntfsPart, isoType) && !windowsCancelled();
+			return disk::setupPartitionedDevice(device, plan, fatPart, ntfsPart) &&
+				disk::formatTargetPartitions(device, plan, fatPart, ntfsPart) && !windowsCancelled() &&
+				proc::sameTarget(device, plan.target);
 		}
 
 		/**
@@ -915,19 +946,14 @@ namespace {
  *         false on error or cancellation.
  */
 static bool copyAndVerifyWindowsIso(
-	const std::string& isoMnt,
+	disk::Plan& plan,
 	const win_iso_steps::MountedTargets& targets,
 	ProgressInfo& slot) {
 	namespace steps = win_iso_steps;
 
-	std::vector<iso::IsoCopyEntry> ntfsEntries, espEntries;
-	std::uint64_t totalBytes = 0;
-
-	if (!iso::enumerateIsoEntries(
-			isoMnt, targets.isoType, targets.fatScope.path, targets.ntfsScope.path,
-			ntfsEntries, espEntries, totalBytes)) {
-		return slot.failUnlessCancelled();
-	}
+	auto& ntfsEntries = plan.ntfs;
+	auto& espEntries = plan.fat;
+	const auto totalBytes = plan.total;
 
 	std::atomic<std::uint64_t> totalBytesWrittenAccumulator{0};
 	const auto startTime = write_telemetry::Clock::now();
@@ -1026,11 +1052,6 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
 	const auto& isoMnt = isoScope.path;
 	const IsoType isoType = iso::detectIsoType(isoMnt);
 
-	std::string fatPart, ntfsPart;
-	if (!steps::prepareDevice(device, isoType, fatPart, ntfsPart)) {
-		return slot.failUnlessCancelled();
-	}
-
 	char fatMntBuf[] = "/tmp/win_fat_XXXXXX";
 	char ntfsMntBuf[] = "/tmp/win_ntfs_XXXXXX";
 
@@ -1045,11 +1066,20 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
 	}
 
 	mnt::ScopedMount ntfsScope(isoType == IsoType::WindowsInstall ? ntfsMntBuf : "");
+	disk::Plan plan{isoType, slot.target, {}, {}};
+	if (!iso::enumerateIsoEntries(isoMnt, isoType, fatScope.path, ntfsScope.path,
+			plan.ntfs, plan.fat, plan.total)) {
+		return slot.failUnlessCancelled();
+	}
+	std::string fatPart, ntfsPart;
+	if (!steps::prepareDevice(device, plan, fatPart, ntfsPart)) {
+		return slot.failUnlessCancelled();
+	}
 	std::string ntfsDriver;
 	if (!disk::mountTargetFilesystems(isoType, fatPart, ntfsPart, fatScope, ntfsScope, ntfsDriver)) {
 		return slot.failUnlessCancelled();
 	}
 
 	const steps::MountedTargets targets{isoType, fatPart, ntfsPart, fatScope, ntfsScope, ntfsDriver};
-	return copyAndVerifyWindowsIso(isoMnt, targets, slot);
+	return copyAndVerifyWindowsIso(plan, targets, slot);
 }

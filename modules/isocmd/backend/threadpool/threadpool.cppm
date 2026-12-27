@@ -29,8 +29,8 @@ export {
 	 * losing either count. Workers above the limit retire between jobs.
 	 * Workers wait when no work is pending and are notified on submission or shutdown.
 	 * Concurrent producers are supported while the pool is running. The owner
-	 * must stop and join producers before shutdown; resize and shutdown calls must be
-	 * serialized and must not originate from a pool worker. No submission is
+	 * must stop and join producers before shutdown. Lifecycle calls serialize
+	 * internally and must not originate from a pool worker. No submission is
 	 * permitted after shutdown. Workers must not wait for the pool to become idle.
 	 * Queue publication precedes the pending credit; claiming transfers one
 	 * pending credit to active atomically. Completion releases one active credit.
@@ -60,6 +60,9 @@ export {
 		};
 		/** @brief Serialize slot reuse with retirement, never task execution. */
 		std::mutex workerMutex;
+		/** @brief Serialize owner calls without blocking workers that need to retire. */
+		std::mutex lifecycleMutex;
+		std::size_t reapRetiredLocked();
 		std::vector<Worker> workers;
 
 		/**
@@ -185,14 +188,14 @@ export {
 
 		/**
 		 * @brief Change the worker limit without cancelling running or queued jobs.
-		 * @pre Not called by a worker; serialized with shutdown and other resizes.
+		 * @pre Not called by a worker. Throws logic_error if shutdown won the race.
 		 * @note Excess workers retire after their current job; failed growth preserves the prior limit.
 		 */
 		void resize(std::size_t n);
 
 		/**
 		 * @brief Join retired workers and return the number of handles collected.
-		 * @pre Called by the owner, serialized with resize and shutdown.
+		 * @pre Not called by a worker.
 		 */
 		std::size_t reapRetiredWorkers();
 
@@ -203,7 +206,7 @@ export {
 
 		/**
 		 * @brief Stops all workers and discards tasks that never started.
-		 * @pre No concurrent producers, resize or shutdown calls; caller is not a pool worker.
+		 * @pre No concurrent producers. Caller is not a pool worker.
 		 */
 		void shutdown();
 

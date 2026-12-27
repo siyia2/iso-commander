@@ -6,24 +6,34 @@
 module isocmd.backend.ops.cpMvRm.engine;
 
 import std;
+import isocmd.backend.platform.posix;
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.ops.shared.diagnostics;
 
 /**
- * @brief Account for a successful rename without copying the file.
+ * @brief Report late conflicts immediately and allow other rename failures to fall back to copying.
  */
-bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize) {
-	std::error_code ec;
-	fs::rename(paths.srcPath, paths.destPath, ec);
-	if (ec) {
-		return false;
+RenameResult renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize) {
+	if (!ctx.policy.unchanged(paths.srcPath)) {
+		return RenameResult::Fallback;
+	}
+	const auto from = paths.srcPath.c_str(), to = paths.destPath.c_str();
+	if (ctx.policy.publish(posix::kAT_FDCWD, from, to) != 0) {
+		if (!ctx.policy.overwrite && posix::error() == static_cast<int>(std::errc::file_exists)) {
+			ctx.record({diagnostics::Kind::Validation, diagnostics::Outcome::Failed, diagnostics::Error::Exists,
+				std::string(paths.srcDir), std::string(paths.srcFile), std::string(paths.destDirProcessed), {}});
+			ctx.accountFailure(false);
+			return RenameResult::Conflict;
+		}
+		return RenameResult::Fallback;
 	}
 	if (ctx.completedBytes) {
 		ctx.completedBytes->fetch_add(fileSize, std::memory_order_relaxed);
 	}
-	return logOperationResult(ctx, paths, true, {});
+	logOperationResult(ctx, paths, true, {});
+	return RenameResult::Moved;
 }
 
 /**
@@ -45,15 +55,16 @@ bool performMoveOperation(OperationContext& ctx, const TransferPaths& paths, std
 	if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
 		return logOperationResult(ctx, paths, false, std::make_error_code(std::errc::operation_canceled));
 	}
-	if (renameTransfer(ctx, paths, fileSize)) {
-		return true;
+	const auto result = renameTransfer(ctx, paths, fileSize);
+	if (result != RenameResult::Fallback) {
+		return result == RenameResult::Moved;
 	}
 
 	std::error_code ec;
-	if (!bufferedCopyWithProgress(paths.srcPath, paths.destPath, ctx.completedBytes, ec, ctx.recovery)) {
+	if (!bufferedCopyWithProgress(paths.srcPath, paths.destPath, ctx.completedBytes, ec, ctx.recovery, ctx.policy)) {
 		return logOperationResult(ctx, paths, false, ec);
 	}
-	if (!fs::remove(paths.srcPath, ec)) {
+	if (!ctx.policy.unchanged(paths.srcPath) || !fs::remove(paths.srcPath, ec)) {
 		reportRetainedSource(ctx, paths);
 		return true;
 	}

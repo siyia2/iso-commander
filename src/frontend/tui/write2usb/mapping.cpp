@@ -522,6 +522,21 @@ namespace {
 		}
 		return checkedPairs;
 	}
+
+	/** @brief Bind each accepted mapping to the target metadata seen at confirmation. */
+	bool attachTargets(std::vector<std::pair<IsoInfo, std::string>>& pairs,
+		const std::vector<DeviceIdentity>& identities,
+		const std::vector<std::pair<std::string, std::uint64_t>>& sizes) {
+		for (auto& [iso, device] : pairs) {
+			const auto id = std::ranges::find(identities, device, &DeviceIdentity::first);
+			const auto size = std::ranges::find(sizes, device, &std::pair<std::string, std::uint64_t>::first);
+			if (id == identities.end() || size == sizes.end()) {
+				return false;
+			}
+			iso.target = {size->second, id->second};
+		}
+		return true;
+	}
 } // namespace
 
 /**
@@ -533,8 +548,8 @@ namespace {
  * for final user confirmation. After confirmation, compares selected targets against their
  * recorded generation (when available), capacity and model, then repeats mapping validation.
  * Any failure rejects the entire batch and returns to selection; unrelated device changes
- * do not invalidate confirmed targets. The check does not bind the device generation to
- * a subsequently opened descriptor.
+ * do not invalidate confirmed targets. The writer checks the confirmed capacity and available
+ * generation on the opened device.
  *
  * @param discover Callback that supplies the available USB devices.
  * @param noPermissions Whether the caller lacks authorization to write the devices.
@@ -625,6 +640,9 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 			auto checkedPairs = revalidateConfirmedMappings(deviceMap, sortedIsos, validate,
 				noPermissions, validPairs.size(), validationErrors, validateConfirmed, sizes);
 			if (validationErrors.empty()) {
+				if (!attachTargets(checkedPairs, deviceIdentities, sizes)) {
+					return {};
+				}
 				setupSignalHandlerCancellations();
 				GlobalState::g_operationCancelled.store(false);
 				return checkedPairs;

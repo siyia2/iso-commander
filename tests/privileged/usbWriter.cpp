@@ -13,10 +13,14 @@ import isocmd.backend.infra.cancellation;
 
 using namespace isocmd_tests;
 namespace isocmd_tests {
+	TargetSnapshot targetRaces(const fs::path& iso, const std::string& device, int pinned);
 	/**
 	 * @brief Checks a real mount and unmount using the private namespace fixture.
 	 */
 	int mountTest();
+
+	/** @brief Checks the mount requests made for each disk image layout. */
+	int detectionTest();
 
 	/**
 	 * @brief Runs the selected Windows layout and write mode against a validated disposable loop.
@@ -392,7 +396,9 @@ static void checkRawWrite(const fs::path& sandbox, const std::string& device, in
 	}
 	image.replace(32768, 6, "\001CD001", 6);
 	const auto src = sandbox/"source.iso"; CHECK(!fs::exists(src)); writeFile(src, image);
+	const auto target = targetRaces(src, device, pinnedFd);
 	std::vector<ProgressInfo> progress; progress.emplace_back("source.iso", device, "test", src.string());
+	progress.front().target = target;
 	CHECK(writeIsoToDevice(src.string(), device, 0, progress));
 	CHECK(progress[0].completed && !progress[0].failed && progress[0].progress == 100);
 	const std::size_t padded = (image.size()+sector-1)/sector*sector;
@@ -423,24 +429,8 @@ static int checkRawLoop(int fd, const posix::Stat& bs) {
 	return sector;
 }
 
-/**
- * @brief Run the privileged USB tests and return their exit status.
- */
-int main(int argc, char** argv) {
-	// The namespace runner can verify aliases without performing any writes.
-	if (posix::geteuid() != 0) {
-		return 2;
-	}
-	if (argc == 2 && std::string_view(argv[1]) == "--mount-test") {
-		return mountTest();
-	}
-	if (argc == 5 && std::string_view(argv[1]) == "--windows-test") {
-		return windowsWriterTest(argv[2], argv[3], argv[4]);
-	}
-	const bool verifyOnly = argc == 4 && std::string_view(argv[1]) == "--verify-loop";
-	if (argc != 2 && !verifyOnly) {
-		return 2;
-	}
+/** @brief Validate the disposable loop and optionally run raw write tests. */
+static int runRawLoopTest(char** argv, bool verifyOnly) {
 	try {
 		const char* env = std::getenv("ISOCMD_TEST_SANDBOX"); CHECK(env);
 		const auto sandbox = fs::canonical(env);
@@ -459,4 +449,28 @@ int main(int argc, char** argv) {
 		checkRawWrite(sandbox, device, pinned.fd, sector);
 		return 0;
 	} catch (const std::exception& e) { std::cerr << isocmd_tests::failureReport("privileged", e.what()); return 1; }
+}
+
+/**
+ * @brief Run the privileged USB tests and return their exit status.
+ */
+int main(int argc, char** argv) {
+	// The namespace runner can verify aliases without performing any writes.
+	if (posix::geteuid() != 0) {
+		return 2;
+	}
+	if (argc == 2 && std::string_view(argv[1]) == "--mount-test") {
+		return mountTest();
+	}
+	if (argc == 2 && std::string_view(argv[1]) == "--detection-test") {
+		return detectionTest();
+	}
+	if (argc == 5 && std::string_view(argv[1]) == "--windows-test") {
+		return windowsWriterTest(argv[2], argv[3], argv[4]);
+	}
+	const bool verifyOnly = argc == 4 && std::string_view(argv[1]) == "--verify-loop";
+	if (argc != 2 && !verifyOnly) {
+		return 2;
+	}
+	return runRawLoopTest(argv, verifyOnly);
 }

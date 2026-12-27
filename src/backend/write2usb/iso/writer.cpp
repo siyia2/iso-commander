@@ -70,6 +70,14 @@ namespace {
 			FdGuard& operator=(const FdGuard&) = delete;
 		};
 
+		/** @brief Serialize cooperating writers across all stages, including external formatters. */
+		bool lockWriter(int fd) {
+			posix::FileLock lock{};
+			lock.l_type = posix::kF_WRLCK;
+			lock.l_whence = posix::kSEEK_SET;
+			return fd >= 0 && posix::fcntl(fd, posix::kF_OFD_SETLK, &lock) == 0;
+		}
+
 		/**
 		 * @brief Determines the alignment required for raw direct I/O.
 		 *
@@ -439,7 +447,8 @@ namespace {
  * NTFS layout. Everything else is written as a raw image using O_DIRECT and O_EXCL.
  * The raw destination is exclusively claimed for writing and optional verification;
  * conflicting claims cause open to fail. The descriptor guard releases the claim on exit.
- * This does not verify the selected disk generation or prevent physical removal.
+ * Both paths check capacity and any captured generation on the opened device.
+ * An advisory open-file-description lock serializes cooperating writers on the same node.
  * Both the source ISO and raw destination descriptors use O_CLOEXEC.
  * The Windows writer does not use this raw destination open; it claims the
  * target separately during signature wiping.
@@ -495,6 +504,10 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	}
 
 	if (iso_detect::hasWindowsInstallSignatures(iso.fd, sb.st_size)) {
+		io::FdGuard claim(posix::open(device.c_str(), posix::kO_RDWR | posix::kO_CLOEXEC));
+		if (!io::lockWriter(claim.fd)) {
+			return row.fail();
+		}
 		return writeWindowsIsoToDevice(isoPath, device, progressIndex, progressData);
 	}
 
@@ -508,7 +521,7 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	}
 	io::FdGuard dev(posix::open(device.c_str(),
 		(row.verifyRequested ? posix::kO_RDWR : posix::kO_WRONLY) | posix::kO_DIRECT | posix::kO_EXCL | posix::kO_CLOEXEC));
-	if (dev.fd == -1) {
+	if (!io::lockWriter(dev.fd)) {
 		return row.fail();
 	}
 
@@ -523,6 +536,10 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 	}
 
 	const std::uint64_t paddedSize = ((fileSize + sectorSize - 1) / sectorSize) * sectorSize;
+
+	if (row.target.check(dev.fd) < paddedSize) {
+		return row.fail();
+	}
 
 	const auto alignment = static_cast<std::size_t>(sectorSize);
 	const auto bufferSize = std::max(alignment, io::kDesiredBuffer / alignment * alignment);

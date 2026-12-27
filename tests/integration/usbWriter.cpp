@@ -68,3 +68,32 @@ namespace isocmd_tests {
 		CHECK(total == 0 && !fs::exists(fat/"cancelled"));
 	}
 } // namespace isocmd_tests
+
+namespace isocmd_tests {
+	/** @brief Exercise the pre-wipe estimator without allocating multi-gigabyte files. */
+	void windowsCapacity() {
+		using namespace write2usb_detail;
+		constexpr auto mib = 1024ULL * 1024;
+		constexpr auto full = IsoType::WindowsInstall, single = IsoType::FatOnly;
+		std::vector<IsoCopyEntry> fat{{{}, {}, 128 * mib, false}};
+		std::vector<IsoCopyEntry> ntfs{{{}, {}, 220 * mib, false}};
+		CHECK(payloadFits(full, 1280 * mib, fat, ntfs));
+		CHECK(!payloadFits(full, 1026 * mib, fat, ntfs));
+		ntfs.front().size = 255 * mib;
+		CHECK(!payloadFits(full, 1280 * mib, fat, ntfs));
+		ntfs.front().size = 250 * mib;
+		CHECK(!payloadFits(full, 1280 * mib, fat, ntfs));
+		ntfs.front().size = 128 * mib;
+		fat.push_back({{}, {}, 900 * mib, false});
+		CHECK(!payloadFits(full, 8192 * mib, fat, ntfs));
+		fat.resize(1);
+		fat.front().size = 0xffffffffULL;
+		CHECK(payloadFits(single, 8192 * mib, fat, {}));
+		++fat.front().size;
+		CHECK(!payloadFits(single, 8192 * mib, fat, {}));
+		fat.front().size = 100 * mib;
+		CHECK(!payloadFits(single, 103 * mib, fat, {}));
+		ntfs.front().size = std::numeric_limits<std::uint64_t>::max();
+		CHECK(!payloadFits(full, 8192 * mib, fat, ntfs));
+	}
+} // namespace isocmd_tests

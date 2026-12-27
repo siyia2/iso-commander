@@ -18,25 +18,8 @@ import isocmd.backend.infra.cancellation;
 import isocmd.backend.ops.shared.results;
 
 /**
- * @brief Checks if a directory is empty.
- * @details Used primarily to determine if a mount point can be safely removed
- * if a umount2 call fails but the directory contains no data.
- *
- * @param path The absolute path to the directory.
- * @return True if the directory exists and contains no entries, false otherwise.
- */
-static bool isDirectoryEmpty(const std::string& path) {
-	if (!std::filesystem::exists(path)) {
-		return false;
-	}
-
-	return std::filesystem::directory_iterator(path) ==
-		std::filesystem::directory_iterator();
-}
-
-/**
  * @brief Attempts to unmount one ISO and remove its mount point directory.
- * @return True on successful unmount or if the directory is already empty.
+ * @return True on successful unmount or removal of a stale empty directory.
  */
 static bool tryUnmountISO(const std::string& isoDir) {
 	// Allocate an isolated libmount context for this mount point.
@@ -52,11 +35,10 @@ static bool tryUnmountISO(const std::string& isoDir) {
 	const int result = mnt_context_umount(ctx);
 	mnt_free_context(ctx);
 
-	if (result == 0 || isDirectoryEmpty(isoDir)) {
-		posix::rmdir(isoDir.c_str());
-		return true;
-	}
-	return false;
+	// An empty filesystem can still be mounted. Only count stale-directory
+	// cleanup when the kernel actually removes the directory.
+	const bool removed = posix::rmdir(isoDir.c_str()) == 0;
+	return result == 0 || removed;
 }
 
 /**

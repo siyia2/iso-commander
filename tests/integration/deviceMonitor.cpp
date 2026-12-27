@@ -255,6 +255,32 @@ namespace isocmd_tests {
 			expect(monitor, false, true);
 		}
 
+		/** @brief Feed real monitor results into the scheduler across loss and permanent failure. */
+		void fallbackAfterLoss() {
+			using namespace std::chrono_literals;
+			using Schedule = WriteDeviceMonitor::RefreshSchedule;
+			using Action = Schedule::Action;
+			Fixture f;
+			Monitor monitor(true);
+			constexpr std::chrono::steady_clock::time_point start{};
+			Schedule schedule(start, monitor.active());
+			const auto tick = [&](auto elapsed) {
+				const auto changes = monitor.changes();
+				return schedule.tick(start + elapsed, changes, monitor.active(), true);
+			};
+			f.receiveError = posix::kENOBUFS;
+			f.deviceEvents = posix::kPOLLERR;
+			CHECK(tick(10ms) == Action::Discover && monitor.active());
+			f.send(usb);
+			CHECK(tick(20ms) == Action::Discover);
+			f.receiveError = posix::kEIO;
+			f.deviceEvents = posix::kPOLLIN;
+			CHECK(tick(30ms) == Action::Discover && !monitor.active());
+			CHECK(tick(329ms) == Action::None);
+			CHECK(tick(330ms) == Action::Discover);
+			CHECK(tick(630ms) == Action::Discover);
+		}
+
 		/** @brief A failed readiness check must not force discovery on every editor tick. */
 		void pollFailure(int error) {
 			Fixture f;
@@ -300,6 +326,7 @@ namespace isocmd_tests {
 		sendersAndTruncation();
 		boundedDrain();
 		recovery();
+		fallbackAfterLoss();
 		pollFailure(posix::kEIO);
 		pollFailure(posix::kEINTR);
 		descriptorFailure(posix::kPOLLHUP);

@@ -139,6 +139,16 @@ namespace isocmd_tests {
 			CHECK(completed.load() == 0 && !fs::exists(output));
 		};
 		auto bad = valid;
+		// ETN2 offset plus length must not wrap into an apparently valid range.
+		bad.replace(payload.size() + 8, 8, 8, '\xff');
+		reject(bad);
+		bad = valid;
+		bad.replace(payload.size() + 16, 8, 8, '\xff');
+		reject(bad);
+		bad = valid;
+		bad.replace(bad.size() - 8, 8, 8, '\xff');
+		reject(bad);
+		bad = valid;
 		bad.back() = '\xff'; // metadata offset outside the chunk chain
 		reject(bad);
 		bad = valid;

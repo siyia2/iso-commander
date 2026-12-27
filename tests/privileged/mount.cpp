@@ -12,6 +12,7 @@ import isocmd.backend.ops.mounts.mount;
 import isocmd.backend.ops.mounts.umount;
 
 namespace isocmd_tests {
+	void unmountFaults();
 	/**
 	 * @brief Validates the private mount namespace and returns the sandbox path.
 	 */
@@ -73,6 +74,7 @@ namespace isocmd_tests {
 	int mountTest() {
 		try {
 			const auto sandbox = validateMountSandbox();
+			unmountFaults();
 			checkMountLifecycle(sandbox);
 			std::cout << "PASS: ISO mount, read and unmount in private namespace\n";
 			return 0;

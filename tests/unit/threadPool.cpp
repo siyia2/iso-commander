@@ -494,6 +494,52 @@ namespace isocmd_tests {
 		checkBusyGrowth();
 	}
 
+	/** @brief Race growth and shutdown while an already-running task throws. */
+	static void checkResizeShutdown() {
+		for (int round = 0; round < 16; ++round) {
+			ThreadPool pool(2);
+			std::latch ready(3), start(1);
+			auto job = pool.enqueue([&] {
+				ready.count_down();
+				start.wait();
+				throw std::runtime_error("active task");
+			});
+			auto resize = std::async(std::launch::async, [&] {
+				ready.count_down();
+				start.wait();
+				try {
+					pool.resize(round % 2 ? 1 : 5);
+				} catch (const std::logic_error& e) {
+					CHECK(std::string_view(e.what()).contains("shutdown"));
+				}
+			});
+			std::jthread stop([&] {
+				ready.count_down();
+				start.wait();
+				pool.shutdown();
+			});
+			ready.wait();
+			start.count_down();
+			stop.join();
+			resize.get();
+			CHECK(pool.isIdle());
+			bool propagated = false;
+			try {
+				job.get();
+			} catch (const std::runtime_error& e) {
+				propagated = std::string_view(e.what()) == "active task";
+			}
+			CHECK(propagated);
+			bool rejected = false;
+			try {
+				pool.resize(1);
+			} catch (const std::logic_error&) {
+				rejected = true;
+			}
+			CHECK(rejected);
+		}
+	}
+
 	/**
 	 * @brief Exercise thread pool stress and shutdown.
 	 */
@@ -527,6 +573,7 @@ namespace isocmd_tests {
 			}
 		}
 		checkLiveResize();
+		checkResizeShutdown();
 		checkPendingShutdown();
 		checkShutdownIdlePublication();
 		checkResultLifetime();

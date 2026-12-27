@@ -463,7 +463,9 @@ of destructive operation logic.
 filesystem/mount parameters, checks existing mounts and performs the actual mount
 using libmount. Mount targets are created under `/mnt/ISOs/`, with a deterministic
 path-derived suffix to distinguish identical filenames. `ops/mounts/umount.cpp` handles
-unmounting and mount-directory cleanup.
+unmounting and mount-directory cleanup. After a failed lazy detach, an empty
+directory counts as stale only if the kernel actually removes it. An empty
+filesystem can still be mounted.
 
 [`src/backend/ops/cpMvRm/engine.cpp`](src/backend/ops/cpMvRm/engine.cpp) contains common dispatch and verbose result reporting.
 A `Transfer` tracks one source across destinations, including whether a
@@ -511,6 +513,13 @@ partial requiring manual cleanup, including if interrupted before marking or
 between marker removal and publication. A later batch can reclaim marked
 partials left by a killed worker.
 Only a complete, successfully closed file may be renamed to its destination.
+Without overwrite permission, copies and same-device moves use Linux
+`renameat2(RENAME_NOREPLACE)` so a destination that appears after validation
+survives. Filesystems without support fail safely. Before publication, rename
+or move-source removal, the transfer compares the original device, inode,
+size and modification time with the current source path. These checks detect
+ordinary replacements and edits. They cannot exclude a change after the last
+check or an edit that leaves all compared metadata unchanged.
 Cancellation and errors must not be reported as successful copies. Use filesystem paths rather than string
 concatenation when constructing destination paths.
 
@@ -673,18 +682,29 @@ writes use `buildProgressRows()` and `submitWriteTasks()` in `frontend/util/writ
   After confirmation the selected targets are checked for identity, capacity
   and model changes. Validation repeats with fresh sizes and one mount snapshot.
   The first failure rejects the batch. Unrelated device changes do not invalidate
-  a selection. The final check does not bind the opened device to a generation.
+  a selection. The CLI and TUI carry the validated capacity and optional disk
+  sequence through each mapping into its progress row. Writers compare those
+  values with the opened disk using `BLKGETSIZE64` and, when available at
+  selection, `BLKGETDISKSEQ`. A failed comparison rejects the operation.
 - `frontend/tui/write2usb/workflow.cpp`: interactive selection and confirmation orchestration.
 - `frontend/util/write2usb/dispatch.cpp`: task submission, batch synchronization and cancellation/draining.
 - `frontend/util/write2usb/screen.cpp`: per-device progress rows, screen repaint and resize handling.
 - `frontend/util/write2usb/truncate.cpp`: ISO filename truncation with extension preservation and a minimum stem length.
-- `iso/writer.cpp`: common `writeIsoToDevice()` entry point and raw ISO streaming. The source ISO is opened with `O_RDONLY | O_CLOEXEC`. The raw destination is opened with `O_DIRECT | O_EXCL | O_CLOEXEC`; a conflicting block-device claim causes opening to fail. The descriptor and exclusive claim are retained through writing and optional verification and released by the descriptor guard. Windows media are dispatched before this open and retain their separate multi-stage access lifecycle. Exclusive claiming does not verify device generation or prevent physical removal.
+- `iso/writer.cpp`: common `writeIsoToDevice()` entry point and raw ISO streaming. The source ISO is opened with `O_RDONLY | O_CLOEXEC`. The raw destination is opened with `O_DIRECT | O_EXCL | O_CLOEXEC`; a conflicting block-device claim causes opening to fail. The descriptor and exclusive claim are retained through writing and optional verification and released by the descriptor guard. Windows media are dispatched before this open and retain their separate multi-stage access lifecycle. Both paths hold an advisory open-file-description write lock for the operation. This serializes cooperating writers opening the same device node. Other applications and distinct device nodes can bypass that lock.
 - `windows/writer.cpp`: Windows media classification, partitioning, formatting,
   mount lifecycle, copy orchestration and verification. Signature wiping opens the
   target with `O_RDWR | O_EXCL | O_CLOEXEC` and fails before wiping if the
   exclusive claim cannot be acquired. The probe and descriptor are released
   before partitioning with `parted`; the claim does not span the entire Windows
-  writing workflow.
+  writing workflow. Each partitioning and formatting attempt rechecks the
+  whole device before spawning the helper. A physical swap after a check and
+  before the helper opens its path remains possible.
+- `windows/capacity.cpp` uses the same file lists as the copy engine. Before
+  wiping, the writer checks the FAT32 file limit and separate volume budgets,
+  including the 1 GiB ESP for full installations, GPT space, allocation
+  rounding, directory records and estimated filesystem overhead. FAT reserves
+  1 MiB plus 2% and NTFS reserves 16 MiB plus 1%. These estimates can reject
+  tight layouts and cannot guarantee that formatting or copying will succeed.
 - `windows/engine.cpp`: actual file and directory copy engine, buffered
   and direct I/O, alignment, short-write recovery and exact-length finalization.
 - `iso/detection.cpp`: ISO 9660 and UDF descriptor checks and Windows media detection.
@@ -784,8 +804,8 @@ queue is destroyed after all workers join.
 | Claim | A single CAS transfers one pending credit to active without changing the stop bit or worker limit; it cannot claim above that limit. Credits are aggregate, not tied to particular nodes. |
 | Completion | Release the active credit after invocation; notify idle waiters on the transition to zero pending and active credits. |
 | Idle | A snapshot, not a barrier against future submissions. Never wait for global idle from a pool worker. |
-| Resize | The owner serializes resizing with shutdown; the limit is published in the packed state and excess workers retire between tasks. Queue and pool identity remain stable. Growth starts missing workers before publishing the new limit. |
-| Shutdown | Owner serializes shutdown, stops and joins producers first, then joins workers and abandons queued jobs. Abandoned futures report `broken_promise`. No submission after shutdown. |
+| Resize | The lifecycle mutex serializes resizing, retired-worker cleanup and shutdown. The limit is published in the packed state and excess workers retire between tasks. Queue and pool identity remain stable. Growth starts missing workers before publishing the new limit. |
+| Shutdown | The owner stops and joins producers before shutdown. Shutdown joins workers and abandons queued jobs. Abandoned futures report `broken_promise`. No submission after shutdown. |
 | Queue reclamation | Hazard publication, root validation, unlink and reclamation scans use sequential consistency. Do not weaken these operations independently. Slot ownership protects retired lists; slots remain linked until teardown. |
 | Borrowed data | Declare `WorkerGroup` after captured state; keep the pool alive through group destruction. Do not wait on same-pool work from a worker if progress depends on available workers. |
 
@@ -794,8 +814,11 @@ before propagating the exception. Failed growth preserves the previous limit;
 partially started excess workers retire. The owner joins retired workers before
 resizing and after the user dismisses a cap update or a reset that changed
 the cap. Workers still finishing jobs are skipped. Remaining handles are
-joined before slot reuse or at shutdown. The worker lifecycle mutex is not used for
-normal claims or submission. Shutdown is sequentially idempotent.
+joined before slot reuse or at shutdown. The lifecycle mutex is separate from the
+worker slot mutex so retiring workers can finish while the owner joins them.
+Normal claims and submissions do not take the lifecycle mutex. A resize that
+loses the race with shutdown throws `std::logic_error`. Repeated shutdown is
+safe. Lifecycle calls must come from outside the worker pool.
 
 ### Operation scheduling and shared state
 

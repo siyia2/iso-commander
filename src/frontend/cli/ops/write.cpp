@@ -15,6 +15,7 @@ import isocmd.backend.threadpool.threadpool;
 import isocmd.frontend.util.display.themes;
 import isocmd.backend.write2usb.state.draining;
 import isocmd.backend.write2usb.device.pairValidation;
+import isocmd.backend.write2usb.device.discovery;
 import isocmd.backend.write2usb.iso.writer;
 import isocmd.frontend.util.write2usb.dispatch;
 import isocmd.backend.write2usb.state.task;
@@ -126,13 +127,13 @@ static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs
  * @param wt The active write theme configuration for styling error messages.
  * @param[out] errors Collection accumulating formatted validation error strings.
  * @param[out] devices Output vector populated with validated canonical device paths.
- * @param[out] deviceSizes Output vector populated with the capacities (in bytes) of validated devices.
+ * @param[out] targets Validated capacities and available disk generations.
  */
 static void validateDevices(const std::vector<std::string>& devArgs,
 	const WriteTheme& wt,
 	std::vector<std::string>& errors,
 	std::vector<std::string>& devices,
-	std::vector<std::uint64_t>& deviceSizes) {
+	std::vector<TargetSnapshot>& targets) {
 	using namespace WriteValidation;
 	std::unordered_set<std::string> seen;
 	for (const auto& raw : devArgs) {
@@ -144,13 +145,14 @@ static void validateDevices(const std::vector<std::string>& devArgs,
 			errors.push_back(UsbDiagnosticPresentation::pathErr(wt, raw, " is listed more than once"));
 			continue;
 		}
+		const auto sequence = captureDeviceIdentities({dev}).front().second;
 		std::uint64_t size = 0;
 		if (auto err = checkDevice(dev, raw, size)) {
 			errors.push_back(formatUsbValidationDiagnostic(*err));
 			continue;
 		}
 		devices.push_back(dev);
-		deviceSizes.push_back(size);
+		targets.push_back({size, sequence});
 	}
 }
 
@@ -209,18 +211,18 @@ int handleWriteUsb(const ParsedArgs& args) {
 	std::vector<IsoInfo> isos = validateIsos(isoArgs, wt, errors);
 
 	std::vector<std::string> devices;
-	std::vector<std::uint64_t> deviceSizes;
-	validateDevices(devArgs, wt, errors, devices, deviceSizes);
+	std::vector<TargetSnapshot> targets;
+	validateDevices(devArgs, wt, errors, devices, targets);
 
 	std::vector<std::pair<IsoInfo, std::string>> pairs;
 	if (errors.empty()) {
 		pairs.reserve(devices.size());
 		for (std::size_t d = 0; d < devices.size(); ++d) {
 			const auto& iso = isos.size() == 1 ? isos.front() : isos[d];
-			if (auto error = checkCapacity(iso, devices[d], deviceSizes[d])) {
+			if (auto error = checkCapacity(iso, devices[d], targets[d].capacity)) {
 				errors.push_back(formatUsbValidationDiagnostic(*error));
 			} else {
-				pairs.emplace_back(iso, devices[d]);
+				pairs.emplace_back(iso, devices[d]).first.target = targets[d];
 			}
 		}
 	}

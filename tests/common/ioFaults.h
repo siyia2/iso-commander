@@ -94,8 +94,8 @@ namespace isocmd_tests::io_faults {
 			if (posix::fstat(fd, &value) != 0) {
 				throw std::runtime_error("fault target fstat failed");
 			}
-			if (!posix::isRegular(value.st_mode) && !posix::isBlock(value.st_mode)) {
-				throw std::runtime_error("fault target must be a regular file or verified block device");
+			if (!posix::isRegular(value.st_mode) && !posix::isDirectory(value.st_mode) && !posix::isBlock(value.st_mode)) {
+				throw std::runtime_error("fault target must be a regular file, directory or verified block device");
 			}
 		}
 
@@ -107,6 +107,11 @@ namespace isocmd_tests::io_faults {
 
 	struct Rule {
 		std::optional<Identity> target;
+		/**
+		 * Alternative to target for files whose names the production code chooses:
+		 * match only writable regular files directly inside this directory.
+		 */
+		std::string directory;
 		std::vector<Step> steps;
 		std::atomic<std::size_t> calls{0};
 		/**
@@ -127,6 +132,20 @@ namespace isocmd_tests::io_faults {
 		 */
 		void set(const Identity& identity, std::initializer_list<Step> sequence) {
 			target = identity;
+			directory.clear();
+			steps = sequence;
+			calls = 0;
+			statusFlags = -1;
+			descriptorFlags = -1;
+			effects = 0;
+		}
+
+		/**
+		 * @brief Install faults for output files created inside a private fixture directory.
+		 */
+		void setOutputsIn(const std::filesystem::path& fixtureDirectory, std::initializer_list<Step> sequence) {
+			target.reset();
+			directory = std::filesystem::canonical(fixtureDirectory).string();
 			steps = sequence;
 			calls = 0;
 			statusFlags = -1;

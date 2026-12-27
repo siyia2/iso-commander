@@ -95,6 +95,20 @@ export {
 		FileOperationProgress& progress);
 
 
+	/** @brief Preserve the overwrite decision and original source metadata across a transfer. */
+	struct CopyPolicy {
+		bool overwrite = true;
+		const posix::Stat* original = nullptr;
+
+		/** @brief Check the source before publishing, renaming or deleting it. */
+		bool unchanged(const fs::path& path) const;
+
+		/** @brief Apply the overwrite decision atomically for a final rename or a copied file. */
+		int publish(int dir, const char* from, const char* to) const {
+			return overwrite ? posix::renameat(dir, from, dir, to) : posix::renameNoReplace(dir, from, to);
+		}
+	};
+
 	/**
 	 * @brief Source/destination paths plus the display strings used in messages.
 	 *
@@ -176,6 +190,7 @@ export {
 		std::atomic<std::size_t>* completedBytes = nullptr;
 		std::atomic<std::size_t>* cancelledTasks = nullptr;
 		CopyRecovery* recovery = nullptr;
+		CopyPolicy policy{};
 
 		/** @brief Publish each full batch of 50 transfer diagnostics. */
 		void record(diagnostics::TransferRecord entry);
@@ -195,7 +210,8 @@ export {
 		const fs::path& dst,
 		std::atomic<std::size_t>* completedBytes,
 		std::error_code& ec,
-		CopyRecovery* recovery = nullptr
+		CopyRecovery* recovery = nullptr,
+		CopyPolicy policy = {}
 	);
 
 	/**
@@ -204,10 +220,11 @@ export {
 	bool logOperationResult(OperationContext& ctx, const TransferPaths& paths,
 	                        bool success, const std::error_code& ec);
 
-	/**
-	 * @brief Attempt a rename and account for the full file on success.
-	 */
-	bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize);
+	/** @brief Only a fallback result permits a buffered copy. */
+	enum class RenameResult { Moved, Conflict, Fallback };
+
+	/** @brief Account for successful moves and late no-overwrite conflicts. */
+	RenameResult renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize);
 
 	/**
 	 * @brief Performs a buffered copy to one destination and reports its result.

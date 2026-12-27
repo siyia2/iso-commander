@@ -12,6 +12,18 @@ import std;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.platform.posix;
 
+/** @brief Refuse a replaced, resized or modified source even after a complete read. */
+bool CopyPolicy::unchanged(const fs::path& path) const {
+	if (!original) {
+		return true;
+	}
+	posix::Stat now{};
+	return posix::stat(path.c_str(), &now) == 0 &&
+		now.st_dev == original->st_dev && now.st_ino == original->st_ino &&
+		now.st_size == original->st_size && now.st_mtim.tv_sec == original->st_mtim.tv_sec &&
+		now.st_mtim.tv_nsec == original->st_mtim.tv_nsec;
+}
+
 namespace {
 	constexpr std::size_t bufferSize = 4 * 1024 * 1024;
 
@@ -166,9 +178,7 @@ namespace {
 	 * @brief Reject read errors and verify the expected byte count when available.
 	 */
 	std::error_code copyContents(std::ifstream& source, int output, char* buffer,
-		const fs::path& path, std::atomic<std::size_t>* progress) {
-		std::error_code sizeError;
-		const auto expected = fs::file_size(path, sizeError);
+		const posix::Stat& original, std::atomic<std::size_t>* progress) {
 		std::uintmax_t copied = 0;
 		const auto ioError = std::make_error_code(std::errc::io_error);
 		while (!copyCancelled()) {
@@ -191,7 +201,7 @@ namespace {
 		if (copyCancelled()) {
 			return std::make_error_code(std::errc::operation_canceled);
 		}
-		if (!sizeError && copied != expected) {
+		if (posix::isRegular(original.st_mode) && copied != static_cast<std::uintmax_t>(original.st_size)) {
 			return ioError;
 		}
 		return {};
@@ -199,7 +209,7 @@ namespace {
 
 	/** @brief Publish or discard the partial using only names relative to the destination directory. */
 	std::error_code finishCopy(int dirFd, const fs::path& tmp, const fs::path& name,
-		CopyFd& output, bool marked, std::error_code failure) {
+		CopyFd& output, bool marked, std::error_code failure, const fs::path& src, CopyPolicy policy) {
 		if (!failure && marked && posix::fremovexattr(output.fd, copyMarker) != 0) {
 			failure = {posix::error(), std::generic_category()};
 		}
@@ -209,7 +219,10 @@ namespace {
 		if (!failure && copyCancelled()) {
 			failure = std::make_error_code(std::errc::operation_canceled);
 		}
-		if (!failure && posix::renameat(dirFd, tmp.c_str(), dirFd, name.c_str()) != 0) {
+		if (!failure && !policy.unchanged(src)) {
+			failure = std::make_error_code(std::errc::io_error);
+		}
+		if (!failure && policy.publish(dirFd, tmp.c_str(), name.c_str()) != 0) {
 			failure = {posix::error(), std::generic_category()};
 		}
 		if (failure) {
@@ -224,10 +237,18 @@ namespace {
  * A failed open never gives us ownership of an existing partial file.
  */
 bool bufferedCopyWithProgress(const fs::path& src, const fs::path& dst,
-	std::atomic<std::size_t>* completedBytes, std::error_code& ec, CopyRecovery* recovery) {
+	std::atomic<std::size_t>* completedBytes, std::error_code& ec, CopyRecovery* recovery, CopyPolicy policy) {
 	if (copyCancelled()) {
 		ec = std::make_error_code(std::errc::operation_canceled);
 		return false;
+	}
+	posix::Stat initial{};
+	if (!policy.original) {
+		if (posix::stat(src.c_str(), &initial) != 0) {
+			ec = {posix::error(), std::generic_category()};
+			return false;
+		}
+		policy.original = &initial;
 	}
 	auto inputBuffer = std::make_unique_for_overwrite<char[]>(bufferSize);
 	std::ifstream input;
@@ -258,8 +279,8 @@ bool bufferedCopyWithProgress(const fs::path& src, const fs::path& dst,
 		return false;
 	}
 	const bool marked = markCopyTemp(output.fd, tmp);
-	auto failure = copyContents(input, output.fd, inputBuffer.get(), src, completedBytes);
-	ec = finishCopy(parent.fd, tmp, dst.filename(), output, marked, failure);
+	auto failure = copyContents(input, output.fd, inputBuffer.get(), *policy.original, completedBytes);
+	ec = finishCopy(parent.fd, tmp, dst.filename(), output, marked, failure, src, policy);
 	return !ec;
 }
 
@@ -280,6 +301,6 @@ bool bufferedCopyWithProgress(const fs::path& src, const fs::path& dst,
  */
 bool performBufferedCopyOperation(OperationContext& ctx, const TransferPaths& paths) {
 	std::error_code ec;
-	const bool copied = bufferedCopyWithProgress(paths.srcPath, paths.destPath, ctx.completedBytes, ec, ctx.recovery);
+	const bool copied = bufferedCopyWithProgress(paths.srcPath, paths.destPath, ctx.completedBytes, ec, ctx.recovery, ctx.policy);
 	return logOperationResult(ctx, paths, copied, ec);
 }

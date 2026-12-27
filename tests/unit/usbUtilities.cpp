@@ -189,9 +189,11 @@ namespace isocmd_tests {
 		std::stop_source stop;
 		row.cancelToken = stop.get_token();
 		row.bufferedWrites = true;
+		row.target = {65536, 42};
 		ProgressInfo moved(std::move(row));
 		row = std::move(moved);
 		CHECK(row.cancelToken.stop_possible() && row.bufferedWrites == true);
+		CHECK(row.target.capacity == 65536 && row.target.sequence == 42);
 		GlobalState::g_operationCancelled = true;
 		stop.request_stop();
 		GlobalState::g_operationCancelled = false;

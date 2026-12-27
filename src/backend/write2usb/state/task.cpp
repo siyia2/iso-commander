@@ -10,6 +10,19 @@ module isocmd.backend.write2usb.state.task;
 import std;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.units.size;
+import isocmd.backend.platform.posix;
+
+/** @brief Check the opened block device against the confirmed size and optional generation. */
+std::uint64_t TargetSnapshot::check(int fd) const {
+	std::uint64_t bytes = 0, current = 0;
+	if (posix::ioctl(fd, posix::kBLKGETSIZE64, &bytes) != 0 || (capacity && bytes != capacity)) {
+		return 0;
+	}
+	if (sequence && (posix::ioctl(fd, posix::kBLKGETDISKSEQ, &current) != 0 || current != *sequence)) {
+		return 0;
+	}
+	return bytes;
+}
 
 /** @brief Combine the source path and byte count with their display forms. */
 IsoInfo makeIsoInfo(const std::string& path, const std::filesystem::path& fsPath, std::uint64_t size) {
@@ -73,6 +86,7 @@ ProgressInfo::ProgressInfo(ProgressInfo&& other) noexcept
 	  sourcePath(std::move(other.sourcePath)),
 	  cancelToken(std::move(other.cancelToken)),
 	  bufferedWrites(other.bufferedWrites),
+	  target(other.target),
 	  verifyRequested(other.verifyRequested),
 	  verifying(other.verifying.load()),
 	  bytesVerified(other.bytesVerified.load()),

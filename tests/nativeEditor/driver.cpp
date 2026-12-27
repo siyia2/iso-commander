@@ -319,6 +319,9 @@ namespace {
 	void testBasicEditing(const posix::termios& before) {
 		readExpected("UTF8> ", "aΩz", before);
 		readExpected("EMPTY> ", "", before);
+		readExpected("BAD-CSI> ", "keep", before);
+		readExpected("BAD-SS3> ", "aXb", before);
+		readExpected("BAD-UTF8> ", "aΩ", before);
 		editorBindKey('X', hotkey);
 		readExpected("BYTE-HOTKEY> ", "page-command", before);
 		check(editorKeySequenceHandler("X") == hotkey, "session entry preserves custom binding");
@@ -783,6 +786,9 @@ int main() {
 		}
 		p.step("UTF8> ", "aéΩz\033[D\033[D\177\n");
 		p.step("EMPTY> ", "\n");
+		p.step("BAD-CSI> ", "keep\033[12;\n");
+		p.step("BAD-SS3> ", "ab\033O1;\033[DX\n");
+		p.step("BAD-UTF8> ", "a\033[;Ω\n");
 		p.step("BYTE-HOTKEY> ", "X");
 		p.step("BYTE-RESTORE> ", "X\n");
 		p.step("PASTE> ", "\033[200~a\nP?R/\r\n"+std::string(5000, 'b') + "\033[201~\n");

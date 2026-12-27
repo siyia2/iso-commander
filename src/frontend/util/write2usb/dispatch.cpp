@@ -63,6 +63,7 @@ namespace WriteExecution {
 		for (std::size_t idx : order) {
 			const auto& [iso, device] = validPairsIn[idx];
 			auto& row = progress.emplace_back(iso.filename, device, iso.sizeStr, iso.path);
+			row.target = iso.target;
 			row.verifyRequested = verify;
 			row.bufferedWrites = buffered;
 			if (screenSync) {
