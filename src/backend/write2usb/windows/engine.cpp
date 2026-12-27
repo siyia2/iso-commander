@@ -548,7 +548,13 @@ namespace windowsWriter_engine::copy {
 			return copyFileChunks(ctx, buffers);
 		}
 
-		/** @brief Open a regular ISO entry for sequential reads without following links. */
+		/**
+		 * @brief S07 — Recheck the opened source before copying its contents.
+		 *
+		 * Use @c O_NOFOLLOW for the final component and @c O_NONBLOCK to avoid
+		 * waiting for a FIFO writer. Verify the descriptor with @c fstat.
+		 * @return An open regular-file descriptor owned by the caller, or -1.
+		 */
 		int openCopySource(const IsoCopyEntry& entry) {
 			const int fd = posix::open(entry.src.c_str(),
 				posix::kO_RDONLY | posix::kO_NOFOLLOW | posix::kO_NONBLOCK | posix::kO_CLOEXEC);

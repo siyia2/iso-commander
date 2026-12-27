@@ -133,7 +133,15 @@ export namespace posix {
 	using ::recvfrom;
 	using ::renameat;
 
-	/** @brief Publish without replacing a directory entry created by a concurrent writer. */
+	/**
+	 * @brief S02 — Atomically publish without replacing an existing entry.
+	 *
+	 * @param dir Directory descriptor for @p from.
+	 * @param from Source name.
+	 * @param to Destination name.
+	 * @param targetDir Destination directory descriptor, or -1 to reuse @p dir.
+	 * @return Zero on success, or -1 with errno set. No overwrite fallback is used.
+	 */
 	inline int renameNoReplace(int dir, const char* from, const char* to, int targetDir = -1) noexcept {
 		return static_cast<int>(::syscall(SYS_renameat2, dir, from, targetDir == -1 ? dir : targetDir, to, RENAME_NOREPLACE));
 	}
@@ -228,6 +236,7 @@ export namespace posix {
 	inline constexpr auto kMNT_DETACH = MNT_DETACH;
 	inline constexpr auto kMSG_TRUNC = MSG_TRUNC;
 	inline constexpr auto kMS_NOATIME = MS_NOATIME;
+	/** @brief S01 — Retain internal mount restrictions when reopening partitions for readback. */
 	inline constexpr auto kSafeMount = MS_NOSUID | MS_NODEV | MS_NOEXEC;
 	inline constexpr auto kMS_RDONLY = MS_RDONLY;
 	inline constexpr auto kNCCS = NCCS;

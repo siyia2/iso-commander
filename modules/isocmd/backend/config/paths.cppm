@@ -11,7 +11,16 @@ import std;
 
 export {
 	namespace GlobalState {
-		/** @brief Require trusted directories and a private regular file for root state. */
+		/**
+		 * @brief S08 — Check whether privileged code may use a state path.
+		 *
+		 * @param path Configuration, database, lock or history filename.
+		 * @return True for non-root callers. For root, require an absolute path
+		 * with trusted existing components. The first missing component permits
+		 * creation. Other lookup failures reject the path.
+		 * @note This checks metadata at lookup time. It does not pin the path
+		 * or replace checks on the descriptor used for I/O.
+		 */
 		bool safeStatePath(const std::filesystem::path& path);
 
 		/** @brief Directory containing the ISO database and input history files. */

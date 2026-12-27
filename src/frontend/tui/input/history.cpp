@@ -52,7 +52,13 @@ namespace {
 		return std::tie(filterHistoryFilePath, MAX_HISTORY_PATTERN_LINES);
 	}
 
-	/** @brief Share the lock and stream lifetime. Only truncate after exclusive acquisition. */
+	/**
+	 * @brief S08 — Validate history ownership before reading or truncating.
+	 *
+	 * Open without following the last symlink. Require a singly linked regular
+	 * file owned by the effective user. Truncate only after obtaining the
+	 * exclusive lock on that same descriptor.
+	 */
 	void withHistoryFile(const std::string& path, bool writing, auto process) {
 		if (!GlobalState::safeStatePath(path)) {
 			return;
@@ -174,7 +180,7 @@ static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std:
  * If the configured max lines for this history type is 0, history is
  * disabled: the in-memory list is cleared and the file on disk is left
  * untouched. Otherwise creates the parent directory if absent, opens the
- * file with O_WRONLY | O_CREAT (mode 0644), takes an exclusive advisory lock
+ * file with creation mode 0600, validates its owner and takes an exclusive lock
  * (flock), and truncates it via ftruncate(). Iterates editorHistoryList() from
  * newest to oldest, deduplicating entries and stopping once maxLines unique
  * entries have been collected; the collected list is then reversed to
@@ -182,8 +188,8 @@ static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std:
  * the file is still truncated to zero, so an empty in-memory history
  * legitimately wipes the file.
  *
- * Any failure in open(), flock(), or ftruncate() returns without modifying
- * the file or the in-memory history.
+ * A rejected privileged path clears the in-memory history and skips the save.
+ * An open or lock failure prevents truncation of existing history.
  *
  * @param kind Selects folder-path or filter-term history.
  */

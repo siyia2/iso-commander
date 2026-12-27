@@ -10,7 +10,15 @@ export module isocmd.backend.text.strings;
 import std;
 
 export {
-	/** @brief Escape terminal control bytes in data before adding UI colors. */
+	/**
+	 * @brief S06 — Render ASCII control bytes as visible hexadecimal escapes.
+	 *
+	 * @param input Unstyled text such as a filename, device label or CLI argument.
+	 * @return A display copy with bytes 0x00 through 0x1F and 0x7F escaped.
+	 * Other bytes, including UTF-8 multibyte sequences, pass through unchanged.
+	 * @note Apply before adding ANSI colors. Keep the original value for
+	 * filesystem operations, device selection and persistence.
+	 */
 	inline std::string terminalText(std::string_view input) {
 		constexpr std::string_view hex = "0123456789ABCDEF";
 		std::string out;

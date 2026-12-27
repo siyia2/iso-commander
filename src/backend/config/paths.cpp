@@ -11,7 +11,14 @@ import std;
 import isocmd.backend.platform.posix;
 
 namespace GlobalState {
-	/** @brief Root must not follow user-controlled state paths, even through parent directories. */
+	/**
+	 * @brief S08 — Inspect each existing component with @c lstat when running as root.
+	 *
+	 * Reject links and non-root owners. Ancestors must be directories and
+	 * may be group- or world-writable only with the sticky bit set. An existing
+	 * final entry must be a regular file with one hard link and no group or
+	 * other write permission.
+	 */
 	bool safeStatePath(const std::filesystem::path& path) {
 		if (posix::geteuid() != 0) {
 			return true;

@@ -223,7 +223,13 @@ namespace {
 		return {};
 	}
 
-	/** @brief Publish or discard the partial using only names relative to the destination directory. */
+	/**
+	 * @brief S03 — Finalize a copy through its open file and directory descriptors.
+	 *
+	 * When running as root, attempt to restore the invoking owner on the
+	 * partial file before closing it. An ownership error alone does not fail
+	 * the copy. Recheck cancellation and source identity before publication.
+	 */
 	std::error_code finishCopy(int dirFd, const fs::path& tmp, const fs::path& name,
 		CopyFd& output, bool marked, std::error_code failure, const fs::path& src, CopyPolicy policy) {
 		if (!failure && marked && posix::fremovexattr(output.fd, copyMarker) != 0) {

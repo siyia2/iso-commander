@@ -203,6 +203,12 @@ namespace {
 
 		/**
 		 * @brief Runs an external command with stdout/stderr suppressed.
+		 *
+		 * @par S04 — Helper lookup
+		 * Accept a bare program name and search /usr/sbin, /usr/bin, /sbin and
+		 * /bin in that order. Pass an absolute path to @c posix_spawnp so the
+		 * parent PATH cannot select the executable. The child receives a fixed
+		 * PATH for any further helpers it launches.
 		 */
 		int runCommand(const std::vector<std::string>& args) {
 			if (args.empty() || args.front().contains('/') || windowsCancelled()) {
@@ -267,7 +273,13 @@ namespace {
 			return waitForCommand(pid);
 		}
 
-		/** @brief Recheck the whole disk before each destructive helper invocation. */
+		/**
+		 * @brief S10 — Recheck the whole disk before a destructive helper runs.
+		 *
+		 * Compare the opened device with the snapshot on each retry. The helper
+		 * opens its own path after this descriptor closes, so the check does
+		 * not hold a continuous exclusive claim across processes.
+		 */
 		bool sameTarget(const std::string& device, const TargetSnapshot& expected) {
 			const auto fd = posix::open(device.c_str(), posix::kO_RDONLY | posix::kO_EXCL | posix::kO_CLOEXEC);
 			if (fd < 0) {
@@ -294,6 +306,11 @@ namespace {
 	namespace mnt {
 		/**
 		 * @brief Mount @p src at @p target using libmnt_context.
+		 *
+		 * @par S01 — Internal mounts
+		 * The writer only reads and copies data. Its ISO and output mounts use
+		 * @c nosuid, @c nodev and @c noexec. The source also uses @c ro. Abort
+		 * if libmount cannot accept the options. Keep the same restrictions on readback.
 		 */
 		int libMount(const char* src, const char* target, const char* options,
 			const char* kernelDriver) {
@@ -474,6 +491,11 @@ namespace {
 
 		/**
 		 * @brief Classify ISO entries into NTFS and ESP lists and reject empty images.
+		 *
+		 * @par S07 — Validate entries before wiping the target
+		 * Skip symbolic links without following them. Accept only directories
+		 * and regular files among the remaining entries. A special file aborts
+		 * the plan before signature removal or partitioning begins.
 		 */
 		bool enumerateIsoEntries(const std::string& isoMnt,
 			IsoType isoType,
@@ -578,8 +600,11 @@ namespace {
 		/**
 		 * @brief Erase all detectable filesystem/partition signatures on @p device.
 		 *
-		 * Checks disk identity under an exclusive device claim. The claim is
-		 * released on return, before subsequent partitioning.
+		 * @par S10 — Last check before wiping
+		 * Under the exclusive claim, check the captured target metadata and
+		 * require space for the summed file bytes before erasing signatures.
+		 * This basic check does not model partition or filesystem overhead.
+		 * The claim ends before external partitioning begins.
 		 */
 		bool wipeDeviceSignatures(const std::string& device, const Plan& plan) {
 			if (windowsCancelled()) {

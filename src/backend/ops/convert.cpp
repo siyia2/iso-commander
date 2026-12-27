@@ -96,7 +96,15 @@ namespace {
 		return outputPath;
 	}
 
-	/** @brief Keep converter cleanup inside a private directory on the destination filesystem. */
+	/**
+	 * @brief S02 — Keep incomplete images out of the destination namespace.
+	 *
+	 * Create a private subdirectory beside the output so publication stays on
+	 * the same filesystem. Path-based codecs use @c /proc/self/fd through
+	 * the open directory descriptor. Cleanup targets the staged file only.
+	 * @note The staging directory must belong to the effective user and grant
+	 * no permissions to group or others.
+	 */
 	struct StagedIso {
 		int parent = -1;
 		int dir = -1;
@@ -215,7 +223,16 @@ namespace {
 		std::array<std::size_t, 3> categoryCounts{};
 		const std::pair<posix::uid_t, posix::gid_t> owner = invokingOwner();
 
-		/** @brief Publish a completed image without replacing a late destination. */
+		/**
+		 * @brief S02 — Publish a finished ISO with @c RENAME_NOREPLACE.
+		 *
+		 * The initial existence check handles ordinary skips. The atomic rename
+		 * protects a destination created during conversion. A failed rename leaves
+		 * that entry untouched and the staged file is discarded.
+		 * @par S03 — Output ownership
+		 * Root attempts @c fchown on the opened staged file before publication.
+		 * Ownership adjustment is best effort. Never reopen the final name to change its owner.
+		 */
 		bool convertStaged(const std::string& input, const std::filesystem::path& output,
 			std::atomic<bool>& cancelled) const {
 			StagedIso stage;

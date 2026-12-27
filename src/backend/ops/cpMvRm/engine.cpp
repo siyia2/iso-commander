@@ -375,7 +375,7 @@ void protectTransferSources(FileOperationOptions& options, const std::unordered_
  * @brief Handles copy, move, or delete operations for a chunk of ISO files.
  *
  * Creates worker-local records and an operation context, processes each selected
- * file, restores ownership of newly created files to the invoking user,
+ * file, delegates ownership adjustments to the copy path,
  * and publishes pending diagnostic records before returning.
  *
  * @param options File-operation options.

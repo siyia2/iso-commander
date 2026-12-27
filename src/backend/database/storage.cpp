@@ -245,7 +245,13 @@ namespace {
 
 	enum class SnapshotStatus { Loaded, Missing, Failed };
 
-	/** @brief Read the entire locked snapshot before exposing any rows. */
+	/**
+	 * @brief S08 — Read a complete snapshot through a locked regular-file descriptor.
+	 *
+	 * Apply the privileged path policy before opening. Use @c O_NOFOLLOW
+	 * for the final component and verify file type and size before reading.
+	 * Only a missing file can start an empty import after path validation.
+	 */
 	SnapshotStatus readSnapshot(const std::filesystem::path& path, std::string& buffer) {
 		if (!GlobalState::safeStatePath(path)) {
 			return SnapshotStatus::Failed;
@@ -367,7 +373,13 @@ namespace {
 	}
 } // namespace
 
-/** @brief Merge a batch only after a complete read or a confirmed first import. */
+/**
+ * @brief S05 — Merge paths without introducing extra database records.
+ *
+ * The database stores one path per line. Skip new paths containing CR,
+ * LF or NUL before deduplication. Never split or rewrite such a path.
+ * Valid paths in the same batch remain eligible for import.
+ */
 DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO,
 	const std::atomic<bool>* cancelled) {
 	if (discoveredISO.empty()) {
@@ -431,7 +443,12 @@ void loadFromDatabase(std::vector<std::string>& outList) {
 	readExistingCache(GlobalState::databaseFilePath, outList);
 }
 
-/** @brief Check size and truncate under the same exclusive file lock. */
+/**
+ * @brief S08 — Check and truncate the same locked file.
+ *
+ * Refuse a final symlink, a nonregular file or multiple hard links.
+ * Truncating a shared inode would also clear every other name for it.
+ */
 static ClearResult clearDatabaseFile(const std::string& path) {
 	if (!GlobalState::safeStatePath(path)) {
 		return ClearResult::Inaccessible;

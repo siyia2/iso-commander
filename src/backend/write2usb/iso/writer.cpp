@@ -457,6 +457,14 @@ namespace {
  * The raw destination is exclusively claimed for writing and optional verification;
  * conflicting claims cause open to fail. The descriptor guard releases the claim on exit.
  * Both paths check any captured disk generation on the opened device.
+ *
+ * @par S10 — Capacity at write time
+ * Recheck the captured capacity on the opened device. Raw writes must fit
+ * the image rounded up to the effective sector size, including zero padding.
+ * The Windows path checks the source size before handoff and the planned
+ * file payload before wiping.
+ *
+ * @par Device claims
  * An advisory open-file-description lock serializes cooperating writers on the same node.
  * Both the source ISO and raw destination descriptors use O_CLOEXEC.
  * The Windows writer does not use this raw destination open; it claims the

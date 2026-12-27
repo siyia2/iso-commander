@@ -43,7 +43,16 @@ export {
 		std::optional<std::uint64_t> sequence{};
 		std::uint64_t capacity = 0;
 
-		/** @brief Require a block device matching the disk generation when captured. */
+		/**
+		 * @brief S10 — Validate the opened target before a destructive operation.
+		 *
+		 * @param fd Open descriptor for the whole target device.
+		 * @param minimum Required bytes including any raw sector padding.
+		 * @return False for a non-block device, failed required query, changed
+		 * generation or capacity, or insufficient space.
+		 * @note Zero capacity means no size snapshot. A nonzero minimum still
+		 * requires a capacity query. A missing sequence disables generation matching.
+		 */
 		bool matches(int fd, std::uint64_t minimum = 0) const;
 	};
 

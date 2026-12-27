@@ -137,7 +137,13 @@ namespace {
 		return posix::fsync(fd) == 0;
 	}
 
-	/** @brief Keep existing symlinks, ownership and permissions when replacing settings. */
+	/**
+	 * @brief S08 — Check the configuration path before resolving its destination.
+	 *
+	 * Root rejects symlinks through GlobalState::safeStatePath(). For ordinary
+	 * users an existing symlink may still resolve to a writable regular file.
+	 * Copy its owner and permission bits to the temporary file before replacement.
+	 */
 	bool publishConfig(const fs::path& path, std::string_view bytes) {
 		std::error_code ec;
 		if (!GlobalState::safeStatePath(path)) {
@@ -205,6 +211,9 @@ static bool repairSettings(std::map<std::string, std::string>& config) {
 
 /**
  * @brief Read and validate the settings in one pass, checking key order and duplicates.
+ *
+ * @note S08 — If privileged path validation fails on a cache miss, populate
+ * the cache with defaults and skip automatic repair of the file.
  */
 void syncCache(const std::string& filePath) {
 	if (configCache.matches(filePath)) {

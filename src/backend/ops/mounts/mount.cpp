@@ -706,6 +706,11 @@ namespace {
 	/**
 	 * @brief Loop options: partitioned Apple images need offset/sizelimit so the kernel
 	 * driver sees only the partition, not the partition table.
+	 *
+	 * @par S01 — User mounts
+	 * Mount read-only with @c nosuid and @c nodev to suppress privilege gains
+	 * from executable metadata and access through device nodes. Ordinary
+	 * execution remains available. These options do not isolate filesystem parsing.
 	 */
 	std::string buildMountOptions(const ImageInfo& imgInfo) {
 		std::string opts = "loop,ro,nosuid,nodev";

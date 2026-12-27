@@ -633,7 +633,11 @@ static u32 decompressChunk(DaaContext &ctx, u32 chunksize, u32 in_len,
  * @param[in,out] total_out   Running total of bytes written so far; incremented by
  *                            the actual byte count written.
  *
- * @throws DaaError If a non-final chunk does not match @p chunksize or writing fails.
+ * @par S09 — Output bounds
+ * Check @p total_out before subtracting it from @p isosize. Only the last
+ * chunk may be shortened to fit the declared remaining bytes.
+ *
+ * @throws DaaError On excess output, an invalid non-final length or a write failure.
  */
 static void writeValidatedChunk(DaaContext &ctx, u32 outlen, bool is_last,
 	u32 chunksize, u64 isosize, u64 &total_out) {
@@ -693,7 +697,13 @@ static bool processAllChunks(DaaContext &ctx, const daa_t &daa, const u8* data,
 	return true;
 }
 
-/** @brief Bound decoded chunks and index buffers before allocating storage. */
+/**
+ * @brief S09 — Bound DAA and GBI allocations after version-specific decoding.
+ *
+ * @throws DaaError If the chunk size is zero or the decoded chunk, index
+ * workspace or compressed index exceeds 64 MiB individually.
+ * @note These are per-buffer limits. They do not cap total ISO size.
+ */
 static void validateDaaBufferSizes(const daa_t& daa, const VersionLayout& layout) {
 	constexpr u32 limit = 64u << 20;
 	if (!daa.chunksize || daa.chunksize > limit || layout.daas_mem > limit || layout.daa_dataz > limit) {

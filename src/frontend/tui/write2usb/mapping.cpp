@@ -552,7 +552,7 @@ namespace {
  * recorded generation (when available), capacity and model, then repeats mapping validation.
  * Any failure rejects the entire batch and returns to selection; unrelated device changes
  * do not invalidate confirmed targets. Capacity is checked before dispatch. The writer
- * checks the opened device against the recorded disk generation when available.
+ * rechecks the confirmed capacity and any recorded generation on the opened device.
  *
  * @param discover Callback that supplies the available USB devices.
  * @param noPermissions Whether the caller lacks authorization to write the devices.
