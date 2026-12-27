@@ -30,6 +30,7 @@ import isocmd.frontend.util.editor.lineEditor;
  * @brief Retain the current input before a hotkey replaces the editor buffer.
  */
 static void stashTypedInput() {
+	RetainAndRestoreLineEditorBuffer::clearPendingInput();
 	RetainAndRestoreLineEditorBuffer::g_editorPendingText.assign(
 		editorLineBuffer ? editorLineBuffer : "", editorBufferEnd);
 }
@@ -210,6 +211,17 @@ void reset_custom_keybindingsForSearches() {
  */
 namespace RetainAndRestoreLineEditorBuffer {
 	std::string g_editorPendingText = "";
+	static int pendingCursor = -1;
+
+	void stashCompletionInput() {
+		g_editorPendingText = editorCopyText(0, editorBufferEnd);
+		pendingCursor = editorCursor;
+	}
+
+	void clearPendingInput() {
+		g_editorPendingText.clear();
+		pendingCursor = -1;
+	}
 } // namespace RetainAndRestoreLineEditorBuffer
 
 /**
@@ -218,7 +230,7 @@ namespace RetainAndRestoreLineEditorBuffer {
  * Prevents pending text from leaking into subsequent input sessions.
  */
 PendingLineEditorTextClearGuard::~PendingLineEditorTextClearGuard() {
-	RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
+	RetainAndRestoreLineEditorBuffer::clearPendingInput();
 }
 
 /**
@@ -233,8 +245,8 @@ int ignoreEditorKeybinding(int, int) { return 0; }
 static void insertPendingText() {
 	using namespace RetainAndRestoreLineEditorBuffer;
 	editorInsertText(g_editorPendingText);
-	editorCursor = editorBufferEnd;
-	g_editorPendingText.clear();
+	editorCursor = pendingCursor < 0 ? editorBufferEnd : std::clamp(pendingCursor, 0, editorBufferEnd);
+	clearPendingInput();
 }
 
 /**
@@ -258,7 +270,7 @@ void prepareCompletionInputRestore() {
  *
  * If @c RetainAndRestoreLineEditorBuffer::g_editorPendingText is non-empty,
  * installs an @c editorStartupHook that re-inserts it into the buffer before
- * the next prompt is displayed, places the cursor at the end of the text,
+ * the next prompt is displayed, restores the saved cursor (or the end for ordinary stashes),
  * then clears both the stash and the hook so the text is restored exactly once.
  * If the stash is empty, the function does nothing.
  *

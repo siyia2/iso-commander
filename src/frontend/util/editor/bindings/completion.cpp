@@ -709,7 +709,7 @@ int clearScreenAndBuffer(int, int) {
 	restoreDefaultEscapeBinding();
 
 	if (RetainAndRestoreLineEditorBuffer::g_editorCompletionMode == 1) {
-		RetainAndRestoreLineEditorBuffer::g_editorPendingText = editorCopyText(0, editorBufferEnd);
+		RetainAndRestoreLineEditorBuffer::stashCompletionInput();
 
 		editorReplaceLine("");
 		editorDone = 1;
@@ -746,7 +746,7 @@ int dismissCompletionListAndClearScreen(int a, int b) {
  * @brief Append a slash when the active editor buffer names a directory.
  */
 static void finishDirectory() {
-	if (!editorBufferEnd || editorLineBuffer[editorBufferEnd - 1] == '/') {
+	if (editorCursor != editorBufferEnd || !editorBufferEnd || editorLineBuffer[editorBufferEnd - 1] == '/') {
 		return;
 	}
 	posix::Stat st;

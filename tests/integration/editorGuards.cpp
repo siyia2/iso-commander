@@ -445,6 +445,34 @@ namespace isocmd_tests {
 			CHECK(editorCursor == 0 && editorBufferEnd == 0);
 		}
 
+		/** @brief Keep the cursor at the completed token across a prompt restart. */
+		void completionCursorRestore() {
+			TempDir temp;
+			std::filesystem::create_directory(temp.path / "UniqueDirectory");
+			const auto prefix = (temp.path / "UniqueD").string();
+			const auto completed = (temp.path / "UniqueDirectory").string() + "/";
+			EditorStartupHookGuard startup;
+			EditorCompletionModeGuard mode;
+			EditorKeyBindGuard keys;
+			PendingLineEditorTextClearGuard pending;
+			g_editorPendingText = prefix + ";/other/path/";
+			g_editorCompletionMode = 1;
+			prepareCompletionInputRestore();
+			editLine("", [] {
+				editorCursor = static_cast<int>(editorCopyText(0, editorBufferEnd).find(';'));
+				completePrompt(0, 0);
+				CHECK(editorDone == 1);
+			});
+			CHECK(g_editorPendingText == completed + ";/other/path/");
+			prepareCompletionInputRestore();
+			const auto result = editLine("", [] {
+				CHECK(editorCursor == static_cast<int>(editorCopyText(0, editorBufferEnd).find(';')));
+				CHECK(g_editorPendingText.empty());
+				editorDone = 1;
+			});
+			CHECK(result && *result == completed + ";/other/path/");
+		}
+
 		bool cancellationStateObserved = false;
 
 		/**
@@ -654,6 +682,7 @@ namespace isocmd_tests {
 			workerResizePrompt();
 			settingsBindings();
 			operationInputIsolation();
+			completionCursorRestore();
 			std::cout << "RAII-GUARDS-PASS\n" << std::flush;
 			return 0;
 		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

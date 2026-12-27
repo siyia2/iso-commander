@@ -690,7 +690,7 @@ static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
 		const auto newVal = trim(*rawInput);
 		const auto& command = newVal.starts_with('g') ? newVal : *rawInput;
 		if (navigatePage(command, total, cursor) != PageAction::Input) {
-			RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
+			RetainAndRestoreLineEditorBuffer::clearPendingInput();
 			if (cursor != pos - 1) {
 				return true;
 			}

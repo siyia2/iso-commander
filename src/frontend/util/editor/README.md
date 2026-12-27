@@ -19,7 +19,7 @@ contracts and pointer-identity tests remain applicable.
 ## Where to make changes
 
 - `bindings/hotkeys.cpp` registers screen shortcuts, submits hotkey commands
-  and restores pending text. Its interface owns the retained input state.
+  and restores pending text and the cursor across completion redraws. Its interface owns the retained input state.
 - `bindings/completion.cpp` builds and displays candidates, tracks pages and
   installs completion-specific bindings. It imports `hotkeys` for
   Escape handling and startup text restoration.

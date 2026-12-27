@@ -562,7 +562,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 	PendingLineEditorTextClearGuard pendingTextGuard;
 	const WriteTheme wt = getWriteTheme();
 	auto& pendingInput = RetainAndRestoreLineEditorBuffer::g_editorPendingText;
-	pendingInput.clear();
+	RetainAndRestoreLineEditorBuffer::clearPendingInput();
 
 	// Only the devices can change while the user refreshes or corrects a mapping.
 	std::vector<IsoInfo> sortedIsos;
@@ -646,7 +646,7 @@ std::vector<std::pair<IsoInfo, std::string>> WriteMapping::collectWithDevices(
 				return checkedPairs;
 			}
 			handlePromptErrors(devicePrompt, mainInputString, renderValidationErrors(validationErrors), wt, false, true);
-			pendingInput.clear();
+			RetainAndRestoreLineEditorBuffer::clearPendingInput();
 			continue;
 		}
 

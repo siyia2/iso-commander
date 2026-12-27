@@ -22,7 +22,7 @@ LineEditorKeybindingGuard::LineEditorKeybindingGuard() {
  */
 LineEditorKeybindingGuard::~LineEditorKeybindingGuard() {
 	reset_custom_keybindingsForSelect();
-	RetainAndRestoreLineEditorBuffer::g_editorPendingText.clear();
+	RetainAndRestoreLineEditorBuffer::clearPendingInput();
 }
 
 /**

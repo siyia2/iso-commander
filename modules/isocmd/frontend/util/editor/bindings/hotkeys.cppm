@@ -33,6 +33,12 @@ export {
 		 * @brief Storage for the completed line text to be restored after a reset.
 		 */
 		extern std::string g_editorPendingText;
+
+		/** @brief Retain the current text and cursor for a completion redraw. */
+		void stashCompletionInput();
+
+		/** @brief Discard retained text and its cursor. */
+		void clearPendingInput();
 	} // namespace RetainAndRestoreLineEditorBuffer
 
 	/**
