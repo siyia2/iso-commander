@@ -89,7 +89,7 @@ Preserve all safeguards below. Any changes must maintain their security guarante
 
 - Preserve raw/Windows layouts, file routing, direct/buffered I/O, alignment, short-transfer recovery, exact logical sizes and flush-then-verify order.
 - Use native libmount/libblkid and check returns. Signature wiping needs writable descriptors; a failed probe or wipe is not successful cleanup.
-- CRC-64/ECMA-182: `writeCompleted` = write and final flush succeeded. With verification requested, `completed` also needs a matching checksum. If the CPU cannot verify, skip readback, set `verificationUnavailable` and `completed` after a successful flush, and count the N/A row as written but unverified.
+- CRC-64/ECMA-182: `writeCompleted` = write and final flush succeeded. With verification requested and supported, `completed` also needs a matching checksum. If the CPU cannot verify, skip readback, set `verificationUnavailable` and `completed` after a successful flush, and count the N/A row as written but unverified.
 - Keep format parsing separate from shared `backend/converters/decoding/`; DAA/GBI and UIF stay independent of each other.
 - Preserve output naming, size estimates, byte-exact extraction, malformed/truncated-input validation and incomplete-output cleanup.
 
