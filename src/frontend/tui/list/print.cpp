@@ -100,7 +100,7 @@ namespace {
 		out.append(buf, len);
 	}
 
-	/** @brief Keep visual feedback separate from the flag that gates user operations. */
+	/** @brief Keep the sync banner visible throughout import and watcher activity. */
 	bool showSyncBanner(const WorkerCoordination& workers) {
 		return workers.isImportRunning.load() || workers.isWatcherRunning.load();
 	}
@@ -138,7 +138,7 @@ namespace {
 			syncLine.append(disablePagination
 					? "[↻ Syncing: NewISO → Restructure]\n\n"
 					: "\n\n[↻ Syncing: NewISO → Restructure]");
-			if (state->workers.isImportRunning.load() && state->refresh.filteringIndicator.load()) {
+			if (state->refresh.filteringIndicator.load()) {
 				syncLine.append(disablePagination
 						? "\033[1A\033[K[ℹ  Filtering locked during sync]\n\n"
 						: "\n[ℹ  Filtering locked during sync]");

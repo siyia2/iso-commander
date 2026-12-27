@@ -56,14 +56,18 @@ namespace isocmd_tests {
 			checkWorkflowPage(term, "g1\n", "Page 1/4", "groupalpha1.iso", "groupbeta1.iso");
 		}
 
-		/** @brief A short manual scan must show a banner and repaint the same list on completion. */
+		/** @brief A short manual scan must lock filtering until the sync banner disappears. */
 		void checkRefreshBanner(TerminalSession& term) {
 			const auto start = term.output.size();
 			term.send("R");
 			const auto shown = waitForNewInput(term, start);
 			CHECK(has(listFrame(term, start, shown), "Syncing: NewISO"));
-			const auto next = term.waitFor("groupalpha1.iso", shown);
-			const auto frame = listFrame(term, shown, waitForInputRow(term, next));
+			term.send("/");
+			const auto locked = term.waitFor("Filtering locked during sync", shown);
+			const auto lockedEnd = waitForInputRow(term, locked);
+			CHECK(has(listFrame(term, shown, lockedEnd), "Syncing: NewISO"));
+			const auto next = term.waitFor("groupalpha1.iso", lockedEnd);
+			const auto frame = listFrame(term, lockedEnd, waitForInputRow(term, next));
 			CHECK(has(frame, "groupalpha1.iso") && !has(frame, "Syncing: NewISO"));
 		}
 

@@ -187,7 +187,8 @@ replacement, no-op history navigation and calls outside an active session.
 `make test-unit` checks the shared prompt-row rewind escape sequence, nested `AtomicFlagGuard` instances, `release()`,
 normal and exceptional scope exit, unmount-sensitive ISO-list restoration,
 and cleanup of filtering indicators, staged paths, pending input and
-completion mode. `make test-integration` runs an isolated PTY child that
+completion mode. The terminal filesystem workflow also checks that filtering
+remains locked until the synchronization banner disappears. `make test-integration` runs an isolated PTY child that
 checks exact native-editor handler pointers across selection, search, copy/move,
 remove, live preview, settings (including enum and numeric completion), USB
 mapping and confirmation modes. It checks startup, completion display,

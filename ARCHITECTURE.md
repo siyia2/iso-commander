@@ -395,7 +395,8 @@ pending-selection synchronization borrows `SelectionViewState`, and import
 traversal helpers borrow `WorkerCoordination`. Background tasks retain the
 parent session when their lifetime requires shared ownership. The output mutex
 serializes import completion publication with list rendering's import-banner
-check.
+check. ISO selection blocks filtering during both the import and the watcher's
+500 ms banner interval, and displays the filtering-lock notice during that interval.
 The interactive entry point owns a shared `RefreshState` and passes it through
 menus, selectors and workers. Deferred redraw requests and their suppression,
 active-screen flags and the filtering indicator are session-owned atomics;

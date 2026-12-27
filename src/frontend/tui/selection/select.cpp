@@ -355,7 +355,7 @@ namespace {
 				{"IMAGE_FILES", "convert2iso", &v.pendingIndices, &v.hasPendingSelection, state},
 				[this] { draw(true); }};
 			if constexpr (iso) {
-				if (state->workers.isImportRunning.load()) {
+				if (state->workers.isImportRunning.load() || state->workers.isWatcherRunning.load()) {
 					state->refresh.filteringIndicator.store(true);
 					redraw = true;
 					return true;
