@@ -275,7 +275,7 @@ namespace {
 		/**
 		 * @brief Revalidate the source and destination immediately before consuming the source.
 		 */
-		bool renameLast(const TransferPaths& paths) const {
+		bool renameLast(const TransferPaths& paths, std::error_code& ec) const {
 			posix::Stat st{};
 			if (!canRenameMultiDestSource(source, st)) {
 				return false;
@@ -291,7 +291,7 @@ namespace {
 			if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
 				return false;
 			}
-			return renameTransfer(ctx, paths, bytes);
+			return renameTransfer(ctx, paths, bytes, ec);
 		}
 
 		/**
@@ -305,12 +305,16 @@ namespace {
 				return;
 			}
 			const bool move = options.operation == FileOperation::Move;
+			std::error_code renameError;
 			if (move && single) {
 				if (!performMoveOperation(ctx, paths, bytes)) {
 					return;
 				}
-			} else if (last && renameLast(paths)) {
+			} else if (last && renameLast(paths, renameError)) {
 				removeAfterCopy = false;
+			} else if (renameError == std::errc::file_exists) {
+				logOperationResult(ctx, paths, false, renameError);
+				return;
 			} else {
 				if (!performBufferedCopyOperation(ctx, paths)) {
 					return;

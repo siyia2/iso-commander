@@ -223,7 +223,7 @@ export {
 	/**
 	 * @brief Attempt a rename and account for the full file on success.
 	 */
-	bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize);
+	bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize, std::error_code& ec);
 
 	/**
 	 * @brief Performs a buffered copy to one destination and reports its result.

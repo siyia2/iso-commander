@@ -15,12 +15,14 @@ import isocmd.backend.ops.shared.diagnostics;
 /**
  * @brief Account for a successful rename without copying the file.
  */
-bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize) {
+bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize, std::error_code& ec) {
+	ec.clear();
 	if (!ctx.policy.unchanged(paths.srcPath)) {
 		return false;
 	}
 	const auto from = paths.srcPath.c_str(), to = paths.destPath.c_str();
 	if (ctx.policy.publish(posix::kAT_FDCWD, from, to) != 0) {
+		ec = {posix::error(), std::generic_category()};
 		return false;
 	}
 	if (ctx.completedBytes) {
@@ -48,11 +50,14 @@ bool performMoveOperation(OperationContext& ctx, const TransferPaths& paths, std
 	if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
 		return logOperationResult(ctx, paths, false, std::make_error_code(std::errc::operation_canceled));
 	}
-	if (renameTransfer(ctx, paths, fileSize)) {
+	std::error_code ec;
+	if (renameTransfer(ctx, paths, fileSize, ec)) {
 		return true;
 	}
 
-	std::error_code ec;
+	if (ec == std::errc::file_exists) {
+		return logOperationResult(ctx, paths, false, ec);
+	}
 	if (!bufferedCopyWithProgress(paths.srcPath, paths.destPath, ctx.completedBytes, ec, ctx.recovery, ctx.policy)) {
 		return logOperationResult(ctx, paths, false, ec);
 	}
