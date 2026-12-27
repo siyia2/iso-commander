@@ -83,6 +83,7 @@ GCC 15+ with libstdc++ C++23 module; libmount/libblkid; optional Windows partiti
 
 - Consult `bench/README.md` when changing measured behavior, module names, exported APIs or build targets. Update affected drivers, fixtures and documentation together. Keep compatibility code in `bench/`.
 - Use Bash for local orchestration and C++ for backend measurements. Exercise production entry points with isolated synthetic fixtures. Keep setup and result checks outside timed regions.
+- Avoid storage-intensive benchmarks such as repeated large file copies or bulk moves. Prefer in-memory workloads or small temporary fixtures. Account for cumulative writes across warm-ups, measured runs and both builds.
 - For performance-sensitive changes, use `bash bench/run.sh --list` and run affected cases with `bash bench/run.sh --only NAME` (`usb` runs the monitor group). Add `--baseline DIR` to compare against a separate checkout with matching build settings.
 - Preserve skips for unsupported features on older releases. Report unexpected skips, build errors and incorrect results. Treat timing warnings as advisory and repeat surprising comparisons.
 
