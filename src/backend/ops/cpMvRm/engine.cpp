@@ -132,6 +132,20 @@ namespace {
 		return dirs;
 	}
 
+	/** @brief Account for each planned transfer when validation rejects the entire source. */
+	void reportRejectedSource(OperationContext& ctx, std::string_view dir, std::string_view name,
+		const Destinations& destinations, TransferError error) {
+		if (destinations.size() < 2) {
+			reportErrorCpMvRm(ctx, error, dir, name);
+			return;
+		}
+		for (const auto& destination : destinations) {
+			ctx.record({diagnostics::Kind::Transfer, diagnostics::Outcome::Failed, error,
+				std::string(dir), std::string(name), (destination / "").string(), std::string(name)});
+			ctx.accountFailure(false);
+		}
+	}
+
 	/** @brief Resolve directory aliases without following the final entry. */
 	fs::path entryPath(const fs::path& path) {
 		std::error_code ec;
@@ -386,7 +400,7 @@ void executeFileOperationChunk(
 	};
 
 	// Parse destinations.
-	const auto destinations = parseDestinationDirs(options.destinationInput);
+	const auto destinations = options.operation == FileOperation::Remove ? Destinations{} : parseDestinationDirs(options.destinationInput);
 	for (int index : chunk) {
 		const fs::path source(options.isoFiles[index - 1]);
 		const std::string_view path = source.native();
@@ -395,12 +409,12 @@ void executeFileOperationChunk(
 		const auto name = path.substr(slash + 1);
 		posix::Stat st{};
 		if (posix::lstat(source.c_str(), &st) != 0) {
-			reportErrorCpMvRm(ctx, sourceStatError(posix::error()), dir, name);
+			reportRejectedSource(ctx, dir, name, destinations, sourceStatError(posix::error()));
 			continue;
 		}
 		// Never let a stale FIFO reach a blocking copy or move fallback.
 		if (options.operation == FileOperation::Remove ? posix::isSymlink(st.st_mode) : !posix::isRegular(st.st_mode)) {
-			reportErrorCpMvRm(ctx, TransferError::Failed, dir, name);
+			reportRejectedSource(ctx, dir, name, destinations, TransferError::Failed);
 			continue;
 		}
 		const auto bytes = static_cast<std::size_t>(st.st_size);

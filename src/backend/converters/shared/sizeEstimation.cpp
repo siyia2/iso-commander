@@ -177,7 +177,8 @@ std::size_t estimateConversionBatchBytes(const std::vector<std::string>& files,
 	std::size_t totalBytes = 0;
 	for (const auto& file : files) {
 		const auto estimator = resolveFormatEstimator(extractLowerExtension(file), formats);
-		if (estimator) {
+		std::error_code ec;
+		if (estimator && std::filesystem::is_regular_file(std::filesystem::symlink_status(file, ec))) {
 			totalBytes += estimator(file);
 		}
 	}

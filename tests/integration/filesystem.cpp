@@ -592,6 +592,38 @@ namespace isocmd_tests {
 		CHECK(!fs::exists(src) && readFile(a/src.filename()) == "duplicate");
 	}
 
+	/** @brief Count each destination and retain the lookup error for each rejected source. */
+	static void checkMultiDestinationLookupErrors() {
+		TempDir tmp;
+		const auto hidden = tmp.path/"private", a = tmp.path/"a", b = tmp.path/"b";
+		fs::create_directory(hidden);
+		fs::create_directory(a);
+		fs::create_directory(b);
+		writeFile(hidden/"file.iso", "keep");
+		std::vector<std::string> sources{(tmp.path/"missing.iso").string(), (hidden/"file.iso").string()};
+		const auto destinations = a.string() + ";" + b.string();
+		for (auto operation : {FileOperation::Copy, FileOperation::Move}) {
+			std::atomic<std::size_t> bytes{0}, done{0}, failed{0};
+			std::vector<std::string> paths;
+			std::mutex mutex;
+			FileOperationProgress progress{bytes, done, failed, paths, mutex};
+			clearGlobalVerboseSets();
+			fs::permissions(hidden, fs::perms::none);
+			executeFileOperationChunk({sources, destinations, operation}, {1, 2}, progress);
+			fs::permissions(hidden, fs::perms::owner_all);
+			const auto& records = verboseResults.view().transferRecords;
+			CHECK(failed == 4 && records.size() == 4);
+			CHECK(!done && !bytes && paths.empty());
+			for (std::size_t i = 0; i < records.size(); ++i) {
+				CHECK(records[i].error == (i < 2 ? diagnostics::Error::MissingFile : diagnostics::Error::NoAccess));
+				CHECK(records[i].destinationDir == ((i % 2 ? b : a) / "").string());
+			}
+			CHECK(fs::is_empty(a) && fs::is_empty(b));
+			CHECK(readFile(hidden/"file.iso") == "keep");
+		}
+		clearGlobalVerboseSets();
+	}
+
 	/** @brief A stale FIFO must fail before rename or a blocking stream open. */
 	static void checkStaleFifo() {
 		TempDir tmp;
@@ -616,7 +648,7 @@ namespace isocmd_tests {
 		fs::create_symlink("target.iso", src);
 		for (bool move : {false, true}) {
 			const auto result = runTransfer(src, {a, b}, true, false, move);
-			CHECK(result.failed == 1 && result.done == 0 && result.bytes == 0 && result.paths.empty());
+			CHECK(result.failed == 2 && result.cancelled == 0 && result.done == 0 && result.bytes == 0 && result.paths.empty());
 			CHECK(!fs::exists(b/"source.iso") && readFile(a/"source.iso") == "other");
 		}
 		std::vector<std::string> files{src.string()}, paths;
@@ -791,6 +823,7 @@ namespace isocmd_tests {
 		checkMultiMoveErrors();
 		checkMultiMoveRenameFailure();
 		checkDuplicateMultiMoveDestinations();
+		checkMultiDestinationLookupErrors();
 		checkStaleFifo();
 		checkStaleFileLink();
 		checkHardlinkMultiMove();

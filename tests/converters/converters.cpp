@@ -301,6 +301,13 @@ namespace isocmd_tests {
 		CHECK(estimateConversionBatchBytes({}, {ImageFormat::Mdf, ImageFormat::Nrg, ImageFormat::Daa}) == 0);
 		CHECK(estimateConversionBatchBytes({unknown, noExtension}, ImageFormat::Ccd) == 0);
 
+		const auto link = tmp.path / "stale.bin";
+		fs::create_symlink("raw.BIN", link);
+		CHECK(estimateConversionBatchBytes({link.string()}, ImageFormat::Ccd) == 0);
+		CHECK(estimateConversionBatchBytes({link.string(), img}, {ImageFormat::Ccd, ImageFormat::Mdf}) == 2048);
+		fs::create_directory_symlink(tmp.path, tmp.path / "alias");
+		CHECK(estimateConversionBatchBytes({(tmp.path / "alias/raw.BIN").string()}, ImageFormat::Ccd) == 4096);
+
 		// Missing files with supported extensions must contribute nothing.
 		for (const auto& extension : {"bin", "img", "nrg", "mdf", "daa", "gbi"}) {
 			const auto missing = (tmp.path / (std::string("missing.") + extension)).string();
