@@ -398,7 +398,8 @@ void executeFileOperationChunk(
 			reportErrorCpMvRm(ctx, sourceStatError(posix::error()), dir, name);
 			continue;
 		}
-		if (posix::isSymlink(st.st_mode)) {
+		// Never let a stale FIFO reach a blocking copy or move fallback.
+		if (options.operation == FileOperation::Remove ? posix::isSymlink(st.st_mode) : !posix::isRegular(st.st_mode)) {
 			reportErrorCpMvRm(ctx, TransferError::Failed, dir, name);
 			continue;
 		}

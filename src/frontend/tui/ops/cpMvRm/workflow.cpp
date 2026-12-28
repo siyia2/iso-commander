@@ -77,7 +77,8 @@ namespace {
 		for (int index : chunks | std::views::join) {
 			const auto& path = files[index - 1];
 			posix::Stat st{};
-			const bool eligible = posix::lstat(path.c_str(), &st) == 0 && !posix::isSymlink(st.st_mode);
+			const bool eligible = posix::lstat(path.c_str(), &st) == 0 &&
+				(isDelete ? !posix::isSymlink(st.st_mode) : posix::isRegular(st.st_mode));
 			const auto bytes = eligible ? std::size_t(st.st_size) : 0;
 			total += bytes;
 			if (isDelete || target == 1) {

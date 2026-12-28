@@ -247,7 +247,7 @@ Write an ISO and verify the result.
 Mount, unmount, delete, move, copy and write ISO files to USB.
 When the ISO list opens, database cleanup removes entries for symbolic
 file links. Both the links and their targets remain on disk.
-Copy, move and delete reject a selected file that has become a symbolic link.
+Copy and move require regular files. Delete rejects symbolic links.
 The overwrite option \-o cannot bypass self-copy or self-move protection.
 It can replace a distinct destination link without changing its target.
 .sp

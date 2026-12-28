@@ -539,7 +539,8 @@ filesystem can still be mounted.
 A `Transfer` tracks one source across destinations, including whether a
 multi-destination move still needs to remove the source after copying.
 Copy, move and delete reject stale selections whose final entry has
-become a symbolic link. The worker checks the source with `lstat` and
+become a symbolic link. Copy and move require regular files before dispatch
+to avoid opening a FIFO during buffered fallback. The worker checks the source with `lstat` and
 the copy path rechecks the entry before publication.
 Destination identity checks leave the final symbolic link unresolved.
 The source entry itself, including through directory aliases, is rejected

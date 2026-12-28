@@ -592,6 +592,19 @@ namespace isocmd_tests {
 		CHECK(!fs::exists(src) && readFile(a/src.filename()) == "duplicate");
 	}
 
+	/** @brief A stale FIFO must fail before rename or a blocking stream open. */
+	static void checkStaleFifo() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", dst = tmp.path/"dst";
+		fs::create_directory(dst);
+		CHECK(posix::mkfifo(src.c_str(), 0600) == 0);
+		for (bool move : {true, false}) {
+			const auto result = runTransfer(src, {dst}, false, false, move);
+			CHECK(result.failed == 1 && result.done == 0 && result.bytes == 0 && result.paths.empty());
+			CHECK(fs::is_fifo(src) && fs::is_empty(dst));
+		}
+	}
+
 	/** @brief Reject stale source links in every operation without touching the link or target. */
 	static void checkStaleFileLink() {
 		TempDir tmp;
@@ -778,6 +791,7 @@ namespace isocmd_tests {
 		checkMultiMoveErrors();
 		checkMultiMoveRenameFailure();
 		checkDuplicateMultiMoveDestinations();
+		checkStaleFifo();
 		checkStaleFileLink();
 		checkHardlinkMultiMove();
 		checkMixedDeviceMultiMove();
