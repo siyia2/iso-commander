@@ -249,12 +249,14 @@ namespace {
 		}
 
 		/**
-		 * @brief Reserve the filename width before clipping the directory.
+		 * @brief Return whether the index and filename fit after budgeting the directory.
 		 */
-		void file(const std::string& path, std::size_t rowStart) {
+		bool file(const std::string& path, std::size_t rowStart) {
 			const auto [dir, name] = extractDirectoryAndFilename(path, subtype);
+			bool fits = false;
 			if (!displayConfig::toggleNamesOnly) {
 				const auto reserved = visibleWidth(out, rowStart) + utf8Cols(name);
+				fits = reserved <= usable;
 				if (auto shown = fitListDirectory(dir, reserved, usable)) {
 					out += c.dir;
 					if (shown->size() < dir.size()) {
@@ -264,6 +266,7 @@ namespace {
 				}
 			}
 			out.append(iso ? c.iso : c.img).append(name);
+			return fits;
 		}
 
 		/**
@@ -285,12 +288,13 @@ namespace {
 		void row(std::size_t i) {
 			const auto position = out.size();
 			prefix(i);
+			bool fits = false;
 			if (iso || image) {
-				file(terminalText(items[i]), position);
+				fits = file(terminalText(items[i]), position);
 			} else if (mounted) {
 				mountPoint(terminalText(items[i]));
 			}
-			if (usable) {
+			if (usable && !fits) {
 				fitRowToWidth(out, position, usable);
 			}
 			appendText(out, {UI::Palette::Reset, UI::Palette::BoldReset, "\n"});

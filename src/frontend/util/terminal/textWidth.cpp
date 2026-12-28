@@ -17,7 +17,7 @@ namespace {
 	 * otherwise returns i.
 	 */
 	std::size_t textWidthCsiEnd(std::string_view s, std::size_t i) {
-		if (!s.substr(i).starts_with("\x1b[")) {
+		if (s[i] != '\x1b' || i + 1 == s.size() || s[i + 1] != '[') {
 			return i;
 		}
 
@@ -46,11 +46,7 @@ namespace {
 	}
 
 	/**
-	 * Count leading bytes outside CSI sequences. Record the byte offset of the
-	 * last available column so an overflowing row can be shortened in place.
-	 */
-	/**
-	 * @brief Scan display cells to determine text width and the last fitting byte boundary.
+	 * @brief Count columns through the first overflow and record where an ellipsis would fit.
 	 */
 	std::pair<std::size_t, std::size_t> measure(std::string_view s, std::size_t from, std::size_t limit) {
 		std::size_t width = 0, cut = s.npos;
@@ -60,7 +56,10 @@ namespace {
 				i = end;
 				continue;
 			}
-			if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80 && ++width == limit) {
+			if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80 && ++width >= limit) {
+				if (width > limit) {
+					break;
+				}
 				cut = i;
 			}
 			++i;
@@ -83,7 +82,7 @@ namespace {
 std::size_t visibleWidth(
 	std::string_view s,
 	std::size_t from) {
-	return measure(s, from, 0).first;
+	return measure(s, from, s.npos).first;
 }
 
 /**
@@ -149,7 +148,7 @@ void fitRowToWidth(
 	std::string& out,
 	std::size_t from,
 	std::size_t maxCols) {
-	if (maxCols < 2) {
+	if (maxCols < 2 || from >= out.size() || out.size() - from <= maxCols) {
 		return;
 	}
 
@@ -163,8 +162,8 @@ void fitRowToWidth(
 /**
  * @brief Clips one line to maxCols visible columns, keeping ANSI escapes intact.
  */
-std::string clipToWidth(std::string_view s, std::size_t maxCols) {
-	std::size_t i = 0;
+ClippedLine clippedPrefix(std::string_view s, std::size_t maxCols) {
+	std::size_t i = 0, width = 0;
 	while (i < s.size()) {
 		const auto end = textWidthCsiEnd(s, i);
 		if (end != i) {
@@ -175,9 +174,16 @@ std::string clipToWidth(std::string_view s, std::size_t maxCols) {
 			break;
 		}
 		--maxCols;
+		// An orphan continuation consumes the legacy clipping budget but has zero visible width.
+		width += (static_cast<unsigned char>(s[i]) & 0xC0) != 0x80;
 		i += textWidthCharLength(s, i);
 	}
-	return std::string(s.substr(0, i));
+	return {s.substr(0, i), width};
+}
+
+/** @brief Return an owning copy for callers that cannot retain the input. */
+std::string clipToWidth(std::string_view s, std::size_t maxCols) {
+	return std::string(clippedPrefix(s, maxCols).text);
 }
 
 /**
@@ -194,7 +200,7 @@ std::optional<std::string_view> fitListDirectory(
 	}
 
 	const auto budget = usableCols - reservedCols - 1;
-	if (utf8Cols(directory) <= budget) {
+	if (directory.size() <= budget || utf8Cols(directory) <= budget) {
 		return directory;
 	}
 	if (budget < 2) {

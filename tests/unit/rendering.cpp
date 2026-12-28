@@ -103,6 +103,15 @@ namespace isocmd_tests {
 	void textWidth() {
 		checkNestedResize();
 
+		constexpr std::string_view styled = "\033[31mαβ\033[0mγ";
+		const auto clipped = clippedPrefix(styled, 2);
+		CHECK(clipped.text.data() == styled.data());
+		CHECK_EQ(clipped.text, "\033[31mαβ\033[0m");
+		CHECK_EQ(clipped.width, 2u);
+		CHECK_EQ(clippedPrefix(styled, 0).width, 0u);
+		CHECK_EQ(clippedPrefix("\x80" "a", 1).width, 0u);
+		CHECK_EQ(clippedPrefix("abc\033[31", 8).width, 3u);
+
 		CHECK_EQ(utf8Cols("αβ日本語"), 5);
 		CHECK_EQ(visibleWidth("\033[31mαβ日本語\033[0m"), 5);
 		CHECK_EQ(clipToWidth("\033[31mαβ日本語\033[0m", 2), "\033[31mαβ");
@@ -201,6 +210,12 @@ namespace isocmd_tests {
 		row = "α\033[31mβγδ";
 		fitRowToWidth(row, 0, 2);
 		CHECK(row == "α\033[31m…");
+		row = "prefixαβ\033[0mγ" + std::string(4096, 'z');
+		fitRowToWidth(row, 6, 2);
+		CHECK_EQ(row, "prefixα…");
+		CHECK(fitListDirectory("αβ", 3, 6) == "αβ");
+		CHECK(fitListDirectory("αβγ", 3, 6) == "γ");
+		CHECK(!fitListDirectory("αβγ", 3, 5));
 	}
 
 	/**

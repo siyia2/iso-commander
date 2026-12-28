@@ -7,6 +7,8 @@ usual GCC 15+ module toolchain are required. No network access is needed.
 ```bash
 bash bench/run.sh
 bash bench/run.sh --usb-only
+bash bench/run.sh --only rendering
+bash bench/run.sh --only rendering --baseline ../iso-commander-8.0.138
 bash bench/run.sh --cli-only
 bash bench/run.sh --core-only
 bash bench/run.sh --list
@@ -38,16 +40,16 @@ settings. Never run these scripts concurrently in the same checkout.
 The runner takes 2 warm-ups and 16 measured samples per build. Each row
 reports a median. For comparisons the baseline is on the left. The two
 builds alternate starting order. Positive percentages indicate a slowdown.
-CLI and backend regressions over 10% generate a warning. A USB slowdown over 10% must
+CLI, rendering and backend regressions over 10% generate a warning. A USB slowdown over 10% must
 recur in a second round with reversed starting order to generate a warning.
 Timing warnings are advisory. A runtime or correctness failure is reported
 after the remaining groups run and returns a nonzero status. Build failures
 still stop the run. For meaningful comparisons use the same machine and compiler,
 close other workloads and repeat surprising results.
 
-The default run covers 23 benchmarks. Use --only with a name from --list.
-The nine USB rows run together under the name usb. Backend and CLI times
-are milliseconds (ms). USB times are microseconds (us). To convert a
+The default run covers 26 benchmarks. Use --only with a name from --list.
+The nine USB monitor rows run under usb and the three rendering rows under rendering.
+Backend and CLI times are milliseconds (ms). USB and rendering times are microseconds (us). To convert a
 512 MiB result into MiB/s, divide 512000 by the elapsed milliseconds.
 
 ## Temporary storage
@@ -100,6 +102,24 @@ Fixture creation and result checks run separately.
 
 The runner checks the version text, imported paths, empty scan result,
 converted payload and conversion database entry.
+
+## Rendering benchmarks
+
+Run `bash bench/run.sh --only rendering` to build just the driver and the
+production text-width module. Each sample averages 2,000 in-memory frames of
+32 rows. The driver validates the final frame bytes and progress row widths
+after timing. Inputs include ANSI colors and UTF-8 characters.
+
+| Row | Work measured per frame |
+| --- | --- |
+| render_progress_40 | Clip progress rows inside the device path, record widths and assemble the frame |
+| render_progress_120 | Retain complete progress rows, record widths and assemble the frame |
+| render_list_long | Append long list rows and fit each to 80 columns with an ellipsis |
+
+The progress cases use `clippedPrefix` when available and the original
+`clipToWidth` plus `visibleWidth` path on earlier checkouts. Trees lacking the
+required text-width module are skipped. The measurements exclude fixture
+creation, device discovery, terminal output and terminal emulator redraws.
 
 ## USB benchmarks
 

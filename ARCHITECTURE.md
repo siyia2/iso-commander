@@ -1016,7 +1016,21 @@ of one separating space. Shared UTF-8 code-point counting,
 ANSI CSI width measurement, clipping and list-row fitting live in
 `isocmd.frontend.util.terminal.textWidth` (`src/frontend/util/terminal/textWidth.cpp`), used directly by list,
 ordinary progress and USB rendering. Widths remain code-point approximations,
-not grapheme or terminal-cell measurements. `isocmd.frontend.util.terminal.size` retains terminal size
+not grapheme or terminal-cell measurements.
+
+`clippedPrefix()` returns a `ClippedLine` containing a borrowed view of the
+retained text and its visible width in one pass. ANSI CSI sequences occupy
+zero columns. Keep the source buffer alive and unchanged until the view has
+been consumed. Use `clipToWidth()` when the caller needs an owning copy.
+USB progress and confirmation screens record the returned widths for resize
+handling without scanning the clipped rows again.
+
+ISO and image lists skip the final width scan when the index, filename and
+fitted directory are known to fit. When clipping is needed, `fitRowToWidth()`
+stops at the first excess column and replaces the last fitting character
+with an ellipsis.
+
+`isocmd.frontend.util.terminal.size` retains terminal size
 queries and prompt-header extraction. USB filename truncation lives in
 `isocmd.frontend.util.write2usb.truncate`. Keep list/preview, report and
 prompt repaints inside a single nesting-aware `SyncOutput` scope. Construct

@@ -317,9 +317,9 @@ namespace MappingPrompt {
 				UI::Palette::DimGray, " {", wt.fileCol, shownName, UI::Palette::DimGray, " (",
 				wt.sizeCol, r.iso.sizeStr, UI::Palette::DimGray, ")}"});
 
-			const std::string clipped = clipToWidth(row, usableCols);
-			std::cout << clipped << "\n";
-			widths.push_back(std::min(visibleWidth(clipped), usableCols));
+			const auto clipped = clippedPrefix(row, usableCols);
+			std::cout << clipped.text << "\n";
+			widths.push_back(clipped.width);
 		}
 
 		std::cout << "\n";

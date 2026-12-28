@@ -5,6 +5,7 @@ export LC_ALL=C
 
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 usb_keys=(idle_poll mount_status usb_event ignored_event mixed_burst_64 discover_0 discover_1 discover_32 mount_snapshot_32)
+render_keys=(render_progress_40 render_progress_120 render_list_long)
 cli_keys=(startup import conversion_scan c2iso)
 core_keys=(sort_100k filter_100k database_load database_merge crc64_512m
            threadpool windows_detection daa_decode uif_decode database_unchanged)
@@ -14,7 +15,7 @@ Usage: bash bench/run.sh [--usb-only | --cli-only | --core-only | --only NAME]
                          [--baseline DIR] [--no-build]
 Compare against a second source directory or run standalone.
 Use --no-build only with matching, already built release binaries.
-Use --list for names. The USB monitor runs as one group named usb.
+Use --list for names. Grouped cases are named usb and rendering.
 HELP
 }
 
@@ -33,7 +34,7 @@ while (($#)); do
             mode=single
             chosen=$2
             shift ;;
-        --list) printf '%s\n' usb "${cli_keys[@]}" "${core_keys[@]}"; exit 0 ;;
+        --list) printf '%s\n' usb rendering "${cli_keys[@]}" "${core_keys[@]}"; exit 0 ;;
         --baseline)
             (($# >= 2 && ${#roots[@]} == 1)) || die 'Supply one baseline directory.'
             base=$(realpath -e -- "$2")
@@ -49,15 +50,17 @@ done
 ((EUID != 0)) || die 'Run as an ordinary user.'
 ((BASH_VERSINFO[0] >= 5)) || die 'Bash 5 or newer is required.'
 want_usb=0
+want_render=0
 cli=()
 core=()
 case $mode in
-    all) want_usb=1; cli=("${cli_keys[@]}"); core=("${core_keys[@]}") ;;
+    all) want_usb=1; want_render=1; cli=("${cli_keys[@]}"); core=("${core_keys[@]}") ;;
     --usb-only) want_usb=1 ;;
     --cli-only) cli=("${cli_keys[@]}") ;;
     --core-only) core=("${core_keys[@]}") ;;
     single)
         if [[ $chosen == usb ]]; then want_usb=1
+        elif [[ $chosen == rendering ]]; then want_render=1
         elif [[ " ${cli_keys[*]} " == *" $chosen "* && $chosen != *" "* ]]; then cli=("$chosen")
         elif [[ " ${core_keys[*]} " == *" $chosen "* && $chosen != *" "* ]]; then core=("$chosen")
         else die 'Unknown benchmark. See --list.'
@@ -96,6 +99,15 @@ core_supported() {
     done
 }
 
+render_supported() {
+    local interface=$1/modules/isocmd/frontend/util/terminal/textWidth.cppm
+    [[ -f $1/Makefile && -f $interface && -f $1/src/frontend/util/terminal/textWidth.cpp ]] &&
+        grep -q 'fitRowToWidth(' "$interface" &&
+        grep -q 'clipToWidth(' "$interface" &&
+        grep -q 'visibleWidth(' "$interface"
+}
+
+render_roots=()
 usb_roots=()
 core_roots=()
 for repo in "${roots[@]}"; do
@@ -118,14 +130,27 @@ for repo in "${roots[@]}"; do
             printf 'SKIP core: unsupported backend API in %s\n' "$repo"
         fi
     fi
+    render_flag=
+    if ((want_render)); then
+        if { ((!build)) && [[ -x $repo/build/release/bench-rendering ]]; } || render_supported "$repo"; then
+            targets+=(benchmark-rendering)
+            render_roots+=("$repo")
+            if ((build)) && grep -q 'ClippedLine clippedPrefix(' "$repo/modules/isocmd/frontend/util/terminal/textWidth.cppm"; then
+                render_flag=-DBENCH_CLIPPED_PREFIX
+            fi
+        else
+            printf 'SKIP rendering: text width API unavailable in %s\n' "$repo"
+        fi
+    fi
     if ((build && ${#targets[@]})); then
         make -C "$repo" -f Makefile -f "$here/monitor.mk" FAST=0 STATIC=0 SANITIZE=0 BUILD_DIR=build \
-            BENCH_DB_FLAG="$db_flag" "${targets[@]}"
+            BENCH_DB_FLAG="$db_flag" BENCH_RENDER_FLAG="$render_flag" "${targets[@]}"
     fi
     for target in "${targets[@]}"; do
         case $target in
             all) binary=$repo/isocmd ;;
             benchmark-monitor) binary=$repo/build/release/bench-monitor ;;
+            benchmark-rendering) binary=$repo/build/release/bench-rendering ;;
             benchmark-core) binary=$repo/build/release/bench-core ;;
         esac
         [[ -x $binary ]] || die "Missing $binary"
@@ -247,17 +272,18 @@ measure_core() {
         die "$key failed in $repo (exit $rc)."
     fi
 }
-measure_usb() {
-    local repo=$1 slot=$2 round=$3 key value extra
+measure_group() {
+    local repo=$1 slot=$2 round=$3 binary=$4 key value extra
+    shift 4
     local -A readings=()
-    timeout -k 5s 60s "$repo/build/release/bench-monitor" > timings
+    timeout -k 5s 60s "$repo/build/release/$binary" > timings
     while read -r key value extra; do
-        [[ $key =~ ^[a-z0-9_]+$ && $value =~ ^[1-9][0-9]{0,17}$ && -z $extra ]] || die 'Malformed monitor result.'
+        [[ $key =~ ^[a-z0-9_]+$ && $value =~ ^[1-9][0-9]{0,17}$ && -z $extra ]] || die "Malformed $binary result."
         [[ ! -v readings[$key] ]] || die "Duplicate result $key."
         readings[$key]=$value
     done < timings
-    ((${#readings[@]} == ${#usb_keys[@]})) || die 'Wrong number of monitor results.'
-    for key in "${usb_keys[@]}"; do
+    ((${#readings[@]} == $#)) || die "Wrong number of $binary results."
+    for key in "$@"; do
         [[ -v readings[$key] ]] || die "Missing $key."
         if ((round >= 2)); then
             samples[$slot,$key]+="${readings[$key]} "
@@ -269,7 +295,7 @@ collect() {
     local kind=$1 reverse=$2 measure=$3 round j slot n=${#roots[@]} first=0
     local -a supported=()
     samples=()
-    if [[ $kind != usb ]]; then
+    if [[ $kind != usb && $kind != rendering ]]; then
         # The first warm-up doubles as a capability check for each binary.
         for repo in "${roots[@]}"; do
             "$measure" "$repo" "$kind" 0 0
@@ -282,7 +308,9 @@ collect() {
         for ((j=0; j<n; ++j)); do
             slot=$(((round + j + reverse) % n))
             if [[ $kind == usb ]]; then
-                measure_usb "${roots[slot]}" "$slot" "$round"
+                measure_group "${roots[slot]}" "$slot" "$round" bench-monitor "${usb_keys[@]}"
+            elif [[ $kind == rendering ]]; then
+                measure_group "${roots[slot]}" "$slot" "$round" bench-rendering "${render_keys[@]}"
             else
                 "$measure" "${roots[slot]}" "$kind" "$slot" "$round"
             fi
@@ -298,7 +326,7 @@ median() {
     printf '%d' "$(((sorted[7] + sorted[8]) / 2))"
 }
 
-# Display milliseconds for CLI and backend runs and microseconds for monitor operations.
+# Display milliseconds for CLI and backend runs and microseconds for monitor operations and rendering frames.
 format_time() {
     local scaled=$((($1 + $2 / 20000) / ($2 / 10000)))
     printf '%d.%04d' "$((scaled / 10000))" "$((scaled % 10000))"
@@ -308,7 +336,7 @@ report() {
     local kind=$1 retry=$2 key a b delta sign unit=ms scale=1000000000
     shift 2
     flagged=()
-    if [[ $kind == usb ]]; then unit=us; scale=1000000; fi
+    if [[ $kind == usb || $kind == rendering ]]; then unit=us; scale=1000000; fi
     for key in "$@"; do
         a=$(median "${samples[0,$key]}")
         printf '%-22s %12s %s' "$key" "$(format_time "$a" "$scale")" "$unit"
@@ -331,6 +359,7 @@ report() {
 run_group() {
     local kind=$1 original=${#roots[@]} measure=measure_cli
     case $kind in
+        rendering) roots=("${render_roots[@]}") ;;
         usb) roots=("${usb_roots[@]}") ;;
         import|conversion_scan) [[ -d $tree ]] || prepare_import ;;
         c2iso) prepare_conversion ;;
@@ -350,6 +379,8 @@ run_group() {
             collect usb 1 "$measure"
             report usb 1 "${flagged[@]}"
         fi
+    elif [[ $kind == rendering ]]; then
+        report rendering 0 "${render_keys[@]}"
     else
         report "$kind" 0 "$kind"
     fi
@@ -360,6 +391,7 @@ if ((${#roots[@]} == 2)); then printf 'Baseline:  %s (left column)\n' "${roots[0
 printf 'Median of 16 samples after 2 warm-ups per build.\n'
 groups=()
 if ((${#usb_roots[@]})); then groups+=(usb); fi
+if ((${#render_roots[@]})); then groups+=(rendering); fi
 groups+=("${cli[@]}")
 if ((${#core_roots[@]})); then groups+=("${core[@]}"); fi
 failed=()

@@ -89,7 +89,7 @@ namespace {
 			if (line.begin() != text.begin()) {
 				out += '\n';
 			}
-			out += clipToWidth(std::string_view(line.begin(), line.end()), maxCols);
+			out += clippedPrefix(std::string_view(line.begin(), line.end()), maxCols).text;
 		}
 		return out;
 	}
@@ -341,7 +341,7 @@ namespace {
 			}
 			frame += '\r';
 			frame.append(std::min(indent, space), ' ');
-			frame += clipToWidth(line, usableCols());
+			frame += clippedPrefix(line, usableCols()).text;
 			frame += "\033[K";
 		}
 

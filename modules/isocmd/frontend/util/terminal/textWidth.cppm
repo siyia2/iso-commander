@@ -78,6 +78,15 @@ export {
 		std::size_t from,
 		std::size_t maxCols);
 
+	/** @brief Borrowed prefix and its visible width. The input must outlive the view. */
+	struct ClippedLine {
+		std::string_view text;
+		std::size_t width;
+	};
+
+	/** @brief Apply clipToWidth rules without copying, measuring the retained columns in the same pass. */
+	ClippedLine clippedPrefix(std::string_view s, std::size_t maxCols);
+
 	/**
 	 * @brief Clips text to at most @p maxCols non-CSI UTF-8 code points.
 	 *

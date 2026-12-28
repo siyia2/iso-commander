@@ -801,21 +801,22 @@ private:
 	/**
 	 * @brief Format a device's filename, progress bar, outcome and speed.
 	 */
-	std::string buildRowString(std::size_t i, const ProgressInfo& prog, const std::string& shortFile, const RowSpeed& speed,
-		std::size_t maxFilenameWidth, std::size_t maxStatusSpeedWidth, std::size_t usableCols) {
-		std::string paddedFilename = shortFile;
-		paddedFilename.append(maxFilenameWidth - utf8Cols(shortFile), ' ');
+	void buildRowString(std::string& row, std::size_t i, const ProgressInfo& prog, const std::string& shortFile, const RowSpeed& speed,
+		std::size_t maxFilenameWidth, std::size_t maxStatusSpeedWidth) {
+		row.clear();
+		row.append(wt_.fileCol).append(shortFile);
+		row.append(maxFilenameWidth - utf8Cols(shortFile), ' ');
 
 		const std::string paddedDevice = padRight(terminalText(prog.device), maxDeviceLen_);
 
 		const std::string& name = rowShortNames_[i];
-		const std::string namePad(maxNameWidth_ - utf8Cols(name), ' ');
 
 		const auto [bar, empty] = buildProgressBar(speed.pct, speed.showReadback);
 
-		std::string row;
-		appendText(row, {wt_.fileCol, paddedFilename, color, " → ", wt_.deviceCol, paddedDevice,
-			color, " ", wt_.infoLabel, "<", name, ">", namePad, color, " [", bar,
+		appendText(row, {color, " → ", wt_.deviceCol, paddedDevice,
+			color, " ", wt_.infoLabel, "<", name, ">"});
+		row.append(maxNameWidth_ - utf8Cols(name), ' ');
+		appendText(row, {color, " [", bar,
 			wt_.speedCol, empty, color, "] "});
 		appendRowStatus(row, speed);
 		row.append(color);
@@ -824,10 +825,6 @@ private:
 		if (speed.completed) {
 			row.append(" (avg)");
 		}
-
-		// Last line of defense: if the terminal is too narrow even for the
-		// truncated row, cut the row instead of letting it wrap.
-		return clipToWidth(row, usableCols);
 	}
 
 	/**
@@ -882,11 +879,13 @@ private:
 		lastRowWidths_.clear();
 		lastRowWidths_.reserve(rowsData.size());
 
+		std::string row;
 		for (std::size_t i = 0; i < rowsData.size(); ++i) {
-			const std::string line = buildRowString(i, rowsData[i], shortFiles[i], speeds[i],
-				maxFilenameWidth, maxStatusSpeedWidth, usableCols);
-			lastRowWidths_.push_back(std::min(visibleWidth(line), usableCols));
-			frame += line;
+			buildRowString(row, i, rowsData[i], shortFiles[i], speeds[i],
+				maxFilenameWidth, maxStatusSpeedWidth);
+			const auto line = clippedPrefix(row, usableCols);
+			lastRowWidths_.push_back(line.width);
+			frame += line.text;
 			frame += "\033[0m\n";
 		}
 
