@@ -34,7 +34,7 @@ static bool matchesImageFormat(const fs::path& path, std::optional<ImageFormat> 
 
 /** @brief Run the same grouped image search for uncached batches and single-format cache updates. */
 static void scanPathsParallel(std::vector<SearchGroup> groups,
-	std::optional<ImageFormat> kind, int maxDepth, FileSymlinks links,
+	std::optional<ImageFormat> kind, int maxDepth,
 	const SearchCallbacks& callbacks, std::atomic<std::size_t>& totalFiles,
 	std::unordered_set<std::string>& discoveredImagePaths,
 	const std::unordered_set<std::string>& extensions = {}) {
@@ -54,7 +54,7 @@ static void scanPathsParallel(std::vector<SearchGroup> groups,
 			if (matchesImageFormat(path, kind) && !cacheSet.contains(path.native())) {
 				matches.insert(path.native());
 			}
-		}, maxDepth, true, links);
+		}, maxDepth);
 		return matches;
 	};
 	if (!kind && groups.size() == 1) {
@@ -83,7 +83,7 @@ std::unordered_set<std::string> discoverImageFiles(const std::vector<std::string
 	std::atomic<std::size_t> total{0};
 	auto groups = groupSearchPaths(inputPaths);
 	if (!groups.empty()) {
-		scanPathsParallel(std::move(groups), std::nullopt, maxDepth, FileSymlinks::Skip, callbacks, total, files, extensions);
+		scanPathsParallel(std::move(groups), std::nullopt, maxDepth, callbacks, total, files, extensions);
 	}
 	if (GlobalState::g_operationCancelled.load()) {
 		files.clear();
@@ -135,7 +135,7 @@ std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::strin
 		return entry.files;
 	}
 
-	scanPathsParallel(std::move(groups), kind, -1, FileSymlinks::Follow, callbacks, totalFiles, discoveredImagePaths);
+	scanPathsParallel(std::move(groups), kind, -1, callbacks, totalFiles, discoveredImagePaths);
 	std::lock_guard lock(entry.mutex);
 	// Do not commit discoveries from a cancelled scan.
 	if (GlobalState::g_operationCancelled.load()) {

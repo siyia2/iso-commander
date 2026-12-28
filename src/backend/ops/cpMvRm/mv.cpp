@@ -13,7 +13,7 @@ import isocmd.backend.infra.cancellation;
 import isocmd.backend.ops.shared.diagnostics;
 
 /**
- * @brief Account for a successful rename without copying the file.
+ * @brief Rename regular entries only. Copy link contents before removing the source link.
  *
  * @par Security: 03 — Preserve ownership
  * A rename moves the existing inode. Leave its UID and GID unchanged,
@@ -22,7 +22,9 @@ import isocmd.backend.ops.shared.diagnostics;
  */
 bool renameTransfer(OperationContext& ctx, const TransferPaths& paths, std::size_t fileSize, std::error_code& ec) {
 	ec.clear();
-	const bool unchanged = ctx.policy.unchanged(paths.srcPath);
+	posix::Stat entry{};
+	const bool unchanged = posix::lstat(paths.srcPath.c_str(), &entry) == 0 &&
+		posix::isRegular(entry.st_mode) && ctx.policy.unchanged(paths.srcPath);
 	if (GlobalState::g_operationCancelled.load(std::memory_order_acquire)) {
 		ec = std::make_error_code(std::errc::operation_canceled);
 		return false;

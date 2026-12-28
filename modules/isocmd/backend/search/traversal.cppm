@@ -19,12 +19,9 @@ export {
 	/** @brief Group normalized roots without dropping explicitly requested subpaths. */
 	std::vector<SearchGroup> groupSearchPaths(const std::vector<std::string>& paths);
 
-	/** @brief Control whether a discovered link to a regular file is eligible. */
-	enum class FileSymlinks { Follow, Skip };
-
-	/** @brief Visit regular files once by scanning explicit descendants separately. */
+	/** @brief Follow explicit roots, skip nested links and scan explicit descendants separately. */
 	void traverseSearchGroup(SearchGroup group, const SearchCallbacks& callbacks,
 		std::atomic<std::size_t>& totalFiles,
 		const std::function<void(const std::filesystem::path&)>& visit,
-		int maxDepth = -1, bool collectDetails = true, FileSymlinks links = FileSymlinks::Follow);
+		int maxDepth = -1, bool collectDetails = true);
 }

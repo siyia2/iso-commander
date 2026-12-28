@@ -592,6 +592,21 @@ namespace isocmd_tests {
 		CHECK(!fs::exists(src) && readFile(a/src.filename()) == "duplicate");
 	}
 
+	/** @brief Moving a relative link must not rebind it to a different file in the destination. */
+	static void checkSingleLinkMove() {
+		TempDir tmp;
+		const auto dir = tmp.path/"out", src = tmp.path/"source.iso", dst = dir/src.filename();
+		fs::create_directory(dir);
+		writeFile(tmp.path/"target.iso", "original");
+		writeFile(dir/"target.iso", "other");
+		fs::create_symlink("target.iso", src);
+		const auto result = runTransfer(src, {dir});
+		CHECK(result.done == 1 && result.failed == 0 && result.bytes == 8);
+		CHECK(!fs::exists(fs::symlink_status(src)) && !fs::is_symlink(dst));
+		CHECK(readFile(dst) == "original" && readFile(tmp.path/"target.iso") == "original");
+		CHECK(readFile(dir/"target.iso") == "other");
+	}
+
 	/**
 	 * @brief Exercise multi-destination moves where source paths refer to linked files.
 	 */
@@ -755,6 +770,7 @@ namespace isocmd_tests {
 		checkMultiMoveErrors();
 		checkMultiMoveRenameFailure();
 		checkDuplicateMultiMoveDestinations();
+		checkSingleLinkMove();
 		checkLinkedMultiMoveSources();
 		checkMixedDeviceMultiMove();
 	}

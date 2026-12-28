@@ -342,8 +342,11 @@ registration does not imply a successful transfer or matching file contents.
 
 [`src/frontend/tui/search/prompts.cpp`](src/frontend/tui/search/prompts.cpp) owns the shared folder prompt,
 history, progress callbacks and scan errors for ISO imports and conversion searches.
-ISO imports normalize roots at the prompt. Both searches group explicit roots
-and traverse them in `backend/search/traversal.cpp`.
+Both searches normalize roots at the prompt with `normalizeIsoSearchPath()`,
+then group and traverse them in `backend/search/traversal.cpp`.
+Follow links supplied as explicit inputs. Skip every link encountered inside
+a directory scan, including dangling links and loops, before counting files
+or applying extension filters. CLI mount uses the same rule in its own walker.
 
 `src/frontend/tui/search/commands.cpp` owns ISO and disc-image search command dispatch, shared help and history
 commands, statistics rendering, and image cache clearing/listing; ISO database
@@ -362,7 +365,7 @@ root and report the root with the native filesystem diagnostic. Parent scans ski
 scanned separately unless cancelled, so a later error cannot repeat earlier visits.
 The ISO list arms its completion watcher before reading the display snapshot.
 
-Interactive ISO discovery, CLI import and background import share search-root normalization
+Interactive searches, CLI import and background import share search-root normalization
 before deduplication and directory grouping. Redundant separators and dot
 components are removed; parent components are resolved without changing the
 filesystem target. Explicit symlink roots retain their spelling. Saved history
@@ -530,6 +533,10 @@ filesystem can still be mounted.
 [`src/backend/ops/cpMvRm/engine.cpp`](src/backend/ops/cpMvRm/engine.cpp) contains common dispatch and verbose result reporting.
 A `Transfer` tracks one source across destinations, including whether a
 multi-destination move still needs to remove the source after copying.
+Copies and moves of a file symlink produce an independent regular file at
+each destination. A move removes the source link after a successful copy.
+Renaming a relative link could change its target, so only regular entries
+use the rename fast path. Deleting a file link removes the link itself.
 Before dispatch, destination identity is checked without following its final symlink.
 The source entry itself (including directory aliases) and a symlink source’s
 referent are rejected as `SameFile`. Distinct destination symlinks may be

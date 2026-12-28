@@ -189,17 +189,13 @@ namespace {
 					invalid.insert(path);
 					continue;
 				}
-				if (iso) {
-					auto normalized = normalizeIsoSearchPath(path);
-					if (!normalized) {
-						invalid.insert(path);
-						continue;
-					}
-					if (seen.insert(*normalized).second) {
-						roots.push_back(std::move(*normalized));
-					}
-				} else {
-					roots.push_back(path);
+				auto normalized = normalizeIsoSearchPath(path);
+				if (!normalized) {
+					invalid.insert(path);
+					continue;
+				}
+				if (!iso || seen.insert(*normalized).second) {
+					roots.push_back(std::move(*normalized));
 				}
 				if (!history.empty()) {
 					history += ';';

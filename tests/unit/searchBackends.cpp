@@ -205,6 +205,9 @@ namespace isocmd_tests {
 			fs::create_directories(sibling);
 			fs::create_directories(target / "deep");
 			fs::create_directory_symlink(target, parent / "linked");
+			fs::create_symlink(target / "another.mdf", parent / "alias.mdf");
+			fs::create_symlink("loop.mdf", parent / "loop.mdf");
+			fs::create_symlink("missing", parent / "broken.mdf");
 			writeFile(parent / "normal.mdf", "image");
 			writeFile(target / "another.mdf", "image");
 			writeFile(target / "deep" / "third.mdf", "image");
@@ -385,7 +388,7 @@ namespace isocmd_tests {
 			const auto first = it->path();
 			const auto second = (++it)->path();
 			const auto& child = failFirst ? second : first;
-			fs::create_symlink("loop", (failFirst ? first : second)/"loop");
+			fs::permissions(failFirst ? first : second, fs::perms::none);
 			writeFile(child/"disc.iso", "iso");
 			writeFile(child/"disc.mdf", "mdf");
 			std::vector<std::string> roots{tmp.path.string(), child.string(), child.string()};
@@ -404,6 +407,7 @@ namespace isocmd_tests {
 			discoverAndCacheImageFiles(roots, images, previous, Kind::Mdf, callbacks, total);
 			CHECK(total == 2 && errors == expected);
 			CHECK(images == std::unordered_set<std::string>{(child/"disc.mdf").string()});
+			fs::permissions(failFirst ? first : second, fs::perms::owner_all);
 			imageCaches.erasePath(Kind::Mdf, (child/"disc.mdf").string());
 		}
 
@@ -417,7 +421,7 @@ namespace isocmd_tests {
 				auto it = fs::directory_iterator(tmp.path);
 				const auto first = it->path();
 				const auto second = (++it)->path();
-				fs::create_symlink("loop", second / "loop");
+				fs::permissions(second, fs::perms::none);
 				std::unordered_set<std::string> expected;
 				for (std::size_t i = 0; i < count; ++i) {
 					const auto path = first / (std::to_string(i) + ".iso");
@@ -436,6 +440,7 @@ namespace isocmd_tests {
 					CHECK(total == (details ? count : 0));
 					CHECK(errors == (details ? 1 : 0));
 				}
+				fs::permissions(second, fs::perms::owner_all);
 			}
 		}
 

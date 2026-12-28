@@ -102,17 +102,19 @@ namespace isocmd_tests::cli {
 			writeFile(path, "");
 		}
 		fs::create_symlink(absoluteName("extra.iso"), "images/link.iso");
+		fs::create_symlink("missing", "images/dangling.iso");
+		fs::create_symlink("loop.iso", "images/loop.iso");
 		cli.run("import: depth, mixed case and duplicates", 0, {"import", "-d0", "images", "images/one image.ISO"});
-		CHECK(summary(2, 2).matchesSuffix(r.out));
+		CHECK(summary(1, 1).matchesSuffix(r.out));
 		CHECK(ExpectedText("").matches(r.rawErr));
-		const auto rows = absoluteName("images/link.iso") + "\n" + absoluteName("images/one image.ISO") + "\n";
+		const auto rows = absoluteName("images/one image.ISO") + "\n";
 		CHECK_EQ(readFile(database()), rows);
 		cli.run("import: repeat scan", 0, {"import", "-d0", "images"});
-		CHECK(summary(2, 0).matchesSuffix(r.out));
+		CHECK(summary(1, 0).matchesSuffix(r.out));
 		CHECK(ExpectedText("").matches(r.rawErr));
 		CHECK_EQ(readFile(database()), rows);
 		fs::remove("images/one image.ISO");
-		cli.run("import: recursive symlink", 0, {"import", "--silent", "images", "images/link.iso"});
+		cli.run("import: explicit symlink alongside recursive scan", 0, {"import", "--silent", "images", "images/link.iso"});
 		CHECK(r.expectQuiet());
 		CHECK_EQ(sortedRows(database()), Args{absoluteName("images/link.iso"), absoluteName("images/nested/two.iso"),
 			absoluteName("images/one image.ISO")});

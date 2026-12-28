@@ -58,9 +58,10 @@ error ends the scan of that root. Earlier matches are retained and other
 explicit roots, including nested directories, are scanned independently.
 The depth limit applies to each root. Traversal errors are reported once
 per failed root after scanning unless silent mode is enabled.
-Matching is case-insensitive by extension. Symbolic links to regular files
-are matched by link name. Directory links are traversed only when explicitly
-requested. Duplicate normalized paths are ignored. Different link names
+Matching is case-insensitive by extension. Directory scans skip symbolic
+links, including broken links and loops. Explicit directory links are scanned.
+Explicit file links are matched by link name and stored under that name.
+Duplicate normalized paths are ignored. Different link names
 can refer to the same file. The command leaves folder history unchanged and does not
 prune missing paths. The usual 1 MiB database limit still applies.
 The summary shows how many distinct eligible paths were found (Found)
@@ -70,7 +71,8 @@ status 1. Cancelling before replacement discards the pending import.
 .TP
 .B mount
 Mount ISO files or recursively scan directories for ISO files and mount
-those found. Requires root.
+those found. Directory scans skip symbolic links. Explicit operands follow links.
+Requires root.
 .TP
 .BR umount ", " unmount
 Unmount specified ISO mount points. With no paths,
