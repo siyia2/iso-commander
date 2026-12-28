@@ -38,17 +38,21 @@ namespace isocmd_tests {
 		/**
 		 * @brief Navigate between list pages and check the displayed entries.
 		 */
-		void checkWorkflowPagination(TerminalSession& term) {
+		void checkWorkflowPagination(TerminalSession& term, const fs::path& db) {
 			CHECK(has(listFrame(term, 0, waitForNewInput(term)), "Main Menu"));
 			workflowStep(term, "1\n", inputPrompt);
 			checkWorkflowPage(term, "5\n", "Page 1/4", "groupalpha1.iso", "groupalpha3.iso");
 			// The no-redraw path rewinds the prompt row. Keep that erase and repaint atomic.
+			const auto original = readFile(db);
+			const auto missing = (db.parent_path()/"missing-idle.iso").string();
+			writeFile(db, original + missing + "\n");
 			const auto burstStart = term.output.size();
 			term.send("\n\n\n\n");
 			auto row = burstStart;
 			for (int i = 0; i < 4; ++i) {
 				row = waitForAtomicPrompt(term, row);
 			}
+			CHECK(has(readFile(db), missing));
 			checkWorkflowPage(term, "\x1b[5~", "Page 1/4", "groupalpha1.iso", "groupalpha3.iso");
 			checkWorkflowPage(term, "\x1b[6~", "Page 2/4", "groupalpha3.iso", "groupalpha1.iso");
 			checkWorkflowPage(term, "g4\n", "Page 4/4", "groupbeta1.iso", "groupalpha1.iso");
@@ -365,8 +369,9 @@ namespace isocmd_tests {
 			writeFile(db, database); writeFile(paths, importHistory); writeFile(config, "pagination = 2\nauto_update = off\nfilenames_only = off\n");
 			TerminalSession term(binary, nullptr, 120);
 			try {
-				checkWorkflowPagination(term);
+				checkWorkflowPagination(term, db);
 				checkRefreshBanner(term);
+				CHECK(readFile(db) == database);
 				checkWorkflowFilterPreview(term);
 				checkWorkflowCommittedFilters(term);
 				const auto filters = db.parent_path()/"iso_commander_filter_database.txt";

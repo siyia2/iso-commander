@@ -227,7 +227,6 @@ namespace {
 			if constexpr (iso) {
 				history = false;
 				if (!list.unmount) {
-					removeNonExistentPathsFromDatabase(isoListStore.mutableView());
 					state->refresh.isAtISOList.store(true);
 				}
 			}
@@ -426,6 +425,9 @@ namespace {
 			}
 			processOperation(input == "P" ? batch : input, v.isFiltered, v.filteredFiles, list.dirs,
 				list.operation, v.resetFilterAfterOperation, history, input == "P");
+			if (!list.unmount) {
+				removeNonExistentPathsFromDatabase(isoListStore.mutableView());
+			}
 			clearPending();
 		}
 
@@ -531,6 +533,11 @@ namespace {
 		 * @brief Drive the selection prompt until the user exits or no entries remain.
 		 */
 		void run() {
+			if constexpr (iso) {
+				if (!list.unmount) {
+					removeNonExistentPathsFromDatabase(isoListStore.mutableView());
+				}
+			}
 			for (;;) {
 				begin();
 				if constexpr (iso) {

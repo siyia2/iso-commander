@@ -316,7 +316,10 @@ Imports and cleanup read complete snapshots, retrying short and interrupted read
 Imports merge views into the snapshot and incoming batch while both remain
 alive. Lists returned to callers own their paths. Normal ISO-list cleanup uses `lstat` to prune confirmed missing paths and
 final symbolic links, including links imported by older versions. It removes
-database rows only. Inaccessible paths remain in the database. A failed merge is reported separately
+database rows only. Cleanup runs on ISO selection entry, after submitted ISO
+operations and on background refresh completion, not on blank input, navigation
+or resize. External changes may remain visible until the next cleanup; operation
+workers still validate their selected sources. Inaccessible paths remain in the database. A failed merge is reported separately
 from an unchanged database. The merge counts unique new rows retained after
 eviction so the UI needs no second hash table. Settings are serialized into a
 sibling temporary file, synced and closed before replacement.

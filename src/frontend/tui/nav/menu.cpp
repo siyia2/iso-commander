@@ -17,6 +17,8 @@ import isocmd.backend.converters.shared.imageFormat;
 import isocmd.frontend.tui.search.prompts;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.refreshState;
+import isocmd.backend.database.isoList;
+import isocmd.backend.database.storage;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.editor.bindings.hotkeys;
 import isocmd.frontend.tui.selection.select;
@@ -269,6 +271,7 @@ namespace {
 			std::cout << "\n" << std::flush;
 			redisplayPrompt();
 		} else if (kind == PendingRefreshKind::IsoList) {
+			removeNonExistentPathsFromDatabase(isoListStore.mutableView());
 			SyncOutput sync;
 			loadAndDisplayIso(state);
 			std::cout << "\n" << std::flush;
