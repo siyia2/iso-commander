@@ -283,6 +283,28 @@ bool loadAndDisplayMountedISOs(Paths& isoDirs, const std::shared_ptr<RefreshStat
  * Cached image files view
  */
 
+namespace {
+	/** @brief Sort the authoritative image cache and synchronize the working view. */
+	void sortCachedImageView(ImageCacheEntry& entry, Paths& files, bool isFiltered,
+		SelectionViewState& selection) {
+		std::lock_guard lock(entry.mutex);
+		const bool namesOnly = displayConfig::toggleNamesOnly;
+		if (entry.sortedNamesOnly != namesOnly) {
+			entry.sortedNamesOnly.reset();
+			sortFilesCaseInsensitive(entry.files);
+			entry.sortedNamesOnly = namesOnly;
+			selection.isoPending.invalidateDisplay();
+			if (isFiltered) {
+				refreshFilteredSourceIndices(entry.files, activeFilter, files);
+			}
+		}
+		if (!isFiltered && files != entry.files) {
+			files = entry.files;
+			selection.isoPending.invalidateDisplay();
+		}
+	}
+} // namespace
+
 /**
  * @brief Restore the format cache only when unfiltered. A list-only request skips sorting.
  */
@@ -300,21 +322,7 @@ void loadAndDisplayImageFiles(Paths& files, const std::string& fileType, bool& n
 	}
 	if (!list && needsSorting) {
 		if (entry && !entry->files.empty()) {
-			std::lock_guard lock(entry->mutex);
-			const bool namesOnly = displayConfig::toggleNamesOnly;
-			if (entry->sortedNamesOnly != namesOnly) {
-				entry->sortedNamesOnly.reset();
-				sortFilesCaseInsensitive(entry->files);
-				entry->sortedNamesOnly = namesOnly;
-				selection.isoPending.invalidateDisplay();
-				if (isFiltered) {
-					refreshFilteredSourceIndices(entry->files, activeFilter, files);
-				}
-			}
-			if (!isFiltered && files != entry->files) {
-				files = entry->files;
-				selection.isoPending.invalidateDisplay();
-			}
+			sortCachedImageView(*entry, files, isFiltered, selection);
 		} else {
 			selection.isoPending.invalidateDisplay();
 			sortFilesCaseInsensitive(files);
