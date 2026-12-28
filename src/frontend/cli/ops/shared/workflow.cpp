@@ -201,6 +201,23 @@ void IsoCli::scanRoots(const ParsedArgs& args, std::vector<std::string>& roots, 
 	}
 }
 
+/** @brief Filter canonical operands and combine them with matching directory results. */
+static void collectConversionImages(const ParsedArgs& args, InputSet& files, bool& hasErrors,
+	std::vector<std::string>& conversionRoots) {
+	// Directory discovery applies the same exact suffix filter during traversal.
+	if (!args.conversionExtensions.empty()) {
+		std::erase_if(files, [&](const auto& file) {
+			return !classifyImagePath(file, &args.conversionExtensions);
+		});
+	}
+	if (!conversionRoots.empty()) {
+		scanRoots(args, conversionRoots, hasErrors, [&](const SearchCallbacks& callbacks) {
+			auto found = discoverImageFiles(conversionRoots, args.maxDepth, callbacks, args.conversionExtensions);
+			mergeImagePaths(files, std::move(found));
+		});
+	}
+}
+
 /**
  * @brief Collect distinct eligible input paths and report invalid operands separately.
  */
@@ -249,10 +266,8 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 		}
 		hasErrors = true;
 	}
-	if (!conversionRoots.empty()) {
-		scanRoots(args, conversionRoots, hasErrors, [&](const SearchCallbacks& callbacks) {
-			files.merge(discoverImageFiles(conversionRoots, args.maxDepth, callbacks, args.conversionExtensions));
-		});
+	if (args.action == CliAction::Convert) {
+		collectConversionImages(args, files, hasErrors, conversionRoots);
 	}
 	return false;
 }

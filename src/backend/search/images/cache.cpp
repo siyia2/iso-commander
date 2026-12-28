@@ -11,7 +11,7 @@ import std;
 import isocmd.backend.converters.shared.imageFormat;
 
 /**
- * @brief Copy the cached paths into a lookup set for concurrent discovery.
+ * @brief Own the snapshot paths so workers can read them after unlocking the cache.
  */
 std::unordered_set<std::string> ImageCacheStore::lookupSnapshot(ImageFormat kind) {
 	auto& cache = entry(kind);

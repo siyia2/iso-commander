@@ -18,7 +18,7 @@ export {
 	using EditorRedisplay = void();
 	using EditorCompletion = std::vector<std::string>(std::string_view, int, int);
 	using EditorInputReader = int(std::FILE*);
-	using EditorCompletionDisplay = void(const std::vector<std::string>&, int, int);
+	using EditorCompletionDisplay = void(std::vector<std::string>, int, int);
 
 	/**
 	 * History management

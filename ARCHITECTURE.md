@@ -279,7 +279,8 @@ operations, USB validation and configuration messages.
   legacy results. Conversion and transfer summaries share one renderer for CLI
   and TUI: within each outcome group it sorts borrowed record references by
   natural filename order, breaks ties by rendered text and suppresses duplicate
-  lines. Records stay available for repaint without a second set of messages.
+  lines. Each pass formats each selected record once and buffers only one
+  tied group at a time. Records stay available for repaint without a second set of messages.
 - The frontend holds a `ScopedVerboseResults` guard through worker completion and
   any summary or resize repaint. Leaving the operation releases all four record
   buffers, including when verbose output is declined.
@@ -313,13 +314,13 @@ by another process before acquiring the writer lock; filesystem errors abort
 the registration.
 
 Imports and cleanup read complete snapshots, retrying short and interrupted reads.
-Imports merge views into the snapshot and incoming batch while both remain
+An identical ordered batch skips the merge table after the locked snapshot
+is parsed. Other imports merge views into the snapshot and incoming batch while both remain
 alive. Lists returned to callers own their paths. Normal ISO-list cleanup uses `lstat` to prune confirmed missing paths and
 final symbolic links, including links imported by older versions. It removes
-database rows only. Cleanup runs on ISO selection entry, after submitted ISO
-operations and on background refresh completion, not on blank input, navigation
-or resize. External changes may remain visible until the next cleanup; operation
-workers still validate their selected sources. Inaccessible paths remain in the database. A failed merge is reported separately
+database rows only. Cleanup runs on entry to a non-unmount ISO selection session,
+after ISO operations in that session, and on pending ISO-list refresh events,
+not on ordinary selection-loop iterations. Inaccessible paths remain in the database. A failed merge is reported separately
 from an unchanged database. The merge counts unique new rows retained after
 eviction so the UI needs no second hash table. Settings are serialized into a
 sibling temporary file, synced and closed before replacement.
@@ -414,9 +415,10 @@ Conversion dispatch uses the shared
 The conversion CLI and interactive Convert2ISO share grouped image traversal in
 `backend/search/images/discovery.cpp`. CLI conversion uses `discoverImageFiles()`
 to scan eligible extensions in one pass, skips nested symlinks and leaves the
-interactive image caches untouched. Selected filename extensions are checked
-during traversal before storing matches; explicit file operands are filtered
-during input collection. A single uncached search group runs on the calling
+interactive image caches untouched. Traversal and CLI planning use the same
+three-byte suffix classifier on native paths. CLI input collection filters
+canonical file operands before combining them with directory matches. Exact
+suffix filters distinguish backend aliases. A single uncached search group runs on the calling
 thread, while multiple groups use the shared thread pool. Interactive cache
 searches retain worker-based traversal.
 
@@ -431,9 +433,9 @@ Interactive image discovery takes one immutable `lookupSnapshot()` before
 submitting directory tasks and shares it by const reference until all submitted
 tasks finish, including on submission failure. The cache mutex is not held during
 traversal. Conversion cleanup uses `erasePath()`; both operations lock the owning
-entry when accessing the live cache. Worker result sets transfer nodes
-into the discovered-path set after all workers join, without copying unique path
-strings. The live cache is merged only if cancellation has not been requested
+entry when accessing the live cache. After workers join, an empty destination
+takes ownership of the first result table. Populated destinations merge unique
+nodes without copying paths. The live cache is merged only if cancellation has not been requested
 at the commit boundary; cancelled discoveries are discarded while existing cache
 entries and processed-file counts are preserved. Empty discovery results skip
 rebuilding the live-cache lookup set; nonempty results still deduplicate under
@@ -495,21 +497,27 @@ must not silently change targets when displayed indices change.
 
 The `isocmd.frontend.tui.selection.pending` module owns path staging, index resolution,
 range compression and ISO pending-display projection (`pending.cpp`).
-The projection caches tokens using source identity, source revision and session
-generation instead of copying source paths. Source mutations and staged path
-changes must invalidate the projection before the next render.
 The `isocmd.frontend.tui.selection.guards` module (`guards.cppm` and
 `guards.cpp`) contains selection-specific scope guards. Both ordinary
 tokenization and pending selection use
 `isocmd.frontend.tui.input.parsing.indices` for strict positive indices and inclusive ranges;
 ordinary tokenization retains its diagnostic categories, while pending selection
-handles the caret suffix and silently ignores invalid tokens. Generic atomic
+handles the caret suffix and silently ignores invalid tokens. To display staged
+indices, search directly for one path or scan source order against the staged
+set until all matches are found. Pressing P uses the same lookup. When paths
+are missing, pruning borrows the matched source paths and removes only stale
+entries, preserving selection order and duplicates. Generic atomic
 flag restoration lives in `isocmd.backend.infra.scopeGuards`, and both selection and
 filter prompts use `isocmd.frontend.util.prompts.pause` to rewind onto the fixed prompt row.
 The filter prompt does not depend on selection-specific helpers.
 
-Natural sorting lives in `src/backend/text/sort.cpp`. Mount-point component parsing lives in `src/backend/ops/mounts/paths.cpp`. Image selection compares unfiltered working lists against the backing cache
-and sorts the authoritative cache once when its recorded sort mode is absent or outdated. New cache entries invalidate the mode; erasure preserves ordering. Filtered views retain source ordering. Filename-only sorting precomputes borrowed filename keys before moving paths. Filtering has separate
+Natural sorting lives in `src/backend/text/sort.cpp`. Mount-point component
+parsing lives in `src/backend/ops/mounts/paths.cpp`. Filename-only comparisons
+use a bounded reverse slash search with
+`memrchr` where GNU extensions are enabled and `string_view::rfind` otherwise.
+Strictly ordered chunks skip sorting, and adjacent runs merge only if their boundaries overlap.
+Image selection sorts a nonempty backing cache once and copies it into the
+unfiltered working list. Filtered lists still sort independently. Filtering has separate
 interfaces for backend and interactive responsibilities:
 
 | Module (`isocmd.…`) | Responsibility |
@@ -521,11 +529,17 @@ interfaces for backend and interactive responsibilities:
 
 The prompt passes the chosen path projection explicitly to both the commit
 backend and preview. The matcher and committed-state backend do not import
-interactive modules. Live preview does not modify the committed filter; a
+interactive modules. The preview owns a contiguous lowercase buffer and binds
+per-entry views after the buffer is complete. These views remain valid through
+each query and its worker joins. Page and resize redraws reuse the matches for
+an unchanged query. Enter borrows the prepared keys for the same source and
+projection, then independently evaluates the submitted query against the full
+list before changing the view. Live preview does not modify the committed filter. A
 non-trivial Enter submission replaces it. No-match and all-match submissions
 retain the existing view. A preview window borrows the source strings and any
 matching indices through `StringListView`. Both must remain stable until rendering
-finishes. On database refresh, the backend retains displayed paths, tests only
+finishes. On filtered database refresh, the old vector backs temporary path views until
+matching finishes. The backend retains displayed paths, tests only
 new candidates and collects matches in source order. Filename-only toggles reorder
 committed matches in the sorted source order and rebuild their indices without
 reapplying the query. Keep filtering independent

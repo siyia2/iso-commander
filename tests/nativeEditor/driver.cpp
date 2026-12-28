@@ -151,9 +151,9 @@ namespace {
 	/**
 	 * @brief Capture the completion listing requested by the editor.
 	 */
-	void listing(const std::vector<std::string>& matches, int n, int longest) {
+	void listing(std::vector<std::string> matches, int n, int longest) {
 		check(n == 2 && longest == 6, "completion count");
-		check(std::string_view(matches[0]) == "alp" && std::string_view(matches[1]) == "alpha" && std::string_view(matches[2]) == "alpine" && matches.size() == 3, "completion list format");
+		check(matches == std::vector<std::string>{"alp", "alpha", "alpine"}, "completion list format");
 		++listings;
 		// The parent interleaves ordinary typeahead and the CPR response.
 		if (listings == 1) {
@@ -194,6 +194,8 @@ namespace {
 		check(editorCompletionMatches({}).empty(), "empty matches");
 		check(editorCompletionMatches({"beta", "beta"}) == std::vector<std::string>{"beta"}, "deduplicate match");
 		check(editorCompletionMatches({"alpine", "alpha", "alpha"}) == std::vector<std::string>{"alp", "alpha", "alpine"}, "sorted common prefix");
+		check(editorCompletionMatches({"disc2", "disc", "disc1"}).front() == "disc", "first candidate is the prefix");
+		check(editorCompletionMatches({"β/ê", "β/é", "β/è"}).front() == "β/", "preserve complete UTF-8 prefix");
 		check(editorCompletionMatches({"é", "ê"}).front().empty(), "UTF-8 prefix boundary");
 		readExpected("EDIT> ", "abXcdef", before);
 		editorEventHook = nullptr;

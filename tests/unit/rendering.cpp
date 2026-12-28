@@ -20,6 +20,7 @@ import isocmd.backend.units.size;
 import isocmd.backend.infra.refreshState;
 import isocmd.backend.filter.engine;
 import isocmd.frontend.tui.list.print;
+import isocmd.frontend.tui.list.loader;
 import isocmd.frontend.tui.list.view;
 import isocmd.frontend.tui.nav.pagination;
 import isocmd.backend.database.isoList;
@@ -298,6 +299,38 @@ namespace isocmd_tests {
 		CHECK(trimWhitespace(" \t\r\n").empty());
 	}
 
+	/** @brief Keep the full image cache intact when sorting a filtered view. */
+	static void checkImageListSorting(PrintListContext& context) {
+		auto& cache = imageCaches.entry(ImageFormat::Ccd).files;
+		const std::vector<std::string> ordered{"/d/1.bin", "/d/2.bin", "/d/10.bin"};
+		std::ostringstream out;
+		struct Restore {
+			std::vector<std::string>& cache;
+			std::vector<std::string> saved;
+			std::streambuf* old;
+
+			// Restore both the format cache and terminal output on unwind.
+			~Restore() {
+				cache.swap(saved);
+				std::cout.rdbuf(old);
+			}
+		} restore{cache, std::move(cache), std::cout.rdbuf(out.rdbuf())};
+
+		cache = {ordered[2], ordered[0], ordered[1]};
+		auto files = cache;
+		bool sort = true;
+		loadAndDisplayImageFiles(files, "bin", sort, false, false, context);
+		CHECK(!sort && files == ordered && cache == ordered);
+		files = {ordered[2], ordered[0]};
+		sort = true;
+		loadAndDisplayImageFiles(files, "bin", sort, true, false, context);
+		CHECK(!sort && files == std::vector<std::string>({ordered[0], ordered[2]}));
+		CHECK(cache == ordered);
+		std::reverse(cache.begin(), cache.end());
+		loadAndDisplayImageFiles(files, "bin", sort, false, true, context);
+		CHECK(sort && files == cache && files.front() == ordered[2]);
+	}
+
 	/**
 	 * @brief Exercise list rendering, pagination and pending indices.
 	 */
@@ -318,6 +351,7 @@ namespace isocmd_tests {
 		std::vector<std::string> pending{"1-2", "3"}; bool hasPending = true;
 		std::size_t page = 0; auto state = std::make_shared<RefreshState>();
 		PrintListContext context{pending, hasPending, page, state}; context.clearFirst = false;
+		checkImageListSorting(context);
 		auto render = [&](const StringListView& view) {
 			std::ostringstream out;
 

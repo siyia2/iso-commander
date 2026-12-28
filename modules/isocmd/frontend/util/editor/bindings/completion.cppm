@@ -190,9 +190,9 @@ export {
 	void repaintCompletionListing();
 
 	/**
-	 * @brief Displays paginated completion candidates using the active UI theme.
+	 * @brief Takes ownership of the candidates for display and subsequent resize repaints.
 	 */
-	void displayCompletionMatches(const std::vector<std::string>& matches, int num_matches, int max_length);
+	void displayCompletionMatches(std::vector<std::string> matches, int num_matches, int max_length);
 
 	/**
 	 * @brief Resets completion pagination, the cached common prefix and the repaint snapshot.

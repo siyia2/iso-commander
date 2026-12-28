@@ -10,7 +10,6 @@
 import isocmd.frontend.tui.input.parsing.tokenize;
 import isocmd.frontend.tui.input.parsing.indices;
 import isocmd.frontend.tui.selection.pending;
-import isocmd.backend.selection.state;
 import isocmd.backend.ops.shared.results;
 
 namespace isocmd_tests {
@@ -55,37 +54,23 @@ namespace isocmd_tests {
 		const std::vector<std::string> reordered{"c.iso", "a.iso", "a.iso", "d.iso"};
 		CHECK(resolveIndices(paths, reordered, false) == std::vector<std::size_t>({1, 2, 4}));
 		CHECK(paths.size() == 4);
+		std::vector<std::string> single{"a.iso"};
+		CHECK(resolveIndices(single, reordered, false) == std::vector<std::size_t>{2});
+		CHECK(resolveIndices(single, {}, false).empty());
+		CHECK(single == std::vector<std::string>{"a.iso"});
+		CHECK(resolveIndices(single, reordered, true) == std::vector<std::size_t>{2});
+		CHECK(resolveIndices(single, view, true).empty() && single.empty());
+		std::vector<std::string> duplicate{"a.iso", "a.iso"};
+		CHECK(resolveIndices(duplicate, reordered, true) == std::vector<std::size_t>{2});
+		CHECK(duplicate == std::vector<std::string>({"a.iso", "a.iso"}));
+		std::vector<std::string> repeated{"d.iso", "b.iso", "a.iso", "d.iso"};
+		const auto saved = repeated;
+		CHECK(resolveIndices(repeated, reordered, false) == std::vector<std::size_t>({2, 4}));
+		CHECK(repeated == saved);
+		CHECK(resolveIndices(repeated, reordered, true) == std::vector<std::size_t>({2, 4}));
+		CHECK(repeated == std::vector<std::string>({"d.iso", "a.iso", "d.iso"}));
 		CHECK(joinTokens(compressRuns(resolveIndices(paths, reordered, true))) == "1-2 4");
 		CHECK(paths == std::vector<std::string>({"d.iso", "c.iso", "a.iso"}));
-	}
-
-	/** @brief Reuse display tokens and invalidate on same-size source or selection changes. */
-	static void pendingDisplayProjection() {
-		SelectionViewState state;
-		std::vector<std::string> source{"a.iso", "b.iso", "c.iso"};
-		state.isoPending.paths = {"b.iso"};
-		refreshPendingDisplay(state, source);
-		CHECK(state.pendingIndices == std::vector<std::string>{"2"});
-		state.pendingIndices.clear();
-		refreshPendingDisplay(state, source);
-		CHECK(state.pendingIndices == std::vector<std::string>{"2"});
-		std::swap(source[0], source[1]);
-		refreshPendingDisplay(state, source, 1);
-		CHECK(state.pendingIndices == std::vector<std::string>{"1"});
-		state.isoPending.paths = {"c.iso"};
-		state.isoPending.invalidateDisplay();
-		refreshPendingDisplay(state, source, 1);
-		CHECK(state.pendingIndices == std::vector<std::string>{"3"});
-		std::vector<std::string> other{"c.iso", "b.iso", "a.iso"};
-		refreshPendingDisplay(state, other, 1);
-		CHECK(state.pendingIndices == std::vector<std::string>{"1"});
-		std::swap(other[0], other[2]);
-		state.isoPending.invalidateDisplay();
-		refreshPendingDisplay(state, other, 1);
-		CHECK(state.pendingIndices == std::vector<std::string>{"3"});
-		state.isoPending.paths.clear();
-		refreshPendingDisplay(state, source);
-		CHECK(state.pendingIndices.empty() && !state.hasPendingSelection);
 	}
 
 	/**
@@ -94,7 +79,6 @@ namespace isocmd_tests {
 	void selection() {
 		strictIndexParsing();
 		pendingSelection();
-		pendingDisplayProjection();
 
 		const std::vector<std::string> files(10, "image.iso");
 		std::unordered_set<int> selected;

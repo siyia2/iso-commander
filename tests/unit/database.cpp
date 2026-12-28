@@ -36,7 +36,8 @@ namespace isocmd_tests {
 		// Any additional entry would exceed the limit. Evict a whole oldest
 		// entry, keeping insertion order and all newer paths intact.
 		const std::string added = "/new.iso";
-		CHECK(saveToDatabase({added}).status == DatabaseSaveStatus::Updated);
+		const auto mixed = saveToDatabase({"/bad\r.iso", added, std::string("/bad\0.iso", 9), "/bad\n.iso", added});
+		CHECK(mixed.status == DatabaseSaveStatus::Updated && mixed.added == 1);
 		paths.erase(paths.begin());
 		paths.push_back(added);
 		loadFromDatabase(loaded);
@@ -224,6 +225,8 @@ namespace isocmd_tests {
 		writeFile(a, "a"); writeFile(b, "b");
 		const auto saved = saveToDatabase({a, a, b});
 		CHECK(saved.status == DatabaseSaveStatus::Updated && saved.added == 2);
+		const auto unchanged = saveToDatabase({a, b});
+		CHECK(unchanged.status == DatabaseSaveStatus::Unchanged && unchanged.added == 0);
 		CHECK(saveToDatabase({b, a}).status == DatabaseSaveStatus::Unchanged);
 		std::vector<std::string> loaded;
 		loadFromDatabase(loaded); CHECK(loaded == std::vector<std::string>({a, b}));

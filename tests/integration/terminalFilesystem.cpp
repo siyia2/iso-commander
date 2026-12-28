@@ -120,7 +120,12 @@ namespace isocmd_tests {
 			frame = workflowPreview(term, "\x1b[6~", "groupalpha"); CHECK(has(frame, "groupalpha5.iso"));
 			frame = workflowPreview(term, "\x1b[5~", "groupalpha"); CHECK(has(frame, "groupalpha3.iso"));
 			begin = term.output.size(); term.resize(18, 95);
-			frame = queryFrame(term, begin, "groupalpha"); CHECK(has(frame, "groupalpha3.iso"));
+			frame = queryFrame(term, begin, "groupalpha");
+			CHECK(has(frame, "groupalpha3.iso") && !has(frame, "groupalpha1.iso"));
+			frame = workflowPreview(term, "\x1b[5~", "groupalpha");
+			CHECK(has(frame, "groupalpha1.iso") && !has(frame, "groupalpha3.iso"));
+			frame = workflowPreview(term, "\x1b[6~", "groupalpha");
+			CHECK(has(frame, "groupalpha3.iso"));
 			// Changing query resets scroll; widening must use original source.
 			frame = workflowPreview(term, "\x15groupbeta", "groupbeta");
 			CHECK(has(frame, "groupbeta1.iso") && !has(frame, "groupalpha1.iso"));

@@ -13,6 +13,14 @@ import isocmd.backend.search.reporting;
 import isocmd.backend.converters.shared.imageFormat;
 
 export {
+	/** @brief Classify a native path with optional exact suffix and backend restrictions. */
+	std::optional<ImageFormat> classifyImagePath(std::string_view path,
+		const std::unordered_set<std::string>* extensions = nullptr,
+		std::optional<ImageFormat> kind = std::nullopt);
+
+	/** @brief Consume a discovery result, preserving any paths already collected. */
+	void mergeImagePaths(std::unordered_set<std::string>& destination, std::unordered_set<std::string>&& found);
+
 	/** @brief Search all supported formats in one pass without reading or updating image caches.
 	 * Explicit roots are scanned separately at the requested depth. Nested symlinks are skipped.
 	 * Optional lowercase extension keys select exact suffixes, not entire backends.

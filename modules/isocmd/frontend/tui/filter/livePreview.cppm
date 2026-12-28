@@ -8,6 +8,7 @@
 export module isocmd.frontend.tui.filter.livePreview;
 
 import std;
+import isocmd.backend.filter.engine;
 import isocmd.backend.infra.refreshState;
 
 export {
@@ -30,8 +31,9 @@ export {
 	 * @param previewSource Source list displayed by the preview.
 	 * @param namesOnly Search basenames instead of full paths.
 	 * @param unmountKey Search mount basenames without their final hash.
+	 * @return Keys borrowed until the next configuration, source mutation or guard teardown.
 	 */
-	void configureLivePreview(
+	FilterProjection configureLivePreview(
 		const FilterPreviewContext& ctx,
 		const std::vector<std::string>& previewSource,
 		bool namesOnly, bool unmountKey);

@@ -141,7 +141,6 @@ namespace isocmd_tests {
 			~RestoreCaches() {
 				for (std::size_t i = 0; i < targets.size(); ++i) {
 					targets[i]->swap(saved[i]);
-					if (i) imageCaches.entry(static_cast<ImageFormat>(i - 1)).sortedNamesOnly.reset();
 				}
 				displayConfig::toggleNamesOnly = namesOnly;
 			}
@@ -162,14 +161,12 @@ namespace isocmd_tests {
 		const std::vector<std::string> byName{"/b/disk1.iso", "/z/disk2.iso", "/a/disk10.iso"};
 		for (std::size_t i = 0; i < caches.size(); ++i) {
 			CHECK(i % 2 == 0 ? *caches[i] == byName : caches[i]->empty());
-			if (i && i % 2 == 0) CHECK(imageCaches.entry(static_cast<ImageFormat>(i - 1)).sortedNamesOnly == true);
 		}
 		displayConfig::toggleNamesOnly = false;
 		sortAfterFilenamesOnlyFlag();
 		const std::vector<std::string> byPath{"/a/disk10.iso", "/b/disk1.iso", "/z/disk2.iso"};
 		for (std::size_t i = 0; i < caches.size(); ++i) {
 			CHECK(i % 2 == 0 ? *caches[i] == byPath : caches[i]->empty());
-			if (i && i % 2 == 0) CHECK(imageCaches.entry(static_cast<ImageFormat>(i - 1)).sortedNamesOnly == false);
 		}
 	}
 
@@ -246,15 +243,11 @@ namespace isocmd_tests {
 		displayConfig::toggleNamesOnly = true;
 		sortFilesCaseInsensitive(files);
 		CHECK(files == std::vector<std::string>({"/b/disk1.iso", "/z/disk2.iso", "/a/disk10.iso"}));
-		// Borrowed filename keys must survive sorting short and long paths alike.
-		std::vector<std::string> names{"/a/x2", "x1", "/long/directory/path/x10", "", "/z/x2", "a/"};
-		auto original = names;
+		std::vector<std::string> names{"disk10.iso", "/x/disk2.iso", "/path/", "a//disk1.iso",
+			std::string(4096, 'z') + "/disk3.iso"};
 		sortFilesCaseInsensitive(names);
-		auto filename = [](std::string_view path) { return path.substr(path.rfind('/') + 1); };
-		CHECK(std::is_sorted(names.begin(), names.end(), [&](const auto& a, const auto& b) {
-			return naturalCompare(filename(a), filename(b)) < 0;
-		}));
-		CHECK(std::is_permutation(names.begin(), names.end(), original.begin(), original.end()));
+		CHECK(names == std::vector<std::string>({"/path/", "a//disk1.iso", "/x/disk2.iso",
+			std::string(4096, 'z') + "/disk3.iso", "disk10.iso"}));
 		displayConfig::toggleNamesOnly = false;
 		std::vector<std::string> many;
 		for (int n = 4096; n > 0; --n) {
@@ -267,6 +260,12 @@ namespace isocmd_tests {
 		// Three initial chunks leave a short final run for the second merge.
 		many.resize(2003);
 		const auto ordered = many;
+		sortFilesCaseInsensitive(many);
+		CHECK(many == ordered);
+		// Ordered chunks can still overlap at their boundary.
+		std::swap(many[667], many[668]);
+		sortFilesCaseInsensitive(many);
+		CHECK(many == ordered);
 		std::reverse(many.begin(), many.end());
 		sortFilesCaseInsensitive(many);
 		CHECK(many == ordered);

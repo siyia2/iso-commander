@@ -170,9 +170,6 @@ namespace {
 		 */
 		void clearPending() {
 			v.isoPending.paths.clear();
-			v.isoPending.invalidateDisplay();
-			v.isoPending.displaySource = nullptr;
-			v.isoPending.displayTokens.clear();
 			v.pendingIndices.clear();
 			v.hasPendingSelection = false;
 		}
@@ -181,7 +178,6 @@ namespace {
 		 * @brief Leave the filtered view and restore its pagination state.
 		 */
 		void resetFilter(bool escape) {
-			v.isoPending.invalidateDisplay();
 			if constexpr (!iso) {
 				if (escape && list.cache) {
 					list.files = *list.cache;
@@ -206,9 +202,12 @@ namespace {
 				return ok;
 			} else {
 				bool noSort = false;
+				v.pendingIndices =
+					pending::compressRuns(pending::resolveIndices(v.isoPending.paths, list.source(), false));
+				v.hasPendingSelection = !v.pendingIndices.empty();
 				const PrintListContext context{v.pendingIndices, v.hasPendingSelection, v.currentPage, state};
 				loadAndDisplayImageFiles(list.files, list.key, repaint ? noSort : list.sort, v.isFiltered,
-					list.list, context, v);
+					list.list, context);
 				return true;
 			}
 		}
@@ -336,9 +335,6 @@ namespace {
 			if constexpr (!iso) {
 				sort = &list.sort;
 			}
-			if (input == "*") {
-				v.isoPending.invalidateDisplay();
-			}
 			return processPaginationHelpAndDisplay(
 				input, PaginationPosition{pages, v.currentPage}, v.isFiltered, redraw, list.operation, *sort,
 				iso ? &state->refresh.isAtISOList : nullptr, visible(), state ? &state->refresh.filteringIndicator : nullptr);
@@ -376,7 +372,6 @@ namespace {
 			}
 			if (input == "/") {
 				history = true;
-				v.isoPending.invalidateDisplay();
 				runFilterPrompt(std::move(ctx));
 			}
 			if constexpr (iso) {
@@ -397,20 +392,11 @@ namespace {
 			if constexpr (iso) {
 				auto lock = isoListStore.lock();
 				const auto& source = *v.isoPending.source;
-				const auto size = v.isoPending.paths.size();
-				const bool accepted = pending::stagePending(input, v.isoPending.paths, v.hasPendingSelection, redraw,
+				return pending::stagePending(input, v.isoPending.paths, v.hasPendingSelection, redraw,
 					v.isFiltered ? v.filteredFiles : source, source);
-				if (v.isoPending.paths.size() != size) {
-					v.isoPending.invalidateDisplay();
-				}
-				return accepted;
 			} else {
-				const auto size = v.isoPending.paths.size();
 				pending::stagePending(input, v.isoPending.paths, v.hasPendingSelection, redraw, list.files,
 					list.source());
-				if (v.isoPending.paths.size() != size) {
-					v.isoPending.invalidateDisplay();
-				}
 				return true;
 			}
 		}
@@ -419,7 +405,6 @@ namespace {
 		 * @brief Map staged paths back to indices in the current source list.
 		 */
 		std::string resolve(const Paths& source) {
-			v.isoPending.invalidateDisplay();
 			return pending::joinTokens(
 				pending::compressRuns(pending::resolveIndices(v.isoPending.paths, source, true)));
 		}

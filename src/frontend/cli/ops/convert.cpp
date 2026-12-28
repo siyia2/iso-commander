@@ -9,6 +9,7 @@ module isocmd.frontend.cli.automation;
 
 import std;
 import isocmd.backend.text.sort;
+import isocmd.backend.search.images.discovery;
 import isocmd.frontend.util.output.bar.progress;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.converters.shared.sizeEstimation;
@@ -24,35 +25,13 @@ namespace fs = std::filesystem;
 using namespace IsoCli;
 
 /**
- * Image file discovery (for c2iso)
- */
-
-/**
- * @brief Extract a lowercase file extension without its leading dot.
- */
-static std::string conversionExtension(const fs::path& p) {
-	std::string ext = p.extension().string();
-	for (char& ch : ext) {
-		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-	}
-	return ext.empty() ? ext : ext.substr(1);
-}
-
-/**
- * @brief Map a normalized extension to its conversion backend.
- */
-static std::optional<ImageFormat> classifyImage(const fs::path& p) {
-	return conversionFormat(conversionExtension(p));
-}
-
-/**
  * @brief ImageFormat declaration order matches the historical CLI dispatch order.
  */
 static std::vector<ConversionTask> planConversions(const InputSet& images, std::size_t& bytes) {
 	std::array<std::vector<std::string>, std::size(imageFormats)> groups;
 	static_assert(static_cast<std::size_t>(ImageFormat::Pdi) + 1 == std::size(imageFormats));
 	for (const auto& file : images) {
-		if (const auto kind = classifyImage(file)) {
+		if (const auto kind = classifyImagePath(file)) {
 			groups[static_cast<std::size_t>(*kind)].push_back(file);
 		}
 	}
@@ -118,7 +97,7 @@ int handleConvert(const ParsedArgs& args) {
 	}
 
 	if (collectInputs(
-			args, images, hasErrors, [](const fs::path& p) { return classifyImage(p).has_value(); },
+			args, images, hasErrors, [](const fs::path& p) { return classifyImagePath(p.native()).has_value(); },
 			"is not a supported image (bin/img/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping.", &noScanDir)) {
 		return 1;
 	}
@@ -126,13 +105,6 @@ int handleConvert(const ParsedArgs& args) {
 	if (GlobalState::g_operationCancelled.load()) {
 		verboseWarn(args.silentMode, "Conversion cancelled by user.");
 		return 1;
-	}
-
-	// Filter canonical paths before estimating sizes or scheduling any work.
-	if (!args.conversionExtensions.empty()) {
-		std::erase_if(images, [&args](const auto& file) {
-			return !args.conversionExtensions.contains(conversionExtension(file));
-		});
 	}
 
 	if (images.empty()) {

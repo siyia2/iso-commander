@@ -20,7 +20,18 @@ static std::vector<std::size_t> collectFilterMatches(
 	const std::vector<std::string>& sourceList,
 	const std::string& searchString,
 	bool useNameOnly,
-	bool useUnmountKey) {
+	bool useUnmountKey,
+	const FilterProjection* projection) {
+	if (projection && &projection->source == &sourceList && projection->namesOnly == useNameOnly &&
+		projection->unmountKey == useUnmountKey && projection->lower.size() == sourceList.size()) {
+		if (!useNameOnly && !useUnmountKey) {
+			return filterFilesIndices(sourceList, searchString, &projection->lower);
+		}
+		if (projection->labels.size() == sourceList.size()) {
+			return filterViewIndices(projection->labels, searchString, &projection->lower);
+		}
+	}
+
 	if (!useNameOnly && !useUnmountKey) {
 		return filterFilesIndices(sourceList, searchString);
 	}
@@ -54,12 +65,13 @@ static std::vector<std::size_t> collectFilterMatches(
  * @param ctx FilterCommitContext providing source lists and caller-owned commit state.
  * @param useNameOnly Search basenames.
  * @param useUnmountKey Search mount basenames without their final hash.
+ * @param projection Optional prepared keys. Always evaluate the submitted query against the full source.
  * @return True if matches were found and the committed filter was updated; false
  *         if the query is empty or no matches exist. Also returns true,
  *         without replacing the committed filter, when the query matches every entry.
  */
 bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
-	bool useNameOnly, bool useUnmountKey) {
+	bool useNameOnly, bool useUnmountKey, const FilterProjection* projection) {
 	if (searchString.empty()) {
 		return false;
 	}
@@ -68,7 +80,7 @@ bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
 		ctx.sourceOverride ? *ctx.sourceOverride : ctx.files;
 
 	auto tempIndices = collectFilterMatches(
-		sourceList, searchString, useNameOnly, useUnmountKey);
+		sourceList, searchString, useNameOnly, useUnmountKey, projection);
 
 	if (tempIndices.empty()) {
 		return false;

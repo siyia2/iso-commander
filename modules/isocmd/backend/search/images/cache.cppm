@@ -15,8 +15,6 @@ export {
 	struct ImageCacheEntry {
 		std::vector<std::string> files;
 		std::mutex mutex;
-		// Empty means ordering has not been established for the current contents.
-		std::optional<bool> sortedNamesOnly;
 	};
 
 	/** @brief Owns and manages independent caches for supported image formats. */

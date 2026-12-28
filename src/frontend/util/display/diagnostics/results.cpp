@@ -39,8 +39,15 @@ namespace {
 		return a.size() < b.size() ? -1 : 1;
 	}
 
+	/** @brief Order rendered lines by folded text, then by the original bytes. */
+	bool lessResultText(std::string_view a, std::string_view b) {
+		const int order = compareIgnoreCase(a, b);
+		return order ? order < 0 : a < b;
+	}
+
 	/**
-	 * @brief Sort compact references, materializing full lines only for ties and output.
+	 * @brief Sort compact references and render each selected record once per pass.
+	 * Only equal-key groups need temporary storage for sorting rendered lines.
 	 */
 	template <class Record, class Select, class Key, class Format, class Compare = decltype(&compareIgnoreCase)>
 	void emitSorted(const std::vector<Record>& records, Select select, Key key, Format format,
@@ -60,27 +67,37 @@ namespace {
 		}
 
 		std::sort(refs.begin(), refs.end(), [&](const Ref& a, const Ref& b) {
-			if (int c = compare(a.key, b.key)) {
-				return c < 0;
-			}
-			if (a.record == b.record) {
-				return false;
-			}
-			const auto left = format(*a.record);
-			const auto right = format(*b.record);
-			if (int c = compareIgnoreCase(left, right)) {
-				return c < 0;
-			}
-			return left < right;
+			return compare(a.key, b.key) < 0;
 		});
+
 		std::optional<std::string> previous;
-		for (const auto& ref : refs) {
-			auto line = format(*ref.record);
-			if (previous && line == *previous) {
-				continue;
+		auto emitUnique = [&](std::string line) {
+			if (!previous || line != *previous) {
+				emit(line);
+				previous = std::move(line);
 			}
-			emit(line);
-			previous = std::move(line);
+		};
+
+		std::vector<std::string> tied;
+		for (auto first = refs.begin(); first != refs.end();) {
+			auto last = first + 1;
+			while (last != refs.end() && compare(first->key, last->key) == 0) {
+				++last;
+			}
+			if (last == first + 1) {
+				emitUnique(format(*first->record));
+			} else {
+				tied.reserve(last - first);
+				for (auto it = first; it != last; ++it) {
+					tied.push_back(format(*it->record));
+				}
+				std::sort(tied.begin(), tied.end(), lessResultText);
+				for (auto& line : tied) {
+					emitUnique(std::move(line));
+				}
+				tied.clear();
+			}
+			first = last;
 		}
 	}
 } // namespace
@@ -263,10 +280,7 @@ namespace {
 	void emitMessages(const std::unordered_set<std::string>& messages,
 		const std::function<void(std::string_view)>& emit) {
 		std::vector<std::string_view> views(messages.begin(), messages.end());
-		std::sort(views.begin(), views.end(), [](auto a, auto b) {
-			const auto order = compareIgnoreCase(a, b);
-			return order ? order < 0 : a < b;
-		});
+		std::sort(views.begin(), views.end(), lessResultText);
 		for (auto message : views) {
 			emit(message);
 		}

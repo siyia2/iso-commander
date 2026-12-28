@@ -376,27 +376,6 @@ namespace {
 
 		return std::filesystem::is_directory(dir, ec);
 	}
-
-	/** @brief Append unique valid records using borrowed paths from stable backing stores. */
-	void appendUniqueDatabasePaths(std::vector<std::string_view>& combinedCache,
-		const std::vector<std::string>& discoveredISO) {
-		std::unordered_set<std::string_view> seen;
-		seen.reserve(combinedCache.size() + discoveredISO.size());
-
-		for (const auto& s : combinedCache) {
-			seen.insert(s);
-		}
-
-		// Append new paths straight into combinedCache.
-		for (const auto& iso : discoveredISO) {
-			if (iso.contains('\r') || iso.contains('\n') || iso.contains('\0')) {
-				continue;
-			}
-			if (seen.insert(iso).second) {
-				combinedCache.push_back(iso);
-			}
-		}
-	}
 } // namespace
 
 /**
@@ -432,8 +411,29 @@ DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO,
 
 	// Both backing stores remain unchanged through the atomic write.
 	auto combinedCache = parseRows<std::string_view>(snapshot);
+	// An identical ordered batch cannot contribute any new records.
 	const std::size_t oldSize = combinedCache.size();
-	appendUniqueDatabasePaths(combinedCache, discoveredISO);
+	if (oldSize == discoveredISO.size() &&
+		std::equal(combinedCache.begin(), combinedCache.end(), discoveredISO.begin())) {
+		return {DatabaseSaveStatus::Unchanged};
+	}
+
+	std::unordered_set<std::string_view> seen;
+	seen.reserve(oldSize + discoveredISO.size());
+
+	for (const auto& s : combinedCache) {
+		seen.insert(s);
+	}
+
+	// Append new paths straight into combinedCache.
+	for (const auto& iso : discoveredISO) {
+		if (iso.contains('\r') || iso.contains('\n') || iso.contains('\0')) {
+			continue;
+		}
+		if (seen.insert(iso).second) {
+			combinedCache.push_back(iso);
+		}
+	}
 
 	const auto added = combinedCache.size() - oldSize;
 	if (!added) {

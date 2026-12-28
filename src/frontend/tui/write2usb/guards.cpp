@@ -21,7 +21,7 @@ namespace {
 	 * and maps arrow and page keys to history navigation.
 	 */
 	void applyMappingPromptBindings() {
-		editorCompletionDisplayHook = [](const std::vector<std::string>&, int, int) {};
+		editorCompletionDisplayHook = [](std::vector<std::string>, int, int) {};
 
 		editorCompletionHook = completeUsbMapping;
 		editorBindKey('\t', completeMappingPrompt);

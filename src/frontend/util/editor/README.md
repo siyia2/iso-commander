@@ -66,8 +66,10 @@ contracts and pointer-identity tests remain applicable.
   `completePrompt` can extend a common prefix and show
   the candidate list in the same attempt. Repeated Tab requests the list
   without inserting more text. Custom completion callbacks return owned
-  vectors. Multiple matches include their common prefix as the first entry. Cursor-position reports
-  defer ordinary input bytes rather than discarding them.
+  vectors. For multiple matches, the editor derives a UTF-8-safe common
+  prefix from the first and last sorted candidates and prepends it to the list.
+  The display hook takes ownership of the list for resize repaints.
+  Cursor-position reports defer ordinary input bytes.
 - Idle hooks and terminal-size detection use `poll`. Ordinary prompts use a
   100 ms resize safety check, including when the wake pipe is unavailable, to
   recover from missed SIGWINCH notifications. Specialized resize watchers retain

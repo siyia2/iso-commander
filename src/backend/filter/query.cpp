@@ -358,16 +358,16 @@ bool groupsHaveNegation(const std::vector<QueryGroup>& groups) {
  *
  * @param groups    Parsed query (see @c buildQueryGroups); must be non-empty.
  * @param file      The entry text, original case.
- * @param fileLower The entry text lowercased. May be nullptr only when
+ * @param fileLower The entry text lowercased. May be empty when
  *                  @c groupsNeedLower(groups) is false.
  */
 static bool matchesAnyGroup(const std::vector<QueryGroup>& groups,
 	std::string_view file,
-	const std::string* fileLower) {
+	std::string_view fileLower) {
 	const auto termHit = [&](const QueryToken& qt) {
 		return qt.isCaseSensitive
 			? simdSearchExists(file, qt.original)
-			: simdSearchExists(*fileLower, qt.lower);
+			: simdSearchExists(fileLower, qt.lower);
 	};
 
 	// Pass 1: global exclusions. Also notes whether any positive term exists.
@@ -418,7 +418,7 @@ static bool matchesAnyGroup(const std::vector<QueryGroup>& groups,
  */
 namespace {
 	using Indices = std::vector<std::size_t>;
-	using LowerCache = std::vector<std::string>;
+	using LowerCache = std::vector<std::string_view>;
 
 	/**
 		 * @brief Match full or projected indices in parallel and combine hits in candidate order.
@@ -454,13 +454,13 @@ namespace {
 				for (auto pos = first; pos < last; ++pos) {
 					const auto i = index(pos);
 					const std::string_view path = files[i];
-					const std::string* key = nullptr;
+					std::string_view key;
 					if (useScratch) {
 						scratch = path;
 						toLowerInPlace(scratch);
-						key = &scratch;
+						key = scratch;
 					} else if (lower) {
-						key = &(*cache)[i];
+						key = (*cache)[i];
 					}
 					if (matchesAnyGroup(groups, path, key)) {
 						hits.push_back(i);

@@ -56,7 +56,7 @@ namespace isocmd_tests {
 		/**
 		 * @brief Provide a stand-in completion display for editor state checks.
 		 */
-		void sentinelDisplay(const std::vector<std::string>&, int, int) {}
+		void sentinelDisplay(std::vector<std::string>, int, int) {}
 
 		/**
 		 * @brief Provide a signal disposition that the test can identify after cleanup.

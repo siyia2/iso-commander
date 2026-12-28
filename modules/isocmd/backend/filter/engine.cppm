@@ -30,12 +30,21 @@ export {
 		const std::vector<std::string>* sourceOverride = nullptr;
 	};
 
+	/** @brief Borrow immutable search keys for one source and display mode during a prompt. */
+	struct FilterProjection {
+		const std::vector<std::string>& source;
+		const std::vector<std::string_view>& labels;
+		const std::vector<std::string_view>& lower;
+		bool namesOnly;
+		bool unmountKey;
+	};
+
 	/**
 	 * @brief Applies a query using the caller-selected path projection.
 	 * No-match returns false; all-match returns true without changing the view.
 	 */
 	bool applyFilterCore(const std::string& searchString, FilterCommitContext& ctx,
-		bool namesOnly, bool unmountKey);
+		bool namesOnly, bool unmountKey, const FilterProjection* projection = nullptr);
 
 	/**
 	 * @brief Stores the current committed filter (zero or one entry).
@@ -51,7 +60,7 @@ export {
 	 */
 	void refreshFilterKeepingResults(
 		const std::vector<std::string>& newGlobal,
-		const std::unordered_set<std::string>& oldPaths,
+		const std::vector<std::string>& previous,
 		std::optional<FilteringState>& activeFilter,
 		std::vector<std::string>& filteredFiles,
 		bool& isFiltered);

@@ -25,9 +25,10 @@ import isocmd.backend.filter.query;
  */
 static std::vector<std::size_t> refreshedMatches(
 	const std::vector<std::string>& files,
-	const std::unordered_set<std::string>& oldPaths,
+	const std::vector<std::string>& previous,
 	const FilteringState& filter,
 	const std::vector<std::string>& displayed) {
+	std::unordered_set<std::string_view> oldPaths(previous.begin(), previous.end(), previous.size());
 	std::unordered_set<std::string_view> retained(displayed.begin(), displayed.end(), displayed.size());
 	std::vector<bool> matched(files.size());
 	std::vector<std::size_t> candidates;
@@ -67,13 +68,13 @@ static std::vector<std::size_t> refreshedMatches(
  *
  * @param activeFilter Saved query and projection for the current filtered view.
  * @param newGlobal Complete list after database refresh.
- * @param oldPaths Paths present before the reload.
+ * @param previous Previous snapshot backing the temporary lookup keys.
  * @param filteredFiles In/out: the displayed matches.
  * @param isFiltered In/out: cleared if no results remain.
  */
 void refreshFilterKeepingResults(
 	const std::vector<std::string>& newGlobal,
-	const std::unordered_set<std::string>& oldPaths,
+	const std::vector<std::string>& previous,
 	std::optional<FilteringState>& activeFilter,
 	std::vector<std::string>& filteredFiles,
 	bool& isFiltered) {
@@ -81,7 +82,7 @@ void refreshFilterKeepingResults(
 		return;
 	}
 
-	auto result = refreshedMatches(newGlobal, oldPaths, *activeFilter, filteredFiles);
+	auto result = refreshedMatches(newGlobal, previous, *activeFilter, filteredFiles);
 	filteredFiles.clear();
 	if (result.empty()) {
 		activeFilter.reset();

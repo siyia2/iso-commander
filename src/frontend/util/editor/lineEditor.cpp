@@ -853,28 +853,19 @@ namespace native_editor {
 		}
 	}
 
-	/**
-	 * @brief Finds the common prefix of a nonempty candidate vector.
-	 *
-	 * The input vector must contain at least one candidate.
-	 *
-	 * @param values Nonempty vector of candidate strings.
-	 * @return Common prefix without a trailing partial UTF-8 code point.
-	 */
+	/** @brief The endpoints of a sorted list determine its common prefix. */
 	string commonPrefix(const std::vector<string>& values) {
-		string prefix = values.front();
-		for (const auto& value : values) {
-			std::size_t i = 0;
-			while (i < prefix.size() && i < value.size() && prefix[i] == value[i]) {
-				++i;
-			}
-			// Never insert a partial UTF-8 character.
-			while (i && i < prefix.size() && (static_cast<unsigned char>(prefix[i]) & 0xc0) == 0x80) {
-				--i;
-			}
-			prefix.resize(i);
+		const auto& first = values.front();
+		const auto& last = values.back();
+		std::size_t i = 0;
+		while (i < first.size() && i < last.size() && first[i] == last[i]) {
+			++i;
 		}
-		return prefix;
+		// Never insert a partial UTF-8 character.
+		while (i && i < first.size() && (static_cast<unsigned char>(first[i]) & 0xc0) == 0x80) {
+			--i;
+		}
+		return first.substr(0, i);
 	}
 
 	/**
@@ -954,12 +945,14 @@ namespace native_editor {
 			if (ec) {
 				break;
 			}
-			const auto name = it->path().filename().native();
+			string_view name = it->path().native();
+			name.remove_prefix(name.rfind('/') + 1);
 			if (!matchesFilename(name, partial)) {
 				continue;
 			}
-			values.emplace_back(base);
-			values.back().append(name);
+			auto& match = values.emplace_back();
+			match.reserve(base.size() + name.size());
+			match.append(base).append(name);
 		}
 		markDirectoryMatch(values);
 		return editorCompletionMatches(std::move(values));
@@ -1027,18 +1020,18 @@ namespace native_editor {
 	 * @param finish Token end byte offset.
 	 * @param mode Completion mode, as accepted by editorCompleteInternal().
 	 */
-	void completeMultiple(const std::vector<string>& matches, string_view text,
+	void completeMultiple(std::vector<string>&& matches, string_view text,
 		int start, int finish, int mode) {
-		const int count = static_cast<int>(matches.size()) - 1;
-		int maxLength = 0;
-		for (std::size_t i = 1; i < matches.size(); ++i) {
-			maxLength = std::max(maxLength, static_cast<int>(matches[i].size()));
-		}
 		if (mode != '?' && matches.front().size() > text.size()) {
 			replace(start, finish, matches.front());
 		}
 		if ((mode == '?' || mode == '!') && editorCompletionDisplayHook) {
-			editorCompletionDisplayHook(matches, count, maxLength);
+			const int count = static_cast<int>(matches.size()) - 1;
+			int maxLength = 0;
+			for (std::size_t i = 1; i < matches.size(); ++i) {
+				maxLength = std::max(maxLength, static_cast<int>(matches[i].size()));
+			}
+			editorCompletionDisplayHook(std::move(matches), count, maxLength);
 		}
 	}
 
@@ -1411,7 +1404,7 @@ int editorCompleteInternal(int mode) {
 			insertUniqueMatch(std::move(m.front()), text, start, finish);
 		}
 	} else {
-		completeMultiple(m, text, start, finish, mode);
+		completeMultiple(std::move(m), text, start, finish, mode);
 	}
 	return 0;
 }

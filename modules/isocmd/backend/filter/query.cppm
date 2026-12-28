@@ -50,20 +50,20 @@ export {
 	 *
 	 * @param files Paths to evaluate in their original order.
 	 * @param query Filter expression to evaluate.
-	 * @param precomputedLower Optional array parallel to @p files holding each
+	 * @param precomputedLower Optional views parallel to @p files borrowing each
 	 *        entry already lowercased. Callers that run the same list through many
 	 *        queries in a row (e.g. live filter preview, once per keystroke) can
 	 *        pass this to lowercase each entry once instead of per call. When
 	 *        nullptr, entries are lowercased on every call.
 	 */
 	std::vector<std::size_t> filterFilesIndices(const std::vector<std::string>& files, const std::string& query,
-		const std::vector<std::string>* precomputedLower = nullptr);
+		const std::vector<std::string_view>* precomputedLower = nullptr);
 
 	/**
 	 * @brief As filterFilesIndices, but borrows candidate strings for the duration of the call.
 	 */
 	std::vector<std::size_t> filterViewIndices(const std::vector<std::string_view>& files, const std::string& query,
-		const std::vector<std::string>* precomputedLower = nullptr);
+		const std::vector<std::string_view>* precomputedLower = nullptr);
 
 	/**
 	 * @brief One OR-branch of a query: every positive term in the group must match
@@ -98,7 +98,7 @@ export {
 		const std::vector<std::string>& files,
 		const std::vector<std::size_t>& candidateIndices,
 		const std::string& query,
-		const std::vector<std::string>* precomputedLower);
+		const std::vector<std::string_view>* precomputedLower);
 
 	/**
 	 * @brief Incremental filtering of borrowed candidate strings; indices retain source order.
@@ -107,5 +107,5 @@ export {
 		const std::vector<std::string_view>& files,
 		const std::vector<std::size_t>& candidateIndices,
 		const std::string& query,
-		const std::vector<std::string>* precomputedLower);
+		const std::vector<std::string_view>* precomputedLower);
 }

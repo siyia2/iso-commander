@@ -96,7 +96,7 @@ void runFilterPrompt(FilterPrompt ctx) {
 	const bool mounted = ctx.preview.listType == "MOUNTED_ISOS";
 	const bool names = displayConfig::toggleNamesOnly && !mounted;
 	const bool unmountKey = mounted && !displayConfig::toggleFullListUmount;
-	configureLivePreview(ctx.preview, source, names, unmountKey);
+	const auto projection = configureLivePreview(ctx.preview, source, names, unmountKey);
 	for (;;) {
 		SyncOutput frame;
 		rewindToPromptRow();
@@ -114,7 +114,7 @@ void runFilterPrompt(FilterPrompt ctx) {
 
 			break;
 		}
-		if (!applyFilterCore(*query, ctx.commit, names, unmountKey)) {
+		if (!applyFilterCore(*query, ctx.commit, names, unmountKey, &projection)) {
 			continue;
 		}
 		editorAddHistory(*query);

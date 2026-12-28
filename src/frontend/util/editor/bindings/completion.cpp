@@ -345,7 +345,7 @@ void repaintCompletionListing() {
 /**
  * @brief Capture the matches, display the current page and advance the next Tab action.
  */
-void displayCompletionMatches(const std::vector<std::string>& matches, int count, int) {
+void displayCompletionMatches(std::vector<std::string> matches, int count, int) {
 	if (count <= 0 || matches.size() <= static_cast<std::size_t>(count)) {
 		return;
 	}
@@ -358,7 +358,7 @@ void displayCompletionMatches(const std::vector<std::string>& matches, int count
 		last_common_prefix = matches.front().substr(0, 1023);
 	}
 	const auto base = kind == CompletionKind::File ? matches[1].rfind('/') + 1 : 0;
-	lastCompletion.emplace(matches, kind, count, current_page, cursor, base);
+	lastCompletion.emplace(std::move(matches), kind, count, current_page, cursor, base);
 	const int pages = renderListing(*lastCompletion, cursor);
 	if (pages > 1 && ++current_page >= pages) {
 		current_page = 0;

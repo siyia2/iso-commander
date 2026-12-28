@@ -287,6 +287,8 @@ namespace isocmd_tests {
 			using namespace diagnostics;
 			displayConfig::toggleNamesOnly = true;
 			const std::vector<ConversionRecord> inputs{
+				{ConversionOutcome::Failed, Error::NoAccess, "/b/disc10.img", {}},
+				{ConversionOutcome::Failed, Error::Failed, "/b/disc10.img", {}},
 				{ConversionOutcome::Failed, Error::Failed, "/a/disc10.img", {}},
 				{ConversionOutcome::Failed, Error::NoAccess, "/b/disc2.img", {}},
 				{ConversionOutcome::Failed, Error::Failed, "/b/disc2.img", {}},
@@ -294,7 +296,7 @@ namespace isocmd_tests {
 				{ConversionOutcome::Skipped, Error::Exists, "/a/disc1.img", {}}
 			};
 			const std::vector<std::string> expected{
-				"✗ disc2.img: Failed", "✗ disc2.img: NoAccess", "✗ disc10.img: Failed"
+				"✗ disc2.img: Failed", "✗ disc2.img: NoAccess", "✗ disc10.img: Failed", "✗ disc10.img: NoAccess"
 			};
 			auto render = [](std::optional<MountRecKind> kind) {
 				std::vector<std::string> lines;

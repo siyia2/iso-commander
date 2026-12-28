@@ -16,6 +16,7 @@ import isocmd.backend.platform.posix;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.config.display;
 import isocmd.backend.filter.query;
+import isocmd.backend.filter.engine;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.tui.list.print;
 import isocmd.frontend.util.prompts.resize;
@@ -77,7 +78,8 @@ namespace {
 		FilterPreviewContext context;
 		const Paths* source = nullptr;
 		std::vector<std::string_view> labels;
-		Paths lower;
+		std::string lowerText;
+		std::vector<std::string_view> lower;
 		std::string previous;
 		std::optional<Indices> matches;
 		std::size_t rows = 12;
@@ -107,13 +109,28 @@ namespace {
 				labels.reserve(files.size());
 			}
 			lower.reserve(files.size());
+			std::size_t bytes = 0;
 			for (const auto& file : files) {
 				const auto label = filterTargetView(file, namesOnly, unmountKey);
 				if (derived) {
 					labels.push_back(label);
 				}
-				lower.emplace_back(label);
-				toLowerInPlace(lower.back());
+				lower.push_back(label);
+				bytes += label.size();
+			}
+
+			lowerText.clear();
+			lowerText.reserve(bytes);
+			for (auto label : lower) {
+				lowerText.append(label);
+			}
+			toLowerInPlace(lowerText);
+
+			// Bind views only after the backing string has reached its final size.
+			std::string_view remaining = lowerText;
+			for (auto& label : lower) {
+				label = remaining.substr(0, label.size());
+				remaining.remove_prefix(label.size());
 			}
 		}
 
@@ -217,8 +234,9 @@ namespace {
 		 */
 		void paint(const std::string& query) {
 			const auto size = previewSize();
-			filter(query);
+			// Page changes and resize events only need a new window for the same query.
 			if (query != previous) {
+				filter(query);
 				cursor = offset = 0;
 				previous = query;
 			}
@@ -291,10 +309,11 @@ bool livePreviewWasRepainted() {
 /**
  * @brief Borrow the source until the editor guard releases the session.
  */
-void configureLivePreview(const FilterPreviewContext& context, const std::vector<std::string>& files,
+FilterProjection configureLivePreview(const FilterPreviewContext& context, const std::vector<std::string>& files,
 	bool namesOnly, bool unmountKey) {
 	preview.context = context;
 	preview.prepare(files, namesOnly, unmountKey);
+	return {files, preview.labels, preview.lower, namesOnly, unmountKey};
 }
 
 /**

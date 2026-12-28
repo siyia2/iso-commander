@@ -24,7 +24,6 @@ import isocmd.frontend.tui.list.view;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.util.display.themes;
 import isocmd.backend.text.sort;
-import isocmd.backend.config.display;
 
 /**
  * Constants
@@ -48,10 +47,10 @@ namespace {
 	 */
 	void applyReloadedIsoList(Paths& fresh, IsoListViewState& view) {
 		auto& files = isoListStore.mutableView();
-		std::unordered_set<std::string> previous;
+		Paths previous;
 		if (view.isFiltered) {
-			previous.reserve(files.size());
-			previous.insert(files.begin(), files.end());
+			// Keep the borrowed lookup keys alive until reconciliation finishes.
+			previous.swap(files);
 		} else {
 			view.currentPage = view.originalPage;
 		}
@@ -68,10 +67,7 @@ namespace {
 		bool mounted, bool changed) {
 		auto& view = state->list;
 		const bool importing = !mounted && state->workers.isImportRunning.load(std::memory_order_acquire);
-		if (mounted && changed) {
-			view.isoPending.invalidateDisplay();
-		}
-		if (!syncIsoPendingDisplay(view, importing, mounted ? 0 : isoListStore.revision()) && changed) {
+		if (!syncIsoPendingDisplay(view, importing) && changed) {
 			view.pendingIndices.clear();
 			view.hasPendingSelection = false;
 		}
@@ -283,53 +279,34 @@ bool loadAndDisplayMountedISOs(Paths& isoDirs, const std::shared_ptr<RefreshStat
  * Cached image files view
  */
 
-namespace {
-	/** @brief Sort the authoritative image cache and synchronize the working view. */
-	void sortCachedImageView(ImageCacheEntry& entry, Paths& files, bool isFiltered,
-		SelectionViewState& selection) {
-		std::lock_guard lock(entry.mutex);
-		const bool namesOnly = displayConfig::toggleNamesOnly;
-		if (entry.sortedNamesOnly != namesOnly) {
-			entry.sortedNamesOnly.reset();
-			sortFilesCaseInsensitive(entry.files);
-			entry.sortedNamesOnly = namesOnly;
-			selection.isoPending.invalidateDisplay();
-			if (isFiltered) {
-				refreshFilteredSourceIndices(entry.files, activeFilter, files);
-			}
-		}
-		if (!isFiltered && files != entry.files) {
-			files = entry.files;
-			selection.isoPending.invalidateDisplay();
-		}
-	}
-} // namespace
-
 /**
  * @brief Restore the format cache only when unfiltered. A list-only request skips sorting.
  */
 void loadAndDisplayImageFiles(Paths& files, const std::string& fileType, bool& needsSorting,
-	bool isFiltered, bool list, const PrintListContext& context, SelectionViewState& selection) {
+	bool isFiltered, bool list, const PrintListContext& context) {
 	const auto kind = ImageCacheStore::kindFor(fileType);
 	auto* entry = kind ? &imageCaches.entry(*kind) : nullptr;
-	// Discovery has joined before the UI reads the cache.
-	if (entry && !isFiltered && !entry->files.empty() && files != entry->files) {
+	// Discovery has joined. A nonempty cache is authoritative for the unfiltered view.
+	const bool useCache = !isFiltered && entry && !entry->files.empty();
+	if (useCache && (list || !needsSorting) && files != entry->files) {
+		needsSorting = true;
 		if (list) {
 			files = entry->files;
-			selection.isoPending.invalidateDisplay();
 		}
-		needsSorting = true;
 	}
 	if (!list && needsSorting) {
-		if (entry && !entry->files.empty()) {
-			sortCachedImageView(*entry, files, isFiltered, selection);
-		} else {
-			selection.isoPending.invalidateDisplay();
+		if (!useCache) {
 			sortFilesCaseInsensitive(files);
+		}
+		if (entry) {
+			std::lock_guard lock(entry->mutex);
+			sortFilesCaseInsensitive(entry->files);
+			if (useCache) {
+				files = entry->files;
+			}
 		}
 		needsSorting = false;
 	}
 
-	refreshPendingDisplay(selection, isFiltered && entry ? entry->files : files);
 	printList(files, "IMAGE_FILES", "convert2iso", context);
 }

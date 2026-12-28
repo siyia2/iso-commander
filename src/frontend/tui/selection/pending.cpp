@@ -41,6 +41,28 @@ namespace select_shared {
 			}
 		} // namespace
 
+		/** @brief Resolve staged indices in source order without indexing the full list. */
+		static std::vector<std::size_t> stagedIndices(const std::vector<std::string>& paths,
+			const std::vector<std::string>& source) {
+			if (paths.size() == 1) {
+				const auto it = std::find(source.begin(), source.end(), paths.front());
+				if (it == source.end()) {
+					return {};
+				}
+				return {static_cast<std::size_t>(it - source.begin()) + 1};
+			}
+
+			std::unordered_set<std::string_view> wanted(paths.begin(), paths.end(), paths.size());
+			std::vector<std::size_t> indices;
+			indices.reserve(wanted.size());
+			for (std::size_t i = 0; i < source.size() && !wanted.empty(); ++i) {
+				if (wanted.erase(source[i])) {
+					indices.push_back(i + 1);
+				}
+			}
+			return indices;
+		}
+
 		/**
 		 * @brief Resolves pending paths to sorted, unique one-based list indices.
 		 *
@@ -57,39 +79,23 @@ namespace select_shared {
 			if (paths.empty()) {
 				return {};
 			}
-			std::unordered_map<std::string_view, std::size_t> indexOf;
-			indexOf.reserve(source.size());
-			for (std::size_t i = 0; i < source.size(); ++i) {
-				indexOf.emplace(source[i], i + 1); // first occurrence wins
+			auto indices = stagedIndices(paths, source);
+			if (!prune || indices.size() == paths.size() || &paths == &source) {
+				return indices;
+			}
+			if (indices.empty()) {
+				paths.clear();
+				return indices;
 			}
 
-			std::vector<std::size_t> idx;
-			idx.reserve(paths.size());
-
-			if (prune) {
-				std::vector<std::string> kept;
-				kept.reserve(paths.size());
-				for (auto &p : paths) {
-					const auto it = indexOf.find(p);
-					if (it == indexOf.end()) {
-						continue;
-					}
-					idx.push_back(it->second);
-					kept.push_back(std::move(p));
-				}
-				paths = std::move(kept);
-			} else {
-				for (const auto &p : paths) {
-					const auto it = indexOf.find(p);
-					if (it != indexOf.end()) {
-						idx.push_back(it->second);
-					}
-				}
+			// Borrow from the stable source while compacting staged paths in selection order.
+			std::unordered_set<std::string_view> found;
+			found.reserve(indices.size());
+			for (auto index : indices) {
+				found.insert(source[index - 1]);
 			}
-
-			std::sort(idx.begin(), idx.end());
-			idx.erase(std::unique(idx.begin(), idx.end()), idx.end());
-			return idx;
+			std::erase_if(paths, [&](const auto& path) { return !found.contains(path); });
+			return indices;
 		}
 
 		/**
@@ -155,41 +161,35 @@ namespace select_shared {
 			}
 
 			std::istringstream iss(inputString.substr(0, semi));
-			std::vector<std::string> additions;
-			{
-				std::unordered_set<std::string_view> seen;
-				seen.reserve(paths.size());
-				seen.insert(paths.begin(), paths.end());
+			std::unordered_set<std::string> seen(paths.begin(), paths.end());
 
-				std::string tok;
-				while (iss >> tok) {
-					IndexToken t;
-					if (!parseIndexToken(tok, t)) {
-						continue;
+			std::string tok;
+			while (iss >> tok) {
+				IndexToken t;
+				if (!parseIndexToken(tok, t)) {
+					continue;
+				}
+
+				const std::vector<std::string> &list = t.source ? sourceList : viewList;
+
+				// Match tokenizeInput(): reject the entire token if either
+				// endpoint exceeds the available list size.
+				if (t.lo > list.size() || t.hi > list.size()) {
+					continue;
+				}
+
+				for (std::size_t n = t.lo;; ++n) {
+					const std::string &path = list[n - 1];
+					if (seen.insert(path).second) {
+						paths.push_back(path);
 					}
 
-					const std::vector<std::string> &list = t.source ? sourceList : viewList;
-
-					// Match tokenizeInput(): reject the entire token if either
-					// endpoint exceeds the available list size.
-					if (t.lo > list.size() || t.hi > list.size()) {
-						continue;
-					}
-
-					for (std::size_t n = t.lo;; ++n) {
-						const std::string &path = list[n - 1];
-						if (seen.insert(path).second) {
-							additions.push_back(path);
-						}
-
-						if (n == t.hi) {
-							break;
-						}
+					if (n == t.hi) {
+						break;
 					}
 				}
 			}
-			paths.insert(paths.end(), std::make_move_iterator(additions.begin()),
-				std::make_move_iterator(additions.end()));
+
 			if (paths.empty()) {
 				return false;
 			}
@@ -217,7 +217,7 @@ namespace select_shared {
  *         is managed here); false if none is active, in which case the caller
  *         handles its own pending state.
  */
-bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning, std::uint64_t sourceRevision) {
+bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning) {
 	if (!state.isoPending.source) {
 		return false;
 	}
@@ -230,27 +230,8 @@ bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning, std::u
 	if (selection.source->empty() && !selection.paths.empty()) {
 		return true;
 	}
-	refreshPendingDisplay(state, *selection.source, sourceRevision);
-	return true;
-}
-
-/** @brief Reuse the projection while source identity and revisions match. */
-void refreshPendingDisplay(SelectionViewState& state, const std::vector<std::string>& source,
-	std::uint64_t sourceRevision) {
-	auto& selection = state.isoPending;
-	if (selection.paths.empty()) {
-		selection.displaySource = nullptr;
-		selection.displayTokens.clear();
-	} else if (selection.displaySource != &source || selection.displayGeneration != selection.generation ||
-		selection.displaySourceRevision != sourceRevision) {
-		selection.displayTokens = select_shared::pending::compressRuns(
-			select_shared::pending::resolveIndices(selection.paths, source, false));
-		selection.displaySource = &source;
-		selection.displayGeneration = selection.generation;
-		selection.displaySourceRevision = sourceRevision;
-	}
-	if (state.pendingIndices != selection.displayTokens) {
-		state.pendingIndices = selection.displayTokens;
-	}
+	state.pendingIndices =
+		select_shared::pending::compressRuns(select_shared::pending::resolveIndices(selection.paths, *selection.source, false));
 	state.hasPendingSelection = !state.pendingIndices.empty();
+	return true;
 }

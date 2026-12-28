@@ -35,6 +35,13 @@ namespace isocmd_tests::cli {
 		CHECK(!fs::exists("selected/broken_nrg.iso"));
 		CHECK(std::ranges::contains(sortedRows(database()), absoluteName("selected/nested/two_img.iso")));
 
+		cli.run("c2iso: overlapping explicit and scanned inputs", 0,
+			{"c2iso", "--bin", "--silent", absoluteName("selected/four.bin"), absoluteName("selected")});
+		CHECK(ExpectedText("").matches(r.rawOut));
+		CHECK(ExpectedText("").matches(r.rawErr));
+		CHECK_EQ(readFile("selected/four_bin.iso"), readFile("expected.iso"));
+		CHECK(fs::remove("selected/four_bin.iso"));
+
 		cli.run("c2iso: combined BIN and IMG flags", 0,
 			{"c2iso", "--bin", "--img", "--silent", absoluteName("selected/four.bin"), absoluteName("selected/surface.img")});
 		CHECK(ExpectedText("").matches(r.rawOut));
