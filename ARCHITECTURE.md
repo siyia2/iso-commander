@@ -495,6 +495,9 @@ must not silently change targets when displayed indices change.
 
 The `isocmd.frontend.tui.selection.pending` module owns path staging, index resolution,
 range compression and ISO pending-display projection (`pending.cpp`).
+The projection caches tokens using source identity, source revision and session
+generation instead of copying source paths. Source mutations and staged path
+changes must invalidate the projection before the next render.
 The `isocmd.frontend.tui.selection.guards` module (`guards.cppm` and
 `guards.cpp`) contains selection-specific scope guards. Both ordinary
 tokenization and pending selection use
@@ -506,7 +509,7 @@ filter prompts use `isocmd.frontend.util.prompts.pause` to rewind onto the fixed
 The filter prompt does not depend on selection-specific helpers.
 
 Natural sorting lives in `src/backend/text/sort.cpp`. Mount-point component parsing lives in `src/backend/ops/mounts/paths.cpp`. Image selection compares unfiltered working lists against the backing cache
-and sorts the working list and cache independently when sorting is requested. Filtering has separate
+and sorts the authoritative cache once when its recorded sort mode is absent or outdated. New cache entries invalidate the mode; erasure preserves ordering. Filtered views retain source ordering. Filename-only sorting precomputes borrowed filename keys before moving paths. Filtering has separate
 interfaces for backend and interactive responsibilities:
 
 | Module (`isocmd.…`) | Responsibility |

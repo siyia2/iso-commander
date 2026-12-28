@@ -209,9 +209,8 @@ static std::size_t commonDirectoryLength(const std::vector<std::string>& files) 
  * - Merges adjacent sorted chunks in parallel over multiple passes.
  * - Uses the supplied scheduler for both sorting and merging.
  *
- * The comparator uses std::string_view when extracting filename components,
- * avoiding allocations and copies when @c displayConfig::toggleNamesOnly is enabled. Path
- * manipulation is therefore performed without constructing temporary strings.
+ * Filename-only sorting precomputes borrowed keys once, then moves paths into
+ * sorted order after all comparisons finish.
  *
  * @param runRound Scheduler for independent jobs in a single round.
  * @param files Vector of file paths to sort. The vector is reordered in place.
@@ -232,7 +231,7 @@ static std::size_t commonDirectoryLength(const std::vector<std::string>& files) 
  * @warning The strings referenced by any temporary std::string_view must not be
  *          modified or destroyed while the corresponding comparison is active.
  *          This requirement is satisfied internally because the views are used
- *          only during individual comparator invocations.
+ *          only while the original vector is unchanged.
  */
 void sortFileList(std::vector<std::string>& files, SortRound runRound) {
 	if (files.empty()) {
@@ -254,33 +253,47 @@ void sortFileList(std::vector<std::string>& files, SortRound runRound) {
 	const std::size_t chunkSize =
 		(n + numChunks - 1) / numChunks;
 
-	const auto shared = namesOnly ? 0 : commonDirectoryLength(files);
-	auto comparator = [namesOnly, shared](std::string_view a, std::string_view b) {
-		if (namesOnly) {
-			a.remove_prefix(a.rfind('/') + 1);
-			b.remove_prefix(b.rfind('/') + 1);
-		} else {
+	// Use the same chunk and merge schedule for either representation.
+	auto sortRuns = [&](auto first, auto comparator) {
+		runRound(1 + (n - 1) / chunkSize, [&](std::size_t index) {
+			const auto start = index * chunkSize;
+			const auto end = std::min(n, start + chunkSize);
+			std::sort(first + start, first + end, comparator);
+		});
+		for (auto width = chunkSize; width < n; width *= 2) {
+			const auto pairs = ((n - 1) / width + 1) / 2;
+			runRound(pairs, [&](std::size_t index) {
+				const auto start = index * 2 * width;
+				const auto end = std::min(n, start + 2 * width);
+				std::inplace_merge(first + start, first + start + width, first + end, comparator);
+			});
+		}
+	};
+	if (namesOnly) {
+		// Borrow immutable paths by index; views remain valid even for short strings.
+		struct Key { std::string_view name; std::size_t index; };
+		std::vector<Key> keys;
+		keys.reserve(n);
+		for (std::size_t i = 0; i < n; ++i) {
+			std::string_view name = files[i];
+			name.remove_prefix(name.rfind('/') + 1);
+			keys.push_back({name, i});
+		}
+		sortRuns(keys.begin(), [](const Key& a, const Key& b) {
+			return naturalCompare(a.name, b.name) < 0;
+		});
+		std::vector<std::string> ordered;
+		ordered.reserve(n);
+		for (const auto& key : keys) {
+			ordered.push_back(std::move(files[key.index]));
+		}
+		files.swap(ordered);
+	} else {
+		const auto shared = commonDirectoryLength(files);
+		sortRuns(files.begin(), [shared](std::string_view a, std::string_view b) {
 			a.remove_prefix(shared);
 			b.remove_prefix(shared);
-		}
-
-		return naturalCompare(a, b) < 0;
-	};
-
-	const auto first = files.begin();
-	runRound(1 + (n - 1) / chunkSize, [&](std::size_t index) {
-		const auto start = index * chunkSize;
-		const auto end = std::min(n, start + chunkSize);
-		std::sort(first + start, first + end, comparator);
-	});
-
-	// Merge complete pairs of runs, leaving any unpaired tail for the next round.
-	for (auto width = chunkSize; width < n; width *= 2) {
-		const auto pairs = ((n - 1) / width + 1) / 2;
-		runRound(pairs, [&](std::size_t index) {
-			const auto start = index * 2 * width;
-			const auto end = std::min(n, start + 2 * width);
-			std::inplace_merge(first + start, first + start + width, first + end, comparator);
+			return naturalCompare(a, b) < 0;
 		});
 	}
 }

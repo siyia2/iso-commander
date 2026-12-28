@@ -12,6 +12,7 @@ import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.threadpool.threadpool;
 import isocmd.backend.threadpool.workerGroup;
 import isocmd.backend.text.sort;
+import isocmd.backend.config.display;
 
 /**
  * @brief Submit every chunk directly to the shared pool during a filename-only toggle.
@@ -34,21 +35,8 @@ static void runToggleJobs(std::size_t count, const std::function<void(std::size_
  * returning to the UI.
  */
 void sortAfterFilenamesOnlyFlag() {
-	auto sortJob = [](std::vector<std::string>& list, std::mutex& mtx) {
-		std::lock_guard<std::mutex> lock(mtx);
-		sortFileList(list, runToggleJobs);
-	};
-
 	std::vector<std::jthread> workers;
 	workers.reserve(9);
-
-	// Inspect each cache under its own mutex before creating a worker.
-	auto launchSort = [&](std::vector<std::string>& list, std::mutex& mtx) {
-		std::lock_guard lock(mtx);
-		if (!list.empty()) {
-			workers.emplace_back(sortJob, std::ref(list), std::ref(mtx));
-		}
-	};
 
 	// Launch only nonempty cache sorts
 	{
@@ -64,7 +52,15 @@ void sortAfterFilenamesOnlyFlag() {
 	for (const auto kind : {Kind::Ccd, Kind::Mdf, Kind::Nrg, Kind::Daa,
 	         Kind::Uif, Kind::B5i, Kind::Cdi, Kind::Pdi}) {
 		auto& entry = imageCaches.entry(kind);
-		launchSort(entry.files, entry.mutex);
+		std::lock_guard lock(entry.mutex);
+		if (!entry.files.empty()) {
+			workers.emplace_back([&entry] {
+				std::lock_guard lock(entry.mutex);
+				entry.sortedNamesOnly.reset();
+				sortFileList(entry.files, runToggleJobs);
+				entry.sortedNamesOnly = displayConfig::toggleNamesOnly;
+			});
+		}
 	}
 
 	// Block here until every single thread is finished to ensure sorting correctness for large lists

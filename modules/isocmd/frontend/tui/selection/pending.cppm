@@ -17,7 +17,7 @@ export {
 		 * and refreshes cannot change which files are selected. Bare numbers refer
 		 * to visible rows; a '^' suffix refers to the source list. P resolves paths
 		 * against the current source list and drops missing paths. The displayed
-		 * pending indices are rebuilt from those paths before each list redraw.
+		 * pending indices are reused while source identity and revisions match.
 		 */
 		namespace pending {
 			/**
@@ -78,7 +78,7 @@ export {
 				 */
 				IsoPendingScope(PendingIsoSelection& selection, const std::vector<std::string>* source)
 					: pending(selection) {
-					pending.paths.clear();
+					pending = {};
 					pending.source = source;
 				}
 
@@ -86,7 +86,7 @@ export {
 				 * @brief Release the session's pending selection state.
 				 */
 				~IsoPendingScope() {
-					pending.paths.clear();
+					pending = {};
 					pending.source = nullptr;
 				}
 
@@ -103,6 +103,10 @@ export {
 		} // namespace pending
 	} // namespace select_shared
 
+	/** @brief Refresh or reuse the staged selection display projection. */
+	void refreshPendingDisplay(SelectionViewState& state, const std::vector<std::string>& source,
+		std::uint64_t sourceRevision = 0);
+
 	/**
 	 * @brief While an ISO select screen is active, projects its staged selection (held as
 	 * paths) onto pendingIndices as source indices, merged into ranges, against the
@@ -110,5 +114,6 @@ export {
 	 * the caller manages its own pending state. Called by the ISO / mounted-ISO
 	 * loaders right before they print.
 	 */
-	bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning);
+	bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning,
+		std::uint64_t sourceRevision = 0);
 }

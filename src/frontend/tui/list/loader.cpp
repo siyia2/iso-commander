@@ -24,6 +24,7 @@ import isocmd.frontend.tui.list.view;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.util.display.themes;
 import isocmd.backend.text.sort;
+import isocmd.backend.config.display;
 
 /**
  * Constants
@@ -67,7 +68,10 @@ namespace {
 		bool mounted, bool changed) {
 		auto& view = state->list;
 		const bool importing = !mounted && state->workers.isImportRunning.load(std::memory_order_acquire);
-		if (!syncIsoPendingDisplay(view, importing) && changed) {
+		if (mounted && changed) {
+			view.isoPending.invalidateDisplay();
+		}
+		if (!syncIsoPendingDisplay(view, importing, mounted ? 0 : isoListStore.revision()) && changed) {
 			view.pendingIndices.clear();
 			view.hasPendingSelection = false;
 		}
@@ -283,22 +287,41 @@ bool loadAndDisplayMountedISOs(Paths& isoDirs, const std::shared_ptr<RefreshStat
  * @brief Restore the format cache only when unfiltered. A list-only request skips sorting.
  */
 void loadAndDisplayImageFiles(Paths& files, const std::string& fileType, bool& needsSorting,
-	bool isFiltered, bool list, const PrintListContext& context) {
+	bool isFiltered, bool list, const PrintListContext& context, SelectionViewState& selection) {
 	const auto kind = ImageCacheStore::kindFor(fileType);
 	auto* entry = kind ? &imageCaches.entry(*kind) : nullptr;
 	// Discovery has joined before the UI reads the cache.
-	if (!isFiltered && entry && !entry->files.empty() && files != entry->files) {
-		files = entry->files;
+	if (entry && !isFiltered && !entry->files.empty() && files != entry->files) {
+		if (list) {
+			files = entry->files;
+			selection.isoPending.invalidateDisplay();
+		}
 		needsSorting = true;
 	}
 	if (!list && needsSorting) {
-		sortFilesCaseInsensitive(files);
-		if (entry) {
+		if (entry && !entry->files.empty()) {
 			std::lock_guard lock(entry->mutex);
-			sortFilesCaseInsensitive(entry->files);
+			const bool namesOnly = displayConfig::toggleNamesOnly;
+			if (entry->sortedNamesOnly != namesOnly) {
+				entry->sortedNamesOnly.reset();
+				sortFilesCaseInsensitive(entry->files);
+				entry->sortedNamesOnly = namesOnly;
+				selection.isoPending.invalidateDisplay();
+				if (isFiltered) {
+					refreshFilteredSourceIndices(entry->files, activeFilter, files);
+				}
+			}
+			if (!isFiltered && files != entry->files) {
+				files = entry->files;
+				selection.isoPending.invalidateDisplay();
+			}
+		} else {
+			selection.isoPending.invalidateDisplay();
+			sortFilesCaseInsensitive(files);
 		}
 		needsSorting = false;
 	}
 
+	refreshPendingDisplay(selection, isFiltered && entry ? entry->files : files);
 	printList(files, "IMAGE_FILES", "convert2iso", context);
 }

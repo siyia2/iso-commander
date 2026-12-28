@@ -24,6 +24,9 @@ namespace {
 	inline int compareIgnoreCase(std::string_view a, std::string_view b) {
 		const std::size_t n = std::min(a.size(), b.size());
 		for (std::size_t i = 0; i < n; ++i) {
+			if (a[i] == b[i]) {
+				continue;
+			}
 			const int x = std::tolower(static_cast<unsigned char>(a[i]));
 			const int y = std::tolower(static_cast<unsigned char>(b[i]));
 			if (x != y) {

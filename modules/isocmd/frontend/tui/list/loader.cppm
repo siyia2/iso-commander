@@ -9,6 +9,7 @@ export module isocmd.frontend.tui.list.loader;
 
 import std;
 import isocmd.backend.infra.refreshState;
+import isocmd.backend.selection.state;
 
 import isocmd.frontend.tui.list.print;
 
@@ -27,5 +28,5 @@ export {
 	 * @brief Restore unfiltered images from cache and sort when requested.
 	 */
 	void loadAndDisplayImageFiles(std::vector<std::string>& files, const std::string& key,
-		bool& needsSorting, bool filtered, bool list, const PrintListContext& context);
+		bool& needsSorting, bool filtered, bool list, const PrintListContext& context, SelectionViewState& selection);
 }

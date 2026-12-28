@@ -421,7 +421,7 @@ DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO,
 
 	// Append new paths straight into combinedCache.
 	for (const auto& iso : discoveredISO) {
-		if (iso.find_first_of("\r\n\0", 0, 3) != std::string::npos) {
+		if (iso.contains('\r') || iso.contains('\n') || iso.contains('\0')) {
 			continue;
 		}
 		if (seen.insert(iso).second) {

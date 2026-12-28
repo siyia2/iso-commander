@@ -21,15 +21,17 @@ namespace fs = std::filesystem;
 
 /** @brief Match a filename against the shared conversion keys and aliases. */
 static bool matchesImageFormat(const fs::path& path, std::optional<ImageFormat> kind) {
-	auto suffix = filenameExtension(path.native());
-	if (suffix.size() < 2) {
+	const auto suffix = filenameExtension(path.native());
+	if (suffix.size() != 4) {
 		return false;
 	}
-	suffix.remove_prefix(1);
-	const auto matches = [suffix](const ImageFormatInfo& info) {
-		return matchesExtension(suffix, info.key) || matchesExtension(suffix, info.alias);
-	};
-	return kind ? matches(imageInfo(*kind)) : std::ranges::any_of(imageFormats, matches);
+	char lower[3];
+	for (std::size_t i = 0; i < 3; ++i) {
+		const auto c = static_cast<unsigned char>(suffix[i + 1]);
+		lower[i] = static_cast<char>(std::tolower(c));
+	}
+	const auto format = conversionFormat(std::string_view(lower, 3));
+	return format && (!kind || *kind == *format);
 }
 
 /** @brief Run the same grouped image search for uncached batches and single-format cache updates. */
@@ -94,24 +96,30 @@ std::unordered_set<std::string> discoverImageFiles(const std::vector<std::string
 /**
  * @brief Appends newly discovered paths without duplicating cached entries.
  */
-static void updateImageSearchCache(std::vector<std::string>& currentCache,
+static void updateImageSearchCache(ImageCacheEntry& entry,
 	const std::unordered_set<std::string>& discoveredImagePaths) {
 	if (discoveredImagePaths.empty()) {
 		return;
 	}
 
-	std::unordered_set<std::string> currentCacheSet(currentCache.begin(), currentCache.end());
-	std::vector<std::string> newFiles;
-
-	for (const auto& fileName : discoveredImagePaths) {
-		if (currentCacheSet.insert(fileName).second) {
-			newFiles.push_back(fileName);
+	auto& currentCache = entry.files;
+	std::vector<std::string_view> newFiles;
+	{
+		std::unordered_set<std::string_view> currentCacheSet;
+		currentCacheSet.reserve(currentCache.size());
+		currentCacheSet.insert(currentCache.begin(), currentCache.end());
+		for (const auto& fileName : discoveredImagePaths) {
+			if (!currentCacheSet.contains(fileName)) {
+				newFiles.push_back(fileName);
+			}
 		}
 	}
-
 	if (!newFiles.empty()) {
-		currentCache.insert(currentCache.end(),
-			std::make_move_iterator(newFiles.begin()), std::make_move_iterator(newFiles.end()));
+		entry.sortedNamesOnly.reset();
+		currentCache.reserve(currentCache.size() + newFiles.size());
+		for (auto file : newFiles) {
+			currentCache.emplace_back(file);
+		}
 	}
 }
 
@@ -141,7 +149,7 @@ std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::strin
 	if (GlobalState::g_operationCancelled.load()) {
 		discoveredImagePaths.clear();
 	} else {
-		updateImageSearchCache(entry.files, discoveredImagePaths);
+		updateImageSearchCache(entry, discoveredImagePaths);
 	}
 
 	return entry.files;

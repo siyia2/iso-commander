@@ -34,13 +34,16 @@ namespace isocmd_tests {
 		struct SearchCacheRestore {
 			bool cancelled = GlobalState::g_operationCancelled.exchange(false);
 			std::array<std::vector<std::string>, 8> saved;
+			std::array<std::optional<bool>, 8> savedOrder;
 
 			/**
 			 * @brief Save the image cache state before discovery tests.
 			 */
 			SearchCacheRestore() {
 				for (std::size_t i = 0; i < saved.size(); ++i) {
-					saved[i].swap(imageCaches.entry(static_cast<Kind>(i)).files);
+					auto& entry = imageCaches.entry(static_cast<Kind>(i));
+					saved[i].swap(entry.files);
+					savedOrder[i].swap(entry.sortedNamesOnly);
 				}
 			}
 
@@ -49,7 +52,9 @@ namespace isocmd_tests {
 			 */
 			~SearchCacheRestore() {
 				for (std::size_t i = 0; i < saved.size(); ++i) {
-					saved[i].swap(imageCaches.entry(static_cast<Kind>(i)).files);
+					auto& entry = imageCaches.entry(static_cast<Kind>(i));
+					saved[i].swap(entry.files);
+					savedOrder[i].swap(entry.sortedNamesOnly);
 				}
 				GlobalState::g_operationCancelled.store(cancelled);
 			}
@@ -296,6 +301,7 @@ namespace isocmd_tests {
 			writeFile(cached, "image");
 			auto& entry = imageCaches.entry(kind);
 			entry.files = {cached};
+			entry.sortedNamesOnly = false;
 			std::unordered_set<std::string> expected;
 			for (int i = 0; i < 150; ++i) {
 				const auto path = root / (std::to_string(i) + std::string(extension));
@@ -319,6 +325,7 @@ namespace isocmd_tests {
 				CHECK(discovered.empty());
 				CHECK(cache == std::vector<std::string>{cached});
 				CHECK(entry.files == cache);
+				CHECK(entry.sortedNamesOnly == false);
 				GlobalState::g_operationCancelled.store(false);
 				total = 0;
 			}
@@ -328,6 +335,7 @@ namespace isocmd_tests {
 			CHECK(cache.size() == expected.size());
 			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == expected);
 			CHECK(entry.files == cache);
+			CHECK(!entry.sortedNamesOnly.has_value());
 		}
 
 		/**

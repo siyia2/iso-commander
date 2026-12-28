@@ -16,7 +16,10 @@ import isocmd.backend.converters.shared.imageFormat;
 std::unordered_set<std::string> ImageCacheStore::lookupSnapshot(ImageFormat kind) {
 	auto& cache = entry(kind);
 	std::lock_guard lock(cache.mutex);
-	return {cache.files.begin(), cache.files.end()};
+	std::unordered_set<std::string> snapshot;
+	snapshot.reserve(cache.files.size());
+	snapshot.insert(cache.files.begin(), cache.files.end());
+	return snapshot;
 }
 
 /**

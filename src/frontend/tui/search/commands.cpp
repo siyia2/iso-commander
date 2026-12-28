@@ -327,7 +327,9 @@ static void clearRamCache(ImageFormat kind, std::string_view cacheType,
 	disable_ctrl_d();
 
 	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
-	auto& cache = imageCaches.entry(kind).files;
+	auto& entry = imageCaches.entry(kind);
+	auto& cache = entry.files;
+	entry.sortedNamesOnly.reset();
 	const bool cacheIsEmpty = cache.empty();
 	if (!cacheIsEmpty) {
 		std::vector<std::string>().swap(cache);

@@ -14,6 +14,12 @@ export {
 	struct PendingIsoSelection {
 		std::vector<std::string> paths;
 		const std::vector<std::string>* source = nullptr;
+		std::vector<std::string> displayTokens;
+		std::uint64_t generation = 0, displayGeneration = 0, displaySourceRevision = 0;
+		const std::vector<std::string>* displaySource = nullptr;
+
+		/** @brief Invalidate after changing staged paths or a session-owned source. */
+		void invalidateDisplay() { ++generation; }
 	};
 
 	/** @brief Common editor-thread-owned selection and pagination state. */

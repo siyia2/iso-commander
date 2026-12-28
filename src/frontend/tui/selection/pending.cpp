@@ -155,35 +155,41 @@ namespace select_shared {
 			}
 
 			std::istringstream iss(inputString.substr(0, semi));
-			std::unordered_set<std::string> seen(paths.begin(), paths.end());
+			std::vector<std::string> additions;
+			{
+				std::unordered_set<std::string_view> seen;
+				seen.reserve(paths.size());
+				seen.insert(paths.begin(), paths.end());
 
-			std::string tok;
-			while (iss >> tok) {
-				IndexToken t;
-				if (!parseIndexToken(tok, t)) {
-					continue;
-				}
-
-				const std::vector<std::string> &list = t.source ? sourceList : viewList;
-
-				// Match tokenizeInput(): reject the entire token if either
-				// endpoint exceeds the available list size.
-				if (t.lo > list.size() || t.hi > list.size()) {
-					continue;
-				}
-
-				for (std::size_t n = t.lo;; ++n) {
-					const std::string &path = list[n - 1];
-					if (seen.insert(path).second) {
-						paths.push_back(path);
+				std::string tok;
+				while (iss >> tok) {
+					IndexToken t;
+					if (!parseIndexToken(tok, t)) {
+						continue;
 					}
 
-					if (n == t.hi) {
-						break;
+					const std::vector<std::string> &list = t.source ? sourceList : viewList;
+
+					// Match tokenizeInput(): reject the entire token if either
+					// endpoint exceeds the available list size.
+					if (t.lo > list.size() || t.hi > list.size()) {
+						continue;
+					}
+
+					for (std::size_t n = t.lo;; ++n) {
+						const std::string &path = list[n - 1];
+						if (seen.insert(path).second) {
+							additions.push_back(path);
+						}
+
+						if (n == t.hi) {
+							break;
+						}
 					}
 				}
 			}
-
+			paths.insert(paths.end(), std::make_move_iterator(additions.begin()),
+				std::make_move_iterator(additions.end()));
 			if (paths.empty()) {
 				return false;
 			}
@@ -211,7 +217,7 @@ namespace select_shared {
  *         is managed here); false if none is active, in which case the caller
  *         handles its own pending state.
  */
-bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning) {
+bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning, std::uint64_t sourceRevision) {
 	if (!state.isoPending.source) {
 		return false;
 	}
@@ -224,8 +230,27 @@ bool syncIsoPendingDisplay(SelectionViewState& state, bool importRunning) {
 	if (selection.source->empty() && !selection.paths.empty()) {
 		return true;
 	}
-	state.pendingIndices =
-		select_shared::pending::compressRuns(select_shared::pending::resolveIndices(selection.paths, *selection.source, false));
-	state.hasPendingSelection = !state.pendingIndices.empty();
+	refreshPendingDisplay(state, *selection.source, sourceRevision);
 	return true;
+}
+
+/** @brief Reuse the projection while source identity and revisions match. */
+void refreshPendingDisplay(SelectionViewState& state, const std::vector<std::string>& source,
+	std::uint64_t sourceRevision) {
+	auto& selection = state.isoPending;
+	if (selection.paths.empty()) {
+		selection.displaySource = nullptr;
+		selection.displayTokens.clear();
+	} else if (selection.displaySource != &source || selection.displayGeneration != selection.generation ||
+		selection.displaySourceRevision != sourceRevision) {
+		selection.displayTokens = select_shared::pending::compressRuns(
+			select_shared::pending::resolveIndices(selection.paths, source, false));
+		selection.displaySource = &source;
+		selection.displayGeneration = selection.generation;
+		selection.displaySourceRevision = sourceRevision;
+	}
+	if (state.pendingIndices != selection.displayTokens) {
+		state.pendingIndices = selection.displayTokens;
+	}
+	state.hasPendingSelection = !state.pendingIndices.empty();
 }
