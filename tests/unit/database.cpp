@@ -68,7 +68,7 @@ namespace isocmd_tests {
 		}
 		writeFile(GlobalState::databaseFilePath, seed);
 		std::vector<std::string> loaded;
-		removeNonExistentPathsFromDatabase(loaded);
+		removeNonExistentPathsFromDatabase(&loaded);
 		CHECK(loaded == std::vector<std::string>(count, newest));
 		CHECK(fs::file_size(GlobalState::databaseFilePath) == count * line.size());
 		std::vector<std::string> persisted;
@@ -134,7 +134,7 @@ namespace isocmd_tests {
 		CHECK(saveToDatabase({"/new.iso"}).status == DatabaseSaveStatus::Failed);
 		CHECK(clearDatabase(DatabaseKind::Iso) == ClearResult::Inaccessible);
 		std::vector<std::string> displayed{"/original.iso"};
-		removeNonExistentPathsFromDatabase(displayed);
+		removeNonExistentPathsFromDatabase(&displayed);
 		CHECK(displayed == std::vector<std::string>{"/original.iso"});
 		CHECK_EQ(readFile(GlobalState::databaseFilePath), "/original.iso\n");
 		CHECK(fs::remove(lockPath));
@@ -165,7 +165,7 @@ namespace isocmd_tests {
 		writeFile(db, kept + "\n" + (tmp.path / "gone.iso").string() + "\n");
 		fs::permissions(hidden, fs::perms::none);
 		std::vector<std::string> displayed;
-		removeNonExistentPathsFromDatabase(displayed);
+		removeNonExistentPathsFromDatabase(&displayed);
 		fs::permissions(hidden, fs::perms::owner_all);
 		CHECK(displayed == std::vector<std::string>{kept});
 		CHECK_EQ(readFile(db), kept + "\n");
@@ -185,11 +185,32 @@ namespace isocmd_tests {
 		const auto& db = GlobalState::databaseFilePath;
 		writeFile(db, link.string() + "\n" + kept + "\n" + (tmp.path/"cycle.iso").string() + "\n");
 		std::vector<std::string> displayed;
-		removeNonExistentPathsFromDatabase(displayed);
+		removeNonExistentPathsFromDatabase(&displayed);
 		CHECK(displayed == std::vector<std::string>{kept});
 		CHECK_EQ(readFile(db), kept + "\n");
 		CHECK(fs::is_symlink(link) && readFile(link) == "image");
 		fs::remove(db);
+	}
+
+	/** @brief A filtered reload must see the pre-import snapshot even after pruning. */
+	static void testDeferredPrune() {
+		TempDir tmp;
+		const auto kept = (tmp.path/"match1.iso").string();
+		const auto added = (tmp.path/"match2.iso").string();
+		const auto stale = (tmp.path/"gone.iso").string();
+		writeFile(kept, "first");
+		writeFile(added, "second");
+		const std::vector<std::string> previous{kept, stale};
+		writeFile(GlobalState::databaseFilePath, kept + "\n" + stale + "\n");
+		isoListStore.mutableView() = previous;
+		CHECK(saveToDatabase({added}).added == 1);
+		CHECK(isoListStore.consumeDirty());
+		removeNonExistentPathsFromDatabase();
+		CHECK(isoListStore.consumeDirty());
+		CHECK(isoListStore.view() == previous);
+		CHECK_EQ(readFile(GlobalState::databaseFilePath), kept + "\n" + added + "\n");
+		isoListStore.mutableView().clear();
+		CHECK(fs::remove(GlobalState::databaseFilePath));
 	}
 
 	/** @brief A cancelled import must leave the saved snapshot intact. */
@@ -250,7 +271,7 @@ namespace isocmd_tests {
 		std::sort(loaded.begin(), loaded.end()); std::sort(expected.begin(), expected.end());
 		CHECK(loaded == expected);
 		fs::remove(a); fs::remove(b);
-		removeNonExistentPathsFromDatabase(loaded);
+		removeNonExistentPathsFromDatabase(&loaded);
 		std::erase(expected, a); std::erase(expected, b);
 		std::sort(loaded.begin(), loaded.end()); CHECK(loaded == expected);
 		std::vector<std::string> persisted;
@@ -265,6 +286,7 @@ namespace isocmd_tests {
 		loadFromDatabase(loaded);
 		CHECK(loaded == std::vector<std::string>({a, longPath, b, "/another.iso"}));
 		fs::remove(GlobalState::databaseFilePath);
+		testDeferredPrune();
 		testLinkedRows();
 		testDatabaseByteLimit();
 		testOversizedDatabaseCleanup();

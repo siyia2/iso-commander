@@ -329,11 +329,43 @@ namespace isocmd_tests {
 			workflowStep(term, "\n", selectPrompt);
 		}
 
+		/** @brief Keep the previous filter snapshot when one refresh adds and prunes rows. */
+		void checkFilteredRefresh(TerminalSession& term, const fs::path& source, const fs::path& db) {
+			workflowStep(term, "/", filterPrompt);
+			workflowPreview(term, "groupbeta", "groupbeta");
+			const auto before = workflowStep(term, "\n", selectPrompt);
+			CHECK(has(before, "groupbeta1.iso") && has(before, "groupbeta2.iso"));
+			CHECK(fs::remove(source/"groupbeta2.iso"));
+			writeFile(source/"groupbeta3.iso", "new match");
+
+			const auto banner = workflowStep(term, "R", selectPrompt);
+			CHECK(has(banner, "Syncing: NewISO"));
+			const auto start = term.output.size();
+			const auto match = term.waitFor("groupbeta3.iso", start);
+			const auto frame = listFrame(term, start, waitForInputRow(term, match));
+			CHECK(has(frame, "groupbeta1.iso") && !has(frame, "groupbeta2.iso"));
+			CHECK(has(readFile(db), "groupbeta3.iso") && !has(readFile(db), "groupbeta2.iso"));
+		}
+
+		/** @brief Empty the filtered list during input and return directly to ManageISO. */
+		void checkEmptyRefresh(TerminalSession& term, const fs::path& source, const fs::path& dest,
+			const fs::path& db) {
+			fs::rename(source, source.parent_path()/"offline-source");
+			fs::rename(dest, dest.parent_path()/"offline-destination");
+			CHECK(has(workflowStep(term, "R", selectPrompt), "Syncing: NewISO"));
+			const auto start = term.output.size();
+			term.send("1");
+			const auto pause = waitForStepPrompt(term, pausePrompt, start);
+			CHECK(has(listFrame(term, start, pause), "ISO database is empty"));
+			CHECK(readFile(db).empty());
+			CHECK(has(workflowStep(term, "\n", inputPrompt), "1. Mount"));
+		}
+
 		/**
 		 * @brief Leave the interactive workflow and verify child termination.
 		 */
 		void finishWorkflow(TerminalSession& term) {
-			workflowStep(term, "\x1b", inputPrompt); workflowStep(term, "\x1b", inputPrompt);
+			workflowStep(term, "\x1b", inputPrompt);
 			// Observe the exit action's clear-screen sequence before waiting
 			// for shutdown, distinguishing lost input from a cleanup hang.
 			const auto begin = term.output.size(); term.send("5\n");
@@ -388,6 +420,8 @@ namespace isocmd_tests {
 				checkWorkflowMove(term, source, dest/"move"/"nested");
 				checkWorkflowDestinationConflict(term, source/"groupalpha3.iso", dest/"move-conflict", db);
 				CHECK(readFile(paths) == importHistory);
+				checkFilteredRefresh(term, source, db);
+				checkEmptyRefresh(term, source, dest, db);
 				finishWorkflow(term);
 				CHECK(readFile(paths) == importHistory);
 			} catch (...) { printOutput(term.output); throw; }

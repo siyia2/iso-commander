@@ -320,7 +320,11 @@ alive. Lists returned to callers own their paths. Normal ISO-list cleanup uses `
 final symbolic links, including links imported by older versions. It removes
 database rows only. Cleanup runs on entry to a non-unmount ISO selection session,
 after ISO operations in that session, and on pending ISO-list refresh events,
-not on ordinary selection-loop iterations. Inaccessible paths remain in the database. A failed merge is reported separately
+not on ordinary selection-loop iterations. Pruning marks the list dirty and leaves
+the displayed snapshot intact until reload. This lets a committed filter detect
+new matches even when the same refresh removes stale rows. If the refreshed
+list is empty, dismissing the notice ends selection and discards any unfinished
+command. Inaccessible paths remain in the database. A failed merge is reported separately
 from an unchanged database. The merge counts unique new rows retained after
 eviction so the UI needs no second hash table. Settings are serialized into a
 sibling temporary file, synced and closed before replacement.

@@ -157,6 +157,8 @@ static bool parseArgs(int argc, char* argv[], ParsedArgs& out) {
 			out.silentMode = true;
 		}
 	}
+	// The argument count bounds the number of operands; avoid repeated growth.
+	out.paths.reserve(static_cast<std::size_t>(argc - 2));
 	for (int i = 2; i < argc; ++i) {
 		const std::string_view arg = argv[i];
 		if (isOptionLike(arg)) {

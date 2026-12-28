@@ -309,6 +309,12 @@ namespace {
 			armPendingInputRestore();
 			auto input = editLineWithResize(text, [this] { draw(true); });
 			editorStartupHook = nullptr;
+			if constexpr (iso) {
+				// A refresh can end the editor with a partially typed command.
+				if (!list.unmount && isoListStore.view().empty()) {
+					return std::nullopt;
+				}
+			}
 			return input;
 		}
 
@@ -426,7 +432,7 @@ namespace {
 			processOperation(input == "P" ? batch : input, v.isFiltered, v.filteredFiles, list.dirs,
 				list.operation, v.resetFilterAfterOperation, history, input == "P");
 			if (!list.unmount) {
-				removeNonExistentPathsFromDatabase(isoListStore.mutableView());
+				removeNonExistentPathsFromDatabase();
 			}
 			clearPending();
 		}
@@ -535,7 +541,7 @@ namespace {
 		void run() {
 			if constexpr (iso) {
 				if (!list.unmount) {
-					removeNonExistentPathsFromDatabase(isoListStore.mutableView());
+					removeNonExistentPathsFromDatabase();
 				}
 			}
 			for (;;) {

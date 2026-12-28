@@ -54,15 +54,14 @@ export {
 	/**
 	 * @brief Prune missing paths and symbolic file links from the ISO database.
 	 *
-	 * Updates the supplied in-memory ISO list when the database is successfully
-	 * rewritten after removing ineligible paths. Uses the same exclusive transaction
-	 * lock as imports and clearing.
+	 * Uses the same exclusive transaction lock as imports and clearing. Mark
+	 * the live list dirty after pruning or observing an empty/missing database.
+	 * The loader needs the previous live snapshot to identify additions.
 	 *
-	 * @param globalIsoFileList In-memory ISO path list to synchronize.
+	 * @param retainedRows Optional private output for a pruned or empty snapshot.
+	 * Leave unchanged on failure or when all nonempty rows survive.
 	 */
-	void removeNonExistentPathsFromDatabase(
-		std::vector<std::string>& globalIsoFileList
-	);
+	void removeNonExistentPathsFromDatabase(std::vector<std::string>* retainedRows = nullptr);
 
 	enum class DatabaseKind { Iso, FolderPath, FilterTerm };
 	enum class ClearResult { Cleared, AlreadyEmpty, Inaccessible };

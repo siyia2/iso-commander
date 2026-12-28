@@ -73,6 +73,21 @@ namespace isocmd_tests::cli {
 			reject("'all' must be used as the sole unmount argument.", {action, "all", "all"});
 			reject("'all' must be used as the sole unmount argument.", {action, "--silent", "first", "all", "last"});
 		}
+		// Large explicit argument lists must be rejected normally, not terminate by signal.
+		for (const std::string action : {"import", "c2iso"}) {
+			for (const int count : {400, 500, 1000, 5000}) {
+				Args input{action, "--silent"};
+				for (int i = 0; i < count; ++i) {
+					input.push_back(absoluteName("missing-large-batch-" + std::to_string(i) + ".bin"));
+				}
+				cli.run(action + " large missing operand batch", 1, input);
+				CHECK(r.expectQuiet());
+				input.push_back("--invalid");
+				cli.run(action + " large batch with invalid trailing option", 1, input);
+				CHECK(ExpectedText("Unknown option '--invalid'.").presentIn(r.err));
+				CHECK(ExpectedText("").matches(r.rawOut));
+			}
+		}
 		testPermissions(cli);
 	}
 

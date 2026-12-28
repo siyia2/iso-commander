@@ -17,7 +17,6 @@ import isocmd.backend.converters.shared.imageFormat;
 import isocmd.frontend.tui.search.prompts;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.refreshState;
-import isocmd.backend.database.isoList;
 import isocmd.backend.database.storage;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.editor.bindings.hotkeys;
@@ -271,9 +270,12 @@ namespace {
 			std::cout << "\n" << std::flush;
 			redisplayPrompt();
 		} else if (kind == PendingRefreshKind::IsoList) {
-			removeNonExistentPathsFromDatabase(isoListStore.mutableView());
+			removeNonExistentPathsFromDatabase();
 			SyncOutput sync;
-			loadAndDisplayIso(state);
+			if (!loadAndDisplayIso(state)) {
+				// Dismiss the active editor after the empty-list notice.
+				return editorSubmit(0, 0);
+			}
 			std::cout << "\n" << std::flush;
 			redisplayPrompt();
 		}
