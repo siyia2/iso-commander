@@ -314,8 +314,9 @@ the registration.
 
 Imports and cleanup read complete snapshots, retrying short and interrupted reads.
 Imports merge views into the snapshot and incoming batch while both remain
-alive. Lists returned to callers own their paths. Only confirmed missing paths
-are pruned. A failed merge is reported separately
+alive. Lists returned to callers own their paths. Normal ISO-list cleanup uses `lstat` to prune confirmed missing paths and
+final symbolic links, including links imported by older versions. It removes
+database rows only. Inaccessible paths remain in the database. A failed merge is reported separately
 from an unchanged database. The merge counts unique new rows retained after
 eviction so the UI needs no second hash table. Settings are serialized into a
 sibling temporary file, synced and closed before replacement.
@@ -344,9 +345,13 @@ registration does not imply a successful transfer or matching file contents.
 history, progress callbacks and scan errors for ISO imports and conversion searches.
 Both searches normalize roots at the prompt with `normalizeIsoSearchPath()`,
 then group and traverse them in `backend/search/traversal.cpp`.
-Follow links supplied as explicit inputs. Skip every link encountered inside
-a directory scan, including dangling links and loops, before counting files
-or applying extension filters. CLI mount uses the same rule in its own walker.
+Directory scans skip all nested links, including broken links and loops.
+Explicit directory roots and parent directory components may be links.
+For `import`, `mount` and `c2iso`, `imageOperandStatus()` checks the final
+entry before canonicalization. Only directory links qualify as explicit
+roots. File links are rejected even when the target is a regular image.
+USB writing applies this policy to the source image only. USB device
+aliases still go through canonical device validation.
 
 `src/frontend/tui/search/commands.cpp` owns ISO and disc-image search command dispatch, shared help and history
 commands, statistics rendering, and image cache clearing/listing; ISO database
@@ -533,17 +538,17 @@ filesystem can still be mounted.
 [`src/backend/ops/cpMvRm/engine.cpp`](src/backend/ops/cpMvRm/engine.cpp) contains common dispatch and verbose result reporting.
 A `Transfer` tracks one source across destinations, including whether a
 multi-destination move still needs to remove the source after copying.
-Copies and moves of a file symlink produce an independent regular file at
-each destination. A move removes the source link after a successful copy.
-Renaming a relative link could change its target, so only regular entries
-use the rename fast path. Deleting a file link removes the link itself.
-Before dispatch, destination identity is checked without following its final symlink.
-The source entry itself (including directory aliases) and a symlink source’s
-referent are rejected as `SameFile`. Distinct destination symlinks may be
-replaced with `-o`; distinct hardlinks may be replaced by an independent copy.
+Copy, move and delete reject stale selections whose final entry has
+become a symbolic link. The worker checks the source with `lstat` and
+the copy path rechecks the entry before publication.
+Destination identity checks leave the final symbolic link unresolved.
+The source entry itself, including through directory aliases, is rejected
+as `SameFile` even with `-o`. An overwrite can replace a distinct
+destination link without modifying its target. A copy can replace a
+distinct hardlink with an independent file.
 Moves onto hardlinks remain rejected to avoid a successful no-op rename.
-Before worker dispatch, selected source entries and their symlink referents are
-snapshotted using resolved directory paths. Transfers cannot overwrite another
+Before worker dispatch, only the parent directories of selected source
+paths are resolved. Transfers cannot overwrite another
 selected source, even with `-o` or through a directory alias (`SelectedSource`).
 Transfer destination prompting, validation and deletion confirmation live in `src/frontend/tui/ops/cpMvRm/prompt.cpp`
 (`isocmd.frontend.tui.ops.cpMvRm.prompt`); reusable editor scope guards live in

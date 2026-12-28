@@ -172,7 +172,12 @@ namespace {
 				return cancel(input);
 			}
 
-			if (!std::filesystem::exists(input)) {
+			const auto source = std::filesystem::symlink_status(input);
+			if (std::filesystem::is_symlink(source)) {
+				imageCaches.erasePath(backend.cache, input);
+				return fail(input, diagnostics::Error::Failed);
+			}
+			if (!std::filesystem::exists(source)) {
 				imageCaches.erasePath(backend.cache, input);
 				return fail(input, diagnostics::Error::MissingFile);
 			}

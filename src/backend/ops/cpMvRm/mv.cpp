@@ -13,7 +13,7 @@ import isocmd.backend.infra.cancellation;
 import isocmd.backend.ops.shared.diagnostics;
 
 /**
- * @brief Rename regular entries only. Copy link contents before removing the source link.
+ * @brief Rename regular entries only. Never transfer a symbolic link source.
  *
  * @par Security: 03 — Preserve ownership
  * A rename moves the existing inode. Leave its UID and GID unchanged,

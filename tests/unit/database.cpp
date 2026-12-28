@@ -171,6 +171,26 @@ namespace isocmd_tests {
 		fs::remove(db);
 	}
 
+	/** @brief Prune old file-link rows while preserving files reached through a directory alias. */
+	static void testLinkedRows() {
+		TempDir tmp;
+		const auto dir = tmp.path/"real", alias = tmp.path/"alias", link = tmp.path/"link.iso";
+		fs::create_directory(dir);
+		fs::create_directory_symlink(dir, alias);
+		writeFile(dir/"disc.iso", "image");
+		fs::create_symlink(dir/"disc.iso", link);
+		fs::create_symlink("cycle.iso", tmp.path/"cycle.iso");
+		const auto kept = (alias/"disc.iso").string();
+		const auto& db = GlobalState::databaseFilePath;
+		writeFile(db, link.string() + "\n" + kept + "\n" + (tmp.path/"cycle.iso").string() + "\n");
+		std::vector<std::string> displayed;
+		removeNonExistentPathsFromDatabase(displayed);
+		CHECK(displayed == std::vector<std::string>{kept});
+		CHECK_EQ(readFile(db), kept + "\n");
+		CHECK(fs::is_symlink(link) && readFile(link) == "image");
+		fs::remove(db);
+	}
+
 	/** @brief A cancelled import must leave the saved snapshot intact. */
 	static void testCancelledImport() {
 		const auto before = readFile(GlobalState::databaseFilePath);
@@ -242,6 +262,7 @@ namespace isocmd_tests {
 		loadFromDatabase(loaded);
 		CHECK(loaded == std::vector<std::string>({a, longPath, b, "/another.iso"}));
 		fs::remove(GlobalState::databaseFilePath);
+		testLinkedRows();
 		testDatabaseByteLimit();
 		testOversizedDatabaseCleanup();
 		testRefreshReport();

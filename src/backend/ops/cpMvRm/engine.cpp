@@ -144,29 +144,14 @@ namespace {
 		return a.st_dev == b.st_dev && a.st_ino == b.st_ino;
 	}
 
-	/** @brief Reject the source entry itself and a symlink source's referent. */
-	bool unsafeDestination(const fs::path& source, const fs::path& destination,
-		const posix::Stat& src, const posix::Stat& dst, bool move) {
-		posix::Stat entry{}, a{}, b{};
-		if (posix::lstat(source.c_str(), &entry) != 0) {
-			return true;
-		}
-		if (!sameIdentity(entry, dst) && !sameIdentity(src, dst)) {
-			return false;
-		}
-		if (!sameIdentity(entry, src) || move) {
-			return true;
-		}
-		// Distinct hardlinks are safe to replace by an independent copy.
+	/** @brief Distinguish the same directory entry from distinct hardlinks to one inode. */
+	bool sameEntry(const fs::path& source, const fs::path& destination) {
+		posix::Stat a{}, b{};
 		return posix::stat((source.has_parent_path() ? source.parent_path() : fs::path(".")).c_str(), &a) != 0 ||
 			posix::stat(destination.parent_path().c_str(), &b) != 0 ||
 			(sameIdentity(a, b) && source.filename() == destination.filename());
 	}
 
-	/**
-	 * Keep the legacy buffered-copy behavior for symbolic links and multiply
-	 * linked sources: renaming them would change the independence of the output.
-	 */
 	/**
 	 * @brief Check whether the last destination can receive the source by rename.
 	 */
@@ -212,7 +197,7 @@ namespace {
 			}
 			posix::Stat entry{};
 			if (exists && (posix::lstat(destPath.c_str(), &entry) != 0 ||
-				unsafeDestination(srcPath, destPath, sourceStat, entry, true))) {
+				sameIdentity(sourceStat, entry))) {
 				continue;
 			}
 			if (exists && (fs::is_directory(status) || ec)) {
@@ -253,7 +238,7 @@ namespace {
 		 */
 		bool ready(const TransferPaths& paths) const {
 			posix::Stat src{}, dst{};
-			if (posix::stat(source.c_str(), &src) != 0) {
+			if (posix::lstat(source.c_str(), &src) != 0) {
 				reportErrorCpMvRm(ctx, sourceStatError(posix::error()), dir, name);
 			} else if (posix::lstat(paths.destPath.c_str(), &dst) != 0) {
 				const int error = posix::error();
@@ -265,7 +250,8 @@ namespace {
 					return false;
 				}
 				return logOperationResult(ctx, paths, false, {error, std::generic_category()});
-			} else if (unsafeDestination(source, paths.destPath, src, dst, options.operation == FileOperation::Move)) {
+			} else if (sameIdentity(src, dst) &&
+			           (options.operation == FileOperation::Move || sameEntry(source, paths.destPath))) {
 				reportErrorCpMvRm(ctx, TransferError::SameFile, dir, name);
 			} else if (options.overwriteExisting) {
 				if (!options.protectedSources.contains(entryPath(paths.destPath))) {
@@ -288,7 +274,7 @@ namespace {
 			}
 			posix::Stat dst{};
 			if (posix::lstat(paths.destPath.c_str(), &dst) == 0) {
-				if (unsafeDestination(source, paths.destPath, st, dst, true)) {
+				if (sameIdentity(st, dst)) {
 					return false;
 				}
 			} else if (posix::error() != posix::kENOENT) {
@@ -354,7 +340,7 @@ namespace {
 	};
 } // namespace
 
-/** @brief Record selected paths and symlink targets before any worker can replace a destination. */
+/** @brief Record selected directory entries before any worker can replace a destination. */
 void protectTransferSources(FileOperationOptions& options, const std::unordered_set<int>& indices) {
 	if (options.operation == FileOperation::Remove) {
 		return;
@@ -363,10 +349,6 @@ void protectTransferSources(FileOperationOptions& options, const std::unordered_
 		const fs::path source(options.isoFiles[index - 1]);
 		if (auto entry = entryPath(source); !entry.empty()) {
 			options.protectedSources.insert(std::move(entry));
-		}
-		std::error_code ec;
-		if (auto target = fs::canonical(source, ec); !ec) {
-			options.protectedSources.insert(std::move(target));
 		}
 	}
 }
@@ -412,8 +394,12 @@ void executeFileOperationChunk(
 		const auto dir = slash == std::string_view::npos ? std::string_view{} : path.substr(0, slash);
 		const auto name = path.substr(slash + 1);
 		posix::Stat st{};
-		if (posix::stat(source.c_str(), &st) != 0) {
+		if (posix::lstat(source.c_str(), &st) != 0) {
 			reportErrorCpMvRm(ctx, sourceStatError(posix::error()), dir, name);
+			continue;
+		}
+		if (posix::isSymlink(st.st_mode)) {
+			reportErrorCpMvRm(ctx, TransferError::Failed, dir, name);
 			continue;
 		}
 		const auto bytes = static_cast<std::size_t>(st.st_size);

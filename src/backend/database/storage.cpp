@@ -80,7 +80,7 @@ namespace {
  * @brief Checks the existence of cached database paths in parallel using the static thread pool.
  *
  * Divides the workload into chunks across available worker threads (up to
- * GlobalThreadCaps::CLEAN_THREAD_CAP) and keeps paths unless access confirms a missing component.
+ * GlobalThreadCaps::CLEAN_THREAD_CAP) and excludes confirmed missing paths and final symbolic links.
  *
  * @param[in]  cache       Vector containing all path strings read from the database.
  * @param[out] pathExists  Reference to a vector of integers set to 1 if a path exists, or 0 if missing.
@@ -96,7 +96,12 @@ static std::size_t checkPathsParallel(
 		[&](std::size_t begin, std::size_t end) {
 			std::size_t local = 0;
 			for (auto i = begin; i < end; ++i) {
-				if (posix::access(cache[i].c_str(), posix::kF_OK) != 0) {
+				posix::Stat entry{};
+				if (posix::lstat(cache[i].c_str(), &entry) == 0) {
+					if (posix::isSymlink(entry.st_mode)) {
+						continue;
+					}
+				} else {
 					const int error = posix::error();
 					if (error == posix::kENOENT || error == posix::kENOTDIR) {
 						continue;
@@ -313,7 +318,7 @@ namespace {
 } // namespace
 
 /**
- * @brief Publish surviving paths only after the on-disk replacement succeeds.
+ * @brief Publish surviving paths only after pruning missing entries and file links on disk.
  */
 void removeNonExistentPathsFromDatabase(DatabaseRows& displayed) {
 	DatabaseRows retained;

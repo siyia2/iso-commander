@@ -378,6 +378,9 @@ export namespace posix {
 	 */
 	inline bool isBlock(decltype(Stat::st_mode) mode) noexcept { return S_ISBLK(mode); }
 
+	/** @brief Test the final directory entry without resolving a symbolic link. */
+	inline bool isSymlink(decltype(Stat::st_mode) mode) noexcept { return S_ISLNK(mode); }
+
 	/**
 	 * @brief Test the mode bits for a regular file.
 	 */

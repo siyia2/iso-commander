@@ -123,6 +123,9 @@ int handleWriteUsb(const ParsedArgs& args);
 export int handleCliOps(int argc, char* argv[]);
 
 namespace IsoCli {
+	/** @brief Follow explicit directory roots, but never treat a final file link as an image. */
+	std::filesystem::file_status imageOperandStatus(const std::filesystem::path& path);
+
 	/** @brief Print grouped diagnostics and final counts after the batch drains. */
 	void printSummary(std::string_view operation, const OperationResultCounts& counts);
 	/** @brief Deduplicate accepted command operands before scheduling. */

@@ -31,6 +31,8 @@ namespace isocmd_tests::cli {
 		const auto device = " • '/dev/null' is not a removable USB block device."s;
 		const auto duplicate = " • '/dev/null' is listed more than once."s;
 		CHECK_EQ(reject("invalid target", {valid, "/dev/null"}), Args{device});
+		const auto link = absoluteName("linked.iso");
+		CHECK_EQ(reject("linked image", {link, "/dev/null"}), Args{" • '" + link + "' is not a regular file.", device});
 		const auto absent = " • '" + missing + "' is not a regular file.";
 		const auto invalid = " • '" + wrong + "' is not an ISO file.";
 		const auto errors = reject("multiple errors", {missing, wrong, empty, "/dev/null", "/dev/null", "/dev/null"});
@@ -60,6 +62,10 @@ namespace isocmd_tests::cli {
 		CHECK(warnings.presentIn(r.err));
 		cli.run("mount: silent invalid paths", 1, {"mount", "--silent", missing, missing});
 		CHECK(r.expectQuiet());
+		fs::create_symlink("mount.iso", "mount-link.iso");
+		cli.run("mount: reject file link", 1, {"mount", absoluteName("mount-link.iso")});
+		CHECK(ExpectedText("is a symbolic link, skipping.").presentIn(r.err));
+		CHECK(ExpectedText("No ISO files to mount.").presentIn(r.out));
 		cli.run("mount: invalid image", 1, {"mount", absoluteName("bad.iso")});
 		CHECK(hasRecord(r.out, "✗ mount: ", "bad.iso", "{badFS}"));
 		checkSummary(r.out, 0, 1, 0, "Mount");
@@ -174,6 +180,7 @@ namespace isocmd_tests::cli {
 		if (mode == "validation") {
 			CHECK(fs::is_character_file("/dev/null") && !fs::exists("/sys/block/null"));
 			writeFile("valid-name.iso", "fixture");
+			fs::create_symlink("valid-name.iso", "linked.iso");
 			writeFile("empty.iso", "");
 			writeFile("wrong.txt", "fixture");
 			validation(cli, false);

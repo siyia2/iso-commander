@@ -217,6 +217,14 @@ namespace isocmd_tests::cli {
 		const auto output = absoluteName("images/nested/sample_img.iso");
 		fs::create_symlink("nested", "images/alias");
 		fs::create_symlink(absoluteName("broken.img"), "images/ignored.img");
+		fs::create_symlink(sample, "linked.img");
+		cli.run("c2iso: reject explicitly named image link", 1, {"c2iso", "linked.img"});
+		CHECK(ExpectedText("is a symbolic link, skipping.").presentIn(r.err));
+		CHECK(!fs::exists(output) && !fs::exists("linked_img.iso"));
+		cli.run("c2iso: accept explicit directory link", 0, {"c2iso", "--silent", "images/alias"});
+		CHECK(r.expectQuiet());
+		CHECK_EQ(readFile(output), readFile("expected.iso"));
+		CHECK(fs::remove(output));
 
 		cli.run("c2iso: negative depth, symlink exclusion and deduplication", 0,
 			{"c2iso", "-d-1", absoluteName("images"), sample, sample});

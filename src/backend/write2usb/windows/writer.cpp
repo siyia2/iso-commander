@@ -1089,6 +1089,10 @@ bool writeWindowsIsoToDevice(const std::string& isoPath,
 		return false;
 	}
 
+	posix::Stat source{};
+	if (posix::lstat(isoPath.c_str(), &source) != 0 || !posix::isRegular(source.st_mode)) {
+		return slot.fail();
+	}
 	char isoMntBuf[] = "/tmp/win_iso_XXXXXX";
 	if (!posix::mkdtemp(isoMntBuf)) {
 		return slot.fail();

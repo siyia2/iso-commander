@@ -114,9 +114,20 @@ void IsoCli::errMsg(std::string_view msg) {
 	std::cerr << c.indexA << "\n" << "Error: " << msg << UI::Palette::Reset << "\n\n";
 }
 
-/**
- * @brief Recursion skips symlinks. Explicit input paths still follow them.
- */
+/** @brief Inspect the final entry before canonicalization can hide a file link. */
+fs::file_status IsoCli::imageOperandStatus(const fs::path& path) {
+	const auto entry = fs::symlink_status(path);
+	if (fs::is_symlink(entry)) {
+		std::error_code ec;
+		const auto target = fs::status(path, ec);
+		if (fs::is_directory(target)) {
+			return target;
+		}
+	}
+	return entry;
+}
+
+/** @brief Recursion skips all links below the explicit directory root. */
 static void scanDirectory(const fs::path& dir, const ParsedArgs& args, int depth, InputSet& files,
 	bool& hasErrors, bool (*accept)(const fs::path&)) {
 	try {
@@ -207,15 +218,18 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 		}
 		fs::path path(raw);
 		try {
-			if (!fs::exists(path)) {
+			const auto status = imageOperandStatus(path);
+			if (fs::is_symlink(status)) {
+				warnMsg(args.silentMode, "is a symbolic link, skipping.", raw);
+			} else if (!fs::exists(status)) {
 				warnMsg(args.silentMode, "does not exist, skipping.", raw);
-			} else if (fs::is_regular_file(path)) {
+			} else if (fs::is_regular_file(status)) {
 				if (accept(path)) {
 					files.insert(fs::canonical(path).string());
 					continue;
 				}
 				warnMsg(args.silentMode, invalid, raw);
-			} else if (fs::is_directory(path)) {
+			} else if (fs::is_directory(status)) {
 				if (args.action == CliAction::Convert) {
 					conversionRoots.push_back(fs::canonical(path).string());
 				} else {

@@ -510,7 +510,7 @@ bool writeIsoToDevice(const std::string& isoPath, const std::string& device, std
 		return false;
 	}
 
-	io::FdGuard iso(posix::open(isoPath.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC));
+	io::FdGuard iso(posix::open(isoPath.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC | posix::kO_NOFOLLOW));
 	if (iso.fd == -1) {
 		return row.fail();
 	}

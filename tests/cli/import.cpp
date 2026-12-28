@@ -114,10 +114,18 @@ namespace isocmd_tests::cli {
 		CHECK(ExpectedText("").matches(r.rawErr));
 		CHECK_EQ(readFile(database()), rows);
 		fs::remove("images/one image.ISO");
-		cli.run("import: explicit symlink alongside recursive scan", 0, {"import", "--silent", "images", "images/link.iso"});
+		cli.run("import: explicit file link", 1, {"import", "images/link.iso"});
+		CHECK(ExpectedText("is a symbolic link, skipping.").presentIn(r.err));
+		CHECK(summary(0, 0).matchesSuffix(r.out));
+		CHECK_EQ(readFile(database()), rows);
+		cli.run("import: reject links but retain scan matches", 1,
+			{"import", "--silent", "images", "images/link.iso", "images/dangling.iso", "images/loop.iso"});
 		CHECK(r.expectQuiet());
-		CHECK_EQ(sortedRows(database()), Args{absoluteName("images/link.iso"), absoluteName("images/nested/two.iso"),
-			absoluteName("images/one image.ISO")});
+		CHECK_EQ(sortedRows(database()), Args{absoluteName("images/nested/two.iso"), absoluteName("images/one image.ISO")});
+		fs::create_directory_symlink("images/nested", "linked-dir");
+		cli.run("import: explicit directory link", 0, {"import", "linked-dir"});
+		CHECK(summary(1, 1).matchesSuffix(r.out));
+		CHECK(std::ranges::contains(sortedRows(database()), absoluteName("linked-dir/two.iso")));
 		CHECK(!fs::exists(database().parent_path() / "iso_commander_path_database.txt"));
 
 		fs::create_directories("limited/child/grandchild");

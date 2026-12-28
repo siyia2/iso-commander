@@ -19,7 +19,7 @@ bool CopyPolicy::unchanged(const fs::path& path) const {
 		return true;
 	}
 	posix::Stat now{};
-	return posix::stat(path.c_str(), &now) == 0 &&
+	return posix::lstat(path.c_str(), &now) == 0 &&
 		now.st_dev == original->st_dev && now.st_ino == original->st_ino &&
 		now.st_size == original->st_size && now.st_mtim.tv_sec == original->st_mtim.tv_sec &&
 		now.st_mtim.tv_nsec == original->st_mtim.tv_nsec;
@@ -267,13 +267,17 @@ bool bufferedCopyWithProgress(const fs::path& src, const fs::path& dst,
 	}
 	posix::Stat initial{};
 	if (!policy.original) {
-		if (posix::stat(src.c_str(), &initial) != 0) {
+		if (posix::lstat(src.c_str(), &initial) != 0) {
 			ec = {posix::error(), std::generic_category()};
 			return false;
 		}
 		policy.original = &initial;
 	} else if (!policy.unchanged(src)) {
 		ec = std::make_error_code(std::errc::io_error);
+		return false;
+	}
+	if (posix::isSymlink(policy.original->st_mode)) {
+		ec = std::make_error_code(std::errc::too_many_symbolic_link_levels);
 		return false;
 	}
 	auto inputBuffer = std::make_unique_for_overwrite<char[]>(bufferSize);

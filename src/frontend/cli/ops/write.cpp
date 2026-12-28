@@ -77,7 +77,7 @@ static bool validatePrerequisitesAndArgs(const ParsedArgs& args, const WriteThem
  * @brief Validates a collection of ISO file paths and populates their metadata.
  *
  * Iterates through raw ISO path arguments, verifying that each entry points to a
- * valid regular file with a `.iso` extension, is non-empty, and is readable.
+ * regular file without a final symlink and with a `.iso` extension, is non-empty, and is readable.
  * Successfully validated files are converted into structured `IsoInfo` objects.
  *
  * @param isoArgs Vector of raw ISO file path strings from command-line arguments.
@@ -94,7 +94,7 @@ static std::vector<IsoInfo> validateIsos(const std::vector<std::string>& isoArgs
 	for (const auto& raw : isoArgs) {
 		std::error_code ec;
 		fs::path p(raw);
-		if (!fs::is_regular_file(p, ec)) {
+		if (!fs::is_regular_file(fs::symlink_status(p, ec))) {
 			errors.push_back(UsbDiagnosticPresentation::pathErr(wt, raw, " is not a regular file"));
 			continue;
 		}

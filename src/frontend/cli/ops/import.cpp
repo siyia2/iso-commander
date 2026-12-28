@@ -26,11 +26,13 @@ namespace {
 		std::vector<std::string> files;
 		bool hasErrors = false;
 
-		/** @brief Resolve relative operands without losing explicit symlink paths. */
+		/** @brief Accept regular images and explicit directory roots, including linked directories. */
 		void addOperand(const std::string& raw, bool silent) {
 			try {
-				const auto status = fs::status(raw);
-				if (!fs::exists(status)) {
+				const auto status = imageOperandStatus(raw);
+				if (fs::is_symlink(status)) {
+					warnMsg(silent, "is a symbolic link, skipping.", raw);
+				} else if (!fs::exists(status)) {
 					warnMsg(silent, "does not exist, skipping.", raw);
 				} else if (!fs::is_regular_file(status) && !fs::is_directory(status)) {
 					warnMsg(silent, "is not a valid file or directory, skipping.", raw);

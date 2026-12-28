@@ -592,42 +592,50 @@ namespace isocmd_tests {
 		CHECK(!fs::exists(src) && readFile(a/src.filename()) == "duplicate");
 	}
 
-	/** @brief Moving a relative link must not rebind it to a different file in the destination. */
-	static void checkSingleLinkMove() {
+	/** @brief Reject stale source links in every operation without touching the link or target. */
+	static void checkStaleFileLink() {
 		TempDir tmp;
-		const auto dir = tmp.path/"out", src = tmp.path/"source.iso", dst = dir/src.filename();
-		fs::create_directory(dir);
+		const auto a = tmp.path/"a", b = tmp.path/"b", src = tmp.path/"source.iso";
+		fs::create_directory(a);
+		fs::create_directory(b);
 		writeFile(tmp.path/"target.iso", "original");
-		writeFile(dir/"target.iso", "other");
+		writeFile(a/"source.iso", "other");
 		fs::create_symlink("target.iso", src);
-		const auto result = runTransfer(src, {dir});
-		CHECK(result.done == 1 && result.failed == 0 && result.bytes == 8);
-		CHECK(!fs::exists(fs::symlink_status(src)) && !fs::is_symlink(dst));
-		CHECK(readFile(dst) == "original" && readFile(tmp.path/"target.iso") == "original");
-		CHECK(readFile(dir/"target.iso") == "other");
+		for (bool move : {false, true}) {
+			const auto result = runTransfer(src, {a, b}, true, false, move);
+			CHECK(result.failed == 1 && result.done == 0 && result.bytes == 0 && result.paths.empty());
+			CHECK(!fs::exists(b/"source.iso") && readFile(a/"source.iso") == "other");
+		}
+		std::vector<std::string> files{src.string()}, paths;
+		std::atomic<std::size_t> bytes{0}, done{0}, failed{0};
+		std::mutex mutex;
+		FileOperationProgress progress{bytes, done, failed, paths, mutex};
+		FileOperationOptions options{files, a.string(), FileOperation::Copy, true};
+		protectTransferSources(options, {1});
+		CHECK(options.protectedSources.size() == 1 && options.protectedSources.contains(fs::canonical(tmp.path)/src.filename()));
+		executeFileOperationChunk({files, {}, FileOperation::Remove}, {1}, progress);
+		CHECK(failed == 1 && !done && !bytes);
+		CHECK(fs::read_symlink(src) == "target.iso" && readFile(src) == "original");
+		std::error_code ec;
+		CHECK(!bufferedCopyWithProgress(src, b/"source.iso", &bytes, ec));
+		CHECK(ec && !bytes && fs::is_empty(b));
+		clearGlobalVerboseSets();
 	}
 
-	/**
-	 * @brief Exercise multi-destination moves where source paths refer to linked files.
-	 */
-	static void checkLinkedMultiMoveSources() {
+	/** @brief Keep independent destinations for a multiply linked regular source. */
+	static void checkHardlinkMultiMove() {
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", target = tmp.path/"target.iso";
 		const auto a = tmp.path/"a", b = tmp.path/"b";
-		fs::create_directory(a); fs::create_directory(b);
+		fs::create_directory(a);
+		fs::create_directory(b);
 		writeFile(target, "target");
-		for (bool symlink : {true, false}) {
-			if (symlink) {
-				fs::create_symlink(target.filename(), src);
-			} else {
-				fs::create_hard_link(target, src);
-			}
-			const auto result = runTransfer(src, {a, b}, true);
-			CHECK(result.done == 2 && result.failed == 0 && !fs::exists(src) && readFile(target) == "target");
-			for (const auto& dir : {a, b}) {
-				const auto dst = dir/src.filename();
-				CHECK(!fs::is_symlink(dst) && !fs::equivalent(dst, target) && readFile(dst) == "target");
-			}
+		fs::create_hard_link(target, src);
+		const auto result = runTransfer(src, {a, b}, true);
+		CHECK(result.done == 2 && result.failed == 0 && !fs::exists(src) && readFile(target) == "target");
+		for (const auto& dir : {a, b}) {
+			const auto dst = dir/src.filename();
+			CHECK(!fs::is_symlink(dst) && !fs::equivalent(dst, target) && readFile(dst) == "target");
 		}
 	}
 
@@ -770,8 +778,8 @@ namespace isocmd_tests {
 		checkMultiMoveErrors();
 		checkMultiMoveRenameFailure();
 		checkDuplicateMultiMoveDestinations();
-		checkSingleLinkMove();
-		checkLinkedMultiMoveSources();
+		checkStaleFileLink();
+		checkHardlinkMultiMove();
 		checkMixedDeviceMultiMove();
 	}
 

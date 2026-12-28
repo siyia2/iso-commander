@@ -421,7 +421,7 @@ namespace {
 			return info;
 		}
 
-		const int fd = posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_NOATIME | posix::kO_CLOEXEC);
+		const int fd = posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_NOATIME | posix::kO_CLOEXEC | posix::kO_NOFOLLOW);
 		// O_NOATIME silently has no effect if the caller doesn't own the file;
 		// open() still succeeds, so this is safe for a read-only validator.
 		if (fd < 0) {
@@ -831,7 +831,7 @@ namespace {
 		 * @brief Check whether the image can proceed to mounting and record any early outcome.
 		 */
 		const char* precheck(const std::string& isoFile, posix::Stat& isoStat, ImageInfo& imgInfo) const {
-			if (posix::stat(isoFile.c_str(), &isoStat) != 0) {
+			if (posix::lstat(isoFile.c_str(), &isoStat) != 0) {
 				return "missingISO";
 			}
 			if (!posix::isRegular(isoStat.st_mode)) {

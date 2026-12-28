@@ -60,9 +60,9 @@ The depth limit applies to each root. Traversal errors are reported once
 per failed root after scanning unless silent mode is enabled.
 Matching is case-insensitive by extension. Directory scans skip symbolic
 links, including broken links and loops. Explicit directory links are scanned.
-Explicit file links are matched by link name and stored under that name.
-Duplicate normalized paths are ignored. Different link names
-can refer to the same file. The command leaves folder history unchanged and does not
+Explicit symbolic links to files are rejected. A regular image reached
+through a linked parent directory is accepted.
+Duplicate normalized paths are ignored. The command leaves folder history unchanged and does not
 prune missing paths. The usual 1 MiB database limit still applies.
 The summary shows how many distinct eligible paths were found (Found)
 and how many were newly added to the database (New).
@@ -71,7 +71,8 @@ status 1. Cancelling before replacement discards the pending import.
 .TP
 .B mount
 Mount ISO files or recursively scan directories for ISO files and mount
-those found. Directory scans skip symbolic links. Explicit operands follow links.
+those found. Directory scans skip symbolic links.
+Explicit directory links are accepted. Explicit file links are rejected.
 Requires root.
 .TP
 .BR umount ", " unmount
@@ -93,7 +94,8 @@ Directory searches use the same traversal as interactive Convert2ISO.
 The first filesystem error ends the affected root and is reported once.
 Earlier matches and other explicit roots remain eligible for conversion.
 The command returns 1 if a search failed, even if some conversions succeed.
-Directory scans skip symbolic links. Explicit operands follow links.
+Directory scans skip symbolic links.
+Explicit directory links are accepted. Explicit file links are rejected.
 Output files are saved alongside the source as name_extension.iso,
 preserving the source extension case (for example, game.bin becomes
 game_bin.iso).
@@ -105,6 +107,8 @@ batches.
 .TP
 .B w2usb
 Write ISO files to removable USB block devices. Requires root.
+A symbolic link cannot be used as the source ISO. Device aliases are
+resolved and validated as usual.
 ISO paths must precede device paths, which begin with
 .IR /dev/ .
 One ISO may be written to multiple devices; otherwise ISO and device counts
@@ -241,6 +245,12 @@ Write an ISO and verify the result.
 .TP
 .B ManageISO
 Mount, unmount, delete, move, copy and write ISO files to USB.
+When the ISO list opens, database cleanup removes entries for symbolic
+file links. Both the links and their targets remain on disk.
+Copy, move and delete reject a selected file that has become a symbolic link.
+The overwrite option \-o cannot bypass self-copy or self-move protection.
+It can replace a distinct destination link without changing its target.
+.sp
 Copy and move automatically create missing absolute destination directories,
 including parents, using normal filesystem permissions and umask. When
 invoked through sudo, new directories are assigned to the invoking user

@@ -52,10 +52,10 @@ export {
 		const std::atomic<bool>* cancelled = nullptr);
 
 	/**
-	 * @brief Removes database entries whose paths no longer exist on disk.
+	 * @brief Prune missing paths and symbolic file links from the ISO database.
 	 *
 	 * Updates the supplied in-memory ISO list when the database is successfully
-	 * rewritten after removing missing paths. Uses the same exclusive transaction
+	 * rewritten after removing ineligible paths. Uses the same exclusive transaction
 	 * lock as imports and clearing.
 	 *
 	 * @param globalIsoFileList In-memory ISO path list to synchronize.

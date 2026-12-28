@@ -37,7 +37,7 @@ export {
 		 */
 		bool overwriteExisting = false;
 
-		/** @brief Selected directory entries and symlink referents protected throughout the batch. */
+		/** @brief Selected directory entries protected throughout the batch. */
 		std::set<fs::path> protectedSources{};
 	};
 

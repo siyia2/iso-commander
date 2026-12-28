@@ -54,12 +54,11 @@ void writeToUsb(const std::string& input, const std::vector<std::string>& isoFil
 	for (int idx : indicesToProcess) {
 		const std::string& path = isoFiles[idx - 1];
 		std::filesystem::path fsPath(path);
-		std::error_code ec;
-		auto size = std::filesystem::file_size(fsPath, ec);
-		if (ec) {
+		posix::Stat source{};
+		if (posix::lstat(path.c_str(), &source) != 0 || !posix::isRegular(source.st_mode)) {
 			continue;
 		}
-		selectedIsos.emplace_back(makeIsoInfo(path, fsPath, size));
+		selectedIsos.emplace_back(makeIsoInfo(path, fsPath, static_cast<std::uintmax_t>(source.st_size)));
 	}
 
 	if (selectedIsos.empty()) {
