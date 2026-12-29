@@ -110,7 +110,7 @@ namespace {
 		return planImports(std::move(paths));
 	}
 
-	/** @brief Workers claim the next root immediately when their current scan ends. */
+	/** @brief Workers claim the next available scan group after finishing their current group. */
 	void importFiles(WorkerCoordination& state, Roots& roots) {
 		std::vector<std::string> files;
 		std::atomic<std::size_t> total{0}, next{0};

@@ -995,9 +995,9 @@ Important shared-state contracts:
   exit publishes the monitor stop under `importMutex` and notifies waiters.
   The import coordinator alone publishes actual completion. Exit joins background
   producers and USB drain coordinators before stopping the shared pool.
-  Background import workers claim roots dynamically as they finish each scan.
-  The coordinator also scans roots and joins all workers before saving any
-  results and signaling completion.
+  Background import workers claim the next available scan group after finishing
+  their current group. The coordinator also processes scan groups and joins
+  all workers before saving results and signaling completion.
   Editor callback bindings are confined to the editor thread.
 - Visible USB batches use a latched `std::stop_source` in `WriteSync` and
   a `std::stop_token` in each `ProgressInfo` row. Silent batches pass no
