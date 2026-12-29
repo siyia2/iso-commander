@@ -986,7 +986,8 @@ Important shared-state contracts:
   ISO list views retain stable vector identity for pending selections; borrowed
   mutable access is restricted by the existing lock or quiescent-phase contract.
   Result publication uses the existing batched locking; result views are read
-  after workers finish. `ConfigCache` owns the cached path and values together,
+  after workers finish. `setup.cpp` keeps the cached path and values together
+  in private storage behind the `ConfigCache` namespace,
   with read-only views and explicit updates on the settings thread.
   Image cache mutexes belong to their corresponding `ImageCacheStore` entries.
   `RefreshState` coordinates background refreshes through atomic state,

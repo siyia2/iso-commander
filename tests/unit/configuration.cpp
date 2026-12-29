@@ -64,15 +64,15 @@ namespace isocmd_tests {
 	static void verifyConfigRepair(const std::string& file) {
 		{ std::ofstream out(file); out << "pagination = 000\nauto_update = on\ntheme = invalid\n"; }
 		syncCache(file);
-		CHECK(configCache.values().at("pagination") == "25");
-		CHECK(configCache.values().at("auto_update") == "on");
-		CHECK(configCache.values().at("theme") == "original");
-		CHECK(configCache.values().at("checksum_verification") == "off");
+		CHECK(ConfigCache::values().at("pagination") == "25");
+		CHECK(ConfigCache::values().at("auto_update") == "on");
+		CHECK(ConfigCache::values().at("theme") == "original");
+		CHECK(ConfigCache::values().at("checksum_verification") == "off");
 		CHECK(!write2usbChecksumEnabled());
-		CHECK(configCache.values().at("buffered_writes") == "on");
+		CHECK(ConfigCache::values().at("buffered_writes") == "on");
 		CHECK(write2usbBufferedEnabled());
 		for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
-			CHECK(e.validate(configCache.values().at(e.key)));
+			CHECK(e.validate(ConfigCache::values().at(e.key)));
 		}
 		CHECK(paginationSet(file));
 		CHECK(GlobalState::ITEMS_PER_PAGE == 25);
@@ -101,28 +101,28 @@ namespace isocmd_tests {
 	 * @brief Reload the saved USB options and verify invalid values fall back to defaults.
 	 */
 	static void verifyUsbSettingsPersistence(const std::string& file) {
-		configCache.set("checksum_verification", "on");
-		configCache.set("buffered_writes", "off");
+		ConfigCache::set("checksum_verification", "on");
+		ConfigCache::set("buffered_writes", "off");
 		CHECK(write2usbChecksumEnabled());
 		CHECK(!write2usbBufferedEnabled());
-		CHECK(writeConfig(file, configCache.values()));
-		configCache.clear();
+		CHECK(writeConfig(file, ConfigCache::values()));
+		ConfigCache::clear();
 		syncCache(file);
 		CHECK(write2usbChecksumEnabled());
-		CHECK(configCache.values().at("buffered_writes") == "off");
+		CHECK(ConfigCache::values().at("buffered_writes") == "off");
 		CHECK(!write2usbBufferedEnabled());
-		configCache.set("checksum_verification", "off");
+		ConfigCache::set("checksum_verification", "off");
 		CHECK(!write2usbChecksumEnabled());
-		configCache.set("checksum_verification", "invalid");
-		configCache.set("buffered_writes", "invalid");
-		CHECK(writeConfig(file, configCache.values()));
-		configCache.clear();
+		ConfigCache::set("checksum_verification", "invalid");
+		ConfigCache::set("buffered_writes", "invalid");
+		CHECK(writeConfig(file, ConfigCache::values()));
+		ConfigCache::clear();
 		syncCache(file);
-		CHECK(configCache.values().at("checksum_verification") == "off");
+		CHECK(ConfigCache::values().at("checksum_verification") == "off");
 		CHECK(!write2usbChecksumEnabled());
-		CHECK(configCache.values().at("buffered_writes") == "on");
+		CHECK(ConfigCache::values().at("buffered_writes") == "on");
 		CHECK(write2usbBufferedEnabled());
-		configCache.clear();
+		ConfigCache::clear();
 		CHECK(!write2usbChecksumEnabled());
 		CHECK(write2usbBufferedEnabled());
 	}
@@ -137,16 +137,16 @@ namespace isocmd_tests {
 			std::ofstream out(file, std::ios::app);
 			out << "pagination = 37\n";
 		}
-		configCache.clear();
+		ConfigCache::clear();
 		syncCache(file);
-		CHECK(configCache.values().at("pagination") == "37");
+		CHECK(ConfigCache::values().at("pagination") == "37");
 		verifyConfigOrder(file);
 		const auto canonical = readFile(file);
 		{
 			std::ofstream out(file, std::ios::app);
 			out << "# custom note\n";
 		}
-		configCache.clear();
+		ConfigCache::clear();
 		syncCache(file);
 		CHECK_EQ(readFile(file), canonical + "# custom note\n");
 	}
@@ -190,7 +190,7 @@ namespace isocmd_tests {
 		ReadFd before(file);
 		posix::Stat original{}, replaced{};
 		CHECK(posix::fstat(before.fd, &original) == 0);
-		CHECK(writeConfig(alias.string(), configCache.values()) == (posix::geteuid() != 0));
+		CHECK(writeConfig(alias.string(), ConfigCache::values()) == (posix::geteuid() != 0));
 		CHECK(fs::is_symlink(alias) && posix::stat(file.c_str(), &replaced) == 0);
 		CHECK((original.st_ino != replaced.st_ino) == (posix::geteuid() != 0));
 		CHECK(original.st_mode == replaced.st_mode);

@@ -70,9 +70,9 @@ namespace settings_ops {
 		const std::string& newVal, ThemeT& tc,
 		std::string& current, const std::function<void()>& drawEditCallback) {
 		const bool capChanged = key == "combined_thread_cap" && current != newVal;
-		configCache.set(key, newVal);
-		if (!applyConfigEffects(configCache.values(), key)) {
-			configCache.set(key, current);
+		ConfigCache::set(key, newVal);
+		if (!applyConfigEffects(ConfigCache::values(), key)) {
+			ConfigCache::set(key, current);
 			auto render = [&] {
 				SyncOutput sync;
 				drawEditCallback();
@@ -82,9 +82,9 @@ namespace settings_ops {
 			pressEnterToTryWithRepaint(render);
 			return false;
 		}
-		applyAppearanceSettings(configCache.values(), key);
+		applyAppearanceSettings(ConfigCache::values(), key);
 
-		current = configCache.values().count(key) ? configCache.values().at(key) : "";
+		current = ConfigCache::values().count(key) ? ConfigCache::values().at(key) : "";
 		const auto failure = flushCache(configPath);
 		if (failure) {
 			std::cerr << formatConfigDiagnostic(*failure);
@@ -233,8 +233,8 @@ namespace {
 			 * @return Current value string.
 			 */
 			static std::string currentValue(const auto& entry) {
-				return configCache.values().count(entry.key)
-					? configCache.values().at(entry.key)
+				return ConfigCache::values().count(entry.key)
+					? ConfigCache::values().at(entry.key)
 					: entry.defaultValue;
 			}
 
@@ -494,12 +494,12 @@ namespace {
 		 * @param screen Settings screen state updated with refreshed theme colors.
 		 */
 		void applyDefaultsAndReport(view::SettingsScreen& screen) {
-			auto previous = configCache.values();
+			auto previous = ConfigCache::values();
 			for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
-				configCache.set(e.key, e.defaultValue);
+				ConfigCache::set(e.key, e.defaultValue);
 			}
-			if (!applyConfigEffects(configCache.values())) {
-				configCache.replace(screen.configPath, std::move(previous));
+			if (!applyConfigEffects(ConfigCache::values())) {
+				ConfigCache::replace(screen.configPath, std::move(previous));
 				auto render = [&] {
 					SyncOutput sync;
 					screen.draw();
@@ -509,7 +509,7 @@ namespace {
 				pressEnterToContinueWithRepaint(render);
 				return;
 			}
-			applyAppearanceSettings(configCache.values());
+			applyAppearanceSettings(ConfigCache::values());
 			screen.tc = resolveOptionsTheme();
 
 			bool saved = false;
@@ -524,7 +524,7 @@ namespace {
 
 			auto render = [&] { view::paintResetStatus(screen, saved); };
 			pressEnterToContinueWithRepaint(render);
-			if (previous.at("combined_thread_cap") != configCache.values().at("combined_thread_cap")) {
+			if (previous.at("combined_thread_cap") != ConfigCache::values().at("combined_thread_cap")) {
 				getStaticThreadPool().reapRetiredWorkers();
 			}
 		}

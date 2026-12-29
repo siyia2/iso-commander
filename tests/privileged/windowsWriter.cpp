@@ -309,7 +309,7 @@ namespace isocmd_tests {
 			CHECK(total > 4 * 1024 * 1024);
 			const auto before = readFile("/proc/self/mountinfo");
 			// Each invocation runs in its own process with isolated configuration.
-			configCache.set("buffered_writes", mode == "buffered" ? "on" : "off");
+			ConfigCache::set("buffered_writes", mode == "buffered" ? "on" : "off");
 			CHECK(write2usbBufferedEnabled() == (mode == "buffered"));
 			// Hold a competing kernel claim on the verified disposable loop.
 			{

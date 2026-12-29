@@ -16,6 +16,40 @@ import isocmd.backend.config.display;
 
 namespace fs = std::filesystem;
 
+namespace ConfigCache {
+	namespace {
+		/** @brief Keep the cache layout private to this implementation unit. */
+		struct CacheState {
+			std::map<std::string, std::string> values;
+			std::string path;
+		};
+
+		CacheState state;
+	} // namespace
+
+	const std::map<std::string, std::string>& values() {
+		return state.values;
+	}
+
+	bool matches(const std::string& path) {
+		return !state.values.empty() && state.path == path;
+	}
+
+	void replace(const std::string& path, std::map<std::string, std::string>&& values) {
+		state.values = std::move(values);
+		state.path = path;
+	}
+
+	void set(const std::string& key, const std::string& value) {
+		state.values[key] = value;
+	}
+
+	void clear() {
+		state.values.clear();
+		state.path.clear();
+	}
+} // namespace ConfigCache
+
 namespace ConfigValues {
 	extern const std::vector<std::string> base    = {"ash", "black", "charcoal", "gray", "silver", "steel", "white"};
 	extern const std::vector<std::string> skin    = {"amber", "black", "cyan", "gray", "green", "purple", "rose", "white"};
@@ -216,7 +250,7 @@ static bool repairSettings(std::map<std::string, std::string>& config) {
  * the cache with defaults and skip automatic repair of the file.
  */
 void syncCache(const std::string& filePath) {
-	if (configCache.matches(filePath)) {
+	if (ConfigCache::matches(filePath)) {
 		return;
 	}
 	std::map<std::string, std::string> config;
@@ -242,9 +276,9 @@ void syncCache(const std::string& filePath) {
 		readable = file.is_open() ? file.eof() && !file.bad() : !fs::exists(filePath, ec) && !ec;
 	}
 	const bool repaired = repairSettings(config);
-	configCache.replace(filePath, std::move(config));
+	ConfigCache::replace(filePath, std::move(config));
 	if ((rewrite || repaired) && readable) {
-		writeConfig(filePath, configCache.values());
+		writeConfig(filePath, ConfigCache::values());
 	}
 }
 
@@ -290,24 +324,24 @@ bool applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& c
  */
 bool readUserConfigUpdates(const std::string& filePath) {
 	syncCache(filePath);
-	auto it = configCache.values().find("auto_update");
-	return (it != configCache.values().end() && it->second == "on");
+	auto it = ConfigCache::values().find("auto_update");
+	return (it != ConfigCache::values().end() && it->second == "on");
 }
 
 /**
  * @brief Returns the current interactive USB checksum verification setting.
  */
 bool write2usbChecksumEnabled() {
-	const auto it = configCache.values().find("checksum_verification");
-	return it != configCache.values().end() && it->second == "on";
+	const auto it = ConfigCache::values().find("checksum_verification");
+	return it != ConfigCache::values().end() && it->second == "on";
 }
 
 /**
  * @brief Returns whether Windows USB writes should use the kernel page cache (default: on).
  */
 bool write2usbBufferedEnabled() {
-	const auto it = configCache.values().find("buffered_writes");
-	return it == configCache.values().end() || it->second != "off";
+	const auto it = ConfigCache::values().find("buffered_writes");
+	return it == ConfigCache::values().end() || it->second != "off";
 }
 
 /**
@@ -316,8 +350,8 @@ bool write2usbBufferedEnabled() {
 bool paginationSet(const std::string& filePath) {
 	syncCache(filePath);
 	const auto* entry = findConfigEntry("pagination");
-	const auto it = configCache.values().find("pagination");
-	if (!entry || it == configCache.values().end() || !entry->validate(it->second)) {
+	const auto it = ConfigCache::values().find("pagination");
+	if (!entry || it == ConfigCache::values().end() || !entry->validate(it->second)) {
 		return false;
 	}
 	GlobalState::ITEMS_PER_PAGE = *decimal<int>(it->second);
@@ -328,7 +362,7 @@ bool paginationSet(const std::string& filePath) {
  * @brief Main entry point for loading all config settings at app startup.
  * Performs the initial population of the memory cache.
  */
-std::map<std::string, std::string> readUserConfigLists(const std::string& filePath) {
+void readUserConfigLists(const std::string& filePath) {
 	fs::path configFilePath(filePath);
 	if (GlobalState::safeStatePath(configFilePath) && !configFilePath.parent_path().empty() &&
 		!fs::exists(configFilePath.parent_path())) {
@@ -338,8 +372,6 @@ std::map<std::string, std::string> readUserConfigLists(const std::string& filePa
 	syncCache(filePath);
 
 	// Existing configuration mappings
-	applyDisplaySettings(configCache.values(), {});
-	applyThreadCapsAndHistoryLimits(configCache.values(), false);
-
-	return configCache.values();
+	applyDisplaySettings(ConfigCache::values(), {});
+	applyThreadCapsAndHistoryLimits(ConfigCache::values(), false);
 }

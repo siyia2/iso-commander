@@ -39,32 +39,23 @@ export {
 		bool validate(const std::string& value) const;
 	};
 
-	/**
-	 * @brief Global storage for configuration state and file system paths.
-	 *
-	 * The cached path and values share one owner.
-	 */
-	class ConfigCache {
-		std::map<std::string, std::string> values_;
-		std::string path_;
-
-	public:
+	/** @brief Access the configuration cache owned by setup.cpp. */
+	namespace ConfigCache {
 		/** @brief Borrow the current settings without copying the map. */
-		const auto& values() const { return values_; }
-		/** @brief Check whether a nonempty cache belongs to the requested file. */
-		bool matches(const std::string& path) const { return !values_.empty() && path_ == path; }
-		/** @brief Install the loaded settings and remember their source path. */
-		void replace(const std::string& path, std::map<std::string, std::string> values) {
-			values_ = std::move(values);
-			path_ = path;
-		}
-		/** @brief Update one cached value without writing the configuration file. */
-		void set(const std::string& key, const std::string& value) { values_[key] = value; }
-		/** @brief Invalidate both the settings and their source path. */
-		void clear() { values_.clear(); path_.clear(); }
-	};
+		const std::map<std::string, std::string>& values();
 
-	inline ConfigCache configCache;
+		/** @brief Check whether a nonempty cache belongs to the requested file. */
+		bool matches(const std::string& path);
+
+		/** @brief Move the supplied settings into the cache and remember their source path. */
+		void replace(const std::string& path, std::map<std::string, std::string>&& values);
+
+		/** @brief Update one cached value without writing the configuration file. */
+		void set(const std::string& key, const std::string& value);
+
+		/** @brief Invalidate both the settings and their source path. */
+		void clear();
+	} // namespace ConfigCache
 
 	/**
 	 * @brief Single definition of every enumerated setting's allowed values.
@@ -166,13 +157,8 @@ export {
 	 */
 	bool readUserConfigUpdates(const std::string& filePath);
 
-	/**
-	 * Returns a map of all valid config entries
-	 */
-	/**
-	 * @brief Main entry point for loading all config settings at app startup.
-	 */
-	std::map<std::string, std::string> readUserConfigLists(const std::string& filePath);
+	/** @brief Populate the startup cache and apply display, worker and history settings. */
+	void readUserConfigLists(const std::string& filePath);
 
 	/**
 	 * Specific check for UI pagination status

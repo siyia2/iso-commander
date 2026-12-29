@@ -155,14 +155,14 @@ namespace isocmd_tests {
 		void checkAsyncCancellation(const Pairs& mappings) {
 			setupSignalHandlerCancellations();
 			GlobalState::g_operationCancelled = false;
-			configCache.set("buffered_writes", "on");
+			ConfigCache::set("buffered_writes", "on");
 			bool succeeded = true;
 			const Pairs single{mappings.front()};
 			auto screen = WriteExecution::performWithWriter(single, blockedWriter, &succeeded, false);
 			const bool reserved = g_drainingManager.isDeviceDraining(single.front().second);
 			stopWriteScreen(*screen);
 			GlobalState::g_operationCancelled = false;
-			configCache.set("buffered_writes", "off");
+			ConfigCache::set("buffered_writes", "off");
 			// Another device can finish before the old writer is released.
 			setupSignalHandlerCancellations();
 			bool nextSucceeded = false;
@@ -302,7 +302,7 @@ namespace isocmd_tests {
 			checkLiveDevices(isos);
 			checkChangedTarget(isos);
 			checkMappedJobLimit(isos.front());
-			configCache.set("checksum_verification", "on");
+			ConfigCache::set("checksum_verification", "on");
 			g_drainingManager.reserveDevice("/dev/zero");
 			auto mappings = WriteMapping::collectWithDevices(isos, fakeDevices, validateAfterDrain, false);
 			CHECK(!g_drainingManager.isDeviceDraining("/dev/zero"));
@@ -318,7 +318,7 @@ namespace isocmd_tests {
 				setupSignalHandlerCancellations(); GlobalState::g_operationCancelled = false;
 				const bool expectedSuccess = result == 0 || result == 3 || result == 4;
 				bool allSucceeded = !expectedSuccess; // Start with the opposite expected result.
-				configCache.set("checksum_verification", result == 3 ? "off" : "on");
+				ConfigCache::set("checksum_verification", result == 3 ? "off" : "on");
 				expectVerification = result != 3;
 				auto screen = WriteExecution::performWithWriter(mappings, fakeWriter, &allSucceeded, write2usbChecksumEnabled());
 				CHECK(allSucceeded == expectedSuccess);
@@ -327,7 +327,7 @@ namespace isocmd_tests {
 				std::cout<<"TEST-WRITE-RESULT-"<<result<<'\n'<<std::flush;
 				waitInput();
 			}
-			configCache.set("checksum_verification", "off");
+			ConfigCache::set("checksum_verification", "off");
 			checkSilentBatch(mappings);
 			checkAsyncCancellation(mappings);
 			std::cout<<"TEST-VERIFY-OFF\n"<<std::flush;

@@ -269,8 +269,8 @@ int main(int argc, char* argv[]) {
 	editorInitializeLocale();
 
 	// User-defined folder paths and settings.
-	std::map<std::string, std::string> config = readUserConfigLists(GlobalState::configPath);
-	applyAppearanceSettings(config);
+	readUserConfigLists(GlobalState::configPath);
+	applyAppearanceSettings(ConfigCache::values());
 
 	// --- Version & Utility Command Dispatch ---
 	if (auto cliExitCode = tryExecuteCliMode(argc, argv)) {

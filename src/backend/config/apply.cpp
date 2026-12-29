@@ -44,7 +44,7 @@ void applyDisplaySettings(const std::map<std::string, std::string>& cache, const
 
 /** @brief Persist cached settings and return a diagnostic on failure. */
 std::optional<ConfigDiagnostic> flushCache(const std::string& configPath) {
-	if (writeConfig(configPath, configCache.values())) {
+	if (writeConfig(configPath, ConfigCache::values())) {
 		return std::nullopt;
 	}
 	return ConfigDiagnostic{ConfigError::AccessFailed, configPath};
