@@ -44,7 +44,7 @@ namespace {
 	using Paths = std::vector<std::string>;
 
 	/** @brief Discard numeric input tied to an obsolete ISO ordering, including a hotkey stash. */
-	bool discardStaleIndices(const Paths& files, const Paths& fresh) {
+	void discardStaleIndices(const Paths& files, const Paths& fresh) {
 		using namespace RetainAndRestoreLineEditorBuffer;
 		const auto numeric = [](std::string_view text) {
 			return text.find_first_of("0123456789") != text.npos;
@@ -52,7 +52,7 @@ namespace {
 		const bool active = numeric({editorLineBuffer ? editorLineBuffer : "", static_cast<std::size_t>(editorBufferEnd)});
 		const bool retained = numeric(g_editorPendingText);
 		if ((!active && !retained) || files == fresh) {
-			return false;
+			return;
 		}
 		if (active) {
 			editorReplaceLine("");
@@ -60,14 +60,13 @@ namespace {
 		if (retained) {
 			clearPendingInput();
 		}
-		return true;
 	}
 
-	/** @brief Publish the sorted snapshot and report whether an unfinished selection was cleared. */
-	bool applyReloadedIsoList(Paths& fresh, IsoListViewState& view) {
+	/** @brief Publish the sorted snapshot and discard obsolete unfinished selections. */
+	void applyReloadedIsoList(Paths& fresh, IsoListViewState& view) {
 		auto& files = isoListStore.mutableView();
 		sortFilesCaseInsensitive(fresh);
-		const bool cleared = discardStaleIndices(files, fresh);
+		discardStaleIndices(files, fresh);
 		Paths previous;
 		if (view.isFiltered) {
 			// Keep the borrowed lookup keys alive until reconciliation finishes.
@@ -77,7 +76,6 @@ namespace {
 		}
 		files = std::move(fresh);
 		refreshFilterKeepingResults(files, previous, activeFilter, view.filteredFiles, view.isFiltered);
-		return cleared;
 	}
 
 	/**
@@ -148,15 +146,14 @@ bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state) {
 
 	{
 		auto lock = isoListStore.lock();
-		const bool cleared = reload && applyReloadedIsoList(fresh, state->list);
+		if (reload) {
+			applyReloadedIsoList(fresh, state->list);
+		}
 		if (state->list.resetFilterAfterOperation) {
 			clearSubset(state->list);
 		}
 		renderIsoView(state, isoListStore.view(), false, reload);
 		if (!isoListStore.view().empty()) {
-			if (cleared) {
-				std::cout << "\nISO list changed. Re-enter your selection.\n";
-			}
 			return true;
 		}
 	}

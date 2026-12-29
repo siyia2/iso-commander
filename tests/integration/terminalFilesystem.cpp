@@ -86,8 +86,8 @@ namespace isocmd_tests {
 			term.send("2");
 			const auto typed = waitForInputRow(term, shown);
 			CHECK(inputRow(term, typed).ends_with("2"));
-			const auto notice = term.waitFor("ISO list changed. Re-enter your selection.", typed);
-			const auto end = waitForInputRow(term, notice);
+			const auto refreshed = term.waitFor("groupalpha2.iso", typed);
+			const auto end = waitForInputRow(term, refreshed);
 			const auto frame = listFrame(term, typed, end);
 			CHECK(has(frame, "groupalpha2.iso") && has(frame, "groupalpha3.iso"));
 			CHECK(!has(frame, "groupalpha1.iso") && inputRow(term, end) == inputRow(term, shown));
