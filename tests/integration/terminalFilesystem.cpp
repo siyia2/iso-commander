@@ -75,6 +75,30 @@ namespace isocmd_tests {
 			CHECK(has(frame, "groupalpha1.iso") && !has(frame, "Syncing: NewISO"));
 		}
 
+		/** @brief Removing row one during refresh must not redirect an unfinished row-two copy. */
+		void checkRefreshSelection(TerminalSession& term, const fs::path& source) {
+			const auto first = source/"groupalpha1.iso", hidden = source/"offline.tmp";
+			fs::rename(first, hidden);
+			const auto start = term.output.size();
+			term.send("R");
+			const auto shown = waitForNewInput(term, start);
+			CHECK(has(listFrame(term, start, shown), "Syncing: NewISO"));
+			term.send("2");
+			const auto typed = waitForInputRow(term, shown);
+			CHECK(inputRow(term, typed).ends_with("2"));
+			const auto notice = term.waitFor("ISO list changed. Re-enter your selection.", typed);
+			const auto end = waitForInputRow(term, notice);
+			const auto frame = listFrame(term, typed, end);
+			CHECK(has(frame, "groupalpha2.iso") && has(frame, "groupalpha3.iso"));
+			CHECK(!has(frame, "groupalpha1.iso") && inputRow(term, end) == inputRow(term, shown));
+			CHECK(has(workflowStep(term, "\n", selectPrompt), "IDX"));
+
+			fs::rename(hidden, first);
+			CHECK(has(workflowStep(term, "R", selectPrompt), "Syncing: NewISO"));
+			const auto restored = term.waitFor("groupalpha1.iso", term.output.size());
+			waitForInputRow(term, restored);
+		}
+
 		/**
 		 * @brief Verify cursor placement when the filter exceeds the visible row.
 		 */
@@ -409,6 +433,7 @@ namespace isocmd_tests {
 				checkWorkflowPagination(term, db);
 				checkRefreshBanner(term);
 				CHECK(readFile(db) == database);
+				checkRefreshSelection(term, source);
 				checkWorkflowFilterPreview(term);
 				checkWorkflowCommittedFilters(term);
 				const auto filters = db.parent_path()/"iso_commander_filter_database.txt";

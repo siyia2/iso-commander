@@ -319,7 +319,9 @@ Toggle filename-only display where supported (not in the unmount list).
 .TP
 .B R
 Refresh the ISO list from shared ImportISO and Convert2ISO folder path
-history in supported ISO lists.
+history in supported ISO lists. If a reload changes the sorted ISO list,
+unfinished numeric input is cleared to prevent selecting a different file.
+Re-enter the selection using the updated indices. Staged selections track paths.
 .TP
 .BR PgUp ", " PgDn ", " gN
 Navigate to the previous, next or specified page.

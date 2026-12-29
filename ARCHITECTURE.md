@@ -505,6 +505,9 @@ existing synchronization contracts.
 The selection and filter code preserves the relationship between the displayed list
 and the underlying paths as lists are refreshed or reordered. Staged selections
 must not silently change targets when displayed indices change.
+When a database reload changes the sorted ISO paths, the editor clears unfinished
+numeric input, including text retained by navigation hotkeys, and asks the user
+to select again. A redraw with identical paths preserves the input.
 
 The `isocmd.frontend.tui.selection.pending` module owns path staging, index resolution,
 range compression and ISO pending-display projection (`pending.cpp`).

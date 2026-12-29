@@ -17,6 +17,8 @@ import isocmd.backend.infra.refreshState;
 import isocmd.backend.database.storage;
 import isocmd.backend.filter.engine;
 import isocmd.frontend.util.terminal.control;
+import isocmd.frontend.util.editor.lineEditor;
+import isocmd.frontend.util.editor.bindings.hotkeys;
 import isocmd.frontend.tui.selection.pending;
 import isocmd.frontend.util.prompts.pause;
 import isocmd.frontend.tui.list.print;
@@ -41,12 +43,31 @@ const std::string MOUNTED_ISO_PATH = "/mnt/ISOs";
 namespace {
 	using Paths = std::vector<std::string>;
 
-	/**
-	 * @brief Replace and sort the database snapshot under the ISO list lock.
-	 * Retain the previous paths only when matching a live filter against additions.
-	 */
-	void applyReloadedIsoList(Paths& fresh, IsoListViewState& view) {
+	/** @brief Discard numeric input tied to an obsolete ISO ordering, including a hotkey stash. */
+	bool discardStaleIndices(const Paths& files, const Paths& fresh) {
+		using namespace RetainAndRestoreLineEditorBuffer;
+		const auto numeric = [](std::string_view text) {
+			return text.find_first_of("0123456789") != text.npos;
+		};
+		const bool active = numeric({editorLineBuffer ? editorLineBuffer : "", static_cast<std::size_t>(editorBufferEnd)});
+		const bool retained = numeric(g_editorPendingText);
+		if ((!active && !retained) || files == fresh) {
+			return false;
+		}
+		if (active) {
+			editorReplaceLine("");
+		}
+		if (retained) {
+			clearPendingInput();
+		}
+		return true;
+	}
+
+	/** @brief Publish the sorted snapshot and report whether an unfinished selection was cleared. */
+	bool applyReloadedIsoList(Paths& fresh, IsoListViewState& view) {
 		auto& files = isoListStore.mutableView();
+		sortFilesCaseInsensitive(fresh);
+		const bool cleared = discardStaleIndices(files, fresh);
 		Paths previous;
 		if (view.isFiltered) {
 			// Keep the borrowed lookup keys alive until reconciliation finishes.
@@ -55,8 +76,8 @@ namespace {
 			view.currentPage = view.originalPage;
 		}
 		files = std::move(fresh);
-		sortFilesCaseInsensitive(files);
 		refreshFilterKeepingResults(files, previous, activeFilter, view.filteredFiles, view.isFiltered);
+		return cleared;
 	}
 
 	/**
@@ -127,14 +148,15 @@ bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state) {
 
 	{
 		auto lock = isoListStore.lock();
-		if (reload) {
-			applyReloadedIsoList(fresh, state->list);
-		}
+		const bool cleared = reload && applyReloadedIsoList(fresh, state->list);
 		if (state->list.resetFilterAfterOperation) {
 			clearSubset(state->list);
 		}
 		renderIsoView(state, isoListStore.view(), false, reload);
 		if (!isoListStore.view().empty()) {
+			if (cleared) {
+				std::cout << "\nISO list changed. Re-enter your selection.\n";
+			}
 			return true;
 		}
 	}
