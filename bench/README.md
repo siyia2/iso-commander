@@ -8,7 +8,7 @@ usual GCC 15+ module toolchain are required. No network access is needed.
 bash bench/run.sh
 bash bench/run.sh --usb-only
 bash bench/run.sh --only rendering
-bash bench/run.sh --only rendering --baseline ../iso-commander-8.0.140
+bash bench/run.sh --only rendering --baseline ../iso-commander-8.0.141
 bash bench/run.sh --cli-only
 bash bench/run.sh --core-only
 bash bench/run.sh --list
