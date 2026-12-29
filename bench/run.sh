@@ -6,13 +6,14 @@ export LC_ALL=C
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 usb_keys=(idle_poll mount_status usb_event ignored_event mixed_burst_64 discover_0 discover_1 discover_32 mount_snapshot_32)
 render_keys=(render_progress_40 render_progress_120 render_list_long)
-cli_keys=(startup import conversion_scan c2iso)
+cli_keys=(startup import conversion_scan c2iso empty_submissions pagination_refresh)
 core_keys=(sort_100k filter_100k database_load database_merge crc64_512m
-           threadpool windows_detection daa_decode uif_decode database_unchanged)
+           threadpool windows_detection daa_decode uif_decode database_unchanged
+           pending_selection image_cache_merge database_cleanup filename_sort_100k verbose_sort tab_completion)
 usage() {
     cat <<'HELP'
 Usage: bash bench/run.sh [--usb-only | --cli-only | --core-only | --only NAME]
-                         [--baseline DIR] [--no-build]
+                         [--baseline DIR] [--no-build] [--stats] [--storage DIR]
 Compare against a second source directory or run standalone.
 Use --no-build only with matching, already built release binaries.
 Use --list for names. Grouped cases are named usb and rendering.
@@ -23,6 +24,8 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 root=$(dirname -- "$here")
 mode=all
 build=1
+stats=0
+storage=
 roots=("$root")
 while (($#)); do
     case $1 in
@@ -40,6 +43,11 @@ while (($#)); do
             base=$(realpath -e -- "$2")
             [[ -d $base && $base != "$root" ]] || die 'Use a separate baseline directory.'
             roots=("$base" "$root")
+            shift ;;
+        --stats) stats=1 ;;
+        --storage) (($# >= 2)) || die 'Supply a storage directory.'
+            storage=$(realpath -e -- "$2")
+            [[ -d $storage && -w $storage ]] || die 'Storage directory must be writable.'
             shift ;;
         --no-build) build=0 ;;
         -h|--help) usage; exit 0 ;;
@@ -113,7 +121,17 @@ core_roots=()
 for repo in "${roots[@]}"; do
     targets=()
     db_flag=
-    if (("${#cli[@]}")); then targets+=(all); fi
+    if ((${#cli[@]})); then
+        for key in "${cli[@]}"; do
+            if [[ $key == empty_submissions || $key == pagination_refresh ]]; then
+                if grep -q '^TEST_MENU_BIN :=' "$repo/Makefile"; then
+                    [[ " ${targets[*]} " == *" benchmark-empty-submissions "* ]] || targets+=(benchmark-empty-submissions)
+                fi
+            elif [[ " ${targets[*]} " != *" all "* ]]; then
+                targets+=(all)
+            fi
+        done
+    fi
     if ((want_usb)); then
         if { ((!build)) && [[ -x $repo/build/release/bench-monitor ]]; } || monitor_supported "$repo"; then
             targets+=(benchmark-monitor)
@@ -149,6 +167,7 @@ for repo in "${roots[@]}"; do
     for target in "${targets[@]}"; do
         case $target in
             all) binary=$repo/isocmd ;;
+            benchmark-empty-submissions) binary=$repo/build/release/tests/isocmd-menu-test ;;
             benchmark-monitor) binary=$repo/build/release/bench-monitor ;;
             benchmark-rendering) binary=$repo/build/release/bench-rendering ;;
             benchmark-core) binary=$repo/build/release/bench-core ;;
@@ -156,11 +175,38 @@ for repo in "${roots[@]}"; do
         [[ -x $binary ]] || die "Missing $binary"
     done
 done
-work=$(mktemp -d)
+# Keep generated fixtures local to the benchmark driver, with isolated runs.
+fixture_root="$here/temp_bench_files"
+[[ ! -L $fixture_root ]] || die 'temp_bench_files must not be a symbolic link.'
+mkdir -p -- "$fixture_root"
+work=$(mktemp -d -- "$fixture_root/run.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+for key in "${cli[@]}"; do
+    if [[ $key == empty_submissions || $key == pagination_refresh ]]; then
+        "${CXX:-g++}" -std=c++23 -O2 -Wall -Wextra "$here/empty_submissions.cpp" -o "$work/bench-pty" -lutil || die "PTY benchmark build failed"
+        break
+    fi
+done
 work=$(realpath -- "$work")
+"${CXX:-g++}" -std=c++23 -O2 -Wall -Wextra "$here/measure.cpp" -o "$work/measure"
+mkdir "$work/rss"
+# Record each measured process separately; grouped workloads share one process.
+measured() {
+    local slot=$1 key=$2 round=$3; shift 3
+    local file="$work/rss-current"
+    rm -f "$file"
+    local rc=0
+    "$work/measure" "$file" "$@" || rc=$?
+    if ((rc == 0 && round >= 2)); then
+        local rss
+        read -r rss < "$file"
+        [[ $rss =~ ^[0-9]+$ ]] || die 'Invalid RSS measurement.'
+        printf '%s\t%s\t%s\n' "${roots[slot]}" "$key" "$rss" >> "$work/rss/samples"
+    fi
+    return "$rc"
+}
 cd "$work"
 unset SUDO_UID SUDO_GID SUDO_USER
 export TERM=dumb TMPDIR="$work"
@@ -181,6 +227,7 @@ prepare_import() {
         printf '%s\n' "$folder"/{1..4}.iso
     done > paths
     sort paths > import.expected
+    (( $(wc -c < import.expected) <= 1048576 )) || die "Import fixture exceeds database size limit."
 }
 
 prepare_conversion() {
@@ -217,6 +264,22 @@ record() {
 measure_cli() {
     local repo=$1 key=$2 slot=$3 round=$4 start stop elapsed rc
     local -a args wrapper=(timeout -k 5s 90s)
+    if [[ $key == empty_submissions || $key == pagination_refresh ]]; then
+        local binary=$repo/build/release/tests/isocmd-menu-test
+        if [[ ! -x $binary && $round == 0 ]]; then
+            printf 'SKIP %s: private terminal fixture unavailable in %s\n' "$key" "$repo"
+            return 0
+        fi
+        rm -rf -- "$work/p"
+        local -a fixture_report=(env -u BENCH_REPORT_FIXTURE)
+        if ((round == 0)); then fixture_report=(env BENCH_REPORT_FIXTURE=1); fi
+        elapsed=$("${fixture_report[@]}" timeout -k 5s 180s "$work/bench-pty" "$binary" "$work/p" "$key" "$work/pty-rss") || die "$key failed in $repo"
+        if ((round >= 2)); then
+            printf '%s\t%s\t%s\n' "$repo" "$key" "$(cat "$work/pty-rss")" >> "$work/rss/samples"
+        fi
+        record "$repo" "$key" "$slot" "$round" "$elapsed"
+        return 0
+    fi
     case $key in
         import) args=(import --silent "$tree") ;;
         conversion_scan) args=(c2iso --silent "$tree") ;;
@@ -226,7 +289,7 @@ measure_cli() {
     rm -rf home config cache data
     mkdir home config cache data
     start=$EPOCHREALTIME
-    if "${wrapper[@]}" "$repo/isocmd" "${args[@]}" </dev/null >cli.log 2>&1; then
+    if measured "$slot" "$key" "$round" "${wrapper[@]}" "$repo/isocmd" "${args[@]}" </dev/null >cli.log 2>&1; then
         stop=$EPOCHREALTIME
     else
         rc=$?
@@ -258,15 +321,17 @@ measure_cli() {
 measure_core() {
     local repo=$1 key=$2 slot=$3 round=$4 elapsed rc
     local sample=$work/core-$key
+    if [[ $key == database_cleanup ]]; then sample=$work/d; fi
     mkdir -p "$sample"
     rm -rf -- "$sample/sample-home"
-    if elapsed=$(cd "$sample" && HOME="$sample/sample-home" timeout -k 5s 180s \
+    if elapsed=$(cd "$sample" && export HOME="$sample/sample-home" &&
+            { if ((round == 0)); then export BENCH_REPORT_FIXTURE=1; else unset BENCH_REPORT_FIXTURE; fi; } && measured "$slot" "$key" "$round" timeout -k 5s 180s \
             "$repo/build/release/bench-core" "$key" </dev/null); then
         record "$repo" "$key" "$slot" "$round" "$elapsed"
     else
         rc=$?
-        if ((round == 0 && rc == 77)) && [[ $key == crc64_512m ]]; then
-            printf 'SKIP %s: missing checksum CPU instructions in %s\n' "$key" "$repo"
+        if ((round == 0 && rc == 77)); then
+            printf 'SKIP %s: required CPU instructions or backend API unavailable in %s\n' "$key" "$repo"
             return 0
         fi
         die "$key failed in $repo (exit $rc)."
@@ -276,7 +341,7 @@ measure_group() {
     local repo=$1 slot=$2 round=$3 binary=$4 key value extra
     shift 4
     local -A readings=()
-    timeout -k 5s 60s "$repo/build/release/$binary" > timings
+    measured "$slot" "$binary" "$round" timeout -k 5s 60s "$repo/build/release/$binary" > timings
     while read -r key value extra; do
         [[ $key =~ ^[a-z0-9_]+$ && $value =~ ^[1-9][0-9]{0,17}$ && -z $extra ]] || die "Malformed $binary result."
         [[ ! -v readings[$key] ]] || die "Duplicate result $key."
@@ -332,6 +397,17 @@ format_time() {
     printf '%d.%04d' "$((scaled / 10000))" "$((scaled % 10000))"
 }
 
+dispersion() {
+    awk -v scale="$2" '{
+        n=NF; for(i=1;i<=n;i++){v[i]=$i; sum+=$i; if(i==1||$i<lo)lo=$i; if($i>hi)hi=$i}
+        mean=sum/n; for(i=1;i<=n;i++) ss+=(v[i]-mean)^2
+        for(i=1;i<=n;i++)for(j=i+1;j<=n;j++)if(v[i]>v[j]){t=v[i];v[i]=v[j];v[j]=t}
+        med=(v[n/2]+v[n/2+1])/2
+        for(i=1;i<=n;i++)v[i]=(v[i]>med?v[i]-med:med-v[i])
+        for(i=1;i<=n;i++)for(j=i+1;j<=n;j++)if(v[i]>v[j]){t=v[i];v[i]=v[j];v[j]=t}
+        printf "min=%.4f max=%.4f MAD=%.4f CV=%.2f%%",lo/scale,hi/scale,(v[n/2]+v[n/2+1])/2/scale,mean?sqrt(ss/n)/mean*100:0
+    }' <<< "$1"
+}
 report() {
     local kind=$1 retry=$2 key a b delta sign unit=ms scale=1000000000
     shift 2
@@ -340,17 +416,22 @@ report() {
     for key in "$@"; do
         a=$(median "${samples[0,$key]}")
         printf '%-22s %12s %s' "$key" "$(format_time "$a" "$scale")" "$unit"
+        if ((stats)); then printf ' [%s]' "$(dispersion "${samples[0,$key]}" "$scale")"; fi
         if ((${#roots[@]} == 1)); then printf '\n'; continue; fi
         b=$(median "${samples[1,$key]}")
         delta=$(((b - a) * 1000 / a))
         sign=+
         if ((delta < 0)); then sign=-; delta=$((-delta)); fi
-        printf ' -> %12s %s   %s%d.%d%%\n' "$(format_time "$b" "$scale")" "$unit" "$sign" "$((delta/10))" "$((delta%10))"
+        local displayed
+        displayed=$(format_time "$b" "$scale")
+        printf ' -> %12s %s   %s%d.%d%%' "$displayed" "$unit" "$sign" "$((delta/10))" "$((delta%10))"
+        if ((stats)); then printf ' [%s]' "$(dispersion "${samples[1,$key]}" "$scale")"; fi
+        printf '\n'
         if ((b * 10 > a * 11)); then
             if [[ $kind == usb && $retry == 0 ]]; then
                 flagged+=("$key")
             else
-                printf 'WARNING: %s exceeded the 10%% slowdown threshold.\n' "$key"
+                printf 'WARNING: %s exceeded the 10%% regression threshold.\n' "$key"
             fi
         fi
     done
@@ -363,7 +444,7 @@ run_group() {
         usb) roots=("${usb_roots[@]}") ;;
         import|conversion_scan) [[ -d $tree ]] || prepare_import ;;
         c2iso) prepare_conversion ;;
-        startup) ;;
+        startup|empty_submissions|pagination_refresh) ;;
         *) roots=("${core_roots[@]}"); measure=measure_core ;;
     esac
     collect "$kind" 0 "$measure"
@@ -389,6 +470,7 @@ run_group() {
 printf 'Candidate: %s\n' "$root"
 if ((${#roots[@]} == 2)); then printf 'Baseline:  %s (left column)\n' "${roots[0]}"; fi
 printf 'Median of 16 samples after 2 warm-ups per build.\n'
+printf '\nPerformance\n----------------------------------------\n'
 groups=()
 if ((${#usb_roots[@]})); then groups+=(usb); fi
 if ((${#render_roots[@]})); then groups+=(rendering); fi
@@ -402,12 +484,53 @@ for kind in "${groups[@]}"; do
     rc=$?
     set -e
     rm -rf -- "$work/core-$kind"
+    if [[ $kind == database_cleanup ]]; then rm -rf -- "$work/d"; fi
     case $kind in
         conversion_scan) rm -rf -- "$tree" ;;
         c2iso) rm -f -- "$image" "$output" payload ;;
+        empty_submissions|pagination_refresh) rm -rf -- "$work/p" ;;
     esac
     if ((rc != 0)); then failed+=("$kind"); fi
 done
+if [[ -n $storage ]]; then
+    bash "$here/storage.sh" "$storage" || failed+=(storage)
+fi
+if [[ -s $work/rss/samples ]]; then
+    for repo in "${roots[@]}"; do
+        printf '\nPeak RSS — %s\n' "$(basename -- "$repo")"
+        printf '%s\n' '----------------------------------------'
+        awk -F '\t' -v repo="$repo" '
+            $1 == repo {
+                k=$2
+                if (!(k in peak)) order[++n]=k
+                if ($3>peak[k]) peak[k]=$3
+            }
+            END {
+                for(i=1;i<=n;i++) {
+                    # Select the largest remaining peak; preserve execution order on ties.
+                    best=i
+                    for(j=i+1;j<=n;j++)
+                        if(peak[order[j]]>peak[order[best]]) best=j
+                    k=order[best]
+                    for(j=best;j>i;j--) order[j]=order[j-1]
+                    order[i]=k; label=k
+                    if(k=="bench-monitor") label="monitor (group)"
+                    if(k=="bench-rendering") label="rendering (group)"
+                    printf "%-22s %12d KiB%s\n",label,peak[k],(k=="crc64_512m" ? " (fixture-heavy; excluded)" : "")
+                    if(k!="crc64_512m" && (!eligible || peak[k]>highest)) {
+                        eligible=1; highest=peak[k]; name=label
+                    }
+                }
+                if(n) {
+                    print "----------------------------------------"
+                    if(eligible) printf "Highest peak: %s (%.2f MiB)\n",name,highest/1024
+                    else print "Highest peak: N/A (no eligible workloads)"
+                } else print "No measured samples."
+            }' "$work/rss/samples"
+    done
+    printf '\nMaximum measured sample RSS; grouped cases share a process.\n'
+    printf 'PTY rows measure the application child; other rows include setup.\n' 
+fi
 if ((${#failed[@]})); then
     printf 'Failed benchmarks: %s\n' "${failed[*]}" >&2
     exit 1

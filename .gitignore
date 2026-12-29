@@ -2,3 +2,4 @@ build/
 bin/
 /isocmd
 .std-cache/
+/bench/temp_bench_files/

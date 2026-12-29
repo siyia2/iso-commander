@@ -2,7 +2,7 @@
 
 Run these checks as an
 ordinary user from the project root. Bash 5+, GNU coreutils and the project's
-usual GCC 15+ module toolchain are required. No network access is needed.
+usual GCC 15+ module toolchain are required. The PTY benchmark uses native C++ and POSIX APIs. No network access is needed.
 
 ```bash
 bash bench/run.sh
@@ -47,19 +47,22 @@ after the remaining groups run and returns a nonzero status. Build failures
 still stop the run. For meaningful comparisons use the same machine and compiler,
 close other workloads and repeat surprising results.
 
-The default run covers 26 benchmarks. Use --only with a name from --list.
+The default run covers 34 benchmarks. Use --only with a name from --list.
 The nine USB monitor rows run under usb and the three rendering rows under rendering.
 Backend and CLI times are milliseconds (ms). USB and rendering times are microseconds (us). To convert a
 512 MiB result into MiB/s, divide 512000 by the elapsed milliseconds.
 
 ## Temporary storage
 
-The runner uses a private directory under TMPDIR (normally /tmp) with its
-own home, database and configuration. Allow 300 MiB of free space and
-about 41,000 free inodes. The CRC test allocates a 512 MiB memory buffer.
-Discovery, conversion, Windows detection and database benchmarks still use
-temporary files. To keep these fixtures in memory, choose a writable tmpfs
-with sufficient space, for example `env TMPDIR=/dev/shm bash bench/run.sh`.
+The runner creates a private `bench/temp_bench_files/run.XXXXXXXX` directory with
+its own home, database, configuration, fixtures, logs and measurement helpers.
+The run directory is removed on exit; the parent `bench/temp_bench_files/` remains
+and is ignored by Git. Concurrent runs use separate directories. Allow 300 MiB
+of free space and about 51,000 free inodes on the filesystem containing `bench/`.
+The CRC test allocates a 512 MiB memory buffer. Discovery, conversion, Windows
+detection and database benchmarks still use temporary files. The runner sets
+TMPDIR to its private run directory. Optional `--storage DIR` fixtures remain
+on the explicitly selected filesystem so that storage measurements are meaningful.
 The runner builds release binaries in each checkout.
 
 ## Backend benchmarks
@@ -72,6 +75,10 @@ and task results.
 
 | Row | Work measured per sample |
 | --- | --- |
+| pending_selection | Resolve 1,000 staged paths against a reversed 100,000-path list ten times |
+| image_cache_merge | Merge 20,000 overlapping and 20,000 new paths into a 100,000-entry image cache, including snapshot and return-copy costs |
+| database_cleanup | Validate up to 10,000 rows, with 10% missing files and 10% file symlinks; fit complete ten-row groups within the database byte limit |
+| filename_sort_100k | Naturally sort 100,000 shuffled paths by unique basenames |
 | sort_100k | Naturally sort 100,000 shuffled mixed-case alphanumeric paths |
 | filter_100k | Run four queries across 100,000 paths, including negation and alternatives |
 | database_load | Load 10,000 rows totaling 1,040,000 bytes |
@@ -90,11 +97,13 @@ skips that group for the affected checkout.
 
 ## CLI benchmarks
 
-CLI timings include process startup and any database persistence.
+CLI timings include process startup and any database persistence, except
+empty_submissions, which uses the existing private-lock terminal test app.
 Fixture creation and result checks run separately.
 
 | Row | Work measured per sample |
 | --- | --- |
+| empty_submissions | Submit 32 empty lines on an up-to-10,000-entry ISO selection screen and wait for each synchronized prompt; excludes startup and fixture creation |
 | startup | Launch isocmd --version and capture its output |
 | import | Scan 40,000 files in 100 directories and import 400 ISO paths |
 | conversion_scan | Search that tree for convertible images with c2iso and find none |
@@ -165,3 +174,44 @@ make clean. Run make again to restore the normal release executable afterward.
   cumulative writes across warm-ups, measured runs and both builds.
 - Preserve skips for features unsupported on older releases. Report unexpected
   skips, build errors and incorrect results.
+
+### Additional interactive cases
+
+| Name | Workload |
+| --- | --- |
+| verbose_sort | 20,000 mixed-case failure messages through production verbose result emission; validates exact order |
+| tab_completion | Sort, deduplicate and compute the common prefix of 20,000 completion candidates using the production editor helper; excludes filesystem discovery and terminal painting |
+| pagination_refresh | Eight page round trips, live filter commit and a background refresh adding and removing matching entries in an up-to-10,000-entry database |
+
+The PTY cases use a native C++ harness and the private test application.
+
+### Memory, dispersion and optional storage
+
+`--stats` adds minimum, maximum, median absolute deviation and population
+coefficient of variation for the same 16 measured samples. Timing units match
+ the median column. The final RSS summary reports the maximum of the measured
+samples (not the median). Monitor and rendering workloads share their respective
+processes, so their RSS is reported per group, not per individual case. PTY
+workloads report the application child's RSS; other workloads report the process
+high-water mark including setup and any waited-for descendants (not aggregate
+simultaneous memory). RSS is reported once per workload, in descending peak RSS order
+(execution order breaks ties),
+with a separate summary for each revision and the highest peak at the bottom.
+The `crc64_512m` RSS remains visible but is marked fixture-heavy and excluded
+from the highest-peak calculation because it allocates a 512 MiB input buffer.
+If no eligible workload was measured, the highest peak is reported as N/A.
+CLI timings now include the native measurement wrapper overhead; compare using
+this same driver for both revisions.
+
+`--storage DIR` optionally runs three single-sample 256 MiB regular-file
+throughput tests in a private temporary directory on the selected filesystem:
+direct read, direct write with fdatasync (source may be cached), and direct copy
+with fdatasync. Output is checked byte-for-byte outside timing. Direct I/O must
+be supported by the filesystem; no raw devices are written. These are storage
+probes, not production ISO conversion or CRC throughput benchmarks. Storage
+results are not attributed to either source revision and are not part of the
+RSS summary. Device caches can still affect direct I/O measurements.
+
+The cleanup fixture uses shortened paths under the shared run directory. Both revisions use the same fixture path; for revisions with the same database byte limit, the row count is identical. Long checkout paths may reduce the row count.
+
+The PTY fixtures use compact paths under the shared run directory and fit up to 10,000 serialized rows within 1 MiB, reserving room for the refresh insertion. Pagination assertions use the actual row count. Reduced counts are reported on stderr. Both revisions use the same fixture path and count for the current 1 MiB database policy. At least 1,000 rows are required for the filter target.

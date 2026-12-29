@@ -36,3 +36,7 @@ benchmark-rendering: $(render_objects)
 	$(Q)$(CXX) $(CXXFLAGS) $(MODFLAGS) $(BENCH_RENDER_FLAG) -c "$(monitor_dir)rendering.cpp" -o $(OBJ_DIR)/bench-rendering.o
 	@echo "  TEST LD  $(OBJ_DIR)/bench-rendering"
 	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(render_objects) $(OBJ_DIR)/bench-rendering.o -o $(OBJ_DIR)/bench-rendering
+
+# Reuse the isolated, synchronized application fixture for PTY timings.
+.PHONY: benchmark-empty-submissions
+benchmark-empty-submissions: $(TEST_MENU_BIN)

@@ -16,6 +16,20 @@ import isocmd.backend.text.sort;
 import isocmd.backend.threadpool.threadpool;
 import isocmd.backend.write2usb.iso.detection;
 import isocmd.backend.write2usb.support.checksum;
+#if __has_include("modules/isocmd/frontend/tui/selection/pending.cppm") && __has_include("modules/isocmd/backend/search/images/discovery.cppm")
+#define BENCH_INTERACTIVE_BACKENDS
+import isocmd.backend.config.display;
+import isocmd.backend.ops.shared.results;
+import isocmd.backend.ops.mounts.paths;
+import isocmd.frontend.util.display.diagnostics;
+import isocmd.frontend.util.editor.lineEditor;
+import isocmd.backend.selection.state;
+import isocmd.frontend.tui.selection.pending;
+import isocmd.backend.search.images.cache;
+import isocmd.backend.search.images.discovery;
+import isocmd.backend.search.reporting;
+import isocmd.backend.converters.shared.imageFormat;
+#endif
 #else
 import isocmd.platform.posix;
 import isocmd.infra.paths;
@@ -169,6 +183,130 @@ namespace {
 		require(actual == expected, "database rows mismatch");
 		return elapsed;
 	}
+
+#ifdef BENCH_INTERACTIVE_BACKENDS
+	/** @brief Resolve staged paths after list reordering and verify compressed source indices. */
+	long long pendingSelection() {
+		auto source = paths();
+		SelectionViewState state;
+		state.isoPending.source = &source;
+		for (std::size_t i = 0; i < source.size(); i += 100) {
+			state.isoPending.paths.push_back(source[i]);
+		}
+		const auto staged = state.isoPending.paths;
+		std::ranges::reverse(source);
+		Rows expected;
+		for (std::size_t i = 100; i <= source.size(); i += 100) {
+			expected.push_back(std::to_string(i));
+		}
+		bool active = false;
+		const auto elapsed = timed([&] {
+			for (int i = 0; i < 10; ++i) {
+				active = syncIsoPendingDisplay(state, false);
+			}
+		});
+		require(active && state.hasPendingSelection && state.pendingIndices == expected &&
+			state.isoPending.paths == staged, "pending selection mismatch");
+		return elapsed;
+	}
+
+	/** @brief Exercise the real cache update with overlapping and new discoveries. */
+	long long imageCacheMerge() {
+		auto& cache = imageCaches.entry(ImageFormat::Mdf).files;
+		std::unordered_set<std::string> discovered;
+		Rows expected;
+		for (int i = 0; i < 120000; ++i) {
+			auto path = "/media/images/disc" + std::to_string(i) + ".mdf";
+			expected.push_back(path);
+			if (i < 100000) cache.push_back(path);
+			if (i >= 80000) discovered.insert(path);
+		}
+		std::filesystem::create_directory("scan");
+		const Rows roots{std::filesystem::absolute("scan").string()};
+		int previous = 0;
+		std::atomic<std::size_t> total{};
+		Rows actual;
+		getStaticThreadPool();
+		const auto elapsed = timed([&] {
+			actual = discoverAndCacheImageFiles(roots, discovered, previous, ImageFormat::Mdf, {}, total);
+		});
+		require(previous == 100000 && actual == cache, "image cache snapshot mismatch");
+		std::ranges::sort(actual);
+		std::ranges::sort(expected);
+		require(actual == expected, "image cache merge mismatch");
+		return elapsed;
+	}
+
+	/** @brief Support both the reference and pointer cleanup APIs. */
+	template<class R> void cleanupRows(R& rows) {
+		if constexpr (requires { removeNonExistentPathsFromDatabase(rows); }) {
+			removeNonExistentPathsFromDatabase(rows);
+		} else {
+			removeNonExistentPathsFromDatabase(&rows);
+		}
+	}
+
+	/** @brief Validate up to 10,000 rows, pruning missing files and file symlinks. */
+	long long databaseCleanup() {
+		Rows expected, actual;
+		std::string seed;
+		std::filesystem::create_directories(GlobalState::databaseDirectory);
+		std::filesystem::create_directory("i");
+		const auto root = std::filesystem::absolute("i");
+		// Fit complete ten-row groups to preserve the missing/symlink ratio.
+		int count = 0;
+		for (; count < 10000; count += 10) {
+			std::size_t bytes = 0;
+			for (int i = count; i < count + 10; ++i) {
+				bytes += (root / (std::to_string(i) + ".iso")).string().size() + 1;
+			}
+			if (bytes > GlobalState::maxDatabaseSize - seed.size()) break;
+			for (int i = count; i < count + 10; ++i) {
+				seed += (root / (std::to_string(i) + ".iso")).string() + '\n';
+			}
+		}
+		require(count >= 10, "cleanup fixture cannot fit a complete group");
+		if (count < 10000 && std::getenv("BENCH_REPORT_FIXTURE")) {
+			std::cerr << "Cleanup fixture: " << count << " entries (database size limit)\n";
+		}
+		for (int i = 0; i < count; ++i) {
+			const auto path = root / (std::to_string(i) + ".iso");
+			if (i % 10 == 0) continue;
+			if (i % 10 == 1) {
+				std::filesystem::create_symlink(root / "2.iso", path);
+			} else {
+				put(path, "");
+				expected.push_back(path.string());
+			}
+		}
+		require(seed.size() <= GlobalState::maxDatabaseSize, "cleanup fixture exceeds database limit");
+		put(GlobalState::databaseFilePath, seed);
+		getStaticThreadPool();
+		const auto elapsed = timed([&] { cleanupRows(actual); });
+		actual.clear();
+		loadFromDatabase(actual);
+		require(actual == expected, "database cleanup mismatch");
+		require(std::filesystem::is_symlink(root / "1.iso") && std::filesystem::exists(root / "2.iso"),
+			"cleanup modified source files");
+		return elapsed;
+	}
+
+	/** @brief Sort unique basenames whose directory order differs from filename order. */
+	long long filenameSorting() {
+		Rows expected;
+		for (int i = 0; i < 100000; ++i) {
+			expected.push_back("/media/set" + std::to_string(99999 - i) + "/Disc" + std::to_string(i) + ".iso");
+		}
+		auto actual = expected;
+		std::ranges::shuffle(actual, std::mt19937(135));
+		getStaticThreadPool();
+		displayConfig::toggleNamesOnly = true;
+		const auto elapsed = timed([&] { sortFilesCaseInsensitive(actual); });
+		displayConfig::toggleNamesOnly = false;
+		require(actual == expected, "filename sort mismatch");
+		return elapsed;
+	}
+#endif
 
 	/** @brief CRC-64/ECMA reference calculated independently for repeated bytes 0 through 255. */
 	long long checksum() {
@@ -324,9 +462,57 @@ namespace {
 		return elapsed;
 	}
 
+#ifdef BENCH_INTERACTIVE_BACKENDS
+	/** @brief Exercise production verbose ordering with mixed-case messages. */
+	long long verboseSorting() {
+		std::vector<std::string> expected, actual;
+		for (int i = 0; i < 20000; ++i) {
+			auto text = std::string(i % 2 ? "Failed /Disc" : "failed /disc") + std::to_string(i);
+			verboseResults.addFailure(text);
+			expected.push_back(std::move(text));
+		}
+		auto folded = [](std::string value) {
+			for (auto& c : value) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+			return value;
+		};
+		std::sort(expected.begin(), expected.end(), [&](const auto& a, const auto& b) {
+			return std::pair{folded(a), a} < std::pair{folded(b), b};
+		});
+		actual.reserve(expected.size());
+		const auto elapsed = timed([&] {
+			forEachResultLine(MountRecKind::Failed, [&](std::string_view line) { actual.emplace_back(line); });
+		});
+		require(actual == expected, "verbose ordering mismatch");
+		verboseResults.clear();
+		return elapsed;
+	}
+
+	/** @brief Measure the candidate processing stage of Tab completion. */
+	long long tabCompletion() {
+		std::vector<std::string> candidates, expected, actual;
+		for (int i = 0; i < 10000; ++i) {
+			auto name = "disc-" + std::to_string(i) + ".iso";
+			expected.push_back(name);
+			candidates.push_back(name);
+			candidates.push_back(std::move(name));
+		}
+		std::reverse(candidates.begin(), candidates.end());
+		std::sort(expected.begin(), expected.end());
+		expected.insert(expected.begin(), "disc-");
+		const auto elapsed = timed([&] { actual = editorCompletionMatches(std::move(candidates)); });
+		require(actual == expected, "completion candidates mismatch");
+		return elapsed;
+	}
+#endif
+
 	/** @brief Select one benchmark per process so failures cannot affect subsequent samples. */
 	long long run(std::string_view action) {
 		const std::pair<std::string_view, long long (*)()> cases[] = {
+#ifdef BENCH_INTERACTIVE_BACKENDS
+			{"verbose_sort", verboseSorting}, {"tab_completion", tabCompletion},
+			{"pending_selection", pendingSelection}, {"image_cache_merge", imageCacheMerge},
+			{"database_cleanup", databaseCleanup}, {"filename_sort_100k", filenameSorting},
+#endif
 			{"sort_100k", sorting}, {"filter_100k", filtering},
 			{"threadpool", tasks}, {"windows_detection", detection}, {"crc64_512m", checksum},
 			{"daa_decode", [] { return decode(true); }}, {"uif_decode", [] { return decode(false); }}
@@ -356,6 +542,10 @@ int main(int argc, char** argv) {
 		if (action == "crc64_512m" && !(__builtin_cpu_supports("pclmul") && __builtin_cpu_supports("ssse3"))) {
 			return 77;
 		}
+		#ifndef BENCH_INTERACTIVE_BACKENDS
+		if (action == "verbose_sort" || action == "tab_completion" || action == "pending_selection" || action == "image_cache_merge" ||
+			action == "database_cleanup" || action == "filename_sort_100k") return 77;
+#endif
 		const auto elapsed = run(action);
 		require(elapsed > 0, "invalid elapsed time");
 		std::cout << elapsed << '\n';
