@@ -28,8 +28,9 @@ The runner skips older trees missing the USB monitor fixture or required
 monitor interfaces. If the first CLI warm-up exits with status 1 and reports
 an unknown action for the requested command, that benchmark is skipped for
 that tree. For example, a release without import can still run c2iso.
-When only one tree supports a benchmark, its median is labeled standalone
-and no percentage is calculated. Unsupported features alone do not fail a run.
+When only one tree supports a benchmark, its median is retained in the
+corresponding comparison column; the unavailable timing and percentage change
+are shown as N/A. Unsupported features alone do not fail a run.
 
 By default the runner builds optimized binaries in each selected source tree.
 The USB-only command builds the monitor driver without rebuilding the app.
@@ -41,12 +42,14 @@ settings. Never run these scripts concurrently in the same checkout.
 
 The runner takes 2 warm-ups and 16 measured samples per build. Each row
 reports a median. For comparisons the baseline is on the left. The two
-builds alternate starting order. Positive percentages indicate a slowdown.
+builds alternate starting order. Percentages report execution-time change: negative values indicate faster execution and positive values indicate a slowdown.
 CLI, rendering and backend regressions over 10% generate a warning. A USB slowdown over 10% must
 recur in a second round with reversed starting order to generate a warning.
-Timing warnings are advisory. A runtime or correctness failure is reported
-after the remaining groups run and returns a nonzero status. Build failures
-still stop the run. For meaningful comparisons use the same machine and compiler,
+Timing warnings are advisory and are collected in a performance regression summary before the peak RSS reports. A runtime or correctness failure is reported
+in a dedicated failure summary and returns a nonzero status. Unavailable timings are shown as N/A; successful measurements from the other build are retained. Build failures
+still stop the run. USB schedule messages and runtime skip diagnostics are
+collected in the dedicated `Benchmark notes` section when present.
+For meaningful comparisons use the same machine and compiler,
 close other workloads and repeat surprising results.
 
 The default run covers 34 benchmarks. Use --only with a name from --list.
@@ -184,8 +187,19 @@ make clean. Run make again to restore the normal release executable afterward.
 
 ### Memory, dispersion and optional storage
 
-`--stats` adds minimum, maximum, median absolute deviation and population
-coefficient of variation for the same 16 measured samples. Timing units match
+`--stats` adds a statistics legend and four metrics for the same 16 measured
+samples:
+
+- Min: fastest measured sample.
+- Max: slowest measured sample.
+- MAD: median absolute deviation, the median of absolute deviations from
+  the sample median.
+- CV: population coefficient of variation, the population standard deviation
+  divided by the mean and expressed as a percentage.
+
+Lower MAD and CV indicate more consistent measurements. Baseline and candidate
+statistics appear on separate indented lines beneath each timing comparison,
+with blank lines between workloads. Timing units for Min, Max and MAD match
 the median column. The final RSS summary reports the maximum of the measured
 samples (not the median). Monitor and rendering workloads share their respective
 processes, so their RSS is reported per group, not per individual case. PTY

@@ -255,9 +255,9 @@ record() {
     local repo=$1 key=$2 slot=$3 round=$4 elapsed=$5
     [[ $elapsed =~ ^[1-9][0-9]{0,15}$ ]] || die "Invalid timing for $key."
     if ((round == 0)); then
-        supported+=("$repo")
+        touch "$work/supported-$slot"
     elif ((round >= 2)); then
-        samples[$slot,$key]+="$elapsed "
+        printf '%s\n' "$elapsed" >> "$work/sample-$slot-$key"
     fi
 }
 
@@ -351,34 +351,55 @@ measure_group() {
     for key in "$@"; do
         [[ -v readings[$key] ]] || die "Missing $key."
         if ((round >= 2)); then
-            samples[$slot,$key]+="${readings[$key]} "
+            printf '%s\n' "${readings[$key]}" >> "$work/sample-$slot-$key"
         fi
     done
 }
 
 collect() {
-    local kind=$1 reverse=$2 measure=$3 round j slot n=${#roots[@]} first=0
-    local -a supported=()
+    local kind=$1 reverse=$2 measure=$3 round j slot n=${#roots[@]} repo key rc line
+    local -A inactive=()
     samples=()
-    if [[ $kind != usb && $kind != rendering ]]; then
-        # The first warm-up doubles as a capability check for each binary.
-        for repo in "${roots[@]}"; do
-            "$measure" "$repo" "$kind" 0 0
-        done
-        roots=("${supported[@]}")
-        n=${#roots[@]}
-        first=1
-    fi
-    for ((round=first; round<18; ++round)); do
+    rm -f -- "$work"/sample-* "$work"/supported-*
+    for ((round=0; round<18; ++round)); do
         for ((j=0; j<n; ++j)); do
             slot=$(((round + j + reverse) % n))
-            if [[ $kind == usb ]]; then
-                measure_group "${roots[slot]}" "$slot" "$round" bench-monitor "${usb_keys[@]}"
-            elif [[ $kind == rendering ]]; then
-                measure_group "${roots[slot]}" "$slot" "$round" bench-rendering "${render_keys[@]}"
-            else
-                "$measure" "${roots[slot]}" "$kind" "$slot" "$round"
+            [[ ! -v inactive[$slot] ]] || continue
+            repo=${roots[slot]}
+            set +e
+            (set -e
+                case $kind in
+                    usb) measure_group "$repo" "$slot" "$round" bench-monitor "${usb_keys[@]}" ;;
+                    rendering) measure_group "$repo" "$slot" "$round" bench-rendering "${render_keys[@]}" ;;
+                    *) "$measure" "$repo" "$kind" "$slot" "$round" ;;
+                esac
+            ) > "$work/diagnostic" 2>&1
+            rc=$?
+            set -e
+            if ((rc != 0)); then
+                inactive[$slot]=1
+                printf '%s — %s (exit %s)\n' "$kind" "$repo" "$rc" >> "$work/failures"
+                while IFS= read -r line || [[ -n $line ]]; do
+                    [[ $line != "Error: $kind failed in $repo (exit $rc)." ]] || continue
+                    printf '%s\n' "$line" >> "$work/failures"
+                done < "$work/diagnostic"
+                rm -f -- "$work"/sample-"$slot"-*
+                # A failed conversion may have left its output behind.
+                if [[ $kind == c2iso ]]; then rm -f -- "$output"; fi
+            elif ((round == 0)) && [[ $kind != usb && $kind != rendering && ! -f $work/supported-$slot ]]; then
+                inactive[$slot]=1
+                cat "$work/diagnostic" >> "$work/notes"
+            elif [[ -s $work/diagnostic ]]; then
+                cat "$work/diagnostic" >> "$work/notes"
             fi
+        done
+    done
+    for ((slot=0; slot<n; ++slot)); do
+        [[ ! -v inactive[$slot] ]] || continue
+        for file in "$work"/sample-"$slot"-*; do
+            [[ -f $file ]] || continue
+            key=${file##*/sample-$slot-}
+            samples[$slot,$key]=$(tr '\n' ' ' < "$file")
         done
     done
 }
@@ -405,33 +426,55 @@ dispersion() {
         med=(v[n/2]+v[n/2+1])/2
         for(i=1;i<=n;i++)v[i]=(v[i]>med?v[i]-med:med-v[i])
         for(i=1;i<=n;i++)for(j=i+1;j<=n;j++)if(v[i]>v[j]){t=v[i];v[i]=v[j];v[j]=t}
-        printf "min=%.4f max=%.4f MAD=%.4f CV=%.2f%%",lo/scale,hi/scale,(v[n/2]+v[n/2+1])/2/scale,mean?sqrt(ss/n)/mean*100:0
+        printf "Min %.4f  Max %.4f  MAD %.4f  CV %.2f%%",lo/scale,hi/scale,(v[n/2]+v[n/2+1])/2/scale,mean?sqrt(ss/n)/mean*100:0
     }' <<< "$1"
 }
+report_stats() {
+    local label=$1 slot=$2 key=$3 scale=$4
+    if ((stats)) && [[ -v samples[$slot,$key] ]]; then
+        printf "  %-10s %s\n" "$label:" "$(dispersion "${samples[$slot,$key]}" "$scale")"
+    fi
+}
 report() {
-    local kind=$1 retry=$2 key a b delta sign unit=ms scale=1000000000
+    local kind=$1 retry=$2 key a b delta sign unit=ms scale=1000000000 left right slot
     shift 2
     flagged=()
     if [[ $kind == usb || $kind == rendering ]]; then unit=us; scale=1000000; fi
     for key in "$@"; do
-        a=$(median "${samples[0,$key]}")
-        printf '%-22s %12s %s' "$key" "$(format_time "$a" "$scale")" "$unit"
-        if ((stats)); then printf ' [%s]' "$(dispersion "${samples[0,$key]}" "$scale")"; fi
-        if ((${#roots[@]} == 1)); then printf '\n'; continue; fi
-        b=$(median "${samples[1,$key]}")
+        left=0; right=1
+        if ((${#all_roots[@]} == 2 && ${#roots[@]} == 1)) && [[ ${roots[0]} == "${all_roots[1]}" ]]; then left=1; right=0; fi
+        a=; b=
+        if [[ $left == 0 && -v samples[0,$key] ]]; then a=$(median "${samples[0,$key]}"); fi
+        if ((${#all_roots[@]} == 2)) && [[ -v samples[$right,$key] ]]; then b=$(median "${samples[$right,$key]}"); fi
+        printf '%-22s %12s %s' "$key" "$(if [[ -n $a ]]; then format_time "$a" "$scale"; else printf N/A; fi)" "$(if [[ -n $a ]]; then printf %s "$unit"; else printf '  '; fi)"
+        if ((${#all_roots[@]} == 1)); then
+            printf '\n'
+            if [[ -n $a ]]; then report_stats Candidate 0 "$key" "$scale"; fi
+            if ((stats)); then printf '\n'; fi
+            continue
+        fi
+        if [[ -z $a || -z $b ]]; then
+            printf ' -> %12s %s   N/A\n' "$(if [[ -n $b ]]; then format_time "$b" "$scale"; else printf N/A; fi)" "$(if [[ -n $b ]]; then printf %s "$unit"; else printf '  '; fi)"
+            if [[ -n $a ]]; then report_stats Baseline 0 "$key" "$scale"; fi
+            if [[ -n $b ]]; then report_stats Candidate "$right" "$key" "$scale"; fi
+            if ((stats)); then printf '\n'; fi
+            continue
+        fi
         delta=$(((b - a) * 1000 / a))
         sign=+
         if ((delta < 0)); then sign=-; delta=$((-delta)); fi
         local displayed
         displayed=$(format_time "$b" "$scale")
-        printf ' -> %12s %s   %s%d.%d%%' "$displayed" "$unit" "$sign" "$((delta/10))" "$((delta%10))"
-        if ((stats)); then printf ' [%s]' "$(dispersion "${samples[1,$key]}" "$scale")"; fi
+        printf ' -> %12s %s   %-8s' "$displayed" "$unit" "$sign$((delta/10)).$((delta%10))%"
         printf '\n'
+        report_stats Baseline 0 "$key" "$scale"
+        report_stats Candidate "$right" "$key" "$scale"
+        if ((stats)); then printf '\n'; fi
         if ((b * 10 > a * 11)); then
             if [[ $kind == usb && $retry == 0 ]]; then
                 flagged+=("$key")
             else
-                printf 'WARNING: %s exceeded the 10%% regression threshold.\n' "$key"
+                printf '%-22s %-8s\n' "$key" "+$((delta/10)).$((delta%10))%" >> "$work/regressions"
             fi
         fi
     done
@@ -449,14 +492,11 @@ run_group() {
     esac
     collect "$kind" 0 "$measure"
     if ((${#roots[@]} == 0)); then return 0; fi
-    if ((original == 2 && ${#roots[@]} == 1)); then
-        printf '%s standalone: %s (no comparison)\n' "$kind" "${roots[0]}"
-    fi
     if [[ $kind == usb ]]; then
-        printf 'USB schedule passed: 60 monitored scans, 200 fallback scans per simulated minute.\n'
+        if [[ ! -s $work/failures ]]; then printf 'USB schedule passed: 60 monitored scans, 200 fallback scans per simulated minute.\n' >> "$work/notes"; fi
         report usb 0 "${usb_keys[@]}"
         if ((${#flagged[@]})); then
-            printf 'Rechecking flagged USB results in reverse starting order.\n'
+            printf 'Rechecking flagged USB results in reverse starting order.\n' >> "$work/notes"
             collect usb 1 "$measure"
             report usb 1 "${flagged[@]}"
         fi
@@ -470,17 +510,48 @@ run_group() {
 printf 'Candidate: %s\n' "$root"
 if ((${#roots[@]} == 2)); then printf 'Baseline:  %s (left column)\n' "${roots[0]}"; fi
 printf 'Median of 16 samples after 2 warm-ups per build.\n'
-printf '\nPerformance\n----------------------------------------\n'
+if ((stats)); then
+    printf '\nStatistics:\n'
+    printf '  Min - Fastest measured sample\n'
+    printf '  Max - Slowest measured sample\n'
+    printf '  MAD - Median absolute deviation (typical variation from median)\n'
+    printf '  CV  - Coefficient of variation (relative variability in %%)\n'
+fi
+# Use one separator width for all report sections, including checkout names.
+performance_title=Performance
+if ((${#roots[@]} == 2)); then
+    performance_title='Performance (negative indicates faster execution)'
+fi
+report_titles=("$performance_title" 'Benchmark notes' 'Benchmark failures')
+if ((${#roots[@]} == 2)); then report_titles+=('Performance regressions (>10%)'); fi
+for repo in "${roots[@]}"; do
+    report_titles+=("Peak RSS — $(basename -- "$repo")")
+done
+rule_width=40
+for title in "${report_titles[@]}"; do
+    # Count UTF-8 characters rather than bytes under LC_ALL=C.
+    chars=${title//[$'\x80'-$'\xbf']/}
+    chars=${#chars}
+    if ((chars > rule_width)); then rule_width=$chars; fi
+done
+printf -v rule '%*s' "$rule_width" ''
+rule=${rule// /-}
+if ((${#roots[@]} == 2)); then
+    printf '\nPerformance (negative indicates faster execution)\n%s\n' "$rule"
+else
+    printf '\nPerformance\n%s\n' "$rule"
+fi
 groups=()
 if ((${#usb_roots[@]})); then groups+=(usb); fi
 if ((${#render_roots[@]})); then groups+=(rendering); fi
 groups+=("${cli[@]}")
 if ((${#core_roots[@]})); then groups+=("${core[@]}"); fi
+all_roots=("${roots[@]}")
 failed=()
 for kind in "${groups[@]}"; do
     # Keep errexit active inside each group while allowing the next group to run.
     set +e
-    (set -e; run_group "$kind")
+    (set -e; run_group "$kind") 2> "$work/group-error"
     rc=$?
     set -e
     rm -rf -- "$work/core-$kind"
@@ -490,16 +561,38 @@ for kind in "${groups[@]}"; do
         c2iso) rm -f -- "$image" "$output" payload ;;
         empty_submissions|pagination_refresh) rm -rf -- "$work/p" ;;
     esac
-    if ((rc != 0)); then failed+=("$kind"); fi
+    if ((rc != 0)); then
+        failed+=("$kind")
+        printf '%s (exit %s)\n' "$kind" "$rc" >> "$work/failures"
+        cat "$work/group-error" >> "$work/failures"
+    fi
 done
 if [[ -n $storage ]]; then
     bash "$here/storage.sh" "$storage" || failed+=(storage)
 fi
+if ((${#roots[@]} == 2)); then
+    printf '\nPerformance regressions (>10%%)\n%s\n' "$rule"
+    if [[ -s $work/regressions ]]; then
+        cat -- "$work/regressions"
+    elif ((${#failed[@]})) || [[ -s $work/failures || -s $work/notes ]]; then
+        printf 'None detected in completed comparisons.\n'
+    else
+        printf 'None detected.\n'
+    fi
+fi
+if [[ -s $work/notes ]]; then
+    printf '\nBenchmark notes\n%s\n' "$rule"
+    cat "$work/notes"
+fi
+if [[ -s $work/failures ]]; then
+    printf '\nBenchmark failures\n%s\n' "$rule"
+    cat "$work/failures"
+fi
 if [[ -s $work/rss/samples ]]; then
     for repo in "${roots[@]}"; do
         printf '\nPeak RSS — %s\n' "$(basename -- "$repo")"
-        printf '%s\n' '----------------------------------------'
-        awk -F '\t' -v repo="$repo" '
+        printf '%s\n' "$rule"
+        awk -F '\t' -v repo="$repo" -v rule="$rule" '
             $1 == repo {
                 k=$2
                 if (!(k in peak)) order[++n]=k
@@ -522,7 +615,7 @@ if [[ -s $work/rss/samples ]]; then
                     }
                 }
                 if(n) {
-                    print "----------------------------------------"
+                    print rule
                     if(eligible) printf "Highest peak: %s (%.2f MiB)\n",name,highest/1024
                     else print "Highest peak: N/A (no eligible workloads)"
                 } else print "No measured samples."
@@ -531,7 +624,6 @@ if [[ -s $work/rss/samples ]]; then
     printf '\nMaximum measured sample RSS; grouped cases share a process.\n'
     printf 'PTY rows measure the application child; other rows include setup.\n' 
 fi
-if ((${#failed[@]})); then
-    printf 'Failed benchmarks: %s\n' "${failed[*]}" >&2
+if ((${#failed[@]})) || [[ -s $work/failures ]]; then
     exit 1
 fi
