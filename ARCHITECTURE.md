@@ -528,9 +528,11 @@ filter prompts use `isocmd.frontend.util.prompts.pause` to rewind onto the fixed
 The filter prompt does not depend on selection-specific helpers.
 
 Natural sorting lives in `src/backend/text/sort.cpp`. Mount-point component
-parsing lives in `src/backend/ops/mounts/paths.cpp`. Filename-only comparisons
-use a bounded reverse slash search with
-`memrchr` where GNU extensions are enabled and `string_view::rfind` otherwise.
+parsing lives in `src/backend/ops/mounts/paths.cpp`. Full-path sorting uses a
+dedicated comparator that skips the shared directory prefix. Filename-only
+comparisons locate the final slash with `memrchr` where GNU extensions are
+enabled and `string_view::rfind` otherwise. Both modes use the same
+`sortFileChunks()` template for chunk sorting and merging.
 Strictly ordered chunks skip sorting, and adjacent runs merge only if their boundaries overlap.
 Image selection sorts a nonempty backing cache once and copies it into the
 unfiltered working list. Filtered lists still sort independently. Filtering has separate

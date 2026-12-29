@@ -26,8 +26,8 @@ export {
 	void runSortJobs(std::size_t count, const std::function<void(std::size_t)>& job);
 
 	/**
-	 * @brief Performs an in-place, case-insensitive lexicographical sort on a vector of strings.
-	 * Useful for ensuring file lists appear in alphabetical order regardless of casing.
+	 * @brief Sort file paths in case-insensitive natural order using
+	 * the active full-path or filename-only display mode.
 	 */
 	void sortFilesCaseInsensitive(std::vector<std::string>& files);
 

@@ -105,7 +105,8 @@ Requires GCC 15+ (libstdc++ C++23 module), libmount, libblkid; Windows writing a
 
 ## Tests and benchmarks
 
-- Add focused regressions for changed behavior.
+- Add focused regression tests for changed behavior. After code changes, check affected callers and modes for unintended behavior changes.
+- For performance-sensitive changes, compare affected workloads against the pre-change baseline when available. Investigate repeatable slowdowns even below the runner’s warning threshold.
 - Before writing or changing tests, read "Adding tests" (including "Test-writing rules") in `tests/README.md`.
 - Never weaken or disable tests, change compiler flags or alter production behavior just to pass. Do not commit generated output or `.std-cache/`.
 - Performance-sensitive changes: run affected cases with `bash bench/run.sh --only NAME` (names: `--list`); `--baseline DIR` compares a separate checkout with matching build settings. Report unexpected skips, build errors and wrong results; timing warnings are advisory, so repeat surprising ones. Avoid storage-heavy workloads.
