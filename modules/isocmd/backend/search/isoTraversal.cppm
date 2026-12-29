@@ -8,9 +8,15 @@
 export module isocmd.backend.search.isoTraversal;
 
 import std;
+import isocmd.backend.search.traversal;
 import isocmd.backend.search.reporting;
 
 export {
+	/** @brief Append matches from a tree and its explicit descendants without repeated recursion. */
+	void scanIsoGroup(SearchGroup group, std::vector<std::string>& isoFiles,
+		std::atomic<std::size_t>& totalFiles, std::mutex& traverseFilesMutex,
+		int maxDepth, bool collectDetails, const SearchCallbacks& callbacks);
+
 	/**
 	 * @brief Recursively discovers ISO paths, appending under the supplied mutex.
 	 *

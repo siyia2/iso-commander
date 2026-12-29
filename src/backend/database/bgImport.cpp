@@ -17,11 +17,18 @@ import isocmd.backend.database.storage;
 import isocmd.backend.config.paths;
 import isocmd.backend.infra.refreshState;
 import isocmd.backend.search.isoTraversal;
+import isocmd.backend.search.traversal;
 import isocmd.backend.threadpool.threadpool;
 import isocmd.backend.text.strings;
 
 namespace {
-	using Roots = std::vector<std::string>;
+	/** @brief One independently scheduled tree or direct-files-only scan. */
+	struct ImportRoot {
+		SearchGroup group;
+		int depth;
+	};
+
+	using Roots = std::vector<ImportRoot>;
 
 	/**
 	 * @brief Return the first three directory components, including the last slash.
@@ -37,32 +44,39 @@ namespace {
 		return path.substr(0, end + 1);
 	}
 
-	/**
-	 * @brief Group deep siblings by prefix and discard shallow ancestors.
-	 * In lexical order the first descendant is adjacent to its parent.
-	 */
-	Roots reduceRoots(std::set<std::string> paths) {
-		Roots result;
-		if (paths.size() > 1) {
-			paths.erase("/");
+	/** @brief Take the next sorted root and remove its grouping separator. */
+	std::string takeRoot(std::set<std::string>& paths) {
+		auto node = paths.extract(paths.begin());
+		auto& path = node.value();
+		if (path.size() > 1) {
+			path.pop_back();
 		}
+		return std::move(path);
+	}
+
+	/** @brief Widen only repeated three-component prefixes and retain explicit descendants. */
+	Roots planImports(std::set<std::string> paths) {
+		Roots result;
 		while (!paths.empty()) {
-			// Transfer the directory string instead of copying all roots into a second container.
-			auto node = paths.extract(paths.begin());
-			auto& path = node.value();
-			const auto prefix = thirdSlashPrefix(path);
-			const auto remaining = paths.size();
-			while (!paths.empty() && thirdSlashPrefix(*paths.begin()) == prefix) {
-				paths.erase(paths.begin());
+			const auto& first = *paths.begin();
+			const auto next = std::next(paths.begin());
+			const auto prefix = thirdSlashPrefix(first);
+			// Trailing separators make each subtree contiguous and exclude similarly named peers.
+			if (next == paths.end() || !next->starts_with(prefix)) {
+				result.push_back({{takeRoot(paths), {}}, -1});
+			} else if (std::ranges::count(prefix, '/') <= 3) {
+				result.push_back({{takeRoot(paths), {}}, 0});
+			} else {
+				SearchGroup group{std::string(prefix), {}};
+				if (first == group.root) {
+					paths.erase(paths.begin());
+				}
+				while (!paths.empty() && paths.begin()->starts_with(group.root)) {
+					group.descendants.insert(takeRoot(paths));
+				}
+				group.root.pop_back();
+				result.push_back({std::move(group), -1});
 			}
-			if (paths.size() != remaining) {
-				path.resize(prefix.size());
-			}
-			if (!paths.empty() && paths.begin()->starts_with(path) &&
-			    std::ranges::count(std::string_view(path).substr(1), '/') <= 2) {
-				continue;
-			}
-			result.push_back(std::move(path));
 		}
 		return result;
 	}
@@ -93,11 +107,11 @@ namespace {
 				paths.insert(std::move(*normalized));
 			}
 		}
-		return reduceRoots(std::move(paths));
+		return planImports(std::move(paths));
 	}
 
 	/** @brief Workers claim the next root immediately when their current scan ends. */
-	void importFiles(WorkerCoordination& state, const Roots& roots) {
+	void importFiles(WorkerCoordination& state, Roots& roots) {
 		std::vector<std::string> files;
 		std::atomic<std::size_t> total{0}, next{0};
 		std::mutex mutex;
@@ -110,7 +124,8 @@ namespace {
 					break;
 				}
 				try {
-					discoverIsoFiles(roots[index], files, total, mutex, -1, false);
+					auto& root = roots[index];
+					scanIsoGroup(std::move(root.group), files, total, mutex, root.depth, false, {});
 				} catch (...) {
 					// Continue with the remaining roots.
 				}
@@ -139,7 +154,7 @@ namespace {
  */
 void backgroundDatabaseImport(std::shared_ptr<RefreshState> state) {
 	try {
-		const auto roots = importRoots(state->workers);
+		auto roots = importRoots(state->workers);
 		if (!roots.empty() && !state->workers.stopImport.load()) {
 			importFiles(state->workers, roots);
 		}

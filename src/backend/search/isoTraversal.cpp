@@ -21,7 +21,7 @@ import isocmd.backend.text.strings;
  * Uses the shared traversal engine and publishes remaining matches even when
  * a scan ends early due to an error or cancellation.
  */
-static void scanIsoGroup(SearchGroup group, std::vector<std::string>& isoFiles,
+void scanIsoGroup(SearchGroup group, std::vector<std::string>& isoFiles,
 	std::atomic<std::size_t>& totalFiles, std::mutex& traverseFilesMutex,
 	int maxDepth, bool collectDetails, const SearchCallbacks& callbacks) {
 	const std::size_t BATCH_SIZE = 100;

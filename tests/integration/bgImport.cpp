@@ -100,7 +100,42 @@ namespace isocmd_tests {
 		run(false); verify({target.string()});
 		writeFile(GlobalState::historyFilePath, root + "/nested\n");
 		run(false); verify({target.string(), b.string(), c.string()});
-		fs::remove(GlobalState::historyFilePath);
 		fs::remove(GlobalState::databaseFilePath);
+
+		// Exercise a two-component ancestor and its private three-component subtree only
+		// when the sandbox itself has the required depth. Never widen beyond the sandbox.
+		if (std::ranges::count(std::string_view(sandbox), '/') == 2) {
+			const auto library = fs::path(sandbox)/"library";
+			fs::create_directories(library/"linux/arch");
+			fs::create_directories(library/"linux/debian");
+			fs::create_directories(library/"bsd/freebsd");
+			fs::create_directories(library/"games");
+			const auto direct = fs::path(sandbox)/"direct.iso";
+			const auto arch = library/"linux/arch/os.iso", games = library/"games/game.iso";
+			writeFile(direct, "direct"); writeFile(arch, "arch"); writeFile(games, "game");
+			const auto linuxRoot = (library/"linux").string();
+			writeFile(GlobalState::historyFilePath, std::string(sandbox) + ";" + linuxRoot + "/arch\n");
+			run(false);
+			verify({direct.string(), arch.string()});
+			fs::remove(GlobalState::databaseFilePath);
+
+			// Both siblings and cousins restore discovery throughout the common prefix.
+			for (const auto& other : {library/"linux/debian", library/"bsd/freebsd"}) {
+				writeFile(GlobalState::historyFilePath, linuxRoot + "/arch;" + other.string() + "\n");
+				run(false);
+				verify({arch.string(), games.string()});
+				fs::remove(GlobalState::databaseFilePath);
+			}
+
+			// Explicit aliases survive grouping even though recursive scans skip links.
+			fs::create_directory_symlink(tmp.path/"nested", library/"alias");
+			writeFile(GlobalState::historyFilePath, library.string() + ";" + (library/"alias").string() + "\n");
+			run(false);
+			verify({arch.string(), games.string(), (library/"alias/b.ISO").string(), (library/"alias/c.iso").string()});
+			fs::remove(GlobalState::databaseFilePath);
+			fs::remove(direct);
+			fs::remove_all(library);
+		}
+		fs::remove(GlobalState::historyFilePath);
 	}
 } // namespace isocmd_tests

@@ -372,7 +372,12 @@ exports `backgroundDatabaseImport()`. Startup and interactive selection launch i
 on a worker to scan saved FolderPaths, including those from conversion searches.
 The [implementation](src/backend/database/bgImport.cpp) imports
 `isocmd.backend.database.storage` for path normalization and persistence.
-Bounded workers claim roots dynamically. The coordinator joins the workers
+Distinct saved paths sharing their first three components trigger one recursive
+scan of that common prefix. A lone deep path stays narrow. Saved roots with
+at most two components and a saved descendant scan only their direct files.
+Each group skips explicitly saved subtrees during parent traversal and scans
+them separately, preserving explicit directory links and their spelling.
+Bounded workers claim groups dynamically. The coordinator joins the workers
 and signals completion immediately after persistence, including on failure.
 The main menu and ISO list keep their own 500 ms visual feedback interval.
 Both searches retain matches visited before the first filesystem error in each
