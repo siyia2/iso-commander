@@ -45,10 +45,57 @@ namespace {
 		return order ? order < 0 : a < b;
 	}
 
-	/**
-	 * @brief Sort compact references and render each selected record once per pass.
-	 * Only equal-key groups need temporary storage for sorting rendered lines.
-	 */
+	constexpr std::ptrdiff_t verboseRunSize = 256;
+
+	/** @brief Sort large ties in runs, then keep just one formatted line per run. */
+	template <class Iterator, class Format, class Emit>
+	void emitLargeTie(Iterator first, Iterator last, Format& format, Emit& emit) {
+		struct Head {
+			std::string line;
+			Iterator next;
+			Iterator end;
+		};
+		const auto later = [](const Head& a, const Head& b) {
+			return lessResultText(b.line, a.line);
+		};
+		std::vector<Head> heap;
+		heap.reserve(1 + (last - first - 1) / verboseRunSize);
+		{
+			// Only the record pointers are needed after the primary key sort.
+			using Entry = std::pair<std::string, decltype(first->record)>;
+			std::vector<Entry> run;
+			run.reserve(verboseRunSize);
+			while (first != last) {
+				const auto end = first + std::min(verboseRunSize, last - first);
+				for (auto it = first; it != end; ++it) {
+					run.emplace_back(format(*it->record), it->record);
+				}
+				std::ranges::sort(run, lessResultText, &Entry::first);
+				heap.push_back({std::move(run.front().first), first + 1, end});
+				for (const auto& entry : run) {
+					first->record = entry.second;
+					++first;
+				}
+				run.clear();
+			}
+		}
+
+		std::make_heap(heap.begin(), heap.end(), later);
+		while (!heap.empty()) {
+			std::pop_heap(heap.begin(), heap.end(), later);
+			auto& head = heap.back();
+			emit(std::move(head.line));
+			if (head.next == head.end) {
+				heap.pop_back();
+			} else {
+				head.line = format(*head.next->record);
+				++head.next;
+				std::push_heap(heap.begin(), heap.end(), later);
+			}
+		}
+	}
+
+	/** @brief Sort compact references and stream distinct results in display order. */
 	template <class Record, class Select, class Key, class Format, class Compare = decltype(&compareIgnoreCase)>
 	void emitSorted(const std::vector<Record>& records, Select select, Key key, Format format,
 		const std::function<void(std::string_view)>& emit, Compare compare = compareIgnoreCase) {
@@ -86,6 +133,8 @@ namespace {
 			}
 			if (last == first + 1) {
 				emitUnique(format(*first->record));
+			} else if (last - first > verboseRunSize) {
+				emitLargeTie(first, last, format, emitUnique);
 			} else {
 				tied.reserve(last - first);
 				for (auto it = first; it != last; ++it) {

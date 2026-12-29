@@ -333,6 +333,30 @@ namespace isocmd_tests {
 			clearGlobalVerboseSets();
 		}
 
+		/** @brief Verify ordering and deduplication across complete and partial runs. */
+		void checkLargeResultTies() {
+			displayConfig::toggleNamesOnly = true;
+			using namespace diagnostics;
+			const std::vector<std::string> expected{"✗ disc.img: Failed", "✗ disc.img: NoAccess"};
+			for (int count : {256, 257, 512, 1025}) {
+				clearGlobalVerboseSets();
+				std::vector<ConversionRecord> records;
+				for (int i = 0; i < count; ++i) {
+					const auto error = i % 2 ? Error::Failed : Error::NoAccess;
+					records.push_back({ConversionOutcome::Failed, error, "/a/disc.img", {}});
+				}
+				verboseResults.publish(records);
+				for (int pass = 0; pass < 2; ++pass) {
+					std::vector<std::string> lines;
+					forEachResultLine(MountRecKind::Failed, [&](std::string_view line) {
+						lines.push_back(plainResult(line));
+					});
+					CHECK_EQ(lines, expected);
+				}
+			}
+			clearGlobalVerboseSets();
+		}
+
 		/** @brief Keep results through repaint and release their capacity on scope exit. */
 		void checkResultLifetime() {
 			const auto& results = verboseResults.view();
@@ -408,6 +432,7 @@ namespace isocmd_tests {
 		checkTransferErrorTokens();
 		checkTransferPublication();
 		checkResultOrder();
+		checkLargeResultTies();
 		checkResultLifetime();
 		checkUsbDiagnostics();
 		checkUmountEscaping();

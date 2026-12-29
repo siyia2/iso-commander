@@ -279,8 +279,10 @@ operations, USB validation and configuration messages.
   legacy results. Conversion and transfer summaries share one renderer for CLI
   and TUI: within each outcome group it sorts borrowed record references by
   natural filename order, breaks ties by rendered text and suppresses duplicate
-  lines. Each pass formats each selected record once and buffers only one
-  tied group at a time. Records stay available for repaint without a second set of messages.
+  lines. Ties of up to 256 records are formatted once. Larger groups are sorted
+  in runs of 256 and merged with one formatted line per run. The merge formats
+  each remaining record a second time. Only temporary references are reordered,
+  so the original records remain available for repaint.
 - The frontend holds a `ScopedVerboseResults` guard through worker completion and
   any summary or resize repaint. Leaving the operation releases all four record
   buffers, including when verbose output is declined.
