@@ -6,7 +6,7 @@ pkgdesc='The Fastest ISO Manager on the Planet, written in C++'
 arch=('x86_64')
 url="https://github.com/siyia2/iso-commander"
 license=('GPL-3.0-or-later')
-depends=('util-linux')
+depends=('util-linux' 'glibc' 'libgcc' 'libstdc++')
 makedepends=('gcc>=15' 'make>=4.3')
 conflicts=('iso-commander-bin')
 optdepends=(
@@ -14,8 +14,9 @@ optdepends=(
     'dosfstools: FAT32 formatting for Windows live USB creation'
     'parted: GPT partition layout for Windows live USB creation'
 )
+options=('!debug')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/v${pkgver}.tar.gz")
-md5sums=('b44cec5762d52e74440d100f4b182fff')
+md5sums=('c2ff5ae2aeb724a9a10ce1952e4c9285')
 build() {
     cd "${srcdir}/${pkgname}-${pkgver}"
     make CXX=g++
