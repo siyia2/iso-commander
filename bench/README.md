@@ -10,7 +10,7 @@ bash bench/run.sh --stats
 bash bench/run.sh --storage /path/to/writable/directory
 bash bench/run.sh --usb-only
 bash bench/run.sh --only rendering
-bash bench/run.sh --only rendering --baseline ../iso-commander-8.0.143
+bash bench/run.sh --only rendering --baseline ../iso-commander-8.0.145
 bash bench/run.sh --cli-only
 bash bench/run.sh --core-only
 bash bench/run.sh --list
