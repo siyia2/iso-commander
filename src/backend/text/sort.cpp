@@ -232,10 +232,11 @@ static std::size_t commonDirectoryLength(const std::vector<std::string>& files) 
  * avoiding allocations and copies when @c displayConfig::toggleNamesOnly is enabled. Path
  * manipulation is therefore performed without constructing temporary strings.
  *
+ * @param comparator Ordering for all chunks and merge rounds.
  * @param runRound Scheduler for independent jobs in a single round.
  * @param files Vector of file paths to sort. The vector is reordered in place.
  *
- * @note The function returns immediately when @p files is empty.
+ * @pre The caller supplies a nonempty list.
  *
  * @note The sorting algorithm uses the application's shared static ThreadPool
  *       rather than creating dedicated worker threads.
@@ -253,12 +254,8 @@ static std::size_t commonDirectoryLength(const std::vector<std::string>& files) 
  *          This requirement is satisfied internally because the views are used
  *          only during individual comparator invocations.
  */
-void sortFileList(std::vector<std::string>& files, SortRound runRound) {
-	if (files.empty()) {
-		return;
-	}
-
-	const bool namesOnly = displayConfig::toggleNamesOnly;
+template <class Compare>
+static void sortFileChunks(std::vector<std::string>& files, SortRound runRound, Compare comparator) {
 	ThreadPool& pool = getStaticThreadPool();
 
 	const std::size_t numThreads =
@@ -272,19 +269,6 @@ void sortFileList(std::vector<std::string>& files, SortRound runRound) {
 
 	const std::size_t chunkSize =
 		(n + numChunks - 1) / numChunks;
-
-	const auto shared = namesOnly ? 0 : commonDirectoryLength(files);
-	auto comparator = [namesOnly, shared](std::string_view a, std::string_view b) {
-		if (namesOnly) {
-			a = sortFilename(a);
-			b = sortFilename(b);
-		} else {
-			a.remove_prefix(shared);
-			b.remove_prefix(shared);
-		}
-
-		return naturalCompare(a, b) < 0;
-	};
 
 	const auto first = files.begin();
 	runRound(1 + (n - 1) / chunkSize, [&](std::size_t index) {
@@ -309,6 +293,39 @@ void sortFileList(std::vector<std::string>& files, SortRound runRound) {
 			}
 		});
 	}
+}
+
+/** @brief Specialize full-path comparisons while retaining the original filename comparator. */
+void sortFileList(std::vector<std::string>& files, SortRound runRound) {
+	if (files.empty()) {
+		return;
+	}
+
+	const bool namesOnly = displayConfig::toggleNamesOnly;
+	if (!namesOnly) {
+		const auto shared = commonDirectoryLength(files);
+		sortFileChunks(files, runRound, [shared](std::string_view a, std::string_view b) {
+			a.remove_prefix(shared);
+			b.remove_prefix(shared);
+			return naturalCompare(a, b) < 0;
+		});
+		return;
+	}
+
+	const std::size_t shared = 0;
+	auto comparator = [namesOnly, shared](std::string_view a, std::string_view b) {
+		if (namesOnly) {
+			a = sortFilename(a);
+			b = sortFilename(b);
+		} else {
+			a.remove_prefix(shared);
+			b.remove_prefix(shared);
+		}
+
+		return naturalCompare(a, b) < 0;
+	};
+
+	sortFileChunks(files, runRound, comparator);
 }
 
 /**

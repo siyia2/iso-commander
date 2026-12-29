@@ -11,6 +11,11 @@ import isocmd.backend.config.paths;
 import isocmd.backend.converters.api;
 import isocmd.backend.converters.daa2iso;
 import isocmd.backend.database.storage;
+#if __has_include("modules/isocmd/backend/database/bgImport.cppm") && __has_include("modules/isocmd/backend/infra/refreshState.cppm")
+#define BENCH_BG_IMPORT
+import isocmd.backend.database.bgImport;
+import isocmd.backend.infra.refreshState;
+#endif
 import isocmd.backend.filter.query;
 import isocmd.backend.text.sort;
 import isocmd.backend.threadpool.threadpool;
@@ -137,6 +142,35 @@ namespace {
 		require(matches == expected, "filter mismatch");
 		return elapsed;
 	}
+
+#ifdef BENCH_BG_IMPORT
+	/** @brief Time one saved root through worker completion and database persistence. */
+	long long backgroundImport() {
+		const auto work = std::filesystem::current_path().parent_path().parent_path();
+		const auto root = (work / "tree").string();
+		require(root.find_first_of(";\r\n") == std::string::npos, "unsupported history path delimiter");
+		std::filesystem::create_directories(GlobalState::databaseDirectory);
+		put(GlobalState::historyFilePath, root + "\n");
+		auto state = std::make_shared<RefreshState>();
+		state->workers.isImportRunning = true;
+		getStaticThreadPool();
+		const auto elapsed = timed([&] {
+			std::jthread worker(backgroundDatabaseImport, state);
+			worker.join();
+		});
+		require(!state->workers.isImportRunning.load() && state->workers.activeWorkers.load() == 0,
+			"background import did not finish");
+		Rows actual, expected;
+		loadFromDatabase(actual);
+		std::ifstream manifest(work / "import_40k.expected");
+		for (std::string line; std::getline(manifest, line);) {
+			expected.push_back(line);
+		}
+		std::ranges::sort(actual);
+		require(manifest.eof() && expected.size() == 400 && actual == expected, "background import mismatch");
+		return elapsed;
+	}
+#endif
 
 	/** @brief Seed exactly 10000 rows. Load uses 1040000 bytes including newlines. */
 	long long database(std::string_view action) {
@@ -513,6 +547,9 @@ namespace {
 			{"pending_selection", pendingSelection}, {"image_cache_merge", imageCacheMerge},
 			{"database_cleanup", databaseCleanup}, {"filename_sort_100k", filenameSorting},
 #endif
+#ifdef BENCH_BG_IMPORT
+			{"bg_import_40k", backgroundImport},
+#endif
 			{"sort_100k", sorting}, {"filter_100k", filtering},
 			{"threadpool", tasks}, {"windows_detection", detection}, {"crc64_512m", checksum},
 			{"daa_decode", [] { return decode(true); }}, {"uif_decode", [] { return decode(false); }}
@@ -525,6 +562,25 @@ namespace {
 		require(action == "database_load" || action == "database_merge" || action == "database_unchanged",
 			"unknown benchmark");
 		return database(action);
+	}
+
+	/** @brief Skip workloads whose CPU features or backend APIs are unavailable. */
+	bool benchmarkUnavailable(std::string_view action) {
+		if (action == "crc64_512m" && !(__builtin_cpu_supports("pclmul") && __builtin_cpu_supports("ssse3"))) {
+			return true;
+		}
+#ifndef BENCH_BG_IMPORT
+		if (action == "bg_import_40k") {
+			return true;
+		}
+#endif
+#ifndef BENCH_INTERACTIVE_BACKENDS
+		if (action == "verbose_sort" || action == "tab_completion" || action == "pending_selection" || action == "image_cache_merge" ||
+			action == "database_cleanup" || action == "filename_sort_100k") {
+			return true;
+		}
+#endif
+		return false;
 	}
 } // namespace
 
@@ -539,13 +595,9 @@ int main(int argc, char** argv) {
 			std::filesystem::create_directory(home), "expected a fresh benchmark HOME");
 		std::filesystem::current_path(home);
 		const std::string_view action = argv[1];
-		if (action == "crc64_512m" && !(__builtin_cpu_supports("pclmul") && __builtin_cpu_supports("ssse3"))) {
+		if (benchmarkUnavailable(action)) {
 			return 77;
 		}
-		#ifndef BENCH_INTERACTIVE_BACKENDS
-		if (action == "verbose_sort" || action == "tab_completion" || action == "pending_selection" || action == "image_cache_merge" ||
-			action == "database_cleanup" || action == "filename_sort_100k") return 77;
-#endif
 		const auto elapsed = run(action);
 		require(elapsed > 0, "invalid elapsed time");
 		std::cout << elapsed << '\n';

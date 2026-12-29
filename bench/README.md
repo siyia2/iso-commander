@@ -52,7 +52,7 @@ collected in the dedicated `Benchmark notes` section when present.
 For meaningful comparisons use the same machine and compiler,
 close other workloads and repeat surprising results.
 
-The default run covers 34 benchmarks. Use --only with a name from --list.
+The default run covers 35 benchmarks. Use --only with a name from --list.
 The nine USB monitor rows run under usb and the three rendering rows under rendering.
 Backend and CLI times are milliseconds (ms). USB and rendering times are microseconds (us). To convert a
 512 MiB result into MiB/s, divide 512000 by the elapsed milliseconds.
@@ -72,6 +72,18 @@ The runner builds release binaries in each checkout.
 
 ## Backend benchmarks
 
+Import suffixes count files scanned. Merge suffixes count incoming entries,
+including duplicates. The old selectors `import`, `database_merge` and
+`image_cache_merge` remain aliases for `--only`.
+
+`bash bench/run.sh --only bg_import_40k --stats` times worker launch, history
+parsing, recursive discovery, persistence and join. Setup, pool initialization
+and checks of worker state and the complete database are outside the timer.
+Each sample uses a fresh database. A single saved root prevents widening the
+scan beyond the fixture. This measures neither multi-root grouping nor UI latency.
+Rebuild before using `--no-build` for this new workload.
+
+
 The C++ driver links the project's release objects. Each sample runs in a
 fresh process and uses a steady clock around the operation. Fixture setup
 and result checks are outside that interval. Checks include output bytes,
@@ -81,13 +93,14 @@ and task results.
 | Row | Work measured per sample |
 | --- | --- |
 | pending_selection | Resolve 1,000 staged paths against a reversed 100,000-path list ten times |
-| image_cache_merge | Merge 20,000 overlapping and 20,000 new paths into a 100,000-entry image cache, including snapshot and return-copy costs |
+| image_cache_merge_40k | Merge 20,000 overlapping and 20,000 new paths into a 100,000-entry image cache, including snapshot and return-copy costs |
 | database_cleanup | Validate up to 10,000 rows, with 10% missing files and 10% file symlinks; fit complete ten-row groups within the database byte limit |
 | filename_sort_100k | Naturally sort 100,000 shuffled paths by unique basenames |
+| bg_import_40k | Scan the same 40,000 files as CLI import from one saved root, persist and verify all 400 ISO paths |
 | sort_100k | Naturally sort 100,000 shuffled mixed-case alphanumeric paths |
 | filter_100k | Run four queries across 100,000 paths, including negation and alternatives |
 | database_load | Load 10,000 rows totaling 1,040,000 bytes |
-| database_merge | Submit 10,000 duplicates and 2,000 new paths to a 10,000-row database |
+| database_merge_12k | Submit 10,000 duplicates and 2,000 new paths to a 10,000-row database |
 | database_unchanged | Resubmit all 10,000 existing paths |
 | crc64_512m | Checksum a 512 MiB memory buffer against a known CRC-64 reference |
 | threadpool | Submit and retrieve 100,000 lightweight tasks on eight workers |
@@ -114,7 +127,7 @@ Fixture creation and result checks run separately.
 | empty_submissions | Submit 32 empty lines on an up-to-10,000-entry ISO selection screen and wait for each synchronized prompt; excludes startup and fixture creation |
 | pagination_refresh | Eight page round trips, live filter commit and a background refresh adding and removing matching entries in an up-to-10,000-entry database |
 | startup | Launch isocmd --version and capture its output |
-| import | Scan 40,000 files in 100 directories and import 400 ISO paths |
+| import_40k | Scan 40,000 files in 100 directories and import 400 ISO paths |
 | conversion_scan | Search that tree for convertible images with c2iso and find none |
 | c2iso | Convert a 73.5 MiB Mode 1 IMG into a 64 MiB ISO |
 

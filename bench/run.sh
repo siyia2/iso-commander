@@ -6,10 +6,10 @@ export LC_ALL=C
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 usb_keys=(idle_poll mount_status usb_event ignored_event mixed_burst_64 discover_0 discover_1 discover_32 mount_snapshot_32)
 render_keys=(render_progress_40 render_progress_120 render_list_long)
-cli_keys=(startup import conversion_scan c2iso empty_submissions pagination_refresh)
-core_keys=(sort_100k filter_100k database_load database_merge crc64_512m
+cli_keys=(startup import_40k conversion_scan c2iso empty_submissions pagination_refresh)
+core_keys=(bg_import_40k sort_100k filter_100k database_load database_merge_12k crc64_512m
            threadpool windows_detection daa_decode uif_decode database_unchanged
-           pending_selection image_cache_merge database_cleanup filename_sort_100k verbose_sort tab_completion)
+           pending_selection image_cache_merge_40k database_cleanup filename_sort_100k verbose_sort tab_completion)
 usage() {
     cat <<'HELP'
 Usage: bash bench/run.sh [--usb-only | --cli-only | --core-only | --only NAME]
@@ -35,7 +35,12 @@ while (($#)); do
         --only)
             [[ $mode == all && $# -ge 2 ]] || die 'Supply one benchmark name.'
             mode=single
-            chosen=$2
+            case $2 in
+                import) chosen=import_40k ;;
+                database_merge) chosen=database_merge_12k ;;
+                image_cache_merge) chosen=image_cache_merge_40k ;;
+                *) chosen=$2 ;;
+            esac
             shift ;;
         --list) printf '%s\n' usb rendering "${cli_keys[@]}" "${core_keys[@]}"; exit 0 ;;
         --baseline)
@@ -226,8 +231,8 @@ prepare_import() {
         touch "$folder"/{1..4}.iso "$folder"/{5..400}.txt
         printf '%s\n' "$folder"/{1..4}.iso
     done > paths
-    sort paths > import.expected
-    (( $(wc -c < import.expected) <= 1048576 )) || die "Import fixture exceeds database size limit."
+    sort paths > import_40k.expected
+    (( $(wc -c < import_40k.expected) <= 1048576 )) || die "Import fixture exceeds database size limit."
 }
 
 prepare_conversion() {
@@ -281,7 +286,7 @@ measure_cli() {
         return 0
     fi
     case $key in
-        import) args=(import --silent "$tree") ;;
+        import_40k) args=(import --silent "$tree") ;;
         conversion_scan) args=(c2iso --silent "$tree") ;;
         c2iso) args=(c2iso --silent "$image") ;;
         startup) args=(--version); wrapper=() ;;
@@ -306,7 +311,7 @@ measure_cli() {
         conversion_scan)
             [[ ! -s $db && ! -s cli.log ]] || die 'Unexpected conversion scan output.'
             [[ -z $(find "$tree" -name '*_*.iso' -print -quit) ]] || die 'Unexpected conversion.' ;;
-        import|c2iso)
+        import_40k|c2iso)
             if [[ -s cli.log ]]; then cat cli.log >&2; fi
             sort "$db" > actual
             cmp "$key.expected" actual || die "$key database mismatch."
@@ -320,13 +325,18 @@ measure_cli() {
 
 measure_core() {
     local repo=$1 key=$2 slot=$3 round=$4 elapsed rc
-    local sample=$work/core-$key
+    local sample=$work/core-$key action=$key
+    # Keep the existing driver protocol for --no-build comparisons.
+    case $key in
+        database_merge_12k) action=database_merge ;;
+        image_cache_merge_40k) action=image_cache_merge ;;
+    esac
     if [[ $key == database_cleanup ]]; then sample=$work/d; fi
     mkdir -p "$sample"
     rm -rf -- "$sample/sample-home"
     if elapsed=$(cd "$sample" && export HOME="$sample/sample-home" &&
             { if ((round == 0)); then export BENCH_REPORT_FIXTURE=1; else unset BENCH_REPORT_FIXTURE; fi; } && measured "$slot" "$key" "$round" timeout -k 5s 180s \
-            "$repo/build/release/bench-core" "$key" </dev/null); then
+            "$repo/build/release/bench-core" "$action" </dev/null); then
         record "$repo" "$key" "$slot" "$round" "$elapsed"
     else
         rc=$?
@@ -485,7 +495,10 @@ run_group() {
     case $kind in
         rendering) roots=("${render_roots[@]}") ;;
         usb) roots=("${usb_roots[@]}") ;;
-        import|conversion_scan) [[ -d $tree ]] || prepare_import ;;
+        import_40k|conversion_scan) [[ -d $tree ]] || prepare_import ;;
+        bg_import_40k)
+            [[ -d $tree ]] || prepare_import
+            roots=("${core_roots[@]}"); measure=measure_core ;;
         c2iso) prepare_conversion ;;
         startup|empty_submissions|pagination_refresh) ;;
         *) roots=("${core_roots[@]}"); measure=measure_core ;;
@@ -557,7 +570,8 @@ for kind in "${groups[@]}"; do
     rm -rf -- "$work/core-$kind"
     if [[ $kind == database_cleanup ]]; then rm -rf -- "$work/d"; fi
     case $kind in
-        conversion_scan) rm -rf -- "$tree" ;;
+        conversion_scan) if [[ " ${core[*]} " != *" bg_import_40k "* ]]; then rm -rf -- "$tree"; fi ;;
+        bg_import_40k) rm -rf -- "$tree" ;;
         c2iso) rm -f -- "$image" "$output" payload ;;
         empty_submissions|pagination_refresh) rm -rf -- "$work/p" ;;
     esac
