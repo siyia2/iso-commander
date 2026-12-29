@@ -341,9 +341,18 @@ namespace {
 			if constexpr (!iso) {
 				sort = &list.sort;
 			}
-			return processPaginationHelpAndDisplay(
+			const bool handled = processPaginationHelpAndDisplay(
 				input, PaginationPosition{pages, v.currentPage}, v.isFiltered, redraw, list.operation, *sort,
 				iso ? &state->refresh.isAtISOList : nullptr, visible(), state ? &state->refresh.filteringIndicator : nullptr);
+			if constexpr (iso) {
+				// Consume only an ISO refresh queued while the editor was paused for Help.
+				auto expected = PendingRefreshKind::IsoList;
+				if (input == "?" && !list.unmount &&
+					state->refresh.pendingRefreshKind.compare_exchange_strong(expected, PendingRefreshKind::None)) {
+					removeNonExistentPathsFromDatabase();
+				}
+			}
+			return handled;
 		}
 
 		/**

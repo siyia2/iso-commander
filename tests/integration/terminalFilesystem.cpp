@@ -75,6 +75,27 @@ namespace isocmd_tests {
 			CHECK(has(frame, "groupalpha1.iso") && !has(frame, "Syncing: NewISO"));
 		}
 
+		/** @brief Help must retain a completed refresh until the first list redraw. */
+		void checkRefreshDuringHelp(TerminalSession& term, const fs::path& source, const fs::path& db) {
+			const auto first = source/"groupalpha1.iso", hidden = source/"help.tmp";
+			fs::rename(first, hidden);
+			CHECK(has(workflowStep(term, "?", pausePrompt), "Selecting Files"));
+			CHECK(has(workflowStep(term, "\n", selectPrompt), "groupalpha1.iso"));
+			CHECK(has(readFile(db), first.string()));
+
+			CHECK(has(workflowStep(term, "R", selectPrompt), "Syncing: NewISO"));
+			CHECK(has(workflowStep(term, "?", pausePrompt), "Selecting Files"));
+			// Keep the blocking Help screen open past the watcher's 500 ms banner interval.
+			std::this_thread::sleep_for(std::chrono::seconds(1));
+			checkWorkflowPage(term, "\n", "Page 1/4", "groupalpha3.iso", "groupalpha1.iso");
+			CHECK(!has(readFile(db), first.string()));
+
+			fs::rename(hidden, first);
+			CHECK(has(workflowStep(term, "R", selectPrompt), "Syncing: NewISO"));
+			const auto restored = term.waitFor("groupalpha1.iso", term.output.size());
+			waitForInputRow(term, restored);
+		}
+
 		/** @brief Removing row one during refresh must not redirect an unfinished row-two copy. */
 		void checkRefreshSelection(TerminalSession& term, const fs::path& source) {
 			const auto first = source/"groupalpha1.iso", hidden = source/"offline.tmp";
@@ -433,6 +454,7 @@ namespace isocmd_tests {
 				checkWorkflowPagination(term, db);
 				checkRefreshBanner(term);
 				CHECK(readFile(db) == database);
+				checkRefreshDuringHelp(term, source, db);
 				checkRefreshSelection(term, source);
 				checkWorkflowFilterPreview(term);
 				checkWorkflowCommittedFilters(term);

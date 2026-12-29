@@ -70,10 +70,10 @@ PageAction navigatePage(std::string_view command, std::size_t total, std::size_t
 }
 
 namespace {
-	/** @brief Leave list mode while displaying selection help. */
+	/** @brief Keep the list active so the watcher can queue a refresh during Help. */
 	void handleHelpCommand(bool isUnmount, bool isMount, std::atomic<bool>* atList,
 		std::atomic<bool>* filtering) {
-		bool wasAtList = atList && atList->exchange(false);
+		bool wasAtList = atList && atList->load();
 		helpSelections(wasAtList, isUnmount, isMount);
 		if (filtering) {
 			filtering->store(false);

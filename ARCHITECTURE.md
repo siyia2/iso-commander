@@ -322,7 +322,9 @@ alive. Lists returned to callers own their paths. Normal ISO-list cleanup uses `
 final symbolic links, including links imported by older versions. It removes
 database rows only. Cleanup runs on entry to a non-unmount ISO selection session,
 after ISO operations in that session, and on pending ISO-list refresh events,
-not on ordinary selection-loop iterations. Pruning marks the list dirty and leaves
+not on ordinary selection-loop iterations. Selection Help keeps the ISO session active.
+A refresh queued during Help runs before the first list redraw on return.
+Pruning marks the list dirty and leaves
 the displayed snapshot intact until reload. This lets a committed filter detect
 new matches even when the same refresh removes stale rows. If the refreshed
 list is empty, dismissing the notice ends selection and discards any unfinished
