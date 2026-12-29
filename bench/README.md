@@ -1,11 +1,13 @@
 # Local ISO Commander checks
 
 Run these checks as an
-ordinary user from the project root. Bash 5+, GNU coreutils and the project's
+ordinary user from the project root. Bash 5+, GNU coreutils, awk and the project's
 usual GCC 15+ module toolchain are required. The PTY benchmark uses native C++ and POSIX APIs. No network access is needed.
 
 ```bash
 bash bench/run.sh
+bash bench/run.sh --stats
+bash bench/run.sh --storage /path/to/writable/directory
 bash bench/run.sh --usb-only
 bash bench/run.sh --only rendering
 bash bench/run.sh --only rendering --baseline ../iso-commander-8.0.142
@@ -89,6 +91,8 @@ and task results.
 | windows_detection | Scan two synthetic 8 MiB ISO images, one positive and one negative |
 | daa_decode | Decode 512 compressed 16 KiB chunks into an 8 MiB ISO |
 | uif_decode | Decode 4,096 compressed 2 KiB sectors into an 8 MiB ISO |
+| verbose_sort | 20,000 mixed-case failure messages through production verbose result emission; validates exact order |
+| tab_completion | Sort, deduplicate and compute the common prefix of 20,000 completion candidates using the production editor helper; excludes filesystem discovery and terminal painting |
 
 The CRC row skips CPUs without PCLMULQDQ or SSSE3. The runner recognizes
 older module names and the legacy database save API. The backend rows
@@ -98,12 +102,14 @@ skips that group for the affected checkout.
 ## CLI benchmarks
 
 CLI timings include process startup and any database persistence, except
-empty_submissions, which uses the existing private-lock terminal test app.
+empty_submissions and pagination_refresh, which use a native C++ PTY harness
+and the existing private-lock terminal test app.
 Fixture creation and result checks run separately.
 
 | Row | Work measured per sample |
 | --- | --- |
 | empty_submissions | Submit 32 empty lines on an up-to-10,000-entry ISO selection screen and wait for each synchronized prompt; excludes startup and fixture creation |
+| pagination_refresh | Eight page round trips, live filter commit and a background refresh adding and removing matching entries in an up-to-10,000-entry database |
 | startup | Launch isocmd --version and capture its output |
 | import | Scan 40,000 files in 100 directories and import 400 ISO paths |
 | conversion_scan | Search that tree for convertible images with c2iso and find none |
@@ -169,27 +175,18 @@ make clean. Run make again to restore the normal release executable afterward.
 - Use Bash for local orchestration and C++ for backend measurements. Exercise
   production entry points with isolated synthetic fixtures, and keep setup and
   result checks outside timed regions.
-- Avoid storage-intensive benchmarks such as repeated large file copies or bulk
-  moves. Prefer in-memory workloads or small temporary fixtures, and account for
-  cumulative writes across warm-ups, measured runs and both builds.
+- Avoid storage-intensive workloads in the default suite, such as repeated large
+  file copies or bulk moves. Prefer in-memory workloads or small temporary fixtures,
+  and account for cumulative writes across warm-ups, measured runs and both builds.
+  Optional storage probes run only when explicitly requested with `--storage DIR`.
 - Preserve skips for features unsupported on older releases. Report unexpected
   skips, build errors and incorrect results.
-
-### Additional interactive cases
-
-| Name | Workload |
-| --- | --- |
-| verbose_sort | 20,000 mixed-case failure messages through production verbose result emission; validates exact order |
-| tab_completion | Sort, deduplicate and compute the common prefix of 20,000 completion candidates using the production editor helper; excludes filesystem discovery and terminal painting |
-| pagination_refresh | Eight page round trips, live filter commit and a background refresh adding and removing matching entries in an up-to-10,000-entry database |
-
-The PTY cases use a native C++ harness and the private test application.
 
 ### Memory, dispersion and optional storage
 
 `--stats` adds minimum, maximum, median absolute deviation and population
 coefficient of variation for the same 16 measured samples. Timing units match
- the median column. The final RSS summary reports the maximum of the measured
+the median column. The final RSS summary reports the maximum of the measured
 samples (not the median). Monitor and rendering workloads share their respective
 processes, so their RSS is reported per group, not per individual case. PTY
 workloads report the application child's RSS; other workloads report the process
@@ -203,7 +200,7 @@ If no eligible workload was measured, the highest peak is reported as N/A.
 CLI timings now include the native measurement wrapper overhead; compare using
 this same driver for both revisions.
 
-`--storage DIR` optionally runs three single-sample 256 MiB regular-file
+`--storage DIR` is disabled by default and optionally runs three single-sample 256 MiB regular-file
 throughput tests in a private temporary directory on the selected filesystem:
 direct read, direct write with fdatasync (source may be cached), and direct copy
 with fdatasync. Output is checked byte-for-byte outside timing. Direct I/O must
