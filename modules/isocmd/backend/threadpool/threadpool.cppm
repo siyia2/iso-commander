@@ -46,6 +46,11 @@ export {
 	private:
 		alignas(64) std::atomic<std::uint64_t> task_state{0};
 
+		/** @brief Worker wait word, incremented by two with bit zero reserved for shutdown. */
+		std::atomic<std::uint32_t> workEpoch{0};
+		/** @brief Wake all workers after a limit change or retirement. */
+		void wakeAllWorkers();
+
 		static constexpr std::uint64_t PENDING_ONE = std::uint64_t(1) << 32;
 		static constexpr std::uint64_t ACTIVE_ONE  = std::uint64_t(1);
 		static constexpr std::uint64_t STOP_BIT    = std::uint64_t(1) << 31;
@@ -149,7 +154,7 @@ export {
 		void runTask(MoveOnlyTask& task);
 
 		/**
-		 * @brief Claim queued tasks until shutdown, waiting on the packed task state when idle.
+		 * @brief Claim queued tasks until shutdown, waiting on workEpoch when idle.
 		 */
 		void workerThread(std::size_t index);
 

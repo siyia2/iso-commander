@@ -191,8 +191,18 @@ bool ThreadPool::TaskQueue::dequeue(MoveOnlyTask& result) {
  */
 void ThreadPool::submitTask(MoveOnlyTask task) {
 	task_queue.enqueuePrepared(std::move(task));
-	task_state.fetch_add(PENDING_ONE, std::memory_order_release);
-	task_state.notify_one();
+	const auto prev = task_state.fetch_add(PENDING_ONE, std::memory_order_release);
+	// Already active or previously signalled workers can cover a full pool.
+	if (activeFromState(prev) + std::uint64_t{pendingFromState(prev)} < limitFromState(prev)) {
+		workEpoch.fetch_add(2, std::memory_order_release);
+		workEpoch.notify_one();
+	}
+}
+
+/** @brief Make every sleeping worker recheck the limit after resizing. */
+void ThreadPool::wakeAllWorkers() {
+	workEpoch.fetch_add(2, std::memory_order_release);
+	workEpoch.notify_all();
 }
 
 /**
@@ -235,8 +245,8 @@ bool ThreadPool::retireWorker(std::size_t index) {
 		return false;
 	}
 	workers[index].running = false;
-	// A submission may have notified this retiring worker instead of an eligible one.
-	task_state.notify_all();
+	// A retiring worker may have consumed a wake or freed capacity after a shrink.
+	wakeAllWorkers();
 	return true;
 }
 
@@ -248,6 +258,8 @@ bool ThreadPool::retireWorker(std::size_t index) {
  */
 void ThreadPool::workerThread(std::size_t index) {
 	while (true) {
+		// Snapshot before checking the predicate so a racing wake cannot be lost.
+		const auto epoch = workEpoch.load(std::memory_order_acquire);
 		std::uint64_t current_state = task_state.load(std::memory_order_acquire);
 		if (stopFromState(current_state)) {
 			return;
@@ -260,7 +272,7 @@ void ThreadPool::workerThread(std::size_t index) {
 			continue;
 		}
 		if (pendingFromState(current_state) == 0 || activeFromState(current_state) >= limit) {
-			task_state.wait(current_state, std::memory_order_relaxed);
+			workEpoch.wait(epoch, std::memory_order_relaxed);
 			continue;
 		}
 
@@ -298,7 +310,7 @@ void ThreadPool::publishLimit(std::size_t n) {
 		(state & ~LIMIT_MASK) | (std::uint64_t(n) << LIMIT_SHIFT),
 		std::memory_order_acq_rel, std::memory_order_relaxed)) {
 	}
-	task_state.notify_all();
+	wakeAllWorkers();
 }
 
 /** @brief Collect workers that have committed to retirement, skipping busy slots. */
@@ -399,7 +411,9 @@ void ThreadPool::waitAllTasksCompleted() {
 void ThreadPool::shutdown() {
 	std::lock_guard owner(lifecycleMutex);
 	task_state.fetch_or(STOP_BIT, std::memory_order_release);
-	task_state.notify_all();
+	// Reserve bit zero for shutdown so even an epoch wrap cannot hide it.
+	workEpoch.fetch_or(1, std::memory_order_release);
+	workEpoch.notify_all();
 
 	for (auto& worker : workers) {
 		if (worker.thread.joinable()) {

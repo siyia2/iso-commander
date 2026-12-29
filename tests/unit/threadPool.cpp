@@ -409,6 +409,34 @@ namespace isocmd_tests {
 		CHECK(pool.threadCount() == count);
 	}
 
+	/** @brief An idle observer must not consume the wake needed by a second worker. */
+	static void checkIdleObserver() {
+		ThreadPool pool(2);
+		std::latch started(1), release(1), observing(1);
+		auto first = pool.enqueue([&] { started.count_down(); release.wait(); });
+		started.wait();
+		auto observer = std::async(std::launch::async, [&] {
+			observing.count_down();
+			pool.waitAllTasksCompleted();
+		});
+		observing.wait();
+		int completed = 0;
+		while (completed < 64) {
+			auto job = pool.enqueue([i = completed] { return i; });
+			if (job.wait_for(std::chrono::seconds(5)) != std::future_status::ready || job.get() != completed) {
+				break;
+			}
+			++completed;
+		}
+		const auto status = observer.wait_for(std::chrono::seconds(0));
+		release.count_down();
+		first.get();
+		observer.get();
+		CHECK(completed == 64);
+		CHECK(status == std::future_status::timeout);
+		CHECK(pool.isIdle());
+	}
+
 	/** @brief Shrink while all workers are busy; no running or queued work may be lost. */
 	static void checkBusyShrink() {
 		ThreadPool pool(4);
@@ -572,6 +600,7 @@ namespace isocmd_tests {
 				submit.get();
 			}
 		}
+		checkIdleObserver();
 		checkLiveResize();
 		checkResizeShutdown();
 		checkPendingShutdown();

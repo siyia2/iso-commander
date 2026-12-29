@@ -924,6 +924,7 @@ queue is destroyed after all workers join.
 | Concern | Contract |
 | --- | --- |
 | Submission | Concurrent producers may submit while the pool is running. Link the queue node before publishing its pending credit. |
+| Worker wakeups | Workers snapshot a 32-bit notification counter before checking the packed state. Submissions signal one worker only while the previous active and pending counts total less than the limit. Resize and retirement wake all workers. Shutdown sets a dedicated bit in the counter. Idle observers wait separately on the packed state. |
 | Claim | A single CAS transfers one pending credit to active without changing the stop bit or worker limit; it cannot claim above that limit. Credits are aggregate, not tied to particular nodes. |
 | Completion | Release the active credit after invocation; notify idle waiters on the transition to zero pending and active credits. |
 | Idle | A snapshot, not a barrier against future submissions. Never wait for global idle from a pool worker. |
