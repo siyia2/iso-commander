@@ -8,6 +8,9 @@ import std;
 #if __has_include("modules/isocmd/backend/config/paths.cppm")
 import isocmd.backend.platform.posix;
 import isocmd.backend.config.paths;
+#define BENCH_EXTENDED_CORE
+import isocmd.backend.converters.mdf2iso;
+import isocmd.backend.write2usb.state.task;
 import isocmd.backend.converters.api;
 import isocmd.backend.converters.daa2iso;
 import isocmd.backend.database.storage;
@@ -39,6 +42,7 @@ import isocmd.backend.converters.shared.imageFormat;
 import isocmd.platform.posix;
 import isocmd.infra.paths;
 import isocmd.converters.daa2iso;
+import isocmd.converters.mdf2iso;
 import isocmd.filter.backend.filterQuery;
 import isocmd.util.sort;
 import isocmd.threadpool.threadpool;
@@ -144,13 +148,17 @@ namespace {
 	}
 
 #ifdef BENCH_BG_IMPORT
-	/** @brief Time one saved root through worker completion and database persistence. */
-	long long backgroundImport() {
+	/** @brief Time the same worker lifecycle with one root or overlapping saved roots. */
+	long long backgroundImport(bool grouped) {
 		const auto work = std::filesystem::current_path().parent_path().parent_path();
 		const auto root = (work / "tree").string();
-		require(root.find_first_of(";\r\n") == std::string::npos, "unsupported history path delimiter");
+		require(grouped || root.find_first_of(";\r\n") == std::string::npos, "unsupported history path delimiter");
 		std::filesystem::create_directories(GlobalState::databaseDirectory);
-		put(GlobalState::historyFilePath, root + "\n");
+		if (grouped) {
+			std::filesystem::copy_file(work / "grouped.history", GlobalState::historyFilePath);
+		} else {
+			put(GlobalState::historyFilePath, root + "\n");
+		}
 		auto state = std::make_shared<RefreshState>();
 		state->workers.isImportRunning = true;
 		getStaticThreadPool();
@@ -162,7 +170,7 @@ namespace {
 			"background import did not finish");
 		Rows actual, expected;
 		loadFromDatabase(actual);
-		std::ifstream manifest(work / "import_40k.expected");
+		std::ifstream manifest(work / (grouped ? "grouped.expected" : "import_40k.expected"));
 		for (std::string line; std::getline(manifest, line);) {
 			expected.push_back(line);
 		}
@@ -354,6 +362,70 @@ namespace {
 		return elapsed;
 	}
 
+#ifdef BENCH_EXTENDED_CORE
+	/** @brief Exercise file opening, four buffered reads, CRC comparison and progress completion. */
+	long long fileVerification() {
+		constexpr std::size_t size = 16 * mib;
+		const std::filesystem::path file = "readback.iso";
+		std::string data(size, '\0');
+		for (std::size_t i = 0; i < size; ++i) {
+			data[i] = static_cast<char>(i & 255);
+		}
+		put(file, data);
+		// Independent bitwise CRC-64/ECMA-182 over 65536 repetitions of bytes 0..255.
+		constexpr std::uint64_t reference = 0x627c42cbda84e7b8ULL;
+		std::vector<char> buffer(4 * mib);
+		ProgressInfo row("test", "fixture", "16 MiB", "source");
+		row.bytesWritten = size;
+		usb_verify::ReadbackProgress progress(row, size);
+		bool ok = false;
+		const auto elapsed = timed([&] {
+			ok = usb_verify::verifyFile(file, size, reference, buffer.data(), buffer.size(), progress)
+				&& progress.finish();
+		});
+		require(ok && row.bytesVerified == size && row.completed && row.progress == 100, "file verification failed");
+		return elapsed;
+	}
+
+	/** @brief Change worker limits while dispatching batches of differently sized sorts. */
+	long long resizePool() {
+		ThreadPool pool(2);
+		std::vector<std::vector<unsigned>> batches(1024);
+		std::mt19937 random(145);
+		for (std::size_t i = 0; i < batches.size(); ++i) {
+			auto& batch = batches[i];
+			batch.resize(128u << (i % 5));
+			std::iota(batch.begin(), batch.end(), 0u);
+			std::ranges::shuffle(batch, random);
+		}
+		std::vector<std::future<void>> jobs;
+		jobs.reserve(batches.size());
+		constexpr std::array limits{8u, 3u, 6u, 2u};
+		std::array<std::size_t, limits.size()> observed{};
+		const auto elapsed = timed([&] {
+			for (std::size_t i = 0; i < batches.size(); ++i) {
+				jobs.push_back(pool.enqueue([&, i] { std::ranges::sort(batches[i]); }));
+				if ((i + 1) % 256 == 0) {
+					const auto step = i / 256;
+					pool.resize(limits[step]);
+					observed[step] = pool.threadCount();
+				}
+			}
+			for (auto& job : jobs) {
+				job.get();
+			}
+			pool.waitAllTasksCompleted();
+		});
+		require(std::ranges::equal(observed, limits), "worker limit mismatch");
+		for (const auto& batch : batches) {
+			for (std::size_t i = 0; i < batch.size(); ++i) {
+				require(batch[i] == i, "resized pool lost work");
+			}
+		}
+		return elapsed;
+	}
+#endif
+
 	/** @brief Include submission, scheduling and retrieval of all 100000 results. */
 	long long tasks() {
 		ThreadPool pool(8);
@@ -406,6 +478,11 @@ namespace {
 		}
 	}
 
+} // namespace
+
+#include "conversion.h"
+
+namespace {
 	/** @brief Decode the existing independent compressed test vectors. */
 	std::string fromHex(std::string_view hex) {
 		auto digit = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
@@ -416,20 +493,30 @@ namespace {
 		return data;
 	}
 
-	/** @brief DAA v1.00 with 512 compressed 16 KiB chunks from tests/converters/daa.cpp. */
-	std::string daaFixture() {
-		const auto block = fromHex(
+	/** @brief DAA v1.00 DEFLATE or GBI v1.10 LZMA1 from tests/converters/daa.cpp. */
+	std::string daaFixture(bool gbi) {
+		const auto block = fromHex(gbi ?
+			"00261685bc45f128cb99fc39e5a7deecbcdefa44ffee3d1fea411f2f85b7c86e26b0aac6f99d8c9ce81af49806b4a73503d950fe6b870ab0fc06dd452616a6f5176743b3575032289b847454b58567d978ffffc0c68000" :
 			"edc8b10d80200000304fe11d26062e20911013230626aec72f9cdab131a7306a1b75ceab3fe12debeee53c76f4de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7beffd6fff01");
-		std::string archive(76 + 512 * 3, '\0');
-		archive.replace(0, 3, "DAA");
+		const unsigned indexSize = 512 * (gbi ? 2 : 3);
+		std::string archive(76 + indexSize, '\0');
+		archive.replace(0, 3, gbi ? "GBI" : "DAA");
 		field(archive, 16, 76);
-		field(archive, 20, 0x100);
+		field(archive, 20, gbi ? 0x110 : 0x100);
 		field(archive, 24, archive.size());
 		field(archive, 28, 1);
-		field(archive, 36, 16384);
+		field(archive, 36, gbi ? 0x100001 : 16384);
+		if (gbi) {
+			archive[61] = (4 << 3) | 2;
+			archive.replace(63, 5, "\x5d\0\0\x01\0", 5);
+		}
 		field(archive, 40, 8 * mib, 8);
 		for (int i = 0; i < 512; ++i) {
-			field(archive, 77 + 3 * i, block.size(), 2);
+			if (gbi) {
+				field(archive, 76 + 2 * i, block.size() - 5, 2);
+			} else {
+				field(archive, 77 + 3 * i, block.size(), 2);
+			}
 			archive += block;
 		}
 		field(archive, 48, archive.size(), 8);
@@ -441,6 +528,12 @@ namespace {
 			}
 		}
 		field(archive, 72, ~crc);
+		if (gbi) {
+			for (unsigned i = 76; i < 76 + indexSize; ++i) {
+				const auto byte = static_cast<unsigned char>(archive[i]);
+				archive[i] = static_cast<char>((byte ^ (indexSize >> 2)) + (~crc & 255));
+			}
+		}
 		return archive;
 	}
 
@@ -473,10 +566,12 @@ namespace {
 	}
 
 	/** @brief Include container parsing and ISO output and verify the complete decoded payload. */
-	long long decode(bool daa) {
-		const std::string source = daa ? "sample.daa" : "sample.uif";
+	long long decode(std::string_view format) {
+		const bool daa = format != "uif";
+		const bool gbi = format == "gbi";
+		const auto source = "sample." + std::string(format);
 		const std::string dest = "decoded.iso";
-		put(source, daa ? daaFixture() : uifFixture());
+		put(source, daa ? daaFixture(gbi) : uifFixture());
 		std::atomic<std::size_t> bytes{};
 		bool success = false;
 		const auto elapsed = timed([&] {
@@ -486,7 +581,7 @@ namespace {
 		if (daa) {
 			std::string expected;
 			while (expected.size() < 16384) {
-				expected += "ISO regression payload\0\xff"sv;
+				expected += gbi ? "LZMA regression payload\0\xff"sv : "ISO regression payload\0\xff"sv;
 			}
 			expected.resize(16384);
 			checkBlocks(dest, expected, 512);
@@ -548,11 +643,22 @@ namespace {
 			{"database_cleanup", databaseCleanup}, {"filename_sort_100k", filenameSorting},
 #endif
 #ifdef BENCH_BG_IMPORT
-			{"bg_import_40k", backgroundImport},
+			{"bg_import_40k", [] { return backgroundImport(false); }},
+			{"bg_import_grouped", [] { return backgroundImport(true); }},
 #endif
+#ifdef BENCH_EXTENDED_CORE
+			{"verify_file_16m", fileVerification}, {"threadpool_resize", resizePool},
+#endif
+			{"mdf_decode", [] { return extractImage("mdf", convertMdfToIso); }},
+			{"nrg_decode", [] { return extractImage("nrg", convertNrgToIso); }},
+			{"bwi_decode", [] { return extractImage("bwi", convertB5iToIso); }},
+			{"b5i_decode", [] { return extractImage("b5i", convertB5iToIso); }},
+			{"cdi_decode", [] { return extractImage("cdi", convertCdiToIso); }},
+			{"pdi_decode", [] { return extractImage("pdi", convertPdiToIso); }},
 			{"sort_100k", sorting}, {"filter_100k", filtering},
 			{"threadpool", tasks}, {"windows_detection", detection}, {"crc64_512m", checksum},
-			{"daa_decode", [] { return decode(true); }}, {"uif_decode", [] { return decode(false); }}
+			{"gbi_decode", [] { return decode("gbi"); }},
+			{"daa_decode", [] { return decode("daa"); }}, {"uif_decode", [] { return decode("uif"); }}
 		};
 		for (const auto& [name, work] : cases) {
 			if (name == action) {
@@ -566,17 +672,25 @@ namespace {
 
 	/** @brief Skip workloads whose CPU features or backend APIs are unavailable. */
 	bool benchmarkUnavailable(std::string_view action) {
-		if (action == "crc64_512m" && !(__builtin_cpu_supports("pclmul") && __builtin_cpu_supports("ssse3"))) {
+		if ((action == "crc64_512m" || action == "verify_file_16m") && !(__builtin_cpu_supports("pclmul") && __builtin_cpu_supports("ssse3"))) {
 			return true;
 		}
+#ifndef BENCH_EXTENDED_CORE
+		if (action == "threadpool_resize" || action == "verify_file_16m") {
+			return true;
+		}
+#endif
 #ifndef BENCH_BG_IMPORT
-		if (action == "bg_import_40k") {
+		if (action == "bg_import_40k" || action == "bg_import_grouped") {
 			return true;
 		}
 #endif
 #ifndef BENCH_INTERACTIVE_BACKENDS
-		if (action == "verbose_sort" || action == "tab_completion" || action == "pending_selection" || action == "image_cache_merge" ||
-			action == "database_cleanup" || action == "filename_sort_100k") {
+		static constexpr std::string_view interactive[] = {
+			"verbose_sort", "tab_completion", "pending_selection", "image_cache_merge",
+			"database_cleanup", "filename_sort_100k"
+		};
+		if (std::ranges::contains(interactive, action)) {
 			return true;
 		}
 #endif

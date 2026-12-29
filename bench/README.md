@@ -52,8 +52,8 @@ collected in the dedicated `Benchmark notes` section when present.
 For meaningful comparisons use the same machine and compiler,
 close other workloads and repeat surprising results.
 
-The default run covers 35 benchmarks. Use --only with a name from --list.
-The nine USB monitor rows run under usb and the three rendering rows under rendering.
+The default run covers 47 benchmarks. Use --only with a name from --list.
+The 37 selectors expand to 47 timing rows. The nine USB monitor rows run under usb and the three rendering rows under rendering.
 Backend and CLI times are milliseconds (ms). USB and rendering times are microseconds (us). To convert a
 512 MiB result into MiB/s, divide 512000 by the elapsed milliseconds.
 
@@ -70,6 +70,12 @@ TMPDIR to its private run directory. Optional `--storage DIR` fixtures remain
 on the explicitly selected filesystem so that storage measurements are meaningful.
 The runner builds release binaries in each checkout.
 
+The grouped background scan also needs 4,000 files under a private
+`/tmp/isocmd-groups.XXXXXXXX` directory. Each group starts at the third path
+component so prefix expansion stays inside the fixture. The runner removes it
+after the workload and on exit. The filesystem backing /tmp can differ from
+the one holding the checkout.
+
 ## Backend benchmarks
 
 Import suffixes count files scanned. Merge suffixes count incoming entries,
@@ -80,8 +86,12 @@ including duplicates. The old selectors `import`, `database_merge` and
 parsing, recursive discovery, persistence and join. Setup, pool initialization
 and checks of worker state and the complete database are outside the timer.
 Each sample uses a fresh database. A single saved root prevents widening the
-scan beyond the fixture. This measures neither multi-root grouping nor UI latency.
-Rebuild before using `--no-build` for this new workload.
+scan beyond the fixture. The companion `bg_import_grouped` benchmark uses
+the same timer with two parent roots and 19 explicit descendants per parent.
+History includes semicolon lists, duplicates and trailing slashes. The 20th
+child of each parent is absent from history so a descendants-only scan fails
+validation. Neither row measures the TUI repaint. Rebuild before using
+`--no-build` with new workloads.
 
 
 The C++ driver links the project's release objects. Each sample runs in a
@@ -97,35 +107,55 @@ and task results.
 | database_cleanup | Validate up to 10,000 rows, with 10% missing files and 10% file symlinks; fit complete ten-row groups within the database byte limit |
 | filename_sort_100k | Naturally sort 100,000 shuffled paths by unique basenames |
 | bg_import_40k | Scan the same 40,000 files as CLI import from one saved root, persist and verify all 400 ISO paths |
+| bg_import_grouped | Import 400 ISO paths from 4,000 files under two overlapping sets of saved roots and validate the entire database |
 | sort_100k | Naturally sort 100,000 shuffled mixed-case alphanumeric paths |
 | filter_100k | Run four queries across 100,000 paths, including negation and alternatives |
 | database_load | Load 10,000 rows totaling 1,040,000 bytes |
 | database_merge_12k | Submit 10,000 duplicates and 2,000 new paths to a 10,000-row database |
 | database_unchanged | Resubmit all 10,000 existing paths |
 | crc64_512m | Checksum a 512 MiB memory buffer against a known CRC-64 reference |
+| verify_file_16m | Open and verify a freshly written 16 MiB regular file with a 4 MiB buffer, check a known CRC, close the file and finish progress reporting |
+| threadpool_resize | Submit 1,024 shuffled batches of 128 to 2,048 integers, change the worker limit from 2 to 8, 3, 6 and 2 during submission, join and check every sorted batch |
 | threadpool | Submit and retrieve 100,000 lightweight tasks on eight workers |
 | windows_detection | Scan two synthetic 8 MiB ISO images, one positive and one negative |
 | daa_decode | Decode 512 compressed 16 KiB chunks into an 8 MiB ISO |
+| gbi_decode | Decode 512 LZMA1 chunks from a GBI v1.10 image with an encoded index |
+| mdf_decode | Extract 4,096 Mode 1 sectors from a 2,352-byte MDF layout |
+| nrg_decode | Select and copy a nonzero-offset ETN2 data track with a NER5 footer |
+| b5i_decode | Detect BlindWrite B5I and skip its 150-sector pregap |
+| bwi_decode | Detect the BWI signature and preserve the first sector without a pregap |
+| cdi_decode | Extract a raw DiscJuggler track with a pregap and volume descriptor |
+| pdi_decode | Parse a 304-byte PDI header and extract the raw sector payloads |
 | uif_decode | Decode 4,096 compressed 2 KiB sectors into an 8 MiB ISO |
 | verbose_sort | 20,000 mixed-case failure messages through production verbose result emission; validates exact order |
 | tab_completion | Sort, deduplicate and compute the common prefix of 20,000 completion candidates using the production editor helper; excludes filesystem discovery and terminal painting |
 
-The CRC row skips CPUs without PCLMULQDQ or SSSE3. The runner recognizes
+Each backend conversion times parsing, extraction and ISO output. It verifies
+all 8 MiB and the progress byte count after timing. These fixtures sample
+one layout per row. The converter tests cover additional variants and errors.
+
+Both CRC rows skip CPUs without PCLMULQDQ or SSSE3. The file verification
+row uses the production buffered readback path and can hit the page cache.
+It cannot measure physical USB throughput or prove persistence on media.
+Older trees with the pre-backend module layout skip file verification and pool
+resizing. The conversion rows also support the older converter module names. The runner recognizes
 older module names and the legacy database save API. The backend rows
 share one driver, so a missing required backend detected before compilation
 skips that group for the affected checkout.
 
 ## CLI benchmarks
 
-CLI timings include process startup and any database persistence, except
-empty_submissions and pagination_refresh, which use a native C++ PTY harness
-and the existing private-lock terminal test app.
+Ordinary CLI timings include process startup and database persistence.
+The four interactive rows use a native C++ PTY harness and the existing
+private-lock terminal test app. They exclude startup and fixture creation.
 Fixture creation and result checks run separately.
 
 | Row | Work measured per sample |
 | --- | --- |
 | empty_submissions | Submit 32 empty lines on an up-to-10,000-entry ISO selection screen and wait for each synchronized prompt; excludes startup and fixture creation |
 | pagination_refresh | Eight page round trips, live filter commit and a background refresh adding and removing matching entries in an up-to-10,000-entry database |
+| render_pages_pty | Alternate Page Down and Page Up 16 times through synchronized 120-column PTY prompts. Validate all 400 displayed rows and page numbers after timing |
+| tab_filesystem_pty | Press Tab on the second path in a semicolon list, scan 2,048 unrelated files and one matching directory, then check the completed line and slash after repaint |
 | startup | Launch isocmd --version and capture its output |
 | import_40k | Scan 40,000 files in 100 directories and import 400 ISO paths |
 | conversion_scan | Search that tree for convertible images with c2iso and find none |
@@ -151,6 +181,8 @@ The progress cases use `clippedPrefix` when available and the original
 `clipToWidth` plus `visibleWidth` path on earlier checkouts. Trees lacking the
 required text-width module are skipped. The measurements exclude fixture
 creation, device discovery, terminal output and terminal emulator redraws.
+Use `--only render_pages_pty` to include navigation, production rendering
+and PTY transfer. A PTY does not measure the graphical emulator's paint time.
 
 ## USB benchmarks
 

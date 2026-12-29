@@ -6,10 +6,11 @@ export LC_ALL=C
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 usb_keys=(idle_poll mount_status usb_event ignored_event mixed_burst_64 discover_0 discover_1 discover_32 mount_snapshot_32)
 render_keys=(render_progress_40 render_progress_120 render_list_long)
-cli_keys=(startup import_40k conversion_scan c2iso empty_submissions pagination_refresh)
+cli_keys=(startup import_40k conversion_scan c2iso empty_submissions pagination_refresh render_pages_pty tab_filesystem_pty)
 core_keys=(bg_import_40k sort_100k filter_100k database_load database_merge_12k crc64_512m
            threadpool windows_detection daa_decode uif_decode database_unchanged
-           pending_selection image_cache_merge_40k database_cleanup filename_sort_100k verbose_sort tab_completion)
+           pending_selection image_cache_merge_40k database_cleanup filename_sort_100k verbose_sort tab_completion
+           bg_import_grouped verify_file_16m threadpool_resize mdf_decode nrg_decode b5i_decode bwi_decode cdi_decode pdi_decode gbi_decode)
 usage() {
     cat <<'HELP'
 Usage: bash bench/run.sh [--usb-only | --cli-only | --core-only | --only NAME]
@@ -120,6 +121,13 @@ render_supported() {
         grep -q 'visibleWidth(' "$interface"
 }
 
+is_pty() {
+    case $1 in
+        empty_submissions|pagination_refresh|render_pages_pty|tab_filesystem_pty) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 render_roots=()
 usb_roots=()
 core_roots=()
@@ -128,7 +136,7 @@ for repo in "${roots[@]}"; do
     db_flag=
     if ((${#cli[@]})); then
         for key in "${cli[@]}"; do
-            if [[ $key == empty_submissions || $key == pagination_refresh ]]; then
+            if is_pty "$key"; then
                 if grep -q '^TEST_MENU_BIN :=' "$repo/Makefile"; then
                     [[ " ${targets[*]} " == *" benchmark-empty-submissions "* ]] || targets+=(benchmark-empty-submissions)
                 fi
@@ -185,11 +193,16 @@ fixture_root="$here/temp_bench_files"
 [[ ! -L $fixture_root ]] || die 'temp_bench_files must not be a symbolic link.'
 mkdir -p -- "$fixture_root"
 work=$(mktemp -d -- "$fixture_root/run.XXXXXXXX")
-trap 'rm -rf -- "$work"' EXIT
+group_tree=
+cleanup() {
+    rm -rf -- "$work"
+    if [[ -n $group_tree ]]; then rm -rf -- "$group_tree"; fi
+}
+trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 for key in "${cli[@]}"; do
-    if [[ $key == empty_submissions || $key == pagination_refresh ]]; then
+    if is_pty "$key"; then
         "${CXX:-g++}" -std=c++23 -O2 -Wall -Wextra "$here/empty_submissions.cpp" -o "$work/bench-pty" -lutil || die "PTY benchmark build failed"
         break
     fi
@@ -221,6 +234,23 @@ tree=$work/tree
 image=$work/sample.img
 output=$work/sample_img.iso
 db=$HOME/.local/share/isocmd/database/iso_commander_database.txt
+
+# Widening a history root to three components must remain inside a private directory.
+prepare_grouped() {
+    local group folder
+    for group in "$group_tree"/{alpha,beta}; do
+        mkdir "$group"
+        printf '%s;%s/1;%s/1/\n' "$group" "$group" "$group" >> grouped.history
+        for folder in "$group"/{1..20}; do
+            mkdir "$folder"
+            touch "$folder"/{1..10}.iso "$folder"/{11..100}.txt
+            printf '%s\n' "$folder"/{1..10}.iso
+            # One unsaved sibling in each group requires scanning the ancestor too.
+            if [[ ${folder##*/} != 20 ]]; then printf '%s\n' "$folder" >> grouped.history; fi
+        done
+    done > grouped.paths
+    sort grouped.paths > grouped.expected
+}
 
 prepare_import() {
     local d folder
@@ -269,7 +299,7 @@ record() {
 measure_cli() {
     local repo=$1 key=$2 slot=$3 round=$4 start stop elapsed rc
     local -a args wrapper=(timeout -k 5s 90s)
-    if [[ $key == empty_submissions || $key == pagination_refresh ]]; then
+    if is_pty "$key"; then
         local binary=$repo/build/release/tests/isocmd-menu-test
         if [[ ! -x $binary && $round == 0 ]]; then
             printf 'SKIP %s: private terminal fixture unavailable in %s\n' "$key" "$repo"
@@ -499,8 +529,11 @@ run_group() {
         bg_import_40k)
             [[ -d $tree ]] || prepare_import
             roots=("${core_roots[@]}"); measure=measure_core ;;
+        bg_import_grouped)
+            prepare_grouped
+            roots=("${core_roots[@]}"); measure=measure_core ;;
         c2iso) prepare_conversion ;;
-        startup|empty_submissions|pagination_refresh) ;;
+        startup|empty_submissions|pagination_refresh|render_pages_pty|tab_filesystem_pty) ;;
         *) roots=("${core_roots[@]}"); measure=measure_core ;;
     esac
     collect "$kind" 0 "$measure"
@@ -562,6 +595,9 @@ if ((${#core_roots[@]})); then groups+=("${core[@]}"); fi
 all_roots=("${roots[@]}")
 failed=()
 for kind in "${groups[@]}"; do
+    if [[ $kind == bg_import_grouped ]]; then
+        group_tree=$(mktemp -d /tmp/isocmd-groups.XXXXXXXX)
+    fi
     # Keep errexit active inside each group while allowing the next group to run.
     set +e
     (set -e; run_group "$kind") 2> "$work/group-error"
@@ -573,7 +609,8 @@ for kind in "${groups[@]}"; do
         conversion_scan) if [[ " ${core[*]} " != *" bg_import_40k "* ]]; then rm -rf -- "$tree"; fi ;;
         bg_import_40k) rm -rf -- "$tree" ;;
         c2iso) rm -f -- "$image" "$output" payload ;;
-        empty_submissions|pagination_refresh) rm -rf -- "$work/p" ;;
+        bg_import_grouped) rm -rf -- "$group_tree"; group_tree= ;;
+        empty_submissions|pagination_refresh|render_pages_pty|tab_filesystem_pty) rm -rf -- "$work/p" ;;
     esac
     if ((rc != 0)); then
         failed+=("$kind")
