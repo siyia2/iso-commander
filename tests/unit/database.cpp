@@ -7,19 +7,17 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.infra.paths;
-import isocmd.infra.isoList;
-import isocmd.infra.cancellation;
-import isocmd.database.refreshReport;
-import isocmd.database.databaseOps;
+import isocmd.backend.config.paths;
+import isocmd.backend.database.isoList;
+import isocmd.backend.infra.cancellation;
+import isocmd.backend.database.refresh;
+import isocmd.backend.database.storage;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Verify that the serialized database fits its byte budget.
 	 */
 	static void testDatabaseByteLimit() {
-
 		// Each synthetic path occupies exactly 1024 serialized bytes, including
 		// the newline. The UTF-8 character must count as bytes, not code points.
 		std::vector<std::string> paths;
@@ -28,7 +26,8 @@ namespace isocmd_tests {
 			path.append(1023 - path.size() - 4, 'x');
 			paths.push_back(path + ".iso");
 		}
-		CHECK(saveToDatabase(paths, nullptr));
+		CHECK(saveToDatabase(paths).status == DatabaseSaveStatus::Updated);
+		CHECK(saveToDatabase({"/a\n/b.iso", "/a\r.iso", std::string("/a\0b", 4)}).status == DatabaseSaveStatus::Unchanged);
 		CHECK(fs::file_size(GlobalState::databaseFilePath) == GlobalState::maxDatabaseSize);
 		std::vector<std::string> loaded;
 		loadFromDatabase(loaded);
@@ -37,23 +36,22 @@ namespace isocmd_tests {
 		// Any additional entry would exceed the limit. Evict a whole oldest
 		// entry, keeping insertion order and all newer paths intact.
 		const std::string added = "/new.iso";
-		CHECK(saveToDatabase({added}, nullptr));
+		const auto mixed = saveToDatabase({"/bad\r.iso", added, std::string("/bad\0.iso", 9), "/bad\n.iso", added});
+		CHECK(mixed.status == DatabaseSaveStatus::Updated && mixed.added == 1);
 		paths.erase(paths.begin());
 		paths.push_back(added);
 		loadFromDatabase(loaded);
 		CHECK(loaded == paths);
 		CHECK(fs::file_size(GlobalState::databaseFilePath) ==
 			GlobalState::maxDatabaseSize - 1024 + added.size() + 1);
-		CHECK(!saveToDatabase({added}, nullptr));
+		CHECK(saveToDatabase({added}).status == DatabaseSaveStatus::Unchanged);
 		fs::remove(GlobalState::databaseFilePath);
-
 	}
 
 	/**
 	 * @brief Check which entries survive cleanup of an oversized database.
 	 */
 	static void testOversizedDatabaseCleanup() {
-
 		TempDir tmp;
 		const std::string oldest = (tmp.path / "oldest.iso").string();
 		const std::string newest = (tmp.path / "newest.iso").string();
@@ -65,17 +63,28 @@ namespace isocmd_tests {
 		// Simulate an oversized file created by an older release. A repeated
 		// valid path keeps the fixture small while exercising the cleanup writer.
 		std::string seed = oldest + '\n' + missing + '\n';
-		for (std::size_t i = 0; i < count + 1; ++i) seed += line;
+		for (std::size_t i = 0; i < count + 1; ++i) {
+			seed += line;
+		}
 		writeFile(GlobalState::databaseFilePath, seed);
 		std::vector<std::string> loaded;
-		removeNonExistentPathsFromDatabase(loaded);
+		removeNonExistentPathsFromDatabase(&loaded);
 		CHECK(loaded == std::vector<std::string>(count, newest));
 		CHECK(fs::file_size(GlobalState::databaseFilePath) == count * line.size());
 		std::vector<std::string> persisted;
 		loadFromDatabase(persisted);
 		CHECK(persisted == loaded);
 		fs::remove(GlobalState::databaseFilePath);
+	}
 
+	/** @brief Verify that a writer lock failure is reported separately from an unchanged import. */
+	static void checkRefreshLockFailure(DatabaseRefreshResult& input) {
+		const auto lockPath = GlobalState::databaseFilePath + ".lock";
+		CHECK(fs::remove(lockPath));
+		CHECK(fs::create_directory(lockPath));
+		const auto failed = finalizeDatabaseRefresh(input);
+		CHECK(failed.saveFailed && !failed.saveSuccess && !failed.newISOFound && !failed.deltaCount);
+		CHECK(fs::remove(lockPath));
 	}
 
 	/**
@@ -86,8 +95,8 @@ namespace isocmd_tests {
 		const std::string first = (tmp.path / "first.iso").string();
 		const std::string second = (tmp.path / "second.iso").string();
 		writeFile(first, "first"); writeFile(second, "second");
-		CHECK(saveToDatabase({first}, nullptr));
-		std::vector<std::string> files{first, second}, valid{tmp.path.string()};
+		CHECK(saveToDatabase({first}).status == DatabaseSaveStatus::Updated);
+		std::vector<std::string> files{first, second, second}, valid{tmp.path.string()};
 		std::unordered_set<std::string> invalid{"missing"}, errors{"diagnostic"};
 		std::atomic<std::size_t> total{2};
 		bool found = true;
@@ -100,7 +109,8 @@ namespace isocmd_tests {
 		CHECK(report.invalidPaths == invalid && report.uniqueErrorMessages == errors);
 		CHECK(!report.cancelled && isoListStore.view() == std::vector<std::string>{first});
 		const auto repeated = finalizeDatabaseRefresh(input);
-		CHECK(!repeated.saveSuccess && !repeated.newISOFound && repeated.deltaCount == 0);
+		CHECK(!repeated.saveFailed && !repeated.saveSuccess && !repeated.newISOFound && repeated.deltaCount == 0);
+		checkRefreshLockFailure(input);
 		files.push_back((tmp.path / "cancelled.iso").string()); found = true;
 		GlobalState::g_operationCancelled.store(true);
 		const auto cancelled = finalizeDatabaseRefresh(input);
@@ -114,10 +124,109 @@ namespace isocmd_tests {
 	}
 
 	/**
+	 * @brief A failed writer-lock acquisition must leave persistent data unchanged.
+	 */
+	static void testDatabaseLockFailure() {
+		const auto lockPath = GlobalState::databaseFilePath + ".lock";
+		CHECK(saveToDatabase({"/original.iso"}).status == DatabaseSaveStatus::Updated);
+		CHECK(fs::remove(lockPath)); // No other database users in this sandbox.
+		CHECK(fs::create_directory(lockPath));
+		CHECK(saveToDatabase({"/new.iso"}).status == DatabaseSaveStatus::Failed);
+		CHECK(clearDatabase(DatabaseKind::Iso) == ClearResult::Inaccessible);
+		std::vector<std::string> displayed{"/original.iso"};
+		removeNonExistentPathsFromDatabase(&displayed);
+		CHECK(displayed == std::vector<std::string>{"/original.iso"});
+		CHECK_EQ(readFile(GlobalState::databaseFilePath), "/original.iso\n");
+		CHECK(fs::remove(lockPath));
+		CHECK(saveToDatabase({"/new.iso"}).status == DatabaseSaveStatus::Updated);
+		CHECK(clearDatabase(DatabaseKind::Iso) == ClearResult::Cleared);
+		CHECK(clearDatabase(DatabaseKind::Iso) == ClearResult::AlreadyEmpty);
+		CHECK(fs::file_size(GlobalState::databaseFilePath) == 0);
+		CHECK(fs::is_regular_file(lockPath));
+		fs::remove(GlobalState::databaseFilePath);
+		CHECK(clearDatabase(DatabaseKind::Iso) == ClearResult::AlreadyEmpty);
+		CHECK(!fs::exists(GlobalState::databaseFilePath));
+	}
+
+	/** @brief Keep unreadable snapshots and temporarily inaccessible paths intact. */
+	static void testDatabaseReadFailure() {
+		const auto& db = GlobalState::databaseFilePath;
+		writeFile(db, "/existing.iso\n");
+		fs::permissions(db, fs::perms::none);
+		const auto failed = saveToDatabase({"/new.iso"});
+		fs::permissions(db, fs::perms::owner_all);
+		CHECK(failed.status == DatabaseSaveStatus::Failed);
+		CHECK_EQ(readFile(db), "/existing.iso\n");
+		TempDir tmp;
+		const auto hidden = tmp.path / "private";
+		fs::create_directory(hidden);
+		const auto kept = (hidden / "hidden.iso").string();
+		writeFile(kept, "iso");
+		writeFile(db, kept + "\n" + (tmp.path / "gone.iso").string() + "\n");
+		fs::permissions(hidden, fs::perms::none);
+		std::vector<std::string> displayed;
+		removeNonExistentPathsFromDatabase(&displayed);
+		fs::permissions(hidden, fs::perms::owner_all);
+		CHECK(displayed == std::vector<std::string>{kept});
+		CHECK_EQ(readFile(db), kept + "\n");
+		fs::remove(db);
+	}
+
+	/** @brief Prune old file-link rows while preserving files reached through a directory alias. */
+	static void testLinkedRows() {
+		TempDir tmp;
+		const auto dir = tmp.path/"real", alias = tmp.path/"alias", link = tmp.path/"link.iso";
+		fs::create_directory(dir);
+		fs::create_directory_symlink(dir, alias);
+		writeFile(dir/"disc.iso", "image");
+		fs::create_symlink(dir/"disc.iso", link);
+		fs::create_symlink("cycle.iso", tmp.path/"cycle.iso");
+		const auto kept = (alias/"disc.iso").string();
+		const auto& db = GlobalState::databaseFilePath;
+		writeFile(db, link.string() + "\n" + kept + "\n" + (tmp.path/"cycle.iso").string() + "\n");
+		std::vector<std::string> displayed;
+		removeNonExistentPathsFromDatabase(&displayed);
+		CHECK(displayed == std::vector<std::string>{kept});
+		CHECK_EQ(readFile(db), kept + "\n");
+		CHECK(fs::is_symlink(link) && readFile(link) == "image");
+		fs::remove(db);
+	}
+
+	/** @brief A filtered reload must see the pre-import snapshot even after pruning. */
+	static void testDeferredPrune() {
+		TempDir tmp;
+		const auto kept = (tmp.path/"match1.iso").string();
+		const auto added = (tmp.path/"match2.iso").string();
+		const auto stale = (tmp.path/"gone.iso").string();
+		writeFile(kept, "first");
+		writeFile(added, "second");
+		const std::vector<std::string> previous{kept, stale};
+		writeFile(GlobalState::databaseFilePath, kept + "\n" + stale + "\n");
+		isoListStore.mutableView() = previous;
+		CHECK(saveToDatabase({added}).added == 1);
+		CHECK(isoListStore.consumeDirty());
+		removeNonExistentPathsFromDatabase();
+		CHECK(isoListStore.consumeDirty());
+		CHECK(isoListStore.view() == previous);
+		CHECK_EQ(readFile(GlobalState::databaseFilePath), kept + "\n" + added + "\n");
+		isoListStore.mutableView().clear();
+		CHECK(fs::remove(GlobalState::databaseFilePath));
+	}
+
+	/** @brief A cancelled import must leave the saved snapshot intact. */
+	static void testCancelledImport() {
+		const auto before = readFile(GlobalState::databaseFilePath);
+		const std::atomic<bool> cancelled{true};
+		const auto result = saveToDatabase({"/cancelled.iso"}, &cancelled);
+		CHECK(result.status != DatabaseSaveStatus::Updated);
+		CHECK(result.added == 0);
+		CHECK_EQ(readFile(GlobalState::databaseFilePath), before);
+	}
+
+	/**
 	 * @brief Exercise database persistence and concurrent updates.
 	 */
 	void database() {
-
 		// The runner sets HOME before process startup. Refuse to touch any other DB.
 		const char* home = std::getenv("HOME");
 		const char* sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
@@ -135,11 +244,14 @@ namespace isocmd_tests {
 		TempDir tmp;
 		const auto a = (tmp.path / "a.iso").string(), b = (tmp.path / "β.iso").string();
 		writeFile(a, "a"); writeFile(b, "b");
-		bool found = false;
-		CHECK(saveToDatabase({a, a, b}, &found) && found);
-		CHECK(!saveToDatabase({b, a}, &found) && !found);
+		const auto saved = saveToDatabase({a, a, b});
+		CHECK(saved.status == DatabaseSaveStatus::Updated && saved.added == 2);
+		const auto unchanged = saveToDatabase({a, b});
+		CHECK(unchanged.status == DatabaseSaveStatus::Unchanged && unchanged.added == 0);
+		CHECK(saveToDatabase({b, a}).status == DatabaseSaveStatus::Unchanged);
 		std::vector<std::string> loaded;
 		loadFromDatabase(loaded); CHECK(loaded == std::vector<std::string>({a, b}));
+		testCancelledImport();
 		// Concurrent writers with overlapping paths: each unique path persists once.
 		std::vector<std::string> expected{a, b};
 		for (int i = 0; i<32; ++i) {
@@ -147,17 +259,19 @@ namespace isocmd_tests {
 			writeFile(expected.back(), "x");
 		}
 		std::vector<std::jthread> workers;
-		for (int w = 0; w<4; ++w) workers.emplace_back([&, w] {
-
-			for (int j = 0; j<8; ++j) saveToDatabase({a, expected[2+w*8+j]}, nullptr);
-
-		});
+		for (int w = 0; w<4; ++w) {
+			workers.emplace_back([&, w] {
+				for (int j = 0; j<8; ++j) {
+					saveToDatabase({a, expected[2+w*8+j]});
+				}
+			});
+		}
 		workers.clear();
 		loadFromDatabase(loaded);
 		std::sort(loaded.begin(), loaded.end()); std::sort(expected.begin(), expected.end());
 		CHECK(loaded == expected);
 		fs::remove(a); fs::remove(b);
-		removeNonExistentPathsFromDatabase(loaded);
+		removeNonExistentPathsFromDatabase(&loaded);
 		std::erase(expected, a); std::erase(expected, b);
 		std::sort(loaded.begin(), loaded.end()); CHECK(loaded == expected);
 		std::vector<std::string> persisted;
@@ -168,14 +282,16 @@ namespace isocmd_tests {
 		writeFile(GlobalState::databaseFilePath, "\n\r\n" + a + "\r\n" + longPath + "\n" + b);
 		loadFromDatabase(loaded);
 		CHECK(loaded == std::vector<std::string>({a, longPath, b}));
-		CHECK(saveToDatabase({"/another.iso"}, nullptr));
+		CHECK(saveToDatabase({"/another.iso"}).status == DatabaseSaveStatus::Updated);
 		loadFromDatabase(loaded);
 		CHECK(loaded == std::vector<std::string>({a, longPath, b, "/another.iso"}));
 		fs::remove(GlobalState::databaseFilePath);
+		testDeferredPrune();
+		testLinkedRows();
 		testDatabaseByteLimit();
 		testOversizedDatabaseCleanup();
 		testRefreshReport();
-
+		testDatabaseLockFailure();
+		testDatabaseReadFailure();
 	}
-
-}
+} // namespace isocmd_tests

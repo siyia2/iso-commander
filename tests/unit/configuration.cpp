@@ -7,26 +7,28 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.settings.settings;
-import isocmd.ui.display.listDisplayState;
+import isocmd.backend.config.settings;
+import isocmd.backend.config.display;
+import isocmd.backend.threadpool.threadCaps;
+import isocmd.backend.threadpool.threadpool;
+import isocmd.frontend.util.display.diagnostics;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Validate default settings, numeric limits and accepted enumeration values.
 	 */
 	static void validateConfigDefaults() {
-
 		CHECK(isNum("0", 0, 10) && isNum("10", 0, 10));
-		for (const std::string bad : {"", "00", "01", "-1", "+1", "1.0", " 1", "1 ", "11", "999999999999999999999"})
+		for (const std::string bad : {"", "00", "01", "-1", "+1", "1.0", " 1", "1 ", "11", "999999999999999999999"}) {
 			CHECK(!isNum(bad, 0, 10));
+		}
 		CHECK(trim(" \t test \t") == "test");
 		std::unordered_set<std::string> keys;
 		for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
 			CHECK(keys.insert(entry.key).second);
 			CHECK(entry.validate(entry.defaultValue));
 		}
-		const auto* checksum = findConfigEntry("verify_checksum");
+		const auto* checksum = findConfigEntry("checksum_verification");
 		CHECK(checksum && checksum->defaultValue == "off");
 		CHECK(checksum->validate("on") && checksum->validate("off"));
 		CHECK(!checksum->validate("yes") && !checksum->validate(""));
@@ -34,93 +36,95 @@ namespace isocmd_tests {
 		CHECK(buffered && buffered->defaultValue == "on");
 		CHECK(buffered->validate("on") && buffered->validate("off"));
 		CHECK(!buffered->validate("yes") && !buffered->validate(""));
-
 	}
 
 	/**
-	 * @brief Check that the USB options appear in the intended configuration section.
+	 * @brief Check that USB and filename display options appear in the intended sections.
 	 */
-	static void verifyUsbSettingsSection() {
-
+	static void verifySettingsSections() {
 		std::string section;
 		std::vector<std::string> usbKeys;
 		for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
-			if (!entry.section.empty()) section = entry.section;
-			if (section == "Write2USB Settings") usbKeys.push_back(entry.key);
-			if (entry.key == "write2usb_list") CHECK(section == "Display Modes");
+			if (!entry.section.empty()) {
+				section = entry.section;
+			}
+			if (section == "Write2USB Settings") {
+				usbKeys.push_back(entry.key);
+			}
+			if (entry.key == "write2usb_list" || entry.key == "filenames_only") {
+				CHECK(section == "Display Modes");
+			}
 		}
-		CHECK(usbKeys == std::vector<std::string>{"verify_checksum", "buffered_writes"});
-
+		CHECK(usbKeys == std::vector<std::string>{"checksum_verification", "buffered_writes"});
 	}
 
 	/**
 	 * @brief Verify that invalid and missing settings are repaired without losing valid entries.
 	 */
 	static void verifyConfigRepair(const std::string& file) {
-
 		{ std::ofstream out(file); out << "pagination = 000\nauto_update = on\ntheme = invalid\n"; }
 		syncCache(file);
-		CHECK(configCache.values().at("pagination") == "25");
-		CHECK(configCache.values().at("auto_update") == "on");
-		CHECK(configCache.values().at("theme") == "original");
-		CHECK(configCache.values().at("verify_checksum") == "off");
+		CHECK(ConfigCache::values().at("pagination") == "25");
+		CHECK(ConfigCache::values().at("auto_update") == "on");
+		CHECK(ConfigCache::values().at("theme") == "original");
+		CHECK(ConfigCache::values().at("checksum_verification") == "off");
 		CHECK(!write2usbChecksumEnabled());
-		CHECK(configCache.values().at("buffered_writes") == "on");
+		CHECK(ConfigCache::values().at("buffered_writes") == "on");
 		CHECK(write2usbBufferedEnabled());
-		for (const auto& e : CONFIG_ORDERED_DEFAULTS) CHECK(e.validate(configCache.values().at(e.key)));
+		for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
+			CHECK(e.validate(ConfigCache::values().at(e.key)));
+		}
 		CHECK(paginationSet(file));
 		CHECK(GlobalState::ITEMS_PER_PAGE == 25);
-
 	}
 
 	/**
 	 * @brief Compare persisted keys with the canonical configuration order.
 	 */
 	static void verifyConfigOrder(const std::string& file) {
-
 		std::ifstream in(file);
 		std::string line;
 		std::vector<std::string> diskKeys;
 		while (std::getline(in, line)) {
-			if (!line.empty() && line[0] != '#' && line.find('=') != std::string::npos)
+			if (!line.empty() && line[0] != '#' && line.find('=') != std::string::npos) {
 				diskKeys.push_back(trim(line.substr(0, line.find('='))));
+			}
 		}
 		CHECK(diskKeys.size() == CONFIG_ORDERED_DEFAULTS.size());
-		for (std::size_t i = 0; i < diskKeys.size(); ++i) CHECK(diskKeys[i] == CONFIG_ORDERED_DEFAULTS[i].key);
+		for (std::size_t i = 0; i < diskKeys.size(); ++i) {
+			CHECK(diskKeys[i] == CONFIG_ORDERED_DEFAULTS[i].key);
+		}
 		in.close();
-
 	}
 
 	/**
 	 * @brief Reload the saved USB options and verify invalid values fall back to defaults.
 	 */
 	static void verifyUsbSettingsPersistence(const std::string& file) {
-
-		configCache.set("verify_checksum", "on");
-		configCache.set("buffered_writes", "off");
+		ConfigCache::set("checksum_verification", "on");
+		ConfigCache::set("buffered_writes", "off");
 		CHECK(write2usbChecksumEnabled());
 		CHECK(!write2usbBufferedEnabled());
-		CHECK(writeConfig(file, configCache.values()));
-		configCache.clear();
+		CHECK(writeConfig(file, ConfigCache::values()));
+		ConfigCache::clear();
 		syncCache(file);
 		CHECK(write2usbChecksumEnabled());
-		CHECK(configCache.values().at("buffered_writes") == "off");
+		CHECK(ConfigCache::values().at("buffered_writes") == "off");
 		CHECK(!write2usbBufferedEnabled());
-		configCache.set("verify_checksum", "off");
+		ConfigCache::set("checksum_verification", "off");
 		CHECK(!write2usbChecksumEnabled());
-		configCache.set("verify_checksum", "invalid");
-		configCache.set("buffered_writes", "invalid");
-		CHECK(writeConfig(file, configCache.values()));
-		configCache.clear();
+		ConfigCache::set("checksum_verification", "invalid");
+		ConfigCache::set("buffered_writes", "invalid");
+		CHECK(writeConfig(file, ConfigCache::values()));
+		ConfigCache::clear();
 		syncCache(file);
-		CHECK(configCache.values().at("verify_checksum") == "off");
+		CHECK(ConfigCache::values().at("checksum_verification") == "off");
 		CHECK(!write2usbChecksumEnabled());
-		CHECK(configCache.values().at("buffered_writes") == "on");
+		CHECK(ConfigCache::values().at("buffered_writes") == "on");
 		CHECK(write2usbBufferedEnabled());
-		configCache.clear();
+		ConfigCache::clear();
 		CHECK(!write2usbChecksumEnabled());
 		CHECK(write2usbBufferedEnabled());
-
 	}
 
 	/**
@@ -133,35 +137,75 @@ namespace isocmd_tests {
 			std::ofstream out(file, std::ios::app);
 			out << "pagination = 37\n";
 		}
-		configCache.clear();
+		ConfigCache::clear();
 		syncCache(file);
-		CHECK(configCache.values().at("pagination") == "37");
+		CHECK(ConfigCache::values().at("pagination") == "37");
 		verifyConfigOrder(file);
 		const auto canonical = readFile(file);
 		{
 			std::ofstream out(file, std::ios::app);
 			out << "# custom note\n";
 		}
-		configCache.clear();
+		ConfigCache::clear();
 		syncCache(file);
-		CHECK(readFile(file) == canonical + "# custom note\n");
+		CHECK_EQ(readFile(file), canonical + "# custom note\n");
+	}
+
+	/** @brief Apply pool settings immediately to the existing shared pool, including reset. */
+	static void verifyLiveThreadCap() {
+		auto& pool = getStaticThreadPool();
+		const auto original = GlobalThreadCaps::MAX_USEFUL_THREADS.load(std::memory_order_relaxed);
+		std::map<std::string, std::string> values{{"combined_thread_cap", "1"}};
+		CHECK(applyConfigEffects(values, "combined_thread_cap"));
+		CHECK(pool.threadCount() == 1 && GlobalThreadCaps::MAX_USEFUL_THREADS == 1);
+		CHECK(pool.enqueue([] { return 7; }).get() == 7);
+		values["combined_thread_cap"] = "4";
+		CHECK(applyConfigEffects(values, "combined_thread_cap"));
+		const auto hardware = std::max(2u, std::thread::hardware_concurrency());
+		CHECK(pool.threadCount() == std::min(4u, hardware));
+		CHECK(&getStaticThreadPool() == &pool);
+		values["combined_thread_cap"] = "0";
+		CHECK(!applyConfigEffects(values, "combined_thread_cap"));
+		CHECK(pool.threadCount() == std::min(4u, hardware));
+		CHECK(GlobalThreadCaps::MAX_USEFUL_THREADS == 4);
+		values["combined_thread_cap"] = std::to_string(original);
+		CHECK(applyConfigEffects(values));
+		CHECK(pool.threadCount() == std::min(original, static_cast<std::size_t>(hardware)));
 	}
 
 	/**
 	 * @brief Exercise configuration and self-repair.
 	 */
 	void configuration() {
-
 		validateConfigDefaults();
-		verifyUsbSettingsSection();
+		verifySettingsSections();
 		TempDir tmp;
 		const auto file = (tmp.path / "config").string();
 		verifyConfigRepair(file);
 		verifyDuplicateRepair(file);
 		verifyConfigOrder(file);
 		CHECK(readFile(file).find("# --- Write2USB Settings ---\n") != std::string::npos);
+		const auto alias = tmp.path / "config-link";
+		fs::create_symlink(file, alias);
+		ReadFd before(file);
+		posix::Stat original{}, replaced{};
+		CHECK(posix::fstat(before.fd, &original) == 0);
+		CHECK(writeConfig(alias.string(), ConfigCache::values()) == (posix::geteuid() != 0));
+		CHECK(fs::is_symlink(alias) && posix::stat(file.c_str(), &replaced) == 0);
+		CHECK((original.st_ino != replaced.st_ino) == (posix::geteuid() != 0));
+		CHECK(original.st_mode == replaced.st_mode);
+		const auto saved = readFile(file);
+		fs::permissions(file, fs::perms::owner_read);
+		CHECK(!writeConfig(file, {{"pagination", "17"}}));
+		CHECK_EQ(readFile(file), saved);
+		fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write);
 		verifyUsbSettingsPersistence(file);
-
+		verifyLiveThreadCap();
+		const auto failure = flushCache(tmp.path.string());
+		CHECK(failure && failure->error == ConfigError::AccessFailed);
+		CHECK(failure->path == tmp.path.string());
+		CHECK(formatConfigDiagnostic(*failure).find("Error: Unable to access configuration file: ") != std::string::npos);
+		CHECK(formatConfigDiagnostic(*failure).find(tmp.path.string()) != std::string::npos);
+		CHECK(!flushCache(file));
 	}
-
 } // namespace isocmd_tests

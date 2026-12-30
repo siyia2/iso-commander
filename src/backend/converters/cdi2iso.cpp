@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * @file cdi2iso.cpp
+ * @brief DiscJuggler CDI track discovery and ISO payload extraction.
+ */
+// Modified for ISO Commander; modified version dated 2026-12-01.
+// Copyright (C) 2004 Salvatore Santagati (CDI2ISO 0.1).
+// Original GPL-2.0-or-later code ported under GPL-3.0-or-later.
+// Native ISO-only port; CUE generation omitted. See LICENSE for warranty terms.
+/** CDI footer and session-count layout reference: https://github.com/jozip/cdirip/blob/master/cdi.c */
+
+module isocmd.backend.converters.api;
+
+import std;
+import isocmd.backend.converters.decoding.sessions;
+import isocmd.backend.converters.decoding.legacySector;
+
+namespace {
+	using namespace isocmd_legacy_sector;
+
+
+
+	/**
+	 * @brief Decodes a little-endian 32-bit CDI footer field.
+	 */
+	std::uint32_t legacyLe32(const unsigned char* bytes) {
+		std::uint32_t value = 0;
+		for (unsigned i = 0; i < 4; ++i) {
+			value |= std::uint32_t(bytes[i]) << (8 * i);
+		}
+		return value;
+	}
+
+	/** @brief Track the end of image data and whether a CDI footer was found. */
+	struct CdiDataRange {
+		std::uint64_t end;
+		bool hasFooter;
+		unsigned sessions = 1;
+	};
+
+	/** @brief Check session and initial track counts before selecting the parser. */
+	std::optional<CdiDataRange> cdiCounts(std::ifstream& input, std::uint64_t end, std::uint32_t version) {
+		std::array<unsigned char, 4> header{};
+		input.seekg(static_cast<std::streamoff>(end));
+		if (!input.read(reinterpret_cast<char*>(header.data()), header.size()) ||
+			!header[0] || header[0] > 99 || header[1] || header[2] != 1 || header[3] ||
+			(header[0] > 1 && version != 0x80000006)) {
+			return {};
+		}
+		return CdiDataRange{end, true, header[0]};
+	}
+
+	/**
+	 * @brief Locates known CDI track boundaries; unknown footers require volume-bounded extraction.
+	 */
+	std::optional<CdiDataRange> cdiDataEnd(std::ifstream& input, std::uint64_t bytes) {
+		if (bytes < 8) {
+			return {};
+		}
+		std::array<unsigned char, 8> footer{};
+		input.seekg(static_cast<std::streamoff>(bytes - footer.size()));
+		if (!input.read(reinterpret_cast<char*>(footer.data()), footer.size())) {
+			return {};
+		}
+		const auto version = legacyLe32(footer.data());
+		if (version < 0x80000004 || version > 0x80000006) {
+			return CdiDataRange{bytes, false};
+		}
+		const auto offset = legacyLe32(footer.data() + 4);
+		if (!offset || offset > bytes) {
+			return {};
+		}
+		const auto end = version == 0x80000006 ? bytes - offset : offset;
+		if (end > bytes - 8 || bytes - 8 - end < 4) {
+			return {};
+		}
+		return cdiCounts(input, end, version);
+	}
+
+	/** @brief Fixed fields after the variable-length track name. */
+	using CdiFields = std::array<unsigned char, 0xe4 + 8 - 0x30>;
+
+	/** @brief Require one track per session with two indices and no CD-Text. */
+	bool cdiFields(std::ifstream& input, CdiFields& fields) {
+		std::array<unsigned char, 15 + 0x11> header{};
+		if (!input.read(reinterpret_cast<char*>(header.data()), header.size()) ||
+			header[0] || header[1] != 1 || header[2] || header[15] != 0xff || header[16] != 0xff) {
+			return false;
+		}
+		input.seekg(header.back() + 0x30 - 0x11, std::ios::cur);
+		if (!input.read(reinterpret_cast<char*>(fields.data()), fields.size()) ||
+			fields[0] != 2 || fields[1] || legacyLe32(fields.data() + 10)) {
+			return false;
+		}
+		return true;
+	}
+
+	/** @brief Read one CDI 3.5 track with two indices and no per-track CD-Text.
+	 * @see https://psx-spx.consoledev.net/cdromfileformats/#cdrom-disk-images-cdi-discjuggler
+	 */
+	bool cdiTrack(std::ifstream& input, std::uint64_t end, unsigned session,
+		std::uint64_t& base, isocmd_sessions::Image& image) {
+		CdiFields fields{};
+		if (!cdiFields(input, fields)) {
+			return false;
+		}
+		const auto gap = legacyLe32(fields.data() + 2);
+		const auto count = legacyLe32(fields.data() + 6);
+		const auto* info = fields.data() + 14;
+		const auto encoding = legacyLe32(info + 0x2a);
+		if (info[2] != 1 || legacyLe32(info + 10) != session || legacyLe32(info + 14) != session || info[0xa8] ||
+			encoding == 1 || encoding > 4) {
+			return false;
+		}
+		constexpr std::size_t strides[]{2048, 0, 2352, 2368, 2448};
+		const auto stride = strides[encoding];
+		const auto total = std::uint64_t(gap) + count;
+		if (total != legacyLe32(info + 22) || total != legacyLe32(info + 51) ||
+			total > (end - base) / stride || count < 19) {
+			return false;
+		}
+		const LegacySectorLayout layout{gap, count, stride, stride == 2048 ? 0u : 16u, base};
+		base += total * stride;
+		return image.append({layout, legacyLe32(info + 18)});
+	}
+
+	/** @brief Check the entire session table and physical payload before extraction. */
+	bool cdiSessions(std::ifstream& input, CdiDataRange data, isocmd_sessions::Image& image) {
+		const auto length = legacyLength(input);
+		if (length < 8) {
+			return false;
+		}
+		input.seekg(static_cast<std::streamoff>(data.end + 1));
+		std::uint64_t base = 0;
+		for (unsigned i = 0; i < data.sessions; ++i) {
+			if (!cdiTrack(input, data.end, i, base, image)) {
+				return false;
+			}
+		}
+		std::array<char, 15> last{};
+		return base == data.end && input.read(last.data(), last.size()) &&
+			!last[0] && !last[1] && static_cast<std::uint64_t>(input.tellg()) <= length - 8 &&
+			image.validate(input);
+	}
+
+	/** @brief Select the traditional single-track layout or restore a CDI 3.5 session table. */
+	std::optional<LegacySectorLayout> detectCdiLayout(std::ifstream& input, isocmd_sessions::Image& image) {
+		const auto bytes = cdiDataEnd(input, legacyLength(input));
+		if (!bytes) {
+			return {};
+		}
+		if (bytes->sessions > 1) {
+			if (!cdiSessions(input, *bytes, image)) {
+				return {};
+			}
+			return LegacySectorLayout{0, image.bytes() / 2048, 2048, 0};
+		}
+		if (!legacyMatches(input, 0, legacySync)) {
+			return legacyLayout(input, bytes->end, legacyPregap, 2048, 0, !bytes->hasFooter);
+		}
+		for (const auto stride : {2352u, 2368u, 2448u}) {
+			if (legacyMatches(input, stride, legacySync)) {
+				if (auto layout = legacyLayout(input, bytes->end, legacyPregap, stride, 0, !bytes->hasFooter)) {
+					return layout;
+				}
+			}
+		}
+		return {};
+	}
+} // namespace
+
+/**
+ * @brief Estimates the extracted ISO size of a CDI image, or zero on rejection.
+ */
+std::size_t estimateCdiIsoBytes(const std::string& path) {
+	isocmd_sessions::Image image;
+	std::ifstream input(path, std::ios::binary);
+	const auto layout = detectCdiLayout(input, image);
+	return layout ? layout->outputBytes() : 0;
+}
+
+/**
+ * @brief Converts a supported DiscJuggler data image into ISO.
+ */
+bool convertCdiToIso(const std::string& path, const std::string& destination,
+	std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
+	isocmd_sessions::Image image;
+	const auto detect = [&](std::ifstream& input) { return detectCdiLayout(input, image); };
+	const auto copy = [&](std::ifstream& input, std::ofstream& output, const LegacySectorLayout& layout) {
+		if (image.bytes()) {
+			return image.copy(input, output, completed, cancelled);
+		}
+		return legacyExtract(input, output, layout, completed, cancelled);
+	};
+	return legacyRun(path, destination, detect, copy, cancelled);
+}

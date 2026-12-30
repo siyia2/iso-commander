@@ -7,22 +7,21 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.ops.cpMvRm.cpMvRmEngine;
-import isocmd.infra.cancellation;
-import isocmd.ops.opResults;
-import isocmd.ui.info.verbose;
-import isocmd.ui.display.themes;
-import isocmd.database.databaseOps;
-import isocmd.search.backend.isoTraversal;
-import isocmd.search.backend.searchObservers;
+import isocmd.backend.ops.cpMvRm.engine;
+import isocmd.backend.infra.cancellation;
+import isocmd.backend.ops.shared.results;
+import isocmd.backend.ops.shared.diagnostics;
+import isocmd.frontend.util.display.diagnostics;
+import isocmd.frontend.util.display.themes;
+import isocmd.backend.database.storage;
+import isocmd.backend.search.isoTraversal;
+import isocmd.backend.search.reporting;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Exercise copy error reporting and cleanup for failed destinations.
 	 */
 	static void checkCopyFailures(const fs::path& directory, const fs::path& src, const fs::path& dst, const std::string& payload, std::atomic<std::size_t>& bytes) {
-
 		std::error_code ec;
 		CHECK(!bufferedCopyWithProgress(directory/"missing", dst, &bytes, ec) && ec);
 		CHECK(!fs::exists(dst) && copyPartials(dst.parent_path()).empty());
@@ -30,32 +29,68 @@ namespace isocmd_tests {
 		fs::create_directory(dst); writeFile(dst/"keep", "sentinel"); ec.clear();
 		CHECK(!bufferedCopyWithProgress(src, dst, nullptr, ec) && ec);
 		CHECK(readFile(src) == payload && readFile(dst/"keep") == "sentinel" && copyPartials(dst.parent_path()).empty());
-
 	}
 
 	/**
 	 * @brief Check source removal and the resulting destination files.
 	 */
 	static void checkMoveAndDelete(OperationContext& ctx, const fs::path& dst, const fs::path& moved, const std::string& payload, const std::atomic<std::size_t>& done, const std::atomic<std::size_t>& failed, const std::atomic<std::size_t>& bytes, const std::atomic<bool>& ok) {
-
+		posix::Stat before{}, after{};
+		CHECK(posix::lstat(dst.c_str(), &before) == 0);
+		CHECK(before.st_uid == posix::geteuid());
 		CHECK(performMoveOperation(ctx, {dst, moved, "test", "copy.iso", "test/", "moved.iso"}, payload.size()));
+		CHECK(posix::lstat(moved.c_str(), &after) == 0);
+		CHECK(after.st_uid == before.st_uid && after.st_gid == before.st_gid);
 		CHECK(!fs::exists(dst) && readFile(moved) == payload && done == 2 && bytes == 2*payload.size());
 		performDeleteOperation(ctx, moved, "test", "moved.iso", payload.size());
 		CHECK(!fs::exists(moved) && done == 3 && bytes == 3*payload.size());
 		performDeleteOperation(ctx, moved, "test", "moved.iso", payload.size());
 		CHECK(failed == 1 && !ok && bytes == 3*payload.size());
+	}
 
+	/** @brief Check two mixed batches and an incomplete tail without touching disk. */
+	static void checkTransferBatches() {
+		clearGlobalVerboseSets();
+		std::vector<diagnostics::TransferRecord> records;
+		std::atomic<std::size_t> done{0}, failed{0};
+		std::atomic<bool> ok{true};
+		OperationContext ctx{
+			.records = records,
+			.completedTasks = &done,
+			.failedTasks = &failed,
+			.operationSuccessful = ok,
+		};
+		const auto& published = verboseResults.view().transferRecords;
+		for (int i = 1; i <= 103; ++i) {
+			const auto name = std::to_string(i) + ".iso";
+			logOperationResult(ctx, {{}, {}, "test", name, "out/", name}, i % 2 == 1, {});
+			CHECK(records.size() == static_cast<std::size_t>(i % 50));
+			CHECK(published.size() + records.size() == static_cast<std::size_t>(i));
+		}
+		ctx.flush();
+		ctx.flush();
+		CHECK(records.empty() && published.size() == 103);
+		CHECK(done == 52 && failed == 51 && !ok);
+		for (std::size_t i = 0; i < published.size(); ++i) {
+			CHECK(published[i].sourceFile == std::to_string(i + 1) + ".iso");
+		}
+		clearGlobalVerboseSets();
 	}
 
 	/**
 	 * @brief Check abbreviated source and destination labels in transfer errors.
 	 */
 	static void checkCompactTransferErrors() {
+		std::unordered_set<std::string> successes, errors;
+		std::vector<diagnostics::TransferRecord> records;
 
-		std::unordered_set<std::string> successes, errors; std::mutex mutex;
-		BatchReporter reporter(successes, errors, mutex);
 		std::atomic<std::size_t> done{0}, failed{0}; std::atomic<bool> ok{true};
-		OperationContext ctx{reporter, &done, &failed, ok, {}, nullptr};
+		OperationContext ctx{
+			.records = records,
+			.completedTasks = &done,
+			.failedTasks = &failed,
+			.operationSuccessful = ok,
+		};
 		const std::pair<std::errc, std::string_view> cases[] = {
 			{std::errc::permission_denied, "NoAccess"},
 			{std::errc::no_such_file_or_directory, "MissingFile"},
@@ -67,7 +102,9 @@ namespace isocmd_tests {
 		for (const auto& [code, status] : cases) {
 			logOperationResult(ctx, {{}, {}, "test", "source.iso", "test/", "dest.iso"},
 			                   false, std::make_error_code(code));
-			reporter.flush();
+			for (const auto& record : records) {
+				(record.outcome == diagnostics::Outcome::Completed ? successes : errors).insert(formatTransferDiagnostic(record));
+			}
 			const auto suffix = std::string(colors.success_label) + ": " +
 				std::string(status == "MissingFile" ? themes.missingLabel : colors.error_label) +
 				std::string(status) + std::string(UI::Palette::BoldReset);
@@ -77,7 +114,6 @@ namespace isocmd_tests {
 		}
 		CHECK(successes.empty() && errors.size() == std::size(cases) &&
 			done == 0 && failed == std::size(cases) && !ok);
-
 	}
 
 	/**
@@ -89,8 +125,9 @@ namespace isocmd_tests {
 		writeFile(src, "long path payload");
 		auto dir = tmp.path;
 		constexpr std::size_t target = 4078;
-		while (target - dir.native().size() > 201)
+		while (target - dir.native().size() > 201) {
 			dir /= std::string(199, 'd');
+		}
 		dir /= std::string(target - dir.native().size() - 1, 'e');
 		fs::create_directories(dir);
 
@@ -110,32 +147,118 @@ namespace isocmd_tests {
 		CHECK(readFile(src) == "replacement");
 	}
 
+	/** @brief Verify structured diagnostics for successful, missing and blocked removals. */
+	static void checkRemovalDiagnostics(const VerboseSets& results) {
+		CHECK(results.operationCompleted.empty() && results.operationFailed.empty());
+		CHECK(results.transferRecords.size() == 3);
+		using namespace diagnostics;
+		const auto& success = results.transferRecords[0];
+		CHECK(success.kind == Kind::Removal && success.outcome == Outcome::Completed && success.error == Error::None);
+		CHECK(success.sourceFile == "source.iso" && success.destinationDir.empty() && success.destinationFile.empty());
+		CHECK(formatTransferDiagnostic(success).contains(": Deleted"));
+		CHECK(results.transferRecords[1].kind == Kind::Validation && results.transferRecords[1].error == Error::MissingFile);
+		CHECK(results.transferRecords[2].kind == Kind::Removal && results.transferRecords[2].error == Error::Failed);
+	}
+
+	/** @brief Check source lookup errors before any file operation can run. */
+	static void checkSourceStatErrors() {
+		TempDir tmp;
+		const auto hidden = tmp.path / "private";
+		const auto loop = tmp.path / "loop.iso";
+		fs::create_directory(hidden);
+		writeFile(hidden / "file.iso", "keep");
+		writeFile(tmp.path / "regular", "file");
+		fs::create_symlink(loop, loop);
+		std::vector<std::string> sources{(hidden / "file.iso").string(),
+			(tmp.path / "regular/file.iso").string(), loop.string()};
+		std::atomic<std::size_t> bytes{0}, done{0}, failed{0};
+		std::vector<std::string> paths;
+		std::mutex mutex;
+		FileOperationOptions options{sources, {}, FileOperation::Remove};
+		FileOperationProgress progress{bytes, done, failed, paths, mutex, nullptr};
+		clearGlobalVerboseSets();
+		fs::permissions(hidden, fs::perms::none);
+		executeFileOperationChunk(options, {1, 2, 3}, progress);
+		fs::permissions(hidden, fs::perms::owner_all);
+		const auto& records = verboseResults.view().transferRecords;
+		CHECK(records.size() == 3 && failed == 3 && done == 0);
+		CHECK(records[0].error == diagnostics::Error::NoAccess);
+		CHECK(records[1].error == diagnostics::Error::MissingFile);
+		CHECK(records[2].error == diagnostics::Error::Failed);
+		CHECK(readFile(hidden / "file.iso") == "keep" && fs::is_symlink(loop));
+		clearGlobalVerboseSets();
+	}
+
+	/** @brief Verify removal batch diagnostics, accounting and filesystem effects. */
+	static void checkStructuredRemoval() {
+		TempDir tmp;
+		const auto src = tmp.path / "source.iso";
+		const auto missing = tmp.path / "missing.iso";
+		const auto blocked = tmp.path / "blocked.iso";
+		writeFile(src, "payload");
+		fs::create_directory(blocked);
+		writeFile(blocked / "keep", "sentinel");
+		std::vector<std::string> sources{src.string(), missing.string(), blocked.string()};
+		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, cancelled{0};
+		std::vector<std::string> paths;
+		std::mutex mutex;
+		FileOperationOptions options{sources, {}, FileOperation::Remove};
+		FileOperationProgress progress{bytes, done, failed, paths, mutex, &cancelled};
+		clearGlobalVerboseSets();
+		executeFileOperationChunk(options, {1, 2, 3}, progress);
+		CHECK(done == 1 && failed == 2 && cancelled == 0 && bytes == 7);
+		CHECK(!fs::exists(src) && readFile(blocked / "keep") == "sentinel" && paths.empty());
+		const auto& results = verboseResults.view();
+		checkRemovalDiagnostics(results);
+		clearGlobalVerboseSets();
+		writeFile(src, "payload");
+		GlobalState::g_operationCancelled.store(true);
+		executeFileOperationChunk(options, {1}, progress);
+		GlobalState::g_operationCancelled.store(false);
+		CHECK(fs::exists(src) && done == 1 && failed == 3 && cancelled == 1 && bytes == 7);
+		CHECK(results.transferRecords.size() == 1);
+		CHECK(results.transferRecords[0].kind == diagnostics::Kind::Removal && results.transferRecords[0].error == diagnostics::Error::Cancelled);
+		clearGlobalVerboseSets();
+	}
+
 	/**
 	 * @brief Exercise copy, move, delete and failure cleanup.
 	 */
 	void filesystemOperations() {
-
 		TempDir tmp;
 		const auto src = tmp.path / "source.iso", dst = tmp.path / "copy.iso", moved = tmp.path / "moved.iso";
 		std::string payload(4*1024*1024+37, '\0');
-		for (std::size_t i = 0; i<payload.size(); ++i) payload[i] = static_cast<char>(i % 251);
+		for (std::size_t i = 0; i<payload.size(); ++i) {
+			payload[i] = static_cast<char>(i % 251);
+		}
 		writeFile(src, payload); writeFile(dst, "old");
-		std::unordered_set<std::string> successes, errors; std::mutex mutex;
-		BatchReporter reporter(successes, errors, mutex, 2);
+		std::unordered_set<std::string> successes, errors;
+		std::vector<diagnostics::TransferRecord> records;
+
 		std::atomic<std::size_t> done{0}, failed{0}, bytes{0}; std::atomic<bool> ok{true};
-		int ownershipCalls = 0;
-		OperationContext ctx{reporter, &done, &failed, ok, [&](const fs::path&) {++ownershipCalls;}, &bytes};
+		OperationContext ctx{
+			.records = records,
+			.completedTasks = &done,
+			.failedTasks = &failed,
+			.operationSuccessful = ok,
+			.completedBytes = &bytes,
+		};
 		CHECK(performBufferedCopyOperation(ctx, {src, dst, "test", "source.iso", "test/", "copy.iso"}));
 		CHECK(readFile(src) == payload && readFile(dst) == payload && copyPartials(dst.parent_path()).empty());
-		CHECK(done == 1 && failed == 0 && bytes == payload.size() && ownershipCalls == 1 && ok);
+		CHECK(done == 1 && failed == 0 && bytes == payload.size() && ok);
 		checkMoveAndDelete(ctx, dst, moved, payload, done, failed, bytes, ok);
-		reporter.flush(); CHECK(successes.size() == 3 && errors.size() == 1 && ownershipCalls == 2);
+		for (const auto& record : records) {
+			(record.outcome == diagnostics::Outcome::Completed ? successes : errors).insert(formatTransferDiagnostic(record));
+		}
+		CHECK(successes.size() == 3 && errors.size() == 1);
 		CHECK(errors.begin()->contains(std::string(resolveVerboseTheme().label) + ": " +
 		          std::string(getConversionThemeStrings().missingLabel) + "MissingFile") && !errors.begin()->contains('\n'));
 		checkCopyFailures(tmp.path, src, dst, payload, bytes);
+		checkTransferBatches();
 		checkCompactTransferErrors();
 		checkLongCopyPath();
-
+		checkStructuredRemoval();
+		checkSourceStatErrors();
 	}
 
 	struct TransferResult {
@@ -151,7 +274,9 @@ namespace isocmd_tests {
 		std::vector<std::string> sources{src.string()};
 		std::string destinations;
 		for (const auto& dir : dirs) {
-			if (!destinations.empty()) destinations += ';';
+			if (!destinations.empty()) {
+				destinations += ';';
+			}
 			destinations += dir.string();
 		}
 		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, cancelled{0};
@@ -162,6 +287,31 @@ namespace isocmd_tests {
 		GlobalState::g_operationCancelled.store(cancel);
 		executeFileOperationChunk(options, {1}, progress);
 		GlobalState::g_operationCancelled.store(false);
+		{
+			const auto& results = verboseResults.view();
+			CHECK(results.operationCompleted.empty() && results.operationFailed.empty());
+			CHECK(results.transferRecords.size() == done.load() + failed.load());
+			std::size_t completedRecords = 0, failedRecords = 0, cancelledRecords = 0;
+			for (const auto& record : results.transferRecords) {
+				CHECK(record.sourceFile == src.filename().string());
+				CHECK((record.outcome == diagnostics::Outcome::Completed) == (record.error == diagnostics::Error::None));
+				CHECK(!formatTransferDiagnostic(record).empty());
+				if (record.kind == diagnostics::Kind::RetainedSource) {
+					CHECK(isMove && record.error == diagnostics::Error::RemoveSource);
+					CHECK(record.outcome == diagnostics::Outcome::Failed);
+					++completedRecords;
+				} else if (record.outcome == diagnostics::Outcome::Completed) {
+					++completedRecords;
+				} else {
+					++failedRecords;
+				}
+				if (record.error == diagnostics::Error::Cancelled) {
+					++cancelledRecords;
+				}
+			}
+			CHECK(completedRecords == done.load() && failedRecords == failed.load());
+			CHECK(cancelledRecords == cancelled.load());
+		}
 		clearGlobalVerboseSets();
 		return {done.load(), failed.load(), cancelled.load(), bytes.load(), std::move(paths)};
 	}
@@ -219,7 +369,9 @@ namespace isocmd_tests {
 	static void checkMixedDestinationImports() {
 		TempDir tmp;
 		const auto src = tmp.path/"source;image.iso", a = tmp.path/"a", b = tmp.path/"b", c = tmp.path/"c";
-		for (const auto& dir : {a, b, c}) fs::create_directory(dir);
+		for (const auto& dir : {a, b, c}) {
+			fs::create_directory(dir);
+		}
 		writeFile(src, "new"); writeFile(b/src.filename(), "existing");
 		fs::create_directory(c/src.filename());
 		const auto result = runTransfer(src, {a, b, c}, false, false, false);
@@ -264,7 +416,9 @@ namespace isocmd_tests {
 	static void checkLockedDirectory(const fs::path& src, const fs::path& dir) {
 		ReadFd guard(dir);
 		const int locked = posix::flock(guard.fd, posix::kLOCK_SH);
-		if (locked != 0 && posix::error() == posix::kEOPNOTSUPP) return;
+		if (locked != 0 && posix::error() == posix::kEOPNOTSUPP) {
+			return;
+		}
 		CHECK(locked == 0);
 		auto copy = std::async(std::launch::async, [&] {
 			std::error_code ec;
@@ -361,7 +515,9 @@ namespace isocmd_tests {
 		CHECK(readFile(src) == "next" && readFile(c/src.filename()) == "old");
 		const auto overwritten = runTransfer(src, {a, b, c}, true);
 		CHECK(overwritten.done == 3 && overwritten.failed == 0 && overwritten.bytes == 12 && !fs::exists(src));
-		for (const auto& dir : {a, b, c}) CHECK(readFile(dir/src.filename()) == "next");
+		for (const auto& dir : {a, b, c}) {
+			CHECK(readFile(dir/src.filename()) == "next");
+		}
 	}
 
 	/**
@@ -370,7 +526,9 @@ namespace isocmd_tests {
 	static void checkMultiMoveErrors() {
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", a = tmp.path/"a", b = tmp.path/"b", c = tmp.path/"c";
-		for (const auto& dir : {a, b, c}) fs::create_directory(dir);
+		for (const auto& dir : {a, b, c}) {
+			fs::create_directory(dir);
+		}
 		writeFile(src, "new"); writeFile(c/src.filename(), "old");
 		const auto original = moveStat(src);
 		const auto partial = runTransfer(src, {a, b, c});
@@ -387,24 +545,31 @@ namespace isocmd_tests {
 	static void checkMultiMoveRenameFailure() {
 		// The native test runner is unprivileged. A non-writable source
 		// directory makes rename fail while still allowing buffered copies.
-		if (posix::geteuid() == 0) return;
+		if (posix::geteuid() == 0) {
+			return;
+		}
 		TempDir tmp;
 		const auto sourceDir = tmp.path/"source", a = tmp.path/"a", b = tmp.path/"b";
-		for (const auto& dir : {sourceDir, a, b}) fs::create_directory(dir);
+		for (const auto& dir : {sourceDir, a, b}) {
+			fs::create_directory(dir);
+		}
 		const auto src = sourceDir/"source.iso";
 		writeFile(src, "fallback");
 		struct RestorePermissions {
 			fs::path path;
 
-			/**
-			 * @brief Restore directory access after the failure case.
-			 */
+			// Restore directory access after the failure case.
 			~RestorePermissions() {
 				std::error_code ec;
 				fs::permissions(path, fs::perms::owner_all, fs::perm_options::add, ec);
 			}
 		} restore{sourceDir};
 		fs::permissions(sourceDir, fs::perms::owner_read | fs::perms::owner_exec);
+		const auto single = runTransfer(src, {a});
+		CHECK(single.done == 1 && single.failed == 0 && single.bytes == 8);
+		CHECK(single.paths == std::vector<std::string>{(a/src.filename()).string()});
+		CHECK(readFile(src) == "fallback" && readFile(a/src.filename()) == "fallback");
+		fs::remove(a/src.filename());
 		const auto result = runTransfer(src, {a, b});
 		// Both copies succeeded, but removing the source still fails just as
 		// in the original multi-destination copy/remove implementation.
@@ -427,24 +592,95 @@ namespace isocmd_tests {
 		CHECK(!fs::exists(src) && readFile(a/src.filename()) == "duplicate");
 	}
 
-	/**
-	 * @brief Exercise multi-destination moves where source paths refer to linked files.
-	 */
-	static void checkLinkedMultiMoveSources() {
+	/** @brief Count each destination and retain the lookup error for each rejected source. */
+	static void checkMultiDestinationLookupErrors() {
+		TempDir tmp;
+		const auto hidden = tmp.path/"private", a = tmp.path/"a", b = tmp.path/"b";
+		fs::create_directory(hidden);
+		fs::create_directory(a);
+		fs::create_directory(b);
+		writeFile(hidden/"file.iso", "keep");
+		std::vector<std::string> sources{(tmp.path/"missing.iso").string(), (hidden/"file.iso").string()};
+		const auto destinations = a.string() + ";" + b.string();
+		for (auto operation : {FileOperation::Copy, FileOperation::Move}) {
+			std::atomic<std::size_t> bytes{0}, done{0}, failed{0};
+			std::vector<std::string> paths;
+			std::mutex mutex;
+			FileOperationProgress progress{bytes, done, failed, paths, mutex};
+			clearGlobalVerboseSets();
+			fs::permissions(hidden, fs::perms::none);
+			executeFileOperationChunk({sources, destinations, operation}, {1, 2}, progress);
+			fs::permissions(hidden, fs::perms::owner_all);
+			const auto& records = verboseResults.view().transferRecords;
+			CHECK(failed == 4 && records.size() == 4);
+			CHECK(!done && !bytes && paths.empty());
+			for (std::size_t i = 0; i < records.size(); ++i) {
+				CHECK(records[i].error == (i < 2 ? diagnostics::Error::MissingFile : diagnostics::Error::NoAccess));
+				CHECK(records[i].destinationDir == ((i % 2 ? b : a) / "").string());
+			}
+			CHECK(fs::is_empty(a) && fs::is_empty(b));
+			CHECK(readFile(hidden/"file.iso") == "keep");
+		}
+		clearGlobalVerboseSets();
+	}
+
+	/** @brief A stale FIFO must fail before rename or a blocking stream open. */
+	static void checkStaleFifo() {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", dst = tmp.path/"dst";
+		fs::create_directory(dst);
+		CHECK(posix::mkfifo(src.c_str(), 0600) == 0);
+		for (bool move : {true, false}) {
+			const auto result = runTransfer(src, {dst}, false, false, move);
+			CHECK(result.failed == 1 && result.done == 0 && result.bytes == 0 && result.paths.empty());
+			CHECK(fs::is_fifo(src) && fs::is_empty(dst));
+		}
+	}
+
+	/** @brief Reject stale source links in every operation without touching the link or target. */
+	static void checkStaleFileLink() {
+		TempDir tmp;
+		const auto a = tmp.path/"a", b = tmp.path/"b", src = tmp.path/"source.iso";
+		fs::create_directory(a);
+		fs::create_directory(b);
+		writeFile(tmp.path/"target.iso", "original");
+		writeFile(a/"source.iso", "other");
+		fs::create_symlink("target.iso", src);
+		for (bool move : {false, true}) {
+			const auto result = runTransfer(src, {a, b}, true, false, move);
+			CHECK(result.failed == 2 && result.cancelled == 0 && result.done == 0 && result.bytes == 0 && result.paths.empty());
+			CHECK(!fs::exists(b/"source.iso") && readFile(a/"source.iso") == "other");
+		}
+		std::vector<std::string> files{src.string()}, paths;
+		std::atomic<std::size_t> bytes{0}, done{0}, failed{0};
+		std::mutex mutex;
+		FileOperationProgress progress{bytes, done, failed, paths, mutex};
+		FileOperationOptions options{files, a.string(), FileOperation::Copy, true};
+		protectTransferSources(options, {1});
+		CHECK(options.protectedSources.size() == 1 && options.protectedSources.contains(fs::canonical(tmp.path)/src.filename()));
+		executeFileOperationChunk({files, {}, FileOperation::Remove}, {1}, progress);
+		CHECK(failed == 1 && !done && !bytes);
+		CHECK(fs::read_symlink(src) == "target.iso" && readFile(src) == "original");
+		std::error_code ec;
+		CHECK(!bufferedCopyWithProgress(src, b/"source.iso", &bytes, ec));
+		CHECK(ec && !bytes && fs::is_empty(b));
+		clearGlobalVerboseSets();
+	}
+
+	/** @brief Keep independent destinations for a multiply linked regular source. */
+	static void checkHardlinkMultiMove() {
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", target = tmp.path/"target.iso";
 		const auto a = tmp.path/"a", b = tmp.path/"b";
-		fs::create_directory(a); fs::create_directory(b);
+		fs::create_directory(a);
+		fs::create_directory(b);
 		writeFile(target, "target");
-		for (bool symlink : {true, false}) {
-			if (symlink) fs::create_symlink(target.filename(), src);
-			else fs::create_hard_link(target, src);
-			const auto result = runTransfer(src, {a, b}, true);
-			CHECK(result.done == 2 && result.failed == 0 && !fs::exists(src) && readFile(target) == "target");
-			for (const auto& dir : {a, b}) {
-				const auto dst = dir/src.filename();
-				CHECK(!fs::is_symlink(dst) && !fs::equivalent(dst, target) && readFile(dst) == "target");
-			}
+		fs::create_hard_link(target, src);
+		const auto result = runTransfer(src, {a, b}, true);
+		CHECK(result.done == 2 && result.failed == 0 && !fs::exists(src) && readFile(target) == "target");
+		for (const auto& dir : {a, b}) {
+			const auto dst = dir/src.filename();
+			CHECK(!fs::is_symlink(dst) && !fs::equivalent(dst, target) && readFile(dst) == "target");
 		}
 	}
 
@@ -457,15 +693,17 @@ namespace isocmd_tests {
 		fs::create_directory(local); writeFile(src, "mixed");
 		const auto original = moveStat(src);
 		posix::Stat shared{};
-		if (posix::stat("/dev/shm", &shared) != 0 || shared.st_dev == original.st_dev) return;
+		if (posix::stat("/dev/shm", &shared) != 0 || shared.st_dev == original.st_dev) {
+			return;
+		}
 		std::string pattern = "/dev/shm/isocmd-move-XXXXXX";
-		if (!posix::mkdtemp(pattern.data())) return;
+		if (!posix::mkdtemp(pattern.data())) {
+			return;
+		}
 		struct Cleanup {
 			fs::path path;
 
-			/**
-			 * @brief Remove the temporary filesystem artifacts created by the test.
-			 */
+			// Remove the temporary filesystem artifacts created by the test.
 			~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
 		} remote{pattern};
 		const auto result = runTransfer(src, {local, remote.path});
@@ -524,7 +762,9 @@ namespace isocmd_tests {
 			const auto result = runTransfer(src, {dir}, true, false, move);
 			CHECK(result.done == 1 && result.failed == 0 && result.paths.size() == 1);
 			CHECK(!fs::is_symlink(dst) && readFile(dst) == "keep" && fs::exists(src) == !move);
-			if (!move) CHECK(!fs::equivalent(src, dst));
+			if (!move) {
+				CHECK(!fs::equivalent(src, dst));
+			}
 		}
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest", alias = tmp.path/"alias";
@@ -575,37 +815,75 @@ namespace isocmd_tests {
 	void multiDestinationMoves() {
 		checkSelectedSourceCollision(false);
 		checkSelectedSourceCollision(true);
-		for (std::size_t count : {2, 3, 4}) checkSameDeviceMultiMove(count);
+		for (std::size_t count : {2, 3, 4}) {
+			checkSameDeviceMultiMove(count);
+		}
 		checkAliasedMoveDestinations();
 		checkEquivalentOverwriteTargets();
 		checkMultiMoveErrors();
 		checkMultiMoveRenameFailure();
 		checkDuplicateMultiMoveDestinations();
-		checkLinkedMultiMoveSources();
+		checkMultiDestinationLookupErrors();
+		checkStaleFifo();
+		checkStaleFileLink();
+		checkHardlinkMultiMove();
 		checkMixedDeviceMultiMove();
+	}
+
+	/** @brief Only matches visited before an inaccessible child survive. */
+	static void checkTraversalDenial(const TempDir& tmp) {
+		const auto blocked = tmp.path / "blocked";
+		fs::create_directory(blocked);
+		fs::permissions(blocked, fs::perms::none);
+		std::vector<std::string> found;
+		std::atomic<std::size_t> count{0};
+		std::mutex mutex;
+		std::vector<std::string> failures;
+		discoverIsoFiles(tmp.path, found, count, mutex, -1, true,
+			{.error = [&](std::string_view path, std::string_view) { failures.emplace_back(path); }});
+		fs::permissions(blocked, fs::perms::owner_all);
+		CHECK(failures == std::vector<std::string>{tmp.path.string()});
+		// Enumeration order determines which files precede the failed directory.
+		std::vector<std::string> expectedBeforeError;
+		std::size_t visited = 0;
+		for (const auto& entry : fs::recursive_directory_iterator(tmp.path)) {
+			if (entry.path() == blocked) {
+				break;
+			}
+			if (entry.is_regular_file()) {
+				++visited;
+				if (entry.path().extension() != ".txt") {
+					expectedBeforeError.push_back(entry.path().string());
+				}
+			}
+		}
+		CHECK(found == expectedBeforeError && count == visited);
 	}
 
 	/**
 	 * @brief Exercise directory traversal and depth.
 	 */
 	void directoryTraversal() {
-
 		TempDir tmp; fs::create_directories(tmp.path/"nested/deeper");
 		writeFile(tmp.path/"a.ISO", "a"); writeFile(tmp.path/"ignore.txt", "x");
 		writeFile(tmp.path/"nested/b.iso", "b"); writeFile(tmp.path/"nested/deeper/c.iso", "c");
 		fs::create_directory_symlink(tmp.path/"nested", tmp.path/"alias");
+		checkTraversalDenial(tmp);
 		CHECK(isValidDirectory(tmp.path.string()) && !isValidDirectory((tmp.path/"a.ISO").string()));
 		for (int depth : {0, 1, -1}) {
 			std::vector<std::string> files; std::unordered_set<std::string> errors;
 			std::atomic<std::size_t> total{0}; std::mutex fm;
-			const SearchObservers observers{.error = [&](std::string_view path, std::string_view) { errors.emplace(path); }};
-			discoverIsoFiles(tmp.path, files, total, fm, depth, false, observers);
+			const SearchCallbacks callbacks{.error = [&](std::string_view path, std::string_view) { errors.emplace(path); }};
+			discoverIsoFiles(tmp.path, files, total, fm, depth, false, callbacks);
 			std::vector<std::string> expected{(tmp.path/"a.ISO").string()};
-			if (depth != 0) expected.push_back((tmp.path/"nested/b.iso").string());
-			if (depth == -1) expected.push_back((tmp.path/"nested/deeper/c.iso").string());
+			if (depth != 0) {
+				expected.push_back((tmp.path/"nested/b.iso").string());
+			}
+			if (depth == -1) {
+				expected.push_back((tmp.path/"nested/deeper/c.iso").string());
+			}
 			std::sort(files.begin(), files.end()); std::sort(expected.begin(), expected.end());
 			CHECK(files == expected && errors.empty() && total == 0);
 		}
-
 	}
-}
+} // namespace isocmd_tests

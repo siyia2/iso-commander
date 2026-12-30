@@ -7,17 +7,17 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.threadpool.workerGroup;
-import isocmd.ops.opResults;
-import isocmd.threadpool.threadpool;
-import isocmd.threadpool.moveOnlyTask;
+import isocmd.backend.threadpool.workerGroup;
+import isocmd.backend.ops.shared.results;
+import isocmd.backend.threadpool.threadpool;
+import isocmd.backend.threadpool.moveOnlyTask;
 
 namespace isocmd_tests {
-
 	namespace {
-
-		// A move-constructed callable remains a live object until its destructor runs.
-		// Exercise both storage paths, independently of sanitizer instrumentation.
+		/**
+		 * A move-constructed callable remains a live object until its destructor runs.
+		 * Exercise both storage paths, independently of sanitizer instrumentation.
+		 */
 		template <std::size_t Padding>
 		struct LifetimeCallable {
 			int& alive;
@@ -28,9 +28,7 @@ namespace isocmd_tests {
 			 * @brief Track construction and destruction of a callable with the selected storage size.
 			 */
 			LifetimeCallable(int& a, int& c) noexcept : alive(a), calls(c) {
-
 				++alive;
-
 			}
 
 			/**
@@ -38,9 +36,7 @@ namespace isocmd_tests {
 			 */
 			LifetimeCallable(LifetimeCallable&& other) noexcept
 				: alive(other.alive), calls(other.calls) {
-
 				++alive;
-
 			}
 
 			/**
@@ -52,23 +48,21 @@ namespace isocmd_tests {
 			 * @brief Decrement the fixture's count of live callable instances.
 			 */
 			~LifetimeCallable() {
-
 				--alive;
-
 			}
 
 			/**
 			 * @brief Run the test callable and record the invocation.
 			 */
 			void operator()() {
-
 				++calls;
-
 			}
 		};
 
-		// An rvalue can invoke a noexcept copy constructor instead of a move.
-		// The moved-from object must still release its ownership.
+		/**
+		 * An rvalue can invoke a noexcept copy constructor instead of a move.
+		 * The moved-from object must still release its ownership.
+		 */
 		struct CopyOnlyCallable {
 			std::shared_ptr<int> owner;
 
@@ -86,14 +80,14 @@ namespace isocmd_tests {
 			 * @brief Run the test callable and record the invocation.
 			 */
 			void operator()() {
-
 				++*owner;
-
 			}
 		};
 
-		// This callable fits inline, but relocating it may throw. The wrapper must
-		// move its heap pointer instead, preserving its noexcept move contract.
+		/**
+		 * This callable fits inline, but relocating it may throw. The wrapper must
+		 * move its heap pointer instead, preserving its noexcept move contract.
+		 */
 		struct ThrowingMoveCallable {
 			int& moves;
 
@@ -106,9 +100,9 @@ namespace isocmd_tests {
 			 * @brief Detect an unexpected additional relocation of the stored callable.
 			 */
 			ThrowingMoveCallable(ThrowingMoveCallable&& other) : moves(other.moves) {
-
-				if (++moves > 1) throw std::runtime_error("unexpected callable relocation");
-
+				if (++moves > 1) {
+					throw std::runtime_error("unexpected callable relocation");
+				}
 			}
 
 			/**
@@ -122,7 +116,6 @@ namespace isocmd_tests {
 		 */
 		template <std::size_t Padding>
 		void checkTaskLifetime() {
-
 			int alive = 0, calls = 0;
 			{
 				MoveOnlyTask first{LifetimeCallable<Padding>{alive, calls}};
@@ -140,16 +133,13 @@ namespace isocmd_tests {
 				third.reset();
 			}
 			CHECK(alive == 0);
-
 		}
-
 	} // namespace
 
 	/**
 	 * @brief Exercise move-only task ownership and lifetime.
 	 */
 	void taskLifetime() {
-
 		checkTaskLifetime<1>();   // inline storage
 		checkTaskLifetime<256>(); // heap storage
 
@@ -181,14 +171,12 @@ namespace isocmd_tests {
 			pool.enqueue([indices] { CHECK(indices.size() == 3 && indices[2] == 3); }).get();
 		}
 		pool.shutdown();
-
 	}
 
 	/**
 	 * @brief Verify that concurrent producers execute each submitted job exactly once.
 	 */
 	static void checkConcurrentSubmission(ThreadPool& pool) {
-
 		constexpr int producers = 4, perProducer = 2000;
 
 		std::vector<std::atomic<int>> visits(producers * perProducer);
@@ -197,17 +185,13 @@ namespace isocmd_tests {
 
 		for (int p = 0; p < producers; ++p) {
 			submitters.emplace_back([&, p] {
-
 				for (int j = 0; j < perProducer; ++j) {
 					int id = p * perProducer + j;
 					futures[p].push_back(pool.enqueue([&, id] {
-
 						++visits[id];
 						return id;
-
 					}));
 				}
-
 			});
 		}
 
@@ -225,37 +209,29 @@ namespace isocmd_tests {
 		CHECK(pool.isIdle() &&
 			pool.pendingCount() == 0 &&
 			pool.activeCount() == 0);
-
 	}
 
 	/**
 	 * @brief Exercise result and exception delivery for different task return types.
 	 */
 	static void checkFutureTypes(ThreadPool& pool) {
-
 		// Transfer a move-only argument to a bound callable.
 		CHECK(pool.enqueue(
 			[p = std::make_unique<int>(42)]() mutable {
-
 				auto consume = [](std::unique_ptr<int> value) { return *value; };
 				return consume(std::move(p));
-
 			}).get() == 42);
 
 		// Move-only callable captures.
 		CHECK(pool.enqueue(
 			[p = std::make_unique<int>(17)] {
-
 				return *p;
-
 			}).get() == 17);
 
 		// Reference-returning futures.
 		int value = 5;
 		CHECK(&pool.enqueue([&]() -> int& {
-
 			return value;
-
 		}).get() == &value);
 
 		// Void-returning futures.
@@ -282,30 +258,22 @@ namespace isocmd_tests {
 
 		// Nested task submission.
 		auto nested = pool.enqueue([&] {
-
 			return pool.enqueue([] { return 123; });
-
 		});
 		CHECK(nested.get().get() == 123);
-
 	}
 
 	/**
 	 * @brief Check future exceptions and repeated shutdown after workers finish.
 	 */
 	static void checkExceptionShutdown(ThreadPool& pool) {
-
 		// Exception propagation for non-void and void futures.
 		auto err = pool.enqueue([]() -> int {
-
 			throw std::runtime_error("test exception");
-
 		});
 
 		auto voidErr = pool.enqueue([] {
-
 			throw std::logic_error("void exception");
-
 		});
 
 		// Ensure both exceptions have been published before shutdown.
@@ -339,14 +307,12 @@ namespace isocmd_tests {
 		CHECK(thrown);
 
 		CHECK(pool.isIdle());
-
 	}
 
 	/**
 	 * @brief Check that queued futures become ready or broken when the pool stops.
 	 */
 	static void checkPendingShutdown() {
-
 		// After shutdown all queued futures must be either completed or broken,
 		// never left waiting indefinitely. Running work may finish before STOP_BIT.
 		for (int round = 0; round < 20; ++round) {
@@ -372,7 +338,31 @@ namespace isocmd_tests {
 				}
 			}
 		}
+	}
 
+	/** @brief Idle after shutdown implies abandoned futures are ready. */
+	static void checkShutdownIdlePublication() {
+		ThreadPool pool(1);
+		std::promise<void> release;
+		auto gate = release.get_future();
+		std::promise<void> started;
+		auto running = pool.enqueue([&] { started.set_value(); gate.wait(); });
+		started.get_future().wait();
+		std::vector<std::future<void>> queued;
+		for (int i = 0; i < 128; ++i) {
+			queued.push_back(pool.enqueue([] {}));
+		}
+		auto waiter = std::async(std::launch::async, [&] {
+			pool.waitAllTasksCompleted();
+			for (auto& job : queued) {
+				CHECK(job.wait_for(std::chrono::seconds(0)) == std::future_status::ready);
+			}
+		});
+		auto stopper = std::async(std::launch::async, [&] { pool.shutdown(); });
+		release.set_value();
+		stopper.get();
+		waiter.get();
+		running.get();
 	}
 
 	/**
@@ -400,11 +390,188 @@ namespace isocmd_tests {
 		CHECK(values == std::vector<int>{12});
 	}
 
+	/** @brief Prove a resized pool runs the requested number of jobs simultaneously. */
+	static void checkWorkerCount(ThreadPool& pool, std::size_t count) {
+		std::latch started(static_cast<std::ptrdiff_t>(count));
+		std::latch release(1);
+		std::vector<std::future<void>> jobs;
+		for (std::size_t i = 0; i < count; ++i) {
+			jobs.push_back(pool.enqueue([&] { started.count_down(); release.wait(); }));
+		}
+		started.wait();
+		const auto active = pool.activeCount();
+		release.count_down();
+		for (auto& job : jobs) {
+			job.get();
+		}
+		pool.waitAllTasksCompleted();
+		CHECK(active == count);
+		CHECK(pool.threadCount() == count);
+	}
+
+	/** @brief An idle observer must not consume the wake needed by a second worker. */
+	static void checkIdleObserver() {
+		ThreadPool pool(2);
+		std::latch started(1), release(1), observing(1);
+		auto first = pool.enqueue([&] { started.count_down(); release.wait(); });
+		started.wait();
+		auto observer = std::async(std::launch::async, [&] {
+			observing.count_down();
+			pool.waitAllTasksCompleted();
+		});
+		observing.wait();
+		int completed = 0;
+		while (completed < 64) {
+			auto job = pool.enqueue([i = completed] { return i; });
+			if (job.wait_for(std::chrono::seconds(5)) != std::future_status::ready || job.get() != completed) {
+				break;
+			}
+			++completed;
+		}
+		const auto status = observer.wait_for(std::chrono::seconds(0));
+		release.count_down();
+		first.get();
+		observer.get();
+		CHECK(completed == 64);
+		CHECK(status == std::future_status::timeout);
+		CHECK(pool.isIdle());
+	}
+
+	/** @brief Shrink while all workers are busy; no running or queued work may be lost. */
+	static void checkBusyShrink() {
+		ThreadPool pool(4);
+		std::latch started(4), release(1);
+		std::vector<std::future<void>> running;
+		for (int i = 0; i < 4; ++i) {
+			running.push_back(pool.enqueue([&] { started.count_down(); release.wait(); }));
+		}
+		started.wait();
+		pool.resize(1);
+		const auto active = pool.activeCount();
+		const auto limit = pool.threadCount();
+		const auto joinedWhileBusy = pool.reapRetiredWorkers();
+		std::vector<std::future<std::uint64_t>> queued;
+		for (int i = 0; i < 128; ++i) {
+			queued.push_back(pool.enqueue([&] { return pool.activeCount(); }));
+		}
+		release.count_down();
+		for (auto& job : running) {
+			job.get();
+		}
+		CHECK(active == 4 && limit == 1);
+		CHECK(joinedWhileBusy == 0);
+		for (auto& job : queued) {
+			CHECK(job.get() == 1);
+		}
+		pool.waitAllTasksCompleted();
+		CHECK(pool.isIdle());
+
+		// Idle can precede the last worker marking its slot retired.
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		std::size_t joined = 0;
+		while (joined < 3 && std::chrono::steady_clock::now() < deadline) {
+			joined += pool.reapRetiredWorkers();
+			std::this_thread::yield();
+		}
+		CHECK(joined == 3);
+		CHECK(pool.reapRetiredWorkers() == 0);
+		pool.resize(4);
+		checkWorkerCount(pool, 4);
+	}
+
+	/** @brief Growing a busy pool lets queued jobs start without waiting for the old worker. */
+	static void checkBusyGrowth() {
+		ThreadPool pool(1);
+		std::latch started(1), release(1), added(2);
+		auto first = pool.enqueue([&] { started.count_down(); release.wait(); });
+		started.wait();
+		auto second = pool.enqueue([&] { added.count_down(); release.wait(); });
+		auto third = pool.enqueue([&] { added.count_down(); release.wait(); });
+		pool.resize(3);
+		added.wait();
+		const auto active = pool.activeCount();
+		release.count_down();
+		first.get();
+		second.get();
+		third.get();
+		CHECK(active == 3 && pool.threadCount() == 3);
+	}
+
+	/** @brief Resize repeatedly during concurrent submissions and exercise idle shrink/grow. */
+	static void checkLiveResize() {
+		ThreadPool pool(2);
+		checkWorkerCount(pool, 2);
+		pool.resize(8);
+		checkWorkerCount(pool, 8);
+		pool.resize(1);
+		checkWorkerCount(pool, 1);
+		auto submit = std::async(std::launch::async, [&] { checkConcurrentSubmission(pool); });
+		for (int round = 0; round < 40; ++round) {
+			pool.resize(1 + static_cast<std::size_t>(round % 8));
+		}
+		submit.get();
+		checkWorkerCount(pool, 8);
+		bool rejected = false;
+		try {
+			pool.resize(0);
+		} catch (const std::invalid_argument&) {
+			rejected = true;
+		}
+		CHECK(rejected && pool.threadCount() == 8);
+		checkBusyShrink();
+		checkBusyGrowth();
+	}
+
+	/** @brief Race growth and shutdown while an already-running task throws. */
+	static void checkResizeShutdown() {
+		for (int round = 0; round < 16; ++round) {
+			ThreadPool pool(2);
+			std::latch ready(3), start(1);
+			auto job = pool.enqueue([&] {
+				ready.count_down();
+				start.wait();
+				throw std::runtime_error("active task");
+			});
+			auto resize = std::async(std::launch::async, [&] {
+				ready.count_down();
+				start.wait();
+				try {
+					pool.resize(round % 2 ? 1 : 5);
+				} catch (const std::logic_error& e) {
+					CHECK(std::string_view(e.what()).contains("shutdown"));
+				}
+			});
+			std::jthread stop([&] {
+				ready.count_down();
+				start.wait();
+				pool.shutdown();
+			});
+			ready.wait();
+			start.count_down();
+			stop.join();
+			resize.get();
+			CHECK(pool.isIdle());
+			bool propagated = false;
+			try {
+				job.get();
+			} catch (const std::runtime_error& e) {
+				propagated = std::string_view(e.what()) == "active task";
+			}
+			CHECK(propagated);
+			bool rejected = false;
+			try {
+				pool.resize(1);
+			} catch (const std::logic_error&) {
+				rejected = true;
+			}
+			CHECK(rejected);
+		}
+	}
+
 	/**
 	 * @brief Exercise thread pool stress and shutdown.
 	 */
 	void threadPool() {
-
 		bool rejected = false;
 		try {
 			ThreadPool invalid(0);
@@ -433,7 +600,11 @@ namespace isocmd_tests {
 				submit.get();
 			}
 		}
+		checkIdleObserver();
+		checkLiveResize();
+		checkResizeShutdown();
 		checkPendingShutdown();
+		checkShutdownIdlePublication();
 		checkResultLifetime();
 
 		ThreadPool pool(2);
@@ -448,7 +619,5 @@ namespace isocmd_tests {
 		const auto counts = results.snapshot();
 		CHECK(counts.successful == 1 && counts.failed == 1 &&
 			counts.skipped == 1 && counts.cancelled == 1);
-
 	}
-
 } // namespace isocmd_tests

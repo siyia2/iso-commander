@@ -7,18 +7,16 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.infra.refreshState;
-import isocmd.app.main;
-import isocmd.input.lineEditor.lineEditor;
-import isocmd.selection.pendingSelection;
-import isocmd.util.scopeGuards;
-import isocmd.selection.selectionGuards;
-import isocmd.input.lineEditor.editorKeybindings;
-import isocmd.input.lineEditor.promptCompletion;
-import isocmd.input.lineEditor.editorGuards;
+import isocmd.backend.infra.refreshState;
+import isocmd.frontend.tui.nav.menu;
+import isocmd.frontend.util.editor.lineEditor;
+import isocmd.frontend.tui.selection.pending;
+import isocmd.backend.infra.scopeGuards;
+import isocmd.frontend.tui.selection.guards;
+import isocmd.frontend.util.editor.bindings.hotkeys;
+import isocmd.frontend.tui.input.editorGuards;
 
 namespace isocmd_tests {
-
 	namespace {
 		struct Unwind {};
 
@@ -26,20 +24,21 @@ namespace isocmd_tests {
 		 * @brief Exercise temporary atomic flag changes through the specified exit path.
 		 */
 		void changeFlag(std::atomic<bool>& flag, bool early, bool fail) {
-
 			AtomicFlagGuard guard(flag);
 			CHECK(flag.load());
-			if (fail) throw Unwind{};
-			if (early) return;
+			if (fail) {
+				throw Unwind{};
+			}
+			if (early) {
+				return;
+			}
 			CHECK(flag.load());
-
 		}
 
 		/**
 		 * @brief Exercise selection guard cleanup on the chosen exit path.
 		 */
 		void leaveSelection(RefreshState& state, bool unmount, bool early, bool fail) {
-
 			using namespace RetainAndRestoreLineEditorBuffer;
 			const std::vector<std::string> paths{"/first.iso"};
 			bool nowUnmounting = false;
@@ -54,23 +53,29 @@ namespace isocmd_tests {
 			g_editorPendingText = "stashed input";
 			g_editorCompletionMode = 1;
 			nowUnmounting = unmount; // destructor must check the current state
-			if (fail) throw Unwind{};
-			if (early) return;
+			if (fail) {
+				throw Unwind{};
+			}
+			if (early) {
+				return;
+			}
 			CHECK(state.list.isoPending.paths == paths);
-
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Checks restoration on normal exit, early return, exceptions, nesting and release.
 	 */
 	void atomicScopeGuards() {
-
 		std::atomic<bool> flag{false};
 		changeFlag(flag, false, false); CHECK(!flag.load());
 		changeFlag(flag, true, false); CHECK(!flag.load());
-		try { changeFlag(flag, false, true); CHECK(false); }
-		catch (const Unwind&) { CHECK(!flag.load()); }
+		try {
+			changeFlag(flag, false, true);
+			CHECK(false);
+		} catch (const Unwind&) {
+			CHECK(!flag.load());
+		}
 		{
 			AtomicFlagGuard outer(flag);
 			CHECK(flag.load());
@@ -96,7 +101,6 @@ namespace isocmd_tests {
 			CHECK(!flag.load());
 		}
 		CHECK(flag.load());
-
 	}
 
 	/**
@@ -147,8 +151,12 @@ namespace isocmd_tests {
 				state.refresh.filteringIndicator = false;
 				g_editorCompletionMode = 0;
 				state.list.isoPending.paths = {"stale.iso"};
-				try { leaveSelection(state, unmount, exit == 1, exit == 2); CHECK(exit != 2); }
-				catch (const Unwind&) { CHECK(exit == 2); }
+				try {
+					leaveSelection(state, unmount, exit == 1, exit == 2);
+					CHECK(exit != 2);
+				} catch (const Unwind&) {
+					CHECK(exit == 2);
+				}
 				CHECK(state.refresh.isAtISOList.load() == !unmount);
 				CHECK(!state.refresh.filteringIndicator.load());
 				CHECK(state.list.isoPending.source == nullptr && state.list.isoPending.paths.empty());
@@ -159,6 +167,5 @@ namespace isocmd_tests {
 		state.refresh.isAtISOList = false;
 		{ IsoListStateGuard guard(state.refresh.isAtISOList, state.refresh.filteringIndicator, [] { return false; }); state.refresh.isAtISOList = true; }
 		CHECK(!state.refresh.isAtISOList.load());
-
 	}
-}
+} // namespace isocmd_tests

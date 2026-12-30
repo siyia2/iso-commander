@@ -7,9 +7,11 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.input.lineEditor.lineEditor;
+import isocmd.frontend.util.editor.lineEditor;
 
 namespace isocmd_tests {
+	void resizeChannels();
+	void terminalDiagnosticReporting();
 
 	/**
 	 * @brief Run the child process for editor hook and terminal restoration.
@@ -51,6 +53,11 @@ namespace isocmd_tests {
 	 */
 	void cancellation();
 
+	/** @brief Fail the writes and closes of copy and move destinations. */
+	void transferIoFailures();
+	/** @brief Verify atomic save failures and interrupted publication. */
+	void persistenceFailures();
+
 	/**
 	 * @brief Exercise active copy cancellation and recovery.
 	 */
@@ -61,6 +68,9 @@ namespace isocmd_tests {
 	 * @brief Exercise USB writer validation and Windows copy engine.
 	 */
 	void usbWriter();
+
+	/** @brief Check USB notification delivery, loss and descriptor recovery. */
+	void monitorNotifications();
 
 	/**
 	 * @brief Exercise Windows copy I/O retries and short transfers.
@@ -189,13 +199,12 @@ namespace isocmd_tests {
 	 * @brief Drive the pseudo-terminal scenario for USB progress and cancellation.
 	 */
 	int progressScreenTest(const char* binary);
-}
+} // namespace isocmd_tests
 
 /**
  * @brief Run the integration tests and return their exit status.
  */
 int main(int argc, char** argv) {
-
 	editorInitializeLocale();
 
 	using namespace isocmd_tests;
@@ -208,8 +217,11 @@ int main(int argc, char** argv) {
 			{"--progress-child", progressScreenChild},
 			{"--shared-progress-child", sharedProgressChild},
 		};
-		for (const auto& [option, run] : children)
-			if (argv[1] == option) return run();
+		for (const auto& [option, run] : children) {
+			if (argv[1] == option) {
+				return run();
+			}
+		}
 	}
 	const std::pair<std::string_view, int(*)(const char*)> selfTests[] = {
 		{"--terminal-test", terminalTest},
@@ -228,14 +240,23 @@ int main(int argc, char** argv) {
 		{"--conversion-workflow-test", conversionWorkflowTest},
 	};
 	if (argc == 2) {
-		for (const auto& [option, run] : selfTests)
-			if (argv[1] == option) return run(argv[0]);
+		for (const auto& [option, run] : selfTests) {
+			if (argv[1] == option) {
+				return run(argv[0]);
+			}
+		}
 	} else if (argc == 3) {
-		for (const auto& [option, run] : menuTests)
-			if (argv[1] == option) return run(argv[2]);
+		for (const auto& [option, run] : menuTests) {
+			if (argv[1] == option) {
+				return run(argv[2]);
+			}
+		}
 	}
-	if (argc != 1) return 2;
+	if (argc != 1) {
+		return 2;
+	}
 	return runTests("integration", {
+		{"atomic save failure and recovery", persistenceFailures},
 		{"copy, move, delete and failure cleanup", filesystemOperations},
 		{"multi-destination move rename optimization", multiDestinationMoves},
 		{"copy/move database destination eligibility", transferDestinationImports},
@@ -243,7 +264,9 @@ int main(int argc, char** argv) {
 		{"SIGINT cancellation and recovery", cancellation},
 		{"active copy cancellation and recovery", activeCancellation},
 		{"SIGKILL copy recovery", killedCopyRecovery},
+		{"copy and move write and close failures", transferIoFailures},
 		{"USB writer validation and Windows copy engine", usbWriter},
+		{"USB notification delivery, loss and descriptor recovery", monitorNotifications},
 		{"Windows copy I/O retries and short transfers", windowsIoRecovery},
 		{"CCD read recovery at end markers", ccdReadRecovery},
 		{"Windows double-buffered read/write overlap", windowsDoubleBuffering},
@@ -254,7 +277,8 @@ int main(int argc, char** argv) {
 		{"Windows FAT32 and NTFS direct writes", windowsFilesystemWriteModes},
 		{"Windows FAT32 and NTFS buffered writes", windowsBufferedWrites},
 		{"Windows FAT32 and NTFS direct I/O recovery", windowsDirectRecovery},
-		{"background import, deduplication and restart", backgroundImport}
+		{"background import, deduplication and restart", backgroundImport},
+		{"terminal failure diagnostic reporting", terminalDiagnosticReporting},
+		{"resize channel lifecycle, chaining and saturation", resizeChannels}
 	});
-
 }

@@ -7,31 +7,26 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.input.lineEditor.lineEditor;
-import isocmd.infra.paths;
-import isocmd.input.history;
+import isocmd.frontend.util.editor.lineEditor;
+import isocmd.backend.config.paths;
+import isocmd.frontend.tui.input.history;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Exercise line-editor history persistence and limits.
 	 */
 	void historyPersistence() {
-
 		const char* home = std::getenv("HOME"), *sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
 		CHECK(home && sandbox && fs::path(home) == fs::path(sandbox)/"home");
 		const fs::path path = GlobalState::historyFilePath, filter = GlobalState::filterHistoryFilePath;
 		CHECK(path.parent_path() == fs::path(home)/".local/share/isocmd/database");
 		CHECK(filter.parent_path() == path.parent_path());
-		struct Restore { int paths = GlobalState::MAX_HISTORY_LINES, patterns = GlobalState::MAX_HISTORY_PATTERN_LINES;
+		struct Restore {
+			int paths = GlobalState::MAX_HISTORY_LINES, patterns = GlobalState::MAX_HISTORY_PATTERN_LINES;
 
-			/**
-			 * @brief Restore the state saved before the fixture ran.
-			 */
+			// Restore the state saved before the fixture ran.
 			~Restore() {
-
 				editorClearHistory(); GlobalState::MAX_HISTORY_LINES = paths; GlobalState::MAX_HISTORY_PATTERN_LINES = patterns;
-
 			}
 		} restore;
 		editorClearHistory();
@@ -57,7 +52,12 @@ namespace isocmd_tests {
 		editorAddHistory("ignored"); loadHistory(mode); CHECK(editorHistoryList().size() == 0);
 		mode = HistoryKind::FolderPath; writeFile(path, " \nrelative\n /leading-space\n"); CHECK(isHistoryFileEmpty(path.string()));
 		editorClearHistory(); saveHistory(mode); CHECK(readFile(path).empty());
+		fs::remove(path);
+		fs::create_symlink(filter, path);
+		editorAddHistory("/replacement");
+		saveHistory(mode);
+		CHECK(readFile(filter) == "bar\n");
+		CHECK(fs::is_symlink(path));
 		fs::remove(path); fs::remove(filter); editorAddHistory("stale"); loadHistory(mode); CHECK(editorHistoryList().size() == 0);
-
 	}
-}
+} // namespace isocmd_tests

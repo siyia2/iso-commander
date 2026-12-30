@@ -1,6 +1,6 @@
 .if n .if \n[LL]>80n .nr LL 80n
 .if n .if \n[LT]>80n .nr LT 80n
-.TH ISOCMD.CONF 5 "December 2026" "Iso Commander 8.0.103"
+.TH ISOCMD.CONF 5 "December 2026" "Iso Commander 8.0.148"
 .ad l
 .nh
 .SH NAME
@@ -14,9 +14,9 @@ Lines beginning with # are comments. Numeric settings accept non-negative
 integers without signs, decimal points or leading zeros, within the
 ranges below. Missing or invalid settings are replaced with defaults.
 .PP
-Most settings take effect immediately when changed in the interactive
-settings editor. The global thread pool limit requires a restart;
-automatic database updates are a startup setting.
+Most settings, including the global thread pool limit, take effect immediately
+when changed in the interactive settings editor. Automatic database updates
+are a startup setting.
 .SH CONFIGURATION
 .SS Appearance settings
 .TP
@@ -38,11 +38,8 @@ Default: original.
 .SS General settings
 .TP
 .B auto_update
-Refresh the ISO database on startup using shared ImportISO and Convert2ISO folder path history.
-Values: on, off. Default: off.
-.TP
-.B filenames_only
-Display filenames instead of full paths, except in the unmount list.
+Refresh the ISO database on startup using shared ImportISO and Convert2ISO
+folder path history.
 Values: on, off. Default: off.
 .TP
 .B pagination
@@ -50,9 +47,12 @@ Items per page (0 disables pagination).
 Range: 0\-1000. Default: 25.
 .SS Write2USB settings
 .TP
-.B verify_checksum
+.B checksum_verification
 Verify USB write integrity using CRC-64 in interactive mode.
 Requires an x86-64 CPU with PCLMULQDQ and SSSE3 support; no software fallback.
+On unsupported CPUs, writing proceeds normally but requested verification
+reports N/A in the device status column and does not count as verified.
+Unavailable verification alone does not cause an operation failure.
 Values: on, off. Default: off.
 .TP
 .B buffered_writes
@@ -68,8 +68,12 @@ Range: 0\-5000. Default: 30.
 Maximum unique filters to persist (0 disables history).
 Range: 0\-1000. Default: 15.
 .SS Display modes
-All list display settings accept full or compact. Filename-only display
-overrides these settings, except for the unmount list.
+Operation-specific list settings accept full or compact. Filename-only
+display overrides these settings, except for the unmount list.
+.TP
+.B filenames_only
+Display filenames instead of full paths, except in the unmount list.
+Values: on, off. Default: off.
 .TP
 .B mount_list
 Mount operations. Default: compact.
@@ -86,45 +90,59 @@ USB writing. Default: compact.
 .B convert2iso_lists
 Image conversion. Default: compact.
 .SS Thread configuration
-A shared thread pool uses the reported hardware concurrency (at least 2)
-capped by combined_thread_cap. Sub-limits draw from this pool; tasks queue
-when workers are unavailable.
+The shared pool uses the reported hardware concurrency, raised to at
+least two before applying combined_thread_cap. A cap of one therefore
+creates a single worker. Dedicated coordinator and I/O threads are
+outside this pool.
+.PP
+Operation settings guide job counts. Interactive mount, unmount and
+conversion batches request at least two jobs. Mount and unmount batches
+add jobs to keep chunks at 100 entries or fewer. File operations also
+use a minimum scheduling target of two, with separate groups for duplicate
+destination names during copy and move. These rules can produce more jobs
+than the configured target. The pool limits simultaneous execution.
+The command-line mount, unmount and conversion handlers also limit job
+counts to the respective operation setting.
 .TP
 .B combined_thread_cap
-Global thread pool limit (requires restart).
+Maximum number of threads in the shared pool. Changes apply immediately.
+When you lower the limit, extra threads finish their current jobs
+before exiting. Queued work is preserved.
+The settings editor displays the effective, hardware-capped pool size
+separately from the configured limit.
 Range: 1\-256. Default: 16.
 .TP
 .B thread_cap_for_mount
-Maximum concurrent mounting tasks.
+Target number of ISOs to mount at once.
 Range: 1\-128. Default: 8.
 .TP
 .B thread_cap_for_umount
-Maximum concurrent unmounting tasks.
+Target number of ISOs to unmount at once.
 Range: 1\-128. Default: 8.
 .TP
 .B thread_cap_for_cp_mv
-Maximum concurrent copy or move tasks.
+Target number of files to copy or move at once.
 Range: 1\-128. Default: 4.
 .TP
 .B thread_cap_for_rm
-Maximum concurrent file removal tasks.
+Target number of files to delete at once.
 Range: 1\-128. Default: 8.
 .TP
 .B thread_cap_for_convert2iso
-Maximum concurrent ISO conversions.
+Target number of images to convert to ISO at once.
 Range: 1\-128. Default: 4.
 .TP
 .B thread_cap_for_database_cleanup
-Maximum threads for ISO database cleanup.
+Maximum threads for checking ISO database entries.
 Range: 1\-128. Default: 4.
 .TP
 .B thread_cap_for_list_sorting
-Maximum workers shared by ordinary list sorts. Re-sorting caches when
-toggling filename-only mode is limited only by the global pool.
+Thread limit shared by concurrent list sorts. When re-sorting after a
+filename-only/path toggle, it only affects batch size, not thread count.
 Range: 1\-64. Default: 2.
 .TP
 .B thread_cap_for_list_filtering
-Maximum threads for list filtering.
+Maximum threads for filtering a list.
 Range: 1\-64. Default: 2.
 .SH FILES
 .TP

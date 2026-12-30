@@ -7,19 +7,16 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.input.tokenize;
-import isocmd.input.indexParsing;
-import isocmd.selection.pendingSelection;
-import isocmd.ops.opResults;
-import isocmd.ui.info.verbose;
+import isocmd.frontend.tui.input.parsing.tokenize;
+import isocmd.frontend.tui.input.parsing.indices;
+import isocmd.frontend.tui.selection.pending;
+import isocmd.backend.ops.shared.results;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Exercise valid and malformed list indices.
 	 */
 	static void strictIndexParsing() {
-
 		using namespace index_parsing;
 		int lo = 0, hi = 0;
 		CHECK(parseIndexRange("7-3", lo, hi) == ParseResult::Ok && lo == 3 && hi == 7);
@@ -31,16 +28,15 @@ namespace isocmd_tests {
 		CHECK(parseIndexRange("1-" + overflow, lo, hi) == ParseResult::OutOfRange);
 		CHECK(parseIndexRange(overflow + "-x", lo, hi) == ParseResult::Malformed);
 		CHECK(parseIndexRange("x-" + overflow, lo, hi) == ParseResult::Malformed);
-		for (std::string_view token : {"", "0", "01", "-1", "+1", "1-", "1-2-3", "1^", "1-02", "1x"})
+		for (std::string_view token : {"", "0", "01", "-1", "+1", "1-", "1-2-3", "1^", "1-02", "1x"}) {
 			CHECK(parseIndexRange(token, lo, hi) == ParseResult::Malformed);
-
+		}
 	}
 
 	/**
 	 * @brief Verify that staged paths retain their identity as the view changes.
 	 */
 	static void pendingSelection() {
-
 		using namespace select_shared::pending;
 		const std::vector<std::string> source{"a.iso", "b.iso", "c.iso", "d.iso"};
 		const std::vector<std::string> view{"d.iso", "b.iso"};
@@ -58,16 +54,29 @@ namespace isocmd_tests {
 		const std::vector<std::string> reordered{"c.iso", "a.iso", "a.iso", "d.iso"};
 		CHECK(resolveIndices(paths, reordered, false) == std::vector<std::size_t>({1, 2, 4}));
 		CHECK(paths.size() == 4);
+		std::vector<std::string> single{"a.iso"};
+		CHECK(resolveIndices(single, reordered, false) == std::vector<std::size_t>{2});
+		CHECK(resolveIndices(single, {}, false).empty());
+		CHECK(single == std::vector<std::string>{"a.iso"});
+		CHECK(resolveIndices(single, reordered, true) == std::vector<std::size_t>{2});
+		CHECK(resolveIndices(single, view, true).empty() && single.empty());
+		std::vector<std::string> duplicate{"a.iso", "a.iso"};
+		CHECK(resolveIndices(duplicate, reordered, true) == std::vector<std::size_t>{2});
+		CHECK(duplicate == std::vector<std::string>({"a.iso", "a.iso"}));
+		std::vector<std::string> repeated{"d.iso", "b.iso", "a.iso", "d.iso"};
+		const auto saved = repeated;
+		CHECK(resolveIndices(repeated, reordered, false) == std::vector<std::size_t>({2, 4}));
+		CHECK(repeated == saved);
+		CHECK(resolveIndices(repeated, reordered, true) == std::vector<std::size_t>({2, 4}));
+		CHECK(repeated == std::vector<std::string>({"d.iso", "a.iso", "d.iso"}));
 		CHECK(joinTokens(compressRuns(resolveIndices(paths, reordered, true))) == "1-2 4");
 		CHECK(paths == std::vector<std::string>({"d.iso", "c.iso", "a.iso"}));
-
 	}
 
 	/**
 	 * @brief Exercise selection parsing.
 	 */
 	void selection() {
-
 		strictIndexParsing();
 		pendingSelection();
 
@@ -82,20 +91,20 @@ namespace isocmd_tests {
 		CHECK(selected == std::unordered_set<int>({4}));
 		const auto& errors = verboseResults.view().uniqueErrorTokenMessages;
 		CHECK(errors.size() == 3);
-		for (std::string_view label : {"Invalid inputs", "Invalid indices", "Invalid range"})
+		for (std::string_view label : {"Invalid inputs", "Invalid indices", "Invalid range"}) {
 			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& e) { return e.find(label) != std::string::npos; }));
+		}
 		verboseResults.clearInputErrors();
 		selected.clear();
 		tokenizeInput("01 01 02-3 10-11", files, selected);
 		CHECK(selected.empty());
-		for (std::string_view message : {"Invalid index: '01'", "Invalid input: '02-3'", "Invalid range: '10-11'"})
+		for (std::string_view message : {"Invalid index: '01'", "Invalid input: '02-3'", "Invalid range: '10-11'"}) {
 			CHECK(std::ranges::any_of(errors, [&](const auto& e) { return e.contains(message); }));
+		}
 		verboseResults.clearInputErrors();
 		tokenizeInput("1", {}, selected);
 		CHECK(selected.empty());
 		CHECK(verboseResults.view().uniqueErrorTokenMessages.size() == 1);
 		verboseResults.clearInputErrors();
-
 	}
-
 } // namespace isocmd_tests

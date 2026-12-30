@@ -7,14 +7,14 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.app.execMode;
-import isocmd.ui.display.themes;
-import isocmd.write2usb.device.deviceDiscovery;
-import isocmd.write2usb.device.pairValidation;
-import isocmd.write2usb.state.drainingState;
+import isocmd.backend.app.mode;
+import isocmd.frontend.util.display.diagnostics;
+import isocmd.frontend.util.display.themes;
+import isocmd.backend.write2usb.device.discovery;
+import isocmd.backend.write2usb.device.pairValidation;
+import isocmd.backend.write2usb.state.draining;
 
 namespace isocmd_tests {
-
 	namespace {
 		struct BusyFixture {
 			TempDir tmp;
@@ -83,7 +83,7 @@ namespace isocmd_tests {
 		 */
 		void checkReady(const BusyFixture& f) {
 			std::uint64_t size = 0;
-			CHECK(!WriteValidation::checkDevice(getWriteTheme(), f.device, f.device, size, f.paths));
+			CHECK(!WriteValidation::checkDevice(f.device, f.device, size, f.paths));
 			CHECK(size == 4096ULL * 512);
 		}
 
@@ -92,11 +92,11 @@ namespace isocmd_tests {
 		 */
 		void checkRejected(const BusyFixture& f, std::string_view reason) {
 			std::uint64_t size = 0;
-			const auto error = WriteValidation::checkDevice(getWriteTheme(), f.device, f.device, size, f.paths);
-			CHECK(error && error->find(reason) != std::string::npos);
+			const auto error = WriteValidation::checkDevice(f.device, f.device, size, f.paths);
+			CHECK(error && formatUsbValidationDiagnostic(*error).find(reason) != std::string::npos);
 			CHECK(size == 0);
 		}
-	}
+	} // namespace
 
 	/**
 	 * @brief Checks displayed device status and the priority of mounted over busy.
@@ -119,6 +119,23 @@ namespace isocmd_tests {
 			CHECK(f.label() == "[BUSY]");
 		}
 		CHECK(f.label().empty());
+
+		// A display batch retains its mount snapshot, while live validation refreshes it.
+		f.mounted(true);
+		const auto mounted = readMountSources(f.paths);
+		f.mounted(false);
+		const auto idle = readMountSources(f.paths);
+		CHECK(WriteValidation::deviceStatusLabel(f.device, f.paths, mounted) == "[MOUNTED]");
+		CHECK(WriteValidation::deviceStatusLabel(f.device, f.paths, idle).empty());
+		CHECK(WriteValidation::deviceStatusLabel((f.paths.dev/"sdb").string(), f.paths, mounted).empty());
+		writeFile(f.inflight, "0 2\n");
+		CHECK(WriteValidation::deviceStatusLabel(f.device, f.paths, mounted) == "[MOUNTED]");
+		CHECK(WriteValidation::deviceStatusLabel(f.device, f.paths, idle) == "[BUSY]");
+		writeFile(f.inflight, "0 0\n");
+		f.mounted(true);
+		CHECK(WriteValidation::deviceStatusLabel(f.device, f.paths, idle).empty());
+		CHECK(f.label() == "[MOUNTED]");
+		checkRejected(f, "or its partitions are mounted");
 	}
 
 	/**
@@ -163,4 +180,4 @@ namespace isocmd_tests {
 		fs::remove(f.inflight);
 		CHECK(!WriteValidation::isDeviceBusy(f.device, f.paths));
 	}
-}
+} // namespace isocmd_tests

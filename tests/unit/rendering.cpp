@@ -7,32 +7,34 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.ui.display.themes;
-import isocmd.util.stringManipulation;
-import isocmd.ui.cli.resizeChannel;
-import isocmd.ui.info.verbose;
-import isocmd.settings.settings;
-import isocmd.ui.cli.textWidth;
-import isocmd.ui.interface.pausePrompts;
-import isocmd.write2usb.ui.formatting;
-import isocmd.util.units.sizeFormatting;
-import isocmd.infra.refreshState;
-import isocmd.filter.backend.filterEngine;
-import isocmd.ui.display.printList;
-import isocmd.ui.display.stringListView;
-import isocmd.ui.interface.pagination;
-import isocmd.infra.isoList;
-import isocmd.infra.imageCacheStore;
-import isocmd.ui.display.listDisplayState;
-import isocmd.util.scopeGuards;
+import isocmd.backend.ops.mounts.paths;
+import isocmd.frontend.util.display.themes;
+import isocmd.backend.text.strings;
+import isocmd.frontend.util.terminal.resizeChannel;
+import isocmd.frontend.util.output.verbose;
+import isocmd.backend.config.settings;
+import isocmd.frontend.util.terminal.textWidth;
+import isocmd.frontend.util.prompts.pause;
+import isocmd.frontend.util.write2usb.truncate;
+import isocmd.backend.units.size;
+import isocmd.backend.infra.refreshState;
+import isocmd.backend.filter.engine;
+import isocmd.frontend.tui.list.print;
+import isocmd.frontend.tui.list.loader;
+import isocmd.frontend.tui.list.view;
+import isocmd.frontend.tui.nav.pagination;
+import isocmd.backend.database.isoList;
+import isocmd.backend.search.images.cache;
+import isocmd.backend.config.display;
+import isocmd.backend.infra.scopeGuards;
+import isocmd.backend.converters.shared.imageFormat;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Checks fixed IDX inline labels, themed colon colors and original body colors.
 	 */
 	static void checkOperationColors() {
-
+		CHECK_EQ(terminalText("β\x1b[2J\n\x7f"), "β\\x1B[2J\\x0A\\x7F");
 		using namespace UI::Palette;
 		// Result separators use the same label color as the operation prefix.
 		CHECK(getConversionThemeStrings().okLabel == resolveVerboseTheme().label);
@@ -60,10 +62,11 @@ namespace isocmd_tests {
 		}
 		CHECK(getOperationColor("unknown") == BoldReset);
 		CHECK(formatVerboseLine("mount", "").empty());
-
 	}
 
-	// Exercise a chained signal, nested progress fallback and restoration without a terminal.
+	/**
+	 * Exercise a chained signal, nested progress fallback and restoration without a terminal.
+	 */
 	/**
 	 * @brief Check nested resize notification, fallback and restoration of the outer handler.
 	 */
@@ -72,9 +75,7 @@ namespace isocmd_tests {
 		using Inner = ResizeChannel<ResizeOwner::Confirmation>;
 
 		struct Restore {
-			/**
-			 * @brief Restore the state saved before the fixture ran.
-			 */
+			// Restore the state saved before the fixture ran.
 			~Restore() {
 				Inner::stop();
 				Outer::stop();
@@ -103,67 +104,78 @@ namespace isocmd_tests {
 	void textWidth() {
 		checkNestedResize();
 
-		CHECK(utf8Cols("αβ日本語") == 5);
-		CHECK(visibleWidth("\033[31mαβ日本語\033[0m") == 5);
-		CHECK(clipToWidth("\033[31mαβ日本語\033[0m", 2) == "\033[31mαβ");
-		CHECK(clipToWidth("abc", 0).empty());
-		CHECK(clipToWidth("\033[31mabc", 0) == "\033[31m");
-		CHECK(clipToWidth("αβ\033[0m", 2) == "αβ\033[0m");
-		for (std::size_t w = 0; w < 40; ++w)
-			CHECK(visibleWidth(clipToWidth("\033[31mαβ日本語abcdefghijklmnop\033[0m", w)) <= w);
+		constexpr std::string_view styled = "\033[31mαβ\033[0mγ";
+		const auto clipped = clippedPrefix(styled, 2);
+		CHECK(clipped.text.data() == styled.data());
+		CHECK_EQ(clipped.text, "\033[31mαβ\033[0m");
+		CHECK_EQ(clipped.width, 2u);
+		CHECK_EQ(clippedPrefix(styled, 0).width, 0u);
+		CHECK_EQ(clippedPrefix("\x80" "a", 1).width, 0u);
+		CHECK_EQ(clippedPrefix("abc\033[31", 8).width, 3u);
 
+		CHECK_EQ(utf8Cols("αβ日本語"), 5);
+		CHECK_EQ(visibleWidth("\033[31mαβ日本語\033[0m"), 5);
+		CHECK_EQ(clipToWidth("\033[31mαβ日本語\033[0m", 2), "\033[31mαβ");
+		CHECK(clipToWidth("abc", 0).empty());
+		CHECK_EQ(clipToWidth("\033[31mabc", 0), "\033[31m");
+		CHECK_EQ(clipToWidth("αβ\033[0m", 2), "αβ\033[0m");
+		for (std::size_t w = 0; w < 40; ++w) {
+			CHECK(visibleWidth(clipToWidth("\033[31mαβ日本語abcdefghijklmnop\033[0m", w)) <= w);
+		}
 	}
 
 	/**
 	 * @brief Check the cursor movement used to return to the input row.
 	 */
 	static void checkPromptRewind() {
-
 		std::ostringstream out;
 		struct Redirect {
 			std::streambuf* old;
 
-			/**
-			 * @brief Restore the stream buffer used before output capture.
-			 */
+			// Restore the stream buffer used before output capture.
 			~Redirect() { std::cout.rdbuf(old); }
 		} redirect{std::cout.rdbuf(out.rdbuf())};
 		rewindToPromptRow();
-		CHECK(out.str() == "\033[1A\r\033[K");
-
+		CHECK_EQ(out.str(), "\033[1A\r\033[K");
 	}
 
 	/**
 	 * @brief Exercise text width edge cases.
 	 */
 	void textWidthEdges() {
-
 		checkPromptRewind();
 
-		CHECK(visibleWidth("prefix\033[31mαβ\033[0m", 6) == 2);
-		CHECK(visibleWidth("αβ", 1) == 1); // Offset in a continuation byte.
-		CHECK(visibleWidth("abc", 100) == 0);
-		CHECK(visibleWidth("α\033[31") == 1);
-		CHECK(clipToWidth("α\033[31", 1) == "α\033[31");
-		CHECK(clipToWidth("\033[31m\033[0m", 0) == "\033[31m\033[0m");
+		CHECK_EQ(visibleWidth("prefix\033[31mαβ\033[0m", 6), 2);
+		CHECK_EQ(visibleWidth("αβ", 1), 1); // Offset in a continuation byte.
+		CHECK_EQ(visibleWidth("abc", 100), 0);
+		CHECK_EQ(visibleWidth("α\033[31"), 1);
+		CHECK_EQ(clipToWidth("α\033[31", 1), "α\033[31");
+		CHECK_EQ(clipToWidth("\033[31m\033[0m", 0), "\033[31m\033[0m");
 		CHECK(clipToWidth("", 10).empty());
-		CHECK(utf8Cols("\033[0m") == 4); // Plain text does not interpret CSI.
+		CHECK_EQ(utf8Cols("\033[0m"), 4); // Plain text does not interpret CSI.
 		CHECK(tailColumns("αβ日本語", 2) == "本語");
 		CHECK(tailColumns("αβ", 0).empty());
 		CHECK(tailColumns("αβ", 5) == "αβ");
-
 	}
 
 	/**
 	 * @brief Exercise USB ISO filename width and binary size formatting.
 	 */
 	void isoNameWidth() {
+		CHECK(formatDatabaseSize(0) == "0 B");
+		CHECK(formatDatabaseSize(51) == "51 B");
+		CHECK(formatDatabaseSize(1023) == "1023 B");
+		CHECK(formatDatabaseSize(1024) == "1 KiB");
+		CHECK(formatDatabaseSize(1ULL << 20) == "1024 KiB");
 
-		CHECK(formatDatabaseSize(0) == "0B");
-		CHECK(formatDatabaseSize(51) == "51B");
-		CHECK(formatDatabaseSize(1023) == "1023B");
-		CHECK(formatDatabaseSize(1024) == "1KiB");
-		CHECK(formatDatabaseSize(1ULL << 20) == "1024KiB");
+
+
+
+
+
+
+
+
 		CHECK(formatFileSize(0) == "0.00 B");
 		CHECK(formatFileSize(1023) == "1023.00 B");
 		CHECK(formatFileSize(1024) == "1.00 KiB");
@@ -179,18 +191,16 @@ namespace isocmd_tests {
 		CHECK(truncateIsoName("abcdefghijk.iso", 0) == "abcd….iso");
 		CHECK(truncateIsoName("abcdef", 2) == "abcd…");
 		CHECK(truncateIsoName("abc.ISO", 2) == "abc.ISO");
-
 	}
 
 	/**
 	 * @brief Exercise list row width.
 	 */
 	void rowWidth() {
-
 		std::string row = "prefix\033[31mαβγδ\033[0m";
 		fitRowToWidth(row, 6, 3);
 		CHECK(row == "prefix\033[31mαβ…");
-		CHECK(visibleWidth(row, 6) == 3);
+		CHECK_EQ(visibleWidth(row, 6), 3);
 		row = "prefixαβ\033[0m";
 		fitRowToWidth(row, 6, 2);
 		CHECK(row == "prefixαβ\033[0m");
@@ -201,14 +211,18 @@ namespace isocmd_tests {
 		row = "α\033[31mβγδ";
 		fitRowToWidth(row, 0, 2);
 		CHECK(row == "α\033[31m…");
-
+		row = "prefixαβ\033[0mγ" + std::string(4096, 'z');
+		fitRowToWidth(row, 6, 2);
+		CHECK_EQ(row, "prefixα…");
+		CHECK(fitListDirectory("αβ", 3, 6) == "αβ");
+		CHECK(fitListDirectory("αβγ", 3, 6) == "γ");
+		CHECK(!fitListDirectory("αβγ", 3, 5));
 	}
 
 	/**
 	 * @brief Exercise themes.
 	 */
 	void themes() {
-
 		using namespace UI::Palette;
 		for (const auto& base : ConfigValues::base) {
 			defaultColor = base;
@@ -230,14 +244,12 @@ namespace isocmd_tests {
 		globalTheme = "original"; const auto* original = getActiveTheme();
 		globalTheme = "invalid"; CHECK(getActiveTheme() == original);
 		globalTheme = "original"; defaultColor = "white"; skin = "white"; updateDefaultColors(); updateSkinColor();
-
 	}
 
 	/**
 	 * @brief Verify page boundaries and displayed item numbers.
 	 */
 	static void checkListPages(const auto& render, const auto& has, const std::vector<std::string>& files, std::size_t& page) {
-
 		GlobalState::ITEMS_PER_PAGE = 2;
 		auto first = render(files);
 		CHECK(has(first, "alpha.iso") && has(first, "beta.iso") && !has(first, "gamma.iso"));
@@ -246,14 +258,12 @@ namespace isocmd_tests {
 		CHECK(has(last, "gamma.iso") && !has(last, "alpha.iso") && has(last, "[PgUp] Prev") && !has(last, "[PgDn] Next"));
 		GlobalState::ITEMS_PER_PAGE = 0; auto all = render(files);
 		CHECK(has(all, "alpha.iso") && has(all, "gamma.iso") && !has(all, "[PgUp]") && !has(all, "[PgDn]"));
-
 	}
 
 	/**
 	 * @brief Check visible indices and pending indicators in the filtered list.
 	 */
 	static void checkFilteredList(const auto& render, const auto& has, const std::vector<std::string>& files, PrintListContext& context) {
-
 		const std::vector<std::size_t> indices{1, 2};
 		const StringListView projection(files, indices);
 		CHECK(&projection.window(1, 1)[0] == &files[2]);
@@ -268,7 +278,6 @@ namespace isocmd_tests {
 		CHECK(!has(hidden, "Pending Indices") && !has(hidden, "2^") && !has(hidden, "3^"));
 		auto empty = render(StringListView(files, std::vector<std::size_t>{}));
 		CHECK(!has(empty, "alpha.iso") && !has(empty, "beta.iso"));
-
 	}
 
 	/**
@@ -290,24 +299,51 @@ namespace isocmd_tests {
 		CHECK(trimWhitespace(" \t\r\n").empty());
 	}
 
+	/** @brief Keep the full image cache intact when sorting a filtered view. */
+	static void checkImageListSorting(PrintListContext& context) {
+		auto& cache = imageCaches.entry(ImageFormat::Ccd).files;
+		const std::vector<std::string> ordered{"/d/1.bin", "/d/2.bin", "/d/10.bin"};
+		std::ostringstream out;
+		struct Restore {
+			std::vector<std::string>& cache;
+			std::vector<std::string> saved;
+			std::streambuf* old;
+
+			// Restore both the format cache and terminal output on unwind.
+			~Restore() {
+				cache.swap(saved);
+				std::cout.rdbuf(old);
+			}
+		} restore{cache, std::move(cache), std::cout.rdbuf(out.rdbuf())};
+
+		cache = {ordered[2], ordered[0], ordered[1]};
+		auto files = cache;
+		bool sort = true;
+		loadAndDisplayImageFiles(files, "bin", sort, false, false, context);
+		CHECK(!sort && files == ordered && cache == ordered);
+		files = {ordered[2], ordered[0]};
+		sort = true;
+		loadAndDisplayImageFiles(files, "bin", sort, true, false, context);
+		CHECK(!sort && files == std::vector<std::string>({ordered[0], ordered[2]}));
+		CHECK(cache == ordered);
+		std::reverse(cache.begin(), cache.end());
+		loadAndDisplayImageFiles(files, "bin", sort, false, true, context);
+		CHECK(sort && files == cache && files.front() == ordered[2]);
+	}
+
 	/**
 	 * @brief Exercise list rendering, pagination and pending indices.
 	 */
 	void listRendering() {
-
 		checkDisplayPaths();
 
 		struct Restore {
 			std::size_t pageSize = GlobalState::ITEMS_PER_PAGE;
 			std::optional<FilteringState> savedFilter = std::move(activeFilter);
 
-			/**
-			 * @brief Restore the state saved before the fixture ran.
-			 */
+			// Restore the state saved before the fixture ran.
 			~Restore() {
-
 				GlobalState::ITEMS_PER_PAGE = pageSize; activeFilter = std::move(savedFilter);
-
 			}
 		} restore;
 		activeFilter.reset();
@@ -315,24 +351,20 @@ namespace isocmd_tests {
 		std::vector<std::string> pending{"1-2", "3"}; bool hasPending = true;
 		std::size_t page = 0; auto state = std::make_shared<RefreshState>();
 		PrintListContext context{pending, hasPending, page, state}; context.clearFirst = false;
+		checkImageListSorting(context);
 		auto render = [&](const StringListView& view) {
-
 			std::ostringstream out;
 
-			struct Redirect { std::streambuf* old;
+			struct Redirect {
+				std::streambuf* old;
 
-				/**
-				 * @brief Restore the stream buffer used before output capture.
-				 */
+				// Restore the stream buffer used before output capture.
 				~Redirect() {
-
 					std::cout.rdbuf(old);
-
 				} } redirect{std::cout.rdbuf(out.rdbuf())};
 
 			printList(view, "ISO_FILES", "cp", context);
 			return out.str();
-
 		};
 		auto has = [](const std::string& s, std::string_view text) { return s.find(text) != std::string::npos; };
 		checkListPages(render, has, files, page);
@@ -346,12 +378,10 @@ namespace isocmd_tests {
 		CHECK(!has(render(files), "gamma.iso"));
 		GlobalState::ITEMS_PER_PAGE = 0;
 		checkFilteredList(render, has, files, context);
-
 	}
 
 	/** @brief Toggle a committed filter in both directions without changing membership. */
 	static void checkFilteredToggle(std::vector<std::string>& source, const std::string& operation) {
-
 		const std::vector<std::string> byPath{"/a/game10.iso", "/b/game2.iso", "/c/other.iso", "/z/Game2.iso"};
 		struct Restore {
 			std::vector<std::string>& source;
@@ -374,17 +404,16 @@ namespace isocmd_tests {
 				: std::vector<std::string>{byPath[0], byPath[1]}));
 			CHECK(activeFilter->query == "saved" && !activeFilter->namesOnly);
 			CHECK(activeFilter->originalIndices.size() == files.size());
-			for (std::size_t i = 0; i < files.size(); ++i)
+			for (std::size_t i = 0; i < files.size(); ++i) {
 				CHECK(source.at(activeFilter->originalIndices[i]) == files[i]);
+			}
 		}
-
 	}
 
 	/**
 	 * @brief Exercise pagination command boundaries and jumps.
 	 */
 	void paginationCommands() {
-
 		checkFilteredToggle(isoListStore.mutableView(), "cp");
 		checkFilteredToggle(imageCaches.entry(ImageFormat::Ccd).files, "ccd2iso");
 
@@ -392,11 +421,9 @@ namespace isocmd_tests {
 		bool filtered = false, redraw = false, sort = false;
 		std::vector<std::string> files;
 		auto command = [&](const std::string& cmd) {
-
 			redraw = false;
 			return processPaginationHelpAndDisplay(cmd, PaginationPosition{total, page},
 				filtered, redraw, "cp", sort, nullptr, files);
-
 		};
 		struct PageCase {
 			const char* input;
@@ -431,7 +458,5 @@ namespace isocmd_tests {
 				throw std::runtime_error(std::string(test.input) + ": " + e.what());
 			}
 		}
-
 	}
-
 } // namespace isocmd_tests

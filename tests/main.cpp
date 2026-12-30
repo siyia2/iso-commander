@@ -8,6 +8,7 @@
 #include "common/testHarness.h"
 
 namespace isocmd_tests {
+	int ownershipEnvironmentTest(const char* uid, const char* gid);
 
 	/**
 	 * @brief Exercise filter grammar.
@@ -77,7 +78,7 @@ namespace isocmd_tests {
 	/**
 	 * @brief Exercise ISO signature detection.
 	 */
-	void isoDetection();
+	void isoType();
 
 	/**
 	 * @brief Exercise progress state and aligned buffers.
@@ -118,6 +119,9 @@ namespace isocmd_tests {
 	 * @brief Exercise USB discovery and mount classification.
 	 */
 	void deviceDiscovery();
+
+	/** @brief Check USB event filtering and refresh deadlines. */
+	void deviceMonitor();
 
 	/**
 	 * @brief Exercise USB mounted and busy indicators.
@@ -163,12 +167,18 @@ namespace isocmd_tests {
 	 * @brief Exercise USB mapping assignment-aware completion.
 	 */
 	void usbMappingCompletion();
-}
+} // namespace isocmd_tests
 
 /**
  * @brief Run the unit tests and return their exit status.
  */
-int main() {
+int main(int argc, char** argv) {
+	if (argc == 4 && std::string_view(argv[1]) == "--ownership-environment") {
+		return isocmd_tests::ownershipEnvironmentTest(argv[2], argv[3]);
+	}
+	if (argc != 1) {
+		return 2;
+	}
 
 	using namespace isocmd_tests;
 	return runTests("unit", {
@@ -178,7 +188,7 @@ int main() {
 								{"configuration and self-repair", configuration}, {"themes", themes},
 								{"shared text width", textWidth}, {"text width edge cases", textWidthEdges},
 								{"USB ISO filename width", isoNameWidth}, {"list row width", rowWidth},
-								{"ISO signature detection", isoDetection},
+								{"ISO signature detection", isoType},
 								{"progress state and aligned buffers", progressAndBuffer},
 								{"CRC-64 and readback verification", checksumVerification},
 								{"latched readback cancellation and progress moves", latchedReadbackCancellation},
@@ -187,6 +197,7 @@ int main() {
 								{"database persistence and concurrent updates", database},
 								{"headless search backends and notifications", searchBackends},
 								{"USB discovery and mount classification", deviceDiscovery},
+								{"USB event filtering and refresh deadlines", deviceMonitor},
 								{"USB mounted and busy indicators", usbBusyIndicators},
 								{"USB busy rejection in interactive and CLI modes", usbBusyValidation},
 								{"USB in-flight counter parsing", usbInflightParsing},
@@ -199,5 +210,4 @@ int main() {
 								{"atomic scope guards, nesting and release", atomicScopeGuards},
 								{"selection scope cleanup and unwinding", selectionScopeGuards},
 							});
-
 }

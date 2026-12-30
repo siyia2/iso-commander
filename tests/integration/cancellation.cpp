@@ -7,42 +7,60 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.input.terminalControl;
-import isocmd.infra.cancellation;
-import isocmd.ops.cpMvRm.cpMvRmEngine;
-import isocmd.ops.opResults;
-import isocmd.ui.info.verbose;
-import isocmd.ui.display.themes;
-import isocmd.search.backend.isoTraversal;
-import isocmd.search.backend.searchObservers;
+import isocmd.frontend.util.terminal.control;
+import isocmd.backend.infra.cancellation;
+import isocmd.backend.ops.cpMvRm.engine;
+import isocmd.backend.ops.shared.results;
+import isocmd.backend.ops.shared.diagnostics;
+import isocmd.frontend.util.display.diagnostics;
+import isocmd.frontend.util.display.themes;
+import isocmd.backend.search.isoTraversal;
+import isocmd.backend.search.reporting;
 
 namespace isocmd_tests {
+	/** @brief Check cancelled move and removal outcomes and rendered diagnostics. */
+	static void checkCancelledMoveAndDelete(const fs::path& src, const fs::path& dst, std::atomic<std::size_t>& bytes) {
+		std::unordered_set<std::string> successes, errors;
+		std::vector<diagnostics::TransferRecord> records;
+		std::atomic<bool> ok{true};
+		std::atomic<std::size_t> done{0}, failed{0}, cancelled{0};
+		OperationContext ctx{
+			.records = records,
+			.completedTasks = &done,
+			.failedTasks = &failed,
+			.operationSuccessful = ok,
+			.completedBytes = &bytes,
+			.cancelledTasks = &cancelled,
+		};
+		CHECK(!performMoveOperation(ctx, {src, dst, "test", "source.iso", "test/", "dest.iso"}, 6));
+		performDeleteOperation(ctx, src, "test", "source.iso", 6);
+		CHECK(readFile(src) == "source" && readFile(dst) == "sentinel" && failed == 2 && cancelled == 2 && done == 0 && !ok);
+		for (const auto& record : records) {
+			(record.outcome == diagnostics::Outcome::Completed ? successes : errors).insert(formatTransferDiagnostic(record));
+		}
+		CHECK(errors.size() == 2 && successes.empty());
+		for (const auto& error : errors) {
+			CHECK(error.contains(std::string(resolveVerboseTheme().label) + ": " +
+			          std::string(getCpMvRmColors().error_label) + "Cancelled") && !error.contains('\n'));
+		}
+	}
 
 	/**
 	 * @brief Exercise SIGINT cancellation and recovery.
 	 */
 	void cancellation() {
-
 		struct Restore {
 			posix::SignalAction previous{};
 			bool flag = GlobalState::g_operationCancelled.exchange(false);
 
-			/**
-			 * @brief Save the operation state that this test changes.
-			 */
+			// Save the operation state that this test changes.
 			Restore() {
-
 				CHECK(posix::sigaction(posix::kSIGINT, nullptr, &previous) == 0);
-
 			}
 
-			/**
-			 * @brief Restore the state saved before the fixture ran.
-			 */
+			// Restore the state saved before the fixture ran.
 			~Restore() {
-
 				posix::sigaction(posix::kSIGINT, &previous, nullptr); GlobalState::g_operationCancelled = flag;
-
 			}
 		} restore;
 		TempDir tmp; const auto src = tmp.path/"source.iso", dst = tmp.path/"dest.iso";
@@ -51,70 +69,53 @@ namespace isocmd_tests {
 		std::atomic<std::size_t> bytes{0}; std::error_code ec;
 		CHECK(!bufferedCopyWithProgress(src, dst, &bytes, ec));
 		CHECK(ec == std::errc::operation_canceled && bytes == 0 && readFile(dst) == "sentinel" && copyPartials(dst.parent_path()).empty());
-		std::unordered_set<std::string> successes, errors; std::mutex mutex;
-		BatchReporter reporter(successes, errors, mutex); std::atomic<bool> ok{true};
-		std::atomic<std::size_t> done{0}, failed{0}, cancelled{0}; OperationContext ctx{reporter, &done, &failed, ok, {}, &bytes, &cancelled};
-		CHECK(!performMoveOperation(ctx, {src, dst, "test", "source.iso", "test/", "dest.iso"}, 6));
-		performDeleteOperation(ctx, src, "test", "source.iso", 6);
-		CHECK(readFile(src) == "source" && readFile(dst) == "sentinel" && failed == 2 && cancelled == 2 && done == 0 && !ok);
-		reporter.flush(); CHECK(errors.size() == 2 && successes.empty());
-		for (const auto& error : errors) {
-			CHECK(error.contains(std::string(resolveVerboseTheme().label) + ": " +
-			          std::string(getCpMvRmColors().error_label) + "Cancelled") && !error.contains('\n'));
-		}
+		checkCancelledMoveAndDelete(src, dst, bytes);
 		std::vector<std::string> files; std::size_t scanCancellations = 0; std::mutex fm;
-		const SearchObservers observers{.cancelled = [&] { ++scanCancellations; }};
-		discoverIsoFiles(tmp.path, files, bytes, fm, -1, false, observers);
+		const SearchCallbacks callbacks{.cancelled = [&] { ++scanCancellations; }};
+		discoverIsoFiles(tmp.path, files, bytes, fm, -1, false, callbacks);
 		CHECK(files.empty() && scanCancellations == 1);
 		GlobalState::g_operationCancelled = false;
 		ec.clear(); CHECK(bufferedCopyWithProgress(src, dst, &bytes, ec)); CHECK(readFile(dst) == "source" && bytes == 6);
-
 	}
 
 	/**
 	 * @brief Supply input while a copy is in progress to exercise cancellation.
 	 */
 	static bool feedActiveCopy(int fd, const std::atomic<std::size_t>& bytes) {
-
 		const auto deadline = std::chrono::steady_clock::now()+std::chrono::seconds(10);
 		std::string chunk(4*1024*1024, 'x'); std::size_t sent = 0;
 		while (sent<chunk.size() && std::chrono::steady_clock::now()<deadline) {
 			const auto n = posix::write(fd, chunk.data()+sent, chunk.size()-sent);
-			if (n>0) sent += static_cast<std::size_t>(n);
-			else if (n<0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR)) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-			else break;
+			if (n>0) {
+				sent += static_cast<std::size_t>(n);
+			} else if (n<0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR)) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			} else {
+				break;
+			}
 		}
-		while (bytes.load() == 0 && std::chrono::steady_clock::now()<deadline)
+		while (bytes.load() == 0 && std::chrono::steady_clock::now()<deadline) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
 		return sent == chunk.size() && bytes.load() == chunk.size();
-
 	}
 
 	/**
 	 * @brief Exercise active copy cancellation and recovery.
 	 */
 	void activeCancellation() {
-
 		struct Restore {
 			posix::SignalAction previous{};
 			bool flag = GlobalState::g_operationCancelled.load();
 
-			/**
-			 * @brief Save the operation state that this test changes.
-			 */
+			// Save the operation state that this test changes.
 			Restore() {
-
 				CHECK(posix::sigaction(posix::kSIGINT, nullptr, &previous) == 0); GlobalState::g_operationCancelled = false;
-
 			}
 
-			/**
-			 * @brief Restore the state saved before the fixture ran.
-			 */
+			// Restore the state saved before the fixture ran.
 			~Restore() {
-
 				posix::sigaction(posix::kSIGINT, &previous, nullptr); GlobalState::g_operationCancelled = flag;
-
 			}
 		} restore;
 		setupSignalHandlerCancellations();
@@ -127,15 +128,14 @@ namespace isocmd_tests {
 		// open. Copy cannot finish successfully before SIGINT is delivered.
 		std::jthread worker;
 
-		struct Pipe { int fd;
+		struct Pipe {
+			int fd;
 
-			/**
-			 * @brief Close the pipe descriptor used to coordinate cancellation.
-			 */
+			// Close the pipe descriptor used to coordinate cancellation.
 			~Pipe() {
-
-				if (fd >= 0) posix::close(fd);
-
+				if (fd >= 0) {
+					posix::close(fd);
+				}
 			} } pipe{posix::open(fifo.c_str(), posix::kO_RDWR|posix::kO_NONBLOCK|posix::kO_CLOEXEC)};
 
 		CHECK(pipe.fd >= 0);
@@ -150,7 +150,6 @@ namespace isocmd_tests {
 		GlobalState::g_operationCancelled = false; const auto src = tmp.path/"regular.iso";
 		writeFile(src, "recovered"); bytes = 0; ec.clear();
 		CHECK(bufferedCopyWithProgress(src, dst, &bytes, ec) && bytes == 9 && readFile(dst) == "recovered");
-
 	}
 
 	/** @brief Own the FIFO and child process used by the killed-copy fixture. */
@@ -163,7 +162,9 @@ namespace isocmd_tests {
 				posix::kill(pid, posix::kSIGKILL);
 				while (posix::waitpid(pid, nullptr, 0) < 0 && posix::error() == posix::kEINTR) {}
 			}
-			if (fd >= 0) posix::close(fd);
+			if (fd >= 0) {
+				posix::close(fd);
+			}
 		}
 	};
 
@@ -186,10 +187,13 @@ namespace isocmd_tests {
 		std::size_t sent = 0;
 		while (sent < chunk.size() && std::chrono::steady_clock::now() < deadline) {
 			const auto n = posix::write(fd, chunk.data()+sent, chunk.size()-sent);
-			if (n > 0) sent += static_cast<std::size_t>(n);
-			else if (n < 0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR))
+			if (n > 0) {
+				sent += static_cast<std::size_t>(n);
+			} else if (n < 0 && (posix::error() == posix::kEAGAIN || posix::error() == posix::kEINTR)) {
 				std::this_thread::sleep_for(std::chrono::milliseconds(1));
-			else break;
+			} else {
+				break;
+			}
 		}
 		CHECK(sent == chunk.size());
 	}
@@ -222,8 +226,12 @@ namespace isocmd_tests {
 	/** @brief Check whether the fixture filesystem can store and lock recovery markers. */
 	static bool supportsCopyRecovery(const fs::path& path) {
 		ReadFd file(path);
-		if (posix::flock(file.fd, posix::kLOCK_EX | posix::kLOCK_NB) != 0) return false;
-		if (posix::fsetxattr(file.fd, "user.isocmd.probe", "1", 1, 0) != 0) return false;
+		if (posix::flock(file.fd, posix::kLOCK_EX | posix::kLOCK_NB) != 0) {
+			return false;
+		}
+		if (posix::fsetxattr(file.fd, "user.isocmd.probe", "1", 1, 0) != 0) {
+			return false;
+		}
 		CHECK(posix::fremovexattr(file.fd, "user.isocmd.probe") == 0);
 		return true;
 	}
@@ -245,7 +253,6 @@ namespace isocmd_tests {
 
 	/** @brief Kill a real FIFO-fed copy and recover its abandoned output. */
 	void killedCopyRecovery() {
-
 		TempDir tmp;
 		const auto fifo = tmp.path/"stream", dst = tmp.path/"destination.iso";
 		const auto legacy = tmp.path/"destination.iso.part", src = tmp.path/"source.iso";
@@ -269,7 +276,5 @@ namespace isocmd_tests {
 		} else {
 			CHECK(fs::file_size(abandoned) == chunk.size());
 		}
-
 	}
-
-}
+} // namespace isocmd_tests

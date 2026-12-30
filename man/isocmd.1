@@ -1,6 +1,6 @@
 .if n .if \n[LL]>80n .nr LL 80n
 .if n .if \n[LT]>80n .nr LT 80n
-.TH ISOCMD 1 "December 2026" "Iso Commander 8.0.103" "Iso-Commander Manual"
+.TH ISOCMD 1 "December 2026" "Iso Commander 8.0.148" "Iso-Commander Manual"
 .ad l
 .nh
 .SH NAME
@@ -10,6 +10,9 @@ isocmd \- manage ISO images, convert disc images and write bootable USB media
 .br
 .B isocmd
 .RB { \-v | \-\-version }
+.br
+.B isocmd import
+.RI [ options ] " path ..."
 .br
 .B isocmd mount
 .RI [ options ] " path ..."
@@ -30,12 +33,16 @@ Iso Commander is a multithreaded, single-binary utility for managing ISO
 files, converting disc images to ISO and creating bootable USB media.
 Run without arguments to open the interactive menu.
 .PP
+All operations in both CLI and TUI modes are designed to be thread-safe,
+with synchronized shared state and coordinated concurrent task execution.
+.PP
 Mounting, unmounting and USB writing require root privileges.
 ISO mount points are located under
 .IR /mnt/ISOs/ .
 .SH NON-INTERACTIVE COMMANDS
 The action must come first, followed by options and then paths.
-Options cannot follow positional paths. Unknown actions and options are rejected.
+Options cannot follow positional paths. Unknown actions and options are
+rejected.
 Use a directory prefix (for example,
 .IR ./\-image.iso )
 for filenames beginning with a hyphen.
@@ -43,29 +50,65 @@ for filenames beginning with a hyphen.
 .BR \-v ", " \-\-version
 Show the program version and exit.
 .TP
+.B import
+Import ISO files from one or more files or directories into the current
+user's database. No root privileges are required. Directory scans are
+recursive by default. As in interactive ImportISO, the first filesystem
+error ends the scan of that root. Earlier matches are retained and other
+explicit roots, including nested directories, are scanned independently.
+The depth limit applies to each root. Traversal errors are reported once
+per failed root after scanning unless silent mode is enabled.
+Matching is case-insensitive by extension. Directory scans skip symbolic
+links, including broken links and loops. Explicit directory links are scanned.
+Explicit symbolic links to files are rejected. A regular image reached
+through a linked parent directory is accepted.
+Duplicate normalized paths are ignored. The command leaves folder history unchanged and does not
+prune missing paths. The usual 1 MiB database limit still applies.
+The summary shows how many distinct eligible paths were found (Found)
+and how many were newly added to the database (New).
+Valid discoveries are saved even when another path fails, with exit
+status 1. Cancelling before replacement discards the pending import.
+.TP
 .B mount
 Mount ISO files or recursively scan directories for ISO files and mount
-those found. Requires root.
+those found. Directory scans skip symbolic links.
+Explicit directory links are accepted. Explicit file links are rejected.
+Requires root.
 .TP
 .BR umount ", " unmount
 Unmount specified ISO mount points. With no paths,
 .B all
 as the only path, or
 .IR /mnt/ISOs ,
-scan the immediate subdirectories of the mount directory. Requires root.
+scan the immediate subdirectories of the mount directory. Combining
+.B all
+with another operand, including a second
+.BR all ,
+returns 1 before any unmount is attempted. Requires root.
 .TP
 .B c2iso
 Convert individual disc images or recursively scan directories for supported
-images. Supported extensions are BIN, IMG, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI.
+images. Supported extensions are BIN, IMG, MDF, NRG, DAA, GBI, UIF, B5I,
+BWI, CDI and PDI.
+Directory searches use the same traversal as interactive Convert2ISO.
+The first filesystem error ends the affected root and is reported once.
+Earlier matches and other explicit roots remain eligible for conversion.
+The command returns 1 if a search failed, even if some conversions succeed.
+Directory scans skip symbolic links.
+Explicit directory links are accepted. Explicit file links are rejected.
 Output files are saved alongside the source as name_extension.iso,
-preserving the source extension case (for example, game.bin becomes game_bin.iso).
-Newly converted ISO files and existing regular ISO outputs skipped during conversion
+preserving the source extension case (for example, game.bin becomes
+game_bin.iso).
+Newly converted ISO files and existing regular ISO outputs skipped during
+conversion
 are automatically registered in the
 local ISO database, including in silent mode and partially successful
 batches.
 .TP
 .B w2usb
-Write ISO files to removable USB flash devices. Requires root.
+Write ISO files to removable USB block devices. Requires root.
+A symbolic link cannot be used as the source ISO. Device aliases are
+resolved and validated as usual.
 ISO paths must precede device paths, which begin with
 .IR /dev/ .
 One ISO may be written to multiple devices; otherwise ISO and device counts
@@ -85,14 +128,12 @@ silent mode.
 Enable CRC-64 checksum readback verification for
 .B w2usb
 only. Non-interactive writes use this flag, not the interactive
-.B verify_checksum
+.B checksum_verification
 setting.
 .TP
 .BI \-d N
 Maximum recursion depth for directory scans by
-.B mount
-and
-.BR c2iso .
+.BR mount ", " import " and " c2iso .
 Depth 0 scans only the specified directories. The default is unlimited;
 negative values also select unlimited depth. Rejected by
 .BR umount ", " unmount " and " w2usb .
@@ -109,7 +150,7 @@ in any order before the first path.
 .SH EXIT STATUS
 Non-interactive commands return 0 on success and 1 on error or
 cancellation, including failure or cancellation of requested verification.
-Mount, unmount and conversion commands can return 0 when no eligible
+Import, mount, unmount and conversion commands can return 0 when no eligible
 files or mount points are found and no errors occur.
 .PP
 Already-mounted images and conversions with an existing output ISO are
@@ -119,13 +160,24 @@ is reported as SKIPPED. Failures mixed with successful or skipped tasks
 are reported as PARTIAL; a batch containing only failed tasks is reported
 as FAILED.
 .SH DISPLAY UNITS
-Transfer speeds use decimal (1000-based) units (KB/s, MB/s and GB/s)
+Transfer speeds use decimal (1000-based) units (kB/s, MB/s and GB/s)
 with one decimal place. File sizes, device capacities and database usage
 use binary (1024-based) units (B, KiB, MiB, GiB and higher as appropriate).
 File sizes and device capacities use two decimal places. Database capacities
 show exact B below 1024 bytes and rounded KiB otherwise, without decimals.
-Capacity checks use exact byte counts.
+All displayed sizes include a space before the unit. Processed/total sizes
+and database
+usage use a spaced slash separator.
+The capacity check compares the ISO and device sizes in bytes.
 .SH EXAMPLES
+.SS Database import
+.TP
+.B isocmd import /path/to/images /other/disc.iso
+Import ISO files from a directory tree and an individual file.
+.TP
+.B isocmd import \-\-silent \-d0 /path/to/downloads
+Import only ISO files directly inside the directory. An unchanged database
+is a successful result.
 .SS Mounting and unmounting
 .TP
 .B isocmd mount a.iso b.iso
@@ -193,6 +245,12 @@ Write an ISO and verify the result.
 .TP
 .B ManageISO
 Mount, unmount, delete, move, copy and write ISO files to USB.
+When the ISO list opens, database cleanup removes entries for symbolic
+file links. Both the links and their targets remain on disk.
+Copy and move require regular files. Delete rejects symbolic links.
+The overwrite option \-o cannot bypass self-copy or self-move protection.
+It can replace a distinct destination link without changing its target.
+.sp
 Copy and move automatically create missing absolute destination directories,
 including parents, using normal filesystem permissions and umask. When
 invoked through sudo, new directories are assigned to the invoking user
@@ -201,7 +259,8 @@ and ownership remain unchanged. Multi-destination moves copy to the other
 destinations before attempting a final same-filesystem rename when possible,
 falling back to buffered copying and source removal otherwise.
 Successful copy/move destinations and existing regular ISO destinations
-reported as ISOalrExists (use \-o) are automatically registered in the database, even
+reported as ISOalrExists (use \-o) are automatically registered in the
+database, even
 when no transfers succeed. Existing files are not overwritten without
 \-o; registration does not indicate a successful transfer or verify that
 the destination matches the source. Cancelled operations and other failures
@@ -226,8 +285,8 @@ Create and update the local ISO database, limited to 1 MiB.
 .TP
 .B Settings
 Edit configuration values, themes, display modes and thread limits.
-Most settings take effect immediately. The global thread pool limit
-requires a restart; automatic database updates are a startup setting.
+Most settings, including the global thread pool limit, take effect
+immediately. Automatic database updates are a startup setting.
 .TP
 .B Exit
 Close the interactive application.
@@ -259,7 +318,10 @@ Toggle full and compact display modes.
 Toggle filename-only display where supported (not in the unmount list).
 .TP
 .B R
-Refresh the ISO list from shared ImportISO and Convert2ISO folder path history in supported ISO lists.
+Refresh the ISO list from shared ImportISO and Convert2ISO folder path
+history in supported ISO lists. If a reload changes the sorted ISO list,
+unfinished numeric input is cleared to prevent selecting a different file.
+Re-enter the selection using the updated indices. Staged selections track paths.
 .TP
 .BR PgUp ", " PgDn ", " gN
 Navigate to the previous, next or specified page.
@@ -282,14 +344,28 @@ USB writing destroys existing data on the selected devices.
 Check device paths carefully before starting a write.
 .PP
 The non-interactive command checks paths, target devices and capacities
-before starting the write jobs. Targets must be removable USB flash
-devices with sufficient capacity, no mounted partitions, and no detected
+before starting the write jobs. Targets must be removable USB block devices
+with sufficient capacity, no mounted partitions, and no detected
 pending writes or cancelled writes still draining.
-The interactive device list marks mounted devices as
+The interactive list marks devices with mounted filesystems as
 .B [MOUNTED]
-and unmounted devices with pending writes as
+and unmounted devices with pending writes or a draining job as
 .BR [BUSY] .
-The number of simultaneous USB write jobs cannot exceed the thread pool size.
+While entering device mappings, the list refreshes automatically when devices
+are inserted, removed or change status. Current input is preserved.
+The prompt checks kernel notifications about every 100 ms and rescans
+after one second without a device scan. If device monitoring is
+unavailable, it scans about every 300 ms. Mount changes and periodic
+status checks update the labels independently of full discovery.
+After confirmation, the program rechecks the selected targets.
+A failed check returns to selection without starting any writes.
+Each target device counts as one write job, even when multiple devices
+receive the same ISO. Both interactive and command-line batches are limited
+to the effective thread pool size. An oversized batch starts no writes.
+In interactive mode, edit the mapping to reduce the number of targets.
+.PP
+Both writers compare the ISO file size with the whole device capacity
+before dispatch.
 .SS Boot compatibility
 .TP
 .B Windows 10/11
@@ -303,9 +379,19 @@ GPT partition layout with FAT32. Supports UEFI boot, not BIOS.
 Raw sector copy using direct I/O. BIOS and UEFI compatibility depend on
 whether the source ISO supports the corresponding USB boot mode.
 .PP
+Raw writes claim the destination exclusively through writing and optional
+verification. Windows writes claim the destination exclusively during
+initial signature wiping, releasing the claim before partitioning.
+Failure to obtain the respective claim prevents that stage from proceeding.
+.PP
+Windows media detection uses a volume header and boot signatures in
+the first 8 MiB. An accepted image that misses these signatures follows
+the raw copy path. Detection does not establish bootability.
 Windows versions earlier than 10 are not supported.
 The Windows writer requires parted and mkfs.fat, and mkfs.ntfs when an
-NTFS partition is needed.
+NTFS partition is needed. The latter also requires a writable NTFS
+kernel driver. The writer looks for ntfs before ntfs3 and may invoke
+modprobe to load a missing module.
 .SS Write modes and verification
 Windows and WinPE writes use buffered I/O by default, with controlled
 writeback. Set
@@ -313,7 +399,12 @@ writeback. Set
 to off to select direct I/O instead. Raw ISO writes always use direct I/O.
 .PP
 Checksum verification requires an x86-64 CPU with PCLMULQDQ and SSSE3 support.
-There is no software fallback.
+There is no software fallback. CPU support is checked at runtime.
+On unsupported CPUs, writing and flushing proceed normally. Requested
+verification is then skipped with N/A status without reading back data.
+N/A appears only in the device status column. Successfully written devices
+count as written but not verified; unavailable verification alone does not
+cause an operation or CLI failure.
 .PP
 Optional CRC-64/ECMA-182 verification reads the written data back and checks
 it against checksums calculated during writing. Raw writes verify the
@@ -324,7 +415,8 @@ image authenticity or bootability.
 Writing and verification have separate progress phases. The final average
 write speed excludes verification. Failed or cancelled verification does
 not count as verified. The final status is DONE for an unverified write,
-PASS for a verified write, FAIL for failure or CXL for cancellation.
+PASS for a verified write, N/A for unavailable CPU verification,
+FAIL for other failures or CXL for cancellation.
 .PP
 After cancellation, pending writes may continue draining. Wait until the
 device is no longer busy before attempting another write or removing it.
@@ -390,7 +482,8 @@ Configuration file.
 ISO database.
 .TP
 .I ~/.local/share/isocmd/database/iso_commander_path_database.txt
-Persistent folder path history, populated only by ImportISO and Convert2ISO searches.
+Persistent folder path history, populated only by ImportISO and Convert2ISO
+searches.
 Copy/move destination prompts may recall these paths but do not save new paths
 or edits. Existing entries are retained on upgrade.
 .TP
@@ -401,7 +494,7 @@ Persistent filter history.
 ISO mount-point directory.
 .TP
 .I /tmp/isocmd.lock
-Advisory lock file for the interactive application.
+Persistent advisory lock file for the interactive application. The lock is released on exit.
 .SH CREDITS
 All ISO Commander converter ports and their shared modules are distributed
 under GPL-3.0-or-later. Original upstream copyright and license notices
@@ -428,9 +521,11 @@ MDS descriptor parsing and CUE generation are not supported.
 .B nrg2iso
 Grégory Kokanosky (upstream GPL-3.0-or-later).
 Converts single-track cooked data NRG images using NERO/NER5 metadata
-to exclude container headers and trailers. Raw and multitrack layouts are
-not supported. Footerless legacy images require an ISO signature at the
-traditional 300 KiB data offset.
+to exclude container headers and trailers. Footerless legacy images require
+an ISO signature at the traditional 300 KiB data offset.
+Multisession conversion requires one cooked data track per session,
+SINF session counts and unambiguous ETNF or ETN2 records with disc addresses.
+Raw NRG tracks and multisession DAO images are unsupported.
 .TP
 .B daa2iso
 Luigi Auriemma (upstream GPL-2.0-or-later).
@@ -460,9 +555,10 @@ exclude trailing descriptors and preserve complete sectors.
 Recognizes ISO 9660 and UDF data images.
 Images without a recognized footer are limited to the declared ISO 9660
 volume; extra sectors, including possible padding, are omitted.
-Full track-table parsing, multisession and audio extraction are not
-supported. When an ISO 9660 volume descriptor is present, its declared
-volume must fit the available complete sectors.
+CDI 3.5 multisession images require one Mode 1 track per session,
+two indices, matching track lengths and no per-track CD-Text.
+When an ISO 9660 volume descriptor is present, its declared volume must
+fit the available complete sectors.
 .TP
 .B pdi2iso
 Salvatore Santagati (upstream GPL-2.0-or-later).
@@ -478,6 +574,15 @@ and ISO Commander (Siyia); used for DEFLATE decompression.
 .TP
 .B LZMA and x86 BCJ
 Igor Pavlov (public domain). Adapted from the LZMA SDK.
+.PP
+Multisession NRG and CDI conversion produces one ISO showing the last
+session. Files still referenced from earlier sessions remain accessible.
+Older file data can remain in the output even if the last session hides it.
+The first track must start at block zero. The first and last sessions
+must have ISO 9660 descriptors with 2048-byte blocks and root directories
+in their own tracks. The last descriptor set must fit in the original
+descriptor area. The limits are 99 sessions and 450000 logical sectors.
+Audio, mixed-mode and UDF-only multisession layouts are unsupported.
 .SH AUTHOR
 Written by Eutychios Dimtsas (Siyia).
 .SH BUGS

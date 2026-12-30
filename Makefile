@@ -15,6 +15,7 @@
 #    make STATIC=1         fully static build (isocmd_static)
 #    make SANITIZE=1       AddressSanitizer build
 #    make SANITIZE=2       ThreadSanitizer build
+#    make SANITIZE=3       UndefinedBehaviorSanitizer build
 #    make FAST=1           quick development build: -O0, no LTO (separate build/fast tree).
 #                          Much quicker edit-compile-link cycles; not for release use.
 #    make UNITY=0          compile each source file separately (default with FAST=1).
@@ -37,6 +38,7 @@
 #    make test-privileged        build as user, run loop-device, mount and CLI tests via sudo
 #    make test-unit SANITIZE=1         run unit/CLI tests with AddressSanitizer
 #    make test-unit SANITIZE=2         run unit/CLI tests with ThreadSanitizer
+#    make test-unit SANITIZE=3         run unit/CLI tests with UndefinedBehaviorSanitizer
 #    make V=1                     show full compiler command lines
 #    make install [BINDIR=/some/dir] [MANDIR=/some/share/man]
 #
@@ -50,6 +52,9 @@ ifeq ($(shell id -u),0)
     $(error Run test targets as a regular user; make test-privileged invokes sudo only for the runner)
 endif
 endif
+
+# Leave one extra column for "TEST CXX" when building tests.
+TEST_PAD := $(if $(or $(filter test-%,$(MAKECMDGOALS)),$(findstring /tests/,$(MAKECMDGOALS))), )
 
 # ---------- Parallelism ----------
 NUM_PROCESSORS := $(shell nproc)
@@ -144,6 +149,14 @@ else ifeq ($(SANITIZE),2)
     LDFLAGS_NORMAL  =
     LDFLAGS_STRIP   =
     VARIANT         = tsan
+else ifeq ($(SANITIZE),3)
+    # UndefinedBehaviorSanitizer
+    CXXFLAGS_EXTRA  = -fsanitize=undefined -fno-sanitize-recover=undefined
+    LDFLAGS_EXTRA   = -fsanitize=undefined
+    CXXFLAGS_NORMAL = -O1 -g -fno-omit-frame-pointer
+    LDFLAGS_NORMAL  =
+    LDFLAGS_STRIP   =
+    VARIANT         = ubsan
 else ifeq ($(FAST),1)
     # Development build: skip -O3 and whole-program LTO, which dominate the
     # link step and are re-run in full after every edit. Output is a normal,
@@ -218,9 +231,10 @@ UNITY_MAX_LINES := 2000
 UNITY_STANDALONE_LINES := 1000
 
 # Always compiled on their own:
-#   app/main.cpp           the test targets replace it
-#   input/lineEditor/lineEditor.cpp is isolated for standalone module tests
-UNITY_EXCLUDE := $(SRC_DIR)/app/main.cpp $(SRC_DIR)/input/lineEditor/lineEditor.cpp
+#   main.cpp           the test targets replace it
+#   frontend/util/editor/lineEditor.cpp is isolated for standalone module tests
+#   frontend/tui/write2usb/monitor.cpp is rebuilt with integration-only I/O
+UNITY_EXCLUDE := $(SRC_DIR)/frontend/tui/write2usb/monitor.cpp $(SRC_DIR)/main.cpp $(SRC_DIR)/frontend/util/editor/lineEditor.cpp
 
 ifneq ($(UNITY),0)
     UNITY_CANDIDATES := $(filter-out $(UNITY_EXCLUDE),$(SRCS))
@@ -377,8 +391,8 @@ $(MODDEPS_MK): $(MODSRCS) $(SRCS) $(TEST_SCAN_SRCS) Makefile $(CONFIG_STAMP) $(U
 	    } else { \
 	      n = substr(file, length(src) + 1); sub(/\.cpp$$/, "", n); \
 	      o = (file in unit) ? unit[file] : obj "/" n ".o"; \
-	      if (n == "app/main") printf "%s/tests/menuApp.o: %s\n", obj, deps; \
-	      if (n == "input/lineEditor/lineEditor") printf "%s/tests/lineEditor.o: %s\n", obj, deps; \
+	      if (n == "main") printf "%s/tests/menuApp.o: %s\n", obj, deps; \
+	      if (n == "frontend/util/editor/lineEditor") printf "%s/tests/lineEditor.o: %s\n", obj, deps; \
 	    } \
 	    printf "%s: %s\n", o, deps; \
 	    if (!(o in cost)) objects[++count] = o; \
@@ -471,7 +485,7 @@ $(STD_MODULE_MAPPER):
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 
 $(STD_MODULE_OBJ) $(STD_MODULE_GCM) &: $(STD_MODULE_MAPPER)
-	@echo "  MOD     std (libstdc++)"
+	@echo "  MOD     $(TEST_PAD)std (libstdc++)"
 	@mkdir -p $(STD_CACHE_DIR)
 	$(Q)rm -f $(STD_MODULE_GCM) $(STD_MODULE_OBJ)
 	$(Q)set -e; trap 'rm -f $(STD_MODULE_GCM) $(STD_MODULE_OBJ) $(STD_MODULE_DEP).tmp' EXIT; \
@@ -504,11 +518,11 @@ all: $(TARGET)
 nocache: all
 
 $(TARGET): $(STD_MODULE_OBJ) $(STD_MODULE_GCM) $(EARLY_OBJS) $(filter-out $(EARLY_OBJS),$(BUILD_OBJS)) $(LINK_STAMP)
-	@echo "  LD      $@"
+	@echo "  LD      $(TEST_PAD)$@"
 	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(OBJS) -o $@ $(LIBS)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp Makefile $(CONFIG_STAMP) | $(MAPPER)
-	@echo "  CXX     $<"
+	@echo "  CXX     $(TEST_PAD)$<"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -c $< -o $@
 	$(publish_depfile)
@@ -525,7 +539,7 @@ $(UNITY_OBJS:.o=.cpp): $(OBJ_DIR)/unity/%.cpp: FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 
 $(UNITY_OBJS): $(OBJ_DIR)/unity/%.o: $(OBJ_DIR)/unity/%.cpp Makefile $(CONFIG_STAMP) | $(MAPPER)
-	@echo "  CXX     $(dir $(firstword $(call group_srcs,$*))){$(basename $(notdir $(call group_srcs,$*)))}.cpp (combined)"
+	@echo "  CXX     $(TEST_PAD)$(dir $(firstword $(call group_srcs,$*))){$(basename $(notdir $(call group_srcs,$*)))}.cpp (combined)"
 	$(Q)$(CXX) $(CPPFLAGS) -iquote . $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -c $< -o $@
 	$(publish_depfile)
 
@@ -534,7 +548,7 @@ $(foreach g,$(UNITY_GROUPS),$(eval $(OBJ_DIR)/unity/$g.o: $(call group_srcs,$g))
 
 # Module interface units: GCC emits the .o and .gcm in one step.
 $(OBJ_DIR)/mod/%.o: $(MOD_DIR)/%.cppm Makefile $(CONFIG_STAMP) | $(MAPPER)
-	@echo "  MOD     $<"
+	@echo "  MOD     $(TEST_PAD)$<"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -x c++ -c $< -o $@
 	$(publish_depfile)
@@ -542,34 +556,46 @@ $(OBJ_DIR)/mod/%.o: $(MOD_DIR)/%.cppm Makefile $(CONFIG_STAMP) | $(MAPPER)
 # ---------- Regression tests ----------
 # Reuse production objects and the same module mapper/flags; never link the
 # application entry point into the unit-test executable. Tests stay outside src/.
+TEST_CLI_SRCS := $(sort $(wildcard tests/cli/*.cpp))
+TEST_CLI_OBJS := $(TEST_CLI_SRCS:%.cpp=$(OBJ_DIR)/%.o)
+TEST_CLI_BIN := $(OBJ_DIR)/tests/isocmd-cli-tests
 TEST_UNIT_SRCS := tests/main.cpp $(sort $(wildcard tests/unit/*.cpp))
 TEST_INTEGRATION_SRCS := $(sort $(wildcard tests/integration/*.cpp))
 TEST_PRIVILEGED_SRCS := $(sort $(wildcard tests/privileged/*.cpp))
 TEST_UNIT_OBJS := $(TEST_UNIT_SRCS:%.cpp=$(OBJ_DIR)/%.o)
-TEST_CONVERTER_OBJS := $(OBJ_DIR)/tests/converters/main.o $(OBJ_DIR)/tests/converters/converters.o
+TEST_CONVERTER_SRCS := $(sort $(wildcard tests/converters/*.cpp))
+TEST_CONVERTER_OBJS := $(TEST_CONVERTER_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_INTEGRATION_OBJS := $(TEST_INTEGRATION_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_PRIVILEGED_OBJS := $(TEST_PRIVILEGED_SRCS:%.cpp=$(OBJ_DIR)/%.o)
 TEST_SYNC_OBJ := $(OBJ_DIR)/tests/common/terminalSync.o
 TEST_SYNC_WRAP := -Wl,--wrap=ppoll
+TEST_PERSIST_WRAP := -Wl,--wrap=rename
+# Only the integration runner substitutes local datagrams for monitor notifications.
+TEST_MONITOR_OBJ := $(OBJ_DIR)/tests/monitor.o
 TEST_EDITOR_OBJ := $(OBJ_DIR)/tests/lineEditor.o
 TEST_FAULT_OBJ := $(OBJ_DIR)/tests/common/ioFaults.o
 TEST_FAULT_WRAP := -Wl,--wrap=read,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=sync_file_range,--wrap=posix_fallocate,--wrap=ftruncate,--wrap=close
-TEST_OBJS := $(sort $(TEST_UNIT_OBJS) $(TEST_CONVERTER_OBJS)) $(TEST_INTEGRATION_OBJS) $(TEST_PRIVILEGED_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ)
+TEST_OBJS := $(TEST_CLI_OBJS) $(sort $(TEST_UNIT_OBJS) $(TEST_CONVERTER_OBJS)) $(TEST_INTEGRATION_OBJS) $(TEST_PRIVILEGED_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ)
 TEST_BIN := $(OBJ_DIR)/tests/isocmd-tests
 TEST_CONVERTER_BIN := $(OBJ_DIR)/tests/isocmd-converter-tests
 TEST_INTEGRATION_BIN := $(OBJ_DIR)/tests/isocmd-integration-tests
 TEST_MENU_OBJ := $(OBJ_DIR)/tests/menuApp.o
 TEST_MENU_BIN := $(OBJ_DIR)/tests/isocmd-menu-test
 TEST_PRIVILEGED_BIN := $(OBJ_DIR)/tests/isocmd-privileged-tests
-TEST_LIB_OBJS := $(filter-out $(OBJ_DIR)/app/main.o,$(OBJS))
+TEST_LIB_OBJS := $(filter-out $(OBJ_DIR)/main.o,$(OBJS))
 # Only PTY test binaries use the instrumented editor; release and other tests do not.
-TEST_SYNC_LIB_OBJS := $(filter-out $(OBJ_DIR)/input/lineEditor/lineEditor.o,$(TEST_LIB_OBJS)) $(TEST_EDITOR_OBJ)
+TEST_SYNC_LIB_OBJS := $(filter-out $(OBJ_DIR)/frontend/util/editor/lineEditor.o,$(TEST_LIB_OBJS)) $(TEST_EDITOR_OBJ)
+TEST_INTEGRATION_LIB_OBJS := $(filter-out $(OBJ_DIR)/frontend/tui/write2usb/monitor.o,$(TEST_SYNC_LIB_OBJS)) $(TEST_MONITOR_OBJ)
 
-# Most test sources import std and isocmd.platform.posix through testHarness.h
+# Most test sources import std and isocmd.backend.platform.posix through testHarness.h
 # (directly or via ioFaults.h). The platform CMI is also an explicit prerequisite.
 # Project module prerequisites are generated per source in moddeps.mk.
 
-$(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) $(GCM_DIR)/isocmd.platform.posix.gcm | $(MAPPER)
+$(TEST_CLI_OBJS): tests/cli/runner.h
+$(TEST_CONVERTER_OBJS): tests/converters/fixtures.h
+$(TEST_INTEGRATION_OBJS): tests/integration/terminalSession.h
+
+$(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h tests/common/comparison.h tests/common/failureReport.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) $(GCM_DIR)/isocmd.backend.platform.posix.gcm | $(MAPPER)
 	@echo "  TEST CXX $<"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -c $< -o $@
@@ -577,30 +603,44 @@ $(OBJ_DIR)/tests/%.o: tests/%.cpp tests/common/testHarness.h Makefile $(CONFIG_S
 
 # Test-only prompt-entry instrumentation remains reliable with LTO and does
 # not rely on the mangled name of a C++ standard-library return type.
-$(TEST_EDITOR_OBJ): src/input/lineEditor/lineEditor.cpp tests/common/terminalSync.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
+$(TEST_EDITOR_OBJ): src/frontend/util/editor/lineEditor.cpp tests/common/terminalSync.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
 	@echo "  TEST CXX $< (PTY synchronization)"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -DISOCMD_TEST_TERMINAL_SYNC -c $< -o $@
 	$(publish_depfile)
 
+# Route only monitor calls to the fixture, independent of linker interposition.
+$(TEST_MONITOR_OBJ): src/frontend/tui/write2usb/monitor.cpp tests/common/monitorIo.h Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) $(GCM_DIR)/isocmd.backend.platform.posix.gcm $(GCM_DIR)/isocmd.frontend.tui.write2usb.monitor.gcm | $(MAPPER)
+	@echo "  TEST CXX $< (monitor I/O)"
+	@mkdir -p $(@D)
+	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -DISOCMD_TEST_MONITOR_IO -c $< -o $@
+	$(publish_depfile)
+
 $(TEST_BIN): $(TEST_UNIT_OBJS) $(TEST_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
 $(TEST_CONVERTER_BIN): $(TEST_CONVERTER_OBJS) $(TEST_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
-$(TEST_INTEGRATION_BIN): $(TEST_INTEGRATION_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ) $(TEST_SYNC_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
+$(TEST_INTEGRATION_BIN): $(TEST_INTEGRATION_OBJS) $(TEST_FAULT_OBJ) $(TEST_SYNC_OBJ) $(TEST_INTEGRATION_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
 $(TEST_PRIVILEGED_BIN): $(TEST_PRIVILEGED_OBJS) $(TEST_FAULT_OBJ) $(TEST_LIB_OBJS) $(STD_MODULE_OBJ) $(UNITY_STAMP)
+# Mount detection tests record the libmount requests made by the production code.
+TEST_MOUNT_WRAP := -Wl,--wrap=posix_spawnp,--wrap=syncfs,--wrap=mnt_context_umount,--wrap=mnt_context_mount,--wrap=mnt_context_set_options,--wrap=mnt_context_set_fstype,--wrap=mnt_context_set_fstype_pattern
 # The unity stamp also forces relinking when the production object list changes.
 # forkpty is in libc on modern glibc; -lutil also supports older glibc.
 # Only the integration executable needs it.
 $(TEST_BIN) $(TEST_CONVERTER_BIN) $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN):
 	@echo "  TEST LD  $@"
-	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(if $(filter $(TEST_INTEGRATION_BIN),$@),$(TEST_SYNC_LIB_OBJS),$(TEST_LIB_OBJS)) $(filter $(TEST_OBJS),$^) -o $@ $(LIBS) $(if $(filter $(TEST_INTEGRATION_BIN),$@),-lutil $(TEST_SYNC_WRAP)) $(if $(filter $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN),$@),$(TEST_FAULT_WRAP))
+	$(Q)$(CXX) $(LDFLAGS) $(STD_MODULE_OBJ) $(if $(filter $(TEST_INTEGRATION_BIN),$@),$(TEST_INTEGRATION_LIB_OBJS),$(TEST_LIB_OBJS)) $(filter $(TEST_OBJS),$^) -o $@ $(LIBS) $(if $(filter $(TEST_INTEGRATION_BIN),$@),-lutil $(TEST_SYNC_WRAP) $(TEST_PERSIST_WRAP)) $(if $(filter $(TEST_INTEGRATION_BIN) $(TEST_PRIVILEGED_BIN),$@),$(TEST_FAULT_WRAP)) $(if $(filter $(TEST_PRIVILEGED_BIN),$@),$(TEST_MOUNT_WRAP))
 
-test-unit: $(TARGET) $(TEST_BIN)
-	$(Q)sh tests/run.sh "$(TEST_BIN)" "$(TARGET)"
+# The CLI suite launches the application as a separate process.
+$(TEST_CLI_BIN): $(TEST_CLI_OBJS) $(OBJ_DIR)/mod/isocmd/backend/platform/posix.o $(STD_MODULE_OBJ)
+	@echo "  TEST LD  $@"
+	$(Q)$(CXX) $(LDFLAGS) $^ -o $@ $(LIBS)
 
-test-converters: $(TARGET) $(TEST_CONVERTER_BIN)
-	$(Q)sh tests/converters/run.sh "$(TEST_CONVERTER_BIN)" "$(TARGET)"
+test-unit: $(TARGET) $(TEST_BIN) $(TEST_CLI_BIN)
+	$(Q)sh tests/run.sh "$(TEST_BIN)" "$(TARGET)" "$(TEST_CLI_BIN)"
 
-$(TEST_MENU_OBJ): src/app/main.cpp Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
+test-converters: $(TARGET) $(TEST_CONVERTER_BIN) $(TEST_CLI_BIN)
+	$(Q)sh tests/converters/run.sh "$(TEST_CONVERTER_BIN)" "$(TARGET)" "$(TEST_CLI_BIN)"
+
+$(TEST_MENU_OBJ): src/main.cpp Makefile $(CONFIG_STAMP) $(STD_MODULE_GCM) | $(MAPPER)
 	@echo "  TEST CXX $< (private menu lock)"
 	@mkdir -p $(@D)
 	$(Q)$(CXX) $(CPPFLAGS) $(DEPFLAGS) $(MODFLAGS) $(CXXFLAGS) -DISOCMD_TEST_PRIVATE_LOCK -c $< -o $@
@@ -615,10 +655,11 @@ test-integration: $(TEST_INTEGRATION_BIN) $(TEST_MENU_BIN)
 	$(Q)sh tests/integration/run.sh "$(TEST_INTEGRATION_BIN)" "$(TEST_MENU_BIN)"
 
 # Elevate only after all compilation and dependency generation have finished.
-test-privileged: $(TEST_PRIVILEGED_BIN) $(TARGET)
-	$(Q)sudo sh tests/privileged/run.sh "$(TEST_PRIVILEGED_BIN)" "$(TARGET)"
+test-privileged: $(TEST_PRIVILEGED_BIN) $(TEST_CLI_BIN) $(TARGET) $(TEST_INTEGRATION_BIN) $(TEST_MENU_BIN)
+	$(Q)sudo sh tests/privileged/ownership.sh "$(TEST_INTEGRATION_BIN)" "$(TEST_MENU_BIN)"
+	$(Q)sudo sh tests/privileged/run.sh "$(TEST_PRIVILEGED_BIN)" "$(TARGET)" "$(TEST_CLI_BIN)"
 
--include $(wildcard $(TEST_OBJS:.o=.d) $(TEST_MENU_OBJ:.o=.d) $(TEST_EDITOR_OBJ:.o=.d))
+-include $(wildcard $(TEST_OBJS:.o=.d) $(TEST_MENU_OBJ:.o=.d) $(TEST_EDITOR_OBJ:.o=.d) $(TEST_MONITOR_OBJ:.o=.d))
 
 install: $(TARGET)
 	mkdir -p $(BINDIR)
@@ -646,7 +687,7 @@ help:
 	@echo "  make test-privileged       Build as user, run loop-device, mount and CLI tests via sudo"
 	@echo ""
 	@echo "  Run all test targets without sudo."
-	@echo "  Use SANITIZE=1 (ASan) or SANITIZE=2 (TSan) with any test suite."
+	@echo "  Use SANITIZE=1 (ASan), SANITIZE=2 (TSan) or SANITIZE=3 (UBSan) with any test suite."
 	@echo "  See tests/README.md for requirements and safety."
 	@echo ""
 	@echo "Cleanup:"
@@ -662,6 +703,7 @@ help:
 	@echo "  STATIC=1                   Build a static executable"
 	@echo "  SANITIZE=1                 Enable AddressSanitizer (ASan)"
 	@echo "  SANITIZE=2                 Enable ThreadSanitizer (TSan)"
+	@echo "  SANITIZE=3                 Enable UndefinedBehaviorSanitizer (UBSan)"
 	@echo "  FAST=1                     Enable fast development build (-O0, no LTO)"
 	@echo "  UNITY=0|1|2                Per file (0), hybrid (1, default), or full same-module group (2)"
 	@echo "                             FAST=1 defaults to UNITY=0"

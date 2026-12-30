@@ -7,30 +7,26 @@
 
 #include "../common/testHarness.h"
 
-import isocmd.input.lineEditor.lineEditor;
-import isocmd.input.lineEditor.promptCompletion;
-import isocmd.write2usb.state.telemetry;
-import isocmd.util.units.speedFormatting;
-import isocmd.write2usb.device.pairValidation;
-import isocmd.write2usb.state.writeState;
-import isocmd.ui.display.themes;
+import isocmd.frontend.util.editor.lineEditor;
+import isocmd.frontend.util.editor.bindings.completion;
+import isocmd.backend.write2usb.state.telemetry;
+import isocmd.backend.units.speed;
+import isocmd.backend.write2usb.device.pairValidation;
+import isocmd.backend.write2usb.state.task;
+import isocmd.frontend.util.display.diagnostics;
 
 namespace isocmd_tests {
-
 	/**
 	 * @brief Exercise USB speed, stall and progress telemetry.
 	 */
 	void writeTelemetry() {
-
 		using namespace write_telemetry;
 		using namespace std::chrono_literals;
 		static_assert(Clock::is_steady, "Transfer timing requires a monotonic clock");
 		constexpr std::uint64_t MiB = 1024*1024;
 		const Clock::time_point start{};
 		const auto near = [](std::optional<double> value, double expected) {
-
 			CHECK(value && std::abs(*value-expected)<1e-9);
-
 		};
 		CHECK(rawStallTimeoutSeconds == 60 && windowsStallTimeoutSeconds == 300);
 		for (int timeout : {rawStallTimeoutSeconds, windowsStallTimeoutSeconds}) {
@@ -57,12 +53,14 @@ namespace isocmd_tests {
 			CHECK(!burst.sample(0, start+2s));
 			near(burst.sample(12*MiB, start+3s), 4);
 		}
-		for (int i = 0;i <= 128;++i) CHECK(transferPercent(i, 128) == std::min(i*100/128, 99));
+		for (int i = 0;i <= 128;++i) {
+			CHECK(transferPercent(i, 128) == std::min(i*100/128, 99));
+		}
 		CHECK(transferPercent(1, 3) == 33 && transferPercent(4, 3) == 99);
 		constexpr double decimalToMiB = 1000000.0 / 1048576.0;
-		CHECK(formatSpeed(0) == "0.0 KB/s");
-		CHECK(formatSpeed(0.05) == "52.4 KB/s");
-		CHECK(formatSpeed(0.099 * decimalToMiB) == "99.0 KB/s");
+		CHECK(formatSpeed(0) == "0.0 kB/s");
+		CHECK(formatSpeed(0.05) == "52.4 kB/s");
+		CHECK(formatSpeed(0.099 * decimalToMiB) == "99.0 kB/s");
 		CHECK(formatSpeed(0.1 * decimalToMiB) == "0.1 MB/s");
 		CHECK(formatSpeed(12.34 * decimalToMiB) == "12.3 MB/s");
 		CHECK(formatSpeed(999.0 * decimalToMiB) == "999.0 MB/s");
@@ -74,14 +72,12 @@ namespace isocmd_tests {
 		CHECK(formatSpeed(9999.0 * decimalToMiB) == "10.0 GB/s");
 		CHECK(formatSpeed(10000.0 * decimalToMiB) == "10.0 GB/s");
 		CHECK(formatSpeed(99999.1 * decimalToMiB) == "100.0 GB/s");
-
 	}
 
 	/**
 	 * @brief Exercise USB mapping assignment-aware completion.
 	 */
 	void usbMappingCompletion() {
-
 		std::vector<IsoInfo> isos(2);
 		std::vector<std::string> devices{"/dev/sde", "/dev/sdc"};
 		struct Restore {
@@ -89,9 +85,7 @@ namespace isocmd_tests {
 			const char* buffer = editorLineBuffer;
 			int append = editorCompletionAppendCharacter, handled = editorCompletionHandled;
 
-			/**
-			 * @brief Restore the state saved before the fixture ran.
-			 */
+			// Restore the state saved before the fixture ran.
 			~Restore() {
 				g_completerData = data;
 				editorLineBuffer = buffer;
@@ -141,54 +135,56 @@ namespace isocmd_tests {
 		devices = {"/dev/null", "/dev/zero"};
 		CHECK(tail("1>/dev/../dev/null") == std::vector<std::string>{"1>/dev/../dev/null;2>/dev/zero"});
 		CHECK(tail("1>/dev/../dev/null;") == std::vector<std::string>{"2>/dev/zero"});
-
 	}
 
 	/**
 	 * @brief Exercise USB mapping grammar and validation.
 	 */
 	void usbMappingValidation() {
-
 		const std::vector<std::string> files{"one.iso", "two.iso"};
-		std::vector<std::string> errors;
+		std::vector<UsbValidationRecord> errors;
 		const auto null = fs::canonical("/dev/null").string();
 		const auto zero = fs::canonical("/dev/zero").string();
 		const auto full = fs::canonical("/dev/full").string();
 		const auto map = parseDeviceMappings(" 2 > /dev/zero ; 1 > /dev/null ; 1 > /dev/full ;", files.size(), errors);
 		CHECK(errors.empty());
 		CHECK(map == std::vector<std::pair<std::size_t, std::string>>({{2, zero}, {1, null}, {1, full}}));
-		auto rejected = [&](std::string_view input, std::string_view expected) {
-
+		auto rejected = [&](std::string_view input, UsbValidationError kind, std::string_view expected) {
 			parseDeviceMappings(std::string(input), files.size(), errors);
-			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& e) {return e.find(expected) != std::string::npos;}));
-
+			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& e) {return e.error == kind && formatUsbValidationDiagnostic(e).find(expected) != std::string::npos;}));
 		};
-		rejected("1>/dev/null;2>/dev/null", "used multiple times");
-		rejected("1>/dev/null;2>/dev/../dev/null", "used multiple times");
-		rejected("0>/dev/null", "Invalid index");
-		rejected("3>/dev/null", "Invalid index");
-		rejected("x>/dev/null", "Invalid index");
-		rejected("1abc>/dev/null", "Invalid index");
-		rejected("1.5>/dev/null", "Invalid index");
-		rejected("1 2>/dev/null", "Invalid index");
-		rejected("+1>/dev/null", "Invalid index");
-		rejected("-1>/dev/null", "Invalid index");
-		rejected("  >/dev/null", "Invalid index");
-		rejected("18446744073709551616>/dev/null", "Invalid index");
-		rejected("1 /dev/null", "Invalid pair format");
-		rejected("1>relative", "Invalid device path");
-		rejected("1>/dev/isocmd-test-nonexistent-device", "Device not found");
-		rejected("1>/dev/null", "Missing mapping");
-		rejected("", "Missing mapping");
+		rejected("1>/dev/null;2>/dev/null", UsbValidationError::DuplicateDevice, "used multiple times");
+		rejected("1>/dev/null;2>/dev/../dev/null", UsbValidationError::DuplicateDevice, "used multiple times");
+		rejected("0>/dev/null", UsbValidationError::IndexOutOfRange, "Invalid index");
+		rejected("3>/dev/null", UsbValidationError::IndexOutOfRange, "Invalid index");
+		rejected("x>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("1abc>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("1.5>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("1 2>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("+1>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("-1>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("  >/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("18446744073709551616>/dev/null", UsbValidationError::InvalidIndex, "Invalid index");
+		rejected("1 /dev/null", UsbValidationError::InvalidPair, "Invalid pair format");
+		rejected("1>relative", UsbValidationError::InvalidDevicePath, "Invalid device path");
+		rejected("1>/dev/isocmd-test-nonexistent-device", UsbValidationError::DeviceNotFound, "Device not found");
+		rejected("1>/dev/null", UsbValidationError::MissingMapping, "Missing mapping");
+		rejected("", UsbValidationError::MissingMapping, "Missing mapping");
+		
 		const std::vector<IsoInfo> isos{{"one.iso", "one.iso", 100, "100 B"}, {"two.iso", "two.iso", 200, "200 B"}};
-		errors.clear();
-		CHECK(validateDevices(map, isos, true, errors).empty());
-		CHECK(errors.size() == 1 && errors[0].find("Root privileges") != std::string::npos);
-		errors.clear();
-		CHECK(validateDevices(map, isos, false, errors).empty() && errors.size() == map.size());
-		const auto theme = getWriteTheme();
-		CHECK(!WriteValidation::checkCapacity(theme, isos[0], null, 100));
-		CHECK(WriteValidation::checkCapacity(theme, isos[0], null, 99).has_value());
-
+		std::vector<UsbValidationRecord> records;
+		CHECK(validateDevices(map, isos, true, records).empty());
+		CHECK(records.size() == 1 && records[0].error == UsbValidationError::RootRequired && formatUsbValidationDiagnostic(records[0]).find("Root privileges") != std::string::npos);
+		records.clear();
+		CHECK(validateDevices(map, isos, false, records).empty() && records.size() == map.size());
+		CHECK(!WriteValidation::checkCapacity(isos[0], null, 100));
+		const auto capacity = WriteValidation::checkCapacity(isos[0], null, 99);
+		CHECK(capacity.has_value());
+		CHECK(capacity->error == UsbValidationError::CapacityExceeded);
+		CHECK(capacity->isoSize == 100 && capacity->deviceSize == 99);
+		CHECK(capacity->value == null && capacity->isoFilename == "one.iso");
+		CHECK(std::ranges::all_of(records, [](const auto& record) {
+			return record.error == UsbValidationError::NotRemovable;
+		}));
 	}
 } // namespace isocmd_tests
