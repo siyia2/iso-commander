@@ -81,7 +81,8 @@ and 65 sectors, spanning the first batch boundary. CCD tests also check end
 markers, invalid modes and incomplete trailing sectors at these boundaries.
 The shared decoder tests run inside `make test-converters`. They exercise raw
 DEFLATE and zlib framing, distance-one and overlapping/non-overlapping match
-expansion with output-capacity guards, LZMA truncation and decoder reuse, x86 BCJ filter
+expansion with output-capacity guards, LZMA truncation, overlapping matches and decoder reuse
+across different position and literal contexts, x86 BCJ filter
 overlaps, and legacy sector descriptor and transfer errors. The compressed
 vectors are embedded, so no external codecs or image files are required.
 

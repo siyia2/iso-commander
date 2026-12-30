@@ -712,8 +712,12 @@ UIF reuses LZMA decoder storage across data blocks and resets the decoder for
 each independent stream. Stored and zero-filled blocks share a per-image
 streaming buffer that grows to at most 1 MiB. Sequential UIF reads and writes
 reuse tracked stream positions, seeking only for discontinuities while retaining
-index order and last-write-wins semantics. LZMA literal decoding uses unsigned
-masks to select the range and probability update. The DEFLATE decoder looks
+index order and last-write-wins semantics. Each LZMA chunk keeps the
+range, code, input cursor and context masks local. The decoder resets the
+reusable probability table for each stream. Ordinary literals use an unrolled
+eight-bit loop. Validated distance-one matches use a fill. Other matches copy
+disjoint spans, doubling the available prefix when a match refers to its own
+output. The DEFLATE decoder looks
 up prefixes of up to nine bits, falling back to canonical decoding for longer
 codes. Zlib streams share immutable fixed tables. Dynamic tables and input
 state remain local to each decode. The shared DEFLATE decoder uses

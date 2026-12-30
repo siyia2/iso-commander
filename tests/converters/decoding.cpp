@@ -177,6 +177,32 @@ namespace isocmd_tests {
 			CHECK(decoder.lc == 0 && decoder.lp == 0 && decoder.pb == 0);
 		}
 
+		/** @brief Reset the cursor and context masks across independent liblzma vectors. */
+		void lzmaContexts() {
+			const auto pattern = repeatPayload("abcd1234", 128) + repeatPayload("abce1234", 128)
+				+ std::string(40, 'Z') + fixtureHex("000102030405060708090a0b0c0d0e0f1011121314151617");
+			const auto expected = repeatPayload(pattern, 960);
+			const std::pair<unsigned, Bytes> streams[] = {
+				// lc=0, lp=4, pb=4 and lc=2, lp=2, pb=1 use the same probability allocation.
+				{216, bytes("00309888664188c86634b691665dda8b5d8307d0222219910aa663ba31b5804a8e"
+					"29bdc1d523be1ded016c0ceadb14b5c6a3f5a264b662ee56a80a9d3bfffddc02e9")},
+				{65, bytes("00309888c9a74b742ddef4c6969a10e4da4af8842abf02083f10b13cd50d3148"
+					"ad793338f09a835a78068d7a5d0a748f27a389fb53d65592a86e9dffffedfc27aa")}
+			};
+			CLzmaDec decoder{};
+			auto props = bytes("0000100000");
+			for (const auto& [context, input] : streams) {
+				props[0] = static_cast<std::uint8_t>(context);
+				CHECK(LzmaDec_Allocate(&decoder, props.data(), 5) == SZ_OK);
+				Bytes output(expected.size());
+				LzmaDec_Init(&decoder);
+				CHECK(!lzma_decode_full(&decoder, input.data(), input.size() / 2, output.data(), output.size()));
+				LzmaDec_Init(&decoder);
+				CHECK(lzma_decode_full(&decoder, input.data(), input.size(), output.data(), output.size()) == expected.size());
+				CHECK(std::equal(output.begin(), output.end(), expected.begin()));
+			}
+		}
+
 		/** @brief Compare overlapping CALL and JMP candidates with liblzma's x86 filter. */
 		void branchFilter() {
 			const auto check = [](std::string_view encoded, std::string_view expected) {
@@ -268,6 +294,7 @@ namespace isocmd_tests {
 		deflateMatches();
 		zlibFrames();
 		lzmaStreams();
+		lzmaContexts();
 		branchFilter();
 		TempDir tmp;
 		sectorDescriptors(tmp.path / "descriptors");
