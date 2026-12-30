@@ -11,6 +11,7 @@
 module isocmd.backend.converters.api;
 
 import std;
+import isocmd.backend.converters.decoding.sessions;
 
 import isocmd.backend.converters.ccd2iso;
 import isocmd.backend.infra.cancellation;
@@ -48,7 +49,7 @@ namespace fs = std::filesystem;
 /**
  * @brief Observe cancellation and remove the partial CloneCD output when requested.
  */
-static bool cancelCcdOutput(std::ofstream& isoFile, const std::string& isoPath,
+static bool cancelCcdOutput(std::fstream& isoFile, const std::string& isoPath,
                             std::atomic<bool>* cancelled) {
 	if (!GlobalState::observeCancellation(cancelled)) {
 		return false;
@@ -115,7 +116,7 @@ namespace {
 		}
 
 		/** @brief Account only payloads written before cancellation or a write failure. */
-		bool write(std::ofstream& output, const std::string& path, std::size_t packed,
+		bool write(std::fstream& output, const std::string& path, std::size_t packed,
 			std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) const {
 			const auto bytes = packed * DATA_SIZE;
 			if (bytes) {
@@ -176,7 +177,7 @@ bool convertCcdToIso(
 		return false;
 	}
 
-	std::ofstream isoFile(isoPath, std::ios::binary);
+	std::fstream isoFile(isoPath, std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
 	if (!isoFile) {
 		return false;
 	}
@@ -191,12 +192,20 @@ bool convertCcdToIso(
 		}
 		if (packed < count) {
 			// A complete marker precedes any error while finishing a split sector.
-			isoFile.close();
-			return batch->sectors[packed].mode() == 0xe2 && !isoFile.fail();
+			if (batch->sectors[packed].mode() != 0xe2) {
+				return false;
+			}
+			batch->readFailed = false;
+			break;
 		}
 		count = batch->readFailed ? 0 : batch->read(fd);
 	}
 
+	const bool ok = !batch->readFailed && isocmd_sessions::Image::finishFlat(isoFile, cancelled);
 	isoFile.close();
-	return !batch->readFailed && !isoFile.fail();
+	if (!ok && !batch->readFailed) {
+		std::error_code ec;
+		fs::remove(isoPath, ec);
+	}
+	return ok && !isoFile.fail();
 }

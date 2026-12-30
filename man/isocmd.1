@@ -575,7 +575,7 @@ and ISO Commander (Siyia); used for DEFLATE decompression.
 .B LZMA and x86 BCJ
 Igor Pavlov (public domain). Adapted from the LZMA SDK.
 .PP
-Multisession NRG and CDI conversion produces one ISO showing the last
+Multisession conversion produces one ISO showing the last recognized
 session. Files still referenced from earlier sessions remain accessible.
 Older file data can remain in the output even if the last session hides it.
 The first track must start at block zero. The first and last sessions
@@ -583,6 +583,16 @@ must have ISO 9660 descriptors with 2048-byte blocks and root directories
 in their own tracks. The last descriptor set must fit in the original
 descriptor area. The limits are 99 sessions and 450000 logical sectors.
 Audio, mixed-mode and UDF-only multisession layouts are unsupported.
+.PP
+BIN, IMG, MDF data, B5I, BWI, PDI, DAA, GBI and UIF can expose appended
+ISO 9660 sessions when decoding preserves the original 2048-byte sector
+positions. After each declared volume, the converter checks up to 16384
+sectors of zero padding for the next descriptor set, including the
+16 zero sectors at the start of the next session. Each root must use
+absolute disc addresses. Gaps omitted from the image, nonzero system
+areas in later sessions and external track descriptors are unsupported.
+When no appended session is recognized, ordinary extraction applies.
+A recognized but inconsistent appended descriptor set fails conversion.
 .SH AUTHOR
 Written by Eutychios Dimtsas (Siyia).
 .SH BUGS

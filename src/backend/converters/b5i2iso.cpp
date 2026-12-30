@@ -12,6 +12,7 @@
 module isocmd.backend.converters.api;
 
 import std;
+import isocmd.backend.converters.decoding.sessions;
 import isocmd.backend.converters.decoding.legacySector;
 
 namespace {
@@ -75,5 +76,6 @@ std::size_t estimateB5iIsoBytes(const std::string& path) { return isocmd_legacy_
  */
 bool convertB5iToIso(const std::string& path, const std::string& destination,
 	std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
-	return isocmd_legacy_sector::legacyConvert(path, destination, detectB5iLayout, completed, cancelled);
+	return isocmd_legacy_sector::legacyConvert(path, destination, detectB5iLayout, completed, cancelled,
+		isocmd_sessions::Image::finishFlat);
 }

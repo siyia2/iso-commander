@@ -708,6 +708,14 @@ Three named modules in `modules/isocmd/backend/converters/decoding/` contain reu
   seeks over gaps and places the last descriptor set at sector 16. The
   descriptor rewrite does not count twice toward logical output progress.
   This preserves earlier file extents, including data hidden by later sessions.
+  The other data converters call `Image::finishFlat()` on their open output
+  before closing. They preserve the original decoded length. When a complete
+  ISO 9660 volume ends before the end of the image, the probe follows
+  zero-filled gaps to the next descriptor set and checks its absolute root
+  directory address. It inspects at most 16384 sectors per gap and stops at
+  the first unrelated nonzero block. The descriptor rewrite happens only
+  after the chain validates. MDF audio bypasses this step. No output path
+  is reopened, and publication still belongs to the batch dispatcher.
 - [`decompression.cppm`](modules/isocmd/backend/converters/decoding/decompression.cppm)
   provides caller-owned DEFLATE and LZMA decoder state, zlib decoding and x86 BCJ
   decoding. The decoder implementations reside in the module, with private helpers

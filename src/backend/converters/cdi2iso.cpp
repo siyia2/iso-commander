@@ -187,7 +187,7 @@ bool convertCdiToIso(const std::string& path, const std::string& destination,
 	std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
 	isocmd_sessions::Image image;
 	const auto detect = [&](std::ifstream& input) { return detectCdiLayout(input, image); };
-	const auto copy = [&](std::ifstream& input, std::ofstream& output, const LegacySectorLayout& layout) {
+	const auto copy = [&](std::ifstream& input, std::fstream& output, const LegacySectorLayout& layout) {
 		if (image.bytes()) {
 			return image.copy(input, output, completed, cancelled);
 		}

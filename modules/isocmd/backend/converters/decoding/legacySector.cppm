@@ -207,7 +207,7 @@ export namespace isocmd_legacy_sector {
 	/**
 	 * @brief Extract bounded batches, counting the valid prefix even on a malformed sector.
 	 */
-	inline bool legacyCopy(std::ifstream& input, std::ofstream& output, const LegacySectorLayout& layout,
+	inline bool legacyCopy(std::ifstream& input, std::ostream& output, const LegacySectorLayout& layout,
 		std::span<char> buffer, char* payload, std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
 		input.clear();
 		input.seekg(static_cast<std::streamoff>(layout.base + layout.skip * layout.stride));
@@ -241,7 +241,7 @@ export namespace isocmd_legacy_sector {
 	}
 
 	/** @brief Extract one validated legacy track using bounded storage. */
-	inline bool legacyExtract(std::ifstream& input, std::ofstream& output, const LegacySectorLayout& layout,
+	inline bool legacyExtract(std::ifstream& input, std::ostream& output, const LegacySectorLayout& layout,
 		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
 		constexpr std::size_t sectorsPerBatch = 64;
 		const auto count = std::min<std::uint64_t>(layout.count, sectorsPerBatch);
@@ -272,7 +272,7 @@ export namespace isocmd_legacy_sector {
 		if (!layout || GlobalState::observeCancellation(cancelled)) {
 			return false;
 		}
-		std::ofstream output(destination, std::ios::binary | std::ios::trunc);
+		std::fstream output(destination, std::ios::in | std::ios::out | std::ios::binary | std::ios::trunc);
 		if (!output) {
 			return false;
 		}
@@ -294,9 +294,10 @@ export namespace isocmd_legacy_sector {
 	 * @brief Runs a legacy sector extraction and removes incomplete output on failure.
 	 */
 	inline bool legacyConvert(const std::string& path, const std::string& destination, LegacyDetector detect,
-		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
-		const auto copy = [&](std::ifstream& input, std::ofstream& output, const LegacySectorLayout& layout) {
-			return legacyExtract(input, output, layout, completed, cancelled);
+		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled,
+		bool (*finish)(std::fstream&, std::atomic<bool>*) = nullptr) {
+		const auto copy = [&](std::ifstream& input, std::fstream& output, const LegacySectorLayout& layout) {
+			return legacyExtract(input, output, layout, completed, cancelled) && (!finish || finish(output, cancelled));
 		};
 		return legacyRun(path, destination, detect, copy, cancelled);
 	}

@@ -23,7 +23,7 @@ export namespace isocmd_sessions {
 		std::vector<Block> descriptors;
 
 		/** @brief Read one logical block without crossing a track boundary. */
-		static bool readBlock(std::ifstream& in, const Track& track, std::uint64_t index, Block& block) {
+		static bool readBlock(std::istream& in, const Track& track, std::uint64_t index, Block& block) {
 			const auto& layout = track.layout;
 			if (index >= layout.count) {
 				return false;
@@ -34,15 +34,23 @@ export namespace isocmd_sessions {
 		}
 
 		/** @brief Verify the root address against its directory entry on disc. */
-		static bool matchesRoot(std::ifstream& in, const Track& track, std::uint32_t root) {
+		static bool matchesRoot(std::istream& in, const Track& track, std::uint32_t root) {
 			Block directory;
 			return readBlock(in, track, root - track.lba, directory) && directory[0] >= 34 &&
 				(directory[25] & 2) && directory[32] == 1 && directory[33] == 0 &&
 				isocmd_legacy_sector::legacyBothEndian(directory.data() + 2, 4) == root;
 		}
 
+		/** @brief A volume size excluding the start LBA can be smaller than its own root address. */
+		static std::uint64_t volumeLimit(const Track& track, std::uint32_t size, std::uint32_t root, bool flat) {
+			if (size == track.layout.count || (flat ? size <= root : size < track.layout.count)) {
+				return track.lba + size;
+			}
+			return size;
+		}
+
 		/** @brief Bound the recorded volume and translate session-relative sizes. */
-		static bool checkRoot(std::ifstream& in, const Track& track, Block& block) {
+		static bool checkRoot(std::istream& in, const Track& track, Block& block, bool flat) {
 			using isocmd_legacy_sector::legacyBothEndian;
 			const auto size = legacyBothEndian(block.data() + 80, 4);
 			const auto root = legacyBothEndian(block.data() + 158, 4);
@@ -53,7 +61,10 @@ export namespace isocmd_sessions {
 				return false;
 			}
 			// Some writers count only this session in the volume space size.
-			const auto limit = *size <= track.layout.count ? track.lba + *size : *size;
+			const auto limit = volumeLimit(track, *size, *root, flat);
+			if (limit > end) {
+				return false;
+			}
 			if (*root < track.lba + 18 || *root + (std::uint64_t(*length) + 2047) / 2048 > limit) {
 				return false;
 			}
@@ -67,7 +78,7 @@ export namespace isocmd_sessions {
 		}
 
 		/** @brief Read a complete descriptor set, including any supplementary volumes. */
-		static bool readSet(std::ifstream& in, const Track& track, std::vector<Block>& set) {
+		static bool readSet(std::istream& in, const Track& track, std::vector<Block>& set, bool flat = false) {
 			bool primary = false;
 			for (unsigned i = 16; i < 64; ++i) {
 				auto& block = set.emplace_back();
@@ -80,7 +91,7 @@ export namespace isocmd_sessions {
 				if (block[0] == 0) {
 					continue;
 				}
-				if ((block[0] != 1 && block[0] != 2) || !checkRoot(in, track, block)) {
+				if ((block[0] != 1 && block[0] != 2) || !checkRoot(in, track, block, flat)) {
 					return false;
 				}
 				primary |= block[0] == 1;
@@ -88,7 +99,94 @@ export namespace isocmd_sessions {
 			return false;
 		}
 
+		/** @brief Replace the initial descriptor set without counting its sectors twice. */
+		static bool writeSet(std::ostream& out, const std::vector<Block>& set, std::atomic<bool>* cancelled) {
+			out.seekp(16 * 2048);
+			for (const auto& block : set) {
+				if (GlobalState::observeCancellation(cancelled) ||
+					!out.write(reinterpret_cast<const char*>(block.data()), block.size())) {
+					return false;
+				}
+			}
+			return out.good();
+		}
+
+		/** @brief Look only through zero padding beyond a declared volume, never through file data. */
+		static std::uint64_t nextStart(std::istream& in, std::uint64_t end, std::uint64_t count,
+			std::atomic<bool>* cancelled) {
+			if (end + 19 > count) {
+				return 0;
+			}
+			in.seekg(static_cast<std::streamoff>(end * 2048));
+			const auto limit = std::min(count, end + 16384);
+			std::array<unsigned char, 32 * 2048> buffer;
+			for (auto sector = end; sector < limit;) {
+				const auto batch = std::min<std::uint64_t>(32, limit - sector);
+				if (GlobalState::observeCancellation(cancelled) ||
+					!in.read(reinterpret_cast<char*>(buffer.data()), batch * 2048)) {
+					return 0;
+				}
+				for (std::size_t i = 0; i < batch; ++i, ++sector) {
+					const auto* block = buffer.data() + i * 2048;
+					if (std::any_of(block, block + 2048, [](auto byte) { return byte != 0; })) {
+						const bool descriptor = block[0] <= 1 && !std::memcmp(block + 1, "CD001\x01", 6);
+						return descriptor && sector >= end + 16 ? sector - 16 : 0;
+					}
+				}
+			}
+			return 0;
+		}
+
+		/** @brief Obtain the adjusted end of a validated primary descriptor. */
+		static std::uint64_t volumeEnd(const std::vector<Block>& set) {
+			for (const auto& block : set) {
+				if (block[0] == 1) {
+					return *isocmd_legacy_sector::legacyBothEndian(block.data() + 80, 4);
+				}
+			}
+			return 0;
+		}
+
+		/** @brief Follow increasing addresses and apply the final set only after validation. */
+		static bool followSessions(std::fstream& file, std::vector<Block>& set, std::uint64_t count,
+			std::atomic<bool>* cancelled) {
+			const auto room = set.size();
+			unsigned sessions = 1;
+			while (const auto start = nextStart(file, volumeEnd(set), count, cancelled)) {
+				set.clear();
+				const Track track{{0, count - start, 2048, 0, start * 2048}, start};
+				if (++sessions > 99 || !readSet(file, track, set, true) || set.size() > room) {
+					return false;
+				}
+			}
+			return file.good() && !GlobalState::observeCancellation(cancelled) &&
+				(sessions == 1 || writeSet(file, set, cancelled));
+		}
+
 	public:
+		/** @brief Expose appended ISO sessions when decoding already preserves disc addresses.
+		 * Only inspect the open output. Unrelated payloads retain their original bytes.
+		 */
+		static bool finishFlat(std::fstream& file, std::atomic<bool>* cancelled) {
+			if (GlobalState::observeCancellation(cancelled) || !file.seekg(0, std::ios::end)) {
+				return false;
+			}
+			const auto length = file.tellg();
+			if (length < 0) {
+				return false;
+			}
+			const auto bytes = static_cast<std::uint64_t>(length);
+			const auto count = bytes / 2048;
+			if (bytes % 2048 || count < 38 || count > 450000) {
+				return true;
+			}
+			std::vector<Block> set;
+			if (!readSet(file, {{0, count, 2048, 0}, 0}, set, true)) {
+				return file.good();
+			}
+			return followSessions(file, set, count, cancelled);
+		}
+
 		/** @brief Reject overlapping physical ranges and implausible disc addresses. */
 		bool append(Track track) {
 			const auto& layout = track.layout;
@@ -126,7 +224,7 @@ export namespace isocmd_sessions {
 		}
 
 		/** @brief Keep file extents in place and expose the last session at sector 16. */
-		bool copy(std::ifstream& in, std::ofstream& out, std::atomic<std::size_t>* completed,
+		bool copy(std::ifstream& in, std::ostream& out, std::atomic<std::size_t>* completed,
 			std::atomic<bool>* cancelled) const {
 			auto buffer = std::make_unique_for_overwrite<char[]>(64 * (2448 + 2048));
 			std::uint64_t next = 0;
@@ -145,14 +243,7 @@ export namespace isocmd_sessions {
 				}
 				next = lba + layout.count;
 			}
-			out.seekp(16 * 2048);
-			for (const auto& block : descriptors) {
-				if (GlobalState::observeCancellation(cancelled) ||
-					!out.write(reinterpret_cast<const char*>(block.data()), block.size())) {
-					return false;
-				}
-			}
-			return out.good();
+			return writeSet(out, descriptors, cancelled);
 		}
 	};
 } // namespace isocmd_sessions

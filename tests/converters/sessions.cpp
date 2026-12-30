@@ -3,7 +3,11 @@
 #include "../common/testHarness.h"
 
 import isocmd.backend.converters.api;
+import isocmd.backend.converters.daa2iso;
+import isocmd.backend.converters.mdf2iso;
 import isocmd.backend.infra.cancellation;
+import isocmd.backend.converters.shared.imageFormat;
+import isocmd.backend.converters.shared.sizeEstimation;
 
 #include "fixtures.h"
 
@@ -115,12 +119,87 @@ namespace isocmd_tests {
 		return image + table;
 	}
 
+	/** @brief Wrap absolute-address sessions in the raw sector layouts used by the backends. */
+	static std::string sessionRaw(const std::string& data, std::string_view ext) {
+		const auto skip = ext == "b5i" ? 150u : 0u;
+		const auto stride = ext == "mdf" ? 2448u : 2352u;
+		const bool mode2 = ext == "img";
+		std::string raw((data.size() / 2048 + skip) * stride, '\0');
+		for (std::size_t i = 0; i < raw.size() / stride; ++i) {
+			const auto pos = i * stride;
+			raw.replace(pos, 12, mdfSync);
+			raw[pos + 15] = mode2 ? 2 : 1;
+			if (i >= skip) {
+				raw.replace(pos + (mode2 ? 24 : 16), 2048, data, (i - skip) * 2048, 2048);
+			}
+		}
+		if (ext == "mdf") {
+			raw.replace(2352, 12, mdfDataSync);
+		} else if (ext == "b5i" || ext == "bwi") {
+			raw[2336 + 11] = static_cast<char>(0x90);
+			raw[2336 + 13] = ext == "b5i" ? 0x48 : static_cast<char>(0xc1);
+			raw[2336 + 15] = ext == "b5i" ? static_cast<char>(0xd8) : 0x12;
+			raw[2352 + 13] = ext == "b5i" ? 0 : 2;
+			raw[2352 + 14] = 1;
+		}
+		return raw;
+	}
+
+	/** @brief Verify each converter on the same logical disc, including compressed containers. */
+	static void checkFlatSessions(const fs::path& dir, const fs::path& output, const std::string& expected) {
+		auto data = dataSession(0) + std::string(40 * 2048, '\0') + dataSession(64);
+		const auto check = [&](std::string ext, const std::string& image, auto convert, const std::string& wanted) {
+			const auto path = (dir / ("flat." + ext)).string();
+			writeFile(path, image);
+			std::atomic<std::size_t> completed{0};
+			CHECK(estimateConversionBatchBytes({path}, conversionFormat(ext).value()) == wanted.size());
+			CHECK(convert(path, output.string(), &completed, nullptr));
+			CHECK(completed.load() == wanted.size() && readFile(output) == wanted);
+			fs::remove(output);
+		};
+		for (const auto ext : {"bin", "img"}) {
+			check(ext, sessionRaw(data, ext), convertCcdToIso, expected);
+		}
+		check("mdf", sessionRaw(data, "mdf"), convertMdfToIso, expected);
+		for (const auto ext : {"b5i", "bwi"}) {
+			check(ext, sessionRaw(data, ext), convertB5iToIso, expected);
+		}
+		std::string header(304, '\0');
+		header.replace(0, 16, "TTAFMPVOBCDIMG\1\0", 16);
+		check("pdi", header + data, convertPdiToIso, expected);
+		check("uif", makeUifSingleBlock(data, 2, static_cast<unsigned>(data.size() / 2048), 1), convertUifToIso, expected);
+		std::vector<std::pair<std::string, unsigned>> chunks;
+		for (std::size_t pos = 0; pos < data.size(); pos += 16384) {
+			chunks.emplace_back(data.substr(pos, 16384), 1);
+		}
+		for (bool gbi : {false, true}) {
+			check(gbi ? "gbi" : "daa", makeDaaFixture(true, gbi, chunks, data.size()), convertDaaToIso, expected);
+		}
+		// Three consecutive sessions with an absolute volume size in the final descriptor.
+		auto third = dataSession(128);
+		third[16 * 2048 + 80] = third[16 * 2048 + 87] = static_cast<char>(152);
+		const auto three = data + std::string(40 * 2048, '\0') + third;
+		auto latest = three;
+		latest.replace(16 * 2048, 2048, third, 16 * 2048, 2048);
+		check("pdi", header + three, convertPdiToIso, latest);
+		// If the first volume includes the second descriptor, it belongs to file data.
+		data[16 * 2048 + 80] = data[16 * 2048 + 87] = 88;
+		check("pdi", header + data, convertPdiToIso, data);
+		// A later descriptor with inconsistent byte orders cannot be published.
+		data[16 * 2048 + 80] = data[16 * 2048 + 87] = 24;
+		data[80 * 2048 + 87] = 25;
+		const auto bad = (dir / "bad.pdi").string();
+		writeFile(bad, header + data);
+		CHECK(!convertPdiToIso(bad, output.string(), nullptr) && !fs::exists(output));
+	}
+
 	/** @brief Verify logical gap accounting, session selection and malformed table rejection. */
 	void checkSessions(const fs::path& dir, const fs::path& output) {
 		const auto last = dataSession(64);
 		auto expected = dataSession(0) + std::string(40 * 2048, '\0') + last;
 		expected.replace(16 * 2048, 2048, last, 16 * 2048, 2048);
 		expected[16 * 2048 + 80] = expected[16 * 2048 + 87] = 88;
+		checkFlatSessions(dir, output, expected);
 		for (bool cdi : {false, true}) {
 			const auto path = (dir / (cdi ? "sessions.cdi" : "sessions.nrg")).string();
 			const auto estimate = cdi ? estimateCdiIsoBytes : estimateNrgIsoBytes;

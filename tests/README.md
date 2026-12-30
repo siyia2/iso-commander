@@ -108,6 +108,10 @@ Two-session NRG (ETNF and ETN2) and CDI 3.5 (cooked and raw Mode 1)
 fixtures check a directory referencing files in both sessions, gap handling,
 volume size adjustment, exact bytes, estimates, progress, pre-cancellation
 and rejection of overlapping addresses or inconsistent track counts.
+The same filesystem is wrapped in BIN, IMG, MDF, B5I, BWI, PDI, DAA,
+GBI and UIF fixtures to verify exact bytes, output estimates and progress.
+PDI cases include a third session, a descriptor inside the first volume
+that must be ignored and a damaged appended volume that must fail cleanly.
 UIF fixtures cover stored and zero-filled blocks, zlib-framed DEFLATE and
 LZMA (including an independently encoded x86 BCJ-filtered stream), compressed
 and raw indexes, partial final sectors, version-dependent decoder selection,

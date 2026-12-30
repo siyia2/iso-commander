@@ -11,6 +11,7 @@
 module isocmd.backend.converters.mdf2iso;
 
 import std;
+import isocmd.backend.converters.decoding.sessions;
 import isocmd.backend.infra.cancellation;
 
 namespace fs = std::filesystem;
@@ -104,16 +105,15 @@ namespace {
 	}
 
 	/**
-	 * @brief Closes the output ISO stream, deletes any partial file, and marks cancellation.
+	 * @brief Closes the output ISO stream and deletes any partial file.
 	 *
 	 * @param[in,out] isoFile Output file stream for the target ISO image.
 	 * @param[in] isoPath Filesystem path to the target ISO image to remove.
 	 * @return Always returns false to indicate an aborted conversion.
 	 */
-	bool abortConversion(std::ofstream& isoFile, const std::string& isoPath) {
+	bool abortConversion(std::fstream& isoFile, const std::string& isoPath) {
 		isoFile.close();
 		fs::remove(isoPath);
-		GlobalState::g_operationCancelled.store(true);
 		return false;
 	}
 
@@ -146,7 +146,7 @@ namespace {
 	 */
 	bool copySectors(
 		std::ifstream& mdfFile,
-		std::ofstream& isoFile,
+		std::fstream& isoFile,
 		const std::string& isoPath,
 		const MdfTypeInfo& layout,
 		std::size_t sectorCount,
@@ -226,7 +226,7 @@ bool convertMdfToIso(
 		return false;
 	}
 
-	std::ofstream isoFile(isoPath, std::ios::binary);
+	std::fstream isoFile(isoPath, std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
 
 	if (!isoFile.is_open()) {
 		return false;
@@ -239,12 +239,13 @@ bool convertMdfToIso(
 
 	mdfFile.seekg(0, std::ios::beg);
 
-	return copySectors(
-		mdfFile,
-		isoFile,
-		isoPath,
-		layout,
-		sourceLength,
-		completedBytes, cancelled
-	);
+	const bool copied = copySectors(mdfFile, isoFile, isoPath, layout, sourceLength, completedBytes, cancelled);
+	if (!copied) {
+		return false;
+	}
+	if (layout.sector_data == 2048 && !isocmd_sessions::Image::finishFlat(isoFile, cancelled)) {
+		return abortConversion(isoFile, isoPath);
+	}
+	isoFile.close();
+	return isoFile.good();
 }
