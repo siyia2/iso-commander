@@ -481,6 +481,7 @@ namespace {
 } // namespace
 
 #include "conversion.h"
+#include "mixedBlocks.h"
 
 namespace {
 	/** @brief Decode the existing independent compressed test vectors. */
@@ -493,13 +494,46 @@ namespace {
 		return data;
 	}
 
-	/** @brief DAA v1.00 DEFLATE or GBI v1.10 LZMA1 from tests/converters/daa.cpp. */
-	std::string daaFixture(bool gbi) {
-		const auto block = fromHex(gbi ?
+	/** @brief Rebuild the 16 KiB reference independently of the compressed vectors. */
+	std::string mixedPayload() {
+		std::string data;
+		data.reserve(16384);
+		std::uint32_t state = 0x5a17c9e3u;
+		for (int i = 0; i < 6554; ++i) {
+			state = state * 1664525u + 1013904223u;
+			data.push_back(static_cast<char>(state >> 24));
+		}
+		// Little-endian counters, a repeated binary range and zero padding.
+		for (unsigned i = 0; i < 4915; ++i) {
+			data.push_back(static_cast<char>((i / 4) >> (8 * (i % 4))));
+		}
+		data.append(data, 0, 3277);
+		data.resize(16384, '\0');
+		return data;
+	}
+
+	/** @brief DAA stores raw DEFLATE, while GBI stores raw LZMA1. */
+	std::string daaBlock(bool gbi, bool mixed) {
+		if (mixed) {
+			if (gbi) {
+				return fromHex(mixedLzma);
+			}
+			auto block = fromHex(mixedZlib);
+			// Remove the two-byte zlib header and four-byte Adler-32 trailer.
+			return block.substr(2, block.size() - 6);
+		}
+		return fromHex(gbi ?
 			"00261685bc45f128cb99fc39e5a7deecbcdefa44ffee3d1fea411f2f85b7c86e26b0aac6f99d8c9ce81af49806b4a73503d950fe6b870ab0fc06dd452616a6f5176743b3575032289b847454b58567d978ffffc0c68000" :
 			"edc8b10d80200000304fe11d26062e20911013230626aec72f9cdab131a7306a1b75ceab3fe12debeee53c76f4de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7befbdf7de7beffd6fff01");
+	}
+
+	/** @brief Assemble a DAA v1.00 or GBI v1.10 archive with independent chunks. */
+	std::string daaFixture(bool gbi, bool mixed) {
+		const auto block = daaBlock(gbi, mixed);
 		const unsigned indexSize = 512 * (gbi ? 2 : 3);
+		require(block.size() >= 5 && block.size() < 16384, "invalid compressed chunk size");
 		std::string archive(76 + indexSize, '\0');
+		archive.reserve(archive.size() + 512 * block.size());
 		archive.replace(0, 3, gbi ? "GBI" : "DAA");
 		field(archive, 16, 76);
 		field(archive, 20, gbi ? 0x110 : 0x100);
@@ -538,22 +572,25 @@ namespace {
 	}
 
 	/** @brief UIF v2 with 4096 compressed sectors from tests/converters/uif.cpp. */
-	std::string uifFixture() {
-		const auto block = fromHex("789c73721a05a360148c8251300a46c14803008bcf101f");
-		std::string table(4096 * 24, '\0'), archive;
-		for (int i = 0; i < 4096; ++i) {
+	std::string uifFixture(bool mixed) {
+		const auto block = fromHex(mixed ? mixedZlib : "789c73721a05a360148c8251300a46c14803008bcf101f");
+		const unsigned sectors = mixed ? 8 : 1;
+		const unsigned blocks = 4096 / sectors;
+		std::string table(blocks * 24, '\0'), archive;
+		archive.reserve(blocks * block.size());
+		for (unsigned i = 0; i < blocks; ++i) {
 			const auto offset = i * 24;
 			field(table, offset, archive.size(), 8);
 			field(table, offset + 8, block.size());
-			field(table, offset + 12, i);
-			field(table, offset + 16, 1);
+			field(table, offset + 12, i * sectors);
+			field(table, offset + 16, sectors);
 			field(table, offset + 20, 5);
 			archive += block;
 		}
 		std::string header(16, '\0'), footer(64, '\0');
 		header.replace(0, 4, "blhr");
 		field(header, 4, table.size() + 8);
-		field(header, 12, 4096);
+		field(header, 12, blocks);
 		footer.replace(0, 4, "bbis");
 		field(footer, 4, 64);
 		field(footer, 8, 2, 2);
@@ -566,19 +603,21 @@ namespace {
 	}
 
 	/** @brief Include container parsing and ISO output and verify the complete decoded payload. */
-	long long decode(std::string_view format) {
+	long long decode(std::string_view format, bool mixed = false) {
 		const bool daa = format != "uif";
 		const bool gbi = format == "gbi";
 		const auto source = "sample." + std::string(format);
 		const std::string dest = "decoded.iso";
-		put(source, daa ? daaFixture(gbi) : uifFixture());
+		put(source, daa ? daaFixture(gbi, mixed) : uifFixture(mixed));
 		std::atomic<std::size_t> bytes{};
 		bool success = false;
 		const auto elapsed = timed([&] {
 			success = daa ? convertDaaToIso(source, dest, &bytes) : convertUifToIso(source, dest, &bytes);
 		});
 		require(success && bytes == 8 * mib, "decode failed");
-		if (daa) {
+		if (mixed) {
+			checkBlocks(dest, mixedPayload(), 512);
+		} else if (daa) {
 			std::string expected;
 			while (expected.size() < 16384) {
 				expected += gbi ? "LZMA regression payload\0\xff"sv : "ISO regression payload\0\xff"sv;
@@ -657,6 +696,9 @@ namespace {
 			{"pdi_decode", [] { return extractImage("pdi", convertPdiToIso); }},
 			{"sort_100k", sorting}, {"filter_100k", filtering},
 			{"threadpool", tasks}, {"windows_detection", detection}, {"crc64_512m", checksum},
+			{"daa_decode_mixed", [] { return decode("daa", true); }},
+			{"gbi_decode_mixed", [] { return decode("gbi", true); }},
+			{"uif_decode_mixed", [] { return decode("uif", true); }},
 			{"gbi_decode", [] { return decode("gbi"); }},
 			{"daa_decode", [] { return decode("daa"); }}, {"uif_decode", [] { return decode("uif"); }}
 		};

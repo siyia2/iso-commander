@@ -89,6 +89,9 @@ export {
 		struct TINF_TREE {
 			unsigned short table[16];
 			unsigned short trans[288];
+			static constexpr unsigned prefixBits = 9;
+			unsigned width;
+			std::uint16_t prefix[1u << prefixBits]; // symbol << 4 | code length, zero for fallback
 		};
 
 		/** @brief Store fixed DEFLATE trees and length and distance lookup tables. */
@@ -129,7 +132,7 @@ export {
 		/**
 		 * @brief Inflate a raw DEFLATE stream and report the produced length.
 		 */
-		int tinf_uncompress(TinfTables& tt, void* dest, std::size_t* destLen,
+		int tinf_uncompress(const TinfTables& tt, void* dest, std::size_t* destLen,
 			const void* source, std::size_t sourceLen,
 			const unsigned swapped_btype[3]);
 
@@ -262,10 +265,23 @@ namespace isocmd_decompression {
 	/**
 	 * @brief Decode one binary symbol and adapt its probability estimate.
 	 */
+	template <bool literal = false>
 	static unsigned lzma_decode_bit(CLzmaDec *p, CLzmaProb *prob) {
 		lzma_normalize(p);
 		const u32 ttt = *prob;
 		const u32 bound = (p->range >> kNumBitModelTotalBits) * ttt;
+		if constexpr (literal) {
+			// Literal bits are often unpredictable. Select the interval and probability
+			// update with the same unsigned mask, preserving both rounding rules.
+			const u32 bit = p->code >= bound;
+			const u32 mask = 0u - bit;
+			p->code -= bound & mask;
+			p->range = (bound & ~mask) | ((p->range - bound) & mask);
+			const u32 rise = (kBitModelTotal - ttt) >> kNumMoveBits;
+			const u32 fall = ttt >> kNumMoveBits;
+			*prob = static_cast<CLzmaProb>(ttt + (rise & ~mask) - (fall & mask));
+			return bit;
+		}
 		if (p->code < bound) {
 			p->range = bound;
 			*prob = static_cast<CLzmaProb>(ttt + ((kBitModelTotal - ttt) >> kNumMoveBits));
@@ -280,11 +296,12 @@ namespace isocmd_decompression {
 	/**
 	 * @brief Traverse an LZMA probability tree to recover a symbol.
 	 */
+	template <bool literal = false>
 	static unsigned lzma_tree_decode(CLzmaDec *p, CLzmaProb *probs, unsigned bits) {
 		unsigned symbol = 1;
 		const unsigned limit = 1u << bits;
-		while (symbol < limit) {
-			symbol = (symbol << 1) | lzma_decode_bit(p, probs + symbol);
+		for (unsigned i = 0; i < bits; ++i) {
+			symbol = (symbol << 1) | lzma_decode_bit<literal>(p, probs + symbol);
 		}
 		return symbol - limit;
 	}
@@ -353,7 +370,7 @@ namespace isocmd_decompression {
 		while (symbol < 0x100) {
 			matchByte <<= 1;
 			const unsigned bit = matchByte & offs;
-			const unsigned decoded = lzma_decode_bit(p, probs + offs + bit + symbol);
+			const unsigned decoded = lzma_decode_bit<true>(p, probs + offs + bit + symbol);
 			symbol = (symbol << 1) | decoded;
 			offs &= decoded ? bit : ~bit;
 		}
@@ -372,7 +389,7 @@ namespace isocmd_decompression {
 			                         (prev >> (8 - p->lc)));
 		}
 		if (state < kNumLitStates) {
-			return lzma_tree_decode(p, probs, 8);
+			return lzma_tree_decode<true>(p, probs, 8);
 		}
 		return lzma_matched_literal(p, probs, out[pos - rep0]);
 	}
@@ -525,14 +542,43 @@ namespace isocmd_decompression {
 		for (sum = first, i = 0; i < 30; ++i) { base[i] = sum; sum += 1 << bits[i]; }
 	}
 
+	/** @brief Replicate short canonical codes across all unused high bits of an LSB-first prefix. */
+	static void tinf_build_prefix(TINF_TREE &tree) {
+		constexpr unsigned width = TINF_TREE::prefixBits;
+		static constexpr auto reversed = [] {
+			std::array<unsigned short, 1u << width> result{};
+			for (unsigned i = 1; i < result.size(); ++i) {
+				result[i] = (result[i >> 1] >> 1) | ((i & 1) << (width - 1));
+			}
+			return result;
+		}();
+		// Small distance and code-length alphabets rarely need all nine bits.
+		tree.width = 15;
+		while (tree.width > 1 && !tree.table[tree.width]) {
+			--tree.width;
+		}
+		tree.width = std::min(tree.width, width);
+		std::fill_n(tree.prefix, 1u << tree.width, 0);
+		unsigned code = 0, index = 0;
+		for (unsigned len = 1; len <= tree.width; ++len) {
+			code <<= 1;
+			for (unsigned n = 0; n < tree.table[len]; ++n) {
+				const auto entry = (tree.trans[index++] << 4) | len;
+				const unsigned start = reversed[code++] >> (width - len);
+				for (unsigned i = start; i < (1u << tree.width); i += 1u << len) {
+					tree.prefix[i] = static_cast<u16>(entry);
+				}
+			}
+		}
+	}
+
 	/**
 	 * @brief Construct the fixed literal and distance Huffman tables.
 	 */
 	static void tinf_build_fixed_trees(TINF_TREE *lt, TINF_TREE *dt) {
 		int i;
-		for (i = 0; i < 7; ++i) {
-			lt->table[i] = 0;
-		}
+		std::fill_n(lt->table, 16, 0);
+		std::fill_n(dt->table, 16, 0);
 		lt->table[7] = 24; lt->table[8] = 152; lt->table[9] = 112;
 		for (i = 0; i < 24; ++i) {
 			lt->trans[i]           = 256+i;
@@ -546,13 +592,12 @@ namespace isocmd_decompression {
 		for (i = 0; i < 112; ++i) {
 			lt->trans[24+144+8+i]   = 144+i;
 		}
-		for (i = 0; i < 5; ++i) {
-			dt->table[i] = 0;
-		}
 		dt->table[5] = 32;
 		for (i = 0; i < 32; ++i) {
 			dt->trans[i] = i;
 		}
+		tinf_build_prefix(*lt);
+		tinf_build_prefix(*dt);
 	}
 
 	/**
@@ -582,6 +627,7 @@ namespace isocmd_decompression {
 				t->trans[offs[lengths[i]]++] = i;
 			}
 		}
+		tinf_build_prefix(*t);
 		return true;
 	}
 
@@ -595,46 +641,44 @@ namespace isocmd_decompression {
 		tt.length_bits[28] = 0; tt.length_base[28] = 258;
 	}
 
-	/**
-	 * @brief Consume the next bit of the compressed input.
-	 */
-	static int tinf_getbit(TINF_DATA *d) {
-		if (!d->bitcount) {
-			if (d->sourceLen >= d->sourceSize) {
-				d->inputExhausted = true;
-				return 0;
-			}
-			d->tag = *d->source++; d->sourceLen++; d->bitcount = 8;
+	/** @brief Buffer whole bytes without requiring padding after the compressed stream. */
+	static void tinf_refill(TINF_DATA *d, unsigned needed) {
+		while (d->bitcount < needed && d->sourceLen < d->sourceSize) {
+			d->tag |= static_cast<unsigned>(*d->source++) << d->bitcount;
+			++d->sourceLen;
+			d->bitcount += 8;
 		}
-		--d->bitcount;
-		int bit = d->tag & 1; d->tag >>= 1; return bit;
 	}
 
-	/**
-	 * @brief Read a bit field and apply the specified base value.
-	 */
-	static unsigned int tinf_read_bits(TINF_DATA *d, int num, int base) {
-		unsigned val = 0;
-		if (num) {
-			unsigned limit = 1u << num, mask;
-			for (mask = 1; mask < limit; mask <<= 1) {
-				if (tinf_getbit(d)) {
-					val += mask;
-				}
-			}
+	/** @brief Read a bit field and apply the specified base value. */
+	static unsigned tinf_read_bits(TINF_DATA *d, unsigned num, unsigned base) {
+		tinf_refill(d, num);
+		if (d->bitcount < num) {
+			d->inputExhausted = true;
+			return base;
 		}
-		return val + base;
+		const auto value = d->tag & ((1u << num) - 1);
+		d->tag >>= num;
+		d->bitcount -= num;
+		return value + base;
 	}
 
-	/**
-	 * @brief Decode a symbol using a DEFLATE Huffman table.
-	 */
-	static int tinf_decode_symbol(TINF_DATA *d, TINF_TREE *t) {
+	/** @brief Decode short codes directly and walk the canonical tree for longer codes. */
+	static int tinf_decode_symbol(TINF_DATA *d, const TINF_TREE *t) {
+		const unsigned width = t->width;
+		tinf_refill(d, width);
+		const unsigned entry = t->prefix[d->tag & ((1u << width) - 1)];
+		const unsigned bits = entry & 15;
+		if (bits != 0 && bits <= d->bitcount && !d->inputExhausted) {
+			d->tag >>= bits;
+			d->bitcount -= bits;
+			return entry >> 4;
+		}
 		int sum = 0, cur = 0;
 		// DEFLATE codes are at most 15 bits long. An incomplete or invalid
 		// tree must not let the lookup run past the code-length table.
 		for (int len = 1; len < 16; ++len) {
-			cur = 2 * cur + tinf_getbit(d);
+			cur = 2 * cur + tinf_read_bits(d, 1, 0);
 			if (d->inputExhausted) {
 				return TINF_DATA_ERROR;
 			}
@@ -736,7 +780,7 @@ namespace isocmd_decompression {
 	/**
 	 * @brief Expand literals and length-distance pairs until the end of the block.
 	 */
-	static int tinf_inflate_block_data(TINF_DATA *d, TINF_TREE *lt, TINF_TREE *dt,
+	static int tinf_inflate_block_data(TINF_DATA *d, const TINF_TREE *lt, const TINF_TREE *dt,
 		const TinfTables &tt) {
 		while (1) {
 			int sym = tinf_decode_symbol(d, lt);
@@ -777,6 +821,10 @@ namespace isocmd_decompression {
 	 * @brief Validate the stored block length and copy its uncompressed bytes.
 	 */
 	static int tinf_inflate_uncompressed_block(TINF_DATA *d) {
+		// Discard alignment bits and return any prefetched whole bytes to the stream.
+		d->source -= d->bitcount / 8;
+		d->sourceLen -= d->bitcount / 8;
+		d->tag = 0;
 		if ((d->sourceLen+4) > d->sourceSize) {
 			return TINF_DATA_ERROR;
 		}
@@ -802,12 +850,13 @@ namespace isocmd_decompression {
 	/**
 	 * @brief Inflate a raw DEFLATE stream and report the produced length.
 	 */
-	int tinf_uncompress(TinfTables &tt,
+	int tinf_uncompress(const TinfTables &tt,
 		void *dest, std::size_t *destLen,
 		const void *source, std::size_t sourceLen,
 		const unsigned swapped_btype[3]) {
 		TINF_DATA d;
 		d.source     = (const u8 *)source;
+		d.tag        = 0;
 		d.bitcount   = 0;
 		d.inputExhausted = false;
 		d.dest       = (u8 *)dest;
@@ -818,7 +867,7 @@ namespace isocmd_decompression {
 		*destLen = 0;
 		int bfinal;
 		do {
-			bfinal = tinf_getbit(&d);
+			bfinal = tinf_read_bits(&d, 1, 0);
 			unsigned btype = tinf_read_bits(&d, 2, 0);
 			if (d.inputExhausted) {
 				return TINF_DATA_ERROR;
@@ -851,8 +900,11 @@ namespace isocmd_decompression {
 			((unsigned(input[0]) << 8) | input[1]) % 31 != 0 || (input[1] & 32)) {
 			return false;
 		}
-		TinfTables tables{};
-		tinf_init(tables);
+		static const auto tables = [] {
+			TinfTables fixed{};
+			tinf_init(fixed);
+			return fixed;
+		}();
 		constexpr unsigned types[] = {0, 1, 2};
 		auto size = output.size();
 		if (tinf_uncompress(tables, output.data(), &size, input.data() + 2,

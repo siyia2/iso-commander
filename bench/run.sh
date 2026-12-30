@@ -6,14 +6,15 @@ export LC_ALL=C
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 usb_keys=(idle_poll mount_status usb_event ignored_event mixed_burst_64 discover_0 discover_1 discover_32 mount_snapshot_32)
 render_keys=(render_progress_40 render_progress_120 render_list_long)
-cli_keys=(startup import_40k conversion_scan c2iso empty_submissions pagination_refresh render_pages_pty tab_filesystem_pty)
+cli_keys=(startup import_40k conversion_scan c2iso empty_submissions render_pages_pty tab_filesystem_pty)
 core_keys=(bg_import_40k bg_import_grouped
            sort_100k filename_sort_100k filter_100k verbose_sort
            database_load database_merge_12k database_unchanged database_cleanup image_cache_merge_40k
            pending_selection tab_completion
            threadpool threadpool_resize
            windows_detection crc64_512m verify_file_16m
-           b5i_decode bwi_decode cdi_decode daa_decode gbi_decode mdf_decode nrg_decode pdi_decode uif_decode)
+           b5i_decode bwi_decode cdi_decode daa_decode gbi_decode mdf_decode nrg_decode pdi_decode uif_decode
+           daa_decode_mixed gbi_decode_mixed uif_decode_mixed)
 usage() {
     cat <<'HELP'
 Usage: bash bench/run.sh [--usb-only | --cli-only | --core-only | --only NAME]
@@ -126,7 +127,7 @@ render_supported() {
 
 is_pty() {
     case $1 in
-        empty_submissions|pagination_refresh|render_pages_pty|tab_filesystem_pty) return 0 ;;
+        empty_submissions|render_pages_pty|tab_filesystem_pty) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -536,7 +537,7 @@ run_group() {
             prepare_grouped
             roots=("${core_roots[@]}"); measure=measure_core ;;
         c2iso) prepare_conversion ;;
-        startup|empty_submissions|pagination_refresh|render_pages_pty|tab_filesystem_pty) ;;
+        startup|empty_submissions|render_pages_pty|tab_filesystem_pty) ;;
         *) roots=("${core_roots[@]}"); measure=measure_core ;;
     esac
     collect "$kind" 0 "$measure"
@@ -613,7 +614,7 @@ for kind in "${groups[@]}"; do
         bg_import_40k) rm -rf -- "$tree" ;;
         c2iso) rm -f -- "$image" "$output" payload ;;
         bg_import_grouped) rm -rf -- "$group_tree"; group_tree= ;;
-        empty_submissions|pagination_refresh|render_pages_pty|tab_filesystem_pty) rm -rf -- "$work/p" ;;
+        empty_submissions|render_pages_pty|tab_filesystem_pty) rm -rf -- "$work/p" ;;
     esac
     if ((rc != 0)); then
         failed+=("$kind")

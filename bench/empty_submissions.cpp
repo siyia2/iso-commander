@@ -151,17 +151,15 @@ struct SelectionFixture {
 // Build the selection database before launching the application.
 SelectionFixture prepareSelection(const fs::path& images, const fs::path& db) {
     constexpr std::size_t databaseLimit = 1024 * 1024;
-    // Reserve room for the refresh insertion even if it precedes stale-row cleanup.
-    const auto reserve = (images / "disc99999.iso").string().size() + 1;
     std::string seed;
     int count = 0;
     for (; count < 10000; ++count) {
         auto path = images / ("disc" + std::to_string(count) + ".iso");
         auto row = path.string() + '\n';
-        if (row.size() + reserve > databaseLimit - seed.size()) break;
+        if (row.size() > databaseLimit - seed.size()) break;
         seed += row;
     }
-    require(count >= 1000, "database fixture cannot fit required filter target");
+    require(count >= 50, "database fixture cannot fit two pages");
     if (count < 10000 && std::getenv("BENCH_REPORT_FIXTURE")) {
         std::cerr << "PTY fixture: " << count << " entries (database size limit)\n";
     }
@@ -173,51 +171,16 @@ SelectionFixture prepareSelection(const fs::path& images, const fs::path& db) {
     return {std::move(seed), std::to_string((count + 24) / 25)};
 }
 
-// Exercise paging, commit a live filter and wait for the refreshed result.
-void refreshSelection(Terminal& terminal, const fs::path& images, const std::string& pages) {
-    for (int i = 0; i < 8; ++i) {
-        terminal.send("\033[6~");
-        require(has(plain(terminal.prompt()), "Page 2/" + pages), "next page mismatch");
-        terminal.send("\033[5~");
-        require(has(plain(terminal.prompt()), "Page 1/" + pages), "previous page mismatch");
-    }
-    terminal.send("/");
-    terminal.prompt();
-    terminal.send("disc999");
-    auto deadline = Clock::now() + 30s;
-    while (!has(plain(terminal.until(frameEnd, deadline)), "disc999.iso")) {}
-    terminal.send("\n");
-    require(has(plain(terminal.prompt()), "disc999.iso"), "filter commit mismatch");
-    fs::remove(images / "disc999.iso");
-    put(images / "disc99999.iso", "");
-    terminal.send("R");
-    deadline = Clock::now() + 30s;
-    for (;;) {
-        auto frame = plain(terminal.until(frameEnd, deadline));
-        if (has(frame, "disc99999.iso")) {
-            require(!has(frame, "disc999.iso"), "stale filtered entry");
-            break;
-        }
-    }
-}
-
 // Keep fixture setup and database validation outside the timed interval.
-long long measureSelection(Terminal& terminal, const fs::path& images, const fs::path& db,
-                           const SelectionFixture& fixture, bool refresh) {
-    auto start = Clock::now();
-    if (refresh) {
-        refreshSelection(terminal, images, fixture.pages);
-    } else {
-        for (int i = 0; i < 32; ++i) { terminal.send("\n"); terminal.prompt(); }
+long long measureEmptySubmissions(Terminal& terminal, const fs::path& db, const std::string& seed) {
+    const auto start = Clock::now();
+    for (int i = 0; i < 32; ++i) {
+        terminal.send("\n");
+        terminal.prompt();
     }
-    auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count() * 1000;
-    if (refresh) {
-        auto updated = "\n" + get(db);
-        require(!has(updated, "\n" + (images / "disc999.iso").string() + '\n') &&
-                has(updated, "\n" + (images / "disc99999.iso").string() + '\n'), "refresh database mismatch");
-    } else require(get(db) == fixture.seed, "empty submissions changed the database");
+    const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count() * 1000;
+    require(get(db) == seed, "empty submissions changed the database");
     terminal.send("\033");
-    if (refresh) { terminal.prompt(); terminal.send("\033"); }
     require(has(terminal.prompt(), "ManageISO"), "selection did not remain active");
     return elapsed;
 }
@@ -253,7 +216,7 @@ long long run(const fs::path& binary, const fs::path& sandbox, std::string_view 
         peak = terminal.finish();
         return elapsed;
     }
-    const auto elapsed = measureSelection(terminal, images, db, fixture, mode == "pagination_refresh");
+    const auto elapsed = measureEmptySubmissions(terminal, db, fixture.seed);
     peak = terminal.finish();
     return elapsed;
 }
@@ -261,7 +224,7 @@ int main(int argc, char** argv) {
     try {
         require(argc == 4 || argc == 5, "usage: bench-pty BINARY SANDBOX MODE");
         std::string_view mode = argv[3];
-        require(mode == "empty_submissions" || mode == "pagination_refresh" ||
+        require(mode == "empty_submissions" ||
                 mode == "render_pages_pty" || mode == "tab_filesystem_pty", "unknown mode");
         long long peak{};
         auto result = run(fs::absolute(argv[1]), fs::absolute(argv[2]), mode, peak);

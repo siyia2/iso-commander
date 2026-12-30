@@ -52,8 +52,8 @@ collected in the dedicated `Benchmark notes` section when present.
 For meaningful comparisons use the same machine and compiler,
 close other workloads and repeat surprising results.
 
-The default run covers 47 benchmarks. Use --only with a name from --list.
-The 37 selectors expand to 47 timing rows. The nine USB monitor rows run under usb and the three rendering rows under rendering.
+The default run covers 49 benchmarks. Use --only with a name from --list.
+The 39 selectors expand to 49 timing rows. The nine USB monitor rows run under usb and the three rendering rows under rendering.
 Backend and CLI times are milliseconds (ms). USB and rendering times are microseconds (us). To convert a
 512 MiB result into MiB/s, divide 512000 by the elapsed milliseconds.
 
@@ -127,12 +127,31 @@ and task results.
 | nrg_decode | Select and copy a nonzero-offset ETN2 data track with a NER5 footer |
 | pdi_decode | Parse a 304-byte PDI header and extract the raw sector payloads |
 | uif_decode | Decode 4,096 compressed 2 KiB sectors into an 8 MiB ISO |
+| daa_decode_mixed | Decode 512 mixed 16 KiB raw DEFLATE chunks from DAA v1.00 |
+| gbi_decode_mixed | Decode 512 mixed 16 KiB LZMA1 chunks from GBI v1.10 with an encoded index |
+| uif_decode_mixed | Decode 512 mixed zlib blocks of eight 2 KiB sectors each from UIF v2 |
 | verbose_sort | 20,000 mixed-case failure messages through production verbose result emission; validates exact order |
 | tab_completion | Sort, deduplicate and compute the common prefix of 20,000 completion candidates using the production editor helper; excludes filesystem discovery and terminal painting |
 
 Each backend conversion times parsing, extraction and ISO output. It verifies
 all 8 MiB and the progress byte count after timing. These fixtures sample
 one layout per row. The converter tests cover additional variants and errors.
+
+The original DAA, GBI and UIF rows use highly repetitive data. The three
+`_decode_mixed` rows use the same 16 KiB payload across formats, repeated
+in 512 independently compressed blocks. Each block contains 6,554 pseudorandom
+bytes, 4,915 bytes of little-endian counters, 3,277 bytes copied from the
+start and 1,638 zero bytes (approximately 40/30/20/10 percent). This synthetic
+mix exercises literal decoding and matches. Reusing the block keeps the
+fixture small and may favor cache reuse compared with real disc images.
+
+`mixedBlocks.h` embeds independent zlib and LZMA1 encodings. DAA uses the
+DEFLATE stream inside the zlib frame. The driver builds the container before
+timing and regenerates the expected bytes separately in `mixedPayload()`.
+No external compression libraries are required. Run, for example,
+`bash bench/run.sh --only daa_decode_mixed --stats --baseline ../iso-commander-8.0.147`
+from a separate candidate tree. Rebuild both drivers before using `--no-build`
+with the new selectors.
 
 Both CRC rows skip CPUs without PCLMULQDQ or SSSE3. The file verification
 row uses the production buffered readback path and can hit the page cache.
@@ -146,14 +165,13 @@ skips that group for the affected checkout.
 ## CLI benchmarks
 
 Ordinary CLI timings include process startup and database persistence.
-The four interactive rows use a native C++ PTY harness and the existing
+The three interactive rows use a native C++ PTY harness and the existing
 private-lock terminal test app. They exclude startup and fixture creation.
 Fixture creation and result checks run separately.
 
 | Row | Work measured per sample |
 | --- | --- |
 | empty_submissions | Submit 32 empty lines on an up-to-10,000-entry ISO selection screen and wait for each synchronized prompt; excludes startup and fixture creation |
-| pagination_refresh | Eight page round trips, live filter commit and a background refresh adding and removing matching entries in an up-to-10,000-entry database |
 | render_pages_pty | Alternate Page Down and Page Up 16 times through synchronized 120-column PTY prompts. Validate all 400 displayed rows and page numbers after timing |
 | tab_filesystem_pty | Press Tab on the second path in a semicolon list, scan 2,048 unrelated files and one matching directory, then check the completed line and slash after repaint |
 | startup | Launch isocmd --version and capture its output |
@@ -270,4 +288,4 @@ RSS summary. Device caches can still affect direct I/O measurements.
 
 The cleanup fixture uses shortened paths under the shared run directory. Both revisions use the same fixture path; for revisions with the same database byte limit, the row count is identical. Long checkout paths may reduce the row count.
 
-The PTY fixtures use compact paths under the shared run directory and fit up to 10,000 serialized rows within 1 MiB, reserving room for the refresh insertion. Pagination assertions use the actual row count. Reduced counts are reported on stderr. Both revisions use the same fixture path and count for the current 1 MiB database policy. At least 1,000 rows are required for the filter target.
+The PTY fixtures use compact paths under the shared run directory and fit up to 10,000 serialized rows within 1 MiB. Pagination assertions use the actual row count. Reduced counts are reported on stderr. Both revisions use the same fixture path and count for the current 1 MiB database policy. At least 50 rows are required for two full pages.

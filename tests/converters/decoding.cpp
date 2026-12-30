@@ -58,6 +58,34 @@ namespace isocmd_tests {
 			CHECK(size == 2 && output == bytes("4241"));
 		}
 
+		/** @brief Cross the nine-bit lookup boundary and a byte-aligned stored block. */
+		void deflatePrefixes() {
+			TinfTables tables{};
+			tinf_init(tables);
+			constexpr unsigned types[] = {0, 1, 2};
+			const std::pair<std::string_view, Bytes> fixtures[] = {
+				// Dynamic codes of lengths 1 through 10, including a ten-bit end marker.
+				{"05c0018224390cc3b0b78172aa67efff0f3a68f7bedfdfbffffe07", bytes("4142434445464748494a")},
+				// zlib Z_FIXED with Z_SYNC_FLUSH between ABCD and EFG.
+				{"7274727601000000ffff7375730700", bytes("41424344454647")},
+				// Seven-bit end marker with fewer than nine input bits available.
+				{"9b3071d2e4295301", bytes("909192939495")}, {"0300", {}}
+			};
+			for (const auto& [hex, expected] : fixtures) {
+				const auto input = bytes(hex);
+				Bytes output(expected.size() + 1, 0xa5);
+				for (std::size_t n = 0; n <= input.size(); ++n) {
+					auto size = expected.size();
+					const int result = tinf_uncompress(tables, output.data(), &size, input.data(), n, types);
+					CHECK((result == TINF_OK) == (n == input.size()));
+					CHECK(size <= expected.size() && output.back() == 0xa5);
+					if (result == TINF_OK) {
+						CHECK(size == expected.size() && std::equal(expected.begin(), expected.end(), output.begin()));
+					}
+				}
+			}
+		}
+
 		/** @brief Cover distance-one, overlapping and disjoint fixed DEFLATE matches. */
 		void deflateMatches() {
 			TinfTables tables{};
@@ -137,6 +165,13 @@ namespace isocmd_tests {
 			constexpr std::string_view text = "cdbcbadaddcabbabcbaacabaccdcddcabadbdaaabb";
 			CHECK(decode(rep, text.size()) == text.size());
 			CHECK(std::equal(text.begin(), text.end(), output.begin()));
+			// Independent liblzma stream with distinct literals spanning the full byte range.
+			const auto literals = bytes("002d8818aaa3949f561852d2f88773905e338c30ee4b3b496d43dbff84692f50"
+				"83d4448f35cb5aa89534b9ed91a76a9977c950fb2dc88effffe0020000");
+			CHECK(decode(literals, 48) == 48);
+			for (unsigned i = 0; i < 48; ++i) {
+				CHECK(output[i] == static_cast<std::uint8_t>(i * 197 + 91));
+			}
 			props[0] = 0;
 			CHECK(LzmaDec_Allocate(&decoder, props.data(), 5) == SZ_OK);
 			CHECK(decoder.lc == 0 && decoder.lp == 0 && decoder.pb == 0);
@@ -229,6 +264,7 @@ namespace isocmd_tests {
 	/** @brief Run the shared decoder checks without external tools or image files. */
 	void decoderBranches() {
 		deflateBounds();
+		deflatePrefixes();
 		deflateMatches();
 		zlibFrames();
 		lzmaStreams();
