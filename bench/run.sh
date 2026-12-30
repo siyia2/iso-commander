@@ -7,10 +7,13 @@ die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 usb_keys=(idle_poll mount_status usb_event ignored_event mixed_burst_64 discover_0 discover_1 discover_32 mount_snapshot_32)
 render_keys=(render_progress_40 render_progress_120 render_list_long)
 cli_keys=(startup import_40k conversion_scan c2iso empty_submissions pagination_refresh render_pages_pty tab_filesystem_pty)
-core_keys=(bg_import_40k sort_100k filter_100k database_load database_merge_12k crc64_512m
-           threadpool windows_detection daa_decode uif_decode database_unchanged
-           pending_selection image_cache_merge_40k database_cleanup filename_sort_100k verbose_sort tab_completion
-           bg_import_grouped verify_file_16m threadpool_resize mdf_decode nrg_decode b5i_decode bwi_decode cdi_decode pdi_decode gbi_decode)
+core_keys=(bg_import_40k bg_import_grouped
+           sort_100k filename_sort_100k filter_100k verbose_sort
+           database_load database_merge_12k database_unchanged database_cleanup image_cache_merge_40k
+           pending_selection tab_completion
+           threadpool threadpool_resize
+           windows_detection crc64_512m verify_file_16m
+           b5i_decode bwi_decode cdi_decode daa_decode gbi_decode mdf_decode nrg_decode pdi_decode uif_decode)
 usage() {
     cat <<'HELP'
 Usage: bash bench/run.sh [--usb-only | --cli-only | --core-only | --only NAME]

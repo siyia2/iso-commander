@@ -118,13 +118,13 @@ and task results.
 | threadpool_resize | Submit 1,024 shuffled batches of 128 to 2,048 integers, change the worker limit from 2 to 8, 3, 6 and 2 during submission, join and check every sorted batch |
 | threadpool | Submit and retrieve 100,000 lightweight tasks on eight workers |
 | windows_detection | Scan two synthetic 8 MiB ISO images, one positive and one negative |
+| b5i_decode | Detect BlindWrite B5I and skip its 150-sector pregap |
+| bwi_decode | Detect the BWI signature and preserve the first sector without a pregap |
+| cdi_decode | Extract a raw DiscJuggler track with a pregap and volume descriptor |
 | daa_decode | Decode 512 compressed 16 KiB chunks into an 8 MiB ISO |
 | gbi_decode | Decode 512 LZMA1 chunks from a GBI v1.10 image with an encoded index |
 | mdf_decode | Extract 4,096 Mode 1 sectors from a 2,352-byte MDF layout |
 | nrg_decode | Select and copy a nonzero-offset ETN2 data track with a NER5 footer |
-| b5i_decode | Detect BlindWrite B5I and skip its 150-sector pregap |
-| bwi_decode | Detect the BWI signature and preserve the first sector without a pregap |
-| cdi_decode | Extract a raw DiscJuggler track with a pregap and volume descriptor |
 | pdi_decode | Parse a 304-byte PDI header and extract the raw sector payloads |
 | uif_decode | Decode 4,096 compressed 2 KiB sectors into an 8 MiB ISO |
 | verbose_sort | 20,000 mixed-case failure messages through production verbose result emission; validates exact order |
