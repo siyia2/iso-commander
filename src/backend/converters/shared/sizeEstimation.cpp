@@ -165,7 +165,8 @@ using FormatEstimatorFn = std::size_t (*)(const std::string& file);
  */
 static FormatEstimatorFn resolveFormatEstimator(std::string_view ext,
 	std::initializer_list<ImageFormat> formats) {
-	const auto kind = conversionFormat(ext);
+	const auto key = isocmd_descriptors::imageKey(ext);
+	const auto kind = conversionFormat(key.empty() ? ext : key);
 	if (!kind || std::find(formats.begin(), formats.end(), *kind) == formats.end()) {
 		return nullptr;
 	}

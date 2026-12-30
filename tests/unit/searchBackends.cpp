@@ -155,6 +155,35 @@ namespace isocmd_tests {
 			CHECK(f.progress.empty() && f.total == 0 && f.oldSize == 1);
 		}
 
+		/** @brief Split sets replace cached members and retain exact format filters on rescans. */
+		void testSplitDiscovery() {
+			SearchCacheRestore restore;
+			TempDir tmp;
+			const auto cue = (tmp.path / "disc.cue").string();
+			const auto first = (tmp.path / "track one.bin").string();
+			const auto other = (tmp.path / "two.bin").string();
+			writeFile(first, std::string(2048, 'a'));
+			writeFile(other, std::string(2352, 'b'));
+			writeFile(cue, "FILE \"track one.bin\" BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n"
+				"FILE two.bin BINARY\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n");
+			const std::vector<std::string> roots{tmp.path.string()};
+			const std::unordered_set<std::string> expected{cue};
+			CHECK(discoverImageFiles(roots, 0, {}, {"bin"}) == expected);
+			CHECK(discoverImageFiles(roots, 0, {}, {"img"}).empty());
+			std::unordered_set<std::string> files{other};
+			groupImageOperands(files);
+			CHECK(files == expected);
+			imageCaches.entry(Kind::Ccd).files.push_back(first);
+			int old = 0;
+			std::atomic<std::size_t> total{0};
+			for (unsigned i = 0; i < 2; ++i) {
+				files.clear();
+				const auto cache = discoverAndCacheImageFiles(roots, files, old, Kind::Ccd, {}, total);
+				CHECK(cache == std::vector<std::string>{cue});
+				CHECK(files.size() == 1 - i);
+			}
+		}
+
 		/** @brief Uncached conversion scans see all supported files without changing interactive caches. */
 		void testUncachedImageDiscovery() {
 			SearchBackendFixture f;
@@ -513,6 +542,7 @@ namespace isocmd_tests {
 	 */
 	void searchBackends() {
 		testConversionInputs();
+		testSplitDiscovery();
 		testExtensionMatching();
 		testUncachedImageDiscovery();
 		testInterleavedNestedPaths();

@@ -215,7 +215,7 @@ export namespace isocmd_sessions {
 		}
 
 		/** @brief Require a complete data volume and enough room for the visible descriptors. */
-		bool validate(std::ifstream& in) {
+		bool validate(std::istream& in) {
 			if (tracks.empty() || !descriptors.empty()) {
 				return false;
 			}
@@ -245,7 +245,7 @@ export namespace isocmd_sessions {
 		}
 
 		/** @brief Keep file extents in place and expose the last session at sector 16. */
-		bool copy(std::ifstream& in, std::ostream& out, std::atomic<std::size_t>* completed,
+		bool copy(std::istream& in, std::ostream& out, std::atomic<std::size_t>* completed,
 			std::atomic<bool>* cancelled) const {
 			auto buffer = std::make_unique_for_overwrite<char[]>(64 * (2448 + 2048));
 			std::uint64_t next = 0;

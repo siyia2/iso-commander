@@ -113,6 +113,9 @@ GBI and UIF fixtures to verify exact bytes, output estimates and progress.
 Mixed-mode CUE, CCD, MDS, BWT, B5T, NRG (DAO and TAO) and CDI fixtures
 put audio between Mode 1 and Mode 2 Form 1 volumes. They check exact
 payloads, logical progress, estimates and rejection of truncated companions.
+Split CUE, CCD, MDS, BWT and B5T cases cover file-relative track positions,
+cross-file reads, missing parts, output aliases and exact logical results.
+CUE cases exercise unsafe member rejection, CLI grouping and cache rescans.
 PDI cases include a third session, nonzero gaps, a descriptor inside the first volume
 that must be ignored and a damaged appended volume that must fail cleanly.
 UIF fixtures cover stored and zero-filled blocks, zlib-framed DEFLATE and

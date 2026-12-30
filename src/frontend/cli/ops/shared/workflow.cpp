@@ -11,6 +11,7 @@
 module isocmd.frontend.cli.automation;
 
 import std;
+import isocmd.backend.converters.shared.descriptors;
 import isocmd.backend.search.reporting;
 import isocmd.backend.search.images.discovery;
 import isocmd.backend.text.sort;
@@ -207,12 +208,21 @@ static void collectConversionImages(const ParsedArgs& args, InputSet& files, boo
 	// Directory discovery applies the same exact suffix filter during traversal.
 	if (!args.conversionExtensions.empty()) {
 		std::erase_if(files, [&](const auto& file) {
-			return !classifyImagePath(file, &args.conversionExtensions);
+			return !classifyImagePath(file, &args.conversionExtensions, {}, true);
 		});
 	}
+	groupImageOperands(files);
 	if (!conversionRoots.empty()) {
 		scanRoots(args, conversionRoots, hasErrors, [&](const SearchCallbacks& callbacks) {
 			auto found = discoverImageFiles(conversionRoots, args.maxDepth, callbacks, args.conversionExtensions);
+			// An explicit descriptor takes precedence over its ordinary single-file scan result.
+			for (const auto& file : files) {
+				if (!classifyImagePath(file)) {
+					for (const auto& member : isocmd_descriptors::members(file)) {
+						found.erase(member);
+					}
+				}
+			}
 			mergeImagePaths(files, std::move(found));
 		});
 	}

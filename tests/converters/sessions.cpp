@@ -377,6 +377,133 @@ namespace isocmd_tests {
 		CHECK(!convertPdiToIso(bad, output.string(), nullptr) && !fs::exists(output));
 	}
 
+	/** @brief Alcohol footer entries name two parts shared by all three tracks. */
+	static std::string splitMds() {
+		auto table = mixedMds();
+		table.resize(408);
+		for (unsigned i : {0u, 1u, 2u}) {
+			fixtureLE(table, 160 + i * 80, 2, 4);
+			fixtureLE(table, 164 + i * 80, 376, 4);
+		}
+		fixtureLE(table, 376, 408, 4);
+		fixtureLE(table, 392, 414, 4);
+		return table.append("*.mdf\0*.md0\0", 12);
+	}
+
+	/** @brief Give the final BlindWrite 4 track its own file and reset its byte offset. */
+	static std::string splitBwt() {
+		auto table = mixedBwt();
+		const auto pos = 60 + 2 * 123;
+		fixtureLE(table, pos, 8, 4);
+		fixtureLE(table, pos + 4, 0, 4);
+		return table.insert(pos + 4, "last.bwi");
+	}
+
+	/** @brief Put the split inside the first data track of a BlindWrite 5 image. */
+	static std::string splitB5t() {
+		auto table = mixedB5t();
+		table[260] = 2;
+		fixtureLE(table, 272, 19 * 2352, 4);
+		fixtureLE(table, 312, 19, 4);
+		std::string file(52, '\0');
+		fixtureLE(file, 4, 69 * 2352, 4);
+		fixtureLE(file, 40, 19, 4);
+		fixtureLE(file, 44, 69, 4);
+		fixtureLE(file, 48, 16, 4);
+		for (char ch : std::string("last.b5i")) {
+			file += ch;
+			file += '\0';
+		}
+		file.append(4, '\0');
+		return table.insert(324, file);
+	}
+
+	/** @brief Check descriptor selection, mid-sector reads, alias protection and absent parts. */
+	static void checkSplit(const fs::path& dir, const fs::path& output, const std::string& expected) {
+		const auto raw = mixedRaw();
+		const auto check = [&](std::string descriptor, std::string first, std::string last,
+			std::string table, unsigned cut, ImageFormat kind, auto convert) {
+			const auto path = (dir / descriptor).string();
+			writeFile(path, table);
+			writeFile(dir / first, raw.substr(0, cut));
+			writeFile(dir / last, raw.substr(cut));
+			std::atomic<std::size_t> completed{0};
+			CHECK(estimateConversionBatchBytes({path}, kind) == expected.size());
+			CHECK(convert(path, output.string(), &completed, nullptr));
+			CHECK(completed == expected.size() && readFile(output) == expected);
+			fs::remove(output);
+			CHECK(!convert(path, (dir / last).string(), nullptr, nullptr));
+			CHECK(readFile(dir / last) == raw.substr(cut));
+			fs::remove(dir / last);
+			CHECK(!convert(path, output.string(), nullptr, nullptr) && !fs::exists(output));
+			fs::remove(dir / first);
+			fs::remove(path);
+		};
+		check("split.cue", "First Track.bin", "last.bin",
+			"FILE \"First Track.bin\" BINARY\nTRACK 01 MODE1/2352\n INDEX 01 00:00:00\n"
+			"TRACK 02 AUDIO\n INDEX 01 00:00:24\nFILE last.bin BINARY\nTRACK 03 MODE2/2352\n INDEX 01 00:00:00\n",
+			64 * 2352, ImageFormat::Ccd, convertCcdToIso);
+		check("split.ccd", "split.img.001", "split.img.002", "[CloneCD]\n[TRACK 1]\nMODE=1\nINDEX 1=0\n"
+			"[TRACK 2]\nMODE=0\nINDEX 1=24\n[TRACK 3]\nMODE=2\nINDEX 1=64\n",
+			16 * 2352 + 41, ImageFormat::Ccd, convertCcdToIso);
+		check("split.mds", "split.mdf", "split.md0", splitMds(), 81 * 2352 + 33, ImageFormat::Mdf, convertMdfToIso);
+		check("split.bwt", "split.bwi", "last.bwi", splitBwt(), 64 * 2352, ImageFormat::B5i, convertB5iToIso);
+		check("split.b5t", "split.b5i", "last.b5i", splitB5t(), 19 * 2352, ImageFormat::B5i, convertB5iToIso);
+	}
+
+	/** @brief Reject traversal, duplicate members, symlinks and misaligned track lengths. */
+	static void checkSplitSafety(const fs::path& dir, const fs::path& output) {
+		const auto cue = (dir / "safety.cue").string();
+		const auto first = dir / "safe.bin";
+		const auto link = dir / "link.bin";
+		writeFile(first, dataSession(0));
+		fs::create_symlink(first.filename(), link);
+		const auto check = [&](std::string name) {
+			writeFile(cue, "FILE safe.bin BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n"
+				"FILE \"" + name + "\" BINARY\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n");
+			CHECK(!estimateConversionBatchBytes({cue}, ImageFormat::Ccd));
+			CHECK(!convertCcdToIso(cue, output.string(), nullptr, nullptr));
+			CHECK(!fs::exists(output));
+		};
+		check("link.bin");
+		check("safe.bin");
+		check("../safe.bin");
+		check(first.string());
+		fs::remove(link);
+		writeFile(link, std::string(2353, 'x'));
+		check("link.bin");
+		writeFile(link, std::string(2352, 'x'));
+		CHECK(convertCcdToIso(cue, output.string(), nullptr, nullptr));
+		CHECK(readFile(output) == dataSession(0));
+		fs::remove(output);
+		fs::remove(link);
+		fs::remove(first);
+		fs::remove(cue);
+	}
+
+	/** @brief Accept literal filenames and reject unterminated or empty quotes. */
+	static void checkCueFilenames(const fs::path& dir, const fs::path& output) {
+		const auto cue = (dir / "quoted.cue").string();
+		const auto bin = dir / "Track 01.bin";
+		const auto payload = dataSession(0);
+		writeFile(bin, payload);
+		const auto table = [&](std::string_view file) {
+			writeFile(cue, "FILE\t" + std::string(file) + "\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n");
+		};
+		table("\"Track 01.bin\"\tBINARY");
+		CHECK(estimateConversionBatchBytes({cue}, ImageFormat::Ccd) == payload.size());
+		CHECK(convertCcdToIso(cue, output.string(), nullptr, nullptr));
+		CHECK(readFile(output) == payload);
+		fs::remove(output);
+		for (const auto invalid : {"\"Track 01.bin BINARY", "\"\" BINARY", "\"Track 01.bin\""}) {
+			table(invalid);
+			CHECK(!estimateConversionBatchBytes({cue}, ImageFormat::Ccd));
+			CHECK(!convertCcdToIso(cue, output.string(), nullptr, nullptr) && !fs::exists(output));
+		}
+		fs::remove(bin);
+		fs::remove(cue);
+	}
+
 	/** @brief Verify logical gap accounting, session selection and malformed table rejection. */
 	void checkSessions(const fs::path& dir, const fs::path& output) {
 		const auto last = dataSession(64);
@@ -385,6 +512,9 @@ namespace isocmd_tests {
 		expected[16 * 2048 + 80] = expected[16 * 2048 + 87] = 88;
 		checkFlatSessions(dir, output, expected);
 		checkMixed(dir, output, expected);
+		checkSplit(dir, output, expected);
+		checkSplitSafety(dir, output);
+		checkCueFilenames(dir, output);
 		for (bool cdi : {false, true}) {
 			const auto path = (dir / (cdi ? "sessions.cdi" : "sessions.nrg")).string();
 			const auto estimate = cdi ? estimateCdiIsoBytes : estimateNrgIsoBytes;

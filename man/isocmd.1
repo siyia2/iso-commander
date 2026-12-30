@@ -89,7 +89,8 @@ returns 1 before any unmount is attempted. Requires root.
 .B c2iso
 Convert individual disc images or recursively scan directories for supported
 images. Supported extensions are BIN, IMG, MDF, NRG, DAA, GBI, UIF, B5I,
-BWI, CDI and PDI.
+BWI, CDI and PDI. CUE, CCD, MDS, B5T and BWT descriptors can also be
+selected directly. See Mixed-mode and multisession conversion below.
 Directory searches use the same traversal as interactive Convert2ISO.
 The first filesystem error ends the affected root and is reported once.
 Earlier matches and other explicit roots remain eligible for conversion.
@@ -574,19 +575,28 @@ and ISO Commander (Siyia); used for DEFLATE decompression.
 .B LZMA and x86 BCJ
 Igor Pavlov (public domain). Adapted from the LZMA SDK.
 .SS Mixed-mode and multisession conversion
-Select the image file. The converter automatically checks for a regular
-file with the same base name and a lowercase or uppercase descriptor suffix.
-Supported pairs are BIN/CUE, IMG/CCD, MDF/MDS, B5I/B5T and BWI/BWT.
-For example, select disc.bin with disc.cue in the same directory.
-Descriptors are limited to 4 MiB. Symlinks, conflicting companions and
-malformed or unsupported tables fail conversion. No additional image files
-are opened from descriptor paths.
+Select an image, a descriptor or a directory. Supported pairs are
+BIN/CUE, IMG/CCD, MDF/MDS, B5I/B5T and BWI/BWT. Use the data extension
+for format filters. For example, isocmd c2iso \-\-bin disc.cue converts
+the BIN tracks named in disc.cue to disc_cue.iso. A directory scan groups
+the members of a split image into one descriptor job. A single disc.bin
+with a same-stem disc.cue keeps the usual disc_bin.iso output name when
+selected through the image or directory.
 .PP
-CUE requires a single matching BINARY file with TRACK and INDEX 01 entries.
-INDEX 00, PREGAP and POSTGAP are supported. CCD uses TRACK sections with
-MODE and INDEX 1, plus TOC positions when supplied. MDS requires CD track
-index records. BlindWrite 5 requires a single data extent. BlindWrite 4
-uses 2352-byte tracks. Split images are unsupported in these readers.
+Keep all parts in the descriptor directory. Use plain filenames, with
+matching case, and lowercase or uppercase descriptor suffixes.
+Descriptors are limited to 4 MiB and sets to 99 files. Symlinks, directory
+components, conflicting same-stem companions and invalid tables are rejected.
+.PP
+CUE supports multiple BINARY files with TRACK and file-relative INDEX 01
+entries. INDEX 00, PREGAP and POSTGAP are supported. CCD uses TRACK sections
+with MODE and INDEX 1, plus TOC positions when supplied. For byte-split
+CloneCD images use contiguous disc.img.001, disc.img.002 and subsequent
+parts. If disc.img also exists it precedes the numbered parts.
+MDS supports CD index records and filename lists including MDF and MD0
+parts. BlindWrite 5 supports ordered data extents, including tracks that
+cross contiguous extents of equal sector width. BlindWrite 4 supports
+per-track files with 2352-byte sectors.
 .PP
 The output exposes the last ISO 9660 data volume. Data tracks may use
 Mode 1 or Mode 2 Form 1. Audio positions before or between data tracks

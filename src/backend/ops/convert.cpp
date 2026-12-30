@@ -60,6 +60,7 @@ namespace {
 		}
 		const auto ext = fileNameOnly.substr(dotPos + 1);
 		static constexpr std::pair<std::string_view, std::string_view> types[] = {
+			{"cue", "CUE"}, {"ccd", "CCD"}, {"mds", "MDS"}, {"b5t", "B5T"}, {"bwt", "BWT"},
 			{"bin", "BIN"}, {"img", "IMG"}, {"mdf", "MDF"}, {"nrg", "NRG"},
 			{"daa", "DAA"}, {"gbi", "GBI"}, {"uif", "UIF"}, {"b5i", "B5I"},
 			{"bwi", "BWI"}, {"cdi", "CDI"}, {"pdi", "PDI"}

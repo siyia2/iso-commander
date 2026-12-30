@@ -220,7 +220,7 @@ export namespace isocmd_legacy_sector {
 	/**
 	 * @brief Extract bounded batches, counting the valid prefix even on a malformed sector.
 	 */
-	inline bool legacyCopy(std::ifstream& input, std::ostream& output, const LegacySectorLayout& layout,
+	inline bool legacyCopy(std::istream& input, std::ostream& output, const LegacySectorLayout& layout,
 		std::span<char> buffer, char* payload, std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
 		input.clear();
 		input.seekg(static_cast<std::streamoff>(layout.base + layout.skip * layout.stride));

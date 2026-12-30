@@ -675,11 +675,20 @@ finish, the controller imports new and existing regular ISO paths in one batch.
 The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.backend.converters.api` in separate files. DAA and MDF own their entry points and format-specific types.
 The CCD backend also imports `isocmd.backend.converters.ccd2iso` for format-specific types.
 [`shared/descriptors.cpp`](src/backend/converters/shared/descriptors.cpp) reads
-same-stem CUE, CCD, MDS, B5T and BWT companions for the CCD, MDF and BlindWrite
-backends. Estimation and extraction share a single-file track plan. A missing
-companion permits ordinary extraction. An invalid companion fails the job.
-The parser never opens embedded paths. Audio contributes to address checks
-but only data tracks reach the sector copier.
+same-stem CUE, CCD, MDS, B5T and BWT companions and accepts descriptor
+jobs directly. Discovery maps descriptors to the corresponding data suffix
+before filtering. An ordinary image keeps its name. For split images, the
+descriptor replaces its member paths in the CLI job set and the interactive
+cache. Explicit image operands also check sibling descriptors once per
+directory. Estimation and extraction rebuild the plan independently.
+A missing companion permits ordinary extraction. An invalid companion fails
+the job. Only regular, non-symlink sibling data files with matching extensions
+or supported numbered suffixes are admitted. A seekable stream buffer uses
+bounded positional reads on the same open files for validation and copying.
+CUE indexes and BlindWrite 4 offsets are relative to each member. Alcohol
+footer lists and BlindWrite 5 extents can span a single track. Numbered
+CloneCD chunks form a continuous stream. Audio contributes to address
+checks but only data tracks reach the sector copier.
 
 Without a companion, BIN/IMG conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
 sector. A leading end marker or a short first sector fails before output creation.

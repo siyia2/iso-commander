@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /** @file descriptors.cpp
- * @brief Parse track positions without opening filenames supplied by a descriptor.
+ * @brief Parse track positions and bind regular sibling data files.
  * @see https://psx-spx.consoledev.net/cdromfileformats/
  * @see https://github.com/aaru-dps/Aaru/tree/devel/Aaru.Images/BlindWrite4
  * @see https://github.com/aaru-dps/Aaru/tree/devel/Aaru.Images/BlindWrite5
@@ -141,6 +141,166 @@ namespace isocmd_descriptors {
 			return (number(time.substr(0, 2)) * 60 + seconds) * 75 + frame;
 		}
 
+		using Path = std::filesystem::path;
+
+		std::string lower(std::string value) {
+			for (auto& ch : value) {
+				ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+			}
+			return value;
+		}
+
+		/** @brief Decode bounded UTF-16LE filenames, rejecting malformed surrogate pairs. */
+		std::string filename(View raw, bool wide) {
+			if (!wide) {
+				return std::string(raw.substr(0, raw.find('\0')));
+			}
+			Table text{raw};
+			std::u16string name;
+			while (text.pos < raw.size()) {
+				const auto ch = text.next(2);
+				if (!ch) {
+					break;
+				}
+				require(name.size() < 255);
+				name += static_cast<char16_t>(ch);
+			}
+			try {
+				return Path(name).string();
+			} catch (const std::filesystem::filesystem_error&) {
+				throw Invalid{};
+			}
+		}
+
+		/** @brief A physical member stays pinned through validation and extraction. */
+		struct Member {
+			int fd = -1;
+			posix::Stat info{};
+			~Member() {
+				if (fd >= 0) {
+					posix::close(fd);
+				}
+			}
+		};
+
+		struct Range {
+			U64 base, size;
+		};
+
+		/** @brief Provide absolute seeks and bounded reads across consecutive physical files. */
+		class Parts : public std::streambuf {
+			struct Piece {
+				int fd;
+				U64 begin, end, offset;
+			};
+			std::map<Path, Member> opened;
+			std::vector<Piece> pieces;
+			U64 cursor = 0;
+
+			pos_type seekpos(pos_type pos, std::ios::openmode mode) override {
+				return seekoff(off_type(pos), std::ios::beg, mode);
+			}
+
+			pos_type seekoff(off_type pos, std::ios::seekdir dir, std::ios::openmode) override {
+				if (dir != std::ios::beg || pos < 0 || U64(pos) > bytes) {
+					return pos_type(-1);
+				}
+				cursor = pos;
+				return pos_type(pos);
+			}
+
+			std::streamsize xsgetn(char* dst, std::streamsize count) override {
+				auto it = std::ranges::upper_bound(pieces, cursor, {}, &Piece::end);
+				std::streamsize done = 0;
+				while (done < count && it != pieces.end()) {
+					const auto length = std::min<U64>(count - done, it->end - cursor);
+					const auto n = posix::pread(it->fd, dst + done, length, it->offset + cursor - it->begin);
+					if (n < 0 && posix::error() == posix::kEINTR) {
+						continue;
+					}
+					if (n <= 0) {
+						break;
+					}
+					cursor += n;
+					done += n;
+					if (cursor == it->end) {
+						++it;
+					}
+				}
+				return done;
+			}
+
+			Member& openMember(const Path& path) {
+				auto [it, fresh] = opened.try_emplace(path);
+				auto& member = it->second;
+				if (fresh) {
+					require(opened.size() <= 99);
+					posix::Stat before{};
+					require(!posix::lstat(path.c_str(), &before) && posix::isRegular(before.st_mode));
+					member.fd = posix::open(path.c_str(), posix::kO_RDONLY | posix::kO_CLOEXEC |
+						posix::kO_NOFOLLOW | posix::kO_NONBLOCK);
+					auto& st = member.info;
+					require(member.fd >= 0 && !posix::fstat(member.fd, &st) &&
+						posix::isRegular(st.st_mode) && st.st_size > 0);
+					require(st.st_dev == before.st_dev && st.st_ino == before.st_ino);
+					for (const auto& [other, file] : opened) {
+						require(other == path || st.st_dev != file.info.st_dev || st.st_ino != file.info.st_ino);
+					}
+				}
+				return member;
+			}
+
+		public:
+			Path primary;
+			U64 bytes = 0;
+			std::set<Path> names;
+
+			/** @brief Resolve only sibling data files of the expected image family. */
+			Path resolve(std::string name) const {
+				if (name.empty()) {
+					return primary;
+				}
+				require(name.size() <= 255 && name.find_first_of("/\\:") == name.npos && !name.contains('\0'));
+				if (name.starts_with("*.")) {
+					name.replace(0, 1, primary.stem().string());
+				}
+				const auto ext = lower(Path(name).extension().string());
+				const auto kind = lower(primary.extension().string());
+				const bool numbered = ext.size() == 4 && ext[3] >= '0' && ext[3] <= '9' &&
+					((kind == ".mdf" && ext.starts_with(".md")) ||
+					(kind == ".b5i" && ext.starts_with(".b5")) || (kind == ".bwi" && ext.starts_with(".bw")));
+				require(ext == kind || numbered);
+				return lower(name) == lower(primary.filename().string()) ? primary : primary.parent_path() / name;
+			}
+
+			/** @brief Append one file or a declared byte range to the logical input stream. */
+			Range append(const Path& path, U64 offset = 0, U64 size = 0) {
+				names.insert(path);
+				auto& member = openMember(path);
+				const auto length = U64(member.info.st_size);
+				require(offset < length && size <= length - offset && pieces.size() < 400);
+				if (!size) {
+					size = length - offset;
+				}
+				require(size <= (U64(1) << 32));
+				const auto start = bytes;
+				bytes += size;
+				pieces.push_back({member.fd, start, bytes, offset});
+				return {start, size};
+			}
+
+			bool aliases(const Path& destination) const {
+				posix::Stat st{};
+				if (posix::stat(destination.c_str(), &st)) {
+					return posix::error() != posix::kENOENT;
+				}
+				return std::ranges::any_of(opened, [&](const auto& entry) {
+					const auto& info = entry.second.info;
+					return info.st_dev == st.st_dev && info.st_ino == st.st_ino;
+				});
+			}
+		};
+
 		/** @brief Physical sector indexes, plus optional absolute addresses from CloneCD. */
 		struct Index {
 			unsigned mode = 0, stride = 2352, gap = 0, post = 0;
@@ -148,9 +308,10 @@ namespace isocmd_descriptors {
 		};
 
 		/** @brief INDEX 00 occupies the file. PREGAP and POSTGAP occupy only logical addresses. */
-		void indexed(const std::vector<Index>& tracks, U64 bytes, Image& image) {
+		U64 indexed(const std::vector<Index>& tracks, Range file, Image& image, U64 nextLba = 0) {
+			const auto bytes = file.size;
 			require(!tracks.empty() && tracks.front().one.has_value());
-			U64 physical = 0, added = 0;
+			U64 physical = 0, added = file.base ? nextLba + tracks.front().gap : 0;
 			for (std::size_t i = 0; i < tracks.size(); ++i) {
 				const auto& t = tracks[i];
 				require(t.one && t.zero.value_or(*t.one) <= *t.one && physical <= bytes);
@@ -171,10 +332,12 @@ namespace isocmd_descriptors {
 				}
 				require(end > *t.one);
 				const auto base = physical + U64(*t.one - begin) * t.stride;
-				const auto lba = t.address ? U64(*t.address) : *t.one + added - *tracks.front().one;
-				require(image.add(base, end - *t.one, lba, t.stride, t.mode, bytes));
+				const auto lba = t.address ? U64(*t.address) : *t.one + added - (file.base ? 0 : *tracks.front().one);
+				require(image.add(file.base + base, end - *t.one, lba, t.stride, t.mode, file.base + bytes));
 				physical += (end - begin) * t.stride;
+				nextLba = lba + end - *t.one + t.post;
 			}
+			return nextLba;
 		}
 
 		/** @brief Decode the CUE TRACK type and stored sector width. */
@@ -192,10 +355,10 @@ namespace isocmd_descriptors {
 		void cueIndex(Index& t, View key, std::istringstream& line) {
 			std::string value;
 			require(bool(line >> value));
-			if (key == "PREGAP") {
+			if (key == "pregap") {
 				require(!t.one && !t.gap);
 				t.gap = frames(value);
-			} else if (key == "POSTGAP") {
+			} else if (key == "postgap") {
 				require(t.one && !t.post);
 				t.post = frames(value);
 			} else {
@@ -213,27 +376,76 @@ namespace isocmd_descriptors {
 			}
 		}
 
-		/** @brief A single BINARY FILE may contain tracks with different strides. */
-		void cue(std::istream& text, const std::string& name, U64 bytes, Image& image) {
-			bool bound = false;
+		/** @brief Read a literal, optionally quoted CUE filename without stream manipulators. */
+		std::string cueFilename(std::istream& line) {
+			char first;
+			require(bool(line >> first));
+			std::string name;
+			if (first == '"') {
+				require(bool(std::getline(line, name, '"')) && !line.eof());
+			} else {
+				require(bool(line.putback(first) >> name));
+			}
+			return name;
+		}
+
+		/** @brief Keep each FILE's local indexes separate from the disc track sequence. */
+		struct CueFile {
+			Path path;
 			std::vector<Index> tracks;
+		};
+
+		void cue(std::istream& text, Parts& parts, Image& image) {
+			std::vector<CueFile> files;
+			unsigned seq = 0;
 			for (std::string row; std::getline(text, row);) {
 				std::istringstream line(row);
 				std::string key, value, type;
+				require(!row.contains('\0'));
 				line >> key;
-				if (key == "FILE") {
-					require(!bound && bool(line >> std::quoted(value) >> type) && value == name && type == "BINARY");
-					bound = true;
-				} else if (key == "TRACK") {
-					require(bound && tracks.size() < 99 && bool(line >> value >> type));
-					require(number(value) == tracks.size() + 1);
-					tracks.push_back(cueType(type));
-				} else if (key == "INDEX" || key == "PREGAP" || key == "POSTGAP") {
-					require(!tracks.empty());
-					cueIndex(tracks.back(), key, line);
+				key = lower(key);
+				if (key == "file") {
+					require(files.size() < 99);
+					value = cueFilename(line);
+					require(bool(line >> type));
+					require(!value.empty() && lower(type) == "binary");
+					require(!value.contains('*'));
+					const auto path = parts.resolve(value);
+					require(parts.names.insert(path).second);
+					files.push_back({path, {}});
+				} else if (key == "track") {
+					require(!files.empty() && seq < 99 && bool(line >> value >> type));
+					require(number(value) == ++seq);
+					std::ranges::transform(type, type.begin(), [](unsigned char ch) { return std::toupper(ch); });
+					files.back().tracks.push_back(cueType(type));
+				} else if (key == "index" || key == "pregap" || key == "postgap") {
+					require(!files.empty() && !files.back().tracks.empty());
+					cueIndex(files.back().tracks.back(), key, line);
 				}
 			}
-			indexed(tracks, bytes, image);
+			U64 next = 0;
+			for (const auto& file : files) {
+				next = indexed(file.tracks, parts.append(file.path), image, next);
+			}
+		}
+
+		/** @brief A CloneCD track table addresses a continuous IMG, optionally split as .001, .002 ... */
+		void cloneParts(Parts& parts) {
+			posix::Stat st{};
+			if (!posix::lstat(parts.primary.c_str(), &st)) {
+				parts.append(parts.primary);
+			} else {
+				require(posix::error() == posix::kENOENT);
+			}
+			for (unsigned n = 1; n <= 100; ++n) {
+				const Path path = parts.primary.string() + "." + std::to_string(1000 + n).substr(1);
+				if (posix::lstat(path.c_str(), &st)) {
+					require(posix::error() == posix::kENOENT);
+					break;
+				}
+				parts.append(path);
+			}
+			require(parts.bytes != 0);
 		}
 
 		void ccdIndex(Index& t, View row) {
@@ -280,21 +492,59 @@ namespace isocmd_descriptors {
 			for (std::size_t i = 0; i < tracks.size(); ++i) {
 				tracks[i].address = addresses[i + 1];
 			}
-			indexed(tracks, bytes, image);
+			indexed(tracks, {0, bytes}, image);
 		}
 
+		/** @brief Resolve Alcohol footer lists once, including tracks that share the same files. */
+		struct Alcohol {
+			Parts& parts;
+			std::map<std::vector<Path>, Range> groups;
+
+			Range files(Table table, Table record) {
+				const auto count = record.at(48), footer = record.at(52);
+				require(count && count <= 99 && (footer || count == 1));
+				std::vector<Path> paths;
+				for (unsigned i = 0; i < count; ++i) {
+					auto path = parts.primary;
+					if (footer) {
+						const Table entry{table.slice(footer + i * 16, 16)};
+						const auto pos = entry.at(0), wide = entry.at(4, 1);
+						require(pos && wide <= 1 && pos < table.data.size());
+						const auto name = filename(table.data.substr(pos, 514), wide);
+						require(!name.empty() && name.size() <= 255);
+						path = parts.resolve(name);
+					}
+					require(std::ranges::find(paths, path) == paths.end());
+					paths.push_back(path);
+					parts.names.insert(path);
+				}
+				if (const auto it = groups.find(paths); it != groups.end()) {
+					return it->second;
+				}
+				const auto begin = parts.bytes;
+				for (const auto& path : paths) {
+					parts.append(path);
+				}
+				return groups.emplace(paths, Range{begin, parts.bytes - begin}).first->second;
+			}
+		};
+
 		/** @brief Alcohol CD tracks have separate physical offsets and index lengths. */
-		void mdsTrack(Table table, Table record, U64 bytes, Image& image) {
+		void mdsTrack(Table table, Table record, Alcohol& disc, Image& image) {
 			const auto code = record.at(0, 1) & 15;
-			require(code >= 9 && code <= 12 && record.at(48) == 1);
+			require(code >= 9 && code <= 12);
 			const auto extra = record.at(12);
 			require(extra >= 88);
 			const auto count = table.at(extra + 4);
 			const auto mode = code == 9 ? 0u : code == 10 ? 1u : 2u;
-			require(image.add(record.at(40, 8), count, record.at(36), record.at(16, 2), mode, bytes));
+			const auto file = disc.files(table, record);
+			const auto offset = record.at(40, 8);
+			require(offset <= file.size);
+			require(image.add(file.base + offset, count, record.at(36), record.at(16, 2), mode, file.base + file.size));
 		}
 
-		void mds(Table table, U64 bytes, Image& image) {
+		void mds(Table table, Parts& parts, Image& image) {
+			Alcohol disc{parts, {}};
 			require(table.slice(0, 16) == "MEDIA DESCRIPTOR" && table.at(16, 1) == 1 && table.at(18, 2) <= 2);
 			const auto sessions = table.at(20, 2);
 			require(sessions && sessions <= 99);
@@ -310,14 +560,15 @@ namespace isocmd_descriptors {
 						continue;
 					}
 					require(track.at(4, 1) == number++);
-					mdsTrack(table, track, bytes, image);
+					mdsTrack(table, track, disc, image);
 				}
 				require(session.at(14, 2) == number - 1);
 			}
 		}
 
 		/** @brief BlindWrite 4 stores length-prefixed strings around each fixed track record. */
-		void bwt(Table table, U64 bytes, Image& image) {
+		void bwt(Table table, Parts& parts, Image& image) {
+			std::map<Path, Range> ranges;
 			require(table.take(19).data == "BLINDWRITE TOC FILE");
 			table.take(12);
 			for (unsigned i = 0; i < 3; ++i) {
@@ -325,13 +576,13 @@ namespace isocmd_descriptors {
 			}
 			const auto count = table.next();
 			require(count && count <= 400);
-			table.skipString();
+			const auto main = filename(table.take(table.next()).data, false);
 			table.skipString();
 			table.take(4);
 			table.take(table.next(1));
 			unsigned number = 1;
 			for (unsigned i = 0; i < count; ++i) {
-				table.skipString();
+				const auto name = filename(table.take(table.next()).data, false);
 				const auto t = table.take(59);
 				for (unsigned j = 0; j < 15; ++j) {
 					table.skipString();
@@ -343,25 +594,67 @@ namespace isocmd_descriptors {
 				const auto start = t.at(47), end = t.at(38), adjust = t.at(28);
 				require(point == number++ && adjust <= 150 && end > start);
 				const auto offset = t.at(0) + (150 - adjust) * 2352;
-				require(image.add(offset, end - start, start, 2352, t.at(17, 1), bytes));
+				const auto path = parts.resolve(name.empty() ? main : name);
+				auto [it, fresh] = ranges.try_emplace(path);
+				if (fresh) {
+					it->second = parts.append(path);
+				}
+				const auto file = it->second;
+				require(image.add(file.base + offset, end - start, start, 2352, t.at(17, 1), file.base + file.size));
 			}
 		}
 
-		/** @brief Map signed BlindWrite 5 track positions into a single data extent. */
-		void b5Track(Table t, Table file, U64 bytes, Image& image) {
+		struct Extent {
+			std::int64_t start;
+			U64 count, stride, base;
+		};
+
+		/** @brief Build a continuous byte range even when a track crosses file boundaries. */
+		std::vector<Extent> extents(Table& table, Parts& parts) {
+			const auto count = table.next();
+			require(count && count <= 99);
+			table.skipString();
+			std::vector<Extent> files;
+			for (unsigned i = 0; i < count; ++i) {
+				const auto file = table.take(52);
+				require(file.at(48) <= 512);
+				const auto sectors = file.at(44), length = file.at(4);
+				require(sectors && length && length % sectors == 0);
+				const auto name = filename(table.take(file.at(48)).data, true);
+				table.take(4);
+				const auto path = parts.resolve(name);
+				const auto range = parts.append(path, file.at(24), length);
+				const auto start = static_cast<std::int32_t>(file.at(40));
+				if (!files.empty()) {
+					require(start >= files.back().start + std::int64_t(files.back().count));
+				}
+				files.push_back({start, sectors, length / sectors, range.base});
+			}
+			return files;
+		}
+
+		/** @brief Require gapless, equal-width coverage of the entire stored track. */
+		void b5Track(Table t, const std::vector<Extent>& files, U64 bytes, Image& image) {
 			const auto type = t.at(0, 1);
 			const auto gap = t.at(22), sectors = t.at(46);
 			const auto start = static_cast<std::int32_t>(t.at(42)) + static_cast<std::int64_t>(gap);
-			const auto index = start - static_cast<std::int32_t>(file.at(40));
-			require(type <= 4 && start >= 0 && index >= 0 && gap < sectors);
-			require(U64(index) + sectors - gap <= file.at(44));
-			const auto stride = file.at(4) / file.at(44);
-			const auto offset = file.at(24) + U64(index) * stride;
+			require(type <= 4 && start >= 0 && gap < sectors);
+			auto it = std::ranges::upper_bound(files, start, {}, &Extent::start);
+			require(it != files.begin());
+			const auto& first = *--it;
+			const auto index = U64(start - first.start);
+			require(index < first.count);
+			auto available = first.count - index;
+			while (available < sectors - gap) {
+				++it;
+				require(it != files.end() && it->stride == first.stride && it->start == start + std::int64_t(available));
+				available += it->count;
+			}
 			const auto mode = type == 1 ? 0u : type == 2 ? 1u : 2u;
-			require(image.add(offset, sectors - gap, start, stride, mode, bytes));
+			require(image.add(first.base + index * first.stride, sectors - gap, start, first.stride, mode, bytes));
 		}
 
-		void b5Session(Table& table, Table file, unsigned seq, U64 bytes, Image& image) {
+		void b5Session(Table& table, const std::vector<Extent>& files, unsigned seq, U64 bytes, Image& image) {
 			const auto session = table.take(16);
 			require(session.at(0, 2) == seq && session.at(2, 1));
 			auto point = session.at(12, 2);
@@ -372,12 +665,12 @@ namespace isocmd_descriptors {
 				}
 				table.take(8);
 				require(track.at(12, 1) == point++);
-				b5Track(track, file, bytes, image);
+				b5Track(track, files, bytes, image);
 			}
 			require(session.at(14, 2) + 1 == point);
 		}
 
-		void b5t(Table table, U64 bytes, Image& image) {
+		void b5t(Table table, Parts& parts, Image& image) {
 			const auto header = table.take(260);
 			require(header.slice(0, 16) == "BWT5 STREAM SIGN");
 			const auto sessions = header.at(50, 2);
@@ -386,58 +679,90 @@ namespace isocmd_descriptors {
 			for (unsigned i = 96; i < 104; i += 2) {
 				table.take(header.at(i, 2));
 			}
-			require(table.next() == 1);
-			table.skipString();
-			const auto file = table.take(52);
-			require(file.at(44) && file.at(4) % file.at(44) == 0 && file.at(24) + file.at(4) <= bytes);
-			table.take(file.at(48) + 4);
+			const auto files = extents(table, parts);
 			for (unsigned i = 1; i <= sessions; ++i) {
-				b5Session(table, file, i, bytes, image);
+				b5Session(table, files, i, parts.bytes, image);
 			}
 			table.take(header.at(256) + 4);
 			require(table.take(16).data == "BWT5 STREAM FOOT");
 		}
 
-		/** @brief Select the parser solely from the image extension. */
-		void parse(std::string& data, View ext, std::string name, U64 bytes, Image& image) {
-			if (ext == ".mds") {
-				mds({data}, bytes, image);
-			} else if (ext == ".b5t") {
-				b5t({data}, bytes, image);
-			} else if (ext == ".bwt") {
-				bwt({data}, bytes, image);
-			} else {
-				const auto upper = [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); };
-				std::ranges::transform(data, data.begin(), upper);
-				std::ranges::transform(name, name.begin(), upper);
-				std::istringstream text(std::move(data));
-				if (ext == ".cue") {
-					cue(text, name, bytes, image);
-				} else {
-					ccd(text, bytes, image);
-				}
-			}
-		}
-
-		/** @brief Keep the data stream open between validation and extraction. */
+		/** @brief Resolve either a selected descriptor or the companion of a selected image. */
 		struct Plan {
 			Image image;
-			std::ifstream input;
+			Parts parts;
+			std::istream input{&parts};
 
-			bool detect(const std::filesystem::path& path) {
-				const auto ext = suffix(path);
+			void parse(std::string data, View ext) {
+				if (ext == ".mds") {
+					mds({data}, parts, image);
+				} else if (ext == ".b5t") {
+					b5t({data}, parts, image);
+				} else if (ext == ".bwt") {
+					bwt({data}, parts, image);
+				} else if (ext == ".cue") {
+					std::istringstream text(std::move(data));
+					cue(text, parts, image);
+				} else {
+					cloneParts(parts);
+					std::ranges::transform(data, data.begin(), [](unsigned char ch) { return std::toupper(ch); });
+					std::istringstream text(std::move(data));
+					ccd(text, parts.bytes, image);
+				}
+			}
+
+			bool detect(const Path& path, bool discovery = false) {
+				auto ext = suffix(path);
+				parts.primary = path;
+				const auto extension = lower(path.extension().string());
+				const auto key = extension.empty() ? View{} : imageKey(View(extension).substr(1));
+				if (!key.empty()) {
+					ext = extension;
+					parts.primary.replace_extension(key);
+					posix::Stat st{};
+					if (posix::lstat(parts.primary.c_str(), &st) && posix::error() == posix::kENOENT) {
+						std::string upper(key);
+						std::ranges::transform(upper, upper.begin(), [](unsigned char ch) { return std::toupper(ch); });
+						auto alt = path;
+						alt.replace_extension(upper);
+						if (!posix::lstat(alt.c_str(), &st)) {
+							parts.primary = alt;
+						}
+					}
+				}
 				auto data = companion(path, ext);
+				if (!key.empty()) {
+					auto selected = loadTable(path);
+					require(selected && (!data || *data == *selected));
+					data = std::move(selected);
+				}
 				if (!data) {
+					require(key.empty());
 					return false;
 				}
-				input.open(path, std::ios::binary);
-				require(input.good());
-				parse(*data, ext, path.filename().string(), isocmd_legacy_sector::legacyLength(input), image);
-				require(image.validate(input));
+				parse(std::move(*data), ext);
+				require(!key.empty() || parts.names.contains(path));
+				require(discovery || image.validate(input));
 				return true;
 			}
 		};
+
 	} // namespace
+
+	/** @brief Report members even when a later part is missing, to avoid converting fragments. */
+	std::vector<std::string> members(const std::string& path) {
+		Plan plan;
+		try {
+			plan.detect(path, true);
+		} catch (const Invalid&) {
+			// Only paths already bound by a recognized table can claim data files.
+		}
+		std::vector<std::string> names;
+		for (const auto& member : plan.parts.names) {
+			names.push_back(member.string());
+		}
+		return names;
+	}
 
 	std::optional<std::size_t> estimate(const std::string& path) {
 		try {
@@ -463,7 +788,8 @@ namespace isocmd_descriptors {
 			if (!plan.detect(path)) {
 				return {};
 			}
-			if (std::filesystem::equivalent(path, destination, ec) || GlobalState::observeCancellation(cancelled)) {
+			if (plan.parts.aliases(destination) || std::filesystem::equivalent(path, destination, ec) ||
+				GlobalState::observeCancellation(cancelled)) {
 				return false;
 			}
 			std::ofstream out(destination, std::ios::binary | std::ios::trunc);
