@@ -222,15 +222,33 @@ namespace isocmd_tests {
 			CHECK(readFile(db) == originalDb && readFile(paths) == originalPaths);
 		}
 
+		/** @brief Refresh filtered and unfiltered views after cached images disappear. */
+		void checkDeletedImages(TerminalSession& term, const fs::path& source) {
+			step(term, "/", filterPrompt);
+			expectStep(term, "alpha.img\n", selectionPrompt, "alpha.img");
+			CHECK(fs::remove(source/"alpha.img"));
+			expectStep(term, "1\n", inputPrompt, "FAILED");
+			const auto frame = step(term, "n\n", selectionPrompt);
+			CHECK(!has(frame, "alpha.img") && has(frame, "beta.img") && has(frame, "broken.img"));
+			CHECK(fs::remove(source/"beta.img"));
+			CHECK(fs::remove(source/"broken.img"));
+			expectStep(term, "1-2\n", inputPrompt, "FAILED");
+			const auto report = step(term, "y\n", continuePrompt);
+			CHECK(has(report, "beta.img: MissingFile") && has(report, "broken.img: MissingFile"));
+			step(term, "\n", inputPrompt);
+			expectStep(term, "ls\n", continuePrompt, "entries to display.");
+			step(term, "\n", inputPrompt);
+		}
+
 		/**
 		 * @brief Check which image paths remain cached after conversion.
 		 */
-		void checkConversionCache(TerminalSession& term, const fs::path& db) {
+		void checkConversionCache(TerminalSession& term, const fs::path& db, const fs::path& source) {
 			step(term, "\x1b", inputPrompt);
 			checkImageSearchSharedCommands(term, db);
 			const auto frame = step(term, "ls\n", selectionPrompt);
 			CHECK(has(frame, "alpha.img") && has(frame, "beta.img"));
-			step(term, "\x1b", inputPrompt);
+			checkDeletedImages(term, source);
 			expectStep(term, "!clr\n", continuePrompt, "BIN/IMG cache cleared.");
 			step(term, "\n", inputPrompt);
 			expectStep(term, "ls\n", continuePrompt, "entries to display.");
@@ -272,13 +290,11 @@ namespace isocmd_tests {
 				checkSuccessfulConversions(term, source, alpha, beta);
 				checkFailedConversion(term, source, db);
 				checkSkippedConversion(term, source, db);
-				checkConversionCache(term, db);
+				checkConversionCache(term, db, source);
 				CHECK(readFile(paths) == expectedHistory);
 			});
 			CHECK(readFile(paths) == expectedHistory);
-			CHECK(readFile(source/"alpha.img") == rawSector(alpha, 1));
-			CHECK(readFile(source/"beta.img") == rawSector(beta, 1));
-			CHECK(readFile(source/"broken.img") == rawSector(alpha, 3));
+			CHECK(!fs::exists(source/"alpha.img") && !fs::exists(source/"beta.img") && !fs::exists(source/"broken.img"));
 			std::cout << "PASS: interactive image discovery and conversion\n";
 			return 0;
 		} catch (const std::exception& e) {

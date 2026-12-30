@@ -535,7 +535,10 @@ enabled and `string_view::rfind` otherwise. Both modes use the same
 `sortFileChunks()` template for chunk sorting and merging.
 Strictly ordered chunks skip sorting, and adjacent runs merge only if their boundaries overlap.
 Image selection sorts a nonempty backing cache once and copies it into the
-unfiltered working list. Filtered lists still sort independently. Filtering has separate
+unfiltered working list. Filtered lists still sort independently. When conversion
+removes cached paths, selection refreshes the working list and any filtered
+indices after workers join. Losing the last match restores the full list.
+An empty cache ends selection. Filtering has separate
 interfaces for backend and interactive responsibilities:
 
 | Module (`isocmd.…`) | Responsibility |
