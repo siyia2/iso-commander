@@ -72,7 +72,7 @@ static bool ordinaryPair(const std::string& table, const std::vector<std::string
 
 /** @brief Use one descriptor job for each split set and retain ordinary single-image names. */
 static void groupSets(std::unordered_set<std::string>& files, const std::set<std::string>& tables,
-	bool scan, std::unordered_set<std::string>* claimed = nullptr) {
+	bool scan, ImageMemberGroups* selectedMembers = nullptr) {
 	for (const auto& table : tables) {
 		if (GlobalState::g_operationCancelled.load()) {
 			return;
@@ -82,14 +82,16 @@ static void groupSets(std::unordered_set<std::string>& files, const std::set<std
 			continue;
 		}
 		const bool selected = files.contains(table);
-		if (!selected && ordinaryPair(table, names) && (files.contains(names.front()) || claimed)) {
+		if (!selected && ordinaryPair(table, names) && files.contains(names.front())) {
 			continue;
 		}
 		bool matched = selected;
 		for (const auto& path : names) {
-			matched |= files.erase(path) != 0;
-			if (claimed) {
-				claimed->insert(path);
+			if (files.erase(path)) {
+				matched = true;
+				if (selectedMembers) {
+					(*selectedMembers)[table].push_back(path);
+				}
 			}
 		}
 		if (matched || scan) {
@@ -99,11 +101,12 @@ static void groupSets(std::unordered_set<std::string>& files, const std::set<std
 }
 
 /** @brief Inspect each explicit operand directory once for differently named track tables. */
-void groupImageOperands(std::unordered_set<std::string>& files) {
+void groupImageOperands(std::unordered_set<std::string>& files, std::optional<ImageFormat> kind,
+	ImageMemberGroups* selectedMembers) {
 	std::set<std::string> tables;
 	std::set<fs::path> parents;
 	for (const auto& file : files) {
-		const auto format = classifyImagePath(file, nullptr, {}, true);
+		const auto format = kind ? kind : classifyImagePath(file, nullptr, {}, true);
 		if (format == ImageFormat::Ccd || format == ImageFormat::Mdf || format == ImageFormat::B5i) {
 			parents.insert(fs::path(file).parent_path());
 		}
@@ -115,20 +118,35 @@ void groupImageOperands(std::unordered_set<std::string>& files) {
 				return;
 			}
 			const auto& path = it->path().native();
-			if (!classifyImagePath(path) && classifyImagePath(path, nullptr, {}, true)) {
+			if (!classifyImagePath(path) && classifyImagePath(path, nullptr, kind, true)) {
 				tables.insert(path);
 			}
 		}
 	}
-	groupSets(files, tables, false);
+	groupSets(files, tables, false, selectedMembers);
 }
 
-/** @brief Run the same grouped image search for uncached batches and single-format cache updates. */
+/** @brief Expose numbered physical parts only when a descriptor identifies them. */
+static void addNumberedMembers(std::unordered_set<std::string>& files, const std::set<std::string>& tables) {
+	for (const auto& table : tables) {
+		if (GlobalState::g_operationCancelled.load()) {
+			return;
+		}
+		for (const auto& path : isocmd_descriptors::members(table)) {
+			std::error_code ec;
+			if (!classifyImagePath(path) && fs::is_regular_file(fs::symlink_status(path, ec))) {
+				files.insert(path);
+			}
+		}
+	}
+}
+
+/** @brief Search for CLI jobs or physical members of the interactive cache. */
 static void scanPathsParallel(std::vector<SearchGroup> groups,
 	std::optional<ImageFormat> kind, int maxDepth,
 	const SearchCallbacks& callbacks, std::atomic<std::size_t>& totalFiles,
 	std::unordered_set<std::string>& discoveredImagePaths,
-	const std::unordered_set<std::string>& extensions = {}, std::unordered_set<std::string>* claimed = nullptr) {
+	const std::unordered_set<std::string>& extensions = {}) {
 	// Only single-format searches use a cache snapshot. It outlives every submitted job.
 	const auto cacheSet = kind ? imageCaches.lookupSnapshot(*kind) : std::unordered_set<std::string>{};
 	std::set<std::string> tables;
@@ -161,8 +179,10 @@ static void scanPathsParallel(std::vector<SearchGroup> groups,
 		scans.wait();
 		scans.collect([&](auto result) { mergeImagePaths(discoveredImagePaths, std::move(result)); });
 	}
-	groupSets(discoveredImagePaths, tables, true, claimed);
-	if (!tables.empty() && kind) {
+	if (!kind) {
+		groupSets(discoveredImagePaths, tables, true);
+	} else if (!tables.empty()) {
+		addNumberedMembers(discoveredImagePaths, tables);
 		std::erase_if(discoveredImagePaths, [&](const auto& path) { return cacheSet.contains(path); });
 	}
 	if (callbacks.progress && !groups.empty()) {
@@ -235,16 +255,12 @@ std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::strin
 		return entry.files;
 	}
 
-	std::unordered_set<std::string> claimed;
-	scanPathsParallel(std::move(groups), kind, -1, callbacks, totalFiles, discoveredImagePaths, {}, &claimed);
+	scanPathsParallel(std::move(groups), kind, -1, callbacks, totalFiles, discoveredImagePaths);
 	std::lock_guard lock(entry.mutex);
 	// Do not commit discoveries from a cancelled scan.
 	if (GlobalState::g_operationCancelled.load()) {
 		discoveredImagePaths.clear();
 	} else {
-		if (!claimed.empty()) {
-			std::erase_if(entry.files, [&](const auto& path) { return claimed.contains(path); });
-		}
 		updateImageSearchCache(entry.files, discoveredImagePaths);
 	}
 

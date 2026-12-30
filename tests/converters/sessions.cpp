@@ -8,6 +8,7 @@ import isocmd.backend.converters.mdf2iso;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.converters.shared.sizeEstimation;
+import isocmd.backend.search.images.discovery;
 
 #include "fixtures.h"
 
@@ -398,6 +399,64 @@ namespace isocmd_tests {
 		checkTocFailures(dir, output);
 	}
 
+	/** @brief A valid first volume must not mask a hole or a missing declared tail. */
+	static void checkCloneChunks(const fs::path& dir, const fs::path& output) {
+		const auto ccd = (dir / "chunks.ccd").string();
+		const auto first = dir / "chunks.img.001", middle = dir / "chunks.img.002", last = dir / "chunks.img.003";
+		const std::string header = "[CloneCD]\nVersion=3\n";
+		const std::string track = "[TRACK 1]\nMODE=1\nINDEX 1=0\n";
+		const auto data = dataSession(0);
+		const auto raw = sessionRaw(data, "bin");
+		const auto reject = [&] {
+			CHECK(!estimateConversionBatchBytes({ccd}, ImageFormat::Ccd));
+			CHECK(!convertCcdToIso(ccd, output.string(), nullptr, nullptr));
+			CHECK(!fs::exists(output));
+		};
+		writeFile(first, raw);
+		writeFile(last, raw);
+		writeFile(ccd, header + track);
+		reject();
+		writeFile(ccd, header + tocEntry(1, "0xa2", 4, 72) + track);
+		reject();
+		writeFile(middle, raw);
+		CHECK(estimateConversionBatchBytes({ccd}, ImageFormat::Ccd) == 3 * data.size());
+		CHECK(convertCcdToIso(ccd, output.string(), nullptr, nullptr));
+		CHECK(readFile(output) == data + data + data);
+		fs::remove(output);
+		fs::remove(last);
+		reject();
+		fs::remove(middle);
+		fs::remove(first);
+		fs::remove(ccd);
+	}
+
+	/** @brief The middle absolute end equals the remaining length for equal-sized sessions and gaps. */
+	static void checkAbsoluteSessions(const fs::path& dir, const fs::path& output) {
+		const auto path = (dir / "absolute.pdi").string();
+		std::string header(304, '\0');
+		header.replace(0, 16, "TTAFMPVOBCDIMG\1\0", 16);
+		for (unsigned gap : {0u, 1u, 24u, 40u}) {
+			std::string data;
+			for (unsigned i = 0; i < 3; ++i) {
+				if (i) {
+					data.append(gap * 2048, '\0');
+				}
+				const auto start = i * (24 + gap);
+				auto volume = dataSession(start);
+				volume[16 * 2048 + 80] = volume[16 * 2048 + 87] = static_cast<char>(start + 24);
+				data += volume;
+			}
+			writeFile(path, header + data);
+			data.replace(16 * 2048, 2048, data, data.size() - 8 * 2048, 2048);
+			std::atomic<std::size_t> completed{0};
+			CHECK(estimatePdiIsoBytes(path) == data.size());
+			CHECK(convertPdiToIso(path, output.string(), &completed, nullptr));
+			CHECK(completed.load() == data.size() && readFile(output) == data);
+			fs::remove(output);
+		}
+		fs::remove(path);
+	}
+
 	/** @brief Verify each converter on the same logical disc, including compressed containers. */
 	static void checkFlatSessions(const fs::path& dir, const fs::path& output, const std::string& expected) {
 		auto data = dataSession(0) + std::string(40 * 2048, '\0') + dataSession(64);
@@ -492,6 +551,23 @@ namespace isocmd_tests {
 		return table.insert(324, file);
 	}
 
+	/** @brief Each physical member and a multi-selection resolve to the same descriptor job. */
+	static void checkSplitMembers(const std::string& path, const std::string& first,
+		const std::string& last, ImageFormat kind) {
+		const std::unordered_set<std::string> expected{path};
+		for (auto selected : {std::unordered_set<std::string>{first},
+			std::unordered_set<std::string>{last}, std::unordered_set<std::string>{first, last}}) {
+			const auto physical = selected;
+			ImageMemberGroups members;
+			groupImageOperands(selected, kind, &members);
+			CHECK(selected == expected);
+			CHECK(members.size() == 1 && members.contains(path));
+			const auto& names = members.at(path);
+			CHECK(std::unordered_set<std::string>(names.begin(), names.end()) == physical);
+			CHECK(names.size() == physical.size());
+		}
+	}
+
 	/** @brief Check descriptor selection, mid-sector reads, alias protection and absent parts. */
 	static void checkSplit(const fs::path& dir, const fs::path& output, const std::string& expected) {
 		const auto raw = mixedRaw();
@@ -501,6 +577,7 @@ namespace isocmd_tests {
 			writeFile(path, table);
 			writeFile(dir / first, raw.substr(0, cut));
 			writeFile(dir / last, raw.substr(cut));
+			checkSplitMembers(path, (dir / first).string(), (dir / last).string(), kind);
 			std::atomic<std::size_t> completed{0};
 			CHECK(estimateConversionBatchBytes({path}, kind) == expected.size());
 			CHECK(convert(path, output.string(), &completed, nullptr));
@@ -578,6 +655,140 @@ namespace isocmd_tests {
 		fs::remove(cue);
 	}
 
+	/** @brief Literal CUE names select the exact sibling even when the inferred name exists. */
+	static void checkCueCase(const fs::path& dir, const fs::path& output) {
+		const auto cue = (dir / "Exact.cue").string();
+		const auto primary = dir / "Exact.bin";
+		const auto volume = dataSession(0);
+		auto other = volume;
+		other.replace(21 * 2048, 3, "alt");
+		writeFile(primary, other);
+		for (const std::string name : {"exact.bin", "Exact.Bin"}) {
+			writeFile(dir / name, volume);
+			writeFile(cue, "FILE \"" + name + "\" BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n");
+			CHECK(convertCcdToIso(cue, output.string(), nullptr, nullptr));
+			CHECK(readFile(output) == volume);
+			fs::remove(output);
+			fs::remove(dir / name);
+			CHECK(!convertCcdToIso(cue, output.string(), nullptr, nullptr) && !fs::exists(output));
+		}
+		fs::remove(primary);
+		fs::remove(cue);
+	}
+
+	/** @brief A CUE naming other tracks must not claim an independent same-stem BIN. */
+	static void checkUnrelatedCue(const fs::path& dir, const fs::path& output) {
+		const auto bin = (dir / "album.bin").string();
+		const auto cue = (dir / "album.cue").string();
+		const auto first = dataSession(0);
+		auto other = first;
+		other.replace(21 * 2048, 3, "alt");
+		writeFile(bin, sessionRaw(first, "bin"));
+		writeFile(dir / "track.bin", other);
+		writeFile(cue, "FILE track.bin BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n");
+		CHECK(convertCcdToIso(cue, output.string(), nullptr, nullptr));
+		CHECK(readFile(output) == other);
+		fs::remove(output);
+		for (bool missing : {false, true}) {
+			if (missing) {
+				fs::remove(dir / "track.bin");
+				CHECK(!convertCcdToIso(cue, output.string(), nullptr, nullptr));
+			}
+			CHECK(estimateConversionBatchBytes({bin}, ImageFormat::Ccd) == first.size());
+			CHECK(convertCcdToIso(bin, output.string(), nullptr, nullptr));
+			CHECK(readFile(output) == first);
+			fs::remove(output);
+		}
+		writeFile(cue, "FILE album.bin BINARY\nTRACK 01 MODE1/2352\n");
+		CHECK(!convertCcdToIso(bin, output.string(), nullptr, nullptr) && !fs::exists(output));
+		fs::remove(bin);
+		fs::remove(cue);
+	}
+
+	/** @brief Padding must not hide a late extent or enlarge a genuine absolute volume. */
+	static void checkPaddedSession(const fs::path& dir, const fs::path& output) {
+		const auto bin = (dir / "padded.bin").string();
+		constexpr auto pvd = 16 * 2048;
+		for (bool nested : {false, true}) {
+			auto last = dataSession(24);
+			last.resize(80 * 2048, '\0');
+			const auto file = sessionRecord(100, 4, "END.TXT;1");
+			const auto sub = sessionRecord(46, 2048, std::string_view("\0", 1));
+			auto entry = nested ? sessionRecord(46, 2048, "SUB") : file;
+			if (nested) {
+				entry[25] = 2;
+				const auto directory = sub + sessionRecord(44, 2048, "\1") + file;
+				last.replace(22 * 2048, directory.size(), directory);
+			}
+			const auto offset = 20 * 2048 + 68;
+			std::fill(last.begin() + offset, last.begin() + 21 * 2048, '\0');
+			last.replace(offset, entry.size(), entry);
+			last.replace(76 * 2048, 4, "test");
+			for (const int size : {80, 104}) {
+				last[pvd + 80] = last[pvd + 87] = static_cast<char>(size);
+				for (const int padding : {0, 20, 40}) {
+					auto data = dataSession(0) + last + std::string(padding * 2048, '\0');
+					writeFile(bin, sessionRaw(data, "bin"));
+					data.replace(pvd, 2048, last, pvd, 2048);
+					data[pvd + 80] = data[pvd + 87] = 104;
+					CHECK(convertCcdToIso(bin, output.string(), nullptr, nullptr));
+					CHECK(readFile(output) == data);
+					fs::remove(output);
+				}
+			}
+		}
+		fs::remove(bin);
+	}
+
+	/** @brief A single raw track preserves appended volumes and excludes a terminal marker. */
+	static void checkSingleCue(const fs::path& dir, const fs::path& output, const std::string& expected) {
+		const auto cue = (dir / "single.cue").string();
+		const auto bin = (dir / "single.bin").string();
+		writeFile(cue, "FILE single.bin BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00\n");
+		const auto first = dataSession(0);
+		const auto raw = sessionRaw(first + std::string(40 * 2048, '\0') + dataSession(64), "bin");
+		std::string marker(2352, '\0');
+		marker[15] = static_cast<char>(0xe2);
+		const auto check = [&](const std::string& source, const std::string& wanted) {
+			writeFile(bin, source);
+			for (const auto& path : {bin, cue}) {
+				std::atomic<std::size_t> completed{0};
+				CHECK(estimateConversionBatchBytes({path}, ImageFormat::Ccd) == wanted.size());
+				CHECK(convertCcdToIso(path, output.string(), &completed, nullptr));
+				CHECK(completed.load() == wanted.size() && readFile(output) == wanted);
+				fs::remove(output);
+			}
+		};
+		check(raw, expected);
+		check(sessionRaw(first, "bin") + marker, first);
+		check(raw + marker, expected);
+		writeFile(bin, marker);
+		CHECK(!convertCcdToIso(cue, output.string(), nullptr, nullptr) && !fs::exists(output));
+		fs::remove(bin);
+		fs::remove(cue);
+	}
+
+	/** @brief Reject XA Form 2 and conflicting subheader copies without counting their payloads. */
+	static void checkStandaloneXa(const fs::path& dir, const fs::path& output) {
+		const auto path = (dir / "standalone.img").string();
+		const auto data = dataSession(0);
+		auto raw = sessionRaw(data, "img");
+		writeFile(path, raw);
+		CHECK(convertCcdToIso(path, output.string(), nullptr, nullptr));
+		CHECK(readFile(output) == data);
+		fs::remove(output);
+		for (const auto submode : {0, 0x20}) {
+			raw[18] = static_cast<char>(submode);
+			raw[22] = 0x20;
+			writeFile(path, raw);
+			std::atomic<std::size_t> completed{0};
+			CHECK(!convertCcdToIso(path, output.string(), &completed, nullptr));
+			CHECK(completed.load() == 0);
+			fs::remove(output);
+		}
+		fs::remove(path);
+	}
+
 	/** @brief Verify logical gap accounting, session selection and malformed table rejection. */
 	void checkSessions(const fs::path& dir, const fs::path& output) {
 		const auto last = dataSession(64);
@@ -585,11 +796,18 @@ namespace isocmd_tests {
 		expected.replace(16 * 2048, 2048, last, 16 * 2048, 2048);
 		expected[16 * 2048 + 80] = expected[16 * 2048 + 87] = 88;
 		checkFlatSessions(dir, output, expected);
+		checkAbsoluteSessions(dir, output);
+		checkCloneChunks(dir, output);
 		checkMixed(dir, output, expected);
 		checkTocOnly(dir, output, expected);
 		checkSplit(dir, output, expected);
 		checkSplitSafety(dir, output);
 		checkCueFilenames(dir, output);
+		checkCueCase(dir, output);
+		checkUnrelatedCue(dir, output);
+		checkPaddedSession(dir, output);
+		checkSingleCue(dir, output, expected);
+		checkStandaloneXa(dir, output);
 		for (bool cdi : {false, true}) {
 			const auto path = (dir / (cdi ? "sessions.cdi" : "sessions.nrg")).string();
 			const auto estimate = cdi ? estimateCdiIsoBytes : estimateNrgIsoBytes;

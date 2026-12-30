@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "../common/testHarness.h"
+#include "../common/isoVolume.h"
 
 import isocmd.backend.ops.convert;
 import isocmd.backend.ops.mounts.paths;
@@ -95,6 +96,55 @@ namespace isocmd_tests {
 		clearGlobalVerboseSets();
 	}
 
+	/** @brief A grouped job reports each selected source without inflating the job count. */
+	static void checkMemberReports() {
+		TempDir tmp;
+		const auto cue = (tmp.path / "disc.cue").string();
+		const auto first = (tmp.path / "first.bin").string();
+		const auto last = (tmp.path / "last.bin").string();
+		const auto output = (tmp.path / "disc_cue.iso").string();
+		const auto volume = smallIsoVolume();
+		writeFile(first, volume);
+		writeFile(last, std::string(2352, '\0'));
+		writeFile(cue, "FILE first.bin BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n"
+			"FILE last.bin BINARY\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n");
+		const std::vector<std::string> selected{first, last};
+		const std::vector<ConversionTask> tasks{{cue, ImageFormat::Ccd, selected}};
+		const auto run = [&](diagnostics::ConversionOutcome outcome, bool silent = false) {
+			clearGlobalVerboseSets();
+			OperationBatchResults counts;
+			std::vector<std::string> outputs;
+			runConvertWorkers(tasks, 1, counts, outputs, silent);
+			CHECK(counts.completedTasks + counts.skippedTasks + counts.failedTasks == 1);
+			CHECK(counts.completedTasks == (outcome == diagnostics::ConversionOutcome::Completed));
+			CHECK(counts.skippedTasks == (outcome == diagnostics::ConversionOutcome::Skipped));
+			CHECK(counts.failedTasks == (outcome == diagnostics::ConversionOutcome::Failed));
+			const auto& rows = verboseResults.view().conversionRecords;
+			if (silent) {
+				CHECK(rows.empty());
+			} else {
+				std::vector<std::string> paths;
+				for (const auto& row : rows) {
+					CHECK(row.outcome == outcome);
+					paths.push_back(row.path);
+				}
+				CHECK(paths == (outcome == diagnostics::ConversionOutcome::Completed ?
+					std::vector<std::string>{output} : selected));
+			}
+			CHECK(outputs == (outcome == diagnostics::ConversionOutcome::Failed ?
+				std::vector<std::string>{} : std::vector<std::string>{output}));
+		};
+		run(diagnostics::ConversionOutcome::Completed);
+		CHECK(readFile(output) == volume);
+		run(diagnostics::ConversionOutcome::Skipped);
+		run(diagnostics::ConversionOutcome::Skipped, true);
+		CHECK(readFile(output) == volume);
+		CHECK(fs::remove(cue));
+		run(diagnostics::ConversionOutcome::Failed);
+		CHECK(readFile(output) == volume);
+		clearGlobalVerboseSets();
+	}
+
 	/** @brief Silent batches still import successful and skipped outputs and count failures. */
 	static void checkSilentConversion() {
 		TempDir tmp;
@@ -158,6 +208,7 @@ namespace isocmd_tests {
 		// Run before other converters raise the process-wide peak RSS.
 		checkCompressedDaaIndexMemory(tmp.path / "large-index.daa", output);
 		checkConversionBatch();
+		checkMemberReports();
 		checkSilentConversion();
 		checkCcdBatches(input, output);
 		checkUifReuse(tmp.path / "reuse.uif", output);

@@ -250,6 +250,12 @@ namespace isocmd_descriptors {
 				return member;
 			}
 
+			static bool numberedExtension(View ext, View kind) {
+				return ext.size() == 4 && ext[3] >= '0' && ext[3] <= '9' &&
+					((kind == ".mdf" && ext.starts_with(".md")) ||
+					(kind == ".b5i" && ext.starts_with(".b5")) || (kind == ".bwi" && ext.starts_with(".bw")));
+			}
+
 		public:
 			Path primary;
 			U64 bytes = 0;
@@ -261,16 +267,15 @@ namespace isocmd_descriptors {
 					return primary;
 				}
 				require(name.size() <= 255 && name.find_first_of("/\\:") == name.npos && !name.contains('\0'));
+				const bool wildcard = name.starts_with("*.") && name.size() == 5;
 				if (name.starts_with("*.")) {
 					name.replace(0, 1, primary.stem().string());
 				}
 				const auto ext = lower(Path(name).extension().string());
 				const auto kind = lower(primary.extension().string());
-				const bool numbered = ext.size() == 4 && ext[3] >= '0' && ext[3] <= '9' &&
-					((kind == ".mdf" && ext.starts_with(".md")) ||
-					(kind == ".b5i" && ext.starts_with(".b5")) || (kind == ".bwi" && ext.starts_with(".bw")));
-				require(ext == kind || numbered);
-				return lower(name) == lower(primary.filename().string()) ? primary : primary.parent_path() / name;
+				require(ext == kind || numberedExtension(ext, kind));
+				// Only wildcard references inherit the selected image's extension case.
+				return wildcard && ext == kind ? primary : primary.parent_path() / name;
 			}
 
 			/** @brief Append one file or a declared byte range to the logical input stream. */
@@ -389,13 +394,26 @@ namespace isocmd_descriptors {
 			return name;
 		}
 
+		/** @brief Exclude a final CloneCD marker from a single raw data track and its estimate. */
+		void trimCueMarker(Parts& parts, const Index& track, Range& range) {
+			if (!track.mode || track.stride != 2352 || range.size < 2352 || range.size % 2352) {
+				return;
+			}
+			std::istream input(&parts);
+			char mode;
+			require(bool(input.seekg(static_cast<std::streamoff>(range.size - 2352 + 15)).read(&mode, 1)));
+			if (static_cast<unsigned char>(mode) == 0xe2) {
+				range.size -= 2352;
+			}
+		}
+
 		/** @brief Keep each FILE's local indexes separate from the disc track sequence. */
 		struct CueFile {
 			Path path;
 			std::vector<Index> tracks;
 		};
 
-		void cue(std::istream& text, Parts& parts, Image& image) {
+		std::vector<CueFile> cueFiles(std::istream& text, Parts& parts) {
 			std::vector<CueFile> files;
 			unsigned seq = 0;
 			for (std::string row; std::getline(text, row);) {
@@ -423,10 +441,21 @@ namespace isocmd_descriptors {
 					cueIndex(files.back().tracks.back(), key, line);
 				}
 			}
+			return files;
+		}
+
+		/** @brief Build the track map and identify single tracks eligible for flat session probing. */
+		bool cue(const std::vector<CueFile>& files, Parts& parts, Image& image) {
+			const bool single = files.size() == 1 && files.front().tracks.size() == 1;
 			U64 next = 0;
 			for (const auto& file : files) {
-				next = indexed(file.tracks, parts.append(file.path), image, next);
+				auto range = parts.append(file.path);
+				if (single) {
+					trimCueMarker(parts, file.tracks.front(), range);
+				}
+				next = indexed(file.tracks, range, image, next);
 			}
+			return single;
 		}
 
 		/** @brief A CloneCD track table addresses a continuous IMG, optionally split as .001, .002 ... */
@@ -437,15 +466,23 @@ namespace isocmd_descriptors {
 			} else {
 				require(posix::error() == posix::kENOENT);
 			}
+			// A missing suffix ends the stream only if no later supported chunk exists.
+			bool gap = false, incomplete = false;
 			for (unsigned n = 1; n <= 100; ++n) {
 				const Path path = parts.primary.string() + "." + std::to_string(1000 + n).substr(1);
 				if (posix::lstat(path.c_str(), &st)) {
 					require(posix::error() == posix::kENOENT);
-					break;
+					gap = true;
+					continue;
 				}
-				parts.append(path);
+				if (gap) {
+					parts.names.insert(path);
+					incomplete = true;
+				} else {
+					parts.append(path);
+				}
 			}
-			require(parts.bytes != 0);
+			require(!incomplete && parts.bytes != 0);
 		}
 
 		void ccdIndex(Index& t, View row) {
@@ -463,7 +500,7 @@ namespace isocmd_descriptors {
 		}
 
 		/** @brief Parse CloneCD track indexes separately from absolute TOC positions. */
-		std::vector<Index> ccdTracks(std::istream& text) {
+		std::vector<Index> ccdTracks(std::istream& text, unsigned& leadout) {
 			std::vector<Index> tracks;
 			std::array<std::optional<unsigned>, 100> addresses{};
 			unsigned point = 0;
@@ -481,6 +518,8 @@ namespace isocmd_descriptors {
 					}
 				} else if (row.starts_with("POINT=")) {
 					point = number(View(row).substr(6));
+				} else if (row.starts_with("PLBA=") && point == 0xa2) {
+					leadout = std::max(leadout, number(View(row).substr(5)));
 				} else if (row.starts_with("PLBA=") && point && point < 100) {
 					require(!addresses[point]);
 					addresses[point] = number(View(row).substr(5));
@@ -624,9 +663,11 @@ namespace isocmd_descriptors {
 
 		/** @brief Prefer explicit CloneCD indexes; otherwise derive tracks from TOC entries. */
 		void ccd(std::istream& text, std::istream& input, U64 bytes, Image& image) {
-			const auto tracks = ccdTracks(text);
+			unsigned leadout = 0;
+			const auto tracks = ccdTracks(text, leadout);
 			if (!tracks.empty()) {
-				indexed(tracks, {0, bytes}, image);
+				// Explicit indexes alone cannot detect a missing final chunk.
+				require(indexed(tracks, {0, bytes}, image) >= leadout);
 			} else {
 				text.clear();
 				text.seekg(0);
@@ -831,8 +872,9 @@ namespace isocmd_descriptors {
 			Image image;
 			Parts parts;
 			std::istream input{&parts};
+			bool singleCue = false;
 
-			void parse(std::string data, View ext) {
+			bool parse(std::string data, View ext, bool explicitTable) {
 				if (ext == ".mds") {
 					mds({data}, parts, image);
 				} else if (ext == ".b5t") {
@@ -841,13 +883,20 @@ namespace isocmd_descriptors {
 					bwt({data}, parts, image);
 				} else if (ext == ".cue") {
 					std::istringstream text(std::move(data));
-					cue(text, parts, image);
+					const auto files = cueFiles(text, parts);
+					require(!files.empty());
+					// A CUE may share a stem with an independent BIN in the same directory.
+					if (!explicitTable && !parts.names.contains(parts.primary)) {
+						return false;
+					}
+					singleCue = cue(files, parts, image);
 				} else {
 					cloneParts(parts);
 					std::ranges::transform(data, data.begin(), [](unsigned char ch) { return std::toupper(ch); });
 					std::istringstream text(std::move(data));
 					ccd(text, input, parts.bytes, image);
 				}
+				return true;
 			}
 
 			bool detect(const Path& path, bool discovery = false) {
@@ -879,12 +928,33 @@ namespace isocmd_descriptors {
 					require(key.empty());
 					return false;
 				}
-				parse(std::move(*data), ext);
+				if (!parse(std::move(*data), ext, !key.empty())) {
+					return false;
+				}
 				require(!key.empty() || parts.names.contains(path));
 				require(discovery || image.validate(input));
 				return true;
 			}
 		};
+
+		/** @brief Write a validated plan, leaving cleanup to the caller on failure. */
+		bool writePlan(Plan& plan, const std::string& destination,
+			std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled, bool& created) {
+			auto mode = std::ios::out | std::ios::binary | std::ios::trunc;
+			if (plan.singleCue) {
+				mode |= std::ios::in;
+			}
+			std::fstream out(destination, mode);
+			if (!out) {
+				return false;
+			}
+			created = true;
+			// A single CUE track can contain multiple address-preserving sessions.
+			const bool ok = plan.image.copy(plan.input, out, completed, cancelled) &&
+				(!plan.singleCue || Image::finishFlat(out, cancelled));
+			out.close();
+			return ok && out && !GlobalState::observeCancellation(cancelled);
+		}
 
 	} // namespace
 
@@ -931,14 +1001,7 @@ namespace isocmd_descriptors {
 				GlobalState::observeCancellation(cancelled)) {
 				return false;
 			}
-			std::ofstream out(destination, std::ios::binary | std::ios::trunc);
-			if (!out) {
-				return false;
-			}
-			created = true;
-			const bool ok = plan.image.copy(plan.input, out, completed, cancelled);
-			out.close();
-			if (ok && out && !GlobalState::observeCancellation(cancelled)) {
+			if (writePlan(plan, destination, completed, cancelled, created)) {
 				return true;
 			}
 		} catch (const Invalid&) {

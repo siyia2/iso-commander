@@ -13,6 +13,7 @@ module isocmd.backend.converters.mdf2iso;
 import std;
 import isocmd.backend.converters.shared.descriptors;
 import isocmd.backend.converters.decoding.sessions;
+import isocmd.backend.converters.decoding.legacySector;
 import isocmd.backend.infra.cancellation;
 
 namespace fs = std::filesystem;
@@ -133,6 +134,16 @@ namespace {
 			std::memcmp("\x01" "CD001" "\x01\x00", buf, sizeof(buf)) != 0;
 	}
 
+	/** @brief Select the payload per sector, leaving standalone audio bytes untouched. */
+	const char* mdfPayload(const char* sector, const MdfTypeInfo& layout) {
+		if (!layout.seek_head) {
+			return sector;
+		}
+		const std::size_t offset = sector[15] == 2 ? 24 : 16;
+		const isocmd_legacy_sector::LegacySectorLayout data{0, 1, layout.sector_size, offset};
+		return data.validSector(sector) ? sector + offset : nullptr;
+	}
+
 	/**
 	 * @brief Extracts sector data payloads from the MDF stream and writes them to the ISO stream.
 	 *
@@ -169,7 +180,10 @@ namespace {
 			}
 
 			for (std::size_t i = 0; i < count; ++i) {
-				const char* source = rawBuffer.data() + i * layout.sector_size + layout.seek_head;
+				const char* source = mdfPayload(rawBuffer.data() + i * layout.sector_size, layout);
+				if (!source) {
+					return abortConversion(isoFile, isoPath);
+				}
 				char* destination = payloadBuffer.data() + i * layout.sector_data;
 				// Avoid the explicit memcpy call: Alpine GCC 15.2 static LTO builds
 				// were observed to eliminate it, leaving the output buffer zeroed.

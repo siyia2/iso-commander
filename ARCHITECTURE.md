@@ -535,7 +535,10 @@ enabled and `string_view::rfind` otherwise. Both modes use the same
 `sortFileChunks()` template for chunk sorting and merging.
 Strictly ordered chunks skip sorting, and adjacent runs merge only if their boundaries overlap.
 Image selection sorts a nonempty backing cache once and copies it into the
-unfiltered working list. Filtered lists still sort independently. Filtering has separate
+unfiltered working list. Filtered lists still sort independently. When conversion
+removes cached paths, selection refreshes the working list and any filtered
+indices after workers join. Losing the last match restores the full list.
+An empty cache ends selection. Filtering has separate
 interfaces for backend and interactive responsibilities:
 
 | Module (`isocmd.…`) | Responsibility |
@@ -655,7 +658,11 @@ Copies and conversions set ownership through descriptors. Renames preserve owner
 DAA decoded chunks and index buffers and UIF index buffers are limited to
 64 MiB each. UIF compressed blocks have a 256 MiB limit per input or output buffer.
 Both controllers build a list of `ConversionTask` values, each pairing a path
-with its backend. The interactive controller uses the selected format. The CLI
+with its backend and optionally the physical members selected for a grouped
+interactive job. Skips and failures report each selected member, but the
+outcome counter increments once per logical job. Successful conversions
+continue to report the resulting ISO once. The interactive controller uses
+the selected format. The CLI
 groups inputs by backend. Both pass their worker count to `runConvertWorkers()`.
 Workers claim indices from a shared atomic counter and continue claiming after
 a stop request so the dispatcher can account for cancelled items. Once workers
@@ -678,10 +685,13 @@ The CCD backend also imports `isocmd.backend.converters.ccd2iso` for format-spec
 same-stem CUE, CCD, MDS, B5T and BWT companions and accepts descriptor
 jobs directly. Discovery maps descriptors to the corresponding data suffix
 before filtering. An ordinary image keeps its name. For split images, the
-descriptor replaces its member paths in the CLI job set and the interactive
-cache. Explicit image operands also check sibling descriptors once per
-directory. Estimation and extraction rebuild the plan independently.
-A missing companion permits ordinary extraction. An invalid companion fails
+descriptor replaces its member paths in the CLI job set. The interactive
+cache retains individual physical filenames, including descriptor-identified
+numbered parts. Interactive selections are grouped into logical jobs before
+progress estimation and dispatch. Explicit image operands and interactive
+selections check sibling descriptors once per directory. Estimation and extraction rebuild the plan independently.
+A missing companion permits ordinary extraction. A same-stem CUE listing only
+other BIN files also permits standalone extraction of the selected BIN. An invalid companion fails
 the job. Only regular, non-symlink sibling data files with matching extensions
 or supported numbered suffixes are admitted. A seekable stream buffer uses
 bounded positional reads on the same open files for validation and copying.
@@ -693,10 +703,19 @@ data headers and session lead-outs to establish track geometry. TOC-only
 images must have an exact packed or address-preserving sector count. Audio contributes to address
 checks but only data tracks reach the sector copier.
 
-Without a companion, BIN/IMG conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
-sector. A leading end marker or a short first sector fails before output creation.
+Literal CUE names preserve the exact case of the referenced sibling. A single
+raw CUE data track excludes a final 0xE2 marker from estimation and extraction.
+Single-track CUE output uses the same appended-session probe as flat images.
+
+Without a companion, BIN/IMG conversion requires at least one complete 2,352-byte
+Mode 1 or XA Mode 2 Form 1 sector. XA subheader copies must agree. A leading end marker or a short first sector fails before output creation.
 After valid data, an end marker stops conversion and an incomplete trailing sector
 is ignored.
+
+Standalone MDF checks the sync pattern and mode of each data sector. Mode 1
+payloads start at byte 16 and XA Form 1 payloads at byte 24. Form 2 or mismatched
+XA subheaders abort conversion and remove the partial output. The legacy audio
+layout bypasses data-sector validation.
 
 CCD and MDF process up to 64 sectors per batch. Both advance progress by the
 number of payload bytes written after each successful write. If a CCD batch
@@ -731,7 +750,10 @@ Three named modules in `modules/isocmd/backend/converters/decoding/` contain reu
   before closing. They preserve the original decoded length. When a complete
   ISO 9660 volume ends before the end of the image, the probe follows
   sector boundaries across gaps to the next descriptor set and checks its absolute root
-  directory address. It inspects at most 16384 sectors per gap. The descriptor rewrite happens only
+  directory address. For padded flat sessions where either size convention fits,
+  it checks reachable directory entries in the current session for extents
+  beyond the absolute volume size. Each directory sector is queued at most
+  once. It inspects at most 16384 sectors per gap. The descriptor rewrite happens only
   after the chain validates. MDF audio bypasses this step. No output path
   is reopened, and publication still belongs to the batch dispatcher.
 - [`decompression.cppm`](modules/isocmd/backend/converters/decoding/decompression.cppm)
@@ -780,7 +802,11 @@ formats. Shared byte formatting lives in `src/backend/units/size.cpp`,
 and sysfs device size queries live in `discovery.cpp`.
 
 Conversion targets ISO filesystem data, not preservation of every proprietary
-container feature, audio track or emulator-specific metadata. Keep backend
+container feature, audio track or emulator-specific metadata. Audio extraction
+and preservation are outside the program's scope because ISO images cannot
+represent audio CD or mixed-mode disc layouts. Legacy standalone MDF audio
+payload extraction remains an exception and does not produce a mountable ISO.
+Keep backend
 validation, byte accounting and output-size estimates consistent; the dedicated
 converter tests exercise these contracts. See the [manual](man/isocmd.1) for supported
 layouts and limitations, and the [README](README.md) for upstream

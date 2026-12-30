@@ -18,8 +18,12 @@ export {
 		const std::unordered_set<std::string>* extensions = nullptr,
 		std::optional<ImageFormat> kind = std::nullopt, bool descriptors = false);
 
-	/** @brief Combine explicitly selected members before merging directory discoveries. */
-	void groupImageOperands(std::unordered_set<std::string>& files);
+	/** @brief Logical descriptors paired with their explicitly selected physical members. */
+	using ImageMemberGroups = std::unordered_map<std::string, std::vector<std::string>>;
+
+	/** @brief Group selected members into logical jobs and optionally retain their reporting paths. */
+	void groupImageOperands(std::unordered_set<std::string>& files, std::optional<ImageFormat> kind = std::nullopt,
+		ImageMemberGroups* selectedMembers = nullptr);
 
 	/** @brief Consume a discovery result, preserving any paths already collected. */
 	void mergeImagePaths(std::unordered_set<std::string>& destination, std::unordered_set<std::string>&& found);

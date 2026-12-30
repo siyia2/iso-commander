@@ -108,7 +108,7 @@ namespace {
 		std::size_t pack(std::size_t count) {
 			for (std::size_t i = 0; i < count; ++i) {
 				const auto mode = sectors[i].mode();
-				if (mode != 1 && mode != 2) {
+				if (mode != 1 && (mode != 2 || !sectors[i].xaFormOne())) {
 					return i;
 				}
 				std::copy_n(sectors[i].payload(), DATA_SIZE, payload + i * DATA_SIZE);
@@ -169,7 +169,7 @@ namespace {
  * @brief Converts a CloneCD (.bin/.img raw sector stream) disc image into a raw ISO image.
  *
  * Reads sequential `CcdSector` records from `ccdPath`, extracts payload data of size
- * `DATA_SIZE` for Mode 1 and Mode 2 sectors, and writes them to `isoPath`. Encountering
+ * `DATA_SIZE` for Mode 1 and XA Mode 2 Form 1 sectors, and writes them to `isoPath`. Encountering
  * sector mode `0xE2` ends the stream. At least one complete data sector is required.
  * An incomplete trailing sector after valid data is ignored.
  *

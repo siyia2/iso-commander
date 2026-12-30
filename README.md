@@ -24,9 +24,6 @@ Mount ISOs, convert images, write bootable USB drives — done right
 **Supported Operations**
 > Mount · Unmount · Copy · Move · Delete · Write to USB · Convert to ISO
 
-**Convert to ISO — Supported Formats (archival — may break emulator compatibility)**
-> `.bin` · `.img`  · `.daa` · `.gbi` · `.mdf` · `.nrg` · `.uif` · `.b5i` · `.bwi` · `.cdi` · `.pdi`
-
 ### Notes
 - Root access is required for `mount`, `umount`, and `write` operations. Run with `sudo isocmd`
 - ISO files are mounted under `/mnt/ISOs/`
@@ -64,10 +61,43 @@ Mount ISOs, convert images, write bootable USB drives — done right
 | Windows < 10     | Unsupported       | ✗    | ✗    | ✗      |
 | Windows 10/11    | GPT + FAT32 + NTFS | ✗    | ✓    | ◇      |
 | Windows 10/11 PE | GPT + FAT32       | ✗    | ✓    | ◇      |
-| Hybrid           | Raw Sector Copy   | ✓ *  | ✓ *  | ◇      |
+| Hybrid           | Raw Sector Copy   | &nbsp;&nbsp;✓ *  | &nbsp;&nbsp;✓ *  | ◇      |
 
 > \* Boot compatibility depends on the source ISO\
 > ◇ Optional readback verification
+
+## ISO Conversion Support
+
+<table>
+<tr>
+<td valign="top">
+
+| **Image Formats**        | **Descriptors** |
+|:-------------------------|:---------------:|
+| `.bin` · `.img`          | `.cue` · `.ccd` |
+| `.mdf`                   | `.mds`          |
+| `.b5i`                   | `.b5t`          |
+| `.bwi`                   | `.bwt`          |
+| `.nrg` · `.cdi` · `.pdi` | &nbsp;N/A       |
+| `.daa` · `.gbi` · `.uif` | &nbsp;N/A       |
+
+</td>
+<td valign="top">
+
+| **Conversion Capability** | **Support** |
+|:--------------------------|:-----------:|
+| Standalone images         | ✓           |
+| Multi-file images         | ✓           |
+| Mixed-mode data tracks    | ✓           |
+| Multisession data tracks  | ✓           |
+| CD audio tracks           | ✗           |
+| XA Form 2 multimedia      | ✗           |
+
+</td>
+</tr>
+</table>
+
+> Conversion is intended for archival use rather than media emulation.
 
 ## Development
 

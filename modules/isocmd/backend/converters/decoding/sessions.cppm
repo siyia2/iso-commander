@@ -43,10 +43,70 @@ export namespace isocmd_sessions {
 				isocmd_legacy_sector::legacyBothEndian(directory.data() + 2, 4) == root;
 		}
 
-		/** @brief A volume size excluding the start LBA can be smaller than its own root address. */
-		static std::uint64_t volumeLimit(const Track& track, std::uint32_t size, std::uint32_t root, bool flat) {
-			if (size == track.layout.count || (flat ? size <= root : size < track.layout.count)) {
+		/** @brief Follow directory blocks once, including nested files but excluding earlier sessions. */
+		struct DirectoryScan {
+			std::vector<bool> queued;
+			std::vector<std::uint64_t> pending;
+
+			void enqueue(std::uint64_t begin, std::uint64_t end) {
+				for (auto i = begin; i < end && !queued[i]; ++i) {
+					queued[i] = true;
+					pending.push_back(i);
+				}
+			}
+
+			/** @brief A nonempty extent beyond the absolute limit requires a session-relative size. */
+			bool exceeds(const Block& block, std::uint64_t start, std::uint64_t limit) {
+				using isocmd_legacy_sector::legacyBothEndian;
+				for (std::size_t i = 0; i < block.size() && block[i]; i += block[i]) {
+					const auto* entry = block.data() + i;
+					if (entry[0] < 34 || i + entry[0] > block.size()) {
+						break;
+					}
+					const auto extent = legacyBothEndian(entry + 2, 4);
+					const auto length = legacyBothEndian(entry + 10, 4);
+					if (!extent || !length || !*length) {
+						continue;
+					}
+					const auto begin = std::uint64_t(*extent) + entry[1];
+					const auto end = begin + (std::uint64_t(*length) + 2047) / 2048;
+					if (end > limit) {
+						return true;
+					}
+					if ((entry[25] & 2) && begin >= start) {
+						enqueue(begin - start, end - start);
+					}
+				}
+				return false;
+			}
+		};
+
+		/** @brief Resolve ambiguous padded flat sessions from recorded extents, not trailing bytes. */
+		static std::uint64_t volumeLimit(std::istream& in, const Track& track, std::uint32_t size,
+			std::uint32_t root, std::uint64_t rootEnd, bool flat) {
+			if (!track.lba || size > track.layout.count) {
+				return size;
+			}
+			if (!flat || size < rootEnd) {
 				return track.lba + size;
+			}
+			// An absolute end can equal the remaining length in a chain of equal-sized sessions.
+			// Keep the relative interpretation unless another descriptor could follow the absolute end.
+			if (size == track.layout.count && !nextStart(in, size, track.lba + size, nullptr)) {
+				return track.lba + size;
+			}
+			DirectoryScan scan{std::vector<bool>(size - track.lba), {}};
+			scan.enqueue(root - track.lba, rootEnd - track.lba);
+			Block block;
+			while (!scan.pending.empty()) {
+				const auto index = scan.pending.back();
+				scan.pending.pop_back();
+				if (GlobalState::g_operationCancelled.load() || !readBlock(in, track, index, block)) {
+					return 0;
+				}
+				if (scan.exceeds(block, track.lba, size)) {
+					return track.lba + size;
+				}
 			}
 			return size;
 		}
@@ -62,15 +122,12 @@ export namespace isocmd_sessions {
 				legacyBothEndian(block.data() + 128, 2) != 2048 || block[156] != 34 || block[157]) {
 				return false;
 			}
-			// Some writers count only this session in the volume space size.
-			const auto limit = volumeLimit(track, *size, *root, flat);
-			if (limit > end) {
+			const auto rootEnd = *root + (std::uint64_t(*length) + 2047) / 2048;
+			if (*root < track.lba + 18 || rootEnd > end || !matchesRoot(in, track, *root)) {
 				return false;
 			}
-			if (*root < track.lba + 18 || *root + (std::uint64_t(*length) + 2047) / 2048 > limit) {
-				return false;
-			}
-			if (!matchesRoot(in, track, *root)) {
+			const auto limit = volumeLimit(in, track, *size, *root, rootEnd, flat);
+			if (limit > end || rootEnd > limit) {
 				return false;
 			}
 			for (unsigned i = 0; i < 4; ++i) {

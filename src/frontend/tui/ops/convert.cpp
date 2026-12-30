@@ -18,6 +18,7 @@ import isocmd.backend.converters.shared.sizeEstimation;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.threadpool.threadCaps;
 import isocmd.backend.database.storage;
+import isocmd.backend.search.images.discovery;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.tui.input.parsing.tokenize;
 import isocmd.backend.ops.convert;
@@ -37,7 +38,7 @@ import isocmd.frontend.util.display.themes;
  *
  * @par Workflow
  * 1. **Input parsing:** tokenizes the user string to map selections onto the
- *    master file list.
+ *    master file list. Selected split-image members become one logical job.
  * 2. **Pre-processing & validation:** determines the thread count as the
  *    smallest of the selected file count, CONV_THREAD_CAP, and the static
  *    pool size (with a floor of 2).
@@ -89,23 +90,32 @@ void processInputForConversions(const std::string& input,
 		return;
 	}
 
-	ThreadPool& pool = getStaticThreadPool();
-	const std::size_t numThreads = std::max(std::size_t(2),
-		std::min({processedIndices.size(), GlobalThreadCaps::CONV_THREAD_CAP,
-			pool.threadCount()}));
-
 	std::vector<std::string> filesToProcess;
 	filesToProcess.reserve(processedIndices.size());
 	for (int idx : processedIndices) {
 		filesToProcess.push_back(fileList[idx - 1]);
 	}
+	ImageMemberGroups selectedMembers;
+	if (mode == ImageFormat::Ccd || mode == ImageFormat::Mdf || mode == ImageFormat::B5i) {
+		std::unordered_set<std::string> selected(filesToProcess.begin(), filesToProcess.end());
+		groupImageOperands(selected, mode, &selectedMembers);
+		filesToProcess.assign(selected.begin(), selected.end());
+	}
+
+	ThreadPool& pool = getStaticThreadPool();
+	const std::size_t numThreads = std::max(std::size_t(2),
+		std::min({filesToProcess.size(), GlobalThreadCaps::CONV_THREAD_CAP,
+			pool.threadCount()}));
+
 	const std::size_t totalBytes = estimateConversionBatchBytes(
 		filesToProcess, mode);
 
 	std::vector<ConversionTask> tasks;
 	tasks.reserve(filesToProcess.size());
 	for (auto& path : filesToProcess) {
-		tasks.push_back({std::move(path), mode});
+		const auto members = selectedMembers.find(path);
+		tasks.push_back({std::move(path), mode, members == selectedMembers.end() ?
+			std::vector<std::string>{} : std::move(members->second)});
 	}
 	BatchProgress progress(ProgressMode::Conversion, imageInfo(mode).operation, tasks.size(), totalBytes,
 		verbose);

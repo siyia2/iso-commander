@@ -513,9 +513,12 @@ Form 1 sectors. Companion CUE and CCD track tables are detected automatically.
 .B mdf2iso
 Salvatore Santagati (upstream GPL-2.0-or-later).
 Converts Alcohol 120% MDF images with 2352-byte or 2448-byte raw
-data sectors by extracting their 2048-byte payloads. Also supports
+data sectors by extracting 2048-byte Mode 1 or XA Mode 2 Form 1 payloads.
+Standalone MDF conversion rejects Form 2 and inconsistent XA subheaders.
+Also supports
 2352-byte audio payload extraction from 2448-byte sectors.
-Audio extraction does not produce a mountable ISO filesystem.
+This legacy audio payload extraction is an exception and does not produce
+a mountable ISO filesystem.
 A companion MDS version 1 CD track table can supply offsets and lengths.
 .TP
 .B nrg2iso
@@ -579,7 +582,11 @@ Select an image, a descriptor or a directory. Supported pairs are
 BIN/CUE, IMG/CCD, MDF/MDS, B5I/B5T and BWI/BWT. Use the data extension
 for format filters. For example, isocmd c2iso \-\-bin disc.cue converts
 the BIN tracks named in disc.cue to disc_cue.iso. A directory scan groups
-the members of a split image into one descriptor job. A single disc.bin
+the members of a split image into one descriptor job. The interactive list
+shows physical image members, not descriptors; selecting any member converts
+the complete set once, even when multiple members are selected. Skip and
+failure reports list each selected member without increasing the logical job
+count. Successful conversions report the output ISO once. A single disc.bin
 with a same-stem disc.cue keeps the usual disc_bin.iso output name when
 selected through the image or directory.
 .PP
@@ -588,6 +595,8 @@ matching case, and lowercase or uppercase descriptor suffixes.
 Descriptors are limited to 4 MiB and sets to 99 files. Symlinks, directory
 components, conflicting same-stem companions and invalid tables are rejected.
 .PP
+A same-stem CUE listing only other BIN files leaves the selected BIN
+independent. Selecting the CUE itself converts its listed tracks.
 CUE supports multiple BINARY files with TRACK and file-relative INDEX 01
 entries. INDEX 00, PREGAP and POSTGAP are supported. CCD uses TRACK sections
 with MODE and INDEX 1, plus TOC positions when supplied. TOC-only CCD
@@ -601,8 +610,13 @@ cross contiguous extents of equal sector width. BlindWrite 4 supports
 per-track files with 2352-byte sectors.
 .PP
 The output exposes the last ISO 9660 data volume. Data tracks may use
-Mode 1 or Mode 2 Form 1. Audio positions before or between data tracks
+Mode 1 or Mode 2 Form 1. Mode 2 Form 2 multimedia sectors that cannot
+be represented losslessly in ISO are unsupported.
+Audio positions before or between data tracks
 are left empty. Trailing audio is omitted. No audio files are created.
+Audio extraction and preservation are outside the program\(aqs scope because
+ISO images cannot reproduce audio CD or mixed-mode disc layouts.
+Legacy standalone MDF audio payload extraction is an exception, as noted above.
 Older data may remain in the output even when hidden by the latest directory.
 The root directories of the first and last data volumes must lie inside
 their respective tracks. Logical blocks must be 2048 bytes. The last
