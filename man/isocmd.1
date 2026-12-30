@@ -590,7 +590,9 @@ components, conflicting same-stem companions and invalid tables are rejected.
 .PP
 CUE supports multiple BINARY files with TRACK and file-relative INDEX 01
 entries. INDEX 00, PREGAP and POSTGAP are supported. CCD uses TRACK sections
-with MODE and INDEX 1, plus TOC positions when supplied. For byte-split
+with MODE and INDEX 1, plus TOC positions when supplied. TOC-only CCD
+descriptors with track positions and session lead-outs are also supported;
+raw sector headers distinguish Mode 1 and Mode 2. For byte-split
 CloneCD images use contiguous disc.img.001, disc.img.002 and subsequent
 parts. If disc.img also exists it precedes the numbered parts.
 MDS supports CD index records and filename lists including MDF and MD0

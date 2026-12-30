@@ -113,6 +113,8 @@ GBI and UIF fixtures to verify exact bytes, output estimates and progress.
 Mixed-mode CUE, CCD, MDS, BWT, B5T, NRG (DAO and TAO) and CDI fixtures
 put audio between Mode 1 and Mode 2 Form 1 volumes. They check exact
 payloads, logical progress, estimates and rejection of truncated companions.
+TOC-only CloneCD cases cover Aaru-style entries, single and mixed-mode tracks,
+packed and stored session gaps, split IMG files and invalid TOC geometry.
 Split CUE, CCD, MDS, BWT and B5T cases cover file-relative track positions,
 cross-file reads, missing parts, output aliases and exact logical results.
 CUE cases exercise unsafe member rejection, CLI grouping and cache rescans.

@@ -324,6 +324,80 @@ namespace isocmd_tests {
 		check("cdi", convertCdiToIso, mixedCdi());
 	}
 
+
+	/** @brief TOC-only CloneCD descriptors emitted without explicit TRACK sections. */
+	static std::string tocEntry(unsigned session, const char* point, unsigned control, unsigned lba) {
+		return "[Entry 0]\nSession=" + std::to_string(session) + "\nPoint=" + point +
+			"\nADR=0x01\nControl=" + std::to_string(control) + "\nPLBA=" + std::to_string(lba) + "\n";
+	}
+
+	/** @brief Validate both descriptor and image operands, size estimates and payloads. */
+	static void checkTocImage(const fs::path& dir, const fs::path& output, const std::string& raw,
+		const std::string& table, const std::string& wanted, bool split = false) {
+		const auto img = dir / "toc.img";
+		const auto ccd = dir / "toc.ccd";
+		const auto part1 = dir / "toc.img.001", part2 = dir / "toc.img.002";
+		writeFile(ccd, table);
+		if (split) {
+			writeFile(part1, raw.substr(0, 2352 + 5));
+			writeFile(part2, raw.substr(2352 + 5));
+		} else {
+			writeFile(img, raw);
+		}
+		for (const auto& source : {split ? ccd : img, ccd}) {
+			std::atomic<std::size_t> completed{0};
+			CHECK(estimateConversionBatchBytes({source.string()}, ImageFormat::Ccd) == wanted.size());
+			CHECK(convertCcdToIso(source.string(), output.string(), &completed, nullptr));
+			CHECK(completed.load() == wanted.size() && readFile(output) == wanted);
+			fs::remove(output);
+		}
+		fs::remove(img);
+		fs::remove(part1);
+		fs::remove(part2);
+		fs::remove(ccd);
+	}
+
+	/** @brief Reject incomplete or contradictory TOC entries, lengths and data modes. */
+	static void checkTocFailures(const fs::path& dir, const fs::path& output) {
+		const auto img = dir / "toc.img", ccd = dir / "toc.ccd";
+		const auto header = std::string("[CloneCD]\nVersion=2\n[Disc]\nDataTracksScrambled=0\n");
+		const auto track = tocEntry(1, "0x01", 4, 0), leadout = tocEntry(1, "0xa2", 4, 24);
+		const auto raw = sessionRaw(dataSession(0), "bin");
+		writeFile(img, raw);
+		for (const auto& table : {track, leadout, track + track + leadout,
+			track + tocEntry(1, "0xa2", 4, 23), tocEntry(1, "0x01", 4, 24) + leadout,
+			tocEntry(1, "0x01", 0, 0) + leadout}) {
+			writeFile(ccd, header + table);
+			CHECK(!estimateConversionBatchBytes({img.string()}, ImageFormat::Ccd));
+			CHECK(!convertCcdToIso(img.string(), output.string(), nullptr, nullptr) && !fs::exists(output));
+		}
+		writeFile(ccd, header + track + leadout);
+		writeFile(img, std::string(raw.size(), 'x'));
+		CHECK(!convertCcdToIso(img.string(), output.string(), nullptr, nullptr) && !fs::exists(output));
+		fs::remove(img);
+		fs::remove(ccd);
+	}
+
+	/** @brief Aaru-style single/mixed-mode, split IMG and packed or stored session gaps. */
+	static void checkTocOnly(const fs::path& dir, const fs::path& output, const std::string& expected) {
+		const auto header = std::string("[CloneCD]\nVersion=2\n[Disc]\nDataTracksScrambled=0\n") +
+			"[Entry 0]\nSession=1\nPoint=0xa0\nControl=0x04\nPLBA=-150\n";
+		const auto track = tocEntry(1, "0x01", 4, 0);
+		const auto first = dataSession(0);
+		const auto single = header + tocEntry(1, "0xa2", 4, 24) + track;
+		checkTocImage(dir, output, sessionRaw(first, "bin"), single, first);
+		checkTocImage(dir, output, sessionRaw(first, "img"), single, first);
+		const auto mixed = header + tocEntry(1, "0xa2", 4, 88) + track +
+			tocEntry(1, "0x02", 0, 24) + tocEntry(1, "0x03", 4, 64);
+		checkTocImage(dir, output, mixedRaw(), mixed, expected);
+		checkTocImage(dir, output, mixedRaw(), mixed, expected, true);
+		const auto sessions = header + tocEntry(1, "0xa2", 4, 24) + track +
+			tocEntry(2, "0xa2", 4, 88) + tocEntry(2, "0x02", 4, 64);
+		checkTocImage(dir, output, sessionRaw(first, "bin") + sessionRaw(dataSession(64), "img"), sessions, expected);
+		checkTocImage(dir, output, mixedRaw(), sessions, expected);
+		checkTocFailures(dir, output);
+	}
+
 	/** @brief Verify each converter on the same logical disc, including compressed containers. */
 	static void checkFlatSessions(const fs::path& dir, const fs::path& output, const std::string& expected) {
 		auto data = dataSession(0) + std::string(40 * 2048, '\0') + dataSession(64);
@@ -512,6 +586,7 @@ namespace isocmd_tests {
 		expected[16 * 2048 + 80] = expected[16 * 2048 + 87] = 88;
 		checkFlatSessions(dir, output, expected);
 		checkMixed(dir, output, expected);
+		checkTocOnly(dir, output, expected);
 		checkSplit(dir, output, expected);
 		checkSplitSafety(dir, output);
 		checkCueFilenames(dir, output);

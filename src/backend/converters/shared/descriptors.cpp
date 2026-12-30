@@ -463,7 +463,7 @@ namespace isocmd_descriptors {
 		}
 
 		/** @brief Parse CloneCD track indexes separately from absolute TOC positions. */
-		void ccd(std::istream& text, U64 bytes, Image& image) {
+		std::vector<Index> ccdTracks(std::istream& text) {
 			std::vector<Index> tracks;
 			std::array<std::optional<unsigned>, 100> addresses{};
 			unsigned point = 0;
@@ -492,7 +492,146 @@ namespace isocmd_descriptors {
 			for (std::size_t i = 0; i < tracks.size(); ++i) {
 				tracks[i].address = addresses[i + 1];
 			}
-			indexed(tracks, {0, bytes}, image);
+			return tracks;
+		}
+
+		/** @brief One CloneCD TOC record, independent of the order of its fields. */
+		struct CcdEntry {
+			std::optional<unsigned> session, point, control, lba;
+
+			void field(View row) {
+				const auto equal = row.find('=');
+				if (equal == View::npos) {
+					return;
+				}
+				const auto key = row.substr(0, equal);
+				auto* value = key == "SESSION" ? &session : key == "POINT" ? &point :
+					key == "CONTROL" ? &control : key == "PLBA" ? &lba : nullptr;
+				if (value) {
+					require(!*value);
+					const auto field = row.substr(equal + 1);
+					// Non-track TOC points can carry negative PLBA values.
+					*value = key == "PLBA" && field.starts_with("-") ? 450001u + number(field.substr(1)) : number(field);
+				}
+			}
+		};
+
+		/** @brief Index 01 through the next track or the session lead-out. */
+		struct CcdSpan {
+			unsigned start, end, control;
+		};
+
+		struct CcdToc {
+			std::map<unsigned, CcdEntry> tracks;
+			std::map<unsigned, unsigned> leadouts;
+
+			void record(const CcdEntry& entry) {
+				require(entry.point && entry.session && *entry.session && *entry.session <= 99);
+				const auto point = *entry.point;
+				if (point == 0xa2) {
+					require(entry.lba && *entry.lba <= 450000 && leadouts.emplace(*entry.session, *entry.lba).second);
+				} else if (point && point < 100) {
+					require(entry.control && *entry.control <= 15 && entry.lba && *entry.lba <= 450000);
+					require(tracks.emplace(point, entry).second);
+				}
+			}
+
+			/** @brief Bound each track by the recorded session rather than the next session's start. */
+			std::vector<CcdSpan> spans() const {
+				require(!tracks.empty() && !leadouts.empty());
+				std::vector<CcdSpan> result;
+				unsigned expected = 1, session = 1, previousEnd = 0;
+				for (auto it = tracks.begin(); it != tracks.end(); ++it) {
+					const auto& [point, entry] = *it;
+					require(point == expected++ && *entry.session == session && *entry.lba >= previousEnd);
+					const auto lead = leadouts.find(session);
+					require(lead != leadouts.end());
+					const auto next = std::next(it);
+					const bool same = next != tracks.end() && next->second.session == entry.session;
+					const auto end = same ? *next->second.lba : lead->second;
+					require(end > *entry.lba && end <= lead->second);
+					result.push_back({*entry.lba, end, *entry.control});
+					previousEnd = end;
+					if (!same) {
+						++session;
+					}
+				}
+				require(session - 1 == leadouts.size());
+				return result;
+			}
+		};
+
+		/** @brief Read TOC-only descriptors (such as Aaru's CloneCD version 2 output). */
+		CcdToc ccdToc(std::istream& text) {
+			CcdToc toc;
+			std::optional<CcdEntry> entry;
+			for (std::string row; std::getline(text, row);) {
+				std::erase_if(row, [](unsigned char ch) { return std::isspace(ch); });
+				if (row.starts_with("[")) {
+					if (entry) {
+						toc.record(*entry);
+					}
+					entry.reset();
+					if (row.starts_with("[ENTRY")) {
+						entry.emplace();
+					}
+				} else if (entry) {
+					entry->field(row);
+				} else if (row.starts_with("DATATRACKSSCRAMBLED=")) {
+					require(row == "DATATRACKSSCRAMBLED=0");
+				}
+			}
+			if (entry) {
+				toc.record(*entry);
+			}
+			return toc;
+		}
+
+		/** @brief The TOC distinguishes audio from data; the data header identifies its raw mode. */
+		unsigned ccdMode(std::istream& input, U64 offset, unsigned control) {
+			if (!(control & 4)) {
+				return 0;
+			}
+			std::array<char, 16> header{};
+			require(bool(input.seekg(static_cast<std::streamoff>(offset)) && input.read(header.data(), header.size())));
+			require(View(header.data(), 12) == isocmd_legacy_sector::legacySync && (header[15] == 1 || header[15] == 2));
+			return static_cast<unsigned>(header[15]);
+		}
+
+		/** @brief Accept packed sessions or a continuous IMG when the TOC proves its exact size. */
+		void ccdTocTracks(std::istream& text, std::istream& input, U64 bytes, Image& image) {
+			const auto spans = ccdToc(text).spans();
+			constexpr U64 stride = 2352;
+			U64 packedSize = 0;
+			for (const auto& span : spans) {
+				packedSize += span.end - span.start;
+			}
+			const auto sectors = bytes / stride;
+			const auto first = spans.front().start;
+			const auto end = spans.back().end;
+			require(bytes % stride == 0 && (sectors == packedSize || sectors == end || sectors == end - first));
+			const bool packed = sectors == packedSize;
+			const auto origin = sectors == end ? 0u : first;
+			U64 physical = 0;
+			for (const auto& span : spans) {
+				const auto count = span.end - span.start;
+				const auto base = (packed ? physical : span.start - origin) * stride;
+				const auto mode = ccdMode(input, base, span.control);
+				require(image.add(base, count, span.start, stride, mode, bytes));
+				physical += count;
+			}
+		}
+
+		/** @brief Prefer explicit CloneCD indexes; otherwise derive tracks from TOC entries. */
+		void ccd(std::istream& text, std::istream& input, U64 bytes, Image& image) {
+			const auto tracks = ccdTracks(text);
+			if (!tracks.empty()) {
+				indexed(tracks, {0, bytes}, image);
+			} else {
+				text.clear();
+				text.seekg(0);
+				ccdTocTracks(text, input, bytes, image);
+			}
 		}
 
 		/** @brief Resolve Alcohol footer lists once, including tracks that share the same files. */
@@ -707,7 +846,7 @@ namespace isocmd_descriptors {
 					cloneParts(parts);
 					std::ranges::transform(data, data.begin(), [](unsigned char ch) { return std::toupper(ch); });
 					std::istringstream text(std::move(data));
-					ccd(text, parts.bytes, image);
+					ccd(text, input, parts.bytes, image);
 				}
 			}
 

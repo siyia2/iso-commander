@@ -687,7 +687,10 @@ or supported numbered suffixes are admitted. A seekable stream buffer uses
 bounded positional reads on the same open files for validation and copying.
 CUE indexes and BlindWrite 4 offsets are relative to each member. Alcohol
 footer lists and BlindWrite 5 extents can span a single track. Numbered
-CloneCD chunks form a continuous stream. Audio contributes to address
+CloneCD chunks form a continuous stream. CCD accepts explicit TRACK indexes
+or TOC-only entries (including Aaru output), using the control flag, raw
+data headers and session lead-outs to establish track geometry. TOC-only
+images must have an exact packed or address-preserving sector count. Audio contributes to address
 checks but only data tracks reach the sector copier.
 
 Without a companion, BIN/IMG conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
