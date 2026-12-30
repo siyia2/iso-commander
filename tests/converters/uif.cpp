@@ -128,6 +128,11 @@ namespace isocmd_tests {
 		data.replace(table + 24, 24, data.substr(table + 48, 24));
 		data.replace(table + 48, 24, second);
 		check(data, std::string(100, 'A') + std::string(3996, '\0'));
+		// Reverse all entries: both input and output positions must seek backwards.
+		data = valid;
+		data.replace(table, 24, valid.substr(table + 48, 24));
+		data.replace(table + 48, 24, valid.substr(table, 24));
+		check(data, std::string(100, 'A') + std::string(3996, '\0') + std::string(123, 'B'));
 		// Move the zero block over the first sector, leaving a sparse middle sector.
 		data = valid;
 		fixtureLE(data, table + 36, 0, 4);

@@ -58,6 +58,29 @@ namespace isocmd_tests {
 			CHECK(size == 2 && output == bytes("4241"));
 		}
 
+		/** @brief Cover distance-one, overlapping and disjoint fixed DEFLATE matches. */
+		void deflateMatches() {
+			TinfTables tables{};
+			tinf_init(tables);
+			constexpr unsigned types[] = {0, 1, 2};
+			const std::pair<std::string_view, std::string_view> fixtures[] = {
+				{"73040200", "AAAA"}, {"7374024200", "ABABA"},
+				{"737472062200", "ABCABC"}, {"73747276016200", "ABCDABC"}
+			};
+			for (const auto& [hex, expected] : fixtures) {
+				const auto input = bytes(hex);
+				Bytes output(expected.size() + 8, 0xa5);
+				auto size = expected.size();
+				CHECK(tinf_uncompress(tables, output.data(), &size, input.data(), input.size(), types) == TINF_OK);
+				CHECK(size == expected.size() && std::equal(expected.begin(), expected.end(), output.begin()));
+				CHECK(std::all_of(output.begin() + size, output.end(), [](auto b) { return b == 0xa5; }));
+				std::fill(output.begin(), output.end(), 0xa5);
+				size = expected.size() - 1;
+				CHECK(tinf_uncompress(tables, output.data(), &size, input.data(), input.size(), types) != TINF_OK);
+				CHECK(std::all_of(output.begin() + expected.size() - 1, output.end(), [](auto b) { return b == 0xa5; }));
+			}
+		}
+
 		/** @brief Exercise zlib framing, exact output length and independent zlib vectors. */
 		void zlibFrames() {
 			Bytes output(1);
@@ -206,6 +229,7 @@ namespace isocmd_tests {
 	/** @brief Run the shared decoder checks without external tools or image files. */
 	void decoderBranches() {
 		deflateBounds();
+		deflateMatches();
 		zlibFrames();
 		lzmaStreams();
 		branchFilter();

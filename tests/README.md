@@ -80,7 +80,8 @@ CCD and MDF backend tests verify output bytes and progress counters at 63, 64
 and 65 sectors, spanning the first batch boundary. CCD tests also check end
 markers, invalid modes and incomplete trailing sectors at these boundaries.
 The shared decoder tests run inside `make test-converters`. They exercise raw
-DEFLATE and zlib framing, LZMA truncation and decoder reuse, x86 BCJ filter
+DEFLATE and zlib framing, distance-one and overlapping/non-overlapping match
+expansion with output-capacity guards, LZMA truncation and decoder reuse, x86 BCJ filter
 overlaps, and legacy sector descriptor and transfer errors. The compressed
 vectors are embedded, so no external codecs or image files are required.
 
@@ -106,7 +107,8 @@ UIF fixtures cover stored and zero-filled blocks, zlib-framed DEFLATE and
 LZMA (including an independently encoded x86 BCJ-filtered stream), compressed
 and raw indexes, partial final sectors, version-dependent decoder selection,
 reserved encryption-field values, encrypted and non-ISO image rejection,
-sparse sectors, overlapping and unordered writes, a zero-filled block larger
+sparse sectors, overlapping and unordered writes, backward input and output
+seeks, a zero-filled block larger
 than 64 MiB, size estimates, progress counters, malformed data, pre-cancellation
 and recursive CLI discovery. Consecutive LZMA blocks check that decoder reuse
 preserves independent stream state. A 16 KiB block of `0xff` bytes exercises

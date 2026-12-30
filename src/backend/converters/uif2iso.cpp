@@ -55,13 +55,19 @@ namespace {
 	 * @brief Reads an exact byte range from a seekable UIF input stream.
 	 *
 	 * @param[in,out] input Source binary stream.
+	 * @param[in,out] position Known stream position, or empty before the first read.
 	 * @param[in] offset Absolute byte offset in the source image.
 	 * @param[out] bytes Destination buffer determining the read length.
-	 * @return true if seeking and reading both succeed.
+	 * @return true if any required seek and the read succeed.
 	 */
-	bool uifRead(std::ifstream& input, std::uint64_t offset, std::span<std::uint8_t> bytes) {
-		return input.seekg(static_cast<std::streamoff>(offset)) &&
-			input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+	bool uifRead(std::ifstream& input, std::optional<std::uint64_t>& position,
+		std::uint64_t offset, std::span<std::uint8_t> bytes) {
+		if ((position != offset && !input.seekg(static_cast<std::streamoff>(offset))) ||
+			!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) {
+			return false;
+		}
+		position = offset + bytes.size();
+		return true;
 	}
 
 	/**
@@ -96,7 +102,8 @@ namespace {
 		}
 		const auto footer = static_cast<std::uint64_t>(end) - uifFooterSize;
 		std::array<std::uint8_t, uifFooterSize> bytes{};
-		if (!uifRead(input, footer, bytes)) {
+		std::optional<std::uint64_t> position;
+		if (!uifRead(input, position, footer, bytes)) {
 			return {};
 		}
 		const auto field = [&](std::size_t offset, std::size_t size) {
@@ -210,7 +217,8 @@ namespace {
 	 */
 	std::optional<UifBytes> readUifTable(std::ifstream& input, const UifHeader& h) {
 		std::array<std::uint8_t, 16> bytes{};
-		if (!uifRead(input, h.index, bytes)) {
+		std::optional<std::uint64_t> position;
+		if (!uifRead(input, position, h.index, bytes)) {
 			return {};
 		}
 		const auto field = [&](std::size_t off) { return uifLe(std::span(bytes).subspan(off, 4)); };
@@ -227,10 +235,10 @@ namespace {
 		if (compressed) {
 			uif_codec::CLzmaDec decoder{};
 			UifBytes encoded(static_cast<std::size_t>(payload));
-			if (!uifRead(input, h.index + 16, encoded) || !uifDecode(h, decoder, encoded, table)) {
+			if (!uifRead(input, position, h.index + 16, encoded) || !uifDecode(h, decoder, encoded, table)) {
 				return {};
 			}
-		} else if (!uifRead(input, h.index + 16, table)) {
+		} else if (!uifRead(input, position, h.index + 16, table)) {
 			return {};
 		}
 		return table;
@@ -296,13 +304,15 @@ namespace {
 	 * @param[in,out] input Source binary stream.
 	 * @param[in,out] output Destination stream positioned at the block offset.
 	 * @param[in] block Validated stored or zero-filled block descriptor.
+	 * @param[in,out] inputPosition Known source stream position.
 	 * @param[in,out] buffer Streaming storage shared across blocks of this image.
 	 * @param[in] size Writable length after final-sector padding is excluded.
 	 * @param[in,out] cancelled Optional per-operation cancellation latch.
 	 * @return true on success, false on I/O failure or cancellation.
 	 */
 	bool writeUifStored(std::ifstream& input, std::ofstream& output, const UifBlock& block,
-		UifBytes& buffer, std::uint64_t size, std::atomic<bool>* cancelled) {
+		std::optional<std::uint64_t>& inputPosition, UifBytes& buffer, std::uint64_t size,
+		std::atomic<bool>* cancelled) {
 		const auto capacity = static_cast<std::size_t>(std::min<std::uint64_t>(size, 1024 * 1024));
 		if (buffer.size() < capacity) {
 			buffer.resize(capacity);
@@ -314,7 +324,7 @@ namespace {
 			}
 			const auto length = static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(), size - pos));
 			const auto raw = static_cast<std::size_t>(pos < stored ? std::min<std::uint64_t>(length, stored - pos) : 0);
-			if (raw && !uifRead(input, block.offset + pos, std::span(buffer).first(raw))) {
+			if (raw && !uifRead(input, inputPosition, block.offset + pos, std::span(buffer).first(raw))) {
 				return false;
 			}
 			std::ranges::fill(std::span(buffer).subspan(raw, length - raw), 0);
@@ -330,7 +340,9 @@ namespace {
 	 * @brief Reconstructs the ISO by writing validated blocks at their sector offsets.
 	 *
 	 * Compressed blocks are decoded in memory; stored and zero-filled blocks are
-	 * streamed. Index order is preserved and unwritten holes remain zero-filled.
+	 * streamed. Sequential reads and writes reuse the stream positions; sparse
+	 * and unordered blocks still seek as needed. Index order is preserved and
+	 * unwritten holes remain zero-filled.
 	 * Progress counts logical file growth rather than counting overlaps twice.
 	 *
 	 * @param[in,out] input Source binary stream.
@@ -346,27 +358,29 @@ namespace {
 		std::atomic<bool>* cancelled) {
 		uif_codec::CLzmaDec decoder{};
 		UifBytes encoded, decoded, buffer;
-		std::uint64_t extent = 0;
+		std::optional<std::uint64_t> inputPosition;
+		std::uint64_t extent = 0, outputPosition = 0;
 		for (const auto& block : blocks) {
 			if (GlobalState::observeCancellation(cancelled)) {
 				return false;
 			}
 			const auto offset = block.sector * uifSector;
 			const auto size = uifBlockSize(h, block);
-			if (!output.seekp(static_cast<std::streamoff>(offset))) {
+			if (outputPosition != offset && !output.seekp(static_cast<std::streamoff>(offset))) {
 				return false;
 			}
 			if (block.type == 5) {
 				encoded.resize(static_cast<std::size_t>(block.stored));
 				decoded.resize(static_cast<std::size_t>(block.count * uifSector));
-				if (!uifRead(input, block.offset, encoded) || !uifDecode(h, decoder, encoded, decoded) ||
+				if (!uifRead(input, inputPosition, block.offset, encoded) || !uifDecode(h, decoder, encoded, decoded) ||
 					GlobalState::observeCancellation(cancelled) ||
 					!output.write(reinterpret_cast<const char*>(decoded.data()), static_cast<std::streamsize>(size))) {
 					return false;
 				}
-			} else if (!writeUifStored(input, output, block, buffer, size, cancelled)) {
+			} else if (!writeUifStored(input, output, block, inputPosition, buffer, size, cancelled)) {
 				return false;
 			}
+			outputPosition = offset + size;
 			// Report logical file growth, including sparse holes, without counting overlaps twice.
 			const auto next = std::max(extent, offset + size);
 			if (completed) {

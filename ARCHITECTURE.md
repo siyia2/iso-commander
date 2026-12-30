@@ -710,7 +710,16 @@ Two named modules in `modules/isocmd/backend/converters/decoding/` contain reusa
 
 UIF reuses LZMA decoder storage across data blocks and resets the decoder for
 each independent stream. Stored and zero-filled blocks share a per-image
-streaming buffer that grows to at most 1 MiB. For zlib streams, the shared
+streaming buffer that grows to at most 1 MiB. Sequential UIF reads and writes
+reuse tracked stream positions, seeking only for discontinuities while retaining
+index order and last-write-wins semantics. The shared DEFLATE decoder uses
+`std::fill_n` for distance-one matches, `std::copy_n` for non-overlapping
+matches and forward byte-wise expansion for other overlapping matches.
+Explicit `memcpy` and `memset` calls in DEFLATE match expansion caused
+converter test failures in static musl LTO builds; the standard algorithms
+passed those tests. A similar explicit `memcpy` issue was previously observed
+with Alpine GCC 15.2 static LTO in the MDF converter. The underlying cause
+of the DEFLATE failures has not been established. For zlib streams, the shared
 decoder computes Adler-32 over the decoded bytes, reducing both sums modulo
 65,521 after each batch of up to 5,552 bytes.
 

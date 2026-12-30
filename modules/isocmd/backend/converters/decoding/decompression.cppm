@@ -713,6 +713,26 @@ namespace isocmd_decompression {
 		return TINF_OK;
 	}
 
+	/** @brief Expand a validated match without changing overlapping-copy semantics. */
+	static void tinf_copy_match(std::uint8_t* dest, int length, int offs) {
+		// Avoid explicit memcpy and memset calls here: static musl LTO builds
+		// failed decoder tests with either call. Alpine GCC 15.2 static LTO
+		// builds were previously observed to eliminate memcpy in the MDF
+		// converter, leaving the output buffer zeroed. Standard algorithms
+		// passed the static converter tests for this decoder.
+		if (offs == 1) {
+			const auto value = dest[-1];
+			std::fill_n(dest, length, value);
+		} else if (offs >= length) {
+			std::copy_n(dest - offs, length, dest);
+		} else {
+			// Overlapping matches must consume newly produced bytes.
+			for (int i = 0; i < length; ++i) {
+				dest[i] = dest[i-offs];
+			}
+		}
+	}
+
 	/**
 	 * @brief Expand literals and length-distance pairs until the end of the block.
 	 */
@@ -746,9 +766,7 @@ namespace isocmd_decompression {
 					(*d->destLen+length) > d->destSize) {
 					return TINF_DATA_ERROR;
 				}
-				for (int i = 0; i < length; ++i) {
-					d->dest[i] = d->dest[i-offs];
-				}
+				tinf_copy_match(d->dest, length, offs);
 				d->dest += length; *d->destLen += length;
 			}
 		}
