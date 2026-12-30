@@ -11,6 +11,7 @@
 module isocmd.backend.converters.mdf2iso;
 
 import std;
+import isocmd.backend.converters.shared.descriptors;
 import isocmd.backend.converters.decoding.sessions;
 import isocmd.backend.infra.cancellation;
 
@@ -206,6 +207,9 @@ bool convertMdfToIso(
 	const std::string& mdfPath,
 	const std::string& isoPath,
 	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
+	if (const auto result = isocmd_descriptors::convert(mdfPath, isoPath, completedBytes, cancelled)) {
+		return *result;
+	}
 	if (consumeCancellationFlag(cancelled)) {
 		return false;
 	}

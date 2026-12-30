@@ -110,7 +110,10 @@ volume size adjustment, exact bytes, estimates, progress, pre-cancellation
 and rejection of overlapping addresses or inconsistent track counts.
 The same filesystem is wrapped in BIN, IMG, MDF, B5I, BWI, PDI, DAA,
 GBI and UIF fixtures to verify exact bytes, output estimates and progress.
-PDI cases include a third session, a descriptor inside the first volume
+Mixed-mode CUE, CCD, MDS, BWT, B5T, NRG (DAO and TAO) and CDI fixtures
+put audio between Mode 1 and Mode 2 Form 1 volumes. They check exact
+payloads, logical progress, estimates and rejection of truncated companions.
+PDI cases include a third session, nonzero gaps, a descriptor inside the first volume
 that must be ignored and a damaged appended volume that must fail cleanly.
 UIF fixtures cover stored and zero-filled blocks, zlib-framed DEFLATE and
 LZMA (including an independently encoded x86 BCJ-filtered stream), compressed

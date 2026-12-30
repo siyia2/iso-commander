@@ -41,6 +41,19 @@ export namespace isocmd_legacy_sector {
 		 */
 		std::uint64_t outputBytes() const { return count * legacyPayload; }
 
+		/** @brief Check raw Mode 1 or duplicated XA Form 1 subheaders. */
+		bool validSector(const char* sector) const {
+			if (offset != 8 && (std::string_view(sector, 12) != legacySync ||
+				sector[15] != (offset == 24 ? 2 : 1))) {
+				return false;
+			}
+			if (offset == 16) {
+				return true;
+			}
+			const auto* xa = sector + offset - 8;
+			return !(xa[2] & 0x20) && std::equal(xa, xa + 4, xa + 4);
+		}
+
 		/** @brief Validate raw sectors and copy their payloads to separate output storage. */
 		std::size_t pack(std::span<const char> batch, char* payload) const {
 			const auto available = batch.size() / stride;
@@ -49,7 +62,7 @@ export namespace isocmd_legacy_sector {
 			}
 			for (std::size_t i = 0; i < available; ++i) {
 				const char* sector = batch.data() + i * stride;
-				if (std::string_view(sector, 12) != legacySync || sector[15] != 1) {
+				if (!validSector(sector)) {
 					return i;
 				}
 				std::copy_n(sector + offset, legacyPayload, payload + i * legacyPayload);

@@ -663,7 +663,7 @@ finish, the controller imports new and existing regular ISO paths in one batch.
 
 | **Input formats** | **Backend implementation** |
 | ----------------- | -------------------------- |
-| BIN / IMG (raw data, not textual descriptors) | [`ccd2iso.cpp`](src/backend/converters/ccd2iso.cpp) |
+| BIN / IMG (optional CUE / CCD companions) | [`ccd2iso.cpp`](src/backend/converters/ccd2iso.cpp) |
 | MDF | [`mdf2iso.cpp`](src/backend/converters/mdf2iso.cpp) |
 | NRG | [`nrg2iso.cpp`](src/backend/converters/nrg2iso.cpp) |
 | DAA / GBI | [`daa2iso.cpp`](src/backend/converters/daa2iso.cpp) |
@@ -674,7 +674,14 @@ finish, the controller imports new and existing regular ISO paths in one batch.
 
 The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.backend.converters.api` in separate files. DAA and MDF own their entry points and format-specific types.
 The CCD backend also imports `isocmd.backend.converters.ccd2iso` for format-specific types.
-BIN/IMG conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
+[`shared/descriptors.cpp`](src/backend/converters/shared/descriptors.cpp) reads
+same-stem CUE, CCD, MDS, B5T and BWT companions for the CCD, MDF and BlindWrite
+backends. Estimation and extraction share a single-file track plan. A missing
+companion permits ordinary extraction. An invalid companion fails the job.
+The parser never opens embedded paths. Audio contributes to address checks
+but only data tracks reach the sector copier.
+
+Without a companion, BIN/IMG conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
 sector. A leading end marker or a short first sector fails before output creation.
 After valid data, an end marker stops conversion and an incomplete trailing sector
 is ignored.
@@ -696,13 +703,13 @@ Three named modules in `modules/isocmd/backend/converters/decoding/` contain reu
   and cancellation-aware extraction for B5I/BWI, CDI and PDI. Each conversion
   reads up to 64 sectors at a time into one reusable allocation (at most 281 KiB).
   Cooked sectors pass through directly. Raw sectors retain individual sync and
-  Mode 1 checks before copying payloads into a separate region. Progress counts bytes written,
+  Mode 1 or XA Form 1 checks before copying payloads into a separate region. Progress counts bytes written,
   including the valid prefix before a malformed sector. Short reads and invalid
   sectors fail conversion and trigger output cleanup. Format-specific detection
   remains in each backend. The module imports `std` and
   `isocmd.backend.infra.cancellation`.
 - [`sessions.cppm`](modules/isocmd/backend/converters/decoding/sessions.cppm)
-  maps NRG and CDI data tracks to absolute ISO 9660 sectors. The backends
+  maps companion, NRG and CDI data tracks to absolute ISO 9660 sectors. The backends
   parse session tables, then share geometry and root directory checks for
   both estimation and conversion. Extraction reuses the legacy sector copier,
   seeks over gaps and places the last descriptor set at sector 16. The
@@ -711,9 +718,8 @@ Three named modules in `modules/isocmd/backend/converters/decoding/` contain reu
   The other data converters call `Image::finishFlat()` on their open output
   before closing. They preserve the original decoded length. When a complete
   ISO 9660 volume ends before the end of the image, the probe follows
-  zero-filled gaps to the next descriptor set and checks its absolute root
-  directory address. It inspects at most 16384 sectors per gap and stops at
-  the first unrelated nonzero block. The descriptor rewrite happens only
+  sector boundaries across gaps to the next descriptor set and checks its absolute root
+  directory address. It inspects at most 16384 sectors per gap. The descriptor rewrite happens only
   after the chain validates. MDF audio bypasses this step. No output path
   is reopened, and publication still belongs to the batch dispatcher.
 - [`decompression.cppm`](modules/isocmd/backend/converters/decoding/decompression.cppm)

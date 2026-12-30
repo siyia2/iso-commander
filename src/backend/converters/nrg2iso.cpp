@@ -44,6 +44,7 @@ namespace {
 	struct NrgRange {
 		std::uint64_t offset, size;
 		std::optional<std::uint64_t> lba = {};
+		unsigned stride = 2048, mode = 1;
 	};
 
 	constexpr std::uint64_t legacyOffset = 307200;
@@ -76,29 +77,38 @@ namespace {
 			std::memcmp(bytes.data(), "\x01" "CD001" "\x01\x00", 8) == 0;
 	}
 
-	/**
-	 * @brief Extract the data range described by a disc-at-once track record.
-	 */
-	std::optional<NrgRange> nrgDao(std::ifstream& in, std::uint64_t pos, std::uint64_t size, std::size_t width) {
-		if (size != 22 + 18 + 3 * width) {
+	/** @brief Translate Nero recording modes to CD sector geometry. */
+	bool nrgMode(NrgRange& track, std::uint64_t mode) {
+		switch (mode) {
+			case 0: case 2: return true;
+			case 3: track.stride = 2336; track.mode = 2; break;
+			case 5: track.stride = 2352; break;
+			case 6: track.stride = 2352; track.mode = 2; break;
+			case 7: track.stride = 2352; track.mode = 0; break;
+			case 15: track.stride = 2448; break;
+			case 16: track.stride = 2448; track.mode = 0; break;
+			case 17: track.stride = 2448; track.mode = 2; break;
+			default: return false;
+		}
+		return true;
+	}
+
+	/** @brief Parse DAO index 1 byte offsets independently of cue-sheet addresses. */
+	std::optional<NrgRange> nrgDao(std::ifstream& in, std::uint64_t pos, std::size_t width) {
+		std::array<unsigned char, 42> bytes{};
+		if (!nrgRead(in, pos, std::span(bytes).first(18 + 3 * width))) {
 			return {};
 		}
-		std::array<unsigned char, 64> bytes{};
-		if (!nrgRead(in, pos, std::span(bytes).first(size))) {
-			return {};
-		}
-		const auto entry = std::span(bytes).subspan(22);
-		if (bytes[20] != bytes[21] || nrgBe(entry.subspan(12, 2)) != 2048 ||
-			(entry[14] != 0 && entry[14] != 2)) {
-			return {};
-		}
+		const auto entry = std::span(bytes);
 		const auto pregap = nrgBe(entry.subspan(18, width));
 		const auto start = nrgBe(entry.subspan(18 + width, width));
 		const auto end = nrgBe(entry.subspan(18 + 2 * width, width));
-		if (pregap > start || end <= start) {
+		NrgRange track{start, end - start};
+		if (pregap > start || end <= start || !nrgMode(track, entry[14]) ||
+			nrgBe(entry.subspan(12, 2)) != track.stride) {
 			return {};
 		}
-		return NrgRange{start, end - start};
+		return track;
 	}
 
 	/**
@@ -115,10 +125,10 @@ namespace {
 		}
 		const auto entry = std::span(bytes);
 		const auto mode = nrgBe(entry.subspan(2 * width, 4));
-		if (mode != 0 && mode != 2) {
+		NrgRange range{nrgBe(entry.first(width)), nrgBe(entry.subspan(width, width))};
+		if (!nrgMode(range, mode)) {
 			return {};
 		}
-		NrgRange range{nrgBe(entry.first(width)), nrgBe(entry.subspan(width, width))};
 		if (id != "TINF") {
 			range.lba = nrgBe(entry.subspan(2 * width + 4, 4));
 		}
@@ -138,8 +148,8 @@ namespace {
 	std::optional<NrgRange> nrgTrack(std::ifstream& in, std::uint64_t pos, std::uint64_t size,
 		std::string_view id, std::uint64_t metadata) {
 		const auto track = (id == "DAOI" || id == "DAOX")
-			? nrgDao(in, pos, size, id == "DAOX" ? 8 : 4) : nrgTao(in, pos, size, id);
-		if (!track || !track->size || track->size % 2048 || track->offset > metadata ||
+			? nrgDao(in, pos, id == "DAOX" ? 8 : 4) : nrgTao(in, pos, size, id);
+		if (!track || !track->size || track->size % track->stride || track->offset > metadata ||
 			track->size > metadata - track->offset) {
 			return {};
 		}
@@ -149,28 +159,80 @@ namespace {
 	/** @brief Keep the legacy single-track path and require unambiguous multi-session geometry. */
 	struct NrgTable {
 		std::vector<NrgRange> tracks;
-		unsigned sessions = 0;
+		unsigned declared = 0;
+		std::vector<std::uint64_t> addresses;
 
-		/** @brief Accept one data track per session, including packed TAO records. */
+		/** @brief Read index 1 addresses from CUES (BCD MSF) or CUEX (LBA). */
+		bool cue(std::ifstream& in, std::uint64_t pos, std::uint64_t size, bool wide) {
+			if (size % 8 || size > 8 * 1024) {
+				return false;
+			}
+			for (std::uint64_t i = 0; i < size; i += 8) {
+				std::array<unsigned char, 8> entry{};
+				if (!nrgRead(in, pos + i, entry)) {
+					return false;
+				}
+				if (!entry[1] || entry[1] == 0xaa || entry[2] != 1) {
+					continue;
+				}
+				if (addresses.size() == 99) {
+					return false;
+				}
+				if (wide) {
+					addresses.push_back(nrgBe(std::span(entry).last(4)));
+				} else {
+					const auto bcd = [](unsigned n) { return 10 * (n >> 4) + (n & 15); };
+					const auto frames = (bcd(entry[5]) * 60 + bcd(entry[6])) * 75 + bcd(entry[7]);
+					if (frames < 150 || bcd(entry[6]) >= 60 || bcd(entry[7]) >= 75) {
+						return false;
+					}
+					addresses.push_back(frames - 150);
+				}
+			}
+			return true;
+		}
+
+		/** @brief Locate the first record and reject ambiguous table widths. */
+		static std::uint64_t recordWidth(std::ifstream& in, std::string_view id,
+			std::uint64_t& pos, std::uint64_t& size) {
+			if (id == "DAOI" || id == "DAOX") {
+				std::array<unsigned char, 22> header{};
+				if (size < 22 || !nrgRead(in, pos, header) || header[21] < header[20]) {
+					return 0;
+				}
+				pos += 22;
+				size -= 22;
+				const auto width = id == "DAOX" ? 42u : 30u;
+				return size == width * (1 + header[21] - header[20]) ? width : 0;
+			}
+			if (id != "ETN2") {
+				return id == "ETNF" ? 20 : 12;
+			}
+			if (size % 28 == 0 && size % 32 == 0) {
+				return 0;
+			}
+			return size % 32 == 0 ? 32 : 28;
+		}
+
+		/** @brief Accumulate declared tracks and their physical ranges. */
 		bool add(std::ifstream& in, std::uint64_t pos, std::uint64_t size, std::string_view id,
 			std::uint64_t metadata) {
 			if (id == "SINF") {
 				std::array<unsigned char, 4> count{};
-				return size == 4 && nrgRead(in, pos, count) && nrgBe(count) == 1 && ++sessions <= 99;
+				if (size != 4 || !nrgRead(in, pos, count) || !nrgBe(count) || nrgBe(count) > 99 - declared) {
+					return false;
+				}
+				declared += static_cast<unsigned>(nrgBe(count));
+				return true;
+			}
+			if (id == "CUEX" || id == "CUES") {
+				return cue(in, pos, size, id == "CUEX");
 			}
 			if (!isNrgTrackChunk(id)) {
 				return true;
 			}
-			auto width = size;
-			if (id == "ETNF") {
-				width = 20;
-			} else if (id == "ETN2") {
-				if (size % 28 == 0 && size % 32 == 0) {
-					return false;
-				}
-				width = size % 32 == 0 ? 32 : 28;
-			}
-			if (!width || size % width || size / width > 99 - tracks.size()) {
+			const auto width = recordWidth(in, id, pos, size);
+			if (!width || !size || size % width || size / width > 99 - tracks.size()) {
 				return false;
 			}
 			for (std::uint64_t i = 0; i < size; i += width) {
@@ -183,19 +245,25 @@ namespace {
 			return true;
 		}
 
-		/** @brief Map each TAO record to its advertised disc address. */
+		/** @brief Map each data or audio record to its advertised disc address. */
 		std::optional<NrgRange> resolve(std::ifstream& in, isocmd_sessions::Image& image) const {
-			if (tracks.empty() || (sessions && sessions != tracks.size())) {
+			if (tracks.empty() || (declared && declared != tracks.size())) {
 				return {};
 			}
-			if (tracks.size() == 1) {
+			if (tracks.size() == 1 && tracks.front().stride == 2048) {
 				return tracks.front();
 			}
-			if (!sessions) {
+			if (!addresses.empty() && addresses.size() != tracks.size()) {
 				return {};
 			}
-			for (const auto& track : tracks) {
-				if (!track.lba || !image.append({{0, track.size / 2048, 2048, 0, track.offset}, *track.lba})) {
+			for (std::size_t i = 0; i < tracks.size(); ++i) {
+				const auto& track = tracks[i];
+				if (!track.lba && addresses.empty() && tracks.size() != 1) {
+					return {};
+				}
+				const auto lba = track.lba.value_or(addresses.empty() ? 0 : addresses[i]);
+				if (!image.add(track.offset, track.size / track.stride, lba, track.stride,
+					track.mode, track.offset + track.size)) {
 					return {};
 				}
 			}

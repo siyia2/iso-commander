@@ -507,8 +507,7 @@ dependency-free decompression module.
 Danny Kurniawan and Kerry Harris (upstream GPL-2.0-or-later).
 Converts CloneCD and compatible raw sector images (BIN and IMG).
 Extracts 2048-byte data payloads from 2352-byte Mode 1 and Mode 2
-Form 1 sectors. Textual CCD descriptors, audio and subchannel data
-are not supported.
+Form 1 sectors. Companion CUE and CCD track tables are detected automatically.
 .TP
 .B mdf2iso
 Salvatore Santagati (upstream GPL-2.0-or-later).
@@ -516,16 +515,16 @@ Converts Alcohol 120% MDF images with 2352-byte or 2448-byte raw
 data sectors by extracting their 2048-byte payloads. Also supports
 2352-byte audio payload extraction from 2448-byte sectors.
 Audio extraction does not produce a mountable ISO filesystem.
-MDS descriptor parsing and CUE generation are not supported.
+A companion MDS version 1 CD track table can supply offsets and lengths.
 .TP
 .B nrg2iso
 Grégory Kokanosky (upstream GPL-3.0-or-later).
 Converts single-track cooked data NRG images using NERO/NER5 metadata
 to exclude container headers and trailers. Footerless legacy images require
 an ISO signature at the traditional 300 KiB data offset.
-Multisession conversion requires one cooked data track per session,
-SINF session counts and unambiguous ETNF or ETN2 records with disc addresses.
-Raw NRG tracks and multisession DAO images are unsupported.
+For mixed-mode and multisession images, ETNF and ETN2 supply track
+addresses. DAOI and DAOX use CUES or CUEX index 1 positions. Cooked and
+raw data tracks are supported. Ambiguous record widths are rejected.
 .TP
 .B daa2iso
 Luigi Auriemma (upstream GPL-2.0-or-later).
@@ -555,8 +554,8 @@ exclude trailing descriptors and preserve complete sectors.
 Recognizes ISO 9660 and UDF data images.
 Images without a recognized footer are limited to the declared ISO 9660
 volume; extra sectors, including possible padding, are omitted.
-CDI 3.5 multisession images require one Mode 1 track per session,
-two indices, matching track lengths and no per-track CD-Text.
+CDI 3.5 mixed-mode and multisession tables require two indices per track,
+matching track lengths and no per-track CD-Text.
 When an ISO 9660 volume descriptor is present, its declared volume must
 fit the available complete sectors.
 .TP
@@ -574,25 +573,38 @@ and ISO Commander (Siyia); used for DEFLATE decompression.
 .TP
 .B LZMA and x86 BCJ
 Igor Pavlov (public domain). Adapted from the LZMA SDK.
+.SS Mixed-mode and multisession conversion
+Select the image file. The converter automatically checks for a regular
+file with the same base name and a lowercase or uppercase descriptor suffix.
+Supported pairs are BIN/CUE, IMG/CCD, MDF/MDS, B5I/B5T and BWI/BWT.
+For example, select disc.bin with disc.cue in the same directory.
+Descriptors are limited to 4 MiB. Symlinks, conflicting companions and
+malformed or unsupported tables fail conversion. No additional image files
+are opened from descriptor paths.
 .PP
-Multisession conversion produces one ISO showing the last recognized
-session. Files still referenced from earlier sessions remain accessible.
-Older file data can remain in the output even if the last session hides it.
-The first track must start at block zero. The first and last sessions
-must have ISO 9660 descriptors with 2048-byte blocks and root directories
-in their own tracks. The last descriptor set must fit in the original
-descriptor area. The limits are 99 sessions and 450000 logical sectors.
-Audio, mixed-mode and UDF-only multisession layouts are unsupported.
+CUE requires a single matching BINARY file with TRACK and INDEX 01 entries.
+INDEX 00, PREGAP and POSTGAP are supported. CCD uses TRACK sections with
+MODE and INDEX 1, plus TOC positions when supplied. MDS requires CD track
+index records. BlindWrite 5 requires a single data extent. BlindWrite 4
+uses 2352-byte tracks. Split images are unsupported in these readers.
 .PP
-BIN, IMG, MDF data, B5I, BWI, PDI, DAA, GBI and UIF can expose appended
-ISO 9660 sessions when decoding preserves the original 2048-byte sector
-positions. After each declared volume, the converter checks up to 16384
-sectors of zero padding for the next descriptor set, including the
-16 zero sectors at the start of the next session. Each root must use
-absolute disc addresses. Gaps omitted from the image, nonzero system
-areas in later sessions and external track descriptors are unsupported.
-When no appended session is recognized, ordinary extraction applies.
-A recognized but inconsistent appended descriptor set fails conversion.
+The output exposes the last ISO 9660 data volume. Data tracks may use
+Mode 1 or Mode 2 Form 1. Audio positions before or between data tracks
+are left empty. Trailing audio is omitted. No audio files are created.
+Older data may remain in the output even when hidden by the latest directory.
+The root directories of the first and last data volumes must lie inside
+their respective tracks. Logical blocks must be 2048 bytes. The last
+descriptor set must fit at sector 16 without overwriting file data.
+Track tables are limited to 99 tracks and 450000 sectors.
+.PP
+Without a track table, BIN, IMG, MDF data, B5I, BWI, PDI, DAA, GBI and
+UIF can expose appended volumes when decoding retains absolute sector
+positions. The converter checks up to 16384 sectors beyond each declared
+volume for a later descriptor set. Gap contents may be nonzero. This
+search does not reconstruct missing sectors or identify audio, and
+raw sectors must still satisfy the decoder's format requirements.
+If no appended session is recognized, ordinary extraction applies.
+An inconsistent appended descriptor set fails conversion.
 .SH AUTHOR
 Written by Eutychios Dimtsas (Siyia).
 .SH BUGS

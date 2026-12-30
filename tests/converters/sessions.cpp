@@ -145,6 +145,185 @@ namespace isocmd_tests {
 		return raw;
 	}
 
+	/** @brief Two ISO volumes separated by 40 sectors of audio. */
+	static std::string mixedRaw() {
+		return sessionRaw(dataSession(0), "bin") + std::string(40 * 2352, 'A') + sessionRaw(dataSession(64), "img");
+	}
+
+	/** @brief Build a three-track Alcohol descriptor with external index records. */
+	static std::string mixedMds() {
+		std::string table(376, '\0');
+		table.replace(0, 16, "MEDIA DESCRIPTOR");
+		table[16] = table[20] = 1;
+		fixtureLE(table, 80, 88, 4);
+		table[96] = table[100] = 1;
+		table[98] = table[102] = 3;
+		fixtureLE(table, 108, 112, 4);
+		for (unsigned i : {0u, 1u, 2u}) {
+			const auto pos = 112 + i * 80;
+			const auto start = i == 2 ? 64 : i * 24;
+			table[pos] = static_cast<char>(i == 0 ? 0xaa : i == 1 ? 0xa9 : 0xac);
+			table[pos + 4] = static_cast<char>(i + 1);
+			fixtureLE(table, pos + 12, 352 + i * 8, 4);
+			fixtureLE(table, pos + 16, 2352, 2);
+			fixtureLE(table, pos + 36, start, 4);
+			fixtureLE(table, pos + 40, start * 2352, 8);
+			fixtureLE(table, pos + 48, 1, 4);
+			fixtureLE(table, 356 + i * 8, i == 1 ? 40 : 24, 4);
+		}
+		return table;
+	}
+
+	/** @brief BlindWrite 4 records include variable-length metadata strings. */
+	static std::string mixedBwt() {
+		std::string table(60, '\0');
+		table.replace(0, 19, "BLINDWRITE TOC FILE");
+		fixtureLE(table, 43, 3, 4);
+		for (unsigned i : {0u, 1u, 2u}) {
+			const auto start = i == 2 ? 64 : i * 24;
+			std::string track(59, '\0');
+			fixtureLE(track, 0, start * 2352, 4);
+			track[13] = 1;
+			track[17] = i == 0 ? 1 : i == 1 ? 0 : 2;
+			track[19] = static_cast<char>(i + 1);
+			fixtureLE(track, 28, 150, 4);
+			fixtureLE(track, 38, start + (i == 1 ? 40 : 24), 4);
+			fixtureLE(track, 47, start, 4);
+			table.append(4, '\0');
+			table += track;
+			table.append(60, '\0');
+		}
+		return table;
+	}
+
+	/** @brief BlindWrite 5 with one file extent and a session containing three tracks. */
+	static std::string mixedB5t() {
+		std::string table(340, '\0');
+		table.replace(0, 16, "BWT5 STREAM SIGN");
+		table[50] = table[260] = 1;
+		fixtureLE(table, 272, 88 * 2352, 4);
+		fixtureLE(table, 312, 88, 4);
+		table[324] = table[336] = 1;
+		table[326] = table[338] = 3;
+		for (unsigned i : {0u, 1u, 2u}) {
+			std::string track(72, '\0');
+			track[0] = i == 0 ? 2 : i == 1 ? 1 : 4;
+			track[12] = static_cast<char>(i + 1);
+			fixtureLE(track, 42, i == 2 ? 64 : i * 24, 4);
+			fixtureLE(track, 46, i == 1 ? 40 : 24, 4);
+			table += track;
+		}
+		table.append(4, '\0');
+		return table + "BWT5 STREAM FOOT";
+	}
+
+	/** @brief Nero track-at-once or disc-at-once metadata over identical sector bytes. */
+	static std::string mixedNrg(bool dao) {
+		auto image = mixedRaw();
+		const auto end = image.size();
+		const auto be = [&](unsigned value) {
+			for (int shift = 24; shift >= 0; shift -= 8) {
+				image.push_back(static_cast<char>(value >> shift));
+			}
+		};
+		if (dao) {
+			image += "CUEX";
+			be(24);
+			for (unsigned i : {0u, 1u, 2u}) {
+				be(0x41000100 + ((i + 1) << 16));
+				be(i == 2 ? 64 : i * 24);
+			}
+			image += "DAOI";
+			be(112);
+			image.append(20, '\0');
+			image.append("\1\3", 2);
+		} else {
+			image += "ETNF";
+			be(60);
+		}
+		for (unsigned i : {0u, 1u, 2u}) {
+			const auto start = i == 2 ? 64 : i * 24;
+			const auto count = i == 1 ? 40 : 24;
+			const auto mode = i == 0 ? 5 : i == 1 ? 7 : 6;
+			if (dao) {
+				image.append(12, '\0');
+				image.append("\x09\x30", 2);
+				be(mode << 24);
+				be(start * 2352);
+				be(start * 2352);
+				be((start + count) * 2352);
+			} else {
+				be(start * 2352);
+				be(count * 2352);
+				be(mode);
+				be(start);
+				be(0);
+			}
+		}
+		image.append("SINF\0\0\0\4\0\0\0\3END!\0\0\0\0NERO", 24);
+		be(static_cast<unsigned>(end));
+		return image;
+	}
+
+	/** @brief One CDI 3.5 session with Mode 1, audio and XA Form 1. */
+	static std::string mixedCdi() {
+		std::string table(16, '\0');
+		table[0] = 1;
+		table[2] = 3;
+		for (unsigned i : {0u, 1u, 2u}) {
+			std::string t(236, '\0');
+			t[0] = t[1] = '\xff';
+			t[48] = 2;
+			t[54] = t[84] = t[113] = i == 1 ? 40 : 24;
+			t[64] = i == 0 ? 1 : i == 1 ? 0 : 2;
+			t[76] = static_cast<char>(i);
+			t[80] = static_cast<char>(i == 2 ? 64 : i * 24);
+			t[104] = 2;
+			t[230] = i != 2;
+			table += t;
+		}
+		table.append(15 + 0x5f + 4, '\0');
+		fixtureLE(table, table.size() - 8, 0x80000006, 4);
+		fixtureLE(table, table.size() - 4, table.size(), 4);
+		return mixedRaw() + table;
+	}
+
+	/** @brief Extract data on both sides of audio and reject damaged companion metadata. */
+	static void checkMixed(const fs::path& dir, const fs::path& output, const std::string& expected) {
+		const auto check = [&](std::string ext, auto convert, const std::string& raw,
+			std::string suffix = {}, std::string table = {}) {
+			const auto input = (dir / ("mixed." + ext)).string();
+			const auto side = dir / ("mixed." + suffix);
+			const auto format = conversionFormat(ext).value();
+			writeFile(input, raw);
+			if (!suffix.empty()) {
+				writeFile(side, table);
+			}
+			std::atomic<std::size_t> completed{0};
+			CHECK(estimateConversionBatchBytes({input}, format) == expected.size());
+			CHECK(convert(input, output.string(), &completed, nullptr));
+			CHECK(completed == expected.size() && readFile(output) == expected);
+			fs::remove(output);
+			if (!suffix.empty()) {
+				writeFile(side, table.substr(0, 6));
+				CHECK(!estimateConversionBatchBytes({input}, format));
+				CHECK(!convert(input, output.string(), nullptr, nullptr) && !fs::exists(output));
+				fs::remove(side);
+			}
+		};
+		check("bin", convertCcdToIso, mixedRaw(), "CUE", "FILE \"mixed.bin\" BINARY\n"
+			"TRACK 01 MODE1/2352\n INDEX 01 00:00:00\nTRACK 02 AUDIO\n INDEX 01 00:00:24\n"
+			"TRACK 03 MODE2/2352\n INDEX 01 00:00:64\n");
+		check("img", convertCcdToIso, mixedRaw(), "ccd", "[CloneCD]\nVersion=3\n"
+			"[TRACK 1]\nMODE=1\nINDEX 1=0\n[TRACK 2]\nMODE=0\nINDEX 1=24\n[TRACK 3]\nMODE=2\nINDEX 1=64\n");
+		check("mdf", convertMdfToIso, mixedRaw(), "mds", mixedMds());
+		check("bwi", convertB5iToIso, mixedRaw(), "bwt", mixedBwt());
+		check("b5i", convertB5iToIso, mixedRaw(), "b5t", mixedB5t());
+		check("nrg", convertNrgToIso, mixedNrg(false));
+		check("nrg", convertNrgToIso, mixedNrg(true));
+		check("cdi", convertCdiToIso, mixedCdi());
+	}
+
 	/** @brief Verify each converter on the same logical disc, including compressed containers. */
 	static void checkFlatSessions(const fs::path& dir, const fs::path& output, const std::string& expected) {
 		auto data = dataSession(0) + std::string(40 * 2048, '\0') + dataSession(64);
@@ -175,6 +354,11 @@ namespace isocmd_tests {
 		for (bool gbi : {false, true}) {
 			check(gbi ? "gbi" : "daa", makeDaaFixture(true, gbi, chunks, data.size()), convertDaaToIso, expected);
 		}
+		auto nonzero = data;
+		nonzero.replace(24 * 2048, 40 * 2048, 40 * 2048, 'G');
+		auto visible = expected;
+		visible.replace(24 * 2048, 40 * 2048, 40 * 2048, 'G');
+		check("pdi", header + nonzero, convertPdiToIso, visible);
 		// Three consecutive sessions with an absolute volume size in the final descriptor.
 		auto third = dataSession(128);
 		third[16 * 2048 + 80] = third[16 * 2048 + 87] = static_cast<char>(152);
@@ -200,6 +384,7 @@ namespace isocmd_tests {
 		expected.replace(16 * 2048, 2048, last, 16 * 2048, 2048);
 		expected[16 * 2048 + 80] = expected[16 * 2048 + 87] = 88;
 		checkFlatSessions(dir, output, expected);
+		checkMixed(dir, output, expected);
 		for (bool cdi : {false, true}) {
 			const auto path = (dir / (cdi ? "sessions.cdi" : "sessions.nrg")).string();
 			const auto estimate = cdi ? estimateCdiIsoBytes : estimateNrgIsoBytes;

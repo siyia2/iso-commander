@@ -16,10 +16,12 @@ export namespace isocmd_sessions {
 		std::uint64_t lba;
 	};
 
-	/** @brief A bounded set of CD sessions with one data track per session. */
+	/** @brief Ordered CD data tracks with audio and pregaps omitted. */
 	class Image {
 		using Block = std::array<unsigned char, 2048>;
 		std::vector<Track> tracks;
+		std::uint64_t physicalEnd = 0, logicalEnd = 0;
+		unsigned entries = 0;
 		std::vector<Block> descriptors;
 
 		/** @brief Read one logical block without crossing a track boundary. */
@@ -111,7 +113,7 @@ export namespace isocmd_sessions {
 			return out.good();
 		}
 
-		/** @brief Look only through zero padding beyond a declared volume, never through file data. */
+		/** @brief Search sector boundaries beyond the declared volume, including nonzero gaps. */
 		static std::uint64_t nextStart(std::istream& in, std::uint64_t end, std::uint64_t count,
 			std::atomic<bool>* cancelled) {
 			if (end + 19 > count) {
@@ -128,9 +130,8 @@ export namespace isocmd_sessions {
 				}
 				for (std::size_t i = 0; i < batch; ++i, ++sector) {
 					const auto* block = buffer.data() + i * 2048;
-					if (std::any_of(block, block + 2048, [](auto byte) { return byte != 0; })) {
-						const bool descriptor = block[0] <= 1 && !std::memcmp(block + 1, "CD001\x01", 6);
-						return descriptor && sector >= end + 16 ? sector - 16 : 0;
+					if (sector >= end + 16 && block[0] <= 1 && !std::memcmp(block + 1, "CD001\x01", 6)) {
+						return sector - 16;
 					}
 				}
 			}
@@ -163,6 +164,12 @@ export namespace isocmd_sessions {
 				(sessions == 1 || writeSet(file, set, cancelled));
 		}
 
+		/** @brief Only raw sectors carry audio. A 2336-byte sector starts at the XA subheader. */
+		static bool validStride(std::size_t stride, unsigned mode) {
+			return stride == 2352 || stride == 2368 || stride == 2448 ||
+				(stride == 2048 && mode) || (stride == 2336 && mode == 2);
+		}
+
 	public:
 		/** @brief Expose appended ISO sessions when decoding already preserves disc addresses.
 		 * Only inspect the open output. Unrelated payloads retain their original bytes.
@@ -187,35 +194,49 @@ export namespace isocmd_sessions {
 			return followSessions(file, set, count, cancelled);
 		}
 
-		/** @brief Reject overlapping physical ranges and implausible disc addresses. */
-		bool append(Track track) {
-			const auto& layout = track.layout;
-			if (layout.stride > 2448 || layout.stride < 2048 || layout.offset > layout.stride - 2048 ||
-				tracks.size() >= 99 || track.lba > 450000 || layout.count > 450000 - track.lba) {
+		/** @brief Validate all physical and disc ranges, including tracks skipped as audio. */
+		bool add(std::uint64_t base, std::uint64_t count, std::uint64_t lba, std::size_t stride,
+			unsigned mode, std::uint64_t bytes) {
+			if (entries >= 99 || !count || base < physicalEnd || base > bytes || lba < logicalEnd ||
+				lba > 450000 || count > 450000 - lba || mode > 2) {
 				return false;
 			}
-			if (!tracks.empty()) {
-				const auto& previous = tracks.back();
-				const auto& last = previous.layout;
-				if (track.lba < previous.lba + last.count ||
-					layout.base < last.base + (last.skip + last.count) * last.stride) {
-					return false;
-				}
-			} else if (track.lba) {
+			if (!validStride(stride, mode) || count > (bytes - base) / stride) {
 				return false;
 			}
-			tracks.push_back(track);
+			++entries;
+			physicalEnd = base + count * stride;
+			logicalEnd = lba + count;
+			if (mode) {
+				const auto offset = stride == 2048 ? 0u : stride == 2336 ? 8u : mode == 1 ? 16u : 24u;
+				tracks.push_back({{0, count, stride, offset, base}, lba});
+			}
 			return true;
 		}
 
-		/** @brief Never overwrite file data following the original descriptor area. */
+		/** @brief Require a complete data volume and enough room for the visible descriptors. */
 		bool validate(std::ifstream& in) {
-			if (tracks.size() < 2 || !descriptors.empty()) {
+			if (tracks.empty() || !descriptors.empty()) {
 				return false;
 			}
-			std::vector<Block> first;
-			return readSet(in, tracks.front(), first) && readSet(in, tracks.back(), descriptors) &&
-				descriptors.size() <= first.size();
+			auto& first = tracks.front();
+			if (!readSet(in, tracks.back(), descriptors)) {
+				// Some single data tracks following audio contain a self-contained ISO.
+				if (tracks.size() != 1 || !first.lba || !in.good()) {
+					return false;
+				}
+				first.lba = 0;
+				descriptors.clear();
+				return readSet(in, first, descriptors);
+			}
+			if (first.lba) {
+				return 16 + descriptors.size() <= first.lba;
+			}
+			if (tracks.size() == 1) {
+				return true;
+			}
+			std::vector<Block> original;
+			return readSet(in, first, original) && descriptors.size() <= original.size();
 		}
 
 		/** @brief Logical output size, including zero-filled intersession gaps. */

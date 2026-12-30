@@ -8,6 +8,7 @@
 module isocmd.backend.converters.shared.sizeEstimation;
 
 import std;
+import isocmd.backend.converters.shared.descriptors;
 import isocmd.backend.converters.ccd2iso;
 import isocmd.backend.converters.daa2iso;
 import isocmd.backend.converters.mdf2iso;
@@ -65,6 +66,9 @@ static std::uint64_t getDaaIsoSize(const std::string& path) {
  *         fails or sector geometry cannot be determined.
  */
 static std::size_t estimateMdfBytes(const std::string& file) {
+	if (const auto size = isocmd_descriptors::estimate(file)) {
+		return *size;
+	}
 	std::ifstream mdf(file, std::ios::binary);
 	if (!mdf) {
 		return 0;
@@ -109,6 +113,9 @@ static std::size_t estimateDaaBytes(const std::string& file) {
  * @return Estimated size in bytes of the resulting ISO, or 0 on read failure.
  */
 static std::size_t estimateBinBytes(const std::string& file) {
+	if (const auto size = isocmd_descriptors::estimate(file)) {
+		return *size;
+	}
 	std::ifstream ccd(file, std::ios::binary | std::ios::ate);
 	if (!ccd) {
 		return 0;

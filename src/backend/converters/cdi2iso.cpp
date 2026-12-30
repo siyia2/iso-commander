@@ -37,6 +37,7 @@ namespace {
 		std::uint64_t end;
 		bool hasFooter;
 		unsigned sessions = 1;
+		bool multiple = false;
 	};
 
 	/** @brief Check session and initial track counts before selecting the parser. */
@@ -44,11 +45,11 @@ namespace {
 		std::array<unsigned char, 4> header{};
 		input.seekg(static_cast<std::streamoff>(end));
 		if (!input.read(reinterpret_cast<char*>(header.data()), header.size()) ||
-			!header[0] || header[0] > 99 || header[1] || header[2] != 1 || header[3] ||
-			(header[0] > 1 && version != 0x80000006)) {
+			!header[0] || header[0] > 99 || header[1] || !header[2] || header[2] > 99 || header[3] ||
+			((header[0] > 1 || header[2] > 1) && version != 0x80000006)) {
 			return {};
 		}
-		return CdiDataRange{end, true, header[0]};
+		return CdiDataRange{end, true, header[0], header[0] > 1 || header[2] > 1};
 	}
 
 	/**
@@ -81,11 +82,11 @@ namespace {
 	/** @brief Fixed fields after the variable-length track name. */
 	using CdiFields = std::array<unsigned char, 0xe4 + 8 - 0x30>;
 
-	/** @brief Require one track per session with two indices and no CD-Text. */
+	/** @brief Require two indices and no CD-Text in each track. */
 	bool cdiFields(std::ifstream& input, CdiFields& fields) {
-		std::array<unsigned char, 15 + 0x11> header{};
+		std::array<unsigned char, 0x11> header{};
 		if (!input.read(reinterpret_cast<char*>(header.data()), header.size()) ||
-			header[0] || header[1] != 1 || header[2] || header[15] != 0xff || header[16] != 0xff) {
+			header[0] != 0xff || header[1] != 0xff) {
 			return false;
 		}
 		input.seekg(header.back() + 0x30 - 0x11, std::ios::cur);
@@ -99,7 +100,7 @@ namespace {
 	/** @brief Read one CDI 3.5 track with two indices and no per-track CD-Text.
 	 * @see https://psx-spx.consoledev.net/cdromfileformats/#cdrom-disk-images-cdi-discjuggler
 	 */
-	bool cdiTrack(std::ifstream& input, std::uint64_t end, unsigned session,
+	bool cdiTrack(std::ifstream& input, std::uint64_t end, unsigned session, unsigned number, bool more,
 		std::uint64_t& base, isocmd_sessions::Image& image) {
 		CdiFields fields{};
 		if (!cdiFields(input, fields)) {
@@ -109,20 +110,20 @@ namespace {
 		const auto count = legacyLe32(fields.data() + 6);
 		const auto* info = fields.data() + 14;
 		const auto encoding = legacyLe32(info + 0x2a);
-		if (info[2] != 1 || legacyLe32(info + 10) != session || legacyLe32(info + 14) != session || info[0xa8] ||
-			encoding == 1 || encoding > 4) {
+		if (legacyLe32(info + 10) != session || legacyLe32(info + 14) != number ||
+			info[0xa8] != more || encoding > 4) {
 			return false;
 		}
-		constexpr std::size_t strides[]{2048, 0, 2352, 2368, 2448};
+		constexpr std::size_t strides[]{2048, 2336, 2352, 2368, 2448};
 		const auto stride = strides[encoding];
 		const auto total = std::uint64_t(gap) + count;
 		if (total != legacyLe32(info + 22) || total != legacyLe32(info + 51) ||
-			total > (end - base) / stride || count < 19) {
+			total > (end - base) / stride) {
 			return false;
 		}
-		const LegacySectorLayout layout{gap, count, stride, stride == 2048 ? 0u : 16u, base};
+		const auto start = base + std::uint64_t(gap) * stride;
 		base += total * stride;
-		return image.append({layout, legacyLe32(info + 18)});
+		return image.add(start, count, legacyLe32(info + 18), stride, info[2], end);
 	}
 
 	/** @brief Check the entire session table and physical payload before extraction. */
@@ -133,9 +134,17 @@ namespace {
 		}
 		input.seekg(static_cast<std::streamoff>(data.end + 1));
 		std::uint64_t base = 0;
+		unsigned number = 0;
 		for (unsigned i = 0; i < data.sessions; ++i) {
-			if (!cdiTrack(input, data.end, i, base, image)) {
+			std::array<unsigned char, 15> header{};
+			if (!input.read(reinterpret_cast<char*>(header.data()), header.size()) ||
+				header[0] || !header[1] || header[1] > 99 - number || header[2]) {
 				return false;
+			}
+			for (unsigned j = 0; j < header[1]; ++j) {
+				if (!cdiTrack(input, data.end, i, number++, j + 1 < header[1], base, image)) {
+					return false;
+				}
 			}
 		}
 		std::array<char, 15> last{};
@@ -150,7 +159,7 @@ namespace {
 		if (!bytes) {
 			return {};
 		}
-		if (bytes->sessions > 1) {
+		if (bytes->multiple) {
 			if (!cdiSessions(input, *bytes, image)) {
 				return {};
 			}
