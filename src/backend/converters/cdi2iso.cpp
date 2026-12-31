@@ -201,6 +201,16 @@ namespace cdi_multisession {
 		return image.add(start, count, legacyLe32(info + 18), stride, info[2], end);
 	}
 
+	/** @brief Bound the CDI 3.5 disc descriptor and its variable name before the footer. */
+	bool completeDiscDescriptor(std::ifstream& input, std::uint64_t footer) {
+		constexpr std::uint64_t fixedBytes = 0x5f + 4 - 8;
+		const auto start = static_cast<std::uint64_t>(input.tellg());
+		std::array<unsigned char, 0x11> prefix{};
+		return start <= footer && footer - start >= fixedBytes &&
+			input.read(reinterpret_cast<char*>(prefix.data()), prefix.size()) &&
+			prefix[0] == 0xff && prefix[1] == 0xff && prefix.back() <= footer - start - fixedBytes;
+	}
+
 	/** @brief Check the entire session table and physical payload before extraction. */
 	bool cdiSessions(std::ifstream& input, CdiDataRange data, isocmd_sessions::Image& image) {
 		const auto length = legacyLength(input);
@@ -226,7 +236,7 @@ namespace cdi_multisession {
 		}
 		std::array<char, 15> last{};
 		return base == data.end && input.read(last.data(), last.size()) &&
-			!last[0] && !last[1] && static_cast<std::uint64_t>(input.tellg()) <= length - 8 &&
+			!last[0] && !last[1] && completeDiscDescriptor(input, length - 8) &&
 			image.validate(input, sessionStarts);
 	}
 

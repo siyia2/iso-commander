@@ -112,9 +112,23 @@ addresses above 255, exact output bytes, size estimates and progress accounting.
 Tests reject shifted intermediate session addresses in NRG and CDI, preserve
 NRG continuation tracks in both the first and final sessions, and ignore flat
 candidates with inconsistent root lengths. A valid continuation cannot mask
-an invalid final session start. Flat tests also distinguish a padded absolute
+an invalid final session start. A split NRG volume checks byte-exact extraction
+across adjacent tracks and rejection across a gap. Flat, CDI and NRG cases
+cover invalid identifiers, empty or mismatched child directories and
+incorrect path table roots. Tests also reject invalid file structure versions,
+partial non-final file sections and inconsistent associated-file flags.
+CDI tests remove all or part of the disc descriptor while retaining the footer.
+Other cases cover partial-sector directories,
+nonzero padding, omitted child paths and a second primary descriptor
+following a malformed primary. Additional cases check parent records, foreign
+volume references, incomplete or mismatched file sections and malformed
+non-root path records in mandatory and optional tables. Flat tests verify
+a complete multi-extent file, a nested path and a shared volume size when
+only the supplementary tree references a late extent. They also distinguish a padded absolute
 volume end from a relative length that exactly fills the remaining image.
-Padded PDI cases verify late file extents in root and nested directories.
+Three-session fixtures check reuse of a padded middle volume up to its
+exclusive end. Flat, NRG and CDI tests reject file ranges overlapping the
+replacement descriptor set. Padded PDI cases verify late file extents in root and nested directories.
 Tests also cover a failed flat-image reopen and matching or conflicting
 NRG cue and track-at-once addresses. Boundary cases cover interleaved file
 units, mandatory and optional path table ranges, and invalid BCD cue digits.
@@ -122,6 +136,9 @@ Flat-image tests cover consecutive 11400- and 6900-sector gaps, the last
 in-range and first out-of-range start, and an invalid intermediate root
 that must not extend the scan. They also cover an intermediate volume
 whose absolute end could be mistaken for a session length.
+Additional fixtures cover descriptor growth into unused zero padding,
+occupied and referenced sectors, El Torito catalog gaps and checksums,
+write-only extraction and cancellation cleanup during final inspection.
 Tests also cover unchanged single-session and invalid flat layouts, explicit
 NRG session declaration precedence and legacy selection, malformed metadata,
 pre-cancellation and rejection of unsupported audio/data multisession layouts

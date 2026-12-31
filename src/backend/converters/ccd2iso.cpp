@@ -194,12 +194,12 @@ bool convertCcdToIso(
 			// A complete marker precedes any error while finishing a split sector.
 			isoFile.close();
 			return batch->sectors[packed].mode() == 0xe2 && !isoFile.fail() &&
-				isocmd_sessions::Image::finishFlat(isoPath, cancelled);
+				isocmd_sessions::Image::finishExtraction(isoPath, cancelled);
 		}
 		count = batch->readFailed ? 0 : batch->read(fd);
 	}
 
 	isoFile.close();
 	return !batch->readFailed && !isoFile.fail() &&
-		isocmd_sessions::Image::finishFlat(isoPath, cancelled);
+		isocmd_sessions::Image::finishExtraction(isoPath, cancelled);
 }

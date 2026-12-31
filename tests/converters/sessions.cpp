@@ -179,6 +179,15 @@ namespace isocmd_tests {
 		writeFile(flat, combined);
 		CHECK(isocmd_sessions::Image::finishFlat(flat, nullptr));
 		CHECK(readFile(flat) == expected);
+		for (const auto* signature : {"xCD001z", "xCD001\1", "\1CD001z"}) {
+			auto stray = combined;
+			auto promoted = expected;
+			stray.replace(189 * 2048, 7, signature);
+			promoted.replace(189 * 2048, 7, signature);
+			writeFile(flat, stray);
+			CHECK(isocmd_sessions::Image::finishFlat(flat, nullptr));
+			CHECK(readFile(flat) == promoted);
+		}
 		auto invalid = combined;
 		invalid[194 * 2048] = 0;
 		writeFile(flat, invalid);
@@ -308,6 +317,20 @@ namespace isocmd_tests {
 		CHECK(!convert(path, output.string(), nullptr, nullptr) && !fs::exists(output));
 	}
 
+	/** @brief Preserve the footer and table offset while removing disc descriptor bytes. */
+	static void checkDiscDescriptor(const fs::path& dir, const fs::path& output) {
+		const auto path = (dir / "disc.cdi").string();
+		for (unsigned missing : {1u, 91u}) {
+			auto image = sessionCdi(false);
+			image.erase(image.size() - 8 - missing, missing);
+			fixtureLE(image, image.size() - 4, image.size() - 348 * 2048, 4);
+			writeFile(path, image);
+			CHECK(!estimateCdiIsoBytes(path));
+			CHECK(!convertCdiToIso(path, output.string(), nullptr, nullptr) && !fs::exists(output));
+		}
+		fs::remove(path);
+	}
+
 	/** @brief Reject an incorrect middle LBA before copying any referenced file data. */
 	static void checkMiddleAddress(const fs::path& dir, const fs::path& output) {
 		for (bool cdi : {false, true}) {
@@ -377,6 +400,292 @@ namespace isocmd_tests {
 		fs::remove(path);
 	}
 
+	/** @brief Two adjacent tracks hold a single volume, including a file in the second track. */
+	static void checkSpanningVolume(const fs::path& dir, const fs::path& output) {
+		const auto path = (dir / "spanning.nrg").string();
+		auto image = sessionNrg(false, 3);
+		constexpr auto metadata = 72 * 2048;
+		image[metadata + 79] = 2;
+		image.erase(metadata + 108, 12);
+		const std::string continuation(24 * 2048, 'x');
+		image.replace(48 * 2048, continuation.size(), continuation);
+		sessionBoth(image, 40 * 2048 + 80, 48, 4);
+		sessionBoth(image, image.find("NEW.TXT;1") - 31, 199, 4);
+		// An unstored gap cannot extend the volume.
+		writeFile(path, image);
+		CHECK(!estimateNrgIsoBytes(path));
+		CHECK(!convertNrgToIso(path, output.string(), nullptr, nullptr) && !fs::exists(output));
+
+		image.replace(metadata + 100, 4, "\0\0\0\xc6", 4);
+		const auto last = image.substr(24 * 2048, 24 * 2048);
+		auto expected = dataSession(0) + std::string(150 * 2048, '\0') + last + continuation;
+		expected.replace(16 * 2048, 2048, last, 16 * 2048, 2048);
+		sessionBoth(expected, 16 * 2048 + 80, 222, 4);
+		writeFile(path, image);
+		CHECK(estimateNrgIsoBytes(path) == expected.size());
+		std::atomic<std::size_t> completed{0};
+		CHECK(convertNrgToIso(path, output.string(), &completed, nullptr));
+		CHECK(completed.load() == expected.size() && readFile(output) == expected);
+		fs::remove(output);
+		fs::remove(path);
+	}
+
+	/** @brief Reject invalid metadata before publication or replacement of the original descriptors. */
+	static void checkInvalidMetadata(const fs::path& dir, const fs::path& output, const std::string& last) {
+		const auto path = (dir / "metadata.iso").string();
+		const auto flat = dataSession(0) + std::string(150 * 2048, '\0') + last;
+		writeFile(path, flat);
+		CHECK(isocmd_sessions::Image::finishFlat(path, nullptr));
+		CHECK(readFile(path) == flat);
+		for (bool cdi : {false, true}) {
+			auto image = cdi ? sessionCdi(false) : sessionNrg(false);
+			image.replace((cdi ? 324 : 24) * 2048, last.size(), last);
+			writeFile(path, image);
+			const auto estimate = cdi ? estimateCdiIsoBytes : estimateNrgIsoBytes;
+			const auto convert = cdi ? convertCdiToIso : convertNrgToIso;
+			CHECK(!estimate(path));
+			CHECK(!convert(path, output.string(), nullptr, nullptr) && !fs::exists(output));
+		}
+		fs::remove(path);
+	}
+
+	/** @brief Only the initial self and parent records may use the reserved identifiers. */
+	static void checkRecordEncoding(const fs::path& dir, const fs::path& output) {
+		auto last = dataSession(174);
+		const auto file = last.find("NEW.TXT;1") - 33;
+		// Extend the final record into zero padding by one byte.
+		++last[file];
+		checkInvalidMetadata(dir, output, last);
+
+		auto record = sessionRecord(195, 3, std::string_view("\0", 1));
+		record[25] = 0;
+		last.replace(file, 42, record + std::string(8, '\0'));
+		checkInvalidMetadata(dir, output, last);
+		last[file + 33] = 1;
+		checkInvalidMetadata(dir, output, last);
+	}
+
+	/** @brief Check reserved flags, identifier padding and empty files with extended attributes. */
+	static void checkRecordFields(const fs::path& dir, const fs::path& output) {
+		const auto last = dataSession(174);
+		const auto file = last.find("NEW.TXT;1") - 33;
+		for (const auto offset : {file, std::size_t(16 * 2048 + 156), std::size_t(20 * 2048)}) {
+			for (unsigned flag : {0x20u, 0x40u}) {
+				auto bad = last;
+				bad[offset + 25] |= static_cast<char>(flag);
+				checkInvalidMetadata(dir, output, bad);
+			}
+		}
+
+		auto empty = last;
+		empty.replace(file, 42, sessionRecord(197, 0, "AB.TXT;1"));
+		empty[file + 1] = 1;
+		const auto path = dir / "attributes.iso";
+		auto expected = dataSession(0) + std::string(150 * 2048, '\0') + empty;
+		writeFile(path, expected);
+		expected.replace(16 * 2048, 2048, empty, 16 * 2048, 2048);
+		sessionBoth(expected, 16 * 2048 + 80, 198, 4);
+		CHECK(isocmd_sessions::Image::finishFlat(path.string(), nullptr));
+		CHECK(readFile(path) == expected);
+		fs::remove(path);
+
+		auto bad = empty;
+		bad[file + 41] = 'X';
+		checkInvalidMetadata(dir, output, bad);
+		for (unsigned extent : {16u, 100u, 198u}) {
+			sessionBoth(empty, file + 2, extent, 4);
+			checkInvalidMetadata(dir, output, empty);
+		}
+	}
+
+	/** @brief Exercise directory headers, volume numbers and consecutive file sections. */
+	static void checkDirectoryRecords(const fs::path& dir, const fs::path& output) {
+		const auto last = dataSession(174);
+		const auto file = last.find("NEW.TXT;1") - 33;
+		auto bad = last;
+		bad[20 * 2048 + 34] = 0;
+		checkInvalidMetadata(dir, output, bad);
+		bad = last;
+		sessionBoth(bad, 20 * 2048 + 34 + 2, 20, 4);
+		checkInvalidMetadata(dir, output, bad);
+		bad = last;
+		sessionBoth(bad, file + 28, 2, 2);
+		checkInvalidMetadata(dir, output, bad);
+		bad = last;
+		bad[file + 25] = static_cast<char>(128);
+		sessionBoth(bad, file + 10, 2048, 4);
+		checkInvalidMetadata(dir, output, bad);
+		const auto tail = sessionRecord(196, 3, "NEW.TXT;1");
+		bad.replace(file + 42, tail.size(), tail);
+		bad.replace(22 * 2048, 3, "end");
+		const auto path = dir / "sections.iso";
+		auto expected = dataSession(0) + std::string(150 * 2048, '\0') + bad;
+		writeFile(path, expected);
+		expected.replace(16 * 2048, 2048, bad, 16 * 2048, 2048);
+		sessionBoth(expected, 16 * 2048 + 80, 198, 4);
+		CHECK(isocmd_sessions::Image::finishFlat(path.string(), nullptr));
+		CHECK(readFile(path) == expected);
+		fs::remove(path);
+		auto shortened = bad;
+		sessionBoth(shortened, file + 10, 3, 4);
+		checkInvalidMetadata(dir, output, shortened);
+		bad[file + 42 + 25] = 4;
+		checkInvalidMetadata(dir, output, bad);
+		bad[file + 42 + 25] = 0;
+		bad[file + 42 + 33] = 'X';
+		checkInvalidMetadata(dir, output, bad);
+	}
+
+	/** @brief Add a reachable child and its Type L and M path records. */
+	static std::string nestedSession() {
+		auto last = dataSession(174);
+		const auto file = last.find("NEW.TXT;1") - 33;
+		last.replace(file, 42, sessionRecord(196, 2048, "D") + std::string(8, '\0'));
+		const auto records = sessionRecord(196, 2048, std::string_view("\0", 1)) + sessionRecord(194, 2048, "\1");
+		last.replace(22 * 2048, records.size(), records);
+		sessionBoth(last, 16 * 2048 + 132, 20, 4);
+		for (unsigned sector : {18u, 19u}) {
+			const auto row = sector * 2048 + 10;
+			last[row] = 1;
+			last[row + (sector == 18 ? 2 : 5)] = static_cast<char>(196);
+			last[row + (sector == 18 ? 6 : 7)] = 1;
+			last[row + 8] = 'D';
+		}
+		return last;
+	}
+
+	/** @brief Reject incomplete directory metadata and misplaced descriptor suffixes. */
+	static void checkSessionCompleteness(const fs::path& dir, const fs::path& output) {
+		auto last = dataSession(174);
+		last[16 * 2048 + 881] = 0;
+		checkInvalidMetadata(dir, output, last);
+		last = dataSession(174);
+		// The root record, self and parent agree, but even the self record cannot fit.
+		for (unsigned record : {16u * 2048 + 156, 20u * 2048, 20u * 2048 + 34}) {
+			sessionBoth(last, record + 10, 1, 4);
+		}
+		checkInvalidMetadata(dir, output, last);
+
+		last = dataSession(174);
+		last[20 * 2048 + 68] = 0;
+		sessionBoth(last, last.find("NEW.TXT;1") - 31, 999, 4);
+		checkInvalidMetadata(dir, output, last);
+
+		last = nestedSession();
+		sessionBoth(last, 16 * 2048 + 132, 10, 4);
+		for (unsigned sector : {18u, 19u}) {
+			last.replace(sector * 2048 + 10, 10, std::string(10, '\0'));
+		}
+		checkInvalidMetadata(dir, output, last);
+
+		// A second primary looks like a complete volume if scanned one sector late.
+		last = dataSession(174);
+		last.replace(22 * 2048, 2048, last, 18 * 2048, 2048);
+		fixtureLE(last, 16 * 2048 + 140, 196, 4);
+		last.replace(17 * 2048, 4096, last, 16 * 2048, 4096);
+		sessionBoth(last, 17 * 2048 + 80, 23, 4);
+		last[16 * 2048 + 6] = 2;
+		checkInvalidMetadata(dir, output, last);
+		last[16 * 2048 + 6] = 1;
+		last[16 * 2048 + 156] = 0;
+		checkInvalidMetadata(dir, output, last);
+	}
+
+	/** @brief A valid root cannot hide broken subsequent path records or optional copies. */
+	static void checkPathRecords(const fs::path& dir, const fs::path& output) {
+		const auto last = nestedSession();
+		const auto path = dir / "paths.iso";
+		auto expected = dataSession(0) + std::string(150 * 2048, '\0') + last;
+		writeFile(path, expected);
+		expected.replace(16 * 2048, 2048, last, 16 * 2048, 2048);
+		sessionBoth(expected, 16 * 2048 + 80, 198, 4);
+		CHECK(isocmd_sessions::Image::finishFlat(path.string(), nullptr));
+		CHECK(readFile(path) == expected);
+		fs::remove(path);
+		for (unsigned field : {0u, 2u, 6u, 8u, 9u}) {
+			auto bad = last;
+			bad[18 * 2048 + 10 + field] ^= 1;
+			checkInvalidMetadata(dir, output, bad);
+		}
+		auto copy = last;
+		fixtureLE(copy, 16 * 2048 + 144, 197, 4);
+		copy.replace(23 * 2048, 2048, last, 18 * 2048, 2048);
+		copy[23 * 2048 + 12] ^= 1;
+		checkInvalidMetadata(dir, output, copy);
+	}
+
+	/** @brief Only the supplementary tree needs the longer interpretation of the size. */
+	static std::string dualSession(unsigned start) {
+		auto track = dataSession(start);
+		track.resize((start ? 226 : 30) * 2048);
+		const auto copy = [&](unsigned to, unsigned from) {
+			track.replace(to * 2048, 2048, track, from * 2048, 2048);
+		};
+		copy(22, 18);
+		fixtureLE(track, 16 * 2048 + 140, start + 22, 4);
+		sessionBoth(track, 16 * 2048 + 80, start ? 220 : 30, 4);
+		copy(18, 17);
+		copy(17, 16);
+		copy(23, 22);
+		copy(24, 19);
+		copy(25, 20);
+		constexpr auto svd = 17 * 2048;
+		track[svd] = 2;
+		fixtureLE(track, svd + 140, start + 23, 4);
+		track[svd + 151] = static_cast<char>(start + 24);
+		sessionBoth(track, svd + 158, start + 25, 4);
+		fixtureLE(track, 23 * 2048 + 2, start + 25, 4);
+		track[24 * 2048 + 5] = static_cast<char>(start + 25);
+		for (unsigned offset : {2u, 36u}) {
+			sessionBoth(track, 25 * 2048 + offset, start + 25, 4);
+		}
+		if (start) {
+			sessionBoth(track, track.find("NEW.TXT;1", 25 * 2048) - 31, 374, 4);
+			track.replace(200 * 2048, 3, "end");
+		}
+		return track;
+	}
+
+	/** @brief Both descriptors must expose the same normalized volume size. */
+	static void checkSharedSize(const fs::path& dir) {
+		const auto path = dir / "shared-size.iso";
+		const auto last = dualSession(174);
+		auto expected = dualSession(0) + std::string(144 * 2048, '\0') + last;
+		writeFile(path, expected);
+		expected.replace(16 * 2048, 4096, last, 16 * 2048, 4096);
+		for (unsigned sector : {16u, 17u}) {
+			sessionBoth(expected, sector * 2048 + 80, 394, 4);
+		}
+		CHECK(isocmd_sessions::Image::finishFlat(path.string(), nullptr));
+		CHECK(readFile(path) == expected);
+		fs::remove(path);
+	}
+
+	/** @brief In-range extents still need valid identifiers, directory headers and table roots. */
+	static void checkMetadataContents(const fs::path& dir, const fs::path& output) {
+		const auto last = dataSession(174);
+		const auto file = last.find("NEW.TXT;1") - 33;
+		for (unsigned size : {0u, 120u}) {
+			auto bad = last;
+			bad[file + 32] = static_cast<char>(size);
+			checkInvalidMetadata(dir, output, bad);
+		}
+		auto child = last;
+		child.replace(file, 42, sessionRecord(196, 2048, "D") + std::string(8, '\0'));
+		checkInvalidMetadata(dir, output, child);
+		child.replace(22 * 2048, 2048, last, 20 * 2048, 2048);
+		checkInvalidMetadata(dir, output, child);
+
+		auto alias = last;
+		fixtureLE(alias, 16 * 2048 + 140, 190, 4);
+		checkInvalidMetadata(dir, output, alias);
+		for (unsigned sector : {18u, 19u}) {
+			auto bad = last;
+			bad[sector * 2048 + 2] ^= 1;
+			checkInvalidMetadata(dir, output, bad);
+		}
+	}
+
 	/** @brief Preserve an absolute volume end even when padding also permits a relative length. */
 	static void checkPaddedVolume(const fs::path& dir) {
 		const auto path = (dir / "padded.iso").string();
@@ -404,20 +713,12 @@ namespace isocmd_tests {
 	static void checkPaddedFiles(const fs::path& dir, const fs::path& output) {
 		const auto path = dir / "padded.pdi";
 		for (bool nested : {false, true}) {
-			auto last = dataSession(174);
+			auto last = nested ? nestedSession() : dataSession(174);
 			last.resize(226 * 2048);
 			sessionBoth(last, 16 * 2048 + 80, 220, 4);
-			const auto file = last.find("NEW.TXT;1") - 33;
+			const auto file = nested ? 22 * 2048 + 68 : last.find("NEW.TXT;1") - 33;
 			const auto late = sessionRecord(374, 3, "NEW.TXT;1");
-			if (nested) {
-				auto folder = sessionRecord(196, 2048, "D");
-				last.replace(file, late.size(), folder + std::string(late.size() - folder.size(), '\0'));
-				const auto records = sessionRecord(196, 2048, std::string_view("\0", 1)) +
-					sessionRecord(194, 2048, "\1") + late;
-				last.replace(22 * 2048, records.size(), records);
-			} else {
-				last.replace(file, late.size(), late);
-			}
+			last.replace(file, late.size(), late);
 			last.replace(200 * 2048, 3, "new");
 			auto expected = dataSession(0) + std::string(150 * 2048, '\0') + last;
 			std::string header("TTAFMPVOBCDIMG\1\0", 16);
@@ -436,7 +737,7 @@ namespace isocmd_tests {
 	/** @brief Invalid file ranges must not replace the last usable flat session or publish embedded output. */
 	static void checkSessionExtents(const fs::path& dir, const fs::path& output) {
 		const auto flat = (dir / "ranges.iso").string();
-		for (unsigned first : {99u, 220u, 23u, 197u}) {
+		for (unsigned first : {15u, 16u, 17u, 99u, 220u, 23u, 197u}) {
 			const auto invalidate = [first](std::string image) {
 				const auto record = image.find("NEW.TXT;1") - 33;
 				sessionBoth(image, record + 2, first, 4);
@@ -554,6 +855,30 @@ namespace isocmd_tests {
 		}
 	}
 
+	/** @brief A later file can be the only reference to the tail of a padded middle session. */
+	static void checkReusedTail(const fs::path& dir) {
+		const auto path = (dir / "reused-tail.iso").string();
+		auto middle = dataSession(174);
+		sessionBoth(middle, 16 * 2048 + 80, 220, 4);
+		auto image = dataSession(0) + std::string(150 * 2048, '\0') + middle;
+		image.resize(550 * 2048);
+		image.replace(300 * 2048, 3, "xyz");
+		for (unsigned extent : {16u, 18u, 300u, 393u, 394u}) {
+			auto last = dataSession(550);
+			sessionBoth(last, last.find("OLD.TXT;1") - 33 + 2, extent, 4);
+			auto expected = image + last;
+			writeFile(path, expected);
+			// The longer interpretation ends at 174 + 220, excluding block 394.
+			const bool promote = extent >= 18 && extent < 394;
+			const auto& visible = promote ? last : middle;
+			expected.replace(16 * 2048, 2048, visible, 16 * 2048, 2048);
+			sessionBoth(expected, 16 * 2048 + 80, promote ? 574 : 220, 4);
+			CHECK(isocmd_sessions::Image::finishFlat(path, nullptr));
+			CHECK(readFile(path) == expected);
+		}
+		fs::remove(path);
+	}
+
 	/** @brief Three sessions exercise full-width extents and the latest root above LBA 255. */
 	static void checkThreeSessions(const fs::path& dir, const fs::path& output) {
 		const auto last = dataSession(348);
@@ -624,11 +949,7 @@ namespace isocmd_tests {
 			}
 		};
 
-		auto bytes = dataSession(0) + dataSession(174);
-		const auto child = sessionRecord(196, 2048, "D");
-		const auto file = bytes.find("NEW.TXT;1") - 33;
-		bytes.replace(file, child.size(), child);
-		bytes[file + child.size()] = 0;
+		const auto bytes = dataSession(0) + nestedSession();
 		CancelOnRoot buffer(bytes, std::ios::in);
 		std::istream input(&buffer);
 		std::atomic<bool> observed{false};
@@ -641,6 +962,88 @@ namespace isocmd_tests {
 		CHECK(buffer.reads == 2 && !valid && observed.load());
 	}
 
+	/** @brief Leave one free sector after the first terminator and add an El Torito record later. */
+	static void checkDescriptorGrowth(const fs::path& dir, const fs::path& output) {
+		auto first = dataSession(0);
+		auto last = dataSession(174);
+		for (auto* track : {&first, &last}) {
+			track->replace(22 * 2048, 2048, *track, 18 * 2048, 2048);
+			fixtureLE(*track, 16 * 2048 + 140, track == &first ? 22 : 196, 4);
+			track->replace(18 * 2048, 2048, std::string(2048, '\0'));
+		}
+		last.replace(18 * 2048, 2048, last, 17 * 2048, 2048);
+		last[17 * 2048] = 0;
+		last.replace(17 * 2048 + 7, 23, "EL TORITO SPECIFICATION");
+		fixtureLE(last, 17 * 2048 + 71, 197, 4);
+		last[23 * 2048] = 1;
+		fixtureLE(last, 23 * 2048 + 28, 0x55aa, 2);
+		fixtureLE(last, 23 * 2048 + 30, 0xaa55, 2);
+
+		const auto path = (dir / "growth.nrg").string();
+		for (unsigned variant : {0u, 1u, 2u, 3u, 4u}) {
+			auto initial = first;
+			auto appended = last;
+			if (variant == 1) {
+				initial[18 * 2048] = 1;
+			} else if (variant == 2) {
+				fixtureLE(appended, 17 * 2048 + 71, 100, 4);
+			} else if (variant == 3) {
+				appended[23 * 2048 + 28] ^= 1;
+			} else if (variant == 4) {
+				sessionBoth(appended, appended.find("OLD.TXT;1") - 31, 18, 4);
+			}
+			auto expected = initial + std::string(150 * 2048, '\0') + appended;
+			writeFile(path, expected);
+			if (!variant) {
+				expected.replace(16 * 2048, 3 * 2048, appended, 16 * 2048, 3 * 2048);
+				sessionBoth(expected, 16 * 2048 + 80, 198, 4);
+			}
+			CHECK(isocmd_sessions::Image::finishFlat(path, nullptr));
+			CHECK(readFile(path) == expected);
+			for (bool cdi : {false, true}) {
+				auto image = cdi ? sessionCdi(false) : sessionNrg(false);
+				image.replace((cdi ? 150 : 0) * 2048, initial.size(), initial);
+				image.replace((cdi ? 324 : 24) * 2048, appended.size(), appended);
+				writeFile(path, image);
+				const auto convert = cdi ? convertCdiToIso : convertNrgToIso;
+				CHECK(convert(path, output.string(), nullptr, nullptr) == !variant);
+				if (!variant) {
+					CHECK(readFile(output) == expected);
+					fs::remove(output);
+				}
+				CHECK(!fs::exists(output));
+			}
+		}
+		fs::remove(path);
+	}
+
+	/** @brief Only the converter owns an extracted file when final inspection is cancelled. */
+	static void checkFinalization(const fs::path& dir) {
+		const auto path = dir / "final.iso";
+		const auto bytes = dataSession(0);
+		writeFile(path, bytes);
+		std::atomic<bool> observed{false};
+		GlobalState::g_operationCancelled.store(true);
+		const bool inspected = isocmd_sessions::Image::finishFlat(path.string(), nullptr);
+		const bool retained = fs::exists(path);
+		const bool finished = isocmd_sessions::Image::finishExtraction(path.string(), &observed);
+		GlobalState::g_operationCancelled.store(false);
+		CHECK(!inspected && retained && !finished && observed.load() && !fs::exists(path));
+
+		const auto source = dir / "write-only.pdi";
+		std::string header("TTAFMPVOBCDIMG\1\0", 16);
+		header.resize(304);
+		writeFile(source, header + bytes);
+		writeFile(path, "old");
+		fs::permissions(path, fs::perms::owner_write);
+		const bool ok = convertPdiToIso(source.string(), path.string(), nullptr, nullptr);
+		CHECK(ok && fs::exists(path));
+		fs::permissions(path, fs::perms::owner_read, fs::perm_options::add);
+		CHECK(readFile(path) == bytes);
+		fs::remove(source);
+		fs::remove(path);
+	}
+
 	/** @brief Verify logical gap accounting, session selection and malformed table rejection. */
 	void checkSessions(const fs::path& dir, const fs::path& output) {
 		const auto original = dataSession(0);
@@ -651,15 +1054,27 @@ namespace isocmd_tests {
 		checkDirectoryCancellation();
 		checkFlatSessions(dir, original, expected);
 		checkOversizedSet(dir);
+		checkDescriptorGrowth(dir, output);
+		checkFinalization(dir);
 		checkDescriptorRoot(dir, output);
 		checkFlatGaps(dir, 6900, true, true);
 		checkFlatGaps(dir, 16383, true, true);
 		checkFlatGaps(dir, 16384, true, false);
 		checkFlatGaps(dir, 6900, false, false);
 		checkThreeSessions(dir, output);
+		checkReusedTail(dir);
+		checkDiscDescriptor(dir, output);
 		checkMiddleAddress(dir, output);
 		checkContinuationTrack(dir, output);
 		checkFinalContinuation(dir, output);
+		checkSpanningVolume(dir, output);
+		checkMetadataContents(dir, output);
+		checkDirectoryRecords(dir, output);
+		checkRecordEncoding(dir, output);
+		checkRecordFields(dir, output);
+		checkPathRecords(dir, output);
+		checkSessionCompleteness(dir, output);
+		checkSharedSize(dir);
 		checkPaddedVolume(dir);
 		checkPaddedFiles(dir, output);
 		checkSessionExtents(dir, output);

@@ -245,5 +245,5 @@ bool convertMdfToIso(
 		return false;
 	}
 	isoFile.close();
-	return !isoFile.fail() && isocmd_sessions::Image::finishFlat(isoPath, cancelled);
+	return !isoFile.fail() && isocmd_sessions::Image::finishExtraction(isoPath, cancelled);
 }

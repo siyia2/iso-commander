@@ -1193,8 +1193,10 @@ otherwise the legacy detector is used. Confirmed multisession layouts that
 fail reconstruction are rejected rather than silently truncated. Reconstruction
 requires multiple data tracks, explicit logical
 addresses and validated ISO 9660 descriptors. Intermediate and final sessions are
-checked at their declared start tracks. Continuation tracks retain their data
-without supplying the visible descriptors. The root extent and byte length must
+checked at their declared start tracks. A volume can span contiguous continuation
+tracks within its session. Validation follows each track's physical layout
+and stops at a gap or the next session. Only session starts supply descriptors.
+The root extent and byte length must
 match the directory self-entry for embedded and flat images. Conversion preserves logical gaps
 and exposes the final session at sector 16. Raw Mode 1 and cooked data
 are supported. CCD, MDF data, BlindWrite and PDI additionally inspect successful
@@ -1208,16 +1210,40 @@ For output, an exact fit to the remaining track is treated as a length.
 Before promoting a later volume, the converter follows reachable directories
 and checks nonempty extents against the volume bounds and recorded tracks.
 Range checks include interleave gaps between file units and all declared
-Type L and Type M path table copies. Flat images use previously confirmed
-volume ranges for earlier references.
+Type L and Type M path table copies. Each table must list every reachable
+directory exactly once with its matching parent. Directory lengths must be
+whole sectors. After a zero record length, the rest of that sector must be zero.
+Table copies must agree after byte-order conversion. Each directory begins
+with matching self and parent records. Records must refer to the single
+volume. Multi-extent sections must agree on identifier and file flags apart
+from the continuation bit. Each non-final section occupies whole, nonempty
+logical blocks. Primary and supplementary descriptors require file structure
+version 1. CDI 3.5 reconstruction checks that the disc descriptor, including
+its declared filename, fits before the footer.
+The primary and supplementary descriptors share one output size derived
+from all validated trees.
+Flat images use previously confirmed
+volume ranges for earlier references. An ambiguous intermediate volume
+retains its longer plausible range up to the next accepted session start.
+A descriptor set cannot replace sectors used by its reachable file,
+directory or path table ranges. Flat scans skip such a candidate and
+embedded reconstruction rejects it.
 For ambiguous padded volumes, a reference beyond the shorter end selects
 the session length.
-An inspection I/O error fails conversion. NRG cue and track-at-once addresses
+An El Torito boot record must point to a recorded catalog block within
+the volume. Its validation entry must contain the header ID, signature and
+a valid checksum. This check does not verify bootability.
+If read access to a newly extracted regular file is denied, the converter
+keeps the legacy extraction without scanning for later sessions. Other
+inspection errors and observed cancellation fail conversion and trigger
+cleanup of the new file. NRG cue and track-at-once addresses
 must agree when both are present. CUES timestamps require valid packed BCD digits.
 Index 1 cue records must identify consecutive
 tracks starting at 1.
-Only a validated descriptor set that fits the original set advances the
-search window. The final set is written once at sector 16.
+Flat scans never retry a later descriptor in a rejected set as a session start.
+A larger validated set can extend into contiguous zero-filled sectors
+after the original terminator if the promoted volume does not reference them.
+Only a set that fits advances the search window. The final set is written once at sector 16.
 Embedded NRG and CDI multisession reconstruction rejects layouts containing
 audio tracks or unsupported sector encodings. Legacy sector decoding behavior
 is retained except for standalone MDF audio rejection.
