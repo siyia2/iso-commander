@@ -110,34 +110,34 @@ std::string trim(std::string str) {
  * Key, default, help, section, permitted values or numeric bounds.
  */
 extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
-	{"base", "white", "Default state and input color (Tab-complete)", "Appearance Settings",
+	{"auto_update", "off", "Refresh ISO DB on startup using FolderPath history", "General",
+		&ConfigValues::onOff},
+	{"pagination", "25", "Items per page in list view (0 to disable)", "", nullptr, 0, 1000},
+
+	{"base", "white", "Default state and input color (Tab-complete)", "Appearance",
 		&ConfigValues::base},
 	{"skin", "white", "Menu and header color (Tab-complete)", "", &ConfigValues::skin},
 	{"theme", "original", "List and prompt theme (Tab-complete)", "", &ConfigValues::theme},
 
-	{"auto_update", "off", "Refresh ISO DB on startup using FolderPath history", "General Settings",
-		&ConfigValues::onOff},
-	{"pagination", "25", "Items per page in list view (0 to disable)", "", nullptr, 0, 1000},
-
-	{"checksum_verification", "off", "Verify USB write integrity (CRC-64)", "Write2USB Settings",
-		&ConfigValues::onOff},
-	{"buffered_writes", "on", "Use buffered I/O for Windows ISO writes", "", &ConfigValues::onOff},
-
-	{"folder_path_history_lines", "30",
-		"Max unique searched FolderPaths to persist in history (0 to disable)", "History Settings", nullptr, 0,
-		5000},
-	{"filter_history_lines", "15", "Max unique FilterTerms to persist in history (0 to disable)", "", nullptr,
-		0, 1000},
-
-	{"filenames_only", "off", "Display only filenames instead of full paths", "Display Modes", &ConfigValues::onOff},
+	{"filenames_only", "off", "Display only filenames instead of full paths", "Display", &ConfigValues::onOff},
 	{"mount_list", "compact", "Display mode for mount operations", "", &ConfigValues::display},
 	{"umount_list", "full", "Display mode for unmount operations", "", &ConfigValues::display},
 	{"cp_mv_rm_list", "full", "Display mode for file operations", "", &ConfigValues::display},
 	{"write2usb_list", "compact", "Display mode for write2usb operations", "", &ConfigValues::display},
 	{"convert2iso_lists", "compact", "Display mode for convert2iso operations", "", &ConfigValues::display},
 
+	{"folder_path_history_lines", "30",
+		"Max unique searched FolderPaths to persist in history (0 to disable)", "History", nullptr, 0,
+		5000},
+	{"filter_history_lines", "15", "Max unique FilterTerms to persist in history (0 to disable)", "", nullptr,
+		0, 1000},
+
+	{"checksum_verification", "off", "Verify USB write integrity (CRC-64)", "Write2USB",
+		&ConfigValues::onOff},
+	{"buffered_writes", "on", "Use buffered I/O for Windows ISO writes", "", &ConfigValues::onOff},
+
 	{"combined_thread_cap", "16", "Maximum threads in the shared pool",
-		"Thread Configuration", nullptr, 1, 256},
+		"Threads", nullptr, 1, 256},
 	{"thread_cap_for_mount", "8", "Target number of ISOs to mount at once", "", nullptr, 1,
 		128},
 	{"thread_cap_for_umount", "8", "Target number of ISOs to unmount at once", "", nullptr, 1,

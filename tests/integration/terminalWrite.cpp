@@ -45,7 +45,7 @@ namespace isocmd_tests {
 		term.send(oversized + "\n");
 		const auto pause = term.waitFor(terminal_sync::pause, end);
 		const auto error = plain(std::string_view(term.output).substr(end, pause - end));
-		CHECK(has(error, "selection limit is 2 (thread pool size)."));
+		CHECK(has(error, "selection limit is 2 (current active threads)."));
 		CHECK(!has(error, "ERASE ALL DATA"));
 		term.send("\n");
 		end = waitForNewInput(term, pause);

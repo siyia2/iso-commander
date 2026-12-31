@@ -235,9 +235,8 @@ void helpSettingsEditor() {
 		    UI::Palette::BoldReset, "   • Range/Combine   : ", tc.keysPurple, "'1-3' or '1-3 5 7-9'",
 		    UI::Palette::BoldReset});
 		printSection(tc, "\n3. Tips:",
-		    "   • On reset defaults are auto-saved to disk\n"
-		    "   • Successful edits are auto-saved to disk\n"
-		    "   • Falls back to memory if config is unavailable");
+		    "   • Select multiple categories to display their settings together\n"
+		    "   • Changes auto-save; memory fallback if config is unavailable");
 	};
 
 	pressEnterToReturnWithRepaint(render);

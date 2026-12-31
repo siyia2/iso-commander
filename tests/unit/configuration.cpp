@@ -43,18 +43,20 @@ namespace isocmd_tests {
 	 */
 	static void verifySettingsSections() {
 		std::string section;
-		std::vector<std::string> usbKeys;
+		std::vector<std::string> usbKeys, sections;
 		for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
 			if (!entry.section.empty()) {
 				section = entry.section;
+				sections.push_back(section);
 			}
-			if (section == "Write2USB Settings") {
+			if (section == "Write2USB") {
 				usbKeys.push_back(entry.key);
 			}
 			if (entry.key == "write2usb_list" || entry.key == "filenames_only") {
-				CHECK(section == "Display Modes");
+				CHECK(section == "Display");
 			}
 		}
+		CHECK(sections == std::vector<std::string>{"General", "Appearance", "Display", "History", "Write2USB", "Threads"});
 		CHECK(usbKeys == std::vector<std::string>{"checksum_verification", "buffered_writes"});
 	}
 
@@ -184,7 +186,7 @@ namespace isocmd_tests {
 		verifyConfigRepair(file);
 		verifyDuplicateRepair(file);
 		verifyConfigOrder(file);
-		CHECK(readFile(file).find("# --- Write2USB Settings ---\n") != std::string::npos);
+		CHECK(readFile(file).find("# --- Write2USB ---\n") != std::string::npos);
 		const auto alias = tmp.path / "config-link";
 		fs::create_symlink(file, alias);
 		ReadFd before(file);

@@ -17,8 +17,22 @@ ranges below. Missing or invalid settings are replaced with defaults.
 Most settings, including the global thread pool limit, take effect immediately
 when changed in the interactive settings editor. Automatic database updates
 are a startup setting.
+.PP
+Select categories by number or range, then select settings using continuous
+indices or ranges across the selected categories. Escape returns to the category menu, where r resets all settings. Within selected categories, r resets only their settings.
+Both reset operations require confirmation.
 .SH CONFIGURATION
-.SS Appearance settings
+.SS General
+.TP
+.B auto_update
+Refresh the ISO database on startup using shared ImportISO and Convert2ISO
+folder path history.
+Values: on, off. Default: off.
+.TP
+.B pagination
+Items per page (0 disables pagination).
+Range: 0\-1000. Default: 25.
+.SS Appearance
 .TP
 .B base
 Default state and input color.
@@ -35,39 +49,7 @@ Color palette for lists and prompts.
 Values: classic, crimson, dracula, forest, high_contrast, midnight, mono,
 neon, ocean, original, paper, retro, sakura, sunset, tokyo.
 Default: original.
-.SS General settings
-.TP
-.B auto_update
-Refresh the ISO database on startup using shared ImportISO and Convert2ISO
-folder path history.
-Values: on, off. Default: off.
-.TP
-.B pagination
-Items per page (0 disables pagination).
-Range: 0\-1000. Default: 25.
-.SS Write2USB settings
-.TP
-.B checksum_verification
-Verify USB write integrity using CRC-64 in interactive mode.
-Requires an x86-64 CPU with PCLMULQDQ and SSSE3 support; no software fallback.
-On unsupported CPUs, writing proceeds normally but requested verification
-reports N/A in the device status column and does not count as verified.
-Unavailable verification alone does not cause an operation failure.
-Values: on, off. Default: off.
-.TP
-.B buffered_writes
-Use buffered I/O for Windows and WinPE writes in both modes.
-Values: on, off. Default: on.
-.SS History settings
-.TP
-.B folder_path_history_lines
-Maximum unique searched folder path entries to persist (0 disables history).
-Range: 0\-5000. Default: 30.
-.TP
-.B filter_history_lines
-Maximum unique filters to persist (0 disables history).
-Range: 0\-1000. Default: 15.
-.SS Display modes
+.SS Display
 Operation-specific list settings accept full or compact. Filename-only
 display overrides these settings, except for the unmount list.
 .TP
@@ -89,7 +71,29 @@ USB writing. Default: compact.
 .TP
 .B convert2iso_lists
 Image conversion. Default: compact.
-.SS Thread configuration
+.SS History
+.TP
+.B folder_path_history_lines
+Maximum unique searched folder path entries to persist (0 disables history).
+Range: 0\-5000. Default: 30.
+.TP
+.B filter_history_lines
+Maximum unique filters to persist (0 disables history).
+Range: 0\-1000. Default: 15.
+.SS Write2USB
+.TP
+.B checksum_verification
+Verify USB write integrity using CRC-64 in interactive mode.
+Requires an x86-64 CPU with PCLMULQDQ and SSSE3 support; no software fallback.
+On unsupported CPUs, writing proceeds normally but requested verification
+reports N/A in the device status column and does not count as verified.
+Unavailable verification alone does not cause an operation failure.
+Values: on, off. Default: off.
+.TP
+.B buffered_writes
+Use buffered I/O for Windows and WinPE writes in both modes.
+Values: on, off. Default: on.
+.SS Threads
 The shared pool uses the reported hardware concurrency, raised to at
 least two before applying combined_thread_cap. A cap of one therefore
 creates a single worker. Dedicated coordinator and I/O threads are

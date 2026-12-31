@@ -209,8 +209,63 @@ namespace {
 	 * @brief Terminal rendering routines for the settings list, edit view, prompts, and status
 	 * messages.
 	 */
+	struct SettingsCategory {
+		std::size_t begin, end;
+	};
+
+	std::vector<SettingsCategory> settingsCategories() {
+		std::vector<SettingsCategory> categories;
+		for (std::size_t i = 0; i < CONFIG_ORDERED_DEFAULTS.size(); ++i) {
+			if (categories.empty() || !CONFIG_ORDERED_DEFAULTS[i].section.empty()) {
+				categories.push_back({i, i + 1});
+			} else {
+				categories.back().end = i + 1;
+			}
+		}
+		return categories;
+	}
+
 	namespace view {
 		using ThemeColors = decltype(resolveOptionsTheme());
+
+		/** @brief Shorten presentation labels without changing configuration keys. */
+		std::string_view displayName(std::string_view key) {
+			if (key == "combined_thread_cap") {
+				return "pool";
+			}
+			if (key == "thread_cap_for_list_sorting") {
+				return "sorting";
+			}
+			if (key == "thread_cap_for_list_filtering") {
+				return "filtering";
+			}
+			if (key.starts_with("thread_cap_for_")) {
+				key.remove_prefix(std::string_view("thread_cap_for_").size());
+				return key;
+			}
+			for (std::string_view suffix : {"_history_lines", "_lists", "_list"}) {
+				if (key.ends_with(suffix)) {
+					key.remove_suffix(suffix.size());
+					break;
+				}
+			}
+			return key;
+		}
+
+		/** @brief Find the section heading for an entry in the ordered metadata. */
+		std::string_view settingSection(const ConfigEntry& entry) {
+			std::string_view section;
+			for (const auto& candidate : CONFIG_ORDERED_DEFAULTS) {
+				if (!candidate.section.empty()) {
+					section = candidate.section;
+				}
+				if (candidate.key == entry.key) {
+					return section;
+				}
+			}
+			return {};
+		}
+
 
 		/**
 		 * @brief Renders the main settings overview screen.
@@ -225,6 +280,9 @@ namespace {
 			 * @brief Resolved theme color palette.
 			 */
 			ThemeColors tc;
+			const std::vector<SettingsCategory>& categories;
+			std::vector<std::size_t> selectedCategories;
+			std::vector<std::string> categoryErrors;
 
 			/**
 			 * @brief Returns the active value for a configuration entry from cache or default.
@@ -255,35 +313,61 @@ namespace {
 			}
 
 			/**
-			 * @brief Prints a single numbered setting row and optional section header.
+			 * @brief Prints a locally numbered setting row with its original value color.
 			 *
 			 * @param index 1-based row number.
 			 * @param entry Configuration metadata entry.
 			 */
-			void paintRow(int index, const auto& entry) const {
-				if (!entry.section.empty()) {
-					std::cout << tc.accent << "\n--- " << entry.section << " ---\n" << tc.reset;
-				}
+			void paintRow(int index, const auto& entry, int globalIndex, std::size_t width) const {
 				const std::string val = currentValue(entry);
+				const auto label = displayName(entry.key);
 				std::cout << tc.warning << std::right << std::setw(2) << index << ". " << tc.reset
-				          << tc.label << std::left << std::setw(32) << entry.key << tc.reset
-				          << "= " << tc.reset
-				          << rowColor(index) << val << tc.reset << "\n";
+				          << tc.label << label << tc.reset
+				          << std::string(width - label.size() + 2, ' ') << "= " << tc.reset
+				          << rowColor(globalIndex) << val << tc.reset << "\n";
 			}
 
 			/**
-			 * @brief Prints the header, config path, all setting rows, and action hints.
+			 * @brief Prints the category overview or selected categories and action hints.
 			 */
 			void paintBody() const {
 				std::cout << "\n" << tc.accent << "=== Settings Editor ===\n\n" << tc.reset;
 				std::cout << tc.warning << "Config File: " << tc.reset << configPath << "\n";
 
-				int index = 1;
-				for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
-					paintRow(index++, entry);
+				if (selectedCategories.empty()) {
+					std::size_t width = 0;
+					for (const auto& group : categories) {
+						width = std::max(width, CONFIG_ORDERED_DEFAULTS[group.begin].section.size());
+					}
+					std::cout << "\n";
+					for (std::size_t i = 0; i < categories.size(); ++i) {
+						const auto& group = categories[i];
+						std::cout << tc.warning << std::right << std::setw(2) << i + 1 << ". " << tc.reset
+						          << tc.label << CONFIG_ORDERED_DEFAULTS[group.begin].section << tc.reset
+						          << std::string(width - CONFIG_ORDERED_DEFAULTS[group.begin].section.size() + 2, ' ')
+						          << group.end - group.begin << " settings\n";
+					}
+					std::cout << "\n" << tc.accent << "Actions: " << tc.warning << "1-" << categories.size()
+					          << tc.reset << " ↵ Open | " << tc.warning << "r" << tc.reset << " Reset all\n";
+					return;
 				}
-				std::cout << "\n" << tc.accent << "Actions: " << tc.warning << "1-" << (index - 1)
-				          << tc.reset << " ↵ Edit | " << tc.warning << "r" << tc.reset << " Reset\n";
+				std::size_t width = 0;
+				for (auto category : selectedCategories) {
+					const auto& group = categories[category];
+					for (auto i = group.begin; i < group.end; ++i) {
+						width = std::max(width, displayName(CONFIG_ORDERED_DEFAULTS[i].key).size());
+					}
+				}
+				int index = 0;
+				for (auto category : selectedCategories) {
+					const auto& group = categories[category];
+					std::cout << tc.accent << "\n--- " << CONFIG_ORDERED_DEFAULTS[group.begin].section << " ---\n" << tc.reset;
+					for (auto i = group.begin; i < group.end; ++i) {
+						paintRow(++index, CONFIG_ORDERED_DEFAULTS[i], static_cast<int>(i + 1), width);
+					}
+				}
+				std::cout << "\n" << tc.accent << "Actions: " << tc.warning << "1-" << index
+				          << tc.reset << " ↵ Edit | " << tc.warning << "r" << tc.reset << " Reset selected\n";
 			}
 
 			/**
@@ -292,6 +376,12 @@ namespace {
 			void draw() const {
 				SyncOutput sync;
 				clearScrollBuffer();
+				if (!categoryErrors.empty()) {
+					std::cout << "\n";
+					for (const auto& error : categoryErrors) {
+						std::cout << error << "\n";
+					}
+				}
 				paintBody();
 			}
 		};
@@ -325,6 +415,11 @@ namespace {
 			return prompt;
 		}
 
+		std::string_view resetQuestion(const SettingsScreen& screen) {
+			return screen.selectedCategories.empty() ? "Reset all settings to default? (y/n): "
+				: "Reset selected categories to default? (y/n): ";
+		}
+
 		/**
 		 * @brief Draws the settings screen along with reset confirmation and persistence status.
 		 *
@@ -336,7 +431,7 @@ namespace {
 			SyncOutput sync;
 			clearScrollBuffer();
 			screen.paintBody();
-			std::cout << color << "\nReset all settings to default? (y/n): \n" << UI::Palette::BoldReset;
+			std::cout << color << "\n" << resetQuestion(screen) << "\n" << UI::Palette::BoldReset;
 
 			std::cout << "\n" << tc.label << "[+] Defaults applied\n" << tc.reset;
 			if (saved) {
@@ -457,7 +552,12 @@ namespace {
 			}
 			std::cout << "\n\n" << tc.reset;
 
-			std::cout << tc.str << "Setting: " << tc.reset << tc.warning << key << tc.reset << "\n";
+			std::cout << tc.str << "Setting: " << tc.reset << tc.warning;
+			const auto label = displayName(key);
+			if (label != key) {
+				std::cout << settingSection(entry) << " / ";
+			}
+			std::cout << label << tc.reset << "\n";
 			std::cout << tc.str << "Current: " << tc.reset << currentColor << current << tc.reset << "\n";
 			if (key == "combined_thread_cap") {
 				std::cout << tc.str << "Active:  " << tc.reset;
@@ -488,15 +588,27 @@ namespace {
 		bool isConfirmed(std::string_view answer) { return answer == "y" || answer == "Y"; }
 
 		/**
-		 * @brief Restores all settings to defaults, reapplies effects, flushes disk, and reports
+		 * @brief Restores selected settings (or all settings from the overview) to defaults, reapplies effects, flushes disk, and reports
 		 * status.
 		 *
 		 * @param screen Settings screen state updated with refreshed theme colors.
 		 */
 		void applyDefaultsAndReport(view::SettingsScreen& screen) {
 			auto previous = ConfigCache::values();
-			for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
-				ConfigCache::set(e.key, e.defaultValue);
+			auto resetGroup = [](const SettingsCategory& group) {
+				for (auto i = group.begin; i < group.end; ++i) {
+					const auto& e = CONFIG_ORDERED_DEFAULTS[i];
+					ConfigCache::set(e.key, e.defaultValue);
+				}
+			};
+			if (screen.selectedCategories.empty()) {
+				for (const auto& group : screen.categories) {
+					resetGroup(group);
+				}
+			} else {
+				for (auto category : screen.selectedCategories) {
+					resetGroup(screen.categories[category]);
+				}
 			}
 			if (!applyConfigEffects(ConfigCache::values())) {
 				ConfigCache::replace(screen.configPath, std::move(previous));
@@ -530,14 +642,14 @@ namespace {
 		}
 
 		/**
-		 * @brief Prompts to reset all settings to default values and executes reset if confirmed.
+		 * @brief Prompts to reset selected categories or all settings to default values and executes reset if confirmed.
 		 *
 		 * @param screen Active settings screen state.
 		 */
 		void handleReset(view::SettingsScreen& screen) {
 			reset_custom_keybindingsForSettingsEditor();
 			std::string confirmPrompt("\n\001");
-			appendText(confirmPrompt, {color, "\002Reset all settings to default? (y/n): \001",
+			appendText(confirmPrompt, {color, "\002", view::resetQuestion(screen), "\001",
 			                           UI::Palette::BoldReset, "\002"});
 
 			auto drawSettings = [&] { screen.draw(); };
@@ -590,7 +702,14 @@ namespace {
 		 * @param input Trimmed user selection string.
 		 */
 		void handleSelection(const view::SettingsScreen& screen, const std::string& input) {
-			std::vector<std::string> slots(CONFIG_ORDERED_DEFAULTS.size());
+			std::vector<int> indices;
+			for (auto category : screen.selectedCategories) {
+				const auto& group = screen.categories[category];
+				for (auto i = group.begin; i < group.end; ++i) {
+					indices.push_back(static_cast<int>(i + 1));
+				}
+			}
+			std::vector<std::string> slots(indices.size());
 			std::unordered_set<int> choices;
 
 			tokenizeInput(input, slots, choices);
@@ -611,7 +730,7 @@ namespace {
 			for (std::size_t i = 0; i < slots.size(); ++i) {
 				const auto index = static_cast<int>(i + 1);
 				if (choices.contains(index)) {
-					ordered.push_back(index);
+					ordered.push_back(indices[i]);
 				}
 			}
 			runMultiEdit(screen.configPath, std::move(ordered), inputErrors);
@@ -632,7 +751,26 @@ namespace {
 				handleReset(screen);
 				return;
 			}
-			handleSelection(screen, input);
+			if (!screen.selectedCategories.empty()) {
+				handleSelection(screen, input);
+				return;
+			}
+			if (input.empty()) {
+				return;
+			}
+			std::unordered_set<int> choices;
+			tokenizeInput(input, std::vector<std::string>(screen.categories.size()), choices);
+			if (choices.empty()) {
+				view::reportNoValidInput(screen.tc);
+				return;
+			}
+			const auto& errors = verboseResults.view().uniqueErrorTokenMessages;
+			screen.categoryErrors.assign(errors.begin(), errors.end());
+			for (std::size_t i = 0; i < screen.categories.size(); ++i) {
+				if (choices.contains(static_cast<int>(i + 1))) {
+					screen.selectedCategories.push_back(i);
+				}
+			}
 		}
 	} // namespace flow
 } // namespace
@@ -711,8 +849,8 @@ static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
 /**
  * @brief Runs the interactive configuration editor.
  *
- * Displays settings grouped by section and lets the user edit entries by
- * index or restore all defaults.
+ * Displays a category menu derived from configuration sections, then lets the
+ * user edit continuously numbered entries across selected categories. Escape returns to categories; reset applies to selected categories or all settings from the category menu.
  *
  * - **Input:** the native line editor accepts individual selections and tokenized
  *   multi-selections; per-setting validation is handled by @c editSetting.
@@ -733,11 +871,12 @@ static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
  *   g#) stay in the loop.
  * - **Input errors:** token errors from a multi-selection are passed to the
  *   first @c editSetting call and printed above its "Edit Setting" header.
+ *   Mixed category selections display the same token errors above the selected settings.
  *   If the input produced only errors and no valid selection, the errors are
  *   listed followed by "No valid input provided", and the editor returns to
  *   the main prompt.
  * - **Persistence:** edits update the in-memory cache and runtime state, then
- *   attempt to write the configuration file. Resetting all settings follows
+ *   attempt to write the configuration file. Resetting settings follows
  *   the same sequence after confirmation.
  * - **Terminal cleanup:** a local scope guard restores the settings-editor
  *   keybindings on every exit path.
@@ -773,10 +912,13 @@ void interactiveConfigEditor(const std::string& configPath) {
 
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	syncCache(configPath);
+	const auto categories = settingsCategories();
+	std::vector<std::size_t> selectedCategories;
+	std::vector<std::string> categoryErrors;
 
 	while (true) {
 		verboseResults.clearInputErrors();
-		view::SettingsScreen screen{configPath, resolveOptionsTheme()};
+		view::SettingsScreen screen{configPath, resolveOptionsTheme(), categories, selectedCategories, std::move(categoryErrors)};
 
 		auto drawSettings = [&] { screen.draw(); };
 		SyncOutput promptFrame;
@@ -795,9 +937,17 @@ void interactiveConfigEditor(const std::string& configPath) {
 
 		const std::string input = trim(*rawInput);
 		if (input == "\x1b") {
+			categoryErrors.clear();
+			if (!selectedCategories.empty()) {
+				selectedCategories.clear();
+				continue;
+			}
 			break;
 		}
 
+		screen.categoryErrors.clear();
 		flow::handleMainInput(screen, input);
+		categoryErrors = std::move(screen.categoryErrors);
+		selectedCategories = std::move(screen.selectedCategories);
 	}
 }
