@@ -185,6 +185,30 @@ namespace isocmd_tests {
 		fs::remove(flat);
 	}
 
+	/** @brief Each validated volume renews the search window, even across nonzero gaps. */
+	static void checkFlatGaps(const fs::path& dir, unsigned gap, bool validMiddle, bool expectLast) {
+		const auto flat = (dir / "long-gaps.iso").string();
+		constexpr unsigned middle = 11424;
+		const unsigned last = middle + 24 + gap;
+		auto image = dataSession(0);
+		image.resize(middle * 2048, 'g');
+		image += dataSession(middle);
+		if (!validMiddle) {
+			image[(middle + 20) * 2048] = 0;
+		}
+		image.resize(last * 2048, 'h');
+		image += dataSession(last);
+		writeFile(flat, image);
+		const auto visible = expectLast ? last : validMiddle ? middle : 0u;
+		if (visible) {
+			image.replace(16 * 2048, 2048, dataSession(visible), 16 * 2048, 2048);
+			sessionBoth(image, 16 * 2048 + 80, visible + 24, 4);
+		}
+		CHECK(isocmd_sessions::Image::finishFlat(flat, nullptr));
+		CHECK(readFile(flat) == image);
+		fs::remove(flat);
+	}
+
 	/** @brief Explicit NRG session declarations must take precedence over legacy detection. */
 	static void checkNrgDeclarations(const std::string& path, const fs::path& output,
 	                                 bool variant, const std::string& original) {
@@ -239,7 +263,7 @@ namespace isocmd_tests {
 	static void checkThreeSessions(const fs::path& dir, const fs::path& output) {
 		const auto last = dataSession(348);
 		const auto gap = std::string(150 * 2048, '\0');
-		const auto combined = dataSession(0) + gap + dataSession(174) + gap + last;
+		auto combined = dataSession(0) + gap + dataSession(174) + gap + last;
 		auto expected = combined;
 		expected.replace(16 * 2048, 2048, last, 16 * 2048, 2048);
 		sessionBoth(expected, 16 * 2048 + 80, 372, 4);
@@ -247,6 +271,13 @@ namespace isocmd_tests {
 		writeFile(flat, combined);
 		CHECK(isocmd_sessions::Image::finishFlat(flat, nullptr));
 		CHECK(readFile(flat) == expected);
+		// The middle volume may already store an absolute end, even when it fits as a length.
+		sessionBoth(combined, (174 + 16) * 2048 + 80, 198, 4);
+		auto absolute = expected;
+		sessionBoth(absolute, (174 + 16) * 2048 + 80, 198, 4);
+		writeFile(flat, combined);
+		CHECK(isocmd_sessions::Image::finishFlat(flat, nullptr));
+		CHECK(readFile(flat) == absolute);
 		fs::remove(flat);
 		for (bool cdi : {false, true}) {
 			for (bool variant : {false, true}) {
@@ -289,6 +320,10 @@ namespace isocmd_tests {
 		expected.replace(16 * 2048, 2048, last, 16 * 2048, 2048);
 		expected[16 * 2048 + 80] = expected[16 * 2048 + 87] = static_cast<char>(198);
 		checkFlatSessions(dir, original, expected);
+		checkFlatGaps(dir, 6900, true, true);
+		checkFlatGaps(dir, 16383, true, true);
+		checkFlatGaps(dir, 16384, true, false);
+		checkFlatGaps(dir, 6900, false, false);
 		checkThreeSessions(dir, output);
 		checkMixedSessions(dir, output);
 		for (bool cdi : {false, true}) {

@@ -109,6 +109,10 @@ Multisession fixtures in `sessions.cpp` cover flat-image reconstruction,
 NRG 32-bit and 64-bit metadata, and CDI cooked and raw Mode 1 sectors.
 Two- and three-session layouts exercise 150-sector gaps, full-width logical
 addresses above 255, exact output bytes, size estimates and progress accounting.
+Flat-image tests cover consecutive 11400- and 6900-sector gaps, the last
+in-range and first out-of-range start, and an invalid intermediate root
+that must not extend the scan. They also cover an intermediate volume
+whose absolute end could be mistaken for a session length.
 Tests also cover unchanged single-session and invalid flat layouts, explicit
 NRG session declaration precedence and legacy selection, malformed metadata,
 pre-cancellation and rejection of unsupported audio/data multisession layouts

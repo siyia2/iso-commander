@@ -1198,8 +1198,11 @@ are supported. CCD, MDF data, BlindWrite and PDI additionally inspect successful
 legacy output for a later ISO 9660 descriptor set with absolute root addresses.
 Unconfirmed candidates leave the original output unchanged. This does not
 reconstruct omitted physical gaps or support external descriptors.
-The flat scan is limited to 16384 candidate start sectors after the initial
-volume end, and the replacement descriptor set must fit the original set.
+The flat scan checks up to 16384 candidate starts per plausible volume end.
+If the recorded size fits both as an absolute end and as a session length,
+the scanner checks both windows without repeating overlapping sectors.
+Only a validated descriptor set that fits the original set advances the
+search window. The final set is written once at sector 16.
 Embedded NRG and CDI multisession reconstruction rejects layouts containing
 audio tracks or unsupported sector encodings. Legacy sector decoding behavior
 is retained except for standalone MDF audio rejection.

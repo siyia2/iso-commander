@@ -498,7 +498,8 @@ Persistent advisory lock file for the interactive application. The lock is relea
 .SH MULTISESSION CONVERSION
 CCD/BIN/IMG, MDF, BlindWrite and PDI inspect successfully extracted data
 for a later ISO 9660 volume with validated absolute root addresses.
-Unconfirmed candidates leave the original output unchanged. Flat images
+The search checks up to 16384 possible starts per plausible end of each
+validated volume. The last confirmed volume becomes visible. Flat images
 must preserve logical sector positions; omitted gaps cannot be reconstructed.
 NRG and CDI select multisession reconstruction when embedded metadata
 explicitly declares multiple sessions; otherwise legacy decoding is used. External descriptors are not supported.
