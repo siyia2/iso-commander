@@ -584,7 +584,7 @@ if ((${#roots[@]} == 2)); then
     performance_title='Performance (negative indicates faster execution)'
 fi
 report_titles=("$performance_title" 'Benchmark notes' 'Benchmark failures')
-if ((${#roots[@]} == 2)); then report_titles+=('Performance regressions (>10% and absolute threshold)'); fi
+if ((${#roots[@]} == 2)); then report_titles+=('Performance regressions (>10% and >1 us / >1 ms)'); fi
 for repo in "${roots[@]}"; do
     report_titles+=("Peak RSS — $(basename -- "$repo")")
 done
@@ -637,7 +637,7 @@ if [[ -n $storage ]]; then
     bash "$here/storage.sh" "$storage" || failed+=(storage)
 fi
 if ((${#roots[@]} == 2)); then
-    printf '\nPerformance regressions (>10%% and absolute threshold)\n%s\n' "$rule"
+    printf '\nPerformance regressions (>10%% and >1 us / >1 ms)\n%s\n' "$rule"
     if [[ -s $work/regressions ]]; then
         cat -- "$work/regressions"
     elif ((${#failed[@]})) || [[ -s $work/failures || -s $work/notes ]]; then
