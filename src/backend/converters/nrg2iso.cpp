@@ -316,8 +316,24 @@ namespace nrg_multisession {
 	/** @brief Keep the legacy single-track path and require unambiguous multi-session geometry. */
 	struct NrgTable {
 		std::vector<NrgRange> tracks;
-		unsigned declared = 0, sessions = 0;
+		unsigned declared = 0;
+		std::vector<unsigned> sessionStarts;
 		std::vector<std::uint64_t> addresses;
+
+		/** @brief Decode a packed BCD minute, second and frame address. */
+		static std::optional<unsigned> cueLba(const std::array<unsigned char, 8>& entry) {
+			for (unsigned field : {5u, 6u, 7u}) {
+				if ((entry[field] >> 4) > 9 || (entry[field] & 15) > 9) {
+					return {};
+				}
+			}
+			const auto bcd = [](unsigned n) { return 10 * (n >> 4) + (n & 15); };
+			const auto frames = (bcd(entry[5]) * 60 + bcd(entry[6])) * 75 + bcd(entry[7]);
+			if (frames < 150 || bcd(entry[6]) >= 60 || bcd(entry[7]) >= 75) {
+				return {};
+			}
+			return frames - 150;
+		}
 
 		/** @brief Read index 1 addresses from CUES (BCD MSF) or CUEX (LBA). */
 		bool cue(std::ifstream& in, std::uint64_t pos, std::uint64_t size, bool wide) {
@@ -332,18 +348,19 @@ namespace nrg_multisession {
 				if (!entry[1] || entry[1] == 0xaa || entry[2] != 1) {
 					continue;
 				}
-				if (addresses.size() == 99) {
+				// Index 1 records must identify consecutive tracks in packed BCD.
+				const auto number = addresses.size() + 1;
+				if (number > 99 || entry[1] != (number / 10) * 16 + number % 10) {
 					return false;
 				}
 				if (wide) {
 					addresses.push_back(nrgBe(std::span(entry).last(4)));
 				} else {
-					const auto bcd = [](unsigned n) { return 10 * (n >> 4) + (n & 15); };
-					const auto frames = (bcd(entry[5]) * 60 + bcd(entry[6])) * 75 + bcd(entry[7]);
-					if (frames < 150 || bcd(entry[6]) >= 60 || bcd(entry[7]) >= 75) {
+					const auto lba = cueLba(entry);
+					if (!lba) {
 						return false;
 					}
-					addresses.push_back(frames - 150);
+					addresses.push_back(*lba);
 				}
 			}
 			return true;
@@ -379,7 +396,7 @@ namespace nrg_multisession {
 				if (size != 4 || !nrgRead(in, pos, count) || !nrgBe(count) || nrgBe(count) > 99 - declared) {
 					return false;
 				}
-				++sessions;
+				sessionStarts.push_back(declared);
 				declared += static_cast<unsigned>(nrgBe(count));
 				return true;
 			}
@@ -403,9 +420,21 @@ namespace nrg_multisession {
 			return true;
 		}
 
-		/** @brief Map each data or audio record to its advertised disc address. */
+		/** @brief Require agreement when both TAO and cue records supply an LBA. */
+		std::optional<std::uint64_t> address(std::size_t i) const {
+			const auto lba = tracks[i].lba;
+			if (addresses.empty()) {
+				return lba;
+			}
+			if (lba && *lba != addresses[i]) {
+				return {};
+			}
+			return addresses[i];
+		}
+
+		/** @brief Map each data track to its advertised disc address. */
 		std::optional<NrgRange> resolve(std::ifstream& in, isocmd_sessions::Image& image) const {
-			if (sessions < 2 || tracks.size() < 2 || declared != tracks.size()) {
+			if (sessionStarts.size() < 2 || tracks.size() < 2 || declared != tracks.size()) {
 				return {};
 			}
 			
@@ -414,16 +443,13 @@ namespace nrg_multisession {
 			}
 			for (std::size_t i = 0; i < tracks.size(); ++i) {
 				const auto& track = tracks[i];
-				if (!track.lba && addresses.empty() && tracks.size() != 1) {
-					return {};
-				}
-				const auto lba = track.lba.value_or(addresses.empty() ? 0 : addresses[i]);
-				if (!image.add(track.offset, track.size / track.stride, lba, track.stride,
+				const auto lba = address(i);
+				if (!lba || !image.add(track.offset, track.size / track.stride, *lba, track.stride,
 					track.mode, track.offset + track.size)) {
 					return {};
 				}
 			}
-			if (!image.validate(in)) {
+			if (!image.validate(in, sessionStarts)) {
 				return {};
 			}
 			return NrgRange{0, image.bytes()};
@@ -563,7 +589,7 @@ bool convertNrgToIso(const std::string& inputFile, const std::string& outputFile
 		if (!in) {
 			return false;
 		}
-		isocmd_sessions::Image image;
+		isocmd_sessions::Image image(cancelled);
 		const auto track = resolveNrgRange(in, image);
 		if (!track || track->size > std::numeric_limits<std::size_t>::max() ||
 			GlobalState::observeCancellation(cancelled)) {

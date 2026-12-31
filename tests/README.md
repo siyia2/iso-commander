@@ -109,6 +109,15 @@ Multisession fixtures in `sessions.cpp` cover flat-image reconstruction,
 NRG 32-bit and 64-bit metadata, and CDI cooked and raw Mode 1 sectors.
 Two- and three-session layouts exercise 150-sector gaps, full-width logical
 addresses above 255, exact output bytes, size estimates and progress accounting.
+Tests reject shifted intermediate session addresses in NRG and CDI, preserve
+NRG continuation tracks in both the first and final sessions, and ignore flat
+candidates with inconsistent root lengths. A valid continuation cannot mask
+an invalid final session start. Flat tests also distinguish a padded absolute
+volume end from a relative length that exactly fills the remaining image.
+Padded PDI cases verify late file extents in root and nested directories.
+Tests also cover a failed flat-image reopen and matching or conflicting
+NRG cue and track-at-once addresses. Boundary cases cover interleaved file
+units, mandatory and optional path table ranges, and invalid BCD cue digits.
 Flat-image tests cover consecutive 11400- and 6900-sector gaps, the last
 in-range and first out-of-range start, and an invalid intermediate root
 that must not extend the scan. They also cover an intermediate volume

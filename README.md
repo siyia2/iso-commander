@@ -91,7 +91,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 | Standalone images         | ✓           |
 | Single-session data tracks| ✓           |
 | Multisession data tracks  | &nbsp;&nbsp;✓ *          |
-| Mixed-mode data tracks    | &nbsp;&nbsp;✓ *          |
+| Mixed-mode data tracks    | ✗           |
 | Multi-file images         | ✗           |
 | External descriptors      | ✗           |
 | CD audio tracks           | ✗           |
@@ -101,7 +101,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 </tr>
 </table>
 
-> \* Multisession and mixed-mode support requires compatible data tracks and sufficient metadata.\
+> \* Multisession support requires compatible data tracks and sufficient metadata.\
 > Conversion is intended for archival use rather than media emulation.
 
 ## Development

@@ -1192,7 +1192,10 @@ Explicit multiple-session declarations select the embedded session parser;
 otherwise the legacy detector is used. Confirmed multisession layouts that
 fail reconstruction are rejected rather than silently truncated. Reconstruction
 requires multiple data tracks, explicit logical
-addresses and validated ISO 9660 descriptors. It preserves logical gaps
+addresses and validated ISO 9660 descriptors. Intermediate and final sessions are
+checked at their declared start tracks. Continuation tracks retain their data
+without supplying the visible descriptors. The root extent and byte length must
+match the directory self-entry for embedded and flat images. Conversion preserves logical gaps
 and exposes the final session at sector 16. Raw Mode 1 and cooked data
 are supported. CCD, MDF data, BlindWrite and PDI additionally inspect successful
 legacy output for a later ISO 9660 descriptor set with absolute root addresses.
@@ -1201,6 +1204,18 @@ reconstruct omitted physical gaps or support external descriptors.
 The flat scan checks up to 16384 candidate starts per plausible volume end.
 If the recorded size fits both as an absolute end and as a session length,
 the scanner checks both windows without repeating overlapping sectors.
+For output, an exact fit to the remaining track is treated as a length.
+Before promoting a later volume, the converter follows reachable directories
+and checks nonempty extents against the volume bounds and recorded tracks.
+Range checks include interleave gaps between file units and all declared
+Type L and Type M path table copies. Flat images use previously confirmed
+volume ranges for earlier references.
+For ambiguous padded volumes, a reference beyond the shorter end selects
+the session length.
+An inspection I/O error fails conversion. NRG cue and track-at-once addresses
+must agree when both are present. CUES timestamps require valid packed BCD digits.
+Index 1 cue records must identify consecutive
+tracks starting at 1.
 Only a validated descriptor set that fits the original set advances the
 search window. The final set is written once at sector 16.
 Embedded NRG and CDI multisession reconstruction rejects layouts containing

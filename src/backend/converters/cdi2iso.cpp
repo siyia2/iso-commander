@@ -210,12 +210,14 @@ namespace cdi_multisession {
 		input.seekg(static_cast<std::streamoff>(data.end + 1));
 		std::uint64_t base = 0;
 		unsigned number = 0;
+		std::vector<unsigned> sessionStarts;
 		for (unsigned i = 0; i < data.sessions; ++i) {
 			std::array<unsigned char, 15> header{};
 			if (!input.read(reinterpret_cast<char*>(header.data()), header.size()) ||
 				header[0] || !header[1] || header[1] > 99 - number || header[2]) {
 				return false;
 			}
+			sessionStarts.push_back(number);
 			for (unsigned j = 0; j < header[1]; ++j) {
 				if (!cdiTrack(input, data.end, i, number++, j + 1 < header[1], base, image)) {
 					return false;
@@ -225,7 +227,7 @@ namespace cdi_multisession {
 		std::array<char, 15> last{};
 		return base == data.end && input.read(last.data(), last.size()) &&
 			!last[0] && !last[1] && static_cast<std::uint64_t>(input.tellg()) <= length - 8 &&
-			image.validate(input);
+			image.validate(input, sessionStarts);
 	}
 
 	bool declaresMultipleSessions(std::ifstream& input) {
@@ -268,7 +270,7 @@ bool convertCdiToIso(const std::string& path, const std::string& destination,
 		return isocmd_legacy_sector::legacyConvert(path, destination, detectCdiLayout, completed, cancelled);
 	}
 	input.clear();
-	isocmd_sessions::Image image;
+	isocmd_sessions::Image image(cancelled);
 	std::error_code ec;
 	if (std::filesystem::equivalent(path, destination, ec) || !cdi_multisession::detect(input, image) ||
 		GlobalState::observeCancellation(cancelled)) return false;
