@@ -13,13 +13,19 @@ import isocmd.backend.converters.shared.sizeEstimation;
 #include "fixtures.h"
 
 namespace isocmd_tests {
+	/** @brief Encode ISO 9660 integers in both byte orders. */
+	static void sessionBoth(std::string& bytes, std::size_t offset, unsigned value, unsigned width) {
+		fixtureLE(bytes, offset, value, width);
+		for (unsigned i = 0; i < width; ++i)
+			bytes[offset + 2 * width - 1 - i] = static_cast<char>(value >> (8 * i));
+	}
+
 	/** @brief Small ISO 9660 records with both byte orders and absolute file addresses. */
 	static std::string sessionRecord(unsigned extent, unsigned bytes, std::string_view name) {
 		std::string record(33 + (name.size() | 1), '\0');
 		record[0] = static_cast<char>(record.size());
-		record[2] = record[9] = static_cast<char>(extent);
-		record[10] = record[17] = static_cast<char>(bytes & 255);
-		record[11] = record[16] = static_cast<char>(bytes >> 8);
+		sessionBoth(record, 2, extent, 4);
+		sessionBoth(record, 10, bytes, 4);
 		record[25] = name.size() == 1 ? 2 : 0;
 		record[28] = record[31] = 1;
 		record[32] = static_cast<char>(name.size());
@@ -41,10 +47,13 @@ namespace isocmd_tests {
 		track[pvd + 120] = track[pvd + 123] = track[pvd + 124] = track[pvd + 127] = 1;
 		track[pvd + 129] = track[pvd + 130] = 8;
 		track[pvd + 132] = track[pvd + 139] = 10;
-		track[pvd + 140] = static_cast<char>(start + 18);
-		track[pvd + 151] = static_cast<char>(start + 19);
+		fixtureLE(track, pvd + 140, start + 18, 4);
+		for (unsigned i = 0; i < 4; ++i)
+			track[pvd + 151 - i] = static_cast<char>((start + 19) >> (8 * i));
 		track[18 * 2048] = track[19 * 2048] = 1;
-		track[18 * 2048 + 2] = track[19 * 2048 + 5] = static_cast<char>(start + 20);
+		fixtureLE(track, 18 * 2048 + 2, start + 20, 4);
+		for (unsigned i = 0; i < 4; ++i)
+			track[19 * 2048 + 5 - i] = static_cast<char>((start + 20) >> (8 * i));
 		track[18 * 2048 + 6] = track[19 * 2048 + 7] = 1;
 		track.replace(pvd + 156, root.size(), root);
 		track[pvd + 881] = 1;
@@ -54,29 +63,32 @@ namespace isocmd_tests {
 		return track;
 	}
 
-	/** @brief Two TAO sessions separated by an unstored gap. */
-	static std::string sessionNrg(bool wide) {
-		const auto first = dataSession(0);
-		std::string image = first + dataSession(174);
+	/** @brief TAO sessions separated by unstored gaps; optionally begin with an audio track. */
+	static std::string sessionNrg(bool wide, unsigned sessions = 2, bool audio = false) {
+		const auto first = audio ? std::string(24 * 2352, '\0') : dataSession(0);
+		std::string image = first;
+		for (unsigned i = 1; i < sessions; ++i)
+			image += dataSession(174 * i);
+		const auto metadata = image.size();
 		const auto width = wide ? 8u : 4u;
 		const auto be = [&](std::uint64_t n, unsigned count) {
 			while (count) {
 				image.push_back(static_cast<char>(n >> (8 * --count)));
 			}
 		};
-		for (unsigned i : {0u, 1u}) {
+		for (unsigned i = 0; i < sessions; ++i) {
 			image += wide ? "ETN2" : "ETNF";
 			be(wide ? 32 : 20, 4);
-			be(i * first.size(), width);
-			be(first.size(), width);
-			be(0, 4);
+			be(i ? first.size() + (i - 1) * 24 * 2048 : 0, width);
+			be(i ? 24 * 2048 : first.size(), width);
+			be(audio && !i ? 7 : 0, 4);
 			be(174 * i, 4);
 			be(0, width);
 			image.append("SINF\0\0\0\4\0\0\0\1", 12);
 		}
 		image.append("END!\0\0\0\0", 8);
 		image += wide ? "NER5" : "NERO";
-		be(2 * first.size(), width);
+		be(metadata, width);
 		return image;
 	}
 
@@ -107,15 +119,17 @@ namespace isocmd_tests {
 	}
 
 	/** @brief Construct a CDI 3.5 table with a filename and per-track pregaps. */
-	static std::string sessionCdi(bool raw) {
-		std::string table(1, '\2'), image;
-		for (unsigned i : {0u, 1u}) {
+	static std::string sessionCdi(bool raw, unsigned sessions = 2, bool audio = false) {
+		std::string table(1, static_cast<char>(sessions)), image;
+		for (unsigned i = 0; i < sessions; ++i) {
 			const auto payload = dataSession(174 * i);
-			const auto stride = raw ? 2352u : 2048u;
+			const bool audioTrack = audio && !i;
+			const auto stride = raw || audioTrack ? 2352u : 2048u;
 			image.append(150 * stride, '\0');
 			for (unsigned j = 0; j < 24; ++j) {
 				const auto pos = image.size();
 				image.resize(pos + stride);
+				if (audioTrack) continue;
 				if (raw) {
 					image.replace(pos, 12, mdfSync);
 					image[pos + 15] = 1;
@@ -133,12 +147,12 @@ namespace isocmd_tests {
 			track[0x31] = 2;
 			fixtureLE(track, 0x33, 150, 4);
 			fixtureLE(track, 0x37, 24, 4);
-			track[0x38 + 9] = 1;
+			track[0x38 + 9] = audioTrack ? 0 : 1;
 			fixtureLE(track, 0x40 + 9, i, 4);
 			fixtureLE(track, 0x44 + 9, i, 4);
 			fixtureLE(track, 0x48 + 9, i * 174, 4);
 			fixtureLE(track, 0x4c + 9, 174, 4);
-			fixtureLE(track, 0x60 + 9, raw ? 2 : 0, 4);
+			fixtureLE(track, 0x60 + 9, raw || audioTrack ? 2 : 0, 4);
 			fixtureLE(track, 0x69 + 9, 174, 4);
 			table += header + track;
 		}
@@ -221,6 +235,52 @@ namespace isocmd_tests {
 		CHECK(!convert(path, output.string(), nullptr, nullptr) && !fs::exists(output));
 	}
 
+	/** @brief Three sessions exercise full-width extents and the latest root above LBA 255. */
+	static void checkThreeSessions(const fs::path& dir, const fs::path& output) {
+		const auto last = dataSession(348);
+		const auto gap = std::string(150 * 2048, '\0');
+		const auto combined = dataSession(0) + gap + dataSession(174) + gap + last;
+		auto expected = combined;
+		expected.replace(16 * 2048, 2048, last, 16 * 2048, 2048);
+		sessionBoth(expected, 16 * 2048 + 80, 372, 4);
+		const auto flat = (dir / "three-sessions.iso").string();
+		writeFile(flat, combined);
+		CHECK(isocmd_sessions::Image::finishFlat(flat, nullptr));
+		CHECK(readFile(flat) == expected);
+		fs::remove(flat);
+		for (bool cdi : {false, true}) {
+			for (bool variant : {false, true}) {
+				const auto path = (dir / (cdi ? "three.cdi" : "three.nrg")).string();
+				writeFile(path, cdi ? sessionCdi(variant, 3) : sessionNrg(variant, 3));
+				const auto estimate = cdi ? estimateCdiIsoBytes : estimateNrgIsoBytes;
+				const auto convert = cdi ? convertCdiToIso : convertNrgToIso;
+				std::atomic<std::size_t> completed{0};
+				CHECK(estimate(path) == expected.size());
+				CHECK(convert(path, output.string(), &completed, nullptr));
+				CHECK(completed.load() == expected.size() && readFile(output) == expected);
+				fs::remove(output);
+				fs::remove(path);
+			}
+		}
+	}
+
+	/** @brief Audio/data multisession containers are outside the supported data-only layout. */
+	static void checkMixedSessions(const fs::path& dir, const fs::path& output) {
+		for (bool cdi : {false, true}) {
+			for (bool variant : {false, true}) {
+				const auto path = (dir / (cdi ? "mixed.cdi" : "mixed.nrg")).string();
+				writeFile(path, cdi ? sessionCdi(variant, 2, true) : sessionNrg(variant, 2, true));
+				const auto estimate = cdi ? estimateCdiIsoBytes : estimateNrgIsoBytes;
+				const auto convert = cdi ? convertCdiToIso : convertNrgToIso;
+				std::atomic<std::size_t> completed{0};
+				CHECK(!estimate(path));
+				CHECK(!convert(path, output.string(), &completed, nullptr));
+				CHECK(!completed.load() && !fs::exists(output));
+				fs::remove(path);
+			}
+		}
+	}
+
 	/** @brief Verify logical gap accounting, session selection and malformed table rejection. */
 	void checkSessions(const fs::path& dir, const fs::path& output) {
 		const auto original = dataSession(0);
@@ -229,6 +289,8 @@ namespace isocmd_tests {
 		expected.replace(16 * 2048, 2048, last, 16 * 2048, 2048);
 		expected[16 * 2048 + 80] = expected[16 * 2048 + 87] = static_cast<char>(198);
 		checkFlatSessions(dir, original, expected);
+		checkThreeSessions(dir, output);
+		checkMixedSessions(dir, output);
 		for (bool cdi : {false, true}) {
 			for (bool variant : {false, true})
 				checkSessionVariant(dir, output, cdi, variant, expected);
