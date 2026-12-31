@@ -236,7 +236,7 @@ namespace isocmd_tests {
 			const auto report = step(term, "y\n", continuePrompt);
 			CHECK(has(report, "beta.img: MissingFile") && has(report, "broken.img: MissingFile"));
 			step(term, "\n", inputPrompt);
-			expectStep(term, "ls\n", continuePrompt, "entries to display.");
+			expectStep(term, "ls\n", continuePrompt, "No cached .bin/.img entries to display.");
 			step(term, "\n", inputPrompt);
 		}
 
@@ -249,9 +249,9 @@ namespace isocmd_tests {
 			const auto frame = step(term, "ls\n", selectionPrompt);
 			CHECK(has(frame, "alpha.img") && has(frame, "beta.img"));
 			checkDeletedImages(term, source);
-			expectStep(term, "!clr\n", continuePrompt, "BIN/IMG cache cleared.");
+			expectStep(term, "!clr\n", continuePrompt, "BIN/IMG cache is empty. Nothing to clear.");
 			step(term, "\n", inputPrompt);
-			expectStep(term, "ls\n", continuePrompt, "entries to display.");
+			expectStep(term, "ls\n", continuePrompt, "No cached .bin/.img entries to display.");
 			step(term, "\n", inputPrompt);
 			step(term, "\x1b", mainPrompt); // Convert2ISO submenu
 			step(term, "\x1b", mainPrompt); // main menu
