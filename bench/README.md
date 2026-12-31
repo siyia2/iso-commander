@@ -15,6 +15,8 @@ bash bench/run.sh --cli-only
 bash bench/run.sh --core-only
 bash bench/run.sh --list
 bash bench/run.sh --only sort_100k
+bash bench/run.sh --only print_list_10k
+bash bench/run.sh --only print_list_100k --baseline ../iso-commander-8.0.149
 bash bench/run.sh --only filter_100k --baseline ../iso-commander-8.0.130
 bash bench/run.sh --baseline ../iso-commander-8.0.135
 bash bench/run.sh --usb-only --baseline ../iso-commander-8.0.135
@@ -43,8 +45,11 @@ settings. Never run these scripts concurrently in the same checkout.
 The runner takes 2 warm-ups and 16 measured samples per build. Each row
 reports a median. For comparisons the baseline is on the left. The two
 builds alternate starting order. Percentages report execution-time change: negative values indicate faster execution and positive values indicate a slowdown.
-CLI, rendering and backend regressions over 10% generate a warning. A USB slowdown over 10% must
-recur in a second round with reversed starting order to generate a warning.
+A timing regression generates a warning only when the median slowdown exceeds 10%
+and is at least 1 µs for USB and rendering microbenchmarks or 1 ms for CLI and
+backend benchmarks. USB regressions must meet both thresholds again in a second
+round with reversed starting order. All percentage changes remain visible; warnings
+also report the absolute time increase.
 Timing warnings are advisory and are collected in a performance regression summary before the peak RSS reports. A runtime or correctness failure is reported
 in a dedicated failure summary and returns a nonzero status. Unavailable timings are shown as N/A; successful measurements from the other build are retained. Build failures
 still stop the run. USB schedule messages and runtime skip diagnostics are
@@ -52,8 +57,8 @@ collected in the dedicated `Benchmark notes` section when present.
 For meaningful comparisons use the same machine and compiler,
 close other workloads and repeat surprising results.
 
-The default run covers 49 benchmarks. Use --only with a name from --list.
-The 39 selectors expand to 49 timing rows. The nine USB monitor rows run under usb and the three rendering rows under rendering.
+The default run covers 52 benchmarks. Use --only with a name from --list.
+The 42 selectors expand to 52 timing rows. The nine USB monitor rows run under usb and the three rendering rows under rendering.
 Backend and CLI times are milliseconds (ms). USB and rendering times are microseconds (us). To convert a
 512 MiB result into MiB/s, divide 512000 by the elapsed milliseconds.
 
@@ -80,7 +85,8 @@ the one holding the checkout.
 
 Import suffixes count files scanned. Merge suffixes count incoming entries,
 including duplicates. The old selectors `import`, `database_merge` and
-`image_cache_merge` remain aliases for `--only`.
+`image_cache_merge` remain aliases for `--only`, as do `database_load`,
+`database_unchanged`, `database_cleanup` and `import_completion_during_print`.
 
 `bash bench/run.sh --only bg_import_40k --stats` times worker launch, history
 parsing, recursive discovery, persistence and join. Setup, pool initialization
@@ -94,6 +100,19 @@ validation. Neither row measures the TUI repaint. Rebuild before using
 `--no-build` with new workloads.
 
 
+The two `print_list` cases call production `printList()` in full-path copy/move/remove
+mode. Each times one complete frame including the write to an in-memory stream.
+The runner redirects stdout, so there is no terminal width limit. After timing,
+the driver checks every index, path, color sequence and frame delimiter. Peak RSS
+includes the input and captured output. Use `render_pages_pty` for interactive
+navigation at a fixed terminal width.
+
+`import_complete_print` uses a discard stream and starts a cancelled
+import coordinator at the first synchronized output write. It measures actual
+completion publication, including scheduling and history-open overhead, without
+traversal or terminal I/O. It replaces the artificial print-mutex acquisition
+benchmark; timings are not directly comparable to that former workload.
+
 The C++ driver links the project's release objects. Each sample runs in a
 fresh process and uses a steady clock around the operation. Fixture setup
 and result checks are outside that interval. Checks include output bytes,
@@ -102,17 +121,20 @@ and task results.
 
 | Row | Work measured per sample |
 | --- | --- |
+| print_list_10k | Render all 10,000 ISO paths in one unpaginated frame |
+| print_list_100k | Render all 100,000 ISO paths in one unpaginated frame |
+| import_complete_print | Publish cancelled import completion during a 100,000-row repaint |
 | pending_selection | Resolve 1,000 staged paths against a reversed 100,000-path list ten times |
 | image_cache_merge_40k | Merge 20,000 overlapping and 20,000 new paths into a 100,000-entry image cache, including snapshot and return-copy costs |
-| database_cleanup | Validate up to 10,000 rows, with 10% missing files and 10% file symlinks; fit complete ten-row groups within the database byte limit |
+| database_cleanup_10k | Validate up to 10,000 rows, with 10% missing files and 10% file symlinks; fit complete ten-row groups within the database byte limit |
 | filename_sort_100k | Naturally sort 100,000 shuffled paths by unique basenames |
 | bg_import_40k | Scan the same 40,000 files as CLI import from one saved root, persist and verify all 400 ISO paths |
 | bg_import_grouped | Import 400 ISO paths from 4,000 files under two overlapping sets of saved roots and validate the entire database |
 | sort_100k | Naturally sort 100,000 shuffled mixed-case alphanumeric paths |
 | filter_100k | Run four queries across 100,000 paths, including negation and alternatives |
-| database_load | Load 10,000 rows totaling 1,040,000 bytes |
+| database_load_10k | Load 10,000 rows totaling 1,040,000 bytes |
 | database_merge_12k | Submit 10,000 duplicates and 2,000 new paths to a 10,000-row database |
-| database_unchanged | Resubmit all 10,000 existing paths |
+| database_unchanged_10k | Resubmit all 10,000 existing paths |
 | crc64_512m | Checksum a 512 MiB memory buffer against a known CRC-64 reference |
 | verify_file_16m | Open and verify a freshly written 16 MiB regular file with a 4 MiB buffer, check a known CRC, close the file and finish progress reporting |
 | threadpool_resize | Submit 1,024 shuffled batches of 128 to 2,048 integers, change the worker limit from 2 to 8, 3, 6 and 2 during submission, join and check every sorted batch |

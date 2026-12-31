@@ -5,6 +5,13 @@
  */
 
 import std;
+#ifdef BENCH_PRINT_LIST
+import isocmd.frontend.tui.list.print;
+import isocmd.frontend.tui.list.view;
+import isocmd.frontend.util.display.themes;
+import isocmd.frontend.util.terminal.syncOutput;
+import isocmd.backend.infra.refreshState;
+#endif
 #if __has_include("modules/isocmd/backend/config/paths.cppm")
 import isocmd.backend.platform.posix;
 import isocmd.backend.config.paths;
@@ -101,16 +108,138 @@ namespace {
 	}
 
 	/** @brief Construct an independently ordered natural-sort reference. */
-	Rows paths() {
+	Rows paths(int count = 100000) {
 		Rows files;
-		files.reserve(100000);
-		for (int i = 0; i < 100000; ++i) {
+		files.reserve(count);
+		for (int i = 0; i < count; ++i) {
 			const std::string family = i % 2 ? "Ubuntu" : "fedora";
 			files.push_back("/media/set" + std::to_string(i / 1000) + "/Disc" + std::to_string(i % 1000) +
 				"-" + family + (i % 5 ? "-desktop.iso" : "-boot.iso"));
 		}
 		return files;
 	}
+
+#ifdef BENCH_PRINT_LIST
+	/** @brief Validate every index, path, color and frame delimiter outside the timer. */
+	void checkPrintedList(const Rows& files, std::string_view output) {
+		const auto colors = getListColors();
+		const auto digits = std::to_string(files.size()).size();
+		const auto take = [&](std::string_view part) {
+			require(output.starts_with(part), "unexpected printList output");
+			output.remove_prefix(part.size());
+		};
+		take(kSyncBegin);
+		take("\n");
+		for (std::size_t i = 0; i < files.size(); ++i) {
+			const std::string_view path = files[i];
+			const auto slash = path.rfind('/');
+			const auto index = std::to_string(i + 1);
+			take(i % 2 ? colors.indexB : colors.indexA);
+			take(std::string(digits - index.size(), ' '));
+			take(index);
+			take(". ");
+			take(UI::Palette::BoldReset);
+			take(colors.dir);
+			take(path.substr(0, slash));
+			take(UI::Palette::BoldReset);
+			take("/");
+			take(colors.iso);
+			take(path.substr(slash + 1));
+			take(UI::Palette::Reset);
+			take(UI::Palette::BoldReset);
+			take("\n");
+		}
+		take(kSyncEnd);
+		require(output.empty(), "extra printList output");
+	}
+
+	/** @brief Render a complete ISO list into fixed storage without terminal or disk I/O. */
+	long long printListBenchmark(int count) {
+		const auto files = paths(count);
+		Rows pending;
+		bool active = false;
+		std::size_t page = 0;
+		PrintListContext context{pending, active, page, std::make_shared<RefreshState>()};
+		context.clearFirst = false;
+		context.unpaginated = true;
+		const auto capacity = files.size() * 256;
+		auto storage = std::make_unique_for_overwrite<char[]>(capacity);
+		std::ospanstream capture(std::span<char>{storage.get(), capacity});
+		long long elapsed;
+		{
+			struct Redirect {
+				std::streambuf* previous;
+				~Redirect() { std::cout.rdbuf(previous); }
+			} redirect{std::cout.rdbuf(capture.rdbuf())};
+			elapsed = timed([&] { printList(files, "ISO_FILES", "cp_mv_rm", context); });
+			require(std::cout.good(), "printList capture overflow");
+		}
+		checkPrintedList(files, {storage.get(), capture.span().size()});
+		return elapsed;
+	}
+
+	/** @brief Measure actual import completion during an active repaint. */
+	long long importCompletionDuringPrint() {
+		const auto files = paths(100000);
+		Rows pending;
+		bool active = false;
+		std::size_t page = 0;
+		PrintListContext context{pending, active, page, std::make_shared<RefreshState>()};
+		context.clearFirst = false;
+		context.unpaginated = true;
+		auto& workers = context.state->workers;
+		workers.isImportRunning.store(true);
+		workers.stopImport.store(true);
+		// Start a cancelled import coordinator at the first output write.
+		// Cancellation avoids traversal and isolates completion publication.
+		struct Sink : std::streambuf {
+			std::binary_semaphore start{0}, ready{0};
+			bool started = false;
+			bool cancelled = false;
+			void begin() {
+				if (!started) {
+					started = true;
+					start.release();
+					ready.acquire();
+				}
+			}
+			std::streamsize xsputn(const char*, std::streamsize n) override {
+				if (n > 0) begin();
+				return n;
+			}
+			int_type overflow(int_type ch) override {
+				if (!traits_type::eq_int_type(ch, traits_type::eof())) begin();
+				return traits_type::not_eof(ch);
+			}
+		} sink;
+		long long elapsed = 0;
+		std::jthread publisher([&] {
+			sink.start.acquire();
+			if (sink.cancelled) return;
+			const auto start = Clock::now();
+			sink.ready.release();
+			backgroundDatabaseImport(context.state);
+			elapsed = std::chrono::duration_cast<std::chrono::duration<long long, std::pico>>(
+				Clock::now() - start).count();
+		});
+		struct Redirect {
+			std::streambuf* previous;
+			~Redirect() { std::cout.rdbuf(previous); }
+		} redirect{std::cout.rdbuf(&sink)};
+		try {
+			printList(files, "ISO_FILES", "cp_mv_rm", context);
+		} catch (...) {
+			if (!sink.started) { sink.cancelled = true; sink.start.release(); }
+			throw;
+		}
+		if (!sink.started) { sink.cancelled = true; sink.start.release(); }
+		publisher.join();
+		require(sink.started && !workers.isImportRunning.load() && elapsed > 0 && std::cout.good(),
+			"import completion during print failed");
+		return elapsed;
+	}
+
+#endif
 
 	/** @brief Sort a reproducibly shuffled list and compare the entire result. */
 	long long sorting() {
@@ -676,6 +805,11 @@ namespace {
 	/** @brief Select one benchmark per process so failures cannot affect subsequent samples. */
 	long long run(std::string_view action) {
 		const std::pair<std::string_view, long long (*)()> cases[] = {
+#ifdef BENCH_PRINT_LIST
+			{"print_list_10k", [] { return printListBenchmark(10000); }},
+			{"print_list_100k", [] { return printListBenchmark(100000); }},
+			{"import_completion_during_print", importCompletionDuringPrint},
+#endif
 #ifdef BENCH_INTERACTIVE_BACKENDS
 			{"verbose_sort", verboseSorting}, {"tab_completion", tabCompletion},
 			{"pending_selection", pendingSelection}, {"image_cache_merge", imageCacheMerge},
@@ -714,6 +848,11 @@ namespace {
 
 	/** @brief Skip workloads whose CPU features or backend APIs are unavailable. */
 	bool benchmarkUnavailable(std::string_view action) {
+#ifndef BENCH_PRINT_LIST
+		if (action == "print_list_10k" || action == "print_list_100k" || action == "import_completion_during_print") {
+			return true;
+		}
+#endif
 		if ((action == "crc64_512m" || action == "verify_file_16m") && !(__builtin_cpu_supports("pclmul") && __builtin_cpu_supports("ssse3"))) {
 			return true;
 		}

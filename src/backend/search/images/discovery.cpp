@@ -57,7 +57,7 @@ static void scanPathsParallel(std::vector<SearchGroup> groups,
 	std::unordered_set<std::string>& discoveredImagePaths,
 	const std::unordered_set<std::string>& extensions = {}) {
 	// Only single-format searches use a cache snapshot. It outlives every submitted job.
-	const auto cacheSet = kind ? imageCaches.lookupSnapshot(*kind) : std::unordered_set<std::string>{};
+	const auto cacheSet = kind ? imageCaches.lookupSnapshot(*kind) : ImageCacheSnapshot{};
 	const auto scan = [&](SearchGroup group) {
 		std::unordered_set<std::string> matches;
 		traverseSearchGroup(std::move(group), callbacks, totalFiles, [&](const fs::path& path) {
@@ -113,7 +113,8 @@ static void updateImageSearchCache(std::vector<std::string>& currentCache,
 	std::vector<std::string> newFiles;
 	{
 		// Release borrowed keys before appending can relocate cache strings.
-		std::unordered_set<std::string_view> cached;
+		std::pmr::monotonic_buffer_resource storage;
+		std::pmr::unordered_set<std::string_view> cached{&storage};
 		cached.reserve(currentCache.size());
 		cached.insert(currentCache.begin(), currentCache.end());
 

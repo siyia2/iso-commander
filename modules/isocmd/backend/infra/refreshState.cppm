@@ -36,7 +36,7 @@ export {
 		std::atomic<bool> isWatcherRunning{false};
 		std::atomic<bool> stopImport{false};
 		/**
-		 * Serializes import completion publication with list rendering.
+		 * Serializes list output only; import completion never takes this lock.
 		 */
 		std::mutex printMutex;
 		std::atomic<std::size_t> activeWorkers{0};

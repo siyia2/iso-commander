@@ -10,6 +10,11 @@ export module isocmd.backend.text.strings;
 import std;
 
 export {
+	/** @brief Identify the ASCII controls escaped by terminalText before styling. */
+	inline constexpr bool isTerminalControl(unsigned char c) noexcept {
+		return c < 32 || c == 127;
+	}
+
 	/**
 	 * @brief Security: 06 — Render ASCII control bytes as visible hexadecimal escapes.
 	 *
@@ -24,7 +29,7 @@ export {
 		std::string out;
 		out.reserve(input.size());
 		for (const unsigned char c : input) {
-			if (c < 32 || c == 127) {
+			if (isTerminalControl(c)) {
 				out += "\\x";
 				out += hex[c >> 4];
 				out += hex[c & 15];

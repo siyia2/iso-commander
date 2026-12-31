@@ -71,6 +71,13 @@ namespace isocmd_tests {
 		CHECK(repeated == std::vector<std::string>({"d.iso", "a.iso", "d.iso"}));
 		CHECK(joinTokens(compressRuns(resolveIndices(paths, reordered, true))) == "1-2 4");
 		CHECK(paths == std::vector<std::string>({"d.iso", "c.iso", "a.iso"}));
+
+		std::vector<std::string> large(4096, "other.iso");
+		large[23] = large[24] = "a.iso";
+		large.back() = "d.iso";
+		std::vector<std::string> sparse{"d.iso", "missing.iso", "a.iso", "d.iso"};
+		CHECK(resolveIndices(sparse, large, true) == std::vector<std::size_t>({24, 4096}));
+		CHECK(sparse == std::vector<std::string>({"d.iso", "a.iso", "d.iso"}));
 	}
 
 	/**

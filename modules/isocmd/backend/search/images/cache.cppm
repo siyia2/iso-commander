@@ -17,6 +17,20 @@ export {
 		std::mutex mutex;
 	};
 
+	/** @brief Immutable path copies and lookup nodes share one scan-local arena. */
+	class ImageCacheSnapshot {
+	public:
+		ImageCacheSnapshot() = default;
+		explicit ImageCacheSnapshot(const std::vector<std::string>& files);
+
+		bool contains(std::string_view path) const { return paths_.contains(path); }
+		std::size_t size() const { return paths_.size(); }
+
+	private:
+		std::pmr::monotonic_buffer_resource storage_;
+		std::pmr::unordered_set<std::string_view> paths_{&storage_};
+	};
+
 	/** @brief Owns and manages independent caches for supported image formats. */
 	class ImageCacheStore {
 	public:
@@ -29,7 +43,7 @@ export {
 		ImageCacheEntry& entry(ImageFormat kind) { return entries_[static_cast<std::size_t>(kind)]; }
 
 		/** @brief Returns a snapshot of cached paths under the entry mutex. */
-		std::unordered_set<std::string> lookupSnapshot(ImageFormat kind);
+		ImageCacheSnapshot lookupSnapshot(ImageFormat kind);
 
 		/** @brief Removes all occurrences of a path under the entry mutex. */
 		void erasePath(ImageFormat kind, const std::string& path);

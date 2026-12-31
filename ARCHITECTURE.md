@@ -444,7 +444,10 @@ entry mutex.
 
 Interactive image discovery takes one immutable `lookupSnapshot()` before
 submitting directory tasks and shares it by const reference until all submitted
-tasks finish, including on submission failure. The cache mutex is not held during
+tasks finish, including on submission failure. The snapshot owns both path bytes
+and lookup nodes in a monotonic memory resource released after the scan.
+The live merge uses a separate temporary resource for its borrowed keys.
+The cache mutex is not held during
 traversal. Conversion cleanup uses `erasePath()`; both operations lock the owning
 entry when accessing the live cache. After workers join, an empty destination
 takes ownership of the first result table. Populated destinations merge unique
@@ -520,7 +523,9 @@ tokenization and pending selection use
 ordinary tokenization retains its diagnostic categories, while pending selection
 handles the caret suffix and silently ignores invalid tokens. To display staged
 indices, search directly for one path or scan source order against the staged
-set until all matches are found. Pressing P uses the same lookup. When paths
+set until all matches are found. For sparse selections on large lists, a 2 KiB
+bitset skips definite misses. Every possible match still requires exact path
+equality. Pressing P uses the same lookup. When paths
 are missing, pruning borrows the matched source paths and removes only stale
 entries, preserving selection order and duplicates. Generic atomic
 flag restoration lives in `isocmd.backend.infra.scopeGuards`, and both selection and
@@ -1026,7 +1031,9 @@ Important shared-state contracts:
   Image cache mutexes belong to their corresponding `ImageCacheStore` entries.
   `RefreshState` coordinates background refreshes through atomic state,
   the import condition variable and shared ownership. Completion publication holds
-  both `importMutex` (wait predicate) and `printMutex` (render coordination);
+  only `importMutex` (wait predicate), independently of terminal output.
+  List rendering uses bounded blocks under `printMutex`; the watcher requests
+  a refresh after completion to retire the synchronization banner;
   exit publishes the monitor stop under `importMutex` and notifies waiters.
   The import coordinator alone publishes actual completion. Exit joins background
   producers and USB drain coordinators before stopping the shared pool.
@@ -1097,6 +1104,10 @@ been consumed. Use `clipToWidth()` when the caller needs an owning copy.
 USB progress and confirmation screens record the returned widths for resize
 handling without scanning the clipped rows again.
 
+List frames estimate row storage from the active colors and index widths.
+Rows borrow paths during rendering and use an escaped copy when the path
+contains ASCII control bytes. ISO and image rows without source badges can
+skip width measurement when their byte count plus the visible prefix fits.
 ISO and image lists skip the final width scan when the index, filename and
 fitted directory are known to fit. When clipping is needed, `fitRowToWidth()`
 stops at the first excess column and replaces the last fitting character

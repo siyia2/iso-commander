@@ -505,6 +505,19 @@ namespace isocmd_tests {
 			CHECK(!imageCaches.lookupSnapshot(Kind::Ccd).contains(removed));
 			CHECK(cache.files.size() == 1 && paths.contains(removed));
 			CHECK(imageCaches.lookupSnapshot(Kind::Uif).size() == 1);
+
+			ImageCacheStore local;
+			auto& files = local.entry(Kind::Mdf).files;
+			files = {"a.mdf", "a.mdf", "A.mdf"};
+			for (int i = 0; i < 2048; ++i) {
+				files.push_back("/media/images/disc" + std::to_string(i) + ".mdf");
+			}
+			const auto snapshot = local.lookupSnapshot(Kind::Mdf);
+			files.clear();
+			CHECK(snapshot.size() == 2050 && snapshot.contains("a.mdf") && snapshot.contains("A.mdf"));
+			CHECK(snapshot.contains("/media/images/disc0.mdf"));
+			CHECK(snapshot.contains("/media/images/disc2047.mdf"));
+			CHECK(!snapshot.contains("/media/images/disc2048.mdf"));
 		}
 	} // namespace
 

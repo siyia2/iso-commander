@@ -31,17 +31,11 @@ namespace fs = std::filesystem;
 constexpr std::string_view kClearSeq = "\033[2J\033[3J\033[H\033[0m";
 
 /**
- * @brief Rough per-row overhead (index digits, color escapes, separators) used to size
- * the buffer.
+ * @brief Target block size and maximum retained capacity per list-type buffer.
+ * Individual rows and pending selections may temporarily exceed this size.
  */
-constexpr std::size_t kPerRowOverhead = 96;
-
-/**
- * @brief Retained capacity (per list-type buffer) above which we release memory after a
- * render. The release happens only *after* the frame has been flushed, so a
- * large page never incurs a reallocation mid-write.
- */
-constexpr std::size_t kMaxRetainedCapacity = 4u << 20; /**< 4 MiB */
+constexpr std::size_t kMaxRetainedCapacity = 256u << 10; /**< 256 KiB */
+constexpr std::size_t kBlockSize = kMaxRetainedCapacity / 2;
 
 namespace {
 	/**
@@ -187,16 +181,28 @@ namespace {
 			if (ctx.showSourceIndices && activeFilter) {
 				original = activeFilter->originalIndices;
 			}
-			std::size_t capacity = 1024;
+			// Include the active color sequences so large frames need only one allocation.
+			const auto reset = UI::Palette::BoldReset.size();
+			auto overhead = std::max(c.indexA.size(), c.indexB.size()) + digits + 3
+				+ 2 * reset + UI::Palette::Reset.size() + (image ? c.img : c.iso).size();
+			if (mounted && displayConfig::toggleFullListUmount) {
+				overhead += c.mnt.size() + UI::Palette::Reset.size() + reset + c.square.size();
+			} else if ((iso || image) && !displayConfig::toggleNamesOnly) {
+				overhead += c.dir.size() + reset + 1;
+			}
+			std::size_t capacity = 1024 + (end - start) * overhead;
 			for (auto i = start; i < end; ++i) {
-				capacity += items[i].size() + kPerRowOverhead;
+				capacity += items[i].size();
 			}
 			for (auto i = start; i < std::min(end, original.size()); ++i) {
 				originalDigits = std::max(originalDigits, digitCount(original[i] + 1));
 			}
 
+			if (originalDigits) {
+				capacity += (std::min(end, original.size()) - start) * (reset + c.square.size() + originalDigits + 1);
+			}
 			out.clear();
-			out.reserve(capacity);
+			out.reserve(std::min(capacity, kMaxRetainedCapacity));
 			if (ctx.clearFirst) {
 				out += kClearSeq;
 			}
@@ -251,10 +257,16 @@ namespace {
 		/**
 		 * @brief Return whether the index and filename fit after budgeting the directory.
 		 */
-		bool file(const std::string& path, std::size_t rowStart) {
+		bool file(std::string_view path, std::size_t rowStart, bool badge) {
 			const auto [dir, name] = extractDirectoryAndFilename(path, subtype);
 			bool fits = false;
 			if (!displayConfig::toggleNamesOnly) {
+				// With no width limit, or enough room even counting bytes, no clipping is needed.
+				if (!usable || (!badge && digits + 3 + dir.size() + name.size() <= usable)) {
+					out.append(c.dir).append(dir).append(UI::Palette::BoldReset).append("/");
+					out.append(iso ? c.iso : c.img).append(name);
+					return true;
+				}
 				const auto reserved = visibleWidth(out, rowStart) + utf8Cols(name);
 				fits = reserved <= usable;
 				if (auto shown = fitListDirectory(dir, reserved, usable)) {
@@ -272,7 +284,7 @@ namespace {
 		/**
 		 * @brief Preserve the mount directory and hash only in full display mode.
 		 */
-		void mountPoint(const std::string& path) {
+		void mountPoint(std::string_view path) {
 			const auto [dir, name, hash] = parseMountPointComponents(path);
 			if (displayConfig::toggleFullListUmount) {
 				appendText(out, {c.mnt, dir, UI::Palette::Reset, UI::Palette::BoldReset,
@@ -288,11 +300,17 @@ namespace {
 		void row(std::size_t i) {
 			const auto position = out.size();
 			prefix(i);
+			std::string escaped;
+			std::string_view path = items[i];
+			if (std::ranges::any_of(path, isTerminalControl)) {
+				escaped = terminalText(path);
+				path = escaped;
+			}
 			bool fits = false;
 			if (iso || image) {
-				fits = file(terminalText(items[i]), position);
+				fits = file(path, position, i < original.size());
 			} else if (mounted) {
-				mountPoint(terminalText(items[i]));
+				mountPoint(path);
 			}
 			if (usable && !fits) {
 				fitRowToWidth(out, position, usable);
@@ -343,11 +361,10 @@ namespace {
 		}
 
 		/**
-		 * @brief Recheck the import flag while holding the output lock.
+		 * @brief Sample the synchronization banner immediately before writing the header.
+		 * Completion may race with output; the watcher schedules a fresh frame.
 		 */
-		void flush(const std::string& banner, std::size_t position) {
-			std::lock_guard lock(ctx.state->workers.printMutex);
-			SyncOutput sync;
+		void writeHeader(const std::string& banner, std::size_t position) {
 			if (!banner.empty() && showSyncBanner(ctx.state->workers)) {
 				std::cout.write(out.data(), position);
 				std::cout.write(banner.data(), banner.size());
@@ -355,13 +372,18 @@ namespace {
 			} else {
 				std::cout.write(out.data(), out.size());
 			}
-			std::cout.flush();
+			out.clear();
+		}
+
+		void writeBlock() {
+			std::cout.write(out.data(), out.size());
+			out.clear();
 		}
 	};
 } // namespace
 
 /**
- * @brief Assemble an entire page before taking the shared print lock.
+ * @brief Render small pages before locking; stream large pages in synchronized blocks.
  */
 void printList(const StringListView& items, const std::string& listType,
 	const std::string& listSubType, const PrintListContext& ctx) {
@@ -369,12 +391,34 @@ void printList(const StringListView& items, const std::string& listType,
 	const auto banner = prepareSyncLine(frame.iso, frame.noResults, ctx.state, !frame.paged);
 	frame.prepare();
 	const auto position = frame.header();
-	for (auto i = frame.start; i < frame.end; ++i) {
+	// Small pages retain the existing prepare-before-lock behavior. Large
+	// pages emit bounded blocks under one synchronized output guard.
+	auto i = frame.start;
+	for (; i < frame.end && frame.out.size() < kBlockSize; ++i) {
 		frame.row(i);
 	}
-	frame.footer();
-	frame.pending();
-	frame.flush(banner, position);
+	if (i == frame.end) {
+		frame.footer();
+		frame.pending();
+		std::lock_guard lock(ctx.state->workers.printMutex);
+		SyncOutput sync;
+		frame.writeHeader(banner, position);
+		std::cout.flush();
+	} else {
+		std::lock_guard lock(ctx.state->workers.printMutex);
+		SyncOutput sync;
+		frame.writeHeader(banner, position);
+		for (; i < frame.end; ++i) {
+			frame.row(i);
+			if (frame.out.size() >= kBlockSize) {
+				frame.writeBlock();
+			}
+		}
+		frame.footer();
+		frame.pending();
+		frame.writeBlock();
+		std::cout.flush();
+	}
 	if (frame.out.capacity() > kMaxRetainedCapacity) {
 		std::string().swap(frame.out);
 	}

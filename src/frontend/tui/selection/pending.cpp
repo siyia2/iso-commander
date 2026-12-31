@@ -55,10 +55,26 @@ namespace select_shared {
 			std::unordered_set<std::string_view> wanted(paths.begin(), paths.end(), paths.size());
 			std::vector<std::size_t> indices;
 			indices.reserve(wanted.size());
-			for (std::size_t i = 0; i < source.size() && !wanted.empty(); ++i) {
-				if (wanted.erase(source[i])) {
-					indices.push_back(i + 1);
+			const auto collect = [&](auto possible) {
+				for (std::size_t i = 0; i < source.size() && !wanted.empty(); ++i) {
+					if (possible(source[i]) && wanted.erase(source[i])) {
+						indices.push_back(i + 1);
+					}
 				}
+			};
+
+			// Reject most misses cheaply on large, sparsely selected lists.
+			// Hash collisions still go through the exact path check above.
+			constexpr std::size_t bits = 16384;
+			if (source.size() >= 1024 && wanted.size() <= std::min(bits / 4, source.size() / 8)) {
+				std::bitset<bits> present;
+				const auto slot = [](std::string_view path) { return std::hash<std::string_view>{}(path) % bits; };
+				for (auto path : wanted) {
+					present.set(slot(path));
+				}
+				collect([&](std::string_view path) { return present.test(slot(path)); });
+			} else {
+				collect([](std::string_view) { return true; });
 			}
 			return indices;
 		}

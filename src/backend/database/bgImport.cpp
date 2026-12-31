@@ -162,7 +162,7 @@ void backgroundDatabaseImport(std::shared_ptr<RefreshState> state) {
 		// Background work is best effort. Always release completion waiters.
 	}
 	{
-		std::scoped_lock lock(state->workers.importMutex, state->workers.printMutex);
+		std::lock_guard lock(state->workers.importMutex);
 		state->workers.isImportRunning.store(false, std::memory_order_release);
 	}
 	state->workers.importCV.notify_all();

@@ -368,6 +368,10 @@ namespace isocmd_tests {
 		};
 		auto has = [](const std::string& s, std::string_view text) { return s.find(text) != std::string::npos; };
 		checkListPages(render, has, files, page);
+		const std::vector<std::string> mixed{"/sample/β.iso", "/sample/x\033[2J\n\x7f.iso", "/sample/last.iso"};
+		const auto safe = render(mixed);
+		CHECK(has(safe, "β.iso") && has(safe, "last.iso"));
+		CHECK(has(safe, "x\\x1B[2J\\x0A\\x7F.iso") && !has(safe, "\033[2J"));
 		GlobalState::ITEMS_PER_PAGE = 2;
 		context.unpaginated = true;
 		const auto preview = render(files);

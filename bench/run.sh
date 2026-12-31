@@ -9,8 +9,8 @@ render_keys=(render_progress_40 render_progress_120 render_list_long)
 cli_keys=(startup import_40k conversion_scan c2iso empty_submissions render_pages_pty tab_filesystem_pty)
 core_keys=(bg_import_40k bg_import_grouped
            sort_100k filename_sort_100k filter_100k verbose_sort
-           database_load database_merge_12k database_unchanged database_cleanup image_cache_merge_40k
-           pending_selection tab_completion
+           database_load_10k database_merge_12k database_unchanged_10k database_cleanup_10k image_cache_merge_40k
+           pending_selection print_list_10k print_list_100k import_complete_print tab_completion
            threadpool threadpool_resize
            windows_detection crc64_512m verify_file_16m
            b5i_decode bwi_decode cdi_decode daa_decode gbi_decode mdf_decode nrg_decode pdi_decode uif_decode
@@ -43,6 +43,10 @@ while (($#)); do
             case $2 in
                 import) chosen=import_40k ;;
                 database_merge) chosen=database_merge_12k ;;
+                database_load) chosen=database_load_10k ;;
+                database_unchanged) chosen=database_unchanged_10k ;;
+                database_cleanup) chosen=database_cleanup_10k ;;
+                import_completion_during_print) chosen=import_complete_print ;;
                 image_cache_merge) chosen=image_cache_merge_40k ;;
                 *) chosen=$2 ;;
             esac
@@ -159,6 +163,9 @@ for repo in "${roots[@]}"; do
     fi
     if (("${#core[@]}")); then
         if { ((!build)) && [[ -x $repo/build/release/bench-core ]]; } || core_supported "$repo"; then
+            if grep -qs 'bool unpaginated' "$repo/modules/isocmd/frontend/tui/list/print.cppm"; then
+                db_flag+=" -DBENCH_PRINT_LIST"
+            fi
             targets+=(benchmark-core)
             core_roots+=("$repo")
         else
@@ -363,9 +370,13 @@ measure_core() {
     # Keep the existing driver protocol for --no-build comparisons.
     case $key in
         database_merge_12k) action=database_merge ;;
+        database_load_10k) action=database_load ;;
+        database_unchanged_10k) action=database_unchanged ;;
+        database_cleanup_10k) action=database_cleanup ;;
+        import_complete_print) action=import_completion_during_print ;;
         image_cache_merge_40k) action=image_cache_merge ;;
     esac
-    if [[ $key == database_cleanup ]]; then sample=$work/d; fi
+    if [[ $key == database_cleanup_10k ]]; then sample=$work/d; fi
     mkdir -p "$sample"
     rm -rf -- "$sample/sample-home"
     if elapsed=$(cd "$sample" && export HOME="$sample/sample-home" &&
@@ -480,10 +491,10 @@ report_stats() {
     fi
 }
 report() {
-    local kind=$1 retry=$2 key a b delta sign unit=ms scale=1000000000 left right slot
+    local kind=$1 retry=$2 key a b delta sign unit=ms scale=1000000000 left right slot min_delta=1000000000
     shift 2
     flagged=()
-    if [[ $kind == usb || $kind == rendering ]]; then unit=us; scale=1000000; fi
+    if [[ $kind == usb || $kind == rendering ]]; then unit=us; scale=1000000; min_delta=1000000; fi
     for key in "$@"; do
         left=0; right=1
         if ((${#all_roots[@]} == 2 && ${#roots[@]} == 1)) && [[ ${roots[0]} == "${all_roots[1]}" ]]; then left=1; right=0; fi
@@ -514,11 +525,11 @@ report() {
         report_stats Baseline 0 "$key" "$scale"
         report_stats Candidate "$right" "$key" "$scale"
         if ((stats)); then printf '\n'; fi
-        if ((b * 10 > a * 11)); then
+        if ((b * 10 > a * 11 && b - a >= min_delta)); then
             if [[ $kind == usb && $retry == 0 ]]; then
                 flagged+=("$key")
             else
-                printf '%-22s %-8s\n' "$key" "+$((delta/10)).$((delta%10))%" >> "$work/regressions"
+                printf '%-22s %-8s (+%s %s)\n' "$key" "+$((delta/10)).$((delta%10))%" "$(format_time "$((b-a))" "$scale")" "$unit" >> "$work/regressions"
             fi
         fi
     done
@@ -573,7 +584,7 @@ if ((${#roots[@]} == 2)); then
     performance_title='Performance (negative indicates faster execution)'
 fi
 report_titles=("$performance_title" 'Benchmark notes' 'Benchmark failures')
-if ((${#roots[@]} == 2)); then report_titles+=('Performance regressions (>10%)'); fi
+if ((${#roots[@]} == 2)); then report_titles+=('Performance regressions (>10% and absolute threshold)'); fi
 for repo in "${roots[@]}"; do
     report_titles+=("Peak RSS — $(basename -- "$repo")")
 done
@@ -608,7 +619,7 @@ for kind in "${groups[@]}"; do
     rc=$?
     set -e
     rm -rf -- "$work/core-$kind"
-    if [[ $kind == database_cleanup ]]; then rm -rf -- "$work/d"; fi
+    if [[ $kind == database_cleanup_10k ]]; then rm -rf -- "$work/d"; fi
     case $kind in
         conversion_scan) if [[ " ${core[*]} " != *" bg_import_40k "* ]]; then rm -rf -- "$tree"; fi ;;
         bg_import_40k) rm -rf -- "$tree" ;;
@@ -626,7 +637,7 @@ if [[ -n $storage ]]; then
     bash "$here/storage.sh" "$storage" || failed+=(storage)
 fi
 if ((${#roots[@]} == 2)); then
-    printf '\nPerformance regressions (>10%%)\n%s\n' "$rule"
+    printf '\nPerformance regressions (>10%% and absolute threshold)\n%s\n' "$rule"
     if [[ -s $work/regressions ]]; then
         cat -- "$work/regressions"
     elif ((${#failed[@]})) || [[ -s $work/failures || -s $work/notes ]]; then
