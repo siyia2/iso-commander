@@ -10,7 +10,7 @@ cli_keys=(startup import_40k conversion_scan c2iso empty_submissions render_page
 core_keys=(bg_import_40k bg_import_grouped
            sort_100k filename_sort_100k filter_100k verbose_sort
            database_load_10k database_merge_12k database_unchanged_10k database_cleanup_10k image_cache_merge_40k
-           pending_selection print_list_10k print_list_100k import_complete_repaint tab_completion
+           pending_selection print_list_10k print_list_100k import_repaint tab_completion
            threadpool threadpool_resize
            windows_detection crc64_512m verify_file_16m
            b5i_decode bwi_decode cdi_decode daa_decode gbi_decode mdf_decode nrg_decode pdi_decode uif_decode
@@ -46,7 +46,7 @@ while (($#)); do
                 database_load) chosen=database_load_10k ;;
                 database_unchanged) chosen=database_unchanged_10k ;;
                 database_cleanup) chosen=database_cleanup_10k ;;
-                import_complete_print|import_completion_during_print) chosen=import_complete_repaint ;;
+                import_complete_repaint|import_complete_print|import_completion_during_print) chosen=import_repaint ;;
                 image_cache_merge) chosen=image_cache_merge_40k ;;
                 *) chosen=$2 ;;
             esac
@@ -373,7 +373,7 @@ measure_core() {
         database_load_10k) action=database_load ;;
         database_unchanged_10k) action=database_unchanged ;;
         database_cleanup_10k) action=database_cleanup ;;
-        import_complete_repaint) action=import_completion_during_print ;;
+        import_repaint) action=import_completion_during_print ;;
         image_cache_merge_40k) action=image_cache_merge ;;
     esac
     if [[ $key == database_cleanup_10k ]]; then sample=$work/d; fi
@@ -501,7 +501,7 @@ report() {
         a=; b=
         if [[ $left == 0 && -v samples[0,$key] ]]; then a=$(median "${samples[0,$key]}"); fi
         if ((${#all_roots[@]} == 2)) && [[ -v samples[$right,$key] ]]; then b=$(median "${samples[$right,$key]}"); fi
-        printf '%-23s %12s %s' "$key" "$(if [[ -n $a ]]; then format_time "$a" "$scale"; else printf N/A; fi)" "$(if [[ -n $a ]]; then printf %s "$unit"; else printf '  '; fi)"
+        printf '%-22s %12s %s' "$key" "$(if [[ -n $a ]]; then format_time "$a" "$scale"; else printf N/A; fi)" "$(if [[ -n $a ]]; then printf %s "$unit"; else printf '  '; fi)"
         if ((${#all_roots[@]} == 1)); then
             printf '\n'
             if [[ -n $a ]]; then report_stats Candidate 0 "$key" "$scale"; fi
@@ -529,7 +529,7 @@ report() {
             if [[ $kind == usb && $retry == 0 ]]; then
                 flagged+=("$key")
             else
-                printf '%-23s %-8s (+%s %s)\n' "$key" "+$((delta/10)).$((delta%10))%" "$(format_time "$((b-a))" "$scale")" "$unit" >> "$work/regressions"
+                printf '%-22s %-8s (+%s %s)\n' "$key" "+$((delta/10)).$((delta%10))%" "$(format_time "$((b-a))" "$scale")" "$unit" >> "$work/regressions"
             fi
         fi
     done
@@ -676,7 +676,7 @@ if [[ -s $work/rss/samples ]]; then
                     order[i]=k; label=k
                     if(k=="bench-monitor") label="monitor (group)"
                     if(k=="bench-rendering") label="rendering (group)"
-                    printf "%-23s %12d KiB%s\n",label,peak[k],(k=="crc64_512m" ? " (fixture-heavy; excluded)" : "")
+                    printf "%-22s %12d KiB%s\n",label,peak[k],(k=="crc64_512m" ? " (fixture-heavy; excluded)" : "")
                     if(k!="crc64_512m" && (!eligible || peak[k]>highest)) {
                         eligible=1; highest=peak[k]; name=label
                     }

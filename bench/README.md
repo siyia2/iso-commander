@@ -86,8 +86,8 @@ the one holding the checkout.
 Import suffixes count files scanned. Merge suffixes count incoming entries,
 including duplicates. The old selectors `import`, `database_merge` and
 `image_cache_merge` remain aliases for `--only`, as do `database_load`,
-`database_unchanged`, `database_cleanup`, `import_complete_print` and
-`import_completion_during_print`.
+`database_unchanged` and `database_cleanup`. The selectors `import_complete_repaint`,
+`import_complete_print` and `import_completion_during_print` all run `import_repaint`.
 
 `bash bench/run.sh --only bg_import_40k --stats` times worker launch, history
 parsing, recursive discovery, persistence and join. Setup, pool initialization
@@ -108,7 +108,7 @@ the driver checks every index, path, color sequence and frame delimiter. Peak RS
 includes the input and captured output. Use `render_pages_pty` for interactive
 navigation at a fixed terminal width.
 
-`import_complete_repaint` renders to a discard stream. The first synchronized
+`import_repaint` renders to a discard stream. The first synchronized
 write signals the publisher thread. Timing starts after that thread wakes,
 excluding its initial scheduling delay, and ends when the cancelled import
 coordinator returns. It includes opening the history file and publishing
@@ -124,7 +124,7 @@ and task results.
 | --- | --- |
 | print_list_10k | Render all 10,000 ISO paths in one unpaginated frame |
 | print_list_100k | Render all 100,000 ISO paths in one unpaginated frame |
-| import_complete_repaint | Publish cancelled import completion during a 100,000-row repaint |
+| import_repaint | Publish cancelled import completion during a 100,000-row repaint |
 | pending_selection | Resolve 1,000 staged paths against a reversed 100,000-path list ten times |
 | image_cache_merge_40k | Merge 20,000 overlapping and 20,000 new paths into a 100,000-entry image cache, including snapshot and return-copy costs |
 | database_cleanup_10k | Validate up to 10,000 rows, with 10% missing files and 10% file symlinks; fit complete ten-row groups within the database byte limit |
