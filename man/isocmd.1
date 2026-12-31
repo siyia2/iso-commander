@@ -553,9 +553,13 @@ exclude trailing descriptors and preserve complete sectors.
 Recognizes ISO 9660 and UDF data images.
 Images without a recognized footer are limited to the declared ISO 9660
 volume; extra sectors, including possible padding, are omitted.
-Full track-table parsing, multisession and audio extraction are not
-supported. When an ISO 9660 volume descriptor is present, its declared
-volume must fit the available complete sectors.
+Also supports the CDI 3.5 two-session audio/data layout emitted by
+mkdcdisc, extracting 2336-byte Mode 2 Form 1 data sectors into an ISO
+while preserving absolute data-track logical block addresses.
+Audio is omitted. General multisession reconstruction, full track-table
+parsing and audio extraction are not supported.
+When an ISO 9660 volume descriptor is present, its declared volume
+must fit the available complete sectors.
 .TP
 .B pdi2iso
 Salvatore Santagati (upstream GPL-2.0-or-later).
