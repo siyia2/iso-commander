@@ -101,7 +101,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 </tr>
 </table>
 
-> \* Multisession and mixed-mode conversions require sufficient embedded information.\
+> \* Multisession and mixed-mode conversions are limited to supported data-track layouts and require sufficient embedded information.\
 > Conversion is intended for archival use rather than media emulation.
 
 ## Development
