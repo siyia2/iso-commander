@@ -214,7 +214,7 @@ void helpSelections(bool& isAtISOListForHelp, const bool& isUnmount, const bool&
 /**
  * @brief Displays a help guide for the settings editor.
  *
- * Renders three numbered sections ("1. Hotkeys", "2. Selecting Edits",
+ * Renders three numbered sections ("1. Hotkeys", "2. Selecting Categories/Edits",
  * "3. Tips") via a `render` lambda. The lambda is replayed by the resize
  * watcher and the press-Enter prompt, with a fresh ThemeColors constructed
  * on each replay so theme changes are picked up on the next redraw.
@@ -230,7 +230,8 @@ void helpSettingsEditor(bool insideCategories) {
 		clearScrollBuffer();
 
 		printHotkeys(tc, {.leadingReset = true});
-		printSection(tc, "\n2. Selecting Edits (↵):", {
+		printSection(tc, insideCategories ? "\n2. Selecting Settings (↵):"
+		                                 : "\n2. Selecting Categories (↵):", {
 		    UI::Palette::BoldReset, "   • Single/Multiple : ", tc.keysPurple, "'1' or '1 5 6'\n",
 		    UI::Palette::BoldReset, "   • Range/Combine   : ", tc.keysPurple, "'1-3' or '1-3 5 7-9'",
 		    UI::Palette::BoldReset});

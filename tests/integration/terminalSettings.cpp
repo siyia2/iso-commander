@@ -32,6 +32,8 @@ namespace isocmd_tests {
 				CHECK(!has(frame, "combined_thread_cap"));
 				const auto original = readFile(config);
 				const auto overviewHelp = step(term, "?", returnPrompt);
+				CHECK(has(overviewHelp, "Selecting Categories (↵)"));
+				CHECK(!has(overviewHelp, "Selecting Settings (↵)"));
 				CHECK(has(overviewHelp, "Select multiple categories to display their settings together"));
 				CHECK(!has(overviewHelp, "Select multiple settings to edit them in sequence"));
 				step(term, "\n", selectionPrompt);
@@ -49,6 +51,8 @@ namespace isocmd_tests {
 				CHECK(has(combined, "--- Write2USB ---"));
 				CHECK(!has(combined, "--- Appearance ---"));
 				const auto categoryHelp = step(term, "?", returnPrompt);
+				CHECK(has(categoryHelp, "Selecting Settings (↵)"));
+				CHECK(!has(categoryHelp, "Selecting Categories (↵)"));
 				CHECK(has(categoryHelp, "Select multiple settings to edit them in sequence"));
 				CHECK(!has(categoryHelp, "Select multiple categories to display their settings together"));
 				step(term, "\n", selectionPrompt);
