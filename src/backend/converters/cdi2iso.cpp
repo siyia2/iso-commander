@@ -15,8 +15,83 @@ module isocmd.backend.converters.api;
 import std;
 import isocmd.backend.converters.decoding.sessions;
 import isocmd.backend.converters.decoding.legacySector;
+import isocmd.backend.infra.cancellation;
 
 namespace {
+	using namespace isocmd_legacy_sector;
+
+
+
+	/**
+	 * @brief Decodes a little-endian 32-bit CDI footer field.
+	 */
+	std::uint32_t legacyLe32(const unsigned char* bytes) {
+		std::uint32_t value = 0;
+		for (unsigned i = 0; i < 4; ++i) {
+			value |= std::uint32_t(bytes[i]) << (8 * i);
+		}
+		return value;
+	}
+
+	/** @brief Track the end of image data and whether a CDI footer was found. */
+	struct CdiDataRange {
+		std::uint64_t end;
+		bool hasFooter;
+	};
+
+	/**
+	 * @brief Locates known CDI track boundaries; unknown footers require volume-bounded extraction.
+	 */
+	std::optional<CdiDataRange> cdiDataEnd(std::ifstream& input, std::uint64_t bytes) {
+		if (bytes < 8) {
+			return {};
+		}
+		std::array<unsigned char, 8> footer{};
+		input.seekg(static_cast<std::streamoff>(bytes - footer.size()));
+		if (!input.read(reinterpret_cast<char*>(footer.data()), footer.size())) {
+			return {};
+		}
+		const auto version = legacyLe32(footer.data());
+		if (version < 0x80000004 || version > 0x80000006) {
+			return CdiDataRange{bytes, false};
+		}
+		const auto offset = legacyLe32(footer.data() + 4);
+		if (!offset || offset > bytes) {
+			return {};
+		}
+		const auto end = version == 0x80000006 ? bytes - offset : offset;
+		if (end > bytes - 8 || bytes - 8 - end < 4) {
+			return {};
+		}
+		if (!legacyMatches(input, end, std::string_view("\x01\x00\x01\x00", 4))) {
+			return {};
+		}
+		return CdiDataRange{end, true};
+	}
+
+	/**
+	 * @brief Selects CDI2ISO's cooked or raw sector layout with its 150-sector pregap.
+	 */
+	std::optional<LegacySectorLayout> detectCdiLayout(std::ifstream& input) {
+		const auto bytes = cdiDataEnd(input, legacyLength(input));
+		if (!bytes) {
+			return {};
+		}
+		if (!legacyMatches(input, 0, legacySync)) {
+			return legacyLayout(input, bytes->end, legacyPregap, 2048, 0, !bytes->hasFooter);
+		}
+		for (const auto stride : {2352u, 2368u, 2448u}) {
+			if (legacyMatches(input, stride, legacySync)) {
+				if (auto layout = legacyLayout(input, bytes->end, legacyPregap, stride, 0, !bytes->hasFooter)) {
+					return layout;
+				}
+			}
+		}
+		return {};
+	}
+} // namespace
+
+namespace cdi_multisession {
 	using namespace isocmd_legacy_sector;
 
 
@@ -153,54 +228,55 @@ namespace {
 			image.validate(input);
 	}
 
-	/** @brief Select the traditional single-track layout or restore a CDI 3.5 session table. */
-	std::optional<LegacySectorLayout> detectCdiLayout(std::ifstream& input, isocmd_sessions::Image& image) {
-		const auto bytes = cdiDataEnd(input, legacyLength(input));
-		if (!bytes) {
-			return {};
-		}
-		if (bytes->multiple) {
-			if (!cdiSessions(input, *bytes, image)) {
-				return {};
-			}
-			return LegacySectorLayout{0, image.bytes() / 2048, 2048, 0};
-		}
-		if (!legacyMatches(input, 0, legacySync)) {
-			return legacyLayout(input, bytes->end, legacyPregap, 2048, 0, !bytes->hasFooter);
-		}
-		for (const auto stride : {2352u, 2368u, 2448u}) {
-			if (legacyMatches(input, stride, legacySync)) {
-				if (auto layout = legacyLayout(input, bytes->end, legacyPregap, stride, 0, !bytes->hasFooter)) {
-					return layout;
-				}
-			}
-		}
-		return {};
+	bool declaresMultipleSessions(std::ifstream& input) {
+		const auto data = cdiDataEnd(input, legacyLength(input));
+		return data && data->sessions > 1;
 	}
-} // namespace
+
+	bool detect(std::ifstream& input, isocmd_sessions::Image& image) {
+		const auto data = cdiDataEnd(input, legacyLength(input));
+		return data && data->sessions > 1 && cdiSessions(input, *data, image);
+	}
+} // namespace cdi_multisession
+
 
 /**
  * @brief Estimates the extracted ISO size of a CDI image, or zero on rejection.
  */
-std::size_t estimateCdiIsoBytes(const std::string& path) {
+std::size_t estimateCdiIsoBytes(const std::string& path) { std::ifstream input(path, std::ios::binary);
+	if (!input) return 0;
+	const bool multiple = cdi_multisession::declaresMultipleSessions(input);
+	input.clear();
+	if (!multiple) {
+		const auto layout = detectCdiLayout(input);
+		return layout ? layout->outputBytes() : 0;
+	}
 	isocmd_sessions::Image image;
-	std::ifstream input(path, std::ios::binary);
-	const auto layout = detectCdiLayout(input, image);
-	return layout ? layout->outputBytes() : 0;
-}
+	return cdi_multisession::detect(input, image) ? image.bytes() : 0; }
 
 /**
  * @brief Converts a supported DiscJuggler data image into ISO.
  */
 bool convertCdiToIso(const std::string& path, const std::string& destination,
 	std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
+	std::ifstream input(path, std::ios::binary);
+	if (!input || GlobalState::observeCancellation(cancelled)) return false;
+	const bool multiple = cdi_multisession::declaresMultipleSessions(input);
+	input.clear();
+	if (!multiple) {
+		input.close();
+		return isocmd_legacy_sector::legacyConvert(path, destination, detectCdiLayout, completed, cancelled);
+	}
+	input.clear();
 	isocmd_sessions::Image image;
-	const auto detect = [&](std::ifstream& input) { return detectCdiLayout(input, image); };
-	const auto copy = [&](std::ifstream& input, std::fstream& output, const LegacySectorLayout& layout) {
-		if (image.bytes()) {
-			return image.copy(input, output, completed, cancelled);
-		}
-		return legacyExtract(input, output, layout, completed, cancelled);
-	};
-	return legacyRun(path, destination, detect, copy, cancelled);
+	std::error_code ec;
+	if (std::filesystem::equivalent(path, destination, ec) || !cdi_multisession::detect(input, image) ||
+		GlobalState::observeCancellation(cancelled)) return false;
+	std::ofstream output(destination, std::ios::binary | std::ios::trunc);
+	if (!output) return false;
+	const bool ok = image.copy(input, output, completed, cancelled);
+	output.close();
+	if (ok && output && !GlobalState::observeCancellation(cancelled)) return true;
+	std::filesystem::remove(destination, ec);
+	return false;
 }

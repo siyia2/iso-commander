@@ -41,12 +41,7 @@ namespace fs = std::filesystem;
 /** libcdio nrg.h also documents the 32-byte ETN2 variant and cooked mode 2. */
 namespace {
 	/** @brief Locate the payload by byte offset and length within the NRG image. */
-	struct NrgRange {
-		std::uint64_t offset, size;
-		std::optional<std::uint64_t> lba = {};
-		unsigned stride = 2048, mode = 1;
-	};
-
+	struct NrgRange { std::uint64_t offset, size; };
 	constexpr std::uint64_t legacyOffset = 307200;
 
 	/**
@@ -77,17 +72,179 @@ namespace {
 			std::memcmp(bytes.data(), "\x01" "CD001" "\x01\x00", 8) == 0;
 	}
 
+	/**
+	 * Read one cooked data track; raw/audio/multitrack layouts cannot be copied as ISO.
+	 */
+	/**
+	 * @brief Extract the data range described by a disc-at-once track record.
+	 */
+	std::optional<NrgRange> nrgDao(std::ifstream& in, std::uint64_t pos, std::uint64_t size, std::size_t width) {
+		if (size != 22 + 18 + 3 * width) {
+			return {};
+		}
+		std::array<unsigned char, 64> bytes{};
+		if (!nrgRead(in, pos, std::span(bytes).first(size))) {
+			return {};
+		}
+		const auto entry = std::span(bytes).subspan(22);
+		if (bytes[20] != bytes[21] || nrgBe(entry.subspan(12, 2)) != 2048 ||
+			(entry[14] != 0 && entry[14] != 2)) {
+			return {};
+		}
+		const auto pregap = nrgBe(entry.subspan(18, width));
+		const auto start = nrgBe(entry.subspan(18 + width, width));
+		const auto end = nrgBe(entry.subspan(18 + 2 * width, width));
+		if (pregap > start || end <= start) {
+			return {};
+		}
+		return NrgRange{start, end - start};
+	}
+
+	/**
+	 * @brief Extract the data range described by a track-at-once record.
+	 */
+	std::optional<NrgRange> nrgTao(std::ifstream& in, std::uint64_t pos, std::uint64_t size, std::string_view id) {
+		const std::size_t width = id == "ETN2" ? 8 : 4;
+		if (id == "ETN2" ? (size != 28 && size != 32) : size != (id == "TINF" ? 12 : 20)) {
+			return {};
+		}
+		std::array<unsigned char, 32> bytes{};
+		if (!nrgRead(in, pos, std::span(bytes).first(size))) {
+			return {};
+		}
+		const auto entry = std::span(bytes);
+		const auto mode = nrgBe(entry.subspan(2 * width, 4));
+		if (mode != 0 && mode != 2) {
+			return {};
+		}
+		return NrgRange{nrgBe(entry.first(width)), nrgBe(entry.subspan(width, width))};
+	}
+
+	/**
+	 * @brief Recognize supported NRG track metadata tags.
+	 */
+	bool isNrgTrackChunk(std::string_view id) {
+		return id == "DAOI" || id == "DAOX" || id == "ETNF" || id == "ETN2" || id == "TINF";
+	}
+
+	/**
+	 * @brief Interpret the track records in a supported metadata chunk.
+	 */
+	std::optional<NrgRange> nrgTrack(std::ifstream& in, std::uint64_t pos, std::uint64_t size,
+		std::string_view id, std::uint64_t metadata) {
+		const auto track = (id == "DAOI" || id == "DAOX")
+			? nrgDao(in, pos, size, id == "DAOX" ? 8 : 4) : nrgTao(in, pos, size, id);
+		if (!track || !track->size || track->size % 2048 || track->offset > metadata ||
+			track->size > metadata - track->offset) {
+			return {};
+		}
+		return track;
+	}
+
+	/**
+	 * @brief Walk the NRG metadata chunks to locate a usable data track.
+	 */
+	std::optional<NrgRange> nrgChunks(std::ifstream& in, std::uint64_t pos, std::uint64_t end) {
+		const auto metadata = pos;
+		std::optional<NrgRange> track;
+		while (pos <= end && end - pos >= 8) {
+			std::array<unsigned char, 8> bytes{};
+			if (!nrgRead(in, pos, bytes)) {
+				return {};
+			}
+			const std::string_view id(reinterpret_cast<const char*>(bytes.data()), 4);
+			const auto size = nrgBe(std::span(bytes).last(4));
+			pos += 8;
+			if (size > end - pos) {
+				return {};
+			}
+			if (id == "END!") {
+				return size == 0 && pos == end ? track : std::nullopt;
+			}
+			if (isNrgTrackChunk(id)) {
+				if (track) {
+					return {}; // multiple tracks/sessions are not plain ISO images
+				}
+				track = nrgTrack(in, pos, size, id, metadata);
+				if (!track) {
+					return {};
+				}
+			}
+			pos += size;
+		}
+		return {};
+	}
+
+	/**
+	 * @brief Resolve the extractable payload boundaries for an NRG image.
+	 */
+	std::optional<NrgRange> nrgRange(std::ifstream& in) {
+		in.seekg(0, std::ios::end);
+		const auto end = in.tellg();
+		if (end < 12) {
+			return {};
+		}
+		const auto size = static_cast<std::uint64_t>(end);
+		std::array<unsigned char, 12> bytes{};
+		if (!nrgRead(in, size - bytes.size(), bytes)) {
+			return {};
+		}
+		const auto footer = std::span(bytes);
+		if (std::memcmp(bytes.data(), "NER5", 4) == 0) {
+			return nrgChunks(in, nrgBe(footer.last(8)), size - 12);
+		}
+		if (std::memcmp(bytes.data() + 4, "NERO", 4) == 0) {
+			return nrgChunks(in, nrgBe(footer.last(4)), size - 8);
+		}
+		// Retain the old fixed-pregap path for footerless ISO data only.
+		if (size < legacyOffset + 16 * 2048 + 8 || nrgIsoSignature(in, 0) ||
+			!nrgIsoSignature(in, legacyOffset)) {
+			return {};
+		}
+		return NrgRange{legacyOffset, size - legacyOffset};
+	}
+
+	/**
+	 * @brief Copy the selected track range to the output while reporting progress.
+	 */
+	bool copyNrg(std::ifstream& in, std::ofstream& out, NrgRange track,
+		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
+		if (!in.seekg(static_cast<std::streamoff>(track.offset))) {
+			return false;
+		}
+		std::vector<char> buffer(1024 * 1024);
+		while (track.size) {
+			if (GlobalState::observeCancellation(cancelled)) {
+				return false;
+			}
+			const auto n = static_cast<std::streamsize>(std::min<std::uint64_t>(track.size, buffer.size()));
+			if (!in.read(buffer.data(), n) || GlobalState::observeCancellation(cancelled) ||
+				!out.write(buffer.data(), n)) {
+				return false;
+			}
+			track.size -= static_cast<std::uint64_t>(n);
+			if (completed) {
+				completed->fetch_add(static_cast<std::size_t>(n), std::memory_order_relaxed);
+			}
+		}
+		return true;
+	}
+} // namespace
+
+namespace nrg_multisession {
+	/** @brief Locate the payload by byte offset and length within the NRG image. */
+	struct NrgRange {
+		std::uint64_t offset, size;
+		std::optional<std::uint64_t> lba = {};
+		unsigned stride = 2048, mode = 1;
+	};
+
 	/** @brief Translate Nero recording modes to CD sector geometry. */
 	bool nrgMode(NrgRange& track, std::uint64_t mode) {
 		switch (mode) {
 			case 0: case 2: return true;
-			case 3: track.stride = 2336; track.mode = 2; break;
 			case 5: track.stride = 2352; break;
-			case 6: track.stride = 2352; track.mode = 2; break;
-			case 7: track.stride = 2352; track.mode = 0; break;
 			case 15: track.stride = 2448; break;
-			case 16: track.stride = 2448; track.mode = 0; break;
-			case 17: track.stride = 2448; track.mode = 2; break;
 			default: return false;
 		}
 		return true;
@@ -159,7 +316,7 @@ namespace {
 	/** @brief Keep the legacy single-track path and require unambiguous multi-session geometry. */
 	struct NrgTable {
 		std::vector<NrgRange> tracks;
-		unsigned declared = 0;
+		unsigned declared = 0, sessions = 0;
 		std::vector<std::uint64_t> addresses;
 
 		/** @brief Read index 1 addresses from CUES (BCD MSF) or CUEX (LBA). */
@@ -222,6 +379,7 @@ namespace {
 				if (size != 4 || !nrgRead(in, pos, count) || !nrgBe(count) || nrgBe(count) > 99 - declared) {
 					return false;
 				}
+				++sessions;
 				declared += static_cast<unsigned>(nrgBe(count));
 				return true;
 			}
@@ -247,12 +405,10 @@ namespace {
 
 		/** @brief Map each data or audio record to its advertised disc address. */
 		std::optional<NrgRange> resolve(std::ifstream& in, isocmd_sessions::Image& image) const {
-			if (tracks.empty() || (declared && declared != tracks.size())) {
+			if (sessions < 2 || tracks.size() < 2 || declared != tracks.size()) {
 				return {};
 			}
-			if (tracks.size() == 1 && tracks.front().stride == 2048) {
-				return tracks.front();
-			}
+			
 			if (!addresses.empty() && addresses.size() != tracks.size()) {
 				return {};
 			}
@@ -322,39 +478,57 @@ namespace {
 		if (std::memcmp(bytes.data() + 4, "NERO", 4) == 0) {
 			return nrgChunks(in, nrgBe(footer.last(4)), size - 8, image);
 		}
-		// Retain the old fixed-pregap path for footerless ISO data only.
-		if (size < legacyOffset + 16 * 2048 + 8 || nrgIsoSignature(in, 0) ||
-			!nrgIsoSignature(in, legacyOffset)) {
-			return {};
+		return {};
+	}
+} // namespace nrg_multisession
+
+
+namespace {
+	/** @brief Count explicit session declarations without interpreting track geometry. */
+	bool nrgMultipleSessions(std::ifstream& in, std::uint64_t pos, std::uint64_t end) {
+		unsigned sessions = 0;
+		while (pos <= end && end - pos >= 8) {
+			std::array<unsigned char, 8> header{};
+			if (!nrgRead(in, pos, header)) return false;
+			const std::string_view id(reinterpret_cast<const char*>(header.data()), 4);
+			const auto size = nrgBe(std::span(header).last(4));
+			pos += 8;
+			if (size > end - pos) return false;
+			if (id == "END!") return size == 0 && pos == end && sessions > 1;
+			if (id == "SINF" && size == 4) {
+				std::array<unsigned char, 4> count{};
+				if (!nrgRead(in, pos, count)) return false;
+				if (nrgBe(count) > 0 && nrgBe(count) <= 99) ++sessions;
+			}
+			pos += size;
 		}
-		return NrgRange{legacyOffset, size - legacyOffset};
+		return false;
 	}
 
-	/**
-	 * @brief Copy the selected track range to the output while reporting progress.
-	 */
-	bool copyNrg(std::ifstream& in, std::ofstream& out, NrgRange track,
-		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
-		if (!in.seekg(static_cast<std::streamoff>(track.offset))) {
-			return false;
-		}
-		std::vector<char> buffer(1024 * 1024);
-		while (track.size) {
-			if (GlobalState::observeCancellation(cancelled)) {
-				return false;
-			}
-			const auto n = static_cast<std::streamsize>(std::min<std::uint64_t>(track.size, buffer.size()));
-			if (!in.read(buffer.data(), n) || GlobalState::observeCancellation(cancelled) ||
-				!out.write(buffer.data(), n)) {
-				return false;
-			}
-			track.size -= static_cast<std::uint64_t>(n);
-			if (completed) {
-				completed->fetch_add(static_cast<std::size_t>(n), std::memory_order_relaxed);
-			}
-		}
-		return true;
+	bool nrgDeclaresMultipleSessions(std::ifstream& in) {
+		in.seekg(0, std::ios::end);
+		const auto end = in.tellg();
+		if (end < 12) return false;
+		const auto size = static_cast<std::uint64_t>(end);
+		std::array<unsigned char, 12> bytes{};
+		if (!nrgRead(in, size - bytes.size(), bytes)) return false;
+		const auto footer = std::span(bytes);
+		if (std::memcmp(bytes.data(), "NER5", 4) == 0)
+			return nrgMultipleSessions(in, nrgBe(footer.last(8)), size - 12);
+		if (std::memcmp(bytes.data() + 4, "NERO", 4) == 0)
+			return nrgMultipleSessions(in, nrgBe(footer.last(4)), size - 8);
+		return false;
 	}
+
+	/** @brief Explicit multisession metadata takes precedence over legacy extraction. */
+	std::optional<NrgRange> resolveNrgRange(std::ifstream& in, isocmd_sessions::Image& image) {
+		const bool multiple = nrgDeclaresMultipleSessions(in);
+		in.clear();
+		if (!multiple) return nrgRange(in);
+		if (nrg_multisession::nrgRange(in, image)) return NrgRange{0, image.bytes()};
+		return {};
+	}
+
 } // namespace
 
 /**
@@ -366,7 +540,7 @@ std::size_t estimateNrgIsoBytes(const std::string& path) {
 		return 0;
 	}
 	isocmd_sessions::Image image;
-	const auto track = nrgRange(in, image);
+	const auto track = resolveNrgRange(in, image);
 	return track && track->size <= std::numeric_limits<std::size_t>::max()
 		? static_cast<std::size_t>(track->size) : 0;
 }
@@ -390,7 +564,7 @@ bool convertNrgToIso(const std::string& inputFile, const std::string& outputFile
 			return false;
 		}
 		isocmd_sessions::Image image;
-		const auto track = nrgRange(in, image);
+		const auto track = resolveNrgRange(in, image);
 		if (!track || track->size > std::numeric_limits<std::size_t>::max() ||
 			GlobalState::observeCancellation(cancelled)) {
 			return false;

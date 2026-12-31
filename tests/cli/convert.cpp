@@ -9,35 +9,6 @@ namespace isocmd_tests::cli {
 		}
 	}
 
-	/** @brief Explicit members and a directory select one descriptor and publish one ISO. */
-	static void testSplitSelection(Runner& cli) {
-		fs::create_directory("multifile");
-		std::string data(24 * 2048, '\0');
-		const auto pvd = 16 * 2048;
-		data.replace(pvd, 7, "\1CD001\1");
-		data[pvd + 80] = data[pvd + 87] = 24;
-		data[pvd + 129] = data[pvd + 130] = 8;
-		std::string root(34, '\0');
-		root[0] = 34;
-		root[2] = root[9] = 20;
-		root[11] = root[16] = 8;
-		root[25] = 2;
-		root[32] = 1;
-		data.replace(pvd + 156, root.size(), root);
-		data.replace(17 * 2048, 7, "\xff" "CD001\1");
-		data.replace(20 * 2048, root.size(), root);
-		writeFile("multifile/one.bin", data);
-		writeFile("multifile/two.bin", std::string(2352, 'a'));
-		writeFile("multifile/disc.cue", "FILE one.bin BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n"
-			"FILE two.bin BINARY\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n");
-		cli.run("c2iso: split CUE", 0, {"c2iso", "--bin", absoluteName("multifile"),
-			absoluteName("multifile/two.bin"), absoluteName("multifile/disc.cue")});
-		checkSummary(cli.result.out, 1, 0);
-		CHECK(ExpectedText("").matches(cli.result.rawErr));
-		CHECK_EQ(readFile("multifile/disc_cue.iso"), data);
-		CHECK(!fs::exists("multifile/one_bin.iso") && !fs::exists("multifile/two_bin.iso"));
-	}
-
 	static void testSelection(Runner& cli) {
 		const auto& r = cli.result;
 		const auto sample = absoluteName("images/nested/sample.img");
@@ -345,10 +316,6 @@ namespace isocmd_tests::cli {
 		CHECK(r.expectQuiet());
 		CHECK(!fs::exists("truncated_CDI.iso"));
 
-		cli.run("c2iso: malformed companion", 1, {"c2iso", "--silent", absoluteName("same.name/game.img")});
-		CHECK(r.expectQuiet());
-		CHECK(!fs::exists("same.name/game_img.iso"));
-		CHECK(fs::remove("same.name/game.ccd"));
 		cli.run("c2iso: same basename", 0, {"c2iso", absoluteName("same.name")});
 		checkSummary(r.out, 3, 0);
 		CHECK(ExpectedText("").matches(r.rawErr));
@@ -361,7 +328,6 @@ namespace isocmd_tests::cli {
 
 	void testConversion(Runner& cli) {
 		testSelection(cli);
-		testSplitSelection(cli);
 		testRestricted(cli);
 		fs::remove(database());
 		testPayload(cli);

@@ -103,27 +103,7 @@ metadata, legacy TINF records, cooked Mode 2 data, variable track offsets,
 footerless legacy ISO detection and offsets beyond 4 GiB using sparse files.
 They verify exact payload extraction, including exclusion of a 156-byte
 metadata trailer and padding before metadata, size estimates, progress counters,
-pre-cancellation and rejection of malformed metadata and unsupported audio-only layouts.
-Two-session NRG (ETNF and ETN2) and CDI 3.5 (cooked and raw Mode 1)
-fixtures check a directory referencing files in both sessions, gap handling,
-volume size adjustment, exact bytes, estimates, progress, pre-cancellation
-and rejection of overlapping addresses or inconsistent track counts.
-The same filesystem is wrapped in BIN, IMG, MDF, B5I, BWI, PDI, DAA,
-GBI and UIF fixtures to verify exact bytes, output estimates and progress.
-Mixed-mode CUE, CCD, MDS, BWT, B5T, NRG (DAO and TAO) and CDI fixtures
-put audio between Mode 1 and Mode 2 Form 1 volumes. They check exact
-payloads, logical progress, estimates and rejection of truncated companions. Audio positions are tested for data-track address preservation, not audio extraction or reproduction.
-TOC-only CloneCD cases cover Aaru-style entries, single and mixed-mode tracks,
-packed and stored session gaps, split IMG files and invalid TOC geometry.
-Split CUE, CCD, MDS, BWT and B5T cases cover file-relative track positions,
-cross-file reads, missing parts, output aliases and exact logical results.
-CUE cases exercise unsafe member rejection, CLI grouping, physical cache rows
-and deduplicated interactive selections. Grouped jobs report selected physical
-members on skips and failures while counting one job and one successful ISO.
-Numbered CloneCD parts exercise
-physical discovery and selection grouping.
-PDI cases include a third session, nonzero gaps, a descriptor inside the first volume
-that must be ignored and a damaged appended volume that must fail cleanly.
+pre-cancellation and rejection of malformed metadata and audio tracks.
 UIF fixtures cover stored and zero-filled blocks, zlib-framed DEFLATE and
 LZMA (including an independently encoded x86 BCJ-filtered stream), compressed
 and raw indexes, partial final sectors, version-dependent decoder selection,
@@ -144,7 +124,7 @@ expected ISO payloads to catch differences in the linked executable.
 BlindWrite and DiscJuggler fixtures cover eight cooked/raw layouts, ISO
 volume descriptor validation, upstream pregap rules, CDI footer versions,
 trailer exclusion (including unknown CDI footers), known-track padding,
-truncated declared volumes, boot descriptors, rejection of unsupported multi-track and non-Mode-1 layouts in legacy extraction paths,
+truncated declared volumes, boot descriptors, rejection of multiple tracks and non-Mode-1 sectors,
 size estimation, progress, pre-cancellation and recursive CLI discovery.
 PDI fixtures cover the original 304-byte header, cooked and Mode 1 raw
 sector layouts, byte-exact output, size estimates, progress counters,
@@ -474,7 +454,6 @@ tests/
 │   ├── legacy.cpp
 │   ├── mdf.cpp
 │   ├── nrg.cpp
-│   ├── sessions.cpp
 │   ├── uif.cpp
 │   ├── daa.cpp
 │   └── run.sh             # isolated converter test runner

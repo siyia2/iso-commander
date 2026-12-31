@@ -70,11 +70,9 @@ namespace isocmd_tests {
 	void checkMdfInvalidLayouts(const fs::path& input, const fs::path& output);
 	void checkMdfIsoSignature(const fs::path& input, const fs::path& output);
 	std::string makeNrgFixture(const std::string& payload, std::size_t offset, bool wide, bool dao);
-	void checkSessions(const fs::path& dir, const fs::path& output);
 	void checkNrgMetadata(const fs::path& input, const fs::path& output);
 	void checkNrgLargeOffset(const fs::path& input, const fs::path& output);
 	void checkNrgMalformed(const fs::path& input, const fs::path& output);
-	std::string makeUifSingleBlock(const std::string& payload, unsigned version, unsigned count, unsigned type);
 	std::string makeUifFixture(unsigned version, bool compressIndex);
 	void checkUifFixtures(const fs::path& input, const fs::path& output);
 	void checkUifFailures(const fs::path& input, const fs::path& output);

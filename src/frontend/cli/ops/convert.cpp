@@ -8,7 +8,6 @@
 module isocmd.frontend.cli.automation;
 
 import std;
-import isocmd.backend.converters.shared.descriptors;
 import isocmd.backend.text.sort;
 import isocmd.backend.search.images.discovery;
 import isocmd.frontend.util.output.bar.progress;
@@ -32,7 +31,7 @@ static std::vector<ConversionTask> planConversions(const InputSet& images, std::
 	std::array<std::vector<std::string>, std::size(imageFormats)> groups;
 	static_assert(static_cast<std::size_t>(ImageFormat::Pdi) + 1 == std::size(imageFormats));
 	for (const auto& file : images) {
-		if (const auto kind = classifyImagePath(file, nullptr, {}, true)) {
+		if (const auto kind = classifyImagePath(file)) {
 			groups[static_cast<std::size_t>(*kind)].push_back(file);
 		}
 	}
@@ -98,10 +97,7 @@ int handleConvert(const ParsedArgs& args) {
 	}
 
 	if (collectInputs(
-			args, images, hasErrors, [](const fs::path& p) {
-				return classifyImagePath(p.native()) || (classifyImagePath(p.native(), nullptr, {}, true) &&
-					!isocmd_descriptors::members(p.string()).empty());
-			},
+			args, images, hasErrors, [](const fs::path& p) { return classifyImagePath(p.native()).has_value(); },
 			"is not a supported image (bin/img/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping.", &noScanDir)) {
 		return 1;
 	}

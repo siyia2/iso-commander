@@ -64,7 +64,7 @@ export {
 		std::size_t sector_data;
 
 		/**
-		 * @brief Base header size. XA Mode 2 adds an eight-byte subheader before its payload.
+		 * @brief Number of header bytes to skip before the payload.
 		 */
 		std::size_t seek_head;
 

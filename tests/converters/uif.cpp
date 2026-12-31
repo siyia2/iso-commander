@@ -145,7 +145,7 @@ namespace isocmd_tests {
 	/**
 	 * @brief Build a single-block UIF image for decoder boundary tests.
 	 */
-	std::string makeUifSingleBlock(const std::string& payload, unsigned version,
+	static std::string makeUifSingleBlock(const std::string& payload, unsigned version,
 		unsigned count, unsigned type) {
 		std::string index(40, '\0'), footer(64, '\0');
 		index.replace(0, 4, "blhr");

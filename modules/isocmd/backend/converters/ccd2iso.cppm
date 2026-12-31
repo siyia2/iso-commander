@@ -52,11 +52,6 @@ export {
 
 		unsigned char mode() const { return static_cast<unsigned char>(bytes[15]); }
 
-		/** @brief Reject Form 2 payloads and inconsistent duplicated XA subheaders. */
-		bool xaFormOne() const {
-			return !(bytes[18] & 0x20) && std::equal(bytes + 16, bytes + 20, bytes + 20);
-		}
-
 		/**
 		 * @brief Locate the 2048-byte payload for a validated Mode 1 or Mode 2 sector.
 		 */

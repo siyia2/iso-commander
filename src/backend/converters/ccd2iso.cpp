@@ -11,7 +11,6 @@
 module isocmd.backend.converters.api;
 
 import std;
-import isocmd.backend.converters.shared.descriptors;
 import isocmd.backend.converters.decoding.sessions;
 
 import isocmd.backend.converters.ccd2iso;
@@ -50,7 +49,7 @@ namespace fs = std::filesystem;
 /**
  * @brief Observe cancellation and remove the partial CloneCD output when requested.
  */
-static bool cancelCcdOutput(std::fstream& isoFile, const std::string& isoPath,
+static bool cancelCcdOutput(std::ofstream& isoFile, const std::string& isoPath,
                             std::atomic<bool>* cancelled) {
 	if (!GlobalState::observeCancellation(cancelled)) {
 		return false;
@@ -108,7 +107,7 @@ namespace {
 		std::size_t pack(std::size_t count) {
 			for (std::size_t i = 0; i < count; ++i) {
 				const auto mode = sectors[i].mode();
-				if (mode != 1 && (mode != 2 || !sectors[i].xaFormOne())) {
+				if (mode != 1 && mode != 2) {
 					return i;
 				}
 				std::copy_n(sectors[i].payload(), DATA_SIZE, payload + i * DATA_SIZE);
@@ -117,7 +116,7 @@ namespace {
 		}
 
 		/** @brief Account only payloads written before cancellation or a write failure. */
-		bool write(std::fstream& output, const std::string& path, std::size_t packed,
+		bool write(std::ofstream& output, const std::string& path, std::size_t packed,
 			std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) const {
 			const auto bytes = packed * DATA_SIZE;
 			if (bytes) {
@@ -131,37 +130,6 @@ namespace {
 			}
 			return !cancelCcdOutput(output, path, cancelled);
 		}
-
-		/** @brief Extract the remaining batches and finalize the ISO after a valid end of data. */
-		bool extract(int fd, std::size_t count, std::fstream& isoFile, const std::string& isoPath,
-			std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
-			while (count) {
-				if (cancelCcdOutput(isoFile, isoPath, cancelled)) {
-					return false;
-				}
-				const auto packed = pack(count);
-				if (!write(isoFile, isoPath, packed, completedBytes, cancelled)) {
-					return false;
-				}
-				if (packed < count) {
-					// A complete marker precedes any error while finishing a split sector.
-					if (sectors[packed].mode() != 0xe2) {
-						return false;
-					}
-					readFailed = false;
-					break;
-				}
-				count = readFailed ? 0 : read(fd);
-			}
-
-			const bool ok = !readFailed && isocmd_sessions::Image::finishFlat(isoFile, cancelled);
-			isoFile.close();
-			if (!ok && !readFailed) {
-				std::error_code ec;
-				fs::remove(isoPath, ec);
-			}
-			return ok && !isoFile.fail();
-		}
 	};
 } // namespace
 
@@ -169,7 +137,7 @@ namespace {
  * @brief Converts a CloneCD (.bin/.img raw sector stream) disc image into a raw ISO image.
  *
  * Reads sequential `CcdSector` records from `ccdPath`, extracts payload data of size
- * `DATA_SIZE` for Mode 1 and XA Mode 2 Form 1 sectors, and writes them to `isoPath`. Encountering
+ * `DATA_SIZE` for Mode 1 and Mode 2 sectors, and writes them to `isoPath`. Encountering
  * sector mode `0xE2` ends the stream. At least one complete data sector is required.
  * An incomplete trailing sector after valid data is ignored.
  *
@@ -192,9 +160,6 @@ bool convertCcdToIso(
 	const std::string& ccdPath,
 	const std::string& isoPath,
 	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
-	if (const auto result = isocmd_descriptors::convert(ccdPath, isoPath, completedBytes, cancelled)) {
-		return *result;
-	}
 	if (GlobalState::observeCancellation(cancelled)) {
 		GlobalState::g_operationCancelled.store(true);
 		return false;
@@ -207,15 +172,34 @@ bool convertCcdToIso(
 	}
 	const int fd = posix::fileno(input.get());
 	auto batch = std::make_unique_for_overwrite<CcdBatch>();
-	const auto count = batch->read(fd);
+	auto count = batch->read(fd);
 	if (!count || batch->sectors[0].mode() == 0xe2) {
 		return false;
 	}
 
-	std::fstream isoFile(isoPath, std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
+	std::ofstream isoFile(isoPath, std::ios::binary);
 	if (!isoFile) {
 		return false;
 	}
 
-	return batch->extract(fd, count, isoFile, isoPath, completedBytes, cancelled);
+	while (count) {
+		if (cancelCcdOutput(isoFile, isoPath, cancelled)) {
+			return false;
+		}
+		const auto packed = batch->pack(count);
+		if (!batch->write(isoFile, isoPath, packed, completedBytes, cancelled)) {
+			return false;
+		}
+		if (packed < count) {
+			// A complete marker precedes any error while finishing a split sector.
+			isoFile.close();
+			return batch->sectors[packed].mode() == 0xe2 && !isoFile.fail() &&
+				isocmd_sessions::Image::finishFlat(isoPath, cancelled);
+		}
+		count = batch->readFailed ? 0 : batch->read(fd);
+	}
+
+	isoFile.close();
+	return !batch->readFailed && !isoFile.fail() &&
+		isocmd_sessions::Image::finishFlat(isoPath, cancelled);
 }

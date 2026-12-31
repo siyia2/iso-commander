@@ -11,9 +11,7 @@
 module isocmd.backend.converters.mdf2iso;
 
 import std;
-import isocmd.backend.converters.shared.descriptors;
 import isocmd.backend.converters.decoding.sessions;
-import isocmd.backend.converters.decoding.legacySector;
 import isocmd.backend.infra.cancellation;
 
 namespace fs = std::filesystem;
@@ -42,7 +40,7 @@ namespace fs = std::filesystem;
  * @brief Detects the MDF sector layout using the original mdf2iso signatures.
  *
  * Checks the first CD-ROM sync pattern and the 12-byte pattern at offset
- * 2352 to distinguish raw data sectors from MDF data and audio sectors.
+ * 2352 to distinguish raw data sectors from MDF data sectors.
  * Unrecognized layouts and incomplete signature reads are rejected.
  *
  * @param[in,out] mdfFile Open, seekable binary input stream for the MDF image.
@@ -54,8 +52,6 @@ bool MdfTypeInfo::determineMdfType(std::ifstream& mdfFile) {
 		"\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00";
 	static constexpr char kMdfDataPattern[] =
 		"\x80\xc0\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80";
-	static constexpr char kMdfAudioPattern[] =
-		"\x80\x80\x80\x80\x80\x80\x80\xc0\x80\x80\x80\x80";
 	char buf[12];
 
 	mdfFile.seekg(0);
@@ -79,11 +75,6 @@ bool MdfTypeInfo::determineMdfType(std::ifstream& mdfFile) {
 		sector_data = 2048;
 		seek_ecc = 288;
 		sector_size = 2352;
-	} else if (!hasSync && std::memcmp(kMdfAudioPattern, buf, sizeof(buf)) == 0) {
-		seek_head = 0;
-		sector_data = 2352;
-		seek_ecc = 96;
-		sector_size = 2448;
 	} else {
 		return false;
 	}
@@ -107,15 +98,16 @@ namespace {
 	}
 
 	/**
-	 * @brief Closes the output ISO stream and deletes any partial file.
+	 * @brief Closes the output ISO stream, deletes any partial file, and marks cancellation.
 	 *
 	 * @param[in,out] isoFile Output file stream for the target ISO image.
 	 * @param[in] isoPath Filesystem path to the target ISO image to remove.
 	 * @return Always returns false to indicate an aborted conversion.
 	 */
-	bool abortConversion(std::fstream& isoFile, const std::string& isoPath) {
+	bool abortConversion(std::ofstream& isoFile, const std::string& isoPath) {
 		isoFile.close();
 		fs::remove(isoPath);
+		GlobalState::g_operationCancelled.store(true);
 		return false;
 	}
 
@@ -134,16 +126,6 @@ namespace {
 			std::memcmp("\x01" "CD001" "\x01\x00", buf, sizeof(buf)) != 0;
 	}
 
-	/** @brief Select the payload per sector, leaving standalone audio bytes untouched. */
-	const char* mdfPayload(const char* sector, const MdfTypeInfo& layout) {
-		if (!layout.seek_head) {
-			return sector;
-		}
-		const std::size_t offset = sector[15] == 2 ? 24 : 16;
-		const isocmd_legacy_sector::LegacySectorLayout data{0, 1, layout.sector_size, offset};
-		return data.validSector(sector) ? sector + offset : nullptr;
-	}
-
 	/**
 	 * @brief Extracts sector data payloads from the MDF stream and writes them to the ISO stream.
 	 *
@@ -158,7 +140,7 @@ namespace {
 	 */
 	bool copySectors(
 		std::ifstream& mdfFile,
-		std::fstream& isoFile,
+		std::ofstream& isoFile,
 		const std::string& isoPath,
 		const MdfTypeInfo& layout,
 		std::size_t sectorCount,
@@ -180,10 +162,7 @@ namespace {
 			}
 
 			for (std::size_t i = 0; i < count; ++i) {
-				const char* source = mdfPayload(rawBuffer.data() + i * layout.sector_size, layout);
-				if (!source) {
-					return abortConversion(isoFile, isoPath);
-				}
+				const char* source = rawBuffer.data() + i * layout.sector_size + layout.seek_head;
 				char* destination = payloadBuffer.data() + i * layout.sector_data;
 				// Avoid the explicit memcpy call: Alpine GCC 15.2 static LTO builds
 				// were observed to eliminate it, leaving the output buffer zeroed.
@@ -221,9 +200,6 @@ bool convertMdfToIso(
 	const std::string& mdfPath,
 	const std::string& isoPath,
 	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
-	if (const auto result = isocmd_descriptors::convert(mdfPath, isoPath, completedBytes, cancelled)) {
-		return *result;
-	}
 	if (consumeCancellationFlag(cancelled)) {
 		return false;
 	}
@@ -244,7 +220,7 @@ bool convertMdfToIso(
 		return false;
 	}
 
-	std::fstream isoFile(isoPath, std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
+	std::ofstream isoFile(isoPath, std::ios::binary);
 
 	if (!isoFile.is_open()) {
 		return false;
@@ -257,13 +233,17 @@ bool convertMdfToIso(
 
 	mdfFile.seekg(0, std::ios::beg);
 
-	const bool copied = copySectors(mdfFile, isoFile, isoPath, layout, sourceLength, completedBytes, cancelled);
-	if (!copied) {
+	const bool ok = copySectors(
+		mdfFile,
+		isoFile,
+		isoPath,
+		layout,
+		sourceLength,
+		completedBytes, cancelled
+	);
+	if (!ok) {
 		return false;
 	}
-	if (layout.sector_data == 2048 && !isocmd_sessions::Image::finishFlat(isoFile, cancelled)) {
-		return abortConversion(isoFile, isoPath);
-	}
 	isoFile.close();
-	return isoFile.good();
+	return !isoFile.fail() && isocmd_sessions::Image::finishFlat(isoPath, cancelled);
 }

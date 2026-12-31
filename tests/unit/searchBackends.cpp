@@ -155,63 +155,6 @@ namespace isocmd_tests {
 			CHECK(f.progress.empty() && f.total == 0 && f.oldSize == 1);
 		}
 
-		/** @brief Split sets retain physical cache rows but group selected members into one conversion job. */
-		void testSplitDiscovery() {
-			SearchCacheRestore restore;
-			TempDir tmp;
-			const auto cue = (tmp.path / "disc.cue").string();
-			const auto first = (tmp.path / "track one.bin").string();
-			const auto other = (tmp.path / "two.bin").string();
-			writeFile(first, std::string(2048, 'a'));
-			writeFile(other, std::string(2352, 'b'));
-			writeFile(cue, "FILE \"track one.bin\" BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n"
-				"FILE two.bin BINARY\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n");
-			const std::vector<std::string> roots{tmp.path.string()};
-			const std::unordered_set<std::string> expected{cue};
-			CHECK(discoverImageFiles(roots, 0, {}, {"bin"}) == expected);
-			CHECK(discoverImageFiles(roots, 0, {}, {"img"}).empty());
-			std::unordered_set<std::string> files{other};
-			groupImageOperands(files);
-			CHECK(files == expected);
-			imageCaches.entry(Kind::Ccd).files.push_back(first);
-			int old = 0;
-			std::atomic<std::size_t> total{0};
-			for (unsigned i = 0; i < 2; ++i) {
-				files.clear();
-				const auto cache = discoverAndCacheImageFiles(roots, files, old, Kind::Ccd, {}, total);
-				CHECK(cache == (std::vector<std::string>{first, other}));
-				CHECK(old == 1 + static_cast<int>(i));
-				CHECK(files == (i == 0 ? std::unordered_set<std::string>{other} : std::unordered_set<std::string>{}));
-				files = {first, other};
-				groupImageOperands(files, Kind::Ccd);
-				CHECK(files == expected);
-			}
-		}
-
-		/** @brief Numbered physical chunks remain discoverable without listing their descriptor. */
-		void testNumberedDiscovery() {
-			SearchCacheRestore restore;
-			TempDir tmp;
-			const auto ccd = (tmp.path / "disc.ccd").string();
-			const auto first = (tmp.path / "disc.img.001").string();
-			const auto other = (tmp.path / "disc.img.002").string();
-			writeFile(first, std::string(2352, 'a'));
-			writeFile(other, std::string(2352, 'b'));
-			writeFile(ccd, "[CloneCD]\nVersion=3\n[TRACK 1]\nMODE=1\nINDEX 1=0\n");
-			const std::vector<std::string> roots{tmp.path.string()};
-			const std::unordered_set<std::string> physical{first, other}, logical{ccd};
-			std::unordered_set<std::string> files;
-			int old = 0;
-			std::atomic<std::size_t> total{0};
-			const auto cache = discoverAndCacheImageFiles(roots, files, old, Kind::Ccd, {}, total);
-			CHECK(std::unordered_set<std::string>(cache.begin(), cache.end()) == physical);
-			CHECK(files == physical);
-			files = {other};
-			groupImageOperands(files, Kind::Ccd);
-			CHECK(files == logical);
-			CHECK(discoverImageFiles(roots, 0, {}, {"img"}) == logical);
-		}
-
 		/** @brief Uncached conversion scans see all supported files without changing interactive caches. */
 		void testUncachedImageDiscovery() {
 			SearchBackendFixture f;
@@ -570,8 +513,6 @@ namespace isocmd_tests {
 	 */
 	void searchBackends() {
 		testConversionInputs();
-		testSplitDiscovery();
-		testNumberedDiscovery();
 		testExtensionMatching();
 		testUncachedImageDiscovery();
 		testInterleavedNestedPaths();

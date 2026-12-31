@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "../common/testHarness.h"
-#include "../common/isoVolume.h"
 #include "terminalSession.h"
 
 namespace isocmd_tests {
@@ -223,15 +222,33 @@ namespace isocmd_tests {
 			CHECK(readFile(db) == originalDb && readFile(paths) == originalPaths);
 		}
 
+		/** @brief Refresh filtered and unfiltered views after cached images disappear. */
+		void checkDeletedImages(TerminalSession& term, const fs::path& source) {
+			step(term, "/", filterPrompt);
+			expectStep(term, "alpha.img\n", selectionPrompt, "alpha.img");
+			CHECK(fs::remove(source/"alpha.img"));
+			expectStep(term, "1\n", inputPrompt, "FAILED");
+			const auto frame = step(term, "n\n", selectionPrompt);
+			CHECK(!has(frame, "alpha.img") && has(frame, "beta.img") && has(frame, "broken.img"));
+			CHECK(fs::remove(source/"beta.img"));
+			CHECK(fs::remove(source/"broken.img"));
+			expectStep(term, "1-2\n", inputPrompt, "FAILED");
+			const auto report = step(term, "y\n", continuePrompt);
+			CHECK(has(report, "beta.img: MissingFile") && has(report, "broken.img: MissingFile"));
+			step(term, "\n", inputPrompt);
+			expectStep(term, "ls\n", continuePrompt, "entries to display.");
+			step(term, "\n", inputPrompt);
+		}
+
 		/**
 		 * @brief Check which image paths remain cached after conversion.
 		 */
-		void checkConversionCache(TerminalSession& term, const fs::path& db) {
+		void checkConversionCache(TerminalSession& term, const fs::path& db, const fs::path& source) {
 			step(term, "\x1b", inputPrompt);
 			checkImageSearchSharedCommands(term, db);
 			const auto frame = step(term, "ls\n", selectionPrompt);
 			CHECK(has(frame, "alpha.img") && has(frame, "beta.img"));
-			step(term, "\x1b", inputPrompt);
+			checkDeletedImages(term, source);
 			expectStep(term, "!clr\n", continuePrompt, "BIN/IMG cache cleared.");
 			step(term, "\n", inputPrompt);
 			expectStep(term, "ls\n", continuePrompt, "entries to display.");
@@ -239,75 +256,6 @@ namespace isocmd_tests {
 			step(term, "\x1b", mainPrompt); // Convert2ISO submenu
 			step(term, "\x1b", mainPrompt); // main menu
 		}
-		/** @brief Skip one logical conversion but report every explicitly selected physical row. */
-		void checkSplitSkip(TerminalSession& term, std::string_view selection) {
-			const auto progress = step(term, std::string(selection), inputPrompt);
-			CHECK(has(progress, "SKIPPED") && has(progress, "100% (0/1)"));
-			const auto frame = step(term, "y\n", continuePrompt);
-			CHECK(has(frame, "middle-silence.bin: ISOalrExists"));
-			CHECK(!has(frame, "multifile.cue: ISOalrExists") && !has(frame, "multifile_cue.iso: ISOalrExists"));
-			const bool all = selection == "1-3\n";
-			CHECK(has(frame, "first-data.bin: ISOalrExists") == all);
-			CHECK(has(frame, "last-data.bin: ISOalrExists") == all);
-			step(term, "\n", selectionPrompt);
-		}
-
-		/** @brief Remove a filtered split member, then exhaust the remaining cache. */
-		void checkDeletedImages(TerminalSession& term, const fs::path& source) {
-			step(term, "/", filterPrompt);
-			expectStep(term, "first-data\n", selectionPrompt, "first-data.bin");
-			CHECK(fs::remove(source/"first-data.bin"));
-			expectStep(term, "1\n", inputPrompt, "FAILED");
-			const auto frame = step(term, "n\n", selectionPrompt);
-			CHECK(!has(frame, "first-data.bin") && has(frame, "last-data.bin") && has(frame, "middle-silence.bin"));
-
-			CHECK(fs::remove(source/"multifile.cue"));
-			CHECK(fs::remove(source/"last-data.bin"));
-			CHECK(fs::remove(source/"middle-silence.bin"));
-			expectStep(term, "1-2\n", inputPrompt, "FAILED");
-			const auto report = step(term, "y\n", continuePrompt);
-			CHECK(has(report, "last-data.bin: MissingFile") && has(report, "middle-silence.bin: MissingFile"));
-			step(term, "\n", inputPrompt);
-			expectStep(term, "ls\n", continuePrompt, "entries to display.");
-			step(term, "\n", inputPrompt);
-		}
-
-		/** @brief Select physical rows individually or together without duplicating a split job. */
-		void checkSplitConversion(TerminalSession& term, const fs::path& source) {
-			fs::create_directories(source);
-			const auto first = smallIsoVolume(), last = smallIsoVolume(25);
-			writeFile(source/"first-data.bin", first);
-			writeFile(source/"middle-silence.bin", std::string(2352, '\0'));
-			writeFile(source/"last-data.bin", last);
-			writeFile(source/"multifile.cue",
-				"FILE first-data.bin BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n"
-				"FILE middle-silence.bin BINARY\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n"
-				"FILE last-data.bin BINARY\nTRACK 03 MODE1/2048\nINDEX 01 00:00:00\n");
-			expectStep(term, "2\n", mainPrompt, "Convert2ISO");
-			step(term, "1\n", inputPrompt);
-			expectStep(term, source.string()+"\n", continuePrompt, "3 {.bin/.img} files found");
-			const auto frame = step(term, "\n", selectionPrompt);
-			CHECK(has(frame, "first-data.bin") && has(frame, "last-data.bin") && has(frame, "middle-silence.bin"));
-			CHECK(!has(frame, "multifile.cue"));
-			const auto output = source/"multifile_cue.iso";
-			auto expected = first + std::string(2048, '\0') + last;
-			expected.replace(16 * 2048, 2 * 2048, last.substr(16 * 2048, 2 * 2048));
-			for (const auto& selection : {"3\n", "1-3\n"}) {
-				const auto progress = step(term, selection, inputPrompt);
-				CHECK(has(progress, "COMPLETED") && has(progress, "100% (1/1)"));
-				step(term, "n\n", selectionPrompt);
-				CHECK(readFile(output) == expected);
-				CHECK(!fs::exists(source/"first-data_bin.iso") && !fs::exists(source/"last-data_bin.iso"));
-				CHECK(!fs::exists(source/"middle-silence_bin.iso"));
-				checkSplitSkip(term, selection);
-				CHECK(readFile(output) == expected);
-				CHECK(fs::remove(output));
-			}
-			checkDeletedImages(term, source);
-			step(term, "\x1b", mainPrompt);
-			step(term, "\x1b", mainPrompt);
-		}
-
 	} // namespace
 
 	/**
@@ -342,14 +290,11 @@ namespace isocmd_tests {
 				checkSuccessfulConversions(term, source, alpha, beta);
 				checkFailedConversion(term, source, db);
 				checkSkippedConversion(term, source, db);
-				checkConversionCache(term, db);
+				checkConversionCache(term, db, source);
 				CHECK(readFile(paths) == expectedHistory);
-				checkSplitConversion(term, fixture.path/"split");
 			});
-			CHECK(readFile(paths) == expectedHistory + (fixture.path/"split").string()+"\n");
-			CHECK(readFile(source/"alpha.img") == rawSector(alpha, 1));
-			CHECK(readFile(source/"beta.img") == rawSector(beta, 1));
-			CHECK(readFile(source/"broken.img") == rawSector(alpha, 3));
+			CHECK(readFile(paths) == expectedHistory);
+			CHECK(!fs::exists(source/"alpha.img") && !fs::exists(source/"beta.img") && !fs::exists(source/"broken.img"));
 			std::cout << "PASS: interactive image discovery and conversion\n";
 			return 0;
 		} catch (const std::exception& e) {

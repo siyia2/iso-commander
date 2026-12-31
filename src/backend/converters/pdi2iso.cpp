@@ -62,6 +62,6 @@ std::size_t estimatePdiIsoBytes(const std::string& path) { return isocmd_legacy_
  */
 bool convertPdiToIso(const std::string& path, const std::string& destination,
 	std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
-	return isocmd_legacy_sector::legacyConvert(path, destination, detectPdiLayout, completed, cancelled,
-		isocmd_sessions::Image::finishFlat);
+	return isocmd_legacy_sector::legacyConvert(path, destination, detectPdiLayout, completed, cancelled) &&
+		isocmd_sessions::Image::finishFlat(destination, cancelled);
 }

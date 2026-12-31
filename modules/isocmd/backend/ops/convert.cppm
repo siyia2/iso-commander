@@ -16,8 +16,6 @@ export {
 	struct ConversionTask {
 		std::string path;
 		ImageFormat kind;
-		/** @brief Physical selection paths for skip/failure diagnostics of a grouped job. */
-		std::vector<std::string> selectedMembers{};
 	};
 
 	/**

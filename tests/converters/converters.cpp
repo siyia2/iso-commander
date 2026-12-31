@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "../common/testHarness.h"
-#include "../common/isoVolume.h"
 
 import isocmd.backend.ops.convert;
 import isocmd.backend.ops.mounts.paths;
@@ -17,6 +16,8 @@ import isocmd.backend.converters.daa2iso;
 #include "fixtures.h"
 
 namespace isocmd_tests {
+	void checkSessions(const fs::path& dir, const fs::path& output);
+
 	/**
 	 * @brief Checks concurrent DAA and UIF use of the shared decoders.
 	 */
@@ -96,55 +97,6 @@ namespace isocmd_tests {
 		clearGlobalVerboseSets();
 	}
 
-	/** @brief A grouped job reports each selected source without inflating the job count. */
-	static void checkMemberReports() {
-		TempDir tmp;
-		const auto cue = (tmp.path / "disc.cue").string();
-		const auto first = (tmp.path / "first.bin").string();
-		const auto last = (tmp.path / "last.bin").string();
-		const auto output = (tmp.path / "disc_cue.iso").string();
-		const auto volume = smallIsoVolume();
-		writeFile(first, volume);
-		writeFile(last, std::string(2352, '\0'));
-		writeFile(cue, "FILE first.bin BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n"
-			"FILE last.bin BINARY\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n");
-		const std::vector<std::string> selected{first, last};
-		const std::vector<ConversionTask> tasks{{cue, ImageFormat::Ccd, selected}};
-		const auto run = [&](diagnostics::ConversionOutcome outcome, bool silent = false) {
-			clearGlobalVerboseSets();
-			OperationBatchResults counts;
-			std::vector<std::string> outputs;
-			runConvertWorkers(tasks, 1, counts, outputs, silent);
-			CHECK(counts.completedTasks + counts.skippedTasks + counts.failedTasks == 1);
-			CHECK(counts.completedTasks == (outcome == diagnostics::ConversionOutcome::Completed));
-			CHECK(counts.skippedTasks == (outcome == diagnostics::ConversionOutcome::Skipped));
-			CHECK(counts.failedTasks == (outcome == diagnostics::ConversionOutcome::Failed));
-			const auto& rows = verboseResults.view().conversionRecords;
-			if (silent) {
-				CHECK(rows.empty());
-			} else {
-				std::vector<std::string> paths;
-				for (const auto& row : rows) {
-					CHECK(row.outcome == outcome);
-					paths.push_back(row.path);
-				}
-				CHECK(paths == (outcome == diagnostics::ConversionOutcome::Completed ?
-					std::vector<std::string>{output} : selected));
-			}
-			CHECK(outputs == (outcome == diagnostics::ConversionOutcome::Failed ?
-				std::vector<std::string>{} : std::vector<std::string>{output}));
-		};
-		run(diagnostics::ConversionOutcome::Completed);
-		CHECK(readFile(output) == volume);
-		run(diagnostics::ConversionOutcome::Skipped);
-		run(diagnostics::ConversionOutcome::Skipped, true);
-		CHECK(readFile(output) == volume);
-		CHECK(fs::remove(cue));
-		run(diagnostics::ConversionOutcome::Failed);
-		CHECK(readFile(output) == volume);
-		clearGlobalVerboseSets();
-	}
-
 	/** @brief Silent batches still import successful and skipped outputs and count failures. */
 	static void checkSilentConversion() {
 		TempDir tmp;
@@ -208,7 +160,6 @@ namespace isocmd_tests {
 		// Run before other converters raise the process-wide peak RSS.
 		checkCompressedDaaIndexMemory(tmp.path / "large-index.daa", output);
 		checkConversionBatch();
-		checkMemberReports();
 		checkSilentConversion();
 		checkCcdBatches(input, output);
 		checkUifReuse(tmp.path / "reuse.uif", output);
@@ -283,9 +234,9 @@ namespace isocmd_tests {
 		CHECK(!fs::exists(output));
 
 		checkNrgMetadata(nrg, output);
+		checkSessions(tmp.path, output);
 		checkNrgMalformed(nrg, output);
 		checkNrgLargeOffset(nrg, output);
-		checkSessions(tmp.path, output);
 		checkMdfFixtures(tmp.path / "image.mdf", output);
 		checkMdfInvalidLayouts(tmp.path / "invalid.mdf", output);
 		checkMdfIsoSignature(tmp.path / "signature.mdf", output);
@@ -330,9 +281,10 @@ namespace isocmd_tests {
 		writeFile(img, std::string(2352, '\0'));
 		writeFile(ccd, std::string(2352 * 3, '\0'));
 		writeFile(nrg, makeNrgFixture(std::string(12288, '\0'), 307200, true, true));
-		// MDF audio signature: 2448-byte sectors with 2352-byte payloads.
+		// MDF data signature: 2448-byte sectors with 2048-byte payloads.
 		std::string mdfFixture(2448 * 2 + 17, '\0');
-		mdfFixture.replace(2352, mdfAudioSync.size(), mdfAudioSync);
+		mdfFixture.replace(0, mdfSync.size(), mdfSync);
+		mdfFixture.replace(2352, mdfDataSync.size(), mdfDataSync);
 		writeFile(mdf, mdfFixture);
 		// Header-only estimates intentionally use the declared uncompressed size.
 		writeFile(daa, makeDaaFixture(false, false, {}, 65536));
@@ -345,11 +297,11 @@ namespace isocmd_tests {
 		CHECK(estimateConversionBatchBytes({img}, ImageFormat::Ccd) == 2048);
 		CHECK(estimateConversionBatchBytes({ccd}, ImageFormat::Ccd) == 0);
 		CHECK(estimateConversionBatchBytes(files, ImageFormat::Ccd) == 6144);
-		CHECK(estimateConversionBatchBytes(files, {ImageFormat::Mdf, ImageFormat::Mdf}) == 4704);
-		CHECK(estimateConversionBatchBytes(files, ImageFormat::Mdf) == 4704);
+		CHECK(estimateConversionBatchBytes(files, {ImageFormat::Mdf, ImageFormat::Mdf}) == 4096);
+		CHECK(estimateConversionBatchBytes(files, ImageFormat::Mdf) == 4096);
 		CHECK(estimateConversionBatchBytes(files, ImageFormat::Nrg) == 12288);
 		CHECK(estimateConversionBatchBytes(files, ImageFormat::Daa) == 98304);
-		CHECK(estimateConversionBatchBytes(files, {ImageFormat::Mdf, ImageFormat::Nrg, ImageFormat::Daa}) == 4704 + 12288 + 98304);
+		CHECK(estimateConversionBatchBytes(files, {ImageFormat::Mdf, ImageFormat::Nrg, ImageFormat::Daa}) == 4096 + 12288 + 98304);
 		CHECK(estimateConversionBatchBytes({}, {ImageFormat::Mdf, ImageFormat::Nrg, ImageFormat::Daa}) == 0);
 		CHECK(estimateConversionBatchBytes({unknown, noExtension}, ImageFormat::Ccd) == 0);
 

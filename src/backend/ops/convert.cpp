@@ -17,7 +17,6 @@ import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.search.images.cache;
-import isocmd.backend.search.images.discovery;
 import isocmd.backend.ops.shared.diagnostics;
 import isocmd.backend.converters.daa2iso;
 import isocmd.backend.converters.mdf2iso;
@@ -61,7 +60,6 @@ namespace {
 		}
 		const auto ext = fileNameOnly.substr(dotPos + 1);
 		static constexpr std::pair<std::string_view, std::string_view> types[] = {
-			{"cue", "CUE"}, {"ccd", "CCD"}, {"mds", "MDS"}, {"b5t", "B5T"}, {"bwt", "BWT"},
 			{"bin", "BIN"}, {"img", "IMG"}, {"mdf", "MDF"}, {"nrg", "NRG"},
 			{"daa", "DAA"}, {"gbi", "GBI"}, {"uif", "UIF"}, {"b5i", "B5I"},
 			{"bwi", "BWI"}, {"cdi", "CDI"}, {"pdi", "PDI"}
@@ -162,9 +160,8 @@ namespace {
 		/**
 		 * @brief Resolve ownership and backend before processing the first file.
 		 */
-		ConversionBatch(const ConversionBatchData& data, ImageFormat mode,
-			std::span<const std::string> members)
-			: batch(data), backend(backendFor(mode)), selectedMembers(members) {}
+		ConversionBatch(const ConversionBatchData& data, ImageFormat mode)
+			: batch(data), backend(backendFor(mode)) {}
 
 		/**
 		 * @brief Validate one source and only clean up outputs after backend dispatch.
@@ -183,10 +180,6 @@ namespace {
 			if (!std::filesystem::exists(source)) {
 				imageCaches.erasePath(backend.cache, input);
 				return fail(input, diagnostics::Error::MissingFile);
-			}
-			if (!classifyImagePath(input, nullptr, backend.cache, true)) {
-				imageCaches.erasePath(backend.cache, input);
-				return fail(input, diagnostics::Error::Failed);
 			}
 			if (!std::ifstream(input)) {
 				return fail(input, diagnostics::Error::NoAccess);
@@ -231,7 +224,6 @@ namespace {
 	private:
 		const ConversionBatchData& batch;
 		const Backend backend;
-		const std::span<const std::string> selectedMembers;
 		std::vector<diagnostics::ConversionRecord> records;
 		std::array<std::size_t, 3> categoryCounts{};
 		const std::pair<posix::uid_t, posix::gid_t> owner = invokingOwner();
@@ -283,41 +275,17 @@ namespace {
 			batch.importableOutputPaths->push_back(output);
 		}
 
-		/** @brief Buffer an owned diagnostic row, flushing full outcome groups. */
-		void appendRecord(diagnostics::ConversionOutcome outcome, diagnostics::Error error,
-			std::string_view path, std::string_view type) {
-			records.push_back({outcome, error, std::string(path), std::string(type)});
-			if (++categoryCounts[static_cast<std::size_t>(outcome)] >= 50) {
-				flush();
-			}
-		}
-
-		/** @brief Check physical rows when the job validated a descriptor instead. */
-		void pruneMissingMembers() const {
-			for (const auto& member : selectedMembers) {
-				std::error_code ec;
-				if (std::filesystem::symlink_status(member, ec).type() == std::filesystem::file_type::not_found) {
-					imageCaches.erasePath(backend.cache, member);
-				}
-			}
-		}
-
-		/** @brief Count a logical job once, reporting every selected member for skips/failures. */
+		/** @brief Buffer one semantic result and update the corresponding task count. */
 		void record(diagnostics::ConversionOutcome outcome, diagnostics::Error error,
 			std::string_view path, std::atomic<std::size_t>* counter, std::string_view type = {}) {
-			counter->fetch_add(1, std::memory_order_acq_rel);
-			if (outcome != diagnostics::ConversionOutcome::Completed && error != diagnostics::Error::Cancelled) {
-				pruneMissingMembers();
-			}
 			if (batch.silentMode) {
+				counter->fetch_add(1, std::memory_order_acq_rel);
 				return;
 			}
-			if (selectedMembers.empty() || outcome == diagnostics::ConversionOutcome::Completed) {
-				appendRecord(outcome, error, path, type);
-			} else {
-				for (const auto& member : selectedMembers) {
-					appendRecord(outcome, error, member, type);
-				}
+			records.push_back({outcome, error, std::string(path), std::string(type)});
+			counter->fetch_add(1, std::memory_order_acq_rel);
+			if (++categoryCounts[static_cast<std::size_t>(outcome)] >= 50) {
+				flush();
 			}
 		}
 
@@ -357,8 +325,8 @@ namespace {
  * @brief Borrow the input paths for the duration of a batch, including single-file jobs.
  */
 static void convertToISO(std::span<const std::string> paths, ImageFormat mode,
-	const ConversionBatchData& data, std::span<const std::string> selectedMembers = {}) {
-	ConversionBatch batch(data, mode, selectedMembers);
+	const ConversionBatchData& data) {
+	ConversionBatch batch(data, mode);
 	for (const auto& input : paths) {
 		batch.process(input);
 	}
@@ -430,7 +398,7 @@ void runConvertWorkers(const std::vector<ConversionTask>& tasks, std::size_t wor
 					break;
 				}
 				const auto& task = tasks[i];
-				convertToISO(std::span{&task.path, 1}, task.kind, data, task.selectedMembers);
+				convertToISO(std::span{&task.path, 1}, task.kind, data);
 			}
 		});
 	}

@@ -658,11 +658,7 @@ Copies and conversions set ownership through descriptors. Renames preserve owner
 DAA decoded chunks and index buffers and UIF index buffers are limited to
 64 MiB each. UIF compressed blocks have a 256 MiB limit per input or output buffer.
 Both controllers build a list of `ConversionTask` values, each pairing a path
-with its backend and optionally the physical members selected for a grouped
-interactive job. Skips and failures report each selected member, but the
-outcome counter increments once per logical job. Successful conversions
-continue to report the resulting ISO once. The interactive controller uses
-the selected format. The CLI
+with its backend. The interactive controller uses the selected format. The CLI
 groups inputs by backend. Both pass their worker count to `runConvertWorkers()`.
 Workers claim indices from a shared atomic counter and continue claiming after
 a stop request so the dispatcher can account for cancelled items. Once workers
@@ -670,7 +666,7 @@ finish, the controller imports new and existing regular ISO paths in one batch.
 
 | **Input formats** | **Backend implementation** |
 | ----------------- | -------------------------- |
-| BIN / IMG (optional CUE / CCD companions) | [`ccd2iso.cpp`](src/backend/converters/ccd2iso.cpp) |
+| BIN / IMG (raw data, not textual descriptors) | [`ccd2iso.cpp`](src/backend/converters/ccd2iso.cpp) |
 | MDF | [`mdf2iso.cpp`](src/backend/converters/mdf2iso.cpp) |
 | NRG | [`nrg2iso.cpp`](src/backend/converters/nrg2iso.cpp) |
 | DAA / GBI | [`daa2iso.cpp`](src/backend/converters/daa2iso.cpp) |
@@ -681,42 +677,13 @@ finish, the controller imports new and existing regular ISO paths in one batch.
 
 The CCD, NRG, UIF, B5I, CDI and PDI backends implement `isocmd.backend.converters.api` in separate files. DAA and MDF own their entry points and format-specific types.
 The CCD backend also imports `isocmd.backend.converters.ccd2iso` for format-specific types.
-[`shared/descriptors.cpp`](src/backend/converters/shared/descriptors.cpp) reads
-same-stem CUE, CCD, MDS, B5T and BWT companions and accepts descriptor
-jobs directly. Discovery maps descriptors to the corresponding data suffix
-before filtering. An ordinary image keeps its name. For split images, the
-descriptor replaces its member paths in the CLI job set. The interactive
-cache retains individual physical filenames, including descriptor-identified
-numbered parts. Interactive selections are grouped into logical jobs before
-progress estimation and dispatch. Explicit image operands and interactive
-selections check sibling descriptors once per directory. Estimation and extraction rebuild the plan independently.
-A missing companion permits ordinary extraction. A same-stem CUE listing only
-other BIN files also permits standalone extraction of the selected BIN. An invalid companion fails
-the job. Only regular, non-symlink sibling data files with matching extensions
-or supported numbered suffixes are admitted. A seekable stream buffer uses
-bounded positional reads on the same open files for validation and copying.
-CUE indexes and BlindWrite 4 offsets are relative to each member. Alcohol
-footer lists and BlindWrite 5 extents can span a single track. Numbered
-CloneCD chunks form a continuous stream. CCD accepts explicit TRACK indexes
-or TOC-only entries (including Aaru output), using the control flag, raw
-data headers and session lead-outs to establish track geometry. TOC-only
-images must have an exact packed or address-preserving sector count. Audio contributes to address
-checks but only data tracks reach the sector copier.
-
-Literal CUE names preserve the exact case of the referenced sibling. A single
-raw CUE data track excludes a final 0xE2 marker from estimation and extraction.
-Single-track CUE output uses the same appended-session probe as flat images.
-
-Without a companion, BIN/IMG conversion requires at least one complete 2,352-byte
-Mode 1 or XA Mode 2 Form 1 sector. XA subheader copies must agree. A leading end marker or a short first sector fails before output creation.
+BIN/IMG conversion requires at least one complete 2,352-byte Mode 1 or Mode 2
+sector. A leading end marker or a short first sector fails before output creation.
 After valid data, an end marker stops conversion and an incomplete trailing sector
 is ignored.
 
-Standalone MDF checks the sync pattern and mode of each data sector. Mode 1
-payloads start at byte 16 and XA Form 1 payloads at byte 24. Form 2 or mismatched
-XA subheaders abort conversion and remove the partial output. The legacy audio
-layout bypasses data-sector validation.
-
+MDF accepts data-sector layouts only; standalone audio layouts are rejected
+by both conversion and size estimation.
 CCD and MDF process up to 64 sectors per batch. Both advance progress by the
 number of payload bytes written after each successful write. If a CCD batch
 read fails with EIO, extraction retries one sector at a time for the rest of
@@ -727,35 +694,18 @@ The dispatcher and size estimator import the following interfaces directly.
 - [`isocmd.backend.converters.mdf2iso`](modules/isocmd/backend/converters/mdf2iso.cppm) exports `convertMdfToIso()`.
 - [`isocmd.backend.converters.daa2iso`](modules/isocmd/backend/converters/daa2iso.cppm) exports `convertDaaToIso()` for both DAA and GBI.
 
-Three named modules in `modules/isocmd/backend/converters/decoding/` contain reusable decoding implementations:
+Two named modules in `modules/isocmd/backend/converters/decoding/` contain reusable decoding implementations:
 
 - [`legacySector.cppm`](modules/isocmd/backend/converters/decoding/legacySector.cppm)
   provides common sector layout and filesystem validation, output-size estimation
   and cancellation-aware extraction for B5I/BWI, CDI and PDI. Each conversion
   reads up to 64 sectors at a time into one reusable allocation (at most 281 KiB).
   Cooked sectors pass through directly. Raw sectors retain individual sync and
-  Mode 1 or XA Form 1 checks before copying payloads into a separate region. Progress counts bytes written,
+  Mode 1 checks before copying payloads into a separate region. Progress counts bytes written,
   including the valid prefix before a malformed sector. Short reads and invalid
   sectors fail conversion and trigger output cleanup. Format-specific detection
   remains in each backend. The module imports `std` and
   `isocmd.backend.infra.cancellation`.
-- [`sessions.cppm`](modules/isocmd/backend/converters/decoding/sessions.cppm)
-  maps companion, NRG and CDI data tracks to absolute ISO 9660 sectors. The backends
-  parse session tables, then share geometry and root directory checks for
-  both estimation and conversion. Extraction reuses the legacy sector copier,
-  seeks over gaps and places the last descriptor set at sector 16. The
-  descriptor rewrite does not count twice toward logical output progress.
-  This preserves earlier file extents, including data hidden by later sessions.
-  The other data converters call `Image::finishFlat()` on their open output
-  before closing. They preserve the original decoded length. When a complete
-  ISO 9660 volume ends before the end of the image, the probe follows
-  sector boundaries across gaps to the next descriptor set and checks its absolute root
-  directory address. For padded flat sessions where either size convention fits,
-  it checks reachable directory entries in the current session for extents
-  beyond the absolute volume size. Each directory sector is queued at most
-  once. It inspects at most 16384 sectors per gap. The descriptor rewrite happens only
-  after the chain validates. MDF audio bypasses this step. No output path
-  is reopened, and publication still belongs to the batch dispatcher.
 - [`decompression.cppm`](modules/isocmd/backend/converters/decoding/decompression.cppm)
   provides caller-owned DEFLATE and LZMA decoder state, zlib decoding and x86 BCJ
   decoding. The decoder implementations reside in the module, with private helpers
@@ -802,11 +752,7 @@ formats. Shared byte formatting lives in `src/backend/units/size.cpp`,
 and sysfs device size queries live in `discovery.cpp`.
 
 Conversion targets ISO filesystem data, not preservation of every proprietary
-container feature, audio track or emulator-specific metadata. Audio extraction
-and preservation are outside the program's scope because ISO images cannot
-represent audio CD or mixed-mode disc layouts. Legacy standalone MDF audio
-payload extraction remains an exception and does not produce a mountable ISO.
-Keep backend
+container feature, audio track or emulator-specific metadata. Keep backend
 validation, byte accounting and output-size estimates consistent; the dedicated
 converter tests exercise these contracts. See the [manual](man/isocmd.1) for supported
 layouts and limitations, and the [README](README.md) for upstream
@@ -1238,3 +1184,21 @@ Prefer small changes within the responsible subsystem. Trace the interactive
 and CLI callers of a shared backend, preserve cancellation and cleanup behavior,
 and add a regression test for the changed contract. For conversion and USB
 changes, validate the actual output bytes as well as the reported status.
+
+### Multisession conversion
+
+NRG and CDI retain their original layout detectors and extraction paths.
+Explicit multiple-session declarations select the embedded session parser;
+otherwise the legacy detector is used. Confirmed multisession layouts that
+fail reconstruction are rejected rather than silently truncated. Reconstruction
+requires multiple data tracks, explicit logical
+addresses and validated ISO 9660 descriptors. It preserves logical gaps
+and exposes the final session at sector 16. Raw Mode 1 and cooked data
+are supported. CCD, MDF data, BlindWrite and PDI additionally inspect successful
+legacy output for a later ISO 9660 descriptor set with absolute root addresses.
+Unconfirmed candidates leave the original output unchanged. This does not
+reconstruct omitted physical gaps or support external descriptors.
+The flat scan is limited to 16384 candidate start sectors after the initial
+volume end, and the replacement descriptor set must fit the original set.
+Mixed-mode multisession reconstruction is not guaranteed; legacy sector
+decoding behavior is retained except for standalone MDF audio rejection.

@@ -49,7 +49,6 @@
 module isocmd.backend.converters.daa2iso;
 
 import std;
-import isocmd.backend.converters.decoding.sessions;
 import isocmd.backend.converters.decoding.decompression;
 import isocmd.backend.infra.cancellation;
 
@@ -199,7 +198,7 @@ struct DaaBuffer {
 /** @brief Keep input, output and decoder state local to one DAA or GBI conversion. */
 struct DaaContext {
 	std::ifstream fdi;
-	std::fstream fdo;
+	std::ofstream fdo;
 	std::string outputPath;
 
 	int         multi          = 0;
@@ -763,7 +762,7 @@ bool convertDaaToIso(const std::string &inputFile,
 		return false;
 	}
 
-	ctx.fdo.open(outputFile, std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
+	ctx.fdo.open(outputFile, std::ios::binary | std::ios::trunc);
 	if (!ctx.fdo) {
 		return false;
 	}
@@ -808,8 +807,7 @@ bool convertDaaToIso(const std::string &inputFile,
 
 		// Cancellation returns false silently; indexBuffer releases the table
 		// on every exit path, including exceptions.
-		if (!processAllChunks(ctx, daa, daa_data, layout) ||
-			!isocmd_sessions::Image::finishFlat(ctx.fdo, cancelled)) {
+		if (!processAllChunks(ctx, daa, daa_data, layout)) {
 			return daa_fail(ctx);
 		}
 

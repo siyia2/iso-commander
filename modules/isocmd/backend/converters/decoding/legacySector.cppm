@@ -41,19 +41,6 @@ export namespace isocmd_legacy_sector {
 		 */
 		std::uint64_t outputBytes() const { return count * legacyPayload; }
 
-		/** @brief Check raw Mode 1 or duplicated XA Form 1 subheaders. */
-		bool validSector(const char* sector) const {
-			if (offset != 8 && (std::string_view(sector, 12) != legacySync ||
-				sector[15] != (offset == 24 ? 2 : 1))) {
-				return false;
-			}
-			if (offset == 16) {
-				return true;
-			}
-			const auto* xa = sector + offset - 8;
-			return !(xa[2] & 0x20) && std::equal(xa, xa + 4, xa + 4);
-		}
-
 		/** @brief Validate raw sectors and copy their payloads to separate output storage. */
 		std::size_t pack(std::span<const char> batch, char* payload) const {
 			const auto available = batch.size() / stride;
@@ -62,7 +49,7 @@ export namespace isocmd_legacy_sector {
 			}
 			for (std::size_t i = 0; i < available; ++i) {
 				const char* sector = batch.data() + i * stride;
-				if (!validSector(sector)) {
+				if (std::string_view(sector, 12) != legacySync || sector[15] != 1) {
 					return i;
 				}
 				std::copy_n(sector + offset, legacyPayload, payload + i * legacyPayload);
@@ -220,7 +207,7 @@ export namespace isocmd_legacy_sector {
 	/**
 	 * @brief Extract bounded batches, counting the valid prefix even on a malformed sector.
 	 */
-	inline bool legacyCopy(std::istream& input, std::ostream& output, const LegacySectorLayout& layout,
+	inline bool legacyCopy(std::ifstream& input, std::ofstream& output, const LegacySectorLayout& layout,
 		std::span<char> buffer, char* payload, std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
 		input.clear();
 		input.seekg(static_cast<std::streamoff>(layout.base + layout.skip * layout.stride));
@@ -253,23 +240,11 @@ export namespace isocmd_legacy_sector {
 		return !GlobalState::observeCancellation(cancelled);
 	}
 
-	/** @brief Extract one validated legacy track using bounded storage. */
-	inline bool legacyExtract(std::ifstream& input, std::ostream& output, const LegacySectorLayout& layout,
+	/**
+	 * @brief Runs a legacy sector extraction and removes incomplete output on failure.
+	 */
+	inline bool legacyConvert(const std::string& path, const std::string& destination, LegacyDetector detect,
 		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
-		constexpr std::size_t sectorsPerBatch = 64;
-		const auto count = std::min<std::uint64_t>(layout.count, sectorsPerBatch);
-		const auto bytes = count * layout.stride;
-		// Cooked sectors already contain only payload. Raw sectors need a separate region.
-		const auto extra = layout.offset ? count * legacyPayload : 0;
-		auto buffer = std::make_unique_for_overwrite<char[]>(bytes + extra);
-		char* payload = layout.offset ? buffer.get() + bytes : buffer.get();
-		return legacyCopy(input, output, layout, {buffer.get(), bytes}, payload, completed, cancelled);
-	}
-
-	/** @brief Detect before opening the destination and clean up any incomplete output. */
-	template<class Detector, class Copy>
-	bool legacyRun(const std::string& path, const std::string& destination, Detector detect, Copy copy,
-		std::atomic<bool>* cancelled) {
 		if (GlobalState::observeCancellation(cancelled)) {
 			return false;
 		}
@@ -285,33 +260,23 @@ export namespace isocmd_legacy_sector {
 		if (!layout || GlobalState::observeCancellation(cancelled)) {
 			return false;
 		}
-		std::fstream output(destination, std::ios::in | std::ios::out | std::ios::binary | std::ios::trunc);
+		constexpr std::size_t sectorsPerBatch = 64;
+		const auto count = std::min<std::uint64_t>(layout->count, sectorsPerBatch);
+		const auto bytes = count * layout->stride;
+		// Cooked sectors already contain only payload. Raw sectors need a separate region.
+		const auto extra = layout->offset ? count * legacyPayload : 0;
+		auto buffer = std::make_unique_for_overwrite<char[]>(bytes + extra);
+		char* payload = layout->offset ? buffer.get() + bytes : buffer.get();
+		std::ofstream output(destination, std::ios::binary | std::ios::trunc);
 		if (!output) {
 			return false;
 		}
-		bool ok = false;
-		try {
-			ok = copy(input, output, *layout);
-		} catch (const std::exception&) {
-			// Remove partial output on allocation failure, too.
-		}
+		const bool ok = legacyCopy(input, output, *layout, {buffer.get(), bytes}, payload, completed, cancelled);
 		output.close();
 		if (ok && output && !GlobalState::observeCancellation(cancelled)) {
 			return true;
 		}
 		std::filesystem::remove(destination, ec);
 		return false;
-	}
-
-	/**
-	 * @brief Runs a legacy sector extraction and removes incomplete output on failure.
-	 */
-	inline bool legacyConvert(const std::string& path, const std::string& destination, LegacyDetector detect,
-		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled,
-		bool (*finish)(std::fstream&, std::atomic<bool>*) = nullptr) {
-		const auto copy = [&](std::ifstream& input, std::fstream& output, const LegacySectorLayout& layout) {
-			return legacyExtract(input, output, layout, completed, cancelled) && (!finish || finish(output, cancelled));
-		};
-		return legacyRun(path, destination, detect, copy, cancelled);
 	}
 } // namespace isocmd_legacy_sector

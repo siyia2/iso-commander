@@ -66,20 +66,22 @@ Mount ISOs, convert images, write bootable USB drives — done right
 > \* Boot compatibility depends on the source ISO\
 > ◇ Optional readback verification
 
-## ISO Conversion Support
+## ISO Conversion
 
 <table>
 <tr>
 <td valign="top">
 
-| **Image Formats**        | **Descriptors** |
-|:-------------------------|:---------------:|
-| `.bin` · `.img`          | `.cue` · `.ccd` |
-| `.mdf`                   | `.mds`          |
-| `.b5i`                   | `.b5t`          |
-| `.bwi`                   | `.bwt`          |
-| `.nrg` · `.cdi` · `.pdi` | &nbsp;N/A       |
-| `.daa` · `.gbi` · `.uif` | &nbsp;N/A       |
+| **Image Extensions** | **Format**         |
+|:---------------------|:-------------------|
+| `.bin` · `.img`      | Raw / CloneCD      |
+| `.mdf`               | Alcohol 120%       |
+| `.b5i` · `.bwi`      | BlindWrite         |
+| `.nrg`               | Nero               |
+| `.cdi`               | DiscJuggler        |
+| `.pdi`               | InstantCopy        |
+| `.daa` · `.gbi`      | PowerISO / gBurner |
+| `.uif`               | MagicISO           |
 
 </td>
 <td valign="top">
@@ -87,9 +89,11 @@ Mount ISOs, convert images, write bootable USB drives — done right
 | **Conversion Capability** | **Support** |
 |:--------------------------|:-----------:|
 | Standalone images         | ✓           |
-| Multi-file images         | ✓           |
-| Mixed-mode data tracks    | ✓           |
-| Multisession data tracks  | ✓           |
+| Single-session data tracks| ✓           |
+| Multisession data tracks  | &nbsp;&nbsp;✓ *          |
+| Mixed-mode data tracks    | Limited *   |
+| Multi-file images         | ✗           |
+| External descriptors      | ✗           |
 | CD audio tracks           | ✗           |
 | XA Form 2 multimedia      | ✗           |
 
@@ -97,6 +101,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 </tr>
 </table>
 
+> \* Multisession conversion requires sufficient embedded information or preserved logical sector positions. Mixed-mode support is limited to data layouts accepted by the original converters; mixed-mode multisession reconstruction is not guaranteed.\
 > Conversion is intended for archival use rather than media emulation.
 
 ## Development

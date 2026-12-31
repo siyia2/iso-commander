@@ -21,7 +21,6 @@
 module isocmd.backend.converters.api;
 
 import std;
-import isocmd.backend.converters.decoding.sessions;
 import isocmd.backend.converters.decoding.decompression;
 import isocmd.backend.infra.cancellation;
 
@@ -311,7 +310,7 @@ namespace {
 	 * @param[in,out] cancelled Optional per-operation cancellation latch.
 	 * @return true on success, false on I/O failure or cancellation.
 	 */
-	bool writeUifStored(std::ifstream& input, std::fstream& output, const UifBlock& block,
+	bool writeUifStored(std::ifstream& input, std::ofstream& output, const UifBlock& block,
 		std::optional<std::uint64_t>& inputPosition, UifBytes& buffer, std::uint64_t size,
 		std::atomic<bool>* cancelled) {
 		const auto capacity = static_cast<std::size_t>(std::min<std::uint64_t>(size, 1024 * 1024));
@@ -354,7 +353,7 @@ namespace {
 	 * @param[in,out] cancelled Optional per-operation cancellation latch.
 	 * @return true on successful extraction, false on I/O, decoding or cancellation failure.
 	 */
-	bool unpackUif(std::ifstream& input, std::fstream& output, const UifHeader& h,
+	bool unpackUif(std::ifstream& input, std::ofstream& output, const UifHeader& h,
 		const std::vector<UifBlock>& blocks, std::atomic<std::size_t>* completed,
 		std::atomic<bool>* cancelled) {
 		uif_codec::CLzmaDec decoder{};
@@ -463,13 +462,12 @@ bool convertUifToIso(const std::string& path, const std::string& destination,
 		if (!blocks || GlobalState::observeCancellation(cancelled)) {
 			return false;
 		}
-		std::fstream output(destination, std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
+		std::ofstream output(destination, std::ios::binary | std::ios::trunc);
 		if (!output) {
 			return false;
 		}
 		created = true;
-		const bool ok = unpackUif(input, output, *h, *blocks, completedBytes, cancelled) &&
-			isocmd_sessions::Image::finishFlat(output, cancelled);
+		const bool ok = unpackUif(input, output, *h, *blocks, completedBytes, cancelled);
 		output.close();
 		if (ok && output && !GlobalState::observeCancellation(cancelled)) {
 			return true;
