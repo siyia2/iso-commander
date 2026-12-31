@@ -478,8 +478,8 @@ definition but own independent instances of it. List reload helpers borrow `IsoL
 pending-selection synchronization borrows `SelectionViewState`, and import
 traversal helpers borrow `WorkerCoordination`. Background tasks retain the
 parent session when their lifetime requires shared ownership. The output mutex
-serializes import completion publication with list rendering's import-banner
-check. ISO selection blocks filtering during both the import and the watcher's
+serializes list output only. Import completion is published under `importMutex`
+and does not wait for rendering. ISO selection blocks filtering during both the import and the watcher's
 500 ms banner interval, and displays the filtering-lock notice during that interval.
 The interactive entry point owns a shared `RefreshState` and passes it through
 menus, selectors and workers. Deferred redraw requests and their suppression,
@@ -1106,8 +1106,9 @@ handling without scanning the clipped rows again.
 
 List frames estimate row storage from the active colors and index widths.
 Rows borrow paths during rendering and use an escaped copy when the path
-contains ASCII control bytes. ISO and image rows without source badges can
-skip width measurement when their byte count plus the visible prefix fits.
+contains ASCII control bytes. ISO and image rows showing directories skip
+width measurement when there is no width limit, or when they have no source
+badge and their byte count plus the visible prefix fits.
 ISO and image lists skip the final width scan when the index, filename and
 fitted directory are known to fit. When clipping is needed, `fitRowToWidth()`
 stops at the first excess column and replaces the last fitting character

@@ -110,8 +110,7 @@ navigation at a fixed terminal width.
 `import_complete_print` uses a discard stream and starts a cancelled
 import coordinator at the first synchronized output write. It measures actual
 completion publication, including scheduling and history-open overhead, without
-traversal or terminal I/O. It replaces the artificial print-mutex acquisition
-benchmark; timings are not directly comparable to that former workload.
+traversal or terminal I/O.
 
 The C++ driver links the project's release objects. Each sample runs in a
 fresh process and uses a steady clock around the operation. Fixture setup
