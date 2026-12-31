@@ -135,10 +135,14 @@ namespace {
  * @brief Read the database outside the list mutex and publish the snapshot under it.
  * Release the mutex before waiting for acknowledgment of an empty database.
  */
-bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state) {
+bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state, bool afterOperation) {
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
-	const bool reload = isoListStore.consumeDirty();
+	// Keep the existing snapshot throughout the import presentation interval.
+	// Initial loading and explicit operations must still see current database rows.
+	const bool defer = !afterOperation && !isoListStore.view().empty() &&
+		state->workers.isWatcherRunning.load(std::memory_order_acquire);
+	const bool reload = !defer && isoListStore.consumeDirty();
 	Paths fresh;
 	if (reload) {
 		loadFromDatabase(fresh);

@@ -91,7 +91,8 @@ namespace isocmd_tests {
 			CHECK(!has(readFile(db), first.string()));
 
 			fs::rename(hidden, first);
-			CHECK(has(workflowStep(term, "R", selectPrompt), "Syncing: NewISO"));
+			const auto syncing = workflowStep(term, "R", selectPrompt);
+			CHECK(has(syncing, "Syncing: NewISO") && !has(syncing, "groupalpha1.iso"));
 			const auto restored = term.waitFor("groupalpha1.iso", term.output.size());
 			waitForInputRow(term, restored);
 		}
@@ -115,7 +116,8 @@ namespace isocmd_tests {
 			CHECK(has(workflowStep(term, "\n", selectPrompt), "IDX"));
 
 			fs::rename(hidden, first);
-			CHECK(has(workflowStep(term, "R", selectPrompt), "Syncing: NewISO"));
+			const auto syncing = workflowStep(term, "R", selectPrompt);
+			CHECK(has(syncing, "Syncing: NewISO") && !has(syncing, "groupalpha1.iso"));
 			const auto restored = term.waitFor("groupalpha1.iso", term.output.size());
 			waitForInputRow(term, restored);
 		}

@@ -16,7 +16,7 @@ export {
 	/**
 	 * @brief Reload the database when dirty and render the current ISO view.
 	 */
-	bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state);
+	bool loadAndDisplayIso(const std::shared_ptr<RefreshState>& state, bool afterOperation = false);
 
 	/**
 	 * @brief Update the mounted directory snapshot and render its selection.
