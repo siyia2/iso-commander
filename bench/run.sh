@@ -525,7 +525,7 @@ report() {
         report_stats Baseline 0 "$key" "$scale"
         report_stats Candidate "$right" "$key" "$scale"
         if ((stats)); then printf '\n'; fi
-        if ((b * 10 > a * 11 && b - a >= min_delta)); then
+        if ((b * 10 > a * 11 && b - a > min_delta)); then
             if [[ $kind == usb && $retry == 0 ]]; then
                 flagged+=("$key")
             else
@@ -584,7 +584,8 @@ if ((${#roots[@]} == 2)); then
     performance_title='Performance (negative indicates faster execution)'
 fi
 report_titles=("$performance_title" 'Benchmark notes' 'Benchmark failures')
-if ((${#roots[@]} == 2)); then report_titles+=('Performance regressions (>10% and >1 us / >1 ms)'); fi
+regression_title='Performance regressions (>10% and >1 us / >1 ms)'
+if ((${#roots[@]} == 2)); then report_titles+=("$regression_title"); fi
 for repo in "${roots[@]}"; do
     report_titles+=("Peak RSS — $(basename -- "$repo")")
 done
@@ -637,7 +638,7 @@ if [[ -n $storage ]]; then
     bash "$here/storage.sh" "$storage" || failed+=(storage)
 fi
 if ((${#roots[@]} == 2)); then
-    printf '\nPerformance regressions (>10%% and >1 us / >1 ms)\n%s\n' "$rule"
+    printf '\n%s\n%s\n' "$regression_title" "$rule"
     if [[ -s $work/regressions ]]; then
         cat -- "$work/regressions"
     elif ((${#failed[@]})) || [[ -s $work/failures || -s $work/notes ]]; then

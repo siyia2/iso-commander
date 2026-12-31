@@ -75,6 +75,29 @@ namespace isocmd_tests {
 			CHECK(has(frame, "groupalpha1.iso") && !has(frame, "Syncing: NewISO"));
 		}
 
+		/** @brief Reopening Copy during sync must apply entry-time cleanup immediately. */
+		void checkRefreshReentry(TerminalSession& term, const fs::path& source, const fs::path& db) {
+			const auto first = source/"groupalpha1.iso", hidden = source/"reentry.tmp";
+			fs::rename(first, hidden);
+			const auto syncing = workflowStep(term, "R", selectPrompt);
+			CHECK(has(syncing, "Syncing: NewISO") && has(syncing, "groupalpha1.iso"));
+			workflowStep(term, "\x1b", inputPrompt);
+			const auto start = term.output.size();
+			term.send("5\n");
+			const auto end = waitForNewInput(term, start);
+			const auto reopened = listFrame(term, start, end);
+			CHECK(has(reopened, "groupalpha3.iso") && !has(reopened, "groupalpha1.iso"));
+			CHECK(!has(readFile(db), first.string()));
+			if (has(reopened, "Syncing: NewISO")) {
+				waitForInputRow(term, term.waitFor("groupalpha3.iso", end));
+			}
+
+			fs::rename(hidden, first);
+			const auto restore = term.output.size();
+			term.send("R");
+			waitForInputRow(term, term.waitFor("groupalpha1.iso", restore));
+		}
+
 		/** @brief Help must retain a completed refresh until the first list redraw. */
 		void checkRefreshDuringHelp(TerminalSession& term, const fs::path& source, const fs::path& db) {
 			const auto first = source/"groupalpha1.iso", hidden = source/"help.tmp";
@@ -456,6 +479,7 @@ namespace isocmd_tests {
 				checkWorkflowPagination(term, db);
 				checkRefreshBanner(term);
 				CHECK(readFile(db) == database);
+				checkRefreshReentry(term, source, db);
 				checkRefreshDuringHelp(term, source, db);
 				checkRefreshSelection(term, source);
 				checkWorkflowFilterPreview(term);

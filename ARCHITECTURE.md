@@ -386,9 +386,9 @@ Both searches retain matches visited before the first filesystem error in each
 root and report the root with the native filesystem diagnostic. Parent scans skip explicitly requested subdirectories. Each such root is
 scanned separately unless cancelled, so a later error cannot repeat earlier visits.
 The ISO list arms its completion watcher before reading the display snapshot.
-An existing list defers dirty-state consumption during the watcher interval;
-initial loading and explicit file operations may reload immediately to avoid
-an empty initial view or obsolete operation targets.
+During the watcher interval, ordinary redraws keep the current ISO snapshot.
+The first draw of each selection session and redraws after explicit operations
+consume pending database changes immediately, including entry-time cleanup.
 
 Interactive searches, CLI import and background import share search-root normalization
 before deduplication and directory grouping. Redundant separators and dot

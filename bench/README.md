@@ -46,7 +46,7 @@ The runner takes 2 warm-ups and 16 measured samples per build. Each row
 reports a median. For comparisons the baseline is on the left. The two
 builds alternate starting order. Percentages report execution-time change: negative values indicate faster execution and positive values indicate a slowdown.
 A timing regression generates a warning only when the median slowdown exceeds 10%
-and is at least 1 µs for USB and rendering microbenchmarks or 1 ms for CLI and
+and exceeds 1 µs for USB and rendering microbenchmarks or 1 ms for CLI and
 backend benchmarks. USB regressions must meet both thresholds again in a second
 round with reversed starting order. All percentage changes remain visible; warnings
 also report the absolute time increase.

@@ -153,7 +153,7 @@ namespace {
 		const std::shared_ptr<RefreshState>& state;
 		LineEditorKeybindingGuard keys;
 		bool redraw = true, history = false;
-		bool reloadAfterOperation = false;
+		bool allowDirtyReload = true; // First draw must reflect session-entry cleanup.
 
 		/**
 		 * @brief Return the session's working vector for the current view.
@@ -196,7 +196,8 @@ namespace {
 		 */
 		bool draw(bool repaint) {
 			if constexpr (iso) {
-				const bool ok = list.unmount ? loadAndDisplayMountedISOs(list.dirs, state) : loadAndDisplayIso(state, std::exchange(reloadAfterOperation, false));
+				const bool ok = list.unmount ? loadAndDisplayMountedISOs(list.dirs, state)
+					: loadAndDisplayIso(state, std::exchange(allowDirtyReload, false));
 				if (ok && !repaint) {
 					v.resetFilterAfterOperation = false;
 				}
@@ -443,7 +444,7 @@ namespace {
 				list.operation, v.resetFilterAfterOperation, history, input == "P");
 			if (!list.unmount) {
 				removeNonExistentPathsFromDatabase();
-				reloadAfterOperation = true;
+				allowDirtyReload = true;
 			}
 			clearPending();
 		}
