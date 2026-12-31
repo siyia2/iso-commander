@@ -124,8 +124,12 @@ expected ISO payloads to catch differences in the linked executable.
 BlindWrite and DiscJuggler fixtures cover eight cooked/raw layouts, ISO
 volume descriptor validation, upstream pregap rules, CDI footer versions,
 trailer exclusion (including unknown CDI footers), known-track padding,
-truncated declared volumes, boot descriptors, rejection of multiple tracks and non-Mode-1 sectors,
+truncated declared volumes, boot descriptors, rejection of unsupported multiple-track layouts and sector modes,
 size estimation, progress, pre-cancellation and recursive CLI discovery.
+A synthetic CDI v3.5 two-session audio/data fixture checks 2,336-byte Mode 2
+Form 1 extraction, absolute LBA preservation, relocated descriptors, exact output,
+size estimation, progress, pre-cancellation and retry, malformed metadata,
+Form 2 rejection inside the volume and exclusion of trailing Form 2 padding.
 PDI fixtures cover the original 304-byte header, cooked and Mode 1 raw
 sector layouts, byte-exact output, size estimates, progress counters,
 pre-cancellation, missing headers, truncated declared volumes, RAW16 rejection

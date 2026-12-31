@@ -47,10 +47,75 @@ namespace isocmd_tests {
 		return {std::move(image), std::move(expected)};
 	}
 
+
+	/** @brief Exercise the embedded two-session CDI audio/data geometry without external images. */
+	static void checkCdiAudioData(const fs::path& dir, const fs::path& output) {
+		constexpr unsigned audio = 2, lba = audio + 11250, count = 20, physical = count + 2;
+		const auto input = dir / "audio-data.cdi";
+		auto payload = makeLegacySectorFixture(2048, 0, false, false, count).second;
+		const auto both = [](std::string& data, std::size_t offset, unsigned value) {
+			fixtureLE(data, offset, value, 4);
+			for (unsigned i = 0; i < 4; ++i) data[offset + 7 - i] = data[offset + i];
+		};
+		both(payload, 16 * 2048 + 158, lba + 19);
+		payload.replace(17 * 2048, 2048, std::string(2048, '\0'));
+		payload.replace(17 * 2048, 7, "\xff" "CD001\x01", 7);
+		const std::size_t base = audio * 2352 + 150 * 2336;
+		std::string image(base + physical * 2336, '\0');
+		for (unsigned i = 0; i < count; ++i)
+			image.replace(base + i * 2336 + 8, 2048, payload, i * 2048, 2048);
+		// Form 2 padding outside the declared ISO volume must not enter the output.
+		for (unsigned i = count; i < physical; ++i)
+			image[base + i * 2336 + 2] = image[base + i * 2336 + 6] = 0x20;
+		std::string metadata(400, '\0');
+		metadata[0] = 2; metadata[2] = 1;
+		constexpr std::string_view marker("\x00\x00\x01\x00\x00\x00\xff\xff\xff\xff\x00\x00\x01\x00\x00\x00\xff\xff\xff\xff", 20);
+		constexpr unsigned first = 8, second = 200;
+		metadata.replace(first, marker.size(), marker);
+		metadata.replace(second, marker.size(), marker);
+		fixtureLE(metadata, first + 124, audio, 4);
+		fixtureLE(metadata, second + 94, physical, 4);
+		fixtureLE(metadata, second + 104, 2, 4);
+		fixtureLE(metadata, second + 120, lba, 4);
+		fixtureLE(metadata, second + 124, physical + 150, 4);
+		fixtureLE(metadata, second + 148, 4, 4);
+		fixtureLE(metadata, second + 153, physical + 150, 4);
+		fixtureLE(metadata, metadata.size() - 8, 0x80000006, 4);
+		fixtureLE(metadata, metadata.size() - 4, metadata.size(), 4);
+		image += metadata;
+		std::string expected(lba * 2048, '\0');
+		expected.replace(16 * 2048, 2 * 2048, payload, 16 * 2048, 2 * 2048);
+		both(expected, 16 * 2048 + 80, lba + count);
+		expected += payload;
+		writeFile(input, image);
+		CHECK(estimateCdiIsoBytes(input.string()) == expected.size());
+		CHECK(estimateConversionBatchBytes({input.string()}, ImageFormat::Cdi) == expected.size());
+		std::atomic<std::size_t> completed{0};
+		std::atomic<bool> cancelled{false};
+		GlobalState::g_operationCancelled = true;
+		const bool converted = convertCdiToIso(input.string(), output.string(), &completed, &cancelled);
+		GlobalState::g_operationCancelled = false;
+		CHECK(!converted && cancelled.load());
+		CHECK(completed == 0 && !fs::exists(output));
+		cancelled = false;
+		CHECK(convertCdiToIso(input.string(), output.string(), &completed, &cancelled));
+		CHECK(completed == expected.size() && readFile(output) == expected);
+		fs::remove(output);
+		auto malformed = image;
+		malformed[image.size() - metadata.size() + second + 148] = 3;
+		writeFile(input, malformed);
+		CHECK(!estimateCdiIsoBytes(input.string()));
+		CHECK(!convertCdiToIso(input.string(), output.string(), nullptr, nullptr) && !fs::exists(output));
+		image[base + 19 * 2336 + 2] = image[base + 19 * 2336 + 6] = 0x20;
+		writeFile(input, image);
+		CHECK(!convertCdiToIso(input.string(), output.string(), nullptr, nullptr) && !fs::exists(output));
+	}
+
 	/**
 	 * @brief Checks exact sector extraction and estimation for both new converter backends.
 	 */
 	void checkLegacySectorFixtures(const fs::path& dir, const fs::path& output) {
+		checkCdiAudioData(dir, output);
 		for (const auto& [extension, stride, skip] : std::array<std::tuple<std::string_view, std::size_t, unsigned>, 8>{{
 			{"B5I", 2352, 150}, {"B5I", 2448, 150}, {"BWI", 2352, 0}, {"BWI", 2448, 0},
 			{"CDI", 2048, 150}, {"CDI", 2352, 150}, {"CDI", 2368, 150}, {"CDI", 2448, 150}

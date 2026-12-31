@@ -699,7 +699,13 @@ Two named modules in `modules/isocmd/backend/converters/decoding/` contain reusa
   and cancellation-aware extraction for B5I/BWI, CDI and PDI. Each conversion
   reads up to 64 sectors at a time into one reusable allocation (at most 281 KiB).
   Cooked sectors pass through directly. Raw sectors retain individual sync and
-  Mode 1 checks before copying payloads into a separate region. Progress counts bytes written,
+  Mode 1 checks before copying payloads into a separate region. The supported CDI v3.5
+  two-session audio/data layout uses 2,336-byte Mode 2 Form 1 sectors with
+  duplicated subheader validation. CDI detection bounds extraction to the declared
+  ISO volume, preserves absolute data-track LBAs with a sparse logical prefix,
+  and copies volume descriptors to the standard ISO location. Audio and trailing
+  sectors outside the volume are omitted. Other CDI metadata layouts retain
+  the existing conservative detection path. Progress counts bytes written,
   including the valid prefix before a malformed sector. Short reads and invalid
   sectors fail conversion and trigger output cleanup. Format-specific detection
   remains in each backend. The module imports `std` and

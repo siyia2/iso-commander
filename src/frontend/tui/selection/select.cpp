@@ -201,9 +201,6 @@ namespace {
 				}
 				return ok;
 			} else {
-				if (list.files.empty()) {
-					return false;
-				}
 				bool noSort = false;
 				v.pendingIndices =
 					pending::compressRuns(pending::resolveIndices(v.isoPending.paths, list.source(), false));
@@ -449,22 +446,6 @@ namespace {
 			clearPending();
 		}
 
-		/** @brief Reconcile the working view after conversion workers remove cache entries. */
-		void refreshImages()
-			requires(!iso) {
-			const auto& cache = *list.cache;
-			if (v.isFiltered) {
-				// Conversion only removes paths, so every survivor was already present.
-				refreshFilterKeepingResults(cache, cache, activeFilter, list.files, v.isFiltered);
-				if (!v.isFiltered) {
-					v.currentPage = v.originalPage;
-				}
-			}
-			if (!v.isFiltered) {
-				list.files = cache;
-			}
-		}
-
 		/**
 		 * @brief Convert the selected images and display any requested verbose results.
 		 */
@@ -484,13 +465,10 @@ namespace {
 					return clearPending();
 				}
 			}
+			const auto cacheSize = list.cache ? list.cache->size() : 0;
 			ScopedVerboseResults batchResults;
 			bool verbose = false;
-			const auto cached = list.cache ? list.cache->size() : 0;
 			processInputForConversions(staged ? batch : input, files, imageFormatForKey(list.key), verbose);
-			if (list.cache && list.cache->size() != cached) {
-				refreshImages();
-			}
 			auto restore = [&] {
 				keys.restore();
 				clearPending();
@@ -503,6 +481,12 @@ namespace {
 			}
 			if (!staged) {
 				restore();
+			}
+			// Conversion workers have joined; evictions must also update the working view.
+			if (list.cache && list.cache->size() != cacheSize) {
+				list.files = *list.cache;
+				resetFilter(false);
+				v.currentPage = 0;
 			}
 		}
 
@@ -600,6 +584,11 @@ namespace {
 				}
 				if (!dispatch(*input)) {
 					break;
+				}
+				if constexpr (!iso) {
+					if (list.files.empty()) {
+						break;
+					}
 				}
 			}
 		}

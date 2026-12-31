@@ -69,7 +69,7 @@ namespace {
 
 	// Recognize the CDI v3.5 two-session audio/data layout emitted by mkdcdisc.
 	// Other metadata layouts remain on the existing conservative path.
-	std::optional<LegacySectorLayout> detectCdiAudioData(std::ifstream& input, std::uint64_t bytes) {
+	std::optional<std::vector<unsigned char>> readCdiAudioDataMetadata(std::ifstream& input, std::uint64_t bytes) {
 		if (bytes < 8) return {};
 		std::array<unsigned char, 8> footer{};
 		input.clear();
@@ -81,24 +81,45 @@ namespace {
 		std::vector<unsigned char> metadata(size);
 		input.seekg(static_cast<std::streamoff>(end));
 		if (!input.read(reinterpret_cast<char*>(metadata.data()), size) || metadata[0] != 2 || metadata[1] != 0 || metadata[2] != 1 || metadata[3] != 0) return {};
+		return metadata;
+	}
+
+	std::optional<std::size_t> findCdiDataTrack(const std::vector<unsigned char>& metadata) {
 		constexpr std::string_view marker("\x00\x00\x01\x00\x00\x00\xff\xff\xff\xff\x00\x00\x01\x00\x00\x00\xff\xff\xff\xff", 20);
 		const std::string_view view(reinterpret_cast<const char*>(metadata.data()), metadata.size());
 		const auto first = view.find(marker);
 		if (first != 8) return {};
 		const auto second = view.find(marker, first + marker.size());
-		if (second == view.npos || second + 157 > size - 8) return {};
+		if (second == view.npos || second + 157 > metadata.size() - 8) return {};
+		return second;
+	}
+
+	struct CdiAudioDataFields {
+		std::uint32_t count, lba, audioSectors;
+	};
+
+	std::optional<CdiAudioDataFields> readCdiTrackFields(const std::vector<unsigned char>& metadata, std::size_t second) {
 		const auto field = [&](std::size_t offset) { return legacyLe32(metadata.data() + second + offset); };
 		const auto count = field(94), lba = field(120);
-		const auto audioSectors = legacyLe32(metadata.data() + first + 124);
-		if (second < first + 157 || legacyLe32(metadata.data() + first + 104) != 0 ||
+		const auto audioSectors = legacyLe32(metadata.data() + 8 + 124);
+		if (second < 8 + 157 || legacyLe32(metadata.data() + 8 + 104) != 0 ||
 			std::uint64_t(audioSectors) + 11250 != lba) return {};
 		if (field(104) != 2 || field(148) != 4 || count < 19 || lba < 64 || field(124) != std::uint64_t(count) + 150 || field(153) != field(124)) return {};
+		return CdiAudioDataFields{count, lba, audioSectors};
+	}
+
+	std::optional<LegacySectorLayout> cdiAudioDataLayout(std::ifstream& input, std::uint64_t end, CdiAudioDataFields fields) {
+		const auto [count, lba, audioSectors] = fields;
 		const auto trackBytes = std::uint64_t(count) * 2336;
 		if (trackBytes > end || end - trackBytes != std::uint64_t(audioSectors) * 2352 + 150 * 2336 || std::uint64_t(lba) + count > std::numeric_limits<std::uint32_t>::max() || std::uint64_t(lba) + count > std::numeric_limits<std::size_t>::max() / legacyPayload) return {};
 		LegacySectorLayout layout{0, count, 2336, 8, end - trackBytes, lba, 0};
 		const auto volume = legacyVolumeSectors(input, layout, true);
 		if (!volume || *volume > count) return {};
 		layout.count = *volume;
+		return layout;
+	}
+
+	std::optional<LegacySectorLayout> validateCdiDescriptors(std::ifstream& input, LegacySectorLayout layout) {
 		std::array<unsigned char, 2048> descriptor{};
 		bool primary = false;
 		for (std::uint64_t i = 16; i < std::min<std::uint64_t>(64, layout.count); ++i) {
@@ -107,7 +128,7 @@ namespace {
 			if (!input.read(reinterpret_cast<char*>(descriptor.data()), descriptor.size()) || std::string_view(reinterpret_cast<char*>(descriptor.data()+1), 6) != "CD001\x01") return {};
 			if (descriptor[0] == 1) {
 				const auto root = legacyBothEndian(descriptor.data()+158, 4);
-				if (!root || *root < lba || *root >= lba + layout.count || legacyBothEndian(descriptor.data()+128, 2) != 2048) return {};
+				if (!root || *root < layout.logicalPrefix || *root >= layout.logicalPrefix + layout.count || legacyBothEndian(descriptor.data()+128, 2) != 2048) return {};
 				primary = true;
 			}
 			if (descriptor[0] == 255) {
@@ -117,6 +138,18 @@ namespace {
 			if (descriptor[0] > 3) return {};
 		}
 		return {};
+	}
+
+	std::optional<LegacySectorLayout> detectCdiAudioData(std::ifstream& input, std::uint64_t bytes) {
+		const auto metadata = readCdiAudioDataMetadata(input, bytes);
+		if (!metadata) return {};
+		const auto second = findCdiDataTrack(*metadata);
+		if (!second) return {};
+		const auto fields = readCdiTrackFields(*metadata, *second);
+		if (!fields) return {};
+		const auto layout = cdiAudioDataLayout(input, bytes - metadata->size(), *fields);
+		if (!layout) return {};
+		return validateCdiDescriptors(input, *layout);
 	}
 
 	/**
