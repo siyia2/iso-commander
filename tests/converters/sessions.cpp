@@ -57,7 +57,7 @@ namespace isocmd_tests {
 	/** @brief Two TAO sessions separated by an unstored gap. */
 	static std::string sessionNrg(bool wide) {
 		const auto first = dataSession(0);
-		std::string image = first + dataSession(64);
+		std::string image = first + dataSession(174);
 		const auto width = wide ? 8u : 4u;
 		const auto be = [&](std::uint64_t n, unsigned count) {
 			while (count) {
@@ -70,7 +70,7 @@ namespace isocmd_tests {
 			be(i * first.size(), width);
 			be(first.size(), width);
 			be(0, 4);
-			be(64 * i, 4);
+			be(174 * i, 4);
 			be(0, width);
 			image.append("SINF\0\0\0\4\0\0\0\1", 12);
 		}
@@ -80,11 +80,37 @@ namespace isocmd_tests {
 		return image;
 	}
 
+	/** @brief Populate the common CDI session header and descriptor prefix. */
+	static void cdiSessionHeader(std::string& header) {
+		header[9] = 1;
+		header[13] = header[14] = static_cast<char>(0xff);
+	}
+
+	static void cdiDescriptorPrefix(std::string& descriptor, unsigned filenameLength) {
+		for (unsigned offset : {0u, 1u, 8u, 9u, 10u, 11u})
+			descriptor[offset] = static_cast<char>(0xff);
+		descriptor[4] = 1;
+		descriptor[28 + filenameLength] = 2;
+		descriptor[39 + filenameLength] = static_cast<char>(0x80);
+		descriptor[46 + filenameLength] = static_cast<char>(0x98);
+	}
+
+	static void cdiTrackTrailer(std::string& track) {
+		for (unsigned offset : {139u, 140u, 141u, 142u, 143u, 144u, 145u, 146u,
+		                        209u, 210u, 211u, 212u})
+			track[offset] = static_cast<char>(0xff);
+		track[147] = 1;
+		track[151] = static_cast<char>(0x80);
+		track[155] = 2;
+		track[159] = 16;
+		fixtureLE(track, 163, 44100, 2);
+	}
+
 	/** @brief Construct a CDI 3.5 table with a filename and per-track pregaps. */
 	static std::string sessionCdi(bool raw) {
 		std::string table(1, '\2'), image;
 		for (unsigned i : {0u, 1u}) {
-			const auto payload = dataSession(64 * i);
+			const auto payload = dataSession(174 * i);
 			const auto stride = raw ? 2352u : 2048u;
 			image.append(150 * stride, '\0');
 			for (unsigned j = 0; j < 24; ++j) {
@@ -98,8 +124,10 @@ namespace isocmd_tests {
 			}
 			std::string header(15, '\0');
 			header[1] = 1;
+			cdiSessionHeader(header);
 			std::string track(0xe4 + 8 + 1, '\0');
-			track[0] = track[1] = '\xff';
+			cdiDescriptorPrefix(track, 1);
+			cdiTrackTrailer(track);
 			track[16] = 1;
 			track[17] = 'x';
 			track[0x31] = 2;
@@ -108,13 +136,17 @@ namespace isocmd_tests {
 			track[0x38 + 9] = 1;
 			fixtureLE(track, 0x40 + 9, i, 4);
 			fixtureLE(track, 0x44 + 9, i, 4);
-			fixtureLE(track, 0x48 + 9, i * 64, 4);
+			fixtureLE(track, 0x48 + 9, i * 174, 4);
 			fixtureLE(track, 0x4c + 9, 174, 4);
 			fixtureLE(track, 0x60 + 9, raw ? 2 : 0, 4);
 			fixtureLE(track, 0x69 + 9, 174, 4);
 			table += header + track;
 		}
-		table.append(15 + 0x5f + 4, '\0');
+		std::string finalHeader(15, '\0'), disc(0x5f + 4, '\0');
+		cdiSessionHeader(finalHeader);
+		cdiDescriptorPrefix(disc, 0);
+		disc[51] = disc[54] = disc[58] = 1;
+		table += finalHeader + disc;
 		fixtureLE(table, table.size() - 8, 0x80000006, 4);
 		fixtureLE(table, table.size() - 4, table.size(), 4);
 		return image + table;
@@ -127,12 +159,12 @@ namespace isocmd_tests {
 		writeFile(flat, original);
 		CHECK(isocmd_sessions::Image::finishFlat(flat, nullptr));
 		CHECK(readFile(flat) == original);
-		const auto combined = original + std::string(40 * 2048, '\0') + dataSession(64);
+		const auto combined = original + std::string(150 * 2048, '\0') + dataSession(174);
 		writeFile(flat, combined);
 		CHECK(isocmd_sessions::Image::finishFlat(flat, nullptr));
 		CHECK(readFile(flat) == expected);
 		auto invalid = combined;
-		invalid[84 * 2048] = 0;
+		invalid[194 * 2048] = 0;
 		writeFile(flat, invalid);
 		CHECK(isocmd_sessions::Image::finishFlat(flat, nullptr));
 		CHECK(readFile(flat) == invalid);
@@ -192,10 +224,10 @@ namespace isocmd_tests {
 	/** @brief Verify logical gap accounting, session selection and malformed table rejection. */
 	void checkSessions(const fs::path& dir, const fs::path& output) {
 		const auto original = dataSession(0);
-		const auto last = dataSession(64);
-		auto expected = original + std::string(40 * 2048, '\0') + last;
+		const auto last = dataSession(174);
+		auto expected = original + std::string(150 * 2048, '\0') + last;
 		expected.replace(16 * 2048, 2048, last, 16 * 2048, 2048);
-		expected[16 * 2048 + 80] = expected[16 * 2048 + 87] = 88;
+		expected[16 * 2048 + 80] = expected[16 * 2048 + 87] = static_cast<char>(198);
 		checkFlatSessions(dir, original, expected);
 		for (bool cdi : {false, true}) {
 			for (bool variant : {false, true})

@@ -94,7 +94,9 @@ for layout in data2352 data2448 audio2448; do
     for count in 20 127 128 129 259; do
         mdf_input="$PWD/mdf-images/$layout-$count.mdf"
         dd if=mdf-raw of="$mdf_input" bs="$stride" count="$count" status=none
-        dd if=mdf-expected of="$mdf_input.expected" bs="$payload_size" count="$count" status=none
+        if [ "$layout" != audio2448 ]; then
+            dd if=mdf-expected of="$mdf_input.expected" bs="$payload_size" count="$count" status=none
+        fi
         # An incomplete trailing sector must remain excluded from the output.
         if [ "$count" -eq 259 ]; then printf '\000\377trailer' >> "$mdf_input"; fi
 

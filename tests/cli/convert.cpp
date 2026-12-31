@@ -286,7 +286,7 @@ namespace isocmd_tests::cli {
 
 	static void testLayouts(Runner& cli) {
 		const auto& r = cli.result;
-		for (auto layout : {"data2352", "data2448", "audio2448"}) {
+		for (auto layout : {"data2352", "data2448"}) {
 			for (int count : {20, 127, 128, 129, 259}) {
 				const auto base = absoluteName(std::format("mdf-images/{}-{}", layout, count));
 				cli.run("c2iso: " + base, 0, {"c2iso", "--silent", base + ".mdf"});
@@ -294,6 +294,14 @@ namespace isocmd_tests::cli {
 				CHECK_EQ(readFile(base + "_mdf.iso"), readFile(base + ".mdf.expected"));
 				CHECK(std::ranges::contains(sortedRows(database()), base + "_mdf.iso"));
 			}
+		}
+
+		for (int count : {20, 127, 128, 129, 259}) {
+			const auto base = absoluteName(std::format("mdf-images/audio2448-{}", count));
+			cli.run("c2iso: reject audio-only MDF: " + base, 1, {"c2iso", "--silent", base + ".mdf"});
+			CHECK(r.expectQuiet());
+			CHECK(!fs::exists(base + "_mdf.iso"));
+			CHECK(!std::ranges::contains(sortedRows(database()), base + "_mdf.iso"));
 		}
 
 		cli.run("c2iso: UIF", 0, {"c2iso", "--silent", absoluteName("uif-images")});

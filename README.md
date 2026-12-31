@@ -91,7 +91,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 | Standalone images         | ✓           |
 | Single-session data tracks| ✓           |
 | Multisession data tracks  | &nbsp;&nbsp;✓ *          |
-| Mixed-mode data tracks    | Limited *   |
+| Mixed-mode data tracks    | &nbsp;&nbsp;✓ *          |
 | Multi-file images         | ✗           |
 | External descriptors      | ✗           |
 | CD audio tracks           | ✗           |
@@ -101,7 +101,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 </tr>
 </table>
 
-> \* Multisession conversion requires sufficient embedded information or preserved logical sector positions. Mixed-mode support is limited to data layouts accepted by the original converters; mixed-mode multisession reconstruction is not guaranteed.\
+> \* Multisession and mixed-mode conversion require sufficient embedded information.\
 > Conversion is intended for archival use rather than media emulation.
 
 ## Development
