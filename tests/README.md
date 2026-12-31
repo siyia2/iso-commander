@@ -88,12 +88,13 @@ vectors are embedded, so no external codecs or image files are required.
 
 The integration suite injects CCD read errors before and after a complete
 end marker and checks output bytes and progress during recovery.
-MDF fixtures check all three original
-sector signatures, short, exact and multi-batch extraction, incomplete trailing
-sectors, rejection of unknown layouts and the full ISO signature. The real CLI
-also checks all three MDF layouts at 20, 127, 128, 129 and 259 sectors, including
-binary payloads and an incomplete trailing sector, with byte-for-byte output
-and database registration assertions. Concurrent CLI registration checks cover
+MDF fixtures check data-sector signatures, short, exact and multi-batch
+extraction, incomplete trailing sectors, rejection of unknown and audio-only
+layouts, and the full ISO signature. The real CLI checks both data layouts at
+20, 127, 128, 129 and 259 sectors, including binary payloads and an incomplete
+trailing sector, with byte-for-byte output and database registration assertions.
+Audio-only MDF fixtures at the same sector counts verify failure, absence of
+output and database registration, and quiet silent mode. Concurrent CLI registration checks cover
 both an existing database directory and fresh directory initialization, including
 byte-exact outputs and absence of lost or duplicate entries. Run `make test-converters STATIC=1` on
 the release toolchain to catch static/LTO-specific code-generation regressions
@@ -104,6 +105,14 @@ footerless legacy ISO detection and offsets beyond 4 GiB using sparse files.
 They verify exact payload extraction, including exclusion of a 156-byte
 metadata trailer and padding before metadata, size estimates, progress counters,
 pre-cancellation and rejection of malformed metadata and audio tracks.
+Multisession fixtures in `sessions.cpp` cover flat-image reconstruction,
+NRG 32-bit and 64-bit metadata, and CDI cooked and raw Mode 1 sectors.
+Two- and three-session layouts exercise 150-sector gaps, full-width logical
+addresses above 255, exact output bytes, size estimates and progress accounting.
+Tests also cover unchanged single-session and invalid flat layouts, explicit
+NRG session declaration precedence and legacy selection, malformed metadata,
+pre-cancellation and rejection of unsupported audio/data multisession layouts
+without output or completed bytes.
 UIF fixtures cover stored and zero-filled blocks, zlib-framed DEFLATE and
 LZMA (including an independently encoded x86 BCJ-filtered stream), compressed
 and raw indexes, partial final sectors, version-dependent decoder selection,
@@ -454,6 +463,7 @@ tests/
 │   ├── legacy.cpp
 │   ├── mdf.cpp
 │   ├── nrg.cpp
+│   ├── sessions.cpp      # multisession reconstruction and rejection tests
 │   ├── uif.cpp
 │   ├── daa.cpp
 │   └── run.sh             # isolated converter test runner
@@ -538,7 +548,7 @@ tests/
 | Integration: interactive settings | Real settings editor help, multi-setting PageUp/PageDown and direct jump, invalid numeric value, typed input through resize, persisted update across process restart, effective thread pool size before and after live resizing and after restart and reset, skip, Escape and declined/confirmed reset |
 | Integration: interactive appearance | Switch original → dracula → ocean through Settings, change base and skin, assert raw ANSI palette on menu borders, prompts, settings headers and ISO rows, row reset and width after resize, restart persistence and restoration of defaults |
 | Integration: interactive import | Invalid and mixed directory input, overlapping directory scans, one native diagnostic per failed root, exact database contents, repeat import, report resize, statistics, independent history clearing and database clearing without deleting source files |
-| Integration: interactive conversion | BIN/IMG discovery and empty cache, shared FolderPath history persistence for valid conversion search paths, retention of existing import paths and exclusion of invalid paths, staged selection clearing, filtering, executing a staged source index from a different filtered view, exact ISO bytes, invalid-sector failure and cleanup, existing output preservation, database registration of new and skipped regular ISO outputs, shared statistics and filter-history clearing from image search, cache listing and clearing; accept/decline verbose results, assert compact success/failure/skip symbols and original diagnostic codes and dismiss with Enter/Esc/Ctrl+d |
+| Integration: interactive conversion | BIN/IMG discovery and empty cache, shared FolderPath history persistence for valid conversion search paths, retention of existing import paths and exclusion of invalid paths, staged selection clearing, filtering, executing a staged source index from a different filtered view, exact ISO bytes, invalid-sector failure and cleanup, existing output preservation, database registration of new and skipped regular ISO outputs, shared statistics and filter-history clearing from image search, cache listing and clearing, automatic pruning of missing cached images and empty-cache reporting; accept/decline verbose results, assert compact success/failure/skip symbols and original diagnostic codes and dismiss with Enter/Esc/Ctrl+d |
 | Integration: USB monitor | Subscription failures, descriptor cleanup, sender checks, bounded event draining, oversized datagrams, mount readiness and recovery from interrupted or failed I/O |
 | Integration: USB UI | Injected discovery/validation using harmless device names; empty device list message, live insertion/removal and busy-state transitions with retained text and cursor position, rejection of excess targets for one ISO and retry at the worker limit, reordered snapshots, batch rejection and fresh selection after a target disappears at confirmation, invalid mapping retry, confirmation resize, decline and prefill, multi-device task ordering, completed/partial/failed summaries |
 | Integration: progress | Real WriteScreen rendering at 10/50/99/100%, kB/s, MB/s and GB/s speed alignment, bar glyphs, filename clipping, active/result resize, DONE/PASS/N/A/FAIL/CXL, verification bars and interrupted summary; copy result resize at verbose prompt and shared zero-speed formatting and binary database capacity labels |

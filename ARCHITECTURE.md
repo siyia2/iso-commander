@@ -1200,5 +1200,6 @@ Unconfirmed candidates leave the original output unchanged. This does not
 reconstruct omitted physical gaps or support external descriptors.
 The flat scan is limited to 16384 candidate start sectors after the initial
 volume end, and the replacement descriptor set must fit the original set.
-Mixed-mode multisession reconstruction is not guaranteed; legacy sector
-decoding behavior is retained except for standalone MDF audio rejection.
+Embedded NRG and CDI multisession reconstruction rejects layouts containing
+audio tracks or unsupported sector encodings. Legacy sector decoding behavior
+is retained except for standalone MDF audio rejection.

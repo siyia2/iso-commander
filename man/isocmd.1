@@ -527,9 +527,11 @@ MDS descriptor parsing and CUE generation are not supported.
 .B nrg2iso
 Grégory Kokanosky (upstream GPL-3.0-or-later).
 Converts single-track cooked data NRG images using NERO/NER5 metadata
-to exclude container headers and trailers. Embedded session reconstruction supports validated multisession ISO 9660 data
-tracks with explicit session addresses and cooked or Mode 1 sectors. Footerless legacy images require an ISO signature at the
-traditional 300 KiB data offset.
+to exclude container headers and trailers. Embedded session reconstruction
+supports validated multisession ISO 9660 data tracks with explicit session
+addresses and cooked or Mode 1 sectors. Audio and mixed-mode multisession
+layouts are not supported. Footerless legacy images require an ISO signature
+at the traditional 300 KiB data offset.
 .TP
 .B daa2iso
 Luigi Auriemma (upstream GPL-2.0-or-later).
