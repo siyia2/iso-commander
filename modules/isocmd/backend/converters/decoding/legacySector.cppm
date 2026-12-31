@@ -35,11 +35,13 @@ export namespace isocmd_legacy_sector {
 		 * @brief Byte offset before the first physical sector.
 		 */
 		std::uint64_t base = 0;
+		std::uint64_t logicalPrefix = 0;
+		std::uint64_t descriptorCount = 0;
 
 		/**
 		 * @brief Return the ISO payload size for the validated sector layout.
 		 */
-		std::uint64_t outputBytes() const { return count * legacyPayload; }
+		std::uint64_t outputBytes() const { return (count + logicalPrefix) * legacyPayload; }
 
 		/** @brief Validate raw sectors and copy their payloads to separate output storage. */
 		std::size_t pack(std::span<const char> batch, char* payload) const {
@@ -49,7 +51,10 @@ export namespace isocmd_legacy_sector {
 			}
 			for (std::size_t i = 0; i < available; ++i) {
 				const char* sector = batch.data() + i * stride;
-				if (std::string_view(sector, 12) != legacySync || sector[15] != 1) {
+				if (stride == 2336) {
+					if (std::string_view(sector, 4) != std::string_view(sector + 4, 4) ||
+						(static_cast<unsigned char>(sector[2]) & 0x20)) return i;
+				} else if (std::string_view(sector, 12) != legacySync || sector[15] != 1) {
 					return i;
 				}
 				std::copy_n(sector + offset, legacyPayload, payload + i * legacyPayload);
@@ -271,7 +276,31 @@ export namespace isocmd_legacy_sector {
 		if (!output) {
 			return false;
 		}
-		const bool ok = legacyCopy(input, output, *layout, {buffer.get(), bytes}, payload, completed, cancelled);
+		bool ok = true;
+		if (layout->logicalPrefix) {
+			// Preserve absolute session extents; expose its descriptors at the standard ISO location.
+			std::array<char, legacyPayload> descriptor{};
+			for (std::uint64_t i = 0; i < layout->descriptorCount && ok; ++i) {
+				input.clear();
+				input.seekg(static_cast<std::streamoff>(layout->base + (16 + i) * layout->stride));
+				std::array<char, 2336> sector{};
+				ok = bool(input.read(sector.data(), sector.size())) && layout->pack(sector, descriptor.data()) == 1;
+				if (!ok) break;
+				if (descriptor[0] == 1 || descriptor[0] == 2) {
+					const auto blocks = layout->count + layout->logicalPrefix;
+					for (unsigned j = 0; j < 4; ++j) {
+						descriptor[80 + j] = static_cast<char>(blocks >> (8 * j));
+						descriptor[87 - j] = descriptor[80 + j];
+					}
+				}
+				output.seekp(static_cast<std::streamoff>((16 + i) * legacyPayload));
+				ok = bool(output.write(descriptor.data(), descriptor.size()));
+			}
+			output.seekp(static_cast<std::streamoff>(layout->logicalPrefix * legacyPayload));
+			ok = ok && bool(output) && !GlobalState::observeCancellation(cancelled);
+			if (ok && completed) completed->fetch_add(layout->logicalPrefix * legacyPayload, std::memory_order_relaxed);
+		}
+		ok = ok && legacyCopy(input, output, *layout, {buffer.get(), bytes}, payload, completed, cancelled);
 		output.close();
 		if (ok && output && !GlobalState::observeCancellation(cancelled)) {
 			return true;

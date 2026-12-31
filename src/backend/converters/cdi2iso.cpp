@@ -67,11 +67,66 @@ namespace {
 		return CdiDataRange{end, true};
 	}
 
+	// Recognize the CDI v3.5 two-session audio/data layout emitted by mkdcdisc.
+	// Other metadata layouts remain on the existing conservative path.
+	std::optional<LegacySectorLayout> detectCdiAudioData(std::ifstream& input, std::uint64_t bytes) {
+		if (bytes < 8) return {};
+		std::array<unsigned char, 8> footer{};
+		input.clear();
+		input.seekg(static_cast<std::streamoff>(bytes - 8));
+		if (!input.read(reinterpret_cast<char*>(footer.data()), 8) || legacyLe32(footer.data()) != 0x80000006) return {};
+		const auto size = legacyLe32(footer.data() + 4);
+		if (size < 320 || size > 65536 || size > bytes) return {};
+		const auto end = bytes - size;
+		std::vector<unsigned char> metadata(size);
+		input.seekg(static_cast<std::streamoff>(end));
+		if (!input.read(reinterpret_cast<char*>(metadata.data()), size) || metadata[0] != 2 || metadata[1] != 0 || metadata[2] != 1 || metadata[3] != 0) return {};
+		constexpr std::string_view marker("\x00\x00\x01\x00\x00\x00\xff\xff\xff\xff\x00\x00\x01\x00\x00\x00\xff\xff\xff\xff", 20);
+		const std::string_view view(reinterpret_cast<const char*>(metadata.data()), metadata.size());
+		const auto first = view.find(marker);
+		if (first != 8) return {};
+		const auto second = view.find(marker, first + marker.size());
+		if (second == view.npos || second + 157 > size - 8) return {};
+		const auto field = [&](std::size_t offset) { return legacyLe32(metadata.data() + second + offset); };
+		const auto count = field(94), lba = field(120);
+		const auto audioSectors = legacyLe32(metadata.data() + first + 124);
+		if (second < first + 157 || legacyLe32(metadata.data() + first + 104) != 0 ||
+			std::uint64_t(audioSectors) + 11250 != lba) return {};
+		if (field(104) != 2 || field(148) != 4 || count < 19 || lba < 64 || field(124) != std::uint64_t(count) + 150 || field(153) != field(124)) return {};
+		const auto trackBytes = std::uint64_t(count) * 2336;
+		if (trackBytes > end || end - trackBytes != std::uint64_t(audioSectors) * 2352 + 150 * 2336 || std::uint64_t(lba) + count > std::numeric_limits<std::uint32_t>::max() || std::uint64_t(lba) + count > std::numeric_limits<std::size_t>::max() / legacyPayload) return {};
+		LegacySectorLayout layout{0, count, 2336, 8, end - trackBytes, lba, 0};
+		const auto volume = legacyVolumeSectors(input, layout, true);
+		if (!volume || *volume > count) return {};
+		layout.count = *volume;
+		std::array<unsigned char, 2048> descriptor{};
+		bool primary = false;
+		for (std::uint64_t i = 16; i < std::min<std::uint64_t>(64, layout.count); ++i) {
+			input.clear();
+			input.seekg(static_cast<std::streamoff>(layout.base + i * 2336 + 8));
+			if (!input.read(reinterpret_cast<char*>(descriptor.data()), descriptor.size()) || std::string_view(reinterpret_cast<char*>(descriptor.data()+1), 6) != "CD001\x01") return {};
+			if (descriptor[0] == 1) {
+				const auto root = legacyBothEndian(descriptor.data()+158, 4);
+				if (!root || *root < lba || *root >= lba + layout.count || legacyBothEndian(descriptor.data()+128, 2) != 2048) return {};
+				primary = true;
+			}
+			if (descriptor[0] == 255) {
+				layout.descriptorCount = i - 15;
+				return primary ? std::optional{layout} : std::nullopt;
+			}
+			if (descriptor[0] > 3) return {};
+		}
+		return {};
+	}
+
 	/**
 	 * @brief Selects CDI2ISO's cooked or raw sector layout with its 150-sector pregap.
 	 */
 	std::optional<LegacySectorLayout> detectCdiLayout(std::ifstream& input) {
-		const auto bytes = cdiDataEnd(input, legacyLength(input));
+		const auto length = legacyLength(input);
+		if (auto layout = detectCdiAudioData(input, length)) return layout;
+		input.clear();
+		const auto bytes = cdiDataEnd(input, length);
 		if (!bytes) {
 			return {};
 		}
