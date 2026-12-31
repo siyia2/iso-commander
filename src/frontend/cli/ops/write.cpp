@@ -184,7 +184,7 @@ static bool checkWriteJobsFitThreadPool(const WriteTheme& wt,
 	          << UI::Palette::Yellow << "write2usb"
 	          << wt.colorFailure << " selection limit is "
 	          << wt.colorWarning << pool.threadCount()
-	          << wt.colorFailure << " (current active threads)."
+	          << wt.colorFailure << " (thread pool size)."
 	          << wt.editorResetCol << "\n\n";
 	return false;
 }

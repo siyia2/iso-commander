@@ -560,7 +560,7 @@ namespace {
 			std::cout << label << tc.reset << "\n";
 			std::cout << tc.str << "Current: " << tc.reset << currentColor << current << tc.reset << "\n";
 			if (key == "combined_thread_cap") {
-				std::cout << tc.str << "Active:  " << tc.reset;
+				std::cout << tc.str << "Size:    " << tc.reset;
 				try {
 					const auto size = getStaticThreadPool().threadCount();
 					std::cout << tc.highlight << size;
@@ -744,7 +744,7 @@ namespace {
 		 */
 		void handleMainInput(view::SettingsScreen& screen, const std::string& input) {
 			if (input == "?") {
-				helpSettingsEditor();
+				helpSettingsEditor(!screen.selectedCategories.empty());
 				return;
 			}
 			if (input == "r" || input == "R") {

@@ -16,7 +16,7 @@ export {
 	/**
 	 * @brief Displays a help guide for the settings editor.
 	 */
-	void helpSettingsEditor();
+	void helpSettingsEditor(bool insideCategories);
 
 	/**
 	 * @brief Display search or destination entry help for the active operation.

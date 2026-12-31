@@ -13,7 +13,7 @@ namespace isocmd_tests {
 	static void checkThreadCap(std::string_view frame, unsigned cap) {
 		const auto size = std::min(cap, std::max(2u, std::thread::hardware_concurrency()));
 		CHECK(has(frame, "Setting: Threads / pool\nCurrent: " + std::to_string(cap) +
-			"\nActive:  " + std::to_string(size) + "\n"));
+			"\nSize:    " + std::to_string(size) + "\n"));
 	}
 
 	/**
@@ -31,7 +31,9 @@ namespace isocmd_tests {
 				CHECK(has(frame, "Write2USB"));
 				CHECK(!has(frame, "combined_thread_cap"));
 				const auto original = readFile(config);
-				expectStep(term, "?", returnPrompt, "Selecting Edits");
+				const auto overviewHelp = step(term, "?", returnPrompt);
+				CHECK(has(overviewHelp, "Select multiple categories to display their settings together"));
+				CHECK(!has(overviewHelp, "Select multiple settings to edit them in sequence"));
 				step(term, "\n", selectionPrompt);
 				const auto mixed = step(term, "10 2\n", selectionPrompt);
 				CHECK(has(mixed, "Invalid index: '10'"));
@@ -46,6 +48,10 @@ namespace isocmd_tests {
 				CHECK(has(combined, "--- General ---"));
 				CHECK(has(combined, "--- Write2USB ---"));
 				CHECK(!has(combined, "--- Appearance ---"));
+				const auto categoryHelp = step(term, "?", returnPrompt);
+				CHECK(has(categoryHelp, "Select multiple settings to edit them in sequence"));
+				CHECK(!has(categoryHelp, "Select multiple categories to display their settings together"));
+				step(term, "\n", selectionPrompt);
 				expectStep(term, "3\n", valuePrompt, "Setting: checksum_verification");
 				step(term, "\x1b", selectionPrompt);
 				step(term, "\x1b", selectionPrompt);
@@ -61,7 +67,7 @@ namespace isocmd_tests {
 				CHECK(has(pagination, "Setting: auto_update"));
 				const auto paginationFrame = step(term, "\x1b[6~", valuePrompt);
 				CHECK(has(paginationFrame, "Setting: pagination"));
-				CHECK(!has(pagination, "Active:"));
+				CHECK(!has(pagination, "Size:"));
 				expectStep(term, "\x1b[5~", valuePrompt, "Setting: auto_update");
 				expectStep(term, "g2\n", valuePrompt, "Setting: pagination");
 				expectStep(term, "g1\n", valuePrompt, "Setting: auto_update");

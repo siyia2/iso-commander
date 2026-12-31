@@ -133,7 +133,7 @@ namespace MappingPrompt {
 			          << UI::Palette::Yellow << "write2usb"
 			          << wt.colorFailure << " selection limit" << wt.colorFailure << " is "
 			          << wt.colorWarning << limit
-			          << wt.colorFailure << " (current active threads)."
+			          << wt.colorFailure << " (thread pool size)."
 			          << wt.speedCol << "\n";
 		};
 		pressEnterToTryWithRepaint(render);

@@ -223,7 +223,7 @@ void helpSelections(bool& isAtISOListForHelp, const bool& isUnmount, const bool&
  *
  * Blocks until the user presses Enter, then returns.
  */
-void helpSettingsEditor() {
+void helpSettingsEditor(bool insideCategories) {
 	auto render = [&] {
 		const ThemeColors tc;
 		SyncOutput sync;
@@ -235,8 +235,10 @@ void helpSettingsEditor() {
 		    UI::Palette::BoldReset, "   • Range/Combine   : ", tc.keysPurple, "'1-3' or '1-3 5 7-9'",
 		    UI::Palette::BoldReset});
 		printSection(tc, "\n3. Tips:",
-		    "   • Select multiple categories to display their settings together\n"
-		    "   • Changes auto-save; memory fallback if config is unavailable");
+		    {insideCategories
+		        ? "   • Select multiple settings to edit them in sequence\n"
+		        : "   • Select multiple categories to display their settings together\n",
+		    "   • Changes auto-save; memory fallback if config is unavailable"});
 	};
 
 	pressEnterToReturnWithRepaint(render);
