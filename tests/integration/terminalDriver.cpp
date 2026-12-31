@@ -191,7 +191,8 @@ namespace isocmd_tests {
 				const auto workerRepaint = terminal.waitFor("RAII-WORKER-REPAINT", pause);
 				terminal.waitFor(terminal_sync::pause, workerRepaint);
 				terminal.send("\x1b");
-				const char* inputs[] = {"10 23\n", "\x1b[6~", "\x1b", "r", "n\n", "\x1b"};
+				// Open all categories, then exercise enum and numeric settings in one batch.
+				const char* inputs[] = {"1-6\n", "10 23\n", "\x1b[6~", "\x1b", "\x1b", "r", "n\n", "\x1b"};
 				for (std::size_t stage = 0; stage < std::size(inputs); ++stage) {
 					terminal.waitFor("RAII-SETTINGS-" + std::to_string(stage) + "-READY");
 					terminal.send(inputs[stage]);

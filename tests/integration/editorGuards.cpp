@@ -545,7 +545,7 @@ namespace isocmd_tests {
 			key("\f", dismissCompletionListAndClearScreen);
 			key(pgUp, pgup_handler); key(pgDown, pgdn_handler);
 			CHECK(g_editorCompletionMode == 0);
-			if (settingsStage == 1) {
+			if (settingsStage == 2) {
 				CHECK(editorCompletionHook == completeSettingValue);
 				key("\t", completePrompt);
 			} else {
@@ -562,8 +562,8 @@ namespace isocmd_tests {
 			CHECK(!g_activeSettingValues && !editorCompletionHook);
 			CHECK(g_editorCompletionMode == 1);
 			historyKeys(); key("\f", ignoreEditorKeybinding);
-			key("?", settingsStage == 4 ? editorInsertKey : help_handler);
-			key("r", settingsStage == 4 ? editorInsertKey : reset_handler);
+			key("?", settingsStage == 6 ? editorInsertKey : help_handler);
+			key("r", settingsStage == 6 ? editorInsertKey : reset_handler);
 			if (numericTab) {
 				key("\t", numericTab);
 			}
@@ -579,12 +579,12 @@ namespace isocmd_tests {
 			}
 			lastSettingsSession = session;
 			try {
-				CHECK(settingsStage < 6);
+				CHECK(settingsStage < 8);
 				CHECK(editorCompletionDisplayHook == displayCompletionMatches);
 				CHECK(!editorStartupHook && SettingsEditorRepaint::get());
 				key(esc, exit_handler);
-				if (settingsStage == 1 || settingsStage == 2) {
-					CHECK((g_activeSettingValues != nullptr) == (settingsStage == 1));
+				if (settingsStage == 2 || settingsStage == 3) {
+					CHECK((g_activeSettingValues != nullptr) == (settingsStage == 2));
 					checkSettingsValue();
 				} else {
 					checkSettingsMenu();
@@ -613,7 +613,7 @@ namespace isocmd_tests {
 			if (!settingsFailure.empty()) {
 				throw std::runtime_error(settingsFailure);
 			}
-			CHECK(settingsStage == 6);
+			CHECK(settingsStage == 8);
 			CHECK(!g_activeSettingValues && !editorCompletionHook);
 			CHECK(editorCompletionDisplayHook == displayCompletionMatches);
 			CHECK(!editorStartupHook && g_editorPendingText.empty() && g_editorCompletionMode == 1);
