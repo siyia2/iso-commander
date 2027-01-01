@@ -137,8 +137,11 @@ Only mount uses `scanDirectory()`.
 
 ## 3. Application lifecycle and execution paths
 
-Start with [`src/main.cpp`](src/main.cpp). It initializes the locale and
-loads configuration before deciding which mode to execute.
+Start with [`src/main.cpp`](src/main.cpp). After initializing the locale,
+`main()` checks for a private elevated batch. That path uses settings supplied
+by the parent and skips configuration file loading. For all other invocations,
+`main()` loads the user configuration and applies appearance settings before
+dispatching a CLI command or entering the interactive menu.
 
 ### Interactive mode
 

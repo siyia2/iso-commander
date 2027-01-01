@@ -12,7 +12,10 @@ Settings use the form
 .IR "key = value" .
 Lines beginning with # are comments. Numeric settings accept non-negative
 integers without signs, decimal points or leading zeros, within the
-ranges below. Missing or invalid settings are replaced with defaults.
+ranges below. Missing or invalid settings revert to their defaults,
+except for
+.BR capacity ,
+which follows the recovery rules below.
 .PP
 Most settings, including the global thread pool limit, take effect immediately
 when changed in the interactive settings editor. Automatic import takes effect
@@ -172,6 +175,9 @@ Range: 1\-64. Default: 2.
 .SH FILES
 .TP
 .I ~/.config/isocmd/config
-User configuration file. With sudo, HOME is normally /root.
+User configuration file. Starting the entire application with sudo
+normally sets HOME to /root. When the interactive menu requests
+privileges for a single batch, the elevated process receives the
+relevant settings from the menu and skips loading a configuration file.
 .SH SEE ALSO
 .BR isocmd (1)

@@ -496,7 +496,10 @@ The settings editor and the configuration file are documented in
 .BR isocmd.conf (5).
 .SH FILES
 The following user-specific paths are relative to the HOME environment
-variable. With sudo, HOME is normally /root.
+variable. Starting the entire application with sudo normally sets HOME
+to /root. When the interactive menu requests privileges for a single
+batch, the session continues to use the original user's configuration,
+database and history.
 .TP
 .I ~/.config/isocmd/config
 Configuration file.
