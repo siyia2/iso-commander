@@ -10,6 +10,7 @@ depends=('util-linux' 'glibc' 'libgcc' 'libstdc++')
 makedepends=('gcc>=15' 'make>=4.3')
 conflicts=('iso-commander-bin')
 optdepends=(
+    'sudo: On-demand privilege elevation for interactive mounting, unmounting and USB writing'
     'ntfsprogs: NTFS formatting for Windows live USB creation'
     'dosfstools: FAT32 formatting for Windows live USB creation'
     'parted: GPT partition layout for Windows live USB creation'

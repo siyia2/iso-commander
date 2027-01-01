@@ -37,6 +37,24 @@ All operations in both CLI and TUI modes are designed to be thread-safe,
 with synchronized shared state and coordinated concurrent task execution.
 .PP
 Mounting, unmounting and USB writing require root privileges.
+When started as an ordinary user, the interactive menu requests authorization
+once per selected batch through
+.IR /usr/bin/sudo .
+Local builds can run directly from the build directory.
+The operation notice appears only when sudo requests a password.
+For a local build the password prompt includes its path. Sudo runs the same
+executable through the parent process's
+.IR /proc/ pid /exe
+link. Only authorize builds you trust.
+Sudo policy may restrict which executables are permitted.
+A controlling terminal and support for passing a sealed memory file on
+standard input are required.
+The elevated process handles only the selected operation, including USB
+device selection and confirmation. It exits after cleanup.
+The original session retains the user's configuration and database.
+An already privileged session runs operations directly.
+Non-interactive commands never request elevation.
+.PP
 ISO mount points are located under
 .IR /mnt/ISOs/ .
 .SH NON-INTERACTIVE COMMANDS

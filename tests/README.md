@@ -563,6 +563,22 @@ source preservation, destination bytes, temporary-file cleanup, counters,
 import eligibility and retry for copies and cross-device moves. A separate
 same-device test creates a conflict just before the final rename.
 
+### Interactive elevation coverage
+
+The unit suite checks the selection protocol with literal filenames, malformed
+settings, truncated data, a large batch and invalid operation or path combinations.
+The CLI suite checks rejection of direct unprivileged helper invocation. Neither
+test starts sudo. The unit test also checks that a development build selects
+the numeric parent process executable link. Testing the authentication prompt, PTY
+handoff and successful privileged operations requires a separate disposable
+system with sudo. Test both a local build and a root-owned installation.
+Check denied authentication and Ctrl+C first. When a password is required,
+check the operation label, count and local path (including any literal percent
+signs). With cached authorization, verify that neither the local build line
+nor the root access notice flashes before progress or USB mapping. Verify that the parent returns to the same user's list. Test
+mount and unmount only with disposable fixtures and leave USB mapping with Esc
+before confirming anything. Never use a physical USB device for tests.
+
 ## Safety and limitations
 
 Each ordinary runner starts a new process with isolated HOME, XDG directories,

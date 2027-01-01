@@ -6,6 +6,12 @@
  */
 
 import std;
+import isocmd.backend.platform.elevation;
+import isocmd.frontend.tui.ops.shared.elevation;
+import isocmd.frontend.tui.ops.mount;
+import isocmd.frontend.tui.write2usb.workflow;
+import isocmd.frontend.util.output.verbose;
+import isocmd.backend.ops.shared.results;
 import isocmd.backend.text.strings;
 import isocmd.frontend.cli.automation;
 import isocmd.frontend.tui.input.history;
@@ -63,19 +69,8 @@ namespace {
 		return std::nullopt; // interactive mode
 	}
 
-	/**
-	 * @brief Prepares application state, caches, line editor and signal handling.
-	 * Ctrl+C is ignored at the main prompt; SIGTERM is handled by signalHandler.
-	 */
-	void initializeEnvironment() {
-		GlobalState::isNonInteractive.store(false);
-
-		// Generous reserves for future lists.
-		isoListStore.reserve(1000);
-		for (std::size_t i = 0; i < std::size(imageFormats); ++i) {
-			imageCaches.entry(static_cast<ImageFormat>(i)).files.reserve(1000);
-		}
-
+	/** @brief Shared keybindings and signal handling without any persistent state. */
+	void initializeTerminal() {
 		setupLineEditorToIgnoreCtrlC();
 
 		// Line editor completion behavior.
@@ -89,7 +84,46 @@ namespace {
 		// Signal Handling
 		std::signal(posix::kSIGINT, posix::ignoreSignal());
 		std::signal(posix::kSIGTERM, signalHandler);
+	}
 
+	/** @brief Run one TUI batch without entering the menu or opening root state files. */
+	int runElevatedBatch(std::string_view action) {
+		auto paths = elevation::receive(action);
+		if (!paths) {
+			std::cerr << "Invalid or unauthorized interactive batch.\n";
+			return 1;
+		}
+		initializeTerminal();
+		ScopedVerboseResults results;
+		bool reset = true, verbose = false, filtered = false;
+		if (action == "write2usb") {
+			writeToUsb("1-" + std::to_string(paths->size()), *paths);
+			g_drainingManager.joinAll();
+		} else {
+			// Mount progress expects the cursor at home, even after sudo prompts or retries.
+			clearScrollBuffer();
+			processInputForMountOrUmount("00", *paths, reset, verbose, action == "umount");
+			handleSelectIsoFilesResults(action, verbose, filtered, reset);
+		}
+		getStaticThreadPool().shutdown();
+		std::cout << UI::Palette::Reset << std::flush;
+		return reset ? 0 : elevation::unchanged;
+	}
+
+	/**
+	 * @brief Prepares application state, caches, line editor and signal handling.
+	 * Ctrl+C is ignored at the main prompt; SIGTERM is handled by signalHandler.
+	 */
+	void initializeEnvironment() {
+		GlobalState::isNonInteractive.store(false);
+
+		// Generous reserves for future lists.
+		isoListStore.reserve(1000);
+		for (std::size_t i = 0; i < std::size(imageFormats); ++i) {
+			imageCaches.entry(static_cast<ImageFormat>(i)).files.reserve(1000);
+		}
+
+		initializeTerminal();
 		paginationSet(GlobalState::configPath);
 	}
 
@@ -265,6 +299,9 @@ namespace {
  */
 int main(int argc, char* argv[]) {
 	editorInitializeLocale();
+	if (argc == 3 && std::string_view(argv[1]) == elevation::platform::option) {
+		return runElevatedBatch(argv[2]);
+	}
 
 	// User-defined folder paths and settings.
 	readUserConfigLists(GlobalState::configPath);

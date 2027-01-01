@@ -25,6 +25,9 @@ namespace isocmd_tests {
 	 */
 	void selection();
 
+	/** @brief Check the authenticated batch input format without invoking sudo. */
+	void elevationBatch();
+
 	/**
 	 * @brief Exercise compact mount and unmount results.
 	 */
@@ -187,6 +190,7 @@ int main(int argc, char** argv) {
 	return runTests("unit", {
 								{"filter grammar", filterGrammar}, {"randomized filter oracle", filterRandom},
 								{"selection parsing", selection},
+								{"interactive privilege batches", elevationBatch},
 								{"compact mount and unmount results", compactVerboseResults}, {"natural sorting and views", sortingAndViews},
 								{"configuration and self-repair", configuration}, {"themes", themes},
 								{"shared text width", textWidth}, {"text width edge cases", textWidthEdges},

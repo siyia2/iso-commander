@@ -94,6 +94,9 @@ namespace isocmd_tests::cli {
 	static void testPermissions(Runner& cli) {
 		const auto& r = cli.result;
 		if (posix::geteuid() == 0) { return; }
+		cli.run("reject direct interactive helper invocation", 1, {"--isocmd-tui-batch-v1", "mount"});
+		CHECK(ExpectedText("Invalid or unauthorized interactive batch.").presentIn(r.err));
+		CHECK(ExpectedText("").matches(r.rawOut));
 		fs::create_directory("empty");
 		writeFile("expected.iso", "permission fixture");
 		for (bool silent : {false, true}) {

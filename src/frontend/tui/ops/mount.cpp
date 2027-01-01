@@ -9,6 +9,8 @@
 module isocmd.frontend.tui.ops.mount;
 
 import std;
+import isocmd.backend.platform.posix;
+import isocmd.frontend.tui.ops.shared.elevation;
 import isocmd.backend.ops.shared.results;
 import isocmd.backend.threadpool.workerGroup;
 
@@ -91,6 +93,19 @@ void processInputForMountOrUmount(const std::string& input,
 	if (selectedIndices.empty()) {
 		if (isUnmount) {
 			resetFilterAfterOperation = false;
+		}
+		return;
+	}
+
+	if (posix::geteuid() != 0) {
+		elevation::Paths paths;
+		paths.reserve(selectedIndices.size());
+		for (int index : selectedIndices) {
+			paths.push_back(files[index - 1]);
+		}
+		const bool changed = elevation::launch(isUnmount ? "umount" : "mount", paths);
+		if (isUnmount) {
+			resetFilterAfterOperation = changed;
 		}
 		return;
 	}

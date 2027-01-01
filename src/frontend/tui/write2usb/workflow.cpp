@@ -8,6 +8,7 @@
 module isocmd.frontend.tui.write2usb.workflow;
 
 import std;
+import isocmd.frontend.tui.ops.shared.elevation;
 import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
 import isocmd.frontend.util.terminal.control;
@@ -45,6 +46,16 @@ void writeToUsb(const std::string& input, const std::vector<std::string>& isoFil
 	}
 
 	if (selectedIsos.empty()) {
+		return;
+	}
+
+	if (posix::geteuid() != 0) {
+		elevation::Paths paths;
+		paths.reserve(selectedIsos.size());
+		for (auto& iso : selectedIsos) {
+			paths.push_back(std::move(iso.path));
+		}
+		elevation::launch("write2usb", paths);
 		return;
 	}
 

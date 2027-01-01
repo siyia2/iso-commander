@@ -17,7 +17,8 @@ Mount ISOs, convert images, write bootable USB drives — done right
 |--------|----------|
 | Arch | `util-linux` |
 | Debian | `libmount-dev` `libblkid-dev` |
-| Optional (Windows writer) |`dosfstools` `ntfsprogs`/`ntfs-3g` `parted` |
+| Optional (privilege elevation) | `sudo` |
+| Optional (Windows writer) | `dosfstools` `ntfsprogs`/`ntfs-3g` `parted` |
 
 <br>
 
@@ -28,12 +29,13 @@ Mount ISOs, convert images, write bootable USB drives — done right
 > `.bin` · `.img`  · `.daa` · `.gbi` · `.mdf` · `.nrg` · `.uif` · `.b5i` · `.bwi` · `.cdi` · `.pdi`
 
 ### Notes
-- Root access is required for `mount`, `umount`, and `write` operations. Run with `sudo isocmd`
+- Run `isocmd` as a regular user. The interactive menu requests root access through `sudo` for mounting, unmounting and USB writing
+- Run the non-interactive `mount`, `umount` and `w2usb` commands as root. They do not request elevation automatically
 - ISO files are mounted under `/mnt/ISOs/`
 - Converted files are saved to the source image directory
-- Config: `/root/.config/isocmd/config` — Database: `/root/.local/share/isocmd/database/`
+- Config: `~/.config/isocmd/config` — Database: `~/.local/share/isocmd/database/`
 
-> Non-root equivalents use `~/.config/isocmd/` and `~/.local/share/isocmd/` respectively
+> Starting the entire application as root normally uses root's configuration and database.
 
 ## Features
 
@@ -51,6 +53,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 - Tab completion, pagination, and command history
 - Real-time progress tracking and non-interactive mode
 - Built-in theme engine with full RGB color support
+- On-demand privilege elevation for mounting, unmounting and USB writing
 
 🖊️ **Best-in-Class USB Write Engine**
 - Automatic ISO detection — custom write method for Windows vs Hybrid

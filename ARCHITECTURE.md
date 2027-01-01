@@ -103,7 +103,7 @@ Layering rules:
 | [`src/backend/units/`](src/backend/units/) | Shared decimal speed and binary size formatting. |
 | [`modules/isocmd/backend/app/`](modules/isocmd/backend/app/) | Application-wide execution mode and single-instance lock state. |
 | [`modules/isocmd/backend/infra/`](modules/isocmd/backend/infra/) | Cancellation, refresh coordination and scope guards. |
-| [`src/backend/platform/`](src/backend/platform/) | Platform-specific ownership resolution. |
+| [`src/backend/platform/`](src/backend/platform/) | Ownership resolution and privileged process handoff. |
 | [`modules/isocmd/backend/platform/posix.cppm`](modules/isocmd/backend/platform/posix.cppm) | Linux/POSIX types, constants and direct libc declarations. |
 | [`modules/isocmd/backend/platform/fileOwnership.cppm`](modules/isocmd/backend/platform/fileOwnership.cppm) | Invoking user and group ownership resolution. |
 | [`tests/`](tests/) | Native C++ regression tests and shell runners. |
@@ -157,6 +157,55 @@ operation input processing, USB dispatch and result reporting are imported
 from their respective interfaces (`tui.nav.pagination`,
 `tui.ops.convert`, `tui.ops.cpMvRm.workflow`, `tui.ops.mount`,
 `util.write2usb.dispatch` and `util.output.verbose`).
+
+### On-demand privileges in the interactive menu
+
+Start the installed program or a trusted local build as the ordinary user. Mount, unmount and Write2USB
+resolve selection indices against the current list before requesting privileges.
+An empty selection returns locally. A root session uses the original direct path.
+All other operations stay in the original process.
+
+The [TUI elevation module](src/frontend/tui/ops/shared/elevation.cpp) owns selection and
+settings encoding, request validation, password prompt formatting and result
+messages. The [platform module](src/backend/platform/elevation.cpp) resolves
+the executable, passes opaque bytes through a sealed memory file, starts and
+waits for sudo, and handles terminal access. It imports no frontend code.
+
+The platform module uses `/usr/bin/isocmd`
+when that root-owned, non-group/world-writable regular file matches the running
+image. For other builds the TUI includes the build path in the password
+prompt, and the platform module passes
+`/proc/<parent-pid>/exe` to sudo. The parent stays alive until the child exits.
+This avoids PATH lookup and keeps a concurrent rebuild from changing the
+requested image. Only elevate builds you trust. Sudo policy and procfs access
+still apply. There is no retry with the installed package on refusal.
+
+The parent spawns `/usr/bin/sudo -H` once per batch with the selected
+executable, private protocol version and action. Sudo handles authorization on
+the controlling terminal. The operation notice is part of sudo's `-p` prompt,
+so a cached or passwordless run starts silently. No authentication probe or
+second attempt is needed. Only the child receives the sealed Linux memory file
+as standard input. The NUL-delimited paths and fixed list of display, worker and
+USB preferences fit in a bounded 16 MiB request, independent of the argv limit.
+A seal prevents changes during authentication. It does not authenticate the
+caller or pin the underlying source files. Keep normal sudo authentication and
+do not grant passwordless access to the private entry point.
+
+The child requires effective UID zero, a sealed request, a terminal, validated
+settings and an allowed action. It accepts absolute ISO paths or, for unmount,
+canonical directories immediately under `/mnt/ISOs`. It reconnects terminal
+input before starting the existing TUI workflow. Device names never cross the
+boundary. USB discovery, mapping, confirmation, identity revalidation and
+writing all happen in this same child. The child waits for draining USB work
+before exiting, so cancellation can delay the return to the parent menu.
+
+The child skips the interactive lock, startup import and configuration file
+loading. The parent retains its session, database and history. Child status 20
+keeps the filtered unmount view when no unmount completed. Status zero means
+the interactive workflow returned normally, including any per-item errors
+shown by its progress and results screens. Other exits never trigger a retry.
+A sudo policy that replaces standard input with a logging pipe cannot carry
+the sealed file and the request is rejected.
 
 ### Non-interactive mode
 
