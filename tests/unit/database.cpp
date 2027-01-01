@@ -20,7 +20,7 @@ namespace isocmd_tests {
 	 */
 	static void testDatabaseByteLimit() {
 		CHECK(GlobalState::maxDatabaseSize == 1024 * 1024);
-		CHECK(applyConfigEffects({{"database_limit", "2"}}, "database_limit"));
+		CHECK(applyConfigEffects({{"capacity", "2"}}, "capacity"));
 		CHECK(GlobalState::maxDatabaseSize == 2 * 1024 * 1024);
 		// Each synthetic path occupies exactly 1024 serialized bytes, including
 		// the newline. The UTF-8 character must count as bytes, not code points.
@@ -51,7 +51,7 @@ namespace isocmd_tests {
 		CHECK(saveToDatabase({added}).status == DatabaseSaveStatus::Unchanged);
 
 		// Lowering the limit takes effect on the next write, leaving reads intact.
-		CHECK(applyConfigEffects({{"database_limit", "1"}}, "database_limit"));
+		CHECK(applyConfigEffects({{"capacity", "1"}}, "capacity"));
 		loadFromDatabase(loaded);
 		CHECK(loaded == paths);
 		CHECK(saveToDatabase({"/last.iso"}).added == 1);
@@ -70,7 +70,7 @@ namespace isocmd_tests {
 		const auto& db = GlobalState::databaseFilePath;
 		const auto existing = (tmp.path / "kept.iso").string();
 		writeFile(existing, "iso");
-		writeFile(config, "database_limit = 4\n");
+		writeFile(config, "capacity = 4\n");
 		fs::permissions(config, fs::perms::none);
 		readUserConfigLists(config);
 		CHECK(GlobalState::maxDatabaseSize == 0);
@@ -90,7 +90,7 @@ namespace isocmd_tests {
 
 		fs::permissions(config, fs::perms::owner_all);
 		CHECK(flushCache(config).has_value());
-		CHECK_EQ(readFile(config), "database_limit = 4\n");
+		CHECK_EQ(readFile(config), "capacity = 4\n");
 		ConfigCache::clear();
 		readUserConfigLists(config);
 		CHECK(GlobalState::maxDatabaseSize == 4 * 1024 * 1024);

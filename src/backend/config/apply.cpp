@@ -51,7 +51,7 @@ bool applyConfigEffects(const std::map<std::string, std::string>& cache,
 	static constexpr std::string_view nonThreadKeys[] = {
 		"mount_list", "umount_list", "cp_mv_rm_list", "write2usb_list",
 		"convert2iso_lists", "filenames_only", "skin", "theme", "base",
-		"auto_import", "database_limit", "pagination", "checksum_verification", "buffered_writes"
+		"auto_import", "capacity", "pagination", "checksum_verification", "buffered_writes"
 	};
 	if (onlyKey.empty() || std::ranges::find(nonThreadKeys, onlyKey) == std::end(nonThreadKeys)) {
 		if (!applyThreadCapsAndHistoryLimits(cache, true)) {
@@ -59,7 +59,7 @@ bool applyConfigEffects(const std::map<std::string, std::string>& cache,
 		}
 	}
 
-	if (onlyKey.empty() || onlyKey == "database_limit") {
+	if (onlyKey.empty() || onlyKey == "capacity") {
 		applyDatabaseLimit(cache);
 	}
 	applyDisplaySettings(cache, onlyKey);

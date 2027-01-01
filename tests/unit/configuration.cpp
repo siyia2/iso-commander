@@ -28,7 +28,7 @@ namespace isocmd_tests {
 			CHECK(keys.insert(entry.key).second);
 			CHECK(entry.validate(entry.defaultValue));
 		}
-		const auto* limit = findConfigEntry("database_limit");
+		const auto* limit = findConfigEntry("capacity");
 		CHECK(limit && limit->defaultValue == "1");
 		CHECK(limit->validate("1") && limit->validate("64"));
 		CHECK(!limit->validate("0") && !limit->validate("65"));
@@ -56,7 +56,7 @@ namespace isocmd_tests {
 			if (section == "Write2USB") {
 				usbKeys.push_back(entry.key);
 			}
-			if (entry.key == "database_limit" || entry.key == "auto_import") {
+			if (entry.key == "capacity" || entry.key == "auto_import") {
 				CHECK(section == "Database");
 			}
 			if (entry.key == "pagination" || entry.key == "write2usb_list" || entry.key == "filenames_only") {
@@ -76,7 +76,7 @@ namespace isocmd_tests {
 		CHECK(ConfigCache::values().at("pagination") == "25");
 		CHECK(readUserConfigUpdates(file));
 		CHECK(!ConfigCache::values().contains("auto_update"));
-		CHECK(ConfigCache::values().at("database_limit") == "1");
+		CHECK(ConfigCache::values().at("capacity") == "1");
 		CHECK(readFile(file).contains("auto_import = on\n"));
 		CHECK(ConfigCache::values().at("theme") == "original");
 		CHECK(ConfigCache::values().at("checksum_verification") == "off");
@@ -159,6 +159,20 @@ namespace isocmd_tests {
 		}
 		ConfigCache::clear();
 		CHECK(readUserConfigUpdates(file));
+		verifyConfigOrder(file);
+		// Migrate legacy database limits while preserving an explicit canonical value.
+		for (const auto* legacy : {"limit", "database_limit", "database_limit_mib"}) {
+			{ std::ofstream out(file); out << legacy << " = 8\n"; }
+			ConfigCache::clear();
+			CHECK(readUserConfigUpdates(file));
+			CHECK(ConfigCache::values().at("capacity") == "8");
+			CHECK(!ConfigCache::values().contains(legacy));
+			verifyConfigOrder(file);
+		}
+		{ std::ofstream out(file); out << "capacity = 4\nlimit = 2\ndatabase_limit = 8\ndatabase_limit_mib = 16\n"; }
+		ConfigCache::clear();
+		CHECK(readUserConfigUpdates(file));
+		CHECK(ConfigCache::values().at("capacity") == "4");
 		verifyConfigOrder(file);
 		const auto canonical = readFile(file);
 		{

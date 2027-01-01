@@ -48,7 +48,7 @@ namespace settings_ops {
 
 	/** @brief A failed config read leaves the effective database limit unknown. */
 	bool limitUnavailable(std::string_view key) {
-		return key == "database_limit" && GlobalState::maxDatabaseSize.load(std::memory_order_relaxed) == 0;
+		return key == "capacity" && GlobalState::maxDatabaseSize.load(std::memory_order_relaxed) == 0;
 	}
 
 	/**
@@ -575,7 +575,7 @@ namespace {
 
 			std::cout << tc.heading << "Setting: " << tc.reset << tc.warning;
 			const auto label = displayName(key);
-			if (label != key) {
+			if (label != key || settingSection(entry) == "Database") {
 				std::cout << settingSection(entry) << " / ";
 			}
 			std::cout << label << tc.reset << "\n";

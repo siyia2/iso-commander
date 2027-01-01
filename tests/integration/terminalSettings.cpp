@@ -100,13 +100,13 @@ namespace isocmd_tests {
 				// Select two settings; navigate without applying anything.
 				expectStep(term, "1 3\n", selectionPrompt, "--- Database ---");
 				const auto pagination = step(term, "1 9\n", valuePrompt);
-				CHECK(has(pagination, "Setting: auto_import"));
+				CHECK(has(pagination, "Setting: Database / auto_import"));
 				const auto paginationFrame = step(term, "\x1b[6~", valuePrompt);
 				CHECK(has(paginationFrame, "Setting: pagination"));
 				CHECK(!has(pagination, "Size:"));
-				expectStep(term, "\x1b[5~", valuePrompt, "Setting: auto_import");
+				expectStep(term, "\x1b[5~", valuePrompt, "Setting: Database / auto_import");
 				expectStep(term, "g2\n", valuePrompt, "Setting: pagination");
-				expectStep(term, "g1\n", valuePrompt, "Setting: auto_import");
+				expectStep(term, "g1\n", valuePrompt, "Setting: Database / auto_import");
 				expectStep(term, "g2\n", valuePrompt, "Setting: pagination");
 				expectStep(term, "1001\n", pausePrompt, "Invalid value:");
 				CHECK(readFile(config) == original);
@@ -120,7 +120,7 @@ namespace isocmd_tests {
 				CHECK(inputRow(term, end).ends_with("3"));
 				expectStep(term, "\n", continuePrompt, "Updated and saved to:");
 				CHECK(has(readFile(config), "pagination = 3\n"));
-				expectStep(term, "\n", valuePrompt, "Setting: auto_import");
+				expectStep(term, "\n", valuePrompt, "Setting: Database / auto_import");
 				// Skip the remaining batch item; no change to its value.
 				step(term, "\n", selectionPrompt);
 				CHECK(has(readFile(config), "filenames_only = off\n"));
@@ -137,11 +137,11 @@ namespace isocmd_tests {
 				step(term, "\x1b", selectionPrompt);
 				step(term, "\x1b", selectionPrompt);
 				expectStep(term, "1\n", selectionPrompt, "--- Database ---");
-				expectStep(term, "2\n", valuePrompt, "Setting: database_limit");
+				expectStep(term, "2\n", valuePrompt, "Setting: Database / capacity");
 				expectStep(term, "0\n", pausePrompt, "Invalid value:");
 				expectStep(term, "\n", valuePrompt, "Current: 1");
 				expectStep(term, "4\n", continuePrompt, "Updated and saved to:");
-				CHECK(has(readFile(config), "database_limit = 4\n"));
+				CHECK(has(readFile(config), "capacity = 4\n"));
 				step(term, "\n", selectionPrompt);
 				step(term, "\x1b", selectionPrompt);
 				step(term, "r", inputPrompt);
@@ -227,7 +227,7 @@ namespace isocmd_tests {
 				CHECK(has(readFile(config), "buffered_writes = on\n"));
 				CHECK(has(readFile(config), "write2usb_list = compact\n"));
 				CHECK(has(readFile(config), "pagination = 25\n"));
-				CHECK(has(readFile(config), "database_limit = 4\n"));
+				CHECK(has(readFile(config), "capacity = 4\n"));
 				CHECK(has(readFile(config), "combined_thread_cap = 4\n"));
 				step(term, "\n", selectionPrompt);
 				step(term, "\x1b", selectionPrompt);

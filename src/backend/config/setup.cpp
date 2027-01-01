@@ -108,7 +108,7 @@ std::string trim(std::string str) {
 extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 	{"auto_import", "off", "Import ISOs from folder history at startup", "Database",
 		&ConfigValues::onOff},
-	{"database_limit", "1", "Maximum ISO database size in MiB (oldest entries removed first)", "", nullptr, 1, 64},
+	{"capacity", "1", "Maximum ISO database size in MiB (oldest entries removed first)", "", nullptr, 1, 64},
 
 	{"base", "white", "Default state and input color (Tab-complete)", "Appearance",
 		&ConfigValues::base},
@@ -232,7 +232,9 @@ static bool repairSettings(std::map<std::string, std::string>& config) {
 	};
 	migrate("startup_import", "auto_import");
 	migrate("auto_update", "auto_import");
-	migrate("database_limit_mib", "database_limit");
+	migrate("limit", "capacity");
+	migrate("database_limit", "capacity");
+	migrate("database_limit_mib", "capacity");
 	for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
 		auto it = config.find(entry.key);
 		if (it != config.end() && entry.validate(it->second)) {
@@ -291,8 +293,8 @@ void applyDatabaseLimit(const std::map<std::string, std::string>& cache) {
 		GlobalState::maxDatabaseSize.store(0, std::memory_order_relaxed);
 		return;
 	}
-	const auto it = cache.find("database_limit");
-	const auto* entry = findConfigEntry("database_limit");
+	const auto it = cache.find("capacity");
+	const auto* entry = findConfigEntry("capacity");
 	const auto mib = it != cache.end() && entry && entry->validate(it->second)
 		? *decimal<std::size_t>(it->second) : 1;
 	GlobalState::maxDatabaseSize.store(mib * 1024 * 1024, std::memory_order_relaxed);
