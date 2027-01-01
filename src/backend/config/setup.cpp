@@ -108,7 +108,7 @@ std::string trim(std::string str) {
 extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 	{"auto_import", "off", "Import ISOs from folder history at startup", "Database",
 		&ConfigValues::onOff},
-	{"capacity", "1", "Maximum ISO database size in MiB (oldest entries removed first)", "", nullptr, 1, 64},
+	{"capacity", "1", "Maximum ISO database size in MiB (oldest entries removed first)", "", nullptr, 1, 10},
 
 	{"base", "white", "Default state and input color (Tab-complete)", "Appearance",
 		&ConfigValues::base},
@@ -257,7 +257,13 @@ static bool repairSettings(std::map<std::string, std::string>& config) {
 		if (it != config.end() && entry.validate(it->second)) {
 			continue;
 		}
-		config[entry.key] = entry.key == "capacity" ? recoveredCapacity(entry) : entry.defaultValue;
+		// Preserve the intent of a capacity accepted by v8.0.153, clamping it
+		// to the new ceiling rather than recovering from the current file size.
+		if (entry.key == "capacity" && it != config.end() && isNum(it->second, entry.maxValue + 1, 64)) {
+			it->second = std::to_string(entry.maxValue);
+		} else {
+			config[entry.key] = entry.key == "capacity" ? recoveredCapacity(entry) : entry.defaultValue;
+		}
 		repaired = true;
 	}
 	return repaired;

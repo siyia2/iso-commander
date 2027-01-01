@@ -1,6 +1,6 @@
 .if n .if \n[LL]>80n .nr LL 80n
 .if n .if \n[LT]>80n .nr LT 80n
-.TH ISOCMD 1 "January 2027" "Iso Commander 8.0.153" "Iso-Commander Manual"
+.TH ISOCMD 1 "January 2027" "Iso Commander 8.0.152" "Iso-Commander Manual"
 .ad l
 .nh
 .SH NAME
@@ -63,7 +63,7 @@ links, including broken links and loops. Explicit directory links are scanned.
 Explicit symbolic links to files are rejected. A regular image reached
 through a linked parent directory is accepted.
 Duplicate normalized paths are ignored. The command leaves folder history unchanged and does not
-prune missing paths. The configured database limit applies (default 1 MiB).
+prune missing paths. The configured database limit applies (1 to 10 MiB, default 1 MiB).
 The summary shows how many distinct eligible paths were found (Found)
 and how many were newly added to the database (New).
 Valid discoveries are saved even when another path fails, with exit
@@ -159,6 +159,9 @@ and do not cause a nonzero exit status. A batch consisting entirely of skips
 is reported as SKIPPED. Failures mixed with successful or skipped tasks
 are reported as PARTIAL; a batch containing only failed tasks is reported
 as FAILED.
+Shared batch progress is capped at 99% until all tasks are accounted for in
+the final, non-interrupted report. Failed or skipped tasks do not inflate
+the final processed byte count or average speed.
 .SH DISPLAY UNITS
 Transfer speeds use decimal (1000-based) units (kB/s, MB/s and GB/s)
 with one decimal place. File sizes, device capacities and database usage
@@ -283,7 +286,7 @@ emulators may not be preserved.
 .B ImportISO
 Create and update the local ISO database, limited by
 .B capacity
-(default 1 MiB).
+(1 to 10 MiB, default 1 MiB).
 .TP
 .B Settings
 Edit configuration values, themes, display modes and thread limits.

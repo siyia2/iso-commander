@@ -8,6 +8,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.backend.infra.cancellation;
+import isocmd.backend.app.mode;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.frontend.util.terminal.control;
 import isocmd.frontend.util.output.bar.progress;
@@ -34,10 +35,10 @@ namespace isocmd_tests {
 		/**
 		 * @brief Changes worker counters after SIGINT, while the bar is still running.
 		 */
-		void interruptedProgress(bool trackBytes) {
+		void interruptedProgress(bool trackBytes, bool fullBytes = false) {
 			GlobalState::g_operationCancelled = false;
 			setupSignalHandlerCancellations();
-			std::atomic<std::size_t> completed{3}, failed{2}, skipped{1}, bytes{200}, cancelled{0};
+			std::atomic<std::size_t> completed{3}, failed{2}, skipped{1}, bytes{fullBytes ? 1000u : 200u}, cancelled{0};
 			std::atomic<bool> done{false};
 			bool verbose = true;
 			std::jthread worker([&](std::stop_token stop) {
@@ -51,7 +52,7 @@ namespace isocmd_tests {
 				failed = 4;
 				cancelled = 2;
 				skipped = 2;
-				bytes = 900;
+				bytes = fullBytes ? 1000u : 900u;
 				// Allow several redraws before cleanup finishes.
 				std::this_thread::sleep_for(std::chrono::milliseconds(300));
 				done.store(true, std::memory_order_release);
@@ -73,7 +74,7 @@ namespace isocmd_tests {
 				.cancelledTasks = &cancelled});
 			worker.join();
 			CHECK(!verbose && GlobalState::g_operationCancelled);
-			CHECK(completed == 4 && failed == 4 && skipped == 2 && bytes == 900);
+			CHECK(completed == 4 && failed == 4 && skipped == 2 && bytes == (fullBytes ? 1000u : 900u));
 		}
 
 		/**
@@ -105,10 +106,10 @@ namespace isocmd_tests {
 		/**
 		 * @brief A late SIGINT must not turn real outcomes into cancellations.
 		 */
-		void lateSignalProgress(std::size_t successes, std::size_t failures, std::size_t skips) {
+		void lateSignalProgress(std::size_t successes, std::size_t failures, std::size_t skips, std::size_t transferred = 10) {
 			GlobalState::g_operationCancelled = true;
 			setupSignalHandlerCancellations();
-			std::atomic<std::size_t> completed{successes}, failed{failures}, skipped{skips}, cancelled{0}, bytes{10};
+			std::atomic<std::size_t> completed{successes}, failed{failures}, skipped{skips}, cancelled{0}, bytes{transferred};
 			std::atomic<bool> done{true};
 			bool verbose = true;
 			const std::string header = "\nProcessing mount\n";
@@ -164,6 +165,39 @@ namespace isocmd_tests {
 			skippedProgress();
 			CHECK(posix::sigprocmask(posix::kSIG_SETMASK, &previous, nullptr) == 0);
 		}
+
+		/** @brief Exercise a large zero-byte batch with stdin redirected to EOF. */
+		void redirectedProgress() {
+			ReadFd nullInput("/dev/null");
+			struct RestoreInput {
+				int fd = posix::dup(posix::kSTDIN_FILENO);
+				~RestoreInput() {
+					if (fd >= 0) {
+						posix::dup2(fd, posix::kSTDIN_FILENO);
+						posix::close(fd);
+					}
+					GlobalState::isNonInteractive = false;
+				}
+			} restore;
+			CHECK(restore.fd >= 0);
+			CHECK(posix::dup2(nullInput.fd, posix::kSTDIN_FILENO) == posix::kSTDIN_FILENO);
+			GlobalState::isNonInteractive = true;
+			std::atomic<std::size_t> completed{1}, failed{0}, bytes{0};
+			std::atomic<bool> done{false};
+			bool verbose = false;
+			std::jthread worker([&] {
+				std::this_thread::sleep_for(std::chrono::milliseconds(400));
+				completed = 713400;
+				done.store(true, std::memory_order_release);
+			});
+			displayProgressBarWithSize(ProgressBarContext{
+				.completedBytes = &bytes, .totalBytes = 0,
+				.completedTasks = &completed, .failedTasks = &failed, .totalTasks = 713400,
+				.isComplete = &done, .verbose = &verbose, .operation = "rm",
+				.header = "\nProcessing redirected input\n"});
+			worker.join();
+			CHECK(verbose);
+		}
 	} // namespace
 
 	/**
@@ -181,14 +215,16 @@ namespace isocmd_tests {
 			const bool savedSafetyCheck = editorResizeSafetyCheck;
 			interruptedProgress(false);
 			interruptedProgress(true);
+			interruptedProgress(true, true);
 			immediateProgress(true);
 			immediateProgress(false);
 			lateSignalProgress(10, 0, 0);
 			lateSignalProgress(4, 3, 3);
-			lateSignalProgress(0, 10, 0);
+			lateSignalProgress(0, 10, 0, 0);
+			lateSignalProgress(4, 6, 0, 4);
 			lateSignalProgress(0, 0, 10);
 			skippedProgressWithoutResizeSignals();
-			CHECK(verbosePromptChecks == 9);
+			CHECK(verbosePromptChecks == 11);
 			CHECK(editorEventHook == backgroundHook && editorCatchSigwinch == savedCatch);
 			CHECK(!editorResizeHook && editorResizeWakeFd == -1);
 			CHECK(editorResizeSafetyCheck == savedSafetyCheck);
@@ -201,6 +237,7 @@ namespace isocmd_tests {
 			CHECK(editorKeySequenceHandler("\033[6~") == editorNextHistory);
 			editorClearHistory();
 			GlobalState::g_operationCancelled = false;
+			redirectedProgress();
 			std::cout << "TEST-SHARED-PROGRESS-PASS\n" << std::flush;
 			return 0;
 		} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

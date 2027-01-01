@@ -140,6 +140,8 @@ namespace isocmd_tests {
 				expectStep(term, "2\n", valuePrompt, "Setting: Database / capacity");
 				expectStep(term, "0\n", pausePrompt, "Invalid value:");
 				expectStep(term, "\n", valuePrompt, "Current: 1");
+				expectStep(term, "11\n", pausePrompt, "Invalid value:");
+				expectStep(term, "\n", valuePrompt, "Current: 1");
 				expectStep(term, "4\n", continuePrompt, "Updated and saved to:");
 				CHECK(has(readFile(config), "capacity = 4\n"));
 				step(term, "\n", selectionPrompt);

@@ -31,8 +31,8 @@ namespace isocmd_tests {
 		}
 		const auto* limit = findConfigEntry("capacity");
 		CHECK(limit && limit->defaultValue == "1");
-		CHECK(limit->validate("1") && limit->validate("64"));
-		CHECK(!limit->validate("0") && !limit->validate("65"));
+		CHECK(limit->validate("1") && limit->validate("10"));
+		CHECK(!limit->validate("0") && !limit->validate("11") && !limit->validate("64"));
 		const auto* checksum = findConfigEntry("checksum_verification");
 		CHECK(checksum && checksum->defaultValue == "off");
 		CHECK(checksum->validate("on") && checksum->validate("off"));
@@ -185,6 +185,25 @@ namespace isocmd_tests {
 		CHECK_EQ(readFile(file), canonical + "# custom note\n");
 	}
 
+	/** @brief Clamp previously valid limits without rewriting either empty or oversized databases. */
+	static void verifyLegacyCapacityMigration(const std::string& file) {
+		constexpr std::uintmax_t mib = 1024 * 1024;
+		const auto& db = GlobalState::databaseFilePath;
+		for (const auto bytes : {std::uintmax_t{0}, 64 * mib}) {
+			fs::resize_file(db, bytes);
+			for (const auto* setting : {"capacity = 11\n", "capacity = 64\n", "database_limit = 64\n"}) {
+				writeFile(file, setting);
+				ConfigCache::clear();
+				syncCache(file);
+				CHECK(applyConfigEffects(ConfigCache::values(), "capacity"));
+				CHECK(ConfigCache::values().at("capacity") == "10");
+				CHECK(readFile(file).contains("capacity = 10\n"));
+				CHECK(GlobalState::maxDatabaseSize == 10 * mib);
+				CHECK(fs::file_size(db) == bytes);
+			}
+		}
+	}
+
 	/** @brief Recover missing or invalid capacity without overriding a valid setting. */
 	static void verifyCapacityRecovery(const std::string& file) {
 		constexpr std::uintmax_t mib = 1024 * 1024;
@@ -194,7 +213,8 @@ namespace isocmd_tests {
 		{ std::ofstream out(db); CHECK(out.good()); }
 		for (const auto& [bytes, expected] : std::vector<std::pair<std::uintmax_t, int>>{
 			{0, 1}, {mib - 1, 1}, {mib, 1}, {mib + 1, 2}, {2 * mib, 2},
-			{2 * mib + 1, 3}, {64 * mib, 64}, {64 * mib + 1, 64}}) {
+			{2 * mib + 1, 3}, {10 * mib - 1, 10}, {10 * mib, 10},
+			{10 * mib + 1, 10}, {64 * mib, 10}}) {
 			fs::resize_file(db, bytes);
 			for (const auto* setting : {"", "capacity = 0\n", "capacity = 65\n", "capacity = invalid\n"}) {
 				fs::remove(file);
@@ -206,6 +226,7 @@ namespace isocmd_tests {
 				CHECK(fs::file_size(db) == bytes);
 			}
 		}
+		verifyLegacyCapacityMigration(file);
 		for (const auto* setting : {"capacity = 2\n", "database_limit = 2\n"}) {
 			{ std::ofstream out(file); out << setting; }
 			ConfigCache::clear();
@@ -216,7 +237,9 @@ namespace isocmd_tests {
 		fs::remove(file);
 		ConfigCache::clear();
 		syncCache(file);
+		CHECK(applyConfigEffects(ConfigCache::values(), "capacity"));
 		CHECK(ConfigCache::values().at("capacity") == "1");
+		CHECK(GlobalState::maxDatabaseSize == mib);
 	}
 
 	/** @brief Apply pool settings immediately to the existing shared pool, including reset. */

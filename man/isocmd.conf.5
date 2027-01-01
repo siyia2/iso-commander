@@ -1,6 +1,6 @@
 .if n .if \n[LL]>80n .nr LL 80n
 .if n .if \n[LT]>80n .nr LT 80n
-.TH ISOCMD.CONF 5 "January 2027" "Iso Commander 8.0.153"
+.TH ISOCMD.CONF 5 "January 2027" "Iso Commander 8.0.152"
 .ad l
 .nh
 .SH NAME
@@ -35,12 +35,16 @@ Values: on, off. Default: off.
 Maximum serialized ISO database size in MiB, including newline separators.
 Each database rewrite keeps the newest complete entries that fit.
 Lowering the limit leaves the existing file intact until the next rewrite.
+Previously supported capacities from 11 to 64 MiB are migrated to 10 MiB.
+An oversized database is retained on configuration migration; the next
+database rewrite removes oldest entries until the file fits the new limit.
+ISO files themselves are not deleted.
 If an existing configuration cannot be read completely, rewrites larger
 than 1 MiB fail without replacing the database. Restore configuration
 access and restart to use the configured limit.
 A missing or invalid capacity is recovered from the existing database size,
 rounded up to whole MiB and bounded to the supported range.
-Range: 1\-64. Default: 1 for a new database or explicit reset.
+Range: 1\-10. Default: 1 for a new database or explicit reset.
 .SS Appearance
 .TP
 .B base

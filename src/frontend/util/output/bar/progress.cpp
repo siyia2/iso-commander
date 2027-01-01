@@ -133,7 +133,7 @@ namespace {
 			std::cout << "\033[?25l" << std::flush;
 
 			posix::pollfd pfds[2] = {
-				{posix::kSTDIN_FILENO, posix::kPOLLIN, 0},
+				{posix::isatty(posix::kSTDIN_FILENO) ? posix::kSTDIN_FILENO : -1, posix::kPOLLIN, 0},
 				{watcher_.wakeFd(), posix::kPOLLIN, 0},
 			};
 
@@ -171,16 +171,24 @@ namespace {
 		}
 
 		/**
-		 * @brief Wait for input, a resize notification or the next progress update.
+		 * @brief Wait for terminal input, resize or the next timed progress update.
+		 * Redirected stdin is excluded from poll; retire descriptors on hangup or error
+		 * so persistent readiness cannot turn the renderer into a busy loop.
 		 */
 		void waitForEvents(posix::pollfd* pfds) {
 			if (posix::poll(pfds, 2, 100) <= 0) {
 				return;
 			}
-			if (pfds[0].revents & posix::kPOLLIN) {
+			constexpr auto unavailable = posix::kPOLLHUP | posix::kPOLLERR | posix::kPOLLNVAL;
+			if (pfds[0].revents & unavailable) {
+				pfds[0].fd = -1;
+			} else if (pfds[0].revents & posix::kPOLLIN) {
 				drainStdin();
 			}
-			if (pfds[1].revents & posix::kPOLLIN) {
+			if (pfds[1].revents & unavailable) {
+				watcher_.stop();
+				pfds[1].fd = -1;
+			} else if (pfds[1].revents & posix::kPOLLIN) {
 				watcher_.drainWake();
 			}
 		}
@@ -273,7 +281,7 @@ namespace {
 		}
 
 		/**
-		 * @brief Uses the same progress metric for live and interrupted reports.
+		 * @brief Use the greater of byte and task progress, reserving 100% for final completion.
 		 */
 		double overallProgress(const Counters& c, bool forceFull) const {
 			if (forceFull) {
@@ -288,7 +296,7 @@ namespace {
 				? static_cast<double>(c.bytes) / job_.totalBytes
 				: 0.0;
 
-			return std::clamp(std::max(tasksProgress, bytesProgress), 0.0, 1.0);
+			return std::clamp(std::max(tasksProgress, bytesProgress), 0.0, 0.99);
 		}
 
 		/**
@@ -346,7 +354,7 @@ namespace {
 		}
 
 		/**
-		 * @brief Show actual byte progress when interrupted or when entries were skipped.
+		 * @brief Show actual byte progress when interrupted or when entries failed or were skipped.
 		 * Hold the live rate until the next sample with a different byte count.
 		 */
 		void appendBytes(std::string& frame, std::size_t indent, double elapsed, bool final) {
@@ -357,7 +365,7 @@ namespace {
 				lastCompletedBytes_ = bytes;
 			}
 			const bool average = final && !finalCancelled_;
-			const bool full = average && !visibleCounters_.skipped;
+			const bool full = average && !visibleCounters_.failed && !visibleCounters_.skipped;
 			const auto& processed = full ? totalBytesFormatted_ : cachedCompletedBytesFormatted_;
 			appendLine(frame, "Processed: " + processed + " / " + totalBytesFormatted_, indent);
 			const auto speed = average ? rate(full ? job_.totalBytes : bytes, elapsed) + " (avg)" : cachedSpeedFormatted_;
@@ -406,7 +414,7 @@ namespace {
 				visibleCounters_.bytes = visibleCounters_.completed + visibleCounters_.failed + visibleCounters_.skipped;
 			}
 
-			finalSnapTo100_ = (!finalCancelled_ && visibleCounters_.failed == 0);
+			finalSnapTo100_ = !finalCancelled_ && accounted >= job_.totalTasks;
 		}
 
 		/**

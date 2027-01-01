@@ -197,6 +197,48 @@ namespace isocmd_tests {
 		term.send("n\n");
 	}
 
+	/** @brief Finishing the bytes early must not complete the task bar, even on cancellation. */
+	static void checkPrematureCompletion(TerminalSession& term, std::size_t& start) {
+		auto frame = screenFrame(term, start, "] 99% (3/10)");
+		CHECK(has(frame, "Processed: 1000.00 B / 1000.00 B"));
+		const auto begin = start;
+		term.send("\x03");
+		frame = screenFrame(term, start, "INTERRUPTED");
+		CHECK(has(frame, "] 99% (4/10)"));
+		CHECK(!has(plain(std::string_view(term.output).substr(begin, start-begin)), "100%"));
+		start = waitForNewInput(term, start);
+		term.send("n\n");
+	}
+
+	/** @brief Failed and partial batches use actual byte counts in their final reports. */
+	static void checkFailedProgress(TerminalSession& term, std::size_t& start) {
+		auto frame = screenFrame(term, start, "FAILED");
+		CHECK(has(frame, "] 100% (0/10)") && has(frame, "Processed: 0.00 B / 10.00 B"));
+		CHECK(has(frame, "Speed: 0.0 kB/s (avg)"));
+		start = waitForNewInput(term, start);
+		term.send("n\n");
+		frame = screenFrame(term, start, "PARTIAL");
+		CHECK(has(frame, "] 100% (4/10)") && has(frame, "Processed: 4.00 B / 10.00 B"));
+		start = waitForNewInput(term, start);
+		term.send("n\n");
+	}
+
+	/** @brief EOF on redirected stdin must not cause unbounded progress frames. */
+	static void checkRedirectedProgress(TerminalSession& term, std::size_t& start) {
+		const auto begin = start;
+		const auto frame = screenFrame(term, start, "COMPLETED");
+		CHECK(has(frame, "] 100% (713400/713400)"));
+		CHECK(has(frame, "Processed: 0.00 B / 0.00 B") && has(frame, "Speed: 0.0 kB/s (avg)"));
+		const auto output = plain(std::string_view(term.output).substr(begin, start-begin));
+		CHECK(!has(output, "nan") && !has(output, "inf"));
+		std::size_t frames = 0;
+		for (std::size_t pos = 0; (pos = output.find(" Time: ", pos)) != std::string::npos; ++pos) {
+			++frames;
+		}
+		// The worker takes about 400 ms; allow ample slack for scheduling delays.
+		CHECK(frames > 0 && frames <= 64);
+	}
+
 	/**
 	 * @brief History navigation must leave the typed confirmation unchanged.
 	 */
@@ -224,6 +266,7 @@ namespace isocmd_tests {
 				std::size_t start = 0;
 				checkInterruptedProgress(term, start, false);
 				checkInterruptedProgress(term, start, true);
+				checkPrematureCompletion(term, start);
 				auto frame = screenFrame(term, start, "INTERRUPTED");
 				CHECK(has(frame, "] 20% (2/10)"));
 				start = waitForNewInput(term, start);
@@ -232,15 +275,19 @@ namespace isocmd_tests {
 				CHECK(has(frame, "] 100% (10/10)"));
 				start = waitForNewInput(term, start);
 				term.send("n\n");
-				for (const auto& [status, progress] : std::array<std::pair<std::string_view, std::string_view>, 4>{{
-					{"COMPLETED", "] 100% (10/10)"}, {"PARTIAL", "] 100% (4/10)"},
-					{"FAILED", "] 100% (0/10)"}, {"SKIPPED", "] 100% (0/10)"}
+				for (const auto& [status, progress] : std::array<std::pair<std::string_view, std::string_view>, 2>{{
+					{"COMPLETED", "] 100% (10/10)"}, {"PARTIAL", "] 100% (4/10)"}
 				}}) {
 					frame = screenFrame(term, start, status);
 					CHECK(has(frame, progress) && !has(frame, "INTERRUPTED"));
 					start = waitForNewInput(term, start);
 					term.send("n\n");
 				}
+				checkFailedProgress(term, start);
+				frame = screenFrame(term, start, "SKIPPED");
+				CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
+				start = waitForNewInput(term, start);
+				term.send("n\n");
 				frame = screenFrame(term, start, "SKIPPED");
 				CHECK(has(frame, "] 100% (0/10)") && !has(frame, "Skipped:"));
 				CHECK(has(frame, "Processed: 0.00 B / 1000.00 B"));
@@ -265,10 +312,11 @@ namespace isocmd_tests {
 					CHECK(inputRow(term, start).ends_with("n"));
 				}
 				term.send("\n");
+				checkRedirectedProgress(term, start);
 				term.waitFor("TEST-SHARED-PROGRESS-PASS", start);
 				term.waitForExit();
 			} catch (...) { printOutput(term.output); throw; }
-			std::cout << "PASS: shared progress cancellation, results, resize and history\n";
+			std::cout << "PASS: shared progress accounting, cancellation, redirected input, resize and history\n";
 			return 0;
 		} catch (const std::exception& e) { std::cerr << isocmd_tests::failureReport("shared progress", terminal_diagnostics::preview(e.what())); return 1; }
 	}

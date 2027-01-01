@@ -20,8 +20,8 @@ namespace isocmd_tests {
 	 */
 	static void testDatabaseByteLimit() {
 		CHECK(GlobalState::maxDatabaseSize == 1024 * 1024);
-		CHECK(applyConfigEffects({{"capacity", "2"}}, "capacity"));
-		CHECK(GlobalState::maxDatabaseSize == 2 * 1024 * 1024);
+		CHECK(applyConfigEffects({{"capacity", "10"}}, "capacity"));
+		CHECK(GlobalState::maxDatabaseSize == 10 * 1024 * 1024);
 		// Each synthetic path occupies exactly 1024 serialized bytes, including
 		// the newline. The UTF-8 character must count as bytes, not code points.
 		std::vector<std::string> paths;

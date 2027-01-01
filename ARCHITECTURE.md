@@ -316,14 +316,18 @@ by another process before acquiring the writer lock; filesystem errors abort
 the registration.
 
 Database settings include `auto_import` (formerly `auto_update`) and
-`capacity` (1–64 MiB, default 1). CLI and interactive writers
+`capacity` (1–10 MiB, default 1). CLI and interactive writers
 read the atomic byte limit once per rewrite and retain the newest complete
 rows that fit, including newline separators. Changing the capacity alone leaves
 the database untouched. An incomplete or failed configuration read publishes
 zero internally. Writers then reject rewrites above 1 MiB before removing
 any rows, and settings cannot overwrite the unreadable configuration.
 A missing or invalid capacity is recovered from the existing database size, rounded
-up to whole MiB and clamped to 1–64; a new database defaults to 1 MiB.
+up to whole MiB and clamped to 1–10; a new database defaults to 1 MiB.
+Previously supported capacities of 11–64 MiB migrate to 10 MiB regardless of
+the current database size. Configuration migration does not rewrite the database;
+the next database mutation that rewrites the file retains the newest rows that
+fit, without deleting the underlying ISO files.
 Explicit resets still use 1 MiB. Pagination belongs to Display. History shows
 `folder_path_history_lines` as `folder` and `filter_history_lines` as `filter`.
 A zero limit disables prompt recall and saving for that history while preserving
@@ -1099,7 +1103,14 @@ guard in `src/frontend/tui/search/prompts.cpp` restores the previous editor stat
 The generic UI in `src/frontend/util/` handles shared output and terminal
 resizing, synchronized output, operation progress and verbose results. The USB
 writer has specialized rendering and telemetry because each device has an
-independent progress row and verification phase. Elapsed-time measurements,
+independent progress row and verification phase. The shared batch progress bar
+uses the greater of task-outcome and byte progress, capped at 99% until the final
+report confirms all tasks have been accounted for without interruption.
+Failed or skipped batches report actual processed bytes and average speed;
+interrupted reports retain actual counters. The renderer polls terminal input
+only when stdin is a TTY, retiring unavailable descriptors and retaining the
+100 ms timed update when redirected input is at EOF.
+Elapsed-time measurements,
 including transfer rates and stall detection, use `std::chrono::steady_clock`
 to avoid wall-clock jumps. Both renderers use
 `isocmd.backend.units.speed` (`src/backend/units/speed.cpp`) for one-decimal transfer rates: kB/s below
