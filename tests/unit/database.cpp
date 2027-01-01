@@ -236,11 +236,14 @@ namespace isocmd_tests {
 		fs::create_directory(dir);
 		fs::create_directory_symlink(dir, alias);
 		writeFile(dir/"disc.iso", "image");
+		writeFile(link, "original");
+		CHECK(saveToDatabase({link.string()}).added == 1);
+		CHECK(fs::remove(link));
 		fs::create_symlink(dir/"disc.iso", link);
 		fs::create_symlink("cycle.iso", tmp.path/"cycle.iso");
 		const auto kept = (alias/"disc.iso").string();
 		const auto& db = GlobalState::databaseFilePath;
-		writeFile(db, link.string() + "\n" + kept + "\n" + (tmp.path/"cycle.iso").string() + "\n");
+		CHECK(saveToDatabase({kept, (tmp.path/"cycle.iso").string()}).added == 2);
 		std::vector<std::string> displayed;
 		removeNonExistentPathsFromDatabase(&displayed);
 		CHECK(displayed == std::vector<std::string>{kept});

@@ -749,22 +749,37 @@ namespace isocmd_tests {
 		CHECK(!fs::exists(src) && readFile(valid/src.filename()) == "keep");
 	}
 
-	/** @brief Replace distinct links without permitting a destructive source alias. */
-	static void checkEquivalentOverwriteTargets() {
-		for (bool move : {false, true}) {
-			TempDir tmp;
-			const auto src = tmp.path/"source.iso", dir = tmp.path/"dest";
-			fs::create_directory(dir);
-			writeFile(src, "keep");
-			const auto dst = dir/src.filename();
-			fs::create_symlink(src, dst);
-			const auto result = runTransfer(src, {dir}, true, false, move);
-			CHECK(result.done == 1 && result.failed == 0 && result.paths.size() == 1);
-			CHECK(!fs::is_symlink(dst) && readFile(dst) == "keep" && fs::exists(src) == !move);
-			if (!move) {
-				CHECK(!fs::equivalent(src, dst));
-			}
+	/** @brief Check destination symlink rejection and replacement for copy or move. */
+	static void checkSymlinkOverwriteTargets(bool move) {
+		TempDir tmp;
+		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest";
+		fs::create_directory(dir);
+		writeFile(src, "keep");
+		const auto dst = dir/src.filename();
+		const auto target = tmp.path/"unrelated.iso";
+		writeFile(target, "sentinel");
+		fs::create_symlink(target, dst);
+		const auto blocked = runTransfer(src, {dir}, false, false, move);
+		CHECK(blocked.failed == 1 && !blocked.done);
+		CHECK(fs::is_symlink(dst) && readFile(target) == "sentinel" && readFile(src) == "keep");
+		CHECK(fs::remove(dst));
+		fs::create_symlink(target, dst);
+		const auto replaced = runTransfer(src, {dir}, true, false, move);
+		CHECK(replaced.done == 1 && !replaced.failed);
+		CHECK(!fs::is_symlink(dst) && readFile(dst) == "keep" && readFile(target) == "sentinel");
+		if (move) { writeFile(src, "keep"); }
+		CHECK(fs::remove(dst));
+		fs::create_symlink(src, dst);
+		const auto result = runTransfer(src, {dir}, true, false, move);
+		CHECK(result.done == 1 && result.failed == 0 && result.paths.size() == 1);
+		CHECK(!fs::is_symlink(dst) && readFile(dst) == "keep" && fs::exists(src) == !move);
+		if (!move) {
+			CHECK(!fs::equivalent(src, dst));
 		}
+	}
+
+	/** @brief Check hard-link and directory aliases and reject stale source symlinks. */
+	static void checkEquivalentOverwriteTargets() {
 		TempDir tmp;
 		const auto src = tmp.path/"source.iso", dir = tmp.path/"dest", alias = tmp.path/"alias";
 		fs::create_directory(dir);
@@ -818,6 +833,8 @@ namespace isocmd_tests {
 			checkSameDeviceMultiMove(count);
 		}
 		checkAliasedMoveDestinations();
+		checkSymlinkOverwriteTargets(false);
+		checkSymlinkOverwriteTargets(true);
 		checkEquivalentOverwriteTargets();
 		checkMultiMoveErrors();
 		checkMultiMoveRenameFailure();

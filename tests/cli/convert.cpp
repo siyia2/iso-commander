@@ -228,6 +228,18 @@ namespace isocmd_tests::cli {
 		cli.run("c2iso: reject explicitly named image link", 1, {"c2iso", "linked.img"});
 		CHECK(ExpectedText("is a symbolic link, skipping.").presentIn(r.err));
 		CHECK(!fs::exists(output) && !fs::exists("linked_img.iso"));
+		cli.run("c2iso: silent explicit image link rejection", 1, {"c2iso", "--silent", "linked.img"});
+		CHECK(r.expectQuiet());
+		CHECK(!fs::exists(output) && !fs::exists("linked_img.iso"));
+		const auto target = absoluteName("protected.iso");
+		writeFile(target, "protected");
+		fs::create_symlink(target, output);
+		cli.run("c2iso: preserve destination link and target", 0, {"c2iso", "--silent", sample});
+		CHECK(r.expectQuiet());
+		CHECK(fs::is_symlink(output) && fs::read_symlink(output) == target);
+		CHECK_EQ(readFile(target), "protected");
+		CHECK(fs::remove(output));
+		CHECK(fs::remove(target));
 		cli.run("c2iso: accept explicit directory link", 0, {"c2iso", "--silent", "images/alias"});
 		CHECK(r.expectQuiet());
 		CHECK_EQ(readFile(output), readFile("expected.iso"));

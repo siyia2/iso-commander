@@ -230,6 +230,7 @@ namespace isocmd_tests {
 			fs::create_directories(sibling);
 			fs::create_directories(target / "deep");
 			fs::create_directory_symlink(target, parent / "linked");
+			fs::create_directory_symlink(parent, parent / "cycle");
 			fs::create_symlink(target / "another.mdf", parent / "alias.mdf");
 			fs::create_symlink("loop.mdf", parent / "loop.mdf");
 			fs::create_symlink("missing", parent / "broken.mdf");
@@ -521,6 +522,32 @@ namespace isocmd_tests {
 		}
 	} // namespace
 
+	/** @brief Enforce file-link exclusion and explicit directory-alias traversal. */
+	void symlinkPolicy() {
+		testExplicitSymlinkPaths();
+		SearchCacheRestore restore;
+		TempDir tmp;
+		const auto root = tmp.path / "scan", target = tmp.path / "target";
+		fs::create_directories(root);
+		fs::create_directories(target);
+		writeFile(root / "regular.iso", "iso");
+		writeFile(target / "disc.iso", "iso");
+		fs::create_symlink(target / "disc.iso", root / "link.iso");
+		fs::create_symlink("missing", root / "broken.iso");
+		fs::create_symlink("loop.iso", root / "loop.iso");
+		fs::create_directory_symlink(root, root / "cycle");
+		fs::create_directory_symlink(target, root / "alias");
+		std::vector<std::string> files;
+		std::atomic<std::size_t> total{0};
+		std::mutex mutex;
+		discoverIsoFiles(root, files, total, mutex, -1, false);
+		CHECK(files == std::vector<std::string>{(root / "regular.iso").string()});
+		files.clear();
+		discoverIsoFiles(root / "alias", files, total, mutex, -1, false);
+		CHECK(files == std::vector<std::string>{(root / "alias/disc.iso").string()});
+		CHECK(fs::is_symlink(root / "link.iso") && readFile(target / "disc.iso") == "iso");
+	}
+
 	/**
 	 * @brief Exercise headless search backends and notifications.
 	 */
@@ -529,7 +556,6 @@ namespace isocmd_tests {
 		testExtensionMatching();
 		testUncachedImageDiscovery();
 		testInterleavedNestedPaths();
-		testExplicitSymlinkPaths();
 		testWorkerMergeDeduplication();
 		testSharedCacheSnapshot();
 		SearchBackendFixture fixture;

@@ -33,6 +33,9 @@ namespace isocmd_tests::cli {
 		CHECK_EQ(reject("invalid target", {valid, "/dev/null"}), Args{device});
 		const auto link = absoluteName("linked.iso");
 		CHECK_EQ(reject("linked image", {link, "/dev/null"}), Args{" • '" + link + "' is not a regular file.", device});
+		const auto broken = absoluteName("broken-source.iso");
+		if (!fs::is_symlink(broken)) { fs::create_symlink("missing-source.iso", broken); }
+		CHECK_EQ(reject("broken linked image", {broken, "/dev/null"}), Args{" • '" + broken + "' is not a regular file.", device});
 		const auto absent = " • '" + missing + "' is not a regular file.";
 		const auto invalid = " • '" + wrong + "' is not an ISO file.";
 		const auto errors = reject("multiple errors", {missing, wrong, empty, "/dev/null", "/dev/null", "/dev/null"});
@@ -66,6 +69,8 @@ namespace isocmd_tests::cli {
 		cli.run("mount: reject file link", 1, {"mount", absoluteName("mount-link.iso")});
 		CHECK(ExpectedText("is a symbolic link, skipping.").presentIn(r.err));
 		CHECK(ExpectedText("No ISO files to mount.").presentIn(r.out));
+		cli.run("mount: silent file link", 1, {"mount", "--silent", absoluteName("mount-link.iso")});
+		CHECK(r.expectQuiet());
 		cli.run("mount: invalid image", 1, {"mount", absoluteName("bad.iso")});
 		CHECK(hasRecord(r.out, "✗ mount: ", "bad.iso", "{badFS}"));
 		checkSummary(r.out, 0, 1, 0, "Mount");
@@ -96,7 +101,21 @@ namespace isocmd_tests::cli {
 		cli.run("umount: mixed all", 1, {"umount", "all", point.string()});
 		CHECK_EQ(matchingLines(r.err, "Error:"), Args{"Error: 'all' must be used as the sole unmount argument."});
 		CHECK(ExpectedText("").matches(r.rawOut) && readFile(point / "marker.txt") == "isocmd mount test\n");
-		cli.run("umount: success", 0, {"umount", point.string()});
+		const auto outside = fs::path(absoluteName("empty-mount-input"));
+		const auto outsideAlias = fs::path("/mnt/ISOs/outside-alias");
+		fs::create_directory_symlink(outside, outsideAlias);
+		for (const std::string action : {"umount", "unmount"}) {
+			cli.run(action + ": reject outside alias", 1, {action, outsideAlias.string()});
+			CHECK(ExpectedText("is not allowed.").presentIn(r.err));
+			cli.run(action + ": silent outside alias", 1, {action, "--silent", outsideAlias.string()});
+			CHECK(r.expectQuiet() && fs::is_symlink(outsideAlias) && fs::is_directory(outside));
+			CHECK(readFile(point / "marker.txt") == "isocmd mount test\n");
+		}
+		CHECK(fs::remove(outsideAlias));
+		const auto alias = absoluteName("mount-point-alias");
+		fs::create_directory_symlink(point, alias);
+		cli.run("umount: success through alias", 0, {"umount", alias});
+		CHECK(fs::is_symlink(alias) && fs::remove(alias));
 		CHECK(ExpectedText("Located 1 mount point; Attempting to unmount...").presentIn(r.out));
 		CHECK(ExpectedText("✓ umount: " + point.string()).presentIn(r.out));
 		checkSummary(r.out, 1, 0, 0, "Unmount");

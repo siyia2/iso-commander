@@ -41,6 +41,14 @@ namespace isocmd_tests {
 		const auto alias = paths.dev/"disk/by-id/usb-test";
 		fs::create_symlink(paths.dev/"sda", alias);
 		CHECK(isRemovableUsbDevice(a, paths) && isRemovableUsbDevice(alias.string(), paths));
+		for (const auto* target : {"sdb", "sda1", "missing", "disk/by-id/usb-test"}) {
+			CHECK(fs::remove(alias));
+			fs::create_symlink(paths.dev/target, alias);
+			CHECK(!isRemovableUsbDevice(alias.string(), paths));
+		}
+		CHECK(fs::remove(alias));
+		fs::create_symlink("../../sda", alias);
+		CHECK(isRemovableUsbDevice(alias.string(), paths));
 		for (const auto* name : {"sdb", "sdc", "sdd", "sde", "sda1", "testa", "xvda", "missing"}) {
 			CHECK(!isRemovableUsbDevice((paths.dev/name).string(), paths));
 		}

@@ -236,7 +236,7 @@ namespace isocmd_tests {
 			CHECK(readFile(src) == "modified source" && readFile(dst) == "previous");
 		}
 
-		enum class Change { Grow, Shrink, Replace, Rewrite, Destination };
+		enum class Change { Grow, Shrink, Replace, Rewrite, Destination, SourceLink };
 		thread_local fs::path raceSource, raceDestination;
 		thread_local Change change;
 
@@ -244,6 +244,11 @@ namespace isocmd_tests {
 		void changeDuringCopy() {
 			if (change == Change::Destination) {
 				writeFile(raceDestination, "other writer");
+				return;
+			}
+			if (change == Change::SourceLink) {
+				fs::rename(raceSource, raceSource.string() + ".original");
+				fs::create_symlink(raceSource.string() + ".original", raceSource);
 				return;
 			}
 			if (change == Change::Replace) {
@@ -281,6 +286,15 @@ namespace isocmd_tests {
 			CHECK_EQ(result.imported, scenario == Change::Destination ? 1u : 0u);
 			CHECK(entries(dir) == 1);
 			CHECK_EQ(readFile(raceDestination), overwrite ? "previous" : "other writer");
+			if (scenario == Change::SourceLink) {
+				CHECK(fs::is_symlink(raceSource) && readFile(raceSource) == payload);
+				CHECK(readFile(raceSource.string() + ".original") == payload);
+				const auto retry = transfer(raceSource, dir.string(), op, true);
+				CHECK(!retry.done && retry.failed == 1 && fs::is_symlink(raceSource));
+				CHECK(readFile(raceDestination) == "previous");
+				fs::remove(raceDestination);
+				return;
+			}
 			const auto retained = readFile(raceSource);
 			if (overwrite) {
 				CHECK(!retained.empty() && retained == std::string(retained.size(), 'r'));
@@ -295,7 +309,7 @@ namespace isocmd_tests {
 
 		/** @brief Exercise fallbacks after the initial destination check has already succeeded. */
 		void transferRaces(const fs::path& dir, FileOperation op) {
-			for (auto scenario : {Change::Grow, Change::Shrink, Change::Replace, Change::Rewrite, Change::Destination}) {
+			for (auto scenario : {Change::Grow, Change::Shrink, Change::Replace, Change::Rewrite, Change::Destination, Change::SourceLink}) {
 				transferRace(dir, op, scenario);
 			}
 		}

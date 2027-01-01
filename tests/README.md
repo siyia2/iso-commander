@@ -520,7 +520,8 @@ tests/
 | Unit: USB mappings | Multiple targets per ISO, duplicate canonical paths, malformed and missing mappings, permissions, non-USB rejection and capacity checks |
 | Dedicated converters | Byte-exact CCD, MDF, NRG, DAA, GBI, UIF, B5I, BWI, CDI and PDI output, sector layouts, DAA chunk types, counters and pre-cancellation |
 | Unit: database | Persistence, merge counts, unreadable snapshots, overlapping concurrent writers, stale-entry and symbolic file link removal, linked parent directories and inaccessible-path retention, configurable byte limit, deferred shrinking and oldest-entry eviction |
-| Unit: search backends | All eight image cache kinds, case-insensitive extensions, nested and repeated paths (including interleaved siblings, similarly named directories and explicit symlink roots), cache deduplication including preexisting discovery entries, progress cadence, raw filesystem error and cancellation notifications, cancellation during traversal and at final progress with existing cache preservation and successful retry across all eight cache kinds, headless ISO traversal, single ISO/image visits with errors before or after explicit descendants |
+| Unit: symlink policy | ISO and image file-link exclusion, broken and circular links, implicit directory-link exclusion and explicit directory-alias traversal; database tests also cover replacement of an indexed ISO with a symlink |
+| Unit: search backends | All eight image cache kinds, case-insensitive extensions, nested and repeated paths (including interleaved siblings and similarly named directories), cache deduplication including preexisting discovery entries, progress cadence, raw filesystem error and cancellation notifications, cancellation during traversal and at final progress with existing cache preservation and successful retry across all eight cache kinds, headless ISO traversal, single ISO/image visits with errors before or after explicit descendants |
 | Unit: thread pool | Exactly-once execution, 1–16 workers, concurrent producers, move-only values, inline/heap callable lifetime and ownership, throwing-move fallback, futures, exceptions, nested tasks, live resizing and shutdown; shared batch scope-exit waiting and successful/failed/skipped/cancelled snapshot counts |
 | Unit: USB utilities | ISO 9660/UDF and Windows signature detection (including the 8 MiB scan boundary), CRC-64 reference vector and readback, latched cancellation, progress moves and aligned buffers |
 | Unit: USB busy | Synthetic in-flight counters, mounted/busy status priority, shared mount snapshot consistency, fresh validation and drain reservations |
@@ -528,7 +529,7 @@ tests/
 | Unit: USB monitor | USB block uevent filtering, malformed and truncated fields, synthetic timestamps for status updates, fallback discovery and missed-event recovery |
 | Unit: device discovery | Synthetic sysfs/dev/proc fixtures, USB ancestry, removable flag, ignored device names, symlink aliases (including unexpected enumeration aliases), malformed removable attributes, whitespace-delimited mount sources, model and partition mount detection, same-path disk generation changes and missing/malformed `diskseq` fallback |
 | Unit: history | Independent folder and filter histories, newest-entry deduplication, limits, disabled history, missing/empty files |
-| CLI | Version/parser errors on stderr; conversion discovery, depth, deduplication, symlink exclusion, success, existing output skip and database registration (including silent and mixed batches), backend failure and cleanup, mixed validation/backend batches, final progress status, per-file messages and summary counters; raw silent output; exact ISO bytes; unprivileged permission errors for mount/unmount/write even in silent mode |
+| CLI | Version/parser errors on stderr; conversion discovery, depth, deduplication, symlink exclusion, success, existing output skip and database registration (including silent and mixed batches), backend failure and cleanup, mixed validation/backend batches, final progress status, per-file messages and summary counters; raw silent output including explicit image-link rejection; preservation of conversion destination symlinks and their targets; exact ISO bytes; unprivileged permission errors for mount/unmount/write even in silent mode |
 | Integration: filesystem | Actual copy/move/delete, copy and failed publication near the Linux path length limit, rejection of stale symlink selections during copy, move and delete, source aliases in overwrite and mixed-destination moves, symlink replacement, independent hardlink copies, copy under a shared directory lock, preservation of unmarked v2 and v3 filenames, preservation of existing `.part` files and symlinks during copy, overwrite, failed publication and move fallback, counters, callbacks, missing source, failed rename cleanup, scan depth and directory symlinks; database eligibility for existing regular destinations, mixed batches, semicolon filenames, cancellation and non-regular conflicts |
 | Integration: cancellation | Real SIGINT handler, pre-cancelled copy/move/delete/scan, active FIFO-fed copy cancellation, active partial protection, real SIGKILL after one chunk, one scan per directory per batch across aliases, marked recovery in the next batch or unmarked preservation without filesystem support, preservation of existing partial files and cleanup of temporary output and recovery |
 | Integration: USB writer | Invalid ISO, rejection of regular-file target, Windows copy engine (file bytes, directories, empty files, early EOF, missing file, cancellation) |
@@ -745,3 +746,18 @@ The unit and converter launchers use `sh`. The privileged Write2USB launcher
 requires Bash. The C++ diagnostic self-test runs under
 `make test-unit` and checks source locations, command hints, normalization
 and preservation of the raw output streams.
+
+### Symlink policy coverage across suites
+
+`make test-unit` covers discovery, database cleanup, and synthetic device aliases
+(including relative by-id aliases, non-removable targets, partitions, broken links
+and cycles). `make test-integration` covers stale source links in copy/move/delete,
+copy/move destination links with and without overwrite, preservation of unrelated
+link targets, and deterministic source replacement by a symlink during a short
+write using the existing fault-injection hook (copy and cross-device move).
+`make test-privileged` covers explicit mount source link rejection in both verbosity
+modes, unmount through an alias to an allowed mount point, rejection of absolute
+aliases outside the managed mount tree, and Write2USB source link rejection
+(including broken links). Existing target snapshot tests exercise stale USB
+identities and disappearing aliases on disposable loop devices. These tests
+cover selected race windows, not every possible concurrent pathname mutation.

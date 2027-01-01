@@ -115,6 +115,9 @@ namespace isocmd_tests {
 	 */
 	void searchBackends();
 
+	/** @brief Exercise the filesystem symlink policy. */
+	void symlinkPolicy();
+
 	/**
 	 * @brief Exercise USB discovery and mount classification.
 	 */
@@ -196,6 +199,7 @@ int main(int argc, char** argv) {
 								{"move-only task ownership and lifetime", taskLifetime},
 								{"database persistence and concurrent updates", database},
 								{"headless search backends and notifications", searchBackends},
+								{"symlink policy", symlinkPolicy},
 								{"USB discovery and mount classification", deviceDiscovery},
 								{"USB event filtering and refresh deadlines", deviceMonitor},
 								{"USB mounted and busy indicators", usbBusyIndicators},
