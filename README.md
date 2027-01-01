@@ -29,8 +29,8 @@ Mount ISOs, convert images, write bootable USB drives — done right
 > `.bin` · `.img`  · `.daa` · `.gbi` · `.mdf` · `.nrg` · `.uif` · `.b5i` · `.bwi` · `.cdi` · `.pdi`
 
 ### Notes
-- Run `isocmd` as a regular user. The menu uses `sudo` for mounting, unmounting and USB writing
-- CLI commands `mount`, `umount` and `w2usb` require root
+- Run `isocmd` as a regular user. Interactive mounting, unmounting and USB writing request root access through `sudo`
+- CLI commands `mount`, `umount` and `w2usb` require explicit root access
 - ISO files are mounted under `/mnt/ISOs/`
 - Converted files are saved alongside the source image
 - Config: `~/.config/isocmd/config` — Database: `~/.local/share/isocmd/database/`
