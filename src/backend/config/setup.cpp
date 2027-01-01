@@ -22,6 +22,7 @@ namespace ConfigCache {
 		struct CacheState {
 			std::map<std::string, std::string> values;
 			std::string path;
+			bool readFailed = false;
 		};
 
 		CacheState state;
@@ -47,6 +48,7 @@ namespace ConfigCache {
 	void clear() {
 		state.values.clear();
 		state.path.clear();
+		state.readFailed = false;
 	}
 } // namespace ConfigCache
 
@@ -202,6 +204,10 @@ namespace {
 
 /** @brief Serialize the canonical settings before creating the replacement file. */
 bool writeConfig(const std::string& configPath, const std::map<std::string, std::string>& config) {
+	// Never persist fallback values over settings we could not read completely.
+	if (ConfigCache::matches(configPath) && ConfigCache::state.readFailed) {
+		return false;
+	}
 	std::ostringstream outFile;
 	outFile << "############################################################\n# ISO COMMANDER'S CONFIGURATION FILE                        #\n############################################################\n\n";
 	for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
@@ -268,16 +274,23 @@ void syncCache(const std::string& filePath) {
 			config[key] = trim(line.substr(eq + 1));
 		}
 		std::error_code ec;
-		readable = file.is_open() ? file.eof() && !file.bad() : !fs::exists(filePath, ec) && !ec;
+		readable = file.is_open() ? file.eof() && !file.bad()
+			: fs::symlink_status(filePath, ec).type() == fs::file_type::not_found &&
+				ec == std::errc::no_such_file_or_directory;
 	}
 	const bool repaired = repairSettings(config);
 	ConfigCache::replace(filePath, std::move(config));
+	ConfigCache::state.readFailed = !readable;
 	if ((rewrite || repaired) && readable) {
 		writeConfig(filePath, ConfigCache::values());
 	}
 }
 
 void applyDatabaseLimit(const std::map<std::string, std::string>& cache) {
+	if (ConfigCache::state.readFailed) {
+		GlobalState::maxDatabaseSize.store(0, std::memory_order_relaxed);
+		return;
+	}
 	const auto it = cache.find("database_limit");
 	const auto* entry = findConfigEntry("database_limit");
 	const auto mib = it != cache.end() && entry && entry->validate(it->second)
@@ -348,9 +361,11 @@ bool paginationSet(const std::string& filePath) {
 
 void readUserConfigLists(const std::string& filePath) {
 	fs::path configFilePath(filePath);
-	if (GlobalState::safeStatePath(configFilePath) && !configFilePath.parent_path().empty() &&
-		!fs::exists(configFilePath.parent_path())) {
-		fs::create_directories(configFilePath.parent_path());
+	if (GlobalState::safeStatePath(configFilePath) && !configFilePath.parent_path().empty()) {
+		std::error_code ec;
+		if (!fs::exists(configFilePath.parent_path(), ec) && !ec) {
+			fs::create_directories(configFilePath.parent_path(), ec);
+		}
 	}
 
 	syncCache(filePath);

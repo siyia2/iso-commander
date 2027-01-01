@@ -35,6 +35,9 @@ Values: on, off. Default: off.
 Maximum serialized ISO database size in MiB, including newline separators.
 Each database rewrite keeps the newest complete entries that fit.
 Lowering the limit leaves the existing file intact until the next rewrite.
+If an existing configuration cannot be read completely, rewrites larger
+than 1 MiB fail without replacing the database. Restore configuration
+access and restart to use the configured limit.
 Range: 1\-64. Default: 1.
 .SS Appearance
 .TP

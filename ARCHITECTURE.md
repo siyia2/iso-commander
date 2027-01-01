@@ -319,7 +319,10 @@ Database settings include `auto_import` (formerly `auto_update`) and
 `database_limit` (1–64 MiB, default 1). CLI and interactive writers
 read the atomic byte limit once per rewrite and retain the newest complete
 rows that fit, including newline separators. Changing the limit alone leaves
-the database untouched. Pagination belongs to Display. History shows
+the database untouched. An incomplete or failed configuration read publishes
+zero internally. Writers then reject rewrites above 1 MiB before removing
+any rows, and settings cannot overwrite the unreadable configuration.
+A missing configuration uses the normal default. Pagination belongs to Display. History shows
 `folder_path_history_lines` as `folder` and `filter_history_lines` as `filter`.
 A zero limit disables prompt recall and saving for that history while preserving
 its file. Automatic imports and manual refreshes can still scan saved folders.

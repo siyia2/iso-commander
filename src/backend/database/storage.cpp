@@ -115,11 +115,13 @@ static std::size_t checkPathsParallel(
 
 /**
  * @brief Keeps the newest complete entries within the serialized database byte limit.
- * @return Serialized size, including one newline per retained path.
+ * @return Serialized size including newlines, or no value if trimming would require an unknown limit.
  */
 template <class Row>
-static std::size_t trimCacheToByteLimit(std::vector<Row>& cache) {
-	const auto limit = GlobalState::maxDatabaseSize.load(std::memory_order_relaxed);
+static std::optional<std::size_t> trimCacheToByteLimit(std::vector<Row>& cache) {
+	const auto configured = GlobalState::maxDatabaseSize.load(std::memory_order_relaxed);
+	// All valid limits allow at least 1 MiB. Never evict rows based on that fallback.
+	const auto limit = configured ? configured : 1024 * 1024;
 	std::size_t remaining = limit;
 	auto first = cache.end();
 	while (first != cache.begin()) {
@@ -131,6 +133,9 @@ static std::size_t trimCacheToByteLimit(std::vector<Row>& cache) {
 		first = previous;
 	}
 
+	if (!configured && first != cache.begin()) {
+		return std::nullopt;
+	}
 	cache.erase(cache.begin(), first);
 	return limit - remaining;
 }
@@ -212,8 +217,12 @@ namespace {
 	template <class Row>
 	bool atomicWriteCache(const std::filesystem::path& path, std::vector<Row>& rows, DatabaseWrite mode,
 		const std::atomic<bool>* cancelled = nullptr) {
+		const auto bytes = trimCacheToByteLimit(rows);
+		if (!bytes) {
+			return false;
+		}
 		std::string output;
-		output.reserve(trimCacheToByteLimit(rows));
+		output.reserve(*bytes);
 		for (const auto& row : rows) {
 			output += row;
 			output += '\n';

@@ -50,7 +50,7 @@ export {
 		/** @brief Maximum number of retained filter history entries. */
 		inline int MAX_HISTORY_PATTERN_LINES = 15;
 
-		/** @brief Database byte limit including newlines, shared with background writers. */
+		/** @brief Database byte limit including newlines, shared with background writers. Zero forbids eviction after a config read failure. */
 		inline std::atomic<std::size_t> maxDatabaseSize{1024 * 1024};
 	} // namespace GlobalState
 }

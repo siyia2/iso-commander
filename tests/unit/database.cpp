@@ -63,6 +63,48 @@ namespace isocmd_tests {
 		fs::remove(GlobalState::databaseFilePath);
 	}
 
+	/** @brief A failed config read must never authorize eviction during import or cleanup. */
+	static void testUnreadableDatabaseLimit() {
+		TempDir tmp;
+		const auto config = (tmp.path / "config").string();
+		const auto& db = GlobalState::databaseFilePath;
+		const auto existing = (tmp.path / "kept.iso").string();
+		writeFile(existing, "iso");
+		writeFile(config, "database_limit = 4\n");
+		fs::permissions(config, fs::perms::none);
+		readUserConfigLists(config);
+		CHECK(GlobalState::maxDatabaseSize == 0);
+		CHECK(saveToDatabase({existing}).status == DatabaseSaveStatus::Updated);
+
+		std::string seed;
+		const auto line = existing + '\n';
+		while (seed.size() <= 1024 * 1024) {
+			seed += line;
+		}
+		seed += (tmp.path / "missing.iso").string() + '\n';
+		writeFile(db, seed);
+		CHECK(saveToDatabase({"/new.iso"}).status == DatabaseSaveStatus::Failed);
+		CHECK_EQ(readFile(db), seed);
+		removeNonExistentPathsFromDatabase();
+		CHECK_EQ(readFile(db), seed);
+
+		fs::permissions(config, fs::perms::owner_all);
+		CHECK(flushCache(config).has_value());
+		CHECK_EQ(readFile(config), "database_limit = 4\n");
+		ConfigCache::clear();
+		readUserConfigLists(config);
+		CHECK(GlobalState::maxDatabaseSize == 4 * 1024 * 1024);
+		CHECK(saveToDatabase({"/new.iso"}).added == 1);
+		CHECK_EQ(readFile(db), seed + "/new.iso\n");
+		fs::remove(db);
+
+		ConfigCache::clear();
+		fs::remove(config);
+		readUserConfigLists(config);
+		CHECK(GlobalState::maxDatabaseSize == 1024 * 1024);
+		ConfigCache::clear();
+	}
+
 	/**
 	 * @brief Check which entries survive cleanup of an oversized database.
 	 */
@@ -305,6 +347,7 @@ namespace isocmd_tests {
 		testLinkedRows();
 		testDatabaseByteLimit();
 		testOversizedDatabaseCleanup();
+		testUnreadableDatabaseLimit();
 		testRefreshReport();
 		testDatabaseLockFailure();
 		testDatabaseReadFailure();

@@ -152,10 +152,9 @@ static void displayStatistics(
 
 			printHeading("Cached Entries");
 			const auto strings = GlobalCaches::transformationCache.size() + GlobalCaches::cachedParsesForUmount.size();
-			printCache("STR", tc.stringCache, strings, 3);
+			printCache("STR", tc.stringCache, strings, 7);
 			std::cout << "\n";
-			printCache("ISO", tc.databaseLabel, isoListStore.view().size(), 3);
-			std::cout << "\n";
+			printCache("ISO", tc.databaseLabel, isoListStore.view().size(), 7);
 
 			for (const auto& info : imageFormats) {
 				printCache(info.label, tc.databasePath, imageCaches.entry(info.format).files.size());

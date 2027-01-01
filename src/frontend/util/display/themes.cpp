@@ -341,7 +341,7 @@ UI::Theme getTheme() {
 
 		.databaseLabel = pick(Green, t.muted),
 		.databasePath = pick(Orange, t.warning),
-		.stringCache = pick(Cyan, t.muted),
+		.stringCache = pick(Cyan, t.alternateIndex),
 
 		.completionHint = pick(Yellow, t.accent),
 		.completionAction = pick(Purple, t.accent),
