@@ -220,6 +220,23 @@ bool writeConfig(const std::string& configPath, const std::map<std::string, std:
 	return outFile && publishConfig(configPath, outFile.view());
 }
 
+/** @brief Recover capacity from the serialized database size without reading its contents. */
+static std::string recoveredCapacity(const ConfigEntry& entry) {
+	const auto& path = GlobalState::databaseFilePath;
+	std::error_code ec;
+	if (!GlobalState::safeStatePath(path) || !fs::is_regular_file(path, ec)) {
+		return entry.defaultValue;
+	}
+	const auto bytes = fs::file_size(path, ec);
+	if (ec) {
+		return entry.defaultValue;
+	}
+	constexpr std::uintmax_t mib = 1024 * 1024;
+	const auto rounded = bytes / mib + (bytes % mib != 0);
+	return std::to_string(std::clamp(rounded, static_cast<std::uintmax_t>(entry.minValue),
+		static_cast<std::uintmax_t>(entry.maxValue)));
+}
+
 /** @brief Restore defaults for missing or invalid settings. */
 static bool repairSettings(std::map<std::string, std::string>& config) {
 	bool repaired = false;
@@ -240,7 +257,7 @@ static bool repairSettings(std::map<std::string, std::string>& config) {
 		if (it != config.end() && entry.validate(it->second)) {
 			continue;
 		}
-		config[entry.key] = entry.defaultValue;
+		config[entry.key] = entry.key == "capacity" ? recoveredCapacity(entry) : entry.defaultValue;
 		repaired = true;
 	}
 	return repaired;

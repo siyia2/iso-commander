@@ -322,7 +322,9 @@ rows that fit, including newline separators. Changing the capacity alone leaves
 the database untouched. An incomplete or failed configuration read publishes
 zero internally. Writers then reject rewrites above 1 MiB before removing
 any rows, and settings cannot overwrite the unreadable configuration.
-A missing configuration uses the normal default. Pagination belongs to Display. History shows
+A missing or invalid capacity is recovered from the existing database size, rounded
+up to whole MiB and clamped to 1–64; a new database defaults to 1 MiB.
+Explicit resets still use 1 MiB. Pagination belongs to Display. History shows
 `folder_path_history_lines` as `folder` and `filter_history_lines` as `filter`.
 A zero limit disables prompt recall and saving for that history while preserving
 its file. Automatic imports and manual refreshes can still scan saved folders.

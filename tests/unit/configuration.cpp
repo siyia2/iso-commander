@@ -9,6 +9,7 @@
 
 import isocmd.backend.config.settings;
 import isocmd.backend.config.display;
+import isocmd.backend.config.paths;
 import isocmd.backend.threadpool.threadCaps;
 import isocmd.backend.threadpool.threadpool;
 import isocmd.frontend.util.display.diagnostics;
@@ -184,6 +185,40 @@ namespace isocmd_tests {
 		CHECK_EQ(readFile(file), canonical + "# custom note\n");
 	}
 
+	/** @brief Recover missing or invalid capacity without overriding a valid setting. */
+	static void verifyCapacityRecovery(const std::string& file) {
+		constexpr std::uintmax_t mib = 1024 * 1024;
+		const auto& db = GlobalState::databaseFilePath;
+		CHECK(!fs::exists(db));
+		fs::create_directories(GlobalState::databaseDirectory);
+		{ std::ofstream out(db); CHECK(out.good()); }
+		for (const auto& [bytes, expected] : std::vector<std::pair<std::uintmax_t, int>>{
+			{0, 1}, {mib - 1, 1}, {mib, 1}, {mib + 1, 2}, {2 * mib, 2},
+			{2 * mib + 1, 3}, {64 * mib, 64}, {64 * mib + 1, 64}}) {
+			fs::resize_file(db, bytes);
+			for (const auto* setting : {"", "capacity = 0\n", "capacity = 65\n", "capacity = invalid\n"}) {
+				fs::remove(file);
+				if (*setting) { std::ofstream out(file); out << setting; }
+				ConfigCache::clear();
+				syncCache(file);
+				CHECK(ConfigCache::values().at("capacity") == std::to_string(expected));
+				CHECK(readFile(file).contains("capacity = " + std::to_string(expected) + "\n"));
+				CHECK(fs::file_size(db) == bytes);
+			}
+		}
+		for (const auto* setting : {"capacity = 2\n", "database_limit = 2\n"}) {
+			{ std::ofstream out(file); out << setting; }
+			ConfigCache::clear();
+			syncCache(file);
+			CHECK(ConfigCache::values().at("capacity") == "2");
+		}
+		fs::remove(db);
+		fs::remove(file);
+		ConfigCache::clear();
+		syncCache(file);
+		CHECK(ConfigCache::values().at("capacity") == "1");
+	}
+
 	/** @brief Apply pool settings immediately to the existing shared pool, including reset. */
 	static void verifyLiveThreadCap() {
 		auto& pool = getStaticThreadPool();
@@ -240,5 +275,6 @@ namespace isocmd_tests {
 		CHECK(formatConfigDiagnostic(*failure).find("Error: Unable to access configuration file: ") != std::string::npos);
 		CHECK(formatConfigDiagnostic(*failure).find(tmp.path.string()) != std::string::npos);
 		CHECK(!flushCache(file));
+		verifyCapacityRecovery(file);
 	}
 } // namespace isocmd_tests

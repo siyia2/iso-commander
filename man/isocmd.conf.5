@@ -38,7 +38,9 @@ Lowering the limit leaves the existing file intact until the next rewrite.
 If an existing configuration cannot be read completely, rewrites larger
 than 1 MiB fail without replacing the database. Restore configuration
 access and restart to use the configured limit.
-Range: 1\-64. Default: 1.
+A missing or invalid capacity is recovered from the existing database size,
+rounded up to whole MiB and bounded to the supported range.
+Range: 1\-64. Default: 1 for a new database or explicit reset.
 .SS Appearance
 .TP
 .B base
