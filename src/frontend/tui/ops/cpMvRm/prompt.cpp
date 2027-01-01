@@ -294,7 +294,7 @@ static bool chooseDestination(const Entries& entries, const std::string& prompt,
 		}
 		if (!turning) {
 			filterHistory = false;
-			loadHistory(HistoryKind::FolderPath);
+			loadHistory(HistoryKind::Folder);
 		}
 	};
 

@@ -108,7 +108,7 @@ namespace {
 	/**
 	 * @brief Wait for background import to finish before requesting a list refresh.
 	 */
-	void refreshListAfterAutoUpdate(const std::shared_ptr<RefreshState>& state) {
+	void refreshListAfterImport(const std::shared_ptr<RefreshState>& state) {
 		auto& workers = state->workers;
 		std::unique_lock lock(workers.importMutex);
 		do {
@@ -236,7 +236,7 @@ namespace {
 				return;
 			}
 			try {
-				std::thread(refreshListAfterAutoUpdate, state).detach();
+				std::thread(refreshListAfterImport, state).detach();
 			} catch (...) {
 				state->workers.isWatcherRunning.store(false);
 				throw;

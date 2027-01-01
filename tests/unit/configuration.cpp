@@ -28,6 +28,10 @@ namespace isocmd_tests {
 			CHECK(keys.insert(entry.key).second);
 			CHECK(entry.validate(entry.defaultValue));
 		}
+		const auto* limit = findConfigEntry("database_limit");
+		CHECK(limit && limit->defaultValue == "1");
+		CHECK(limit->validate("1") && limit->validate("64"));
+		CHECK(!limit->validate("0") && !limit->validate("65"));
 		const auto* checksum = findConfigEntry("checksum_verification");
 		CHECK(checksum && checksum->defaultValue == "off");
 		CHECK(checksum->validate("on") && checksum->validate("off"));
@@ -52,7 +56,10 @@ namespace isocmd_tests {
 			if (section == "Write2USB") {
 				usbKeys.push_back(entry.key);
 			}
-			if (entry.key == "write2usb_list" || entry.key == "filenames_only") {
+			if (entry.key == "database_limit" || entry.key == "auto_import") {
+				CHECK(section == "General");
+			}
+			if (entry.key == "pagination" || entry.key == "write2usb_list" || entry.key == "filenames_only") {
 				CHECK(section == "Display");
 			}
 		}
@@ -64,10 +71,13 @@ namespace isocmd_tests {
 	 * @brief Verify that invalid and missing settings are repaired without losing valid entries.
 	 */
 	static void verifyConfigRepair(const std::string& file) {
-		{ std::ofstream out(file); out << "pagination = 000\nauto_update = on\ntheme = invalid\n"; }
+		{ std::ofstream out(file); out << "pagination = 000\nauto_update = on\ndatabase_limit = 65\ntheme = invalid\n"; }
 		syncCache(file);
 		CHECK(ConfigCache::values().at("pagination") == "25");
-		CHECK(ConfigCache::values().at("auto_update") == "on");
+		CHECK(readUserConfigUpdates(file));
+		CHECK(!ConfigCache::values().contains("auto_update"));
+		CHECK(ConfigCache::values().at("database_limit") == "1");
+		CHECK(readFile(file).contains("auto_import = on\n"));
 		CHECK(ConfigCache::values().at("theme") == "original");
 		CHECK(ConfigCache::values().at("checksum_verification") == "off");
 		CHECK(!write2usbChecksumEnabled());
@@ -142,6 +152,13 @@ namespace isocmd_tests {
 		ConfigCache::clear();
 		syncCache(file);
 		CHECK(ConfigCache::values().at("pagination") == "37");
+		verifyConfigOrder(file);
+		{
+			std::ofstream out(file, std::ios::app);
+			out << "auto_update = off\nstartup_import = off\ndatabase_limit_mib = 8\n";
+		}
+		ConfigCache::clear();
+		CHECK(readUserConfigUpdates(file));
 		verifyConfigOrder(file);
 		const auto canonical = readFile(file);
 		{

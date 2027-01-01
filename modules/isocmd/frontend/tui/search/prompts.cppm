@@ -13,7 +13,7 @@ import isocmd.backend.converters.shared.imageFormat;
 
 export {
 	/**
-	 * @brief Interactive recursive import using FolderPath history.
+	 * @brief Interactive recursive import using folder history.
 	 */
 	void refreshForDatabase();
 

@@ -119,7 +119,8 @@ static std::size_t checkPathsParallel(
  */
 template <class Row>
 static std::size_t trimCacheToByteLimit(std::vector<Row>& cache) {
-	std::size_t remaining = GlobalState::maxDatabaseSize;
+	const auto limit = GlobalState::maxDatabaseSize.load(std::memory_order_relaxed);
+	std::size_t remaining = limit;
 	auto first = cache.end();
 	while (first != cache.begin()) {
 		const auto previous = std::prev(first);
@@ -131,7 +132,7 @@ static std::size_t trimCacheToByteLimit(std::vector<Row>& cache) {
 	}
 
 	cache.erase(cache.begin(), first);
-	return GlobalState::maxDatabaseSize - remaining;
+	return limit - remaining;
 }
 
 namespace {
@@ -483,12 +484,12 @@ static ClearResult clearDatabaseFile(const std::string& path) {
 	return closed ? ClearResult::Cleared : ClearResult::Inaccessible;
 }
 
-/** @brief Serialize ISO clears with database replacement and lock histories independently. */
+/** @brief Serialize ISO database clears with replacement. Lock folder and filter history files independently. */
 ClearResult clearDatabase(DatabaseKind kind) {
-	if (kind == DatabaseKind::FolderPath) {
+	if (kind == DatabaseKind::Folder) {
 		return clearDatabaseFile(GlobalState::historyFilePath);
 	}
-	if (kind == DatabaseKind::FilterTerm) {
+	if (kind == DatabaseKind::Filter) {
 		return clearDatabaseFile(GlobalState::filterHistoryFilePath);
 	}
 	std::lock_guard fileLock(dbFileMutex);

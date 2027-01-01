@@ -79,27 +79,29 @@ namespace isocmd_tests {
 				step(term, "\n", inputPrompt);
 				frame = step(term, "*stats\n", returnPrompt);
 				CHECK(has(frame, "=== ISO Database ===") && has(frame, "Entries: 2"));
+				CHECK(has(frame, "Folder Entries: 2/30"));
+				CHECK(has(frame, "Filter Entries: 1/15"));
 				CHECK(has(frame, std::to_string(std::filesystem::file_size(db)) + " B / 1024 KiB ("));
 				step(term, "\n", inputPrompt);
 				checkImportDenial(term, fixture.path/"denied");
-				expectStep(term, "!clr_paths\n", continuePrompt, "FolderPath database cleared successfully.");
+				expectStep(term, "!clr_paths\n", continuePrompt, "Folder history cleared successfully.");
 				CHECK(readFile(paths).empty() && fileLines(db) == expected);
 				CHECK(readFile(filters) == "fixture-filter\n");
 				step(term, "\n", inputPrompt);
-				expectStep(term, "!clr_filter\n", continuePrompt, "FilterTerm database cleared successfully.");
+				expectStep(term, "!clr_filter\n", continuePrompt, "Filter history cleared successfully.");
 				CHECK(readFile(filters).empty() && fileLines(db) == expected);
 				step(term, "\n", inputPrompt);
 				expectStep(term, "!clr\n", continuePrompt, "ISO database cleared successfully.");
 				CHECK(readFile(db).empty());
 				step(term, "\n", inputPrompt);
-				expectStep(term, "!clr_paths\n", continuePrompt, "Error clearing FolderPath database: Already Empty.");
+				expectStep(term, "!clr_paths\n", continuePrompt, "Error clearing folder history: Already Empty.");
 				step(term, "\n", inputPrompt);
 				CHECK(fs::remove(filters));
-				expectStep(term, "!clr_filter\n", continuePrompt, "Error clearing FilterTerm database: Already Empty.");
+				expectStep(term, "!clr_filter\n", continuePrompt, "Error clearing filter history: Already Empty.");
 				CHECK(!fs::exists(filters));
 				step(term, "\n", inputPrompt);
 				CHECK(fs::create_directory(filters));
-				expectStep(term, "!clr_filter\n", continuePrompt, "Error clearing FilterTerm database: File Inaccessible.");
+				expectStep(term, "!clr_filter\n", continuePrompt, "Error clearing filter history: File Inaccessible.");
 				CHECK(fs::remove(filters));
 				writeFile(filters, "");
 				step(term, "\n", inputPrompt);
@@ -213,10 +215,11 @@ namespace isocmd_tests {
 			writeFile(filters, "fixture-filter\n");
 			const auto frame = step(term, "*stats\n", returnPrompt);
 			CHECK(has(frame, "=== ISO Database ===") &&
+				has(frame, "Filter Entries: 1/15") &&
 				has(frame, "=== Cached Entries ===") &&
 				has(frame, "BIN/IMG : 3"));
 			step(term, "\n", inputPrompt);
-			expectStep(term, "!clr_filter\n", continuePrompt, "FilterTerm database cleared successfully.");
+			expectStep(term, "!clr_filter\n", continuePrompt, "Filter history cleared successfully.");
 			CHECK(readFile(filters).empty());
 			step(term, "\n", inputPrompt);
 			CHECK(readFile(db) == originalDb && readFile(paths) == originalPaths);

@@ -149,7 +149,7 @@ namespace {
 		}
 		row("'/'", "                : Filter (! = NOT, ; = OR, & = AND)\n");
 		if (isAtISOListForHelp) {
-			row("'R'", "                : Refresh ISOs from FolderPath history\n");
+			row("'R'", "                : Refresh ISOs from folder history\n");
 		}
 		row("'P'|'C' ", "           : Process|Clear pending indices\n");
 		row("'PgDn'|'PgUp'|'g#' ", ": Pagination Next|Previous|GoTo page");
@@ -176,8 +176,8 @@ namespace {
  *     section 3.
  *   • (@p isUnmount || @p isMount) appends "/All" to the "Pending" label in
  *     section 2 and adds the "'00'" alternative to the pending-indices entry.
- *   • @p isAtISOListForHelp includes the 'R' (Refresh ISO list from
- *     FolderPath history) line in section 3.
+ *   • @p isAtISOListForHelp includes the 'R' (Refresh ISOs from
+ *     folder history) line in section 3.
  *
  * Sections rendered are numbered 1, 2, 3, 4.
  *
@@ -302,8 +302,8 @@ void helpSearches(bool isCpMv, bool ImportISO, bool isCopy) {
 			printSection(tc, "3. Cleanup/Display Commands (↵):", {
 			    "   ", reset, "• ", tc.keysYellow, "'!clr'       ", reset,
 			    ImportISO ? " : Clear IsoDatabase\n" : " : Clear corresponding ImageCache\n",
-			    "   ", reset, "• ", tc.keysYellow, "'!clr_paths' ", reset, " : Clear FolderPath history\n",
-			    "   ", reset, "• ", tc.keysYellow, "'!clr_filter'", reset, " : Clear FilterTerm history\n",
+			    "   ", reset, "• ", tc.keysYellow, "'!clr_paths' ", reset, " : Clear folder history\n",
+			    "   ", reset, "• ", tc.keysYellow, "'!clr_filter'", reset, " : Clear filter history\n",
 			    "   ", reset, "• ", tc.keysBlue, ImportISO ? "'*stats'     " : "'ls'|'*stats'", reset,
 			    ImportISO ? " : Display stats" : " : Display entries|stats"});
 			printSection(tc, "\n4. Tips:", {

@@ -30,7 +30,7 @@ namespace isocmd_tests {
 			}
 		} restore;
 		editorClearHistory();
-		HistoryKind mode = HistoryKind::FolderPath; GlobalState::MAX_HISTORY_LINES = 2;
+		HistoryKind mode = HistoryKind::Folder; GlobalState::MAX_HISTORY_LINES = 2;
 		CHECK(isHistoryFileEmpty(path.string()));
 		editorAddHistory("/first"); editorAddHistory("/second"); editorAddHistory("/third"); editorAddHistory("/second");
 		saveHistory(mode); CHECK(readFile(path) == "/third\n/second\n");
@@ -41,7 +41,7 @@ namespace isocmd_tests {
 		editorAddHistory("/home/"); editorAddHistory("/mnt//Data///;/home//"); editorAddHistory("/home///");
 		saveHistory(mode); CHECK(readFile(path) == "/mnt/Data/;/home/\n/home/\n");
 		editorClearHistory(); editorAddHistory("/third"); editorAddHistory("/second"); saveHistory(mode);
-		mode = HistoryKind::FilterTerm; GlobalState::MAX_HISTORY_PATTERN_LINES = 1;
+		mode = HistoryKind::Filter; GlobalState::MAX_HISTORY_PATTERN_LINES = 1;
 		editorClearHistory(); editorAddHistory("foo"); editorAddHistory("a//b"); saveHistory(mode);
 		CHECK(readFile(filter) == "a//b\n");
 		editorAddHistory("bar"); saveHistory(mode);
@@ -50,7 +50,7 @@ namespace isocmd_tests {
 		GlobalState::MAX_HISTORY_PATTERN_LINES = 0; editorAddHistory("ignored"); saveHistory(mode);
 		CHECK(editorHistoryList().size() == 0 && readFile(filter) == "bar\n");
 		editorAddHistory("ignored"); loadHistory(mode); CHECK(editorHistoryList().size() == 0);
-		mode = HistoryKind::FolderPath; writeFile(path, " \nrelative\n /leading-space\n"); CHECK(isHistoryFileEmpty(path.string()));
+		mode = HistoryKind::Folder; writeFile(path, " \nrelative\n /leading-space\n"); CHECK(isHistoryFileEmpty(path.string()));
 		editorClearHistory(); saveHistory(mode); CHECK(readFile(path).empty());
 		fs::remove(path);
 		fs::create_symlink(filter, path);

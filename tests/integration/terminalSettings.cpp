@@ -24,7 +24,7 @@ namespace isocmd_tests {
 			const auto home = workflowHome();
 			const auto config = home/".config/isocmd/config";
 			fs::create_directories(config.parent_path());
-			writeFile(config, "pagination = 2\nauto_update = off\nfilenames_only = off\n");
+			writeFile(config, "pagination = 2\nauto_import = off\nfilenames_only = off\n");
 			runMenuWorkflow(binary, [&](TerminalSession& term) {
 				const auto frame = step(term, "4\n", selectionPrompt);
 				CHECK(has(frame, "Settings Editor"));
@@ -66,15 +66,15 @@ namespace isocmd_tests {
 				step(term, "\x1b", selectionPrompt);
 				step(term, "\x1b", selectionPrompt);
 				// Select two settings; navigate without applying anything.
-				expectStep(term, "1\n", selectionPrompt, "--- General ---");
-				const auto pagination = step(term, "1-2\n", valuePrompt);
-				CHECK(has(pagination, "Setting: auto_update"));
+				expectStep(term, "1 3\n", selectionPrompt, "--- General ---");
+				const auto pagination = step(term, "1 9\n", valuePrompt);
+				CHECK(has(pagination, "Setting: auto_import"));
 				const auto paginationFrame = step(term, "\x1b[6~", valuePrompt);
 				CHECK(has(paginationFrame, "Setting: pagination"));
 				CHECK(!has(pagination, "Size:"));
-				expectStep(term, "\x1b[5~", valuePrompt, "Setting: auto_update");
+				expectStep(term, "\x1b[5~", valuePrompt, "Setting: auto_import");
 				expectStep(term, "g2\n", valuePrompt, "Setting: pagination");
-				expectStep(term, "g1\n", valuePrompt, "Setting: auto_update");
+				expectStep(term, "g1\n", valuePrompt, "Setting: auto_import");
 				expectStep(term, "g2\n", valuePrompt, "Setting: pagination");
 				expectStep(term, "1001\n", pausePrompt, "Invalid value:");
 				CHECK(readFile(config) == original);
@@ -88,7 +88,7 @@ namespace isocmd_tests {
 				CHECK(inputRow(term, end).ends_with("3"));
 				expectStep(term, "\n", continuePrompt, "Updated and saved to:");
 				CHECK(has(readFile(config), "pagination = 3\n"));
-				expectStep(term, "\n", valuePrompt, "Setting: auto_update");
+				expectStep(term, "\n", valuePrompt, "Setting: auto_import");
 				// Skip the remaining batch item; no change to its value.
 				step(term, "\n", selectionPrompt);
 				CHECK(has(readFile(config), "filenames_only = off\n"));
@@ -97,6 +97,20 @@ namespace isocmd_tests {
 				expectStep(term, "1\n", valuePrompt, "Setting: filenames_only");
 				step(term, "\x1b", selectionPrompt);
 				CHECK(has(readFile(config), "filenames_only = off\n"));
+				step(term, "\x1b", selectionPrompt);
+				expectStep(term, "4\n", selectionPrompt, "--- History ---");
+				expectStep(term, "1\n", valuePrompt, "Setting: History / folder");
+				step(term, "\x1b", selectionPrompt);
+				expectStep(term, "2\n", valuePrompt, "Setting: History / filter");
+				step(term, "\x1b", selectionPrompt);
+				step(term, "\x1b", selectionPrompt);
+				expectStep(term, "1\n", selectionPrompt, "--- General ---");
+				expectStep(term, "2\n", valuePrompt, "Setting: database_limit");
+				expectStep(term, "0\n", pausePrompt, "Invalid value:");
+				expectStep(term, "\n", valuePrompt, "Current: 1");
+				expectStep(term, "4\n", continuePrompt, "Updated and saved to:");
+				CHECK(has(readFile(config), "database_limit = 4\n"));
+				step(term, "\n", selectionPrompt);
 				step(term, "\x1b", selectionPrompt);
 				step(term, "r", inputPrompt);
 				step(term, "n\n", selectionPrompt);
@@ -150,7 +164,11 @@ namespace isocmd_tests {
 			runMenuWorkflow(binary, [&](TerminalSession& term) {
 				step(term, "4\n", selectionPrompt);
 				step(term, "1\n", selectionPrompt);
-				expectStep(term, "2\n", valuePrompt, "Current: 3");
+				expectStep(term, "2\n", valuePrompt, "Current: 4");
+				step(term, "\x1b", selectionPrompt);
+				step(term, "\x1b", selectionPrompt);
+				step(term, "3\n", selectionPrompt);
+				expectStep(term, "7\n", valuePrompt, "Current: 3");
 				step(term, "\x1b", selectionPrompt);
 				step(term, "\x1b", selectionPrompt);
 				expectStep(term, "5\n", selectionPrompt, "--- Write2USB ---");
@@ -176,7 +194,8 @@ namespace isocmd_tests {
 				CHECK(has(readFile(config), "checksum_verification = off\n"));
 				CHECK(has(readFile(config), "buffered_writes = on\n"));
 				CHECK(has(readFile(config), "write2usb_list = compact\n"));
-				CHECK(has(readFile(config), "pagination = 3\n"));
+				CHECK(has(readFile(config), "pagination = 25\n"));
+				CHECK(has(readFile(config), "database_limit = 4\n"));
 				CHECK(has(readFile(config), "combined_thread_cap = 4\n"));
 				step(term, "\n", selectionPrompt);
 				step(term, "\x1b", selectionPrompt);
@@ -189,7 +208,11 @@ namespace isocmd_tests {
 				CHECK(has(readFile(config), "combined_thread_cap = 16\n"));
 				step(term, "\n", selectionPrompt);
 				step(term, "1\n", selectionPrompt);
-				expectStep(term, "2\n", valuePrompt, "Current: 25");
+				expectStep(term, "2\n", valuePrompt, "Current: 1");
+				step(term, "\x1b", selectionPrompt);
+				step(term, "\x1b", selectionPrompt);
+				step(term, "3\n", selectionPrompt);
+				expectStep(term, "7\n", valuePrompt, "Current: 25");
 				step(term, "\x1b", selectionPrompt);
 				step(term, "\x1b", selectionPrompt);
 				expectStep(term, "6\n", selectionPrompt, "--- Threads ---");
@@ -302,7 +325,7 @@ namespace isocmd_tests {
 			const auto iso = directory/"theme-fixture.iso";
 			writeFile(iso, "appearance fixture");
 			fs::create_directories(config.parent_path()); fs::create_directories(db.parent_path());
-			writeFile(config, "base = white\nskin = white\ntheme = original\nauto_update = off\nfilenames_only = off\ncp_mv_rm_list = full\n");
+			writeFile(config, "base = white\nskin = white\ntheme = original\nauto_import = off\nfilenames_only = off\ncp_mv_rm_list = full\n");
 			writeFile(db, iso.string()+"\n");
 			runMenuWorkflow(binary, [&](TerminalSession& term) {
 				checkAppearance(term, originalAppearance);

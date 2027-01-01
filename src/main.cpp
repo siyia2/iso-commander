@@ -135,7 +135,7 @@ namespace {
 	}
 
 	/** @brief Start the status monitor even when a short import finishes before the first draw. */
-	std::string startAutoUpdate(const std::shared_ptr<RefreshState>& state,
+	std::string launchStartupImport(const std::shared_ptr<RefreshState>& state,
 		std::atomic<bool>& messageActive, std::atomic<bool>& stopMessage,
 		std::vector<std::thread>& threads, std::jthread& monitor) {
 		std::string status;
@@ -145,12 +145,12 @@ namespace {
 		messageActive = true;
 		if (isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath)) {
 			appendText(status, {UI::Palette::Dim,
-				"[Auto-Update: no stored FolderPaths to scan...]\n", UI::Palette::Reset});
+				"[Auto Import: no saved folders to scan]\n", UI::Palette::Reset});
 			monitor = std::jthread(clearMessageAfterTimeoutInMain, 4,
 				state, std::ref(messageActive), std::ref(stopMessage));
 		} else {
 			appendText(status, {UI::Palette::Dim,
-				"[Auto-Update: running in the background...]\n", UI::Palette::Reset});
+				"[Auto Import: running in background...]\n", UI::Palette::Reset});
 			state->workers.isImportRunning.store(true);
 			threads.emplace_back(backgroundDatabaseImport, state);
 			monitor = std::jthread(monitorAndClearMessage, state, std::ref(messageActive), std::ref(stopMessage));
@@ -243,7 +243,7 @@ namespace {
  *
  * Reads the user config, dispatches command-line modes, acquires a
  * single-instance lock, configures signal handling, launches background
- * tasks (auto-update / database import), and enters the interactive menu
+ * tasks (startup import), and enters the interactive menu
  * loop.
  *
  * Command-line modes:
@@ -313,7 +313,7 @@ int main(int argc, char* argv[]) {
 
 	// Manual refresh joins import workers only, never the presentation timer.
 	std::jthread monitor;
-	const auto statusLine = startAutoUpdate(importState, messageActive, stopMessage, backgroundThreads, monitor);
+	const auto statusLine = launchStartupImport(importState, messageActive, stopMessage, backgroundThreads, monitor);
 
 	// Main interactive loop.
 	//

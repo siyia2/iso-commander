@@ -8,6 +8,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.backend.config.paths;
+import isocmd.backend.config.settings;
 import isocmd.backend.database.isoList;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.database.refresh;
@@ -18,6 +19,9 @@ namespace isocmd_tests {
 	 * @brief Verify that the serialized database fits its byte budget.
 	 */
 	static void testDatabaseByteLimit() {
+		CHECK(GlobalState::maxDatabaseSize == 1024 * 1024);
+		CHECK(applyConfigEffects({{"database_limit", "2"}}, "database_limit"));
+		CHECK(GlobalState::maxDatabaseSize == 2 * 1024 * 1024);
 		// Each synthetic path occupies exactly 1024 serialized bytes, including
 		// the newline. The UTF-8 character must count as bytes, not code points.
 		std::vector<std::string> paths;
@@ -45,6 +49,17 @@ namespace isocmd_tests {
 		CHECK(fs::file_size(GlobalState::databaseFilePath) ==
 			GlobalState::maxDatabaseSize - 1024 + added.size() + 1);
 		CHECK(saveToDatabase({added}).status == DatabaseSaveStatus::Unchanged);
+
+		// Lowering the limit takes effect on the next write, leaving reads intact.
+		CHECK(applyConfigEffects({{"database_limit", "1"}}, "database_limit"));
+		loadFromDatabase(loaded);
+		CHECK(loaded == paths);
+		CHECK(saveToDatabase({"/last.iso"}).added == 1);
+		loadFromDatabase(loaded);
+		paths.erase(paths.begin(), paths.end() - 1024);
+		paths.push_back("/last.iso");
+		CHECK(loaded == paths);
+		CHECK(fs::file_size(GlobalState::databaseFilePath) <= 1024 * 1024);
 		fs::remove(GlobalState::databaseFilePath);
 	}
 

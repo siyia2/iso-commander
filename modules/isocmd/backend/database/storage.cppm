@@ -48,7 +48,7 @@ export {
 	/**
 	 * @brief Merge discovered paths under the sidecar lock.
 	 *
-	 * Keep the newest complete rows within 1 MiB. Cancellation can stop
+	 * Keep the newest complete rows within the configured limit. Cancellation can stop
 	 * publication up to replacement. A failed read cannot seed a new file.
 	 */
 	DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO,
@@ -67,7 +67,7 @@ export {
 	void removeNonExistentPathsFromDatabase(std::vector<std::string>* retainedRows = nullptr);
 
 	/** @brief Choose the ISO database, folder history or filter history for clearing. */
-	enum class DatabaseKind { Iso, FolderPath, FilterTerm };
+	enum class DatabaseKind { Iso, Folder, Filter };
 	/** @brief A missing file counts as AlreadyEmpty. An unsafe or failed access is Inaccessible. */
 	enum class ClearResult { Cleared, AlreadyEmpty, Inaccessible };
 

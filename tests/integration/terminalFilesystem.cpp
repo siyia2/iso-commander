@@ -473,7 +473,7 @@ namespace isocmd_tests {
 			const std::string importHistory = source.string()+"\n";
 			const auto config = fs::path(home)/".config/isocmd/config";
 			fs::create_directories(db.parent_path()); fs::create_directories(config.parent_path());
-			writeFile(db, database); writeFile(paths, importHistory); writeFile(config, "pagination = 2\nauto_update = off\nfilenames_only = off\n");
+			writeFile(db, database); writeFile(paths, importHistory); writeFile(config, "pagination = 2\nauto_import = off\nfilenames_only = off\n");
 			TerminalSession term(binary, nullptr, 120);
 			try {
 				checkWorkflowPagination(term, db);

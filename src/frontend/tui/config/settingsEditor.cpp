@@ -230,6 +230,9 @@ namespace {
 
 		/** @brief Shorten presentation labels without changing configuration keys. */
 		std::string_view displayName(std::string_view key) {
+			if (key == "folder_path_history_lines") {
+				return "folder";
+			}
 			if (key == "combined_thread_cap") {
 				return "pool";
 			}

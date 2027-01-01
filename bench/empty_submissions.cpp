@@ -192,7 +192,7 @@ long long run(const fs::path& binary, const fs::path& sandbox, std::string_view 
     fs::create_directories(db.parent_path());
     fs::create_directories(config.parent_path());
     fs::create_directories(images);
-    put(config, "pagination = 25\nauto_update = off\nfilenames_only = off\n");
+    put(config, "pagination = 25\nauto_import = off\nfilenames_only = off\n");
     if (mode == "tab_filesystem_pty") {
         for (int i = 0; i < 2048; ++i) put(images / ("image" + std::to_string(i) + ".txt"), "");
         fs::create_directory(images / "UniqueDirectory");

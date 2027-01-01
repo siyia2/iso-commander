@@ -43,7 +43,7 @@ contracts and pointer-identity tests remain applicable.
   Ctrl+d returns EOF on empty input and deletes forward otherwise.
   Editing or clearing a recalled history entry and navigating away retains the
   change in memory when the prompt is submitted; the history writer omits cleared
-  entries when a caller saves history. FolderPath edits are persisted only by
+  entries when a caller saves history. Folder history edits are persisted only by
   ImportISO and Convert2ISO searches; copy/move prompts recall paths without
   saving edits. Submitting a recalled entry directly preserves its original value.
 - Fixed 256-entry single-byte dispatch and a fixed nine-entry escape-sequence

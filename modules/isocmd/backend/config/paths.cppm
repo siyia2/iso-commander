@@ -50,7 +50,7 @@ export {
 		/** @brief Maximum number of retained filter history entries. */
 		inline int MAX_HISTORY_PATTERN_LINES = 15;
 
-		/** @brief Maximum database size in bytes (1 MiB, including newline separators). */
-		inline constexpr std::uintmax_t maxDatabaseSize = 1024 * 1024 * 1;
+		/** @brief Database byte limit including newlines, shared with background writers. */
+		inline std::atomic<std::size_t> maxDatabaseSize{1024 * 1024};
 	} // namespace GlobalState
 }

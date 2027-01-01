@@ -61,7 +61,8 @@ Before running tests, read "Safety and limitations" in `tests/README.md`. Also, 
 - Distinguish success, failure, skip and cancellation; requesting cancellation does not mean cleanup finished.
 - Preserve path-based selections through sort, filter and refresh, and staged target identity.
 - Preserve DB locking, atomic replacement and batched imports, including partial batches. Import only successful outputs, plus existing regular ISO destinations from conversion skips or copy/move conflicts; never cancelled, failed or incomplete outputs.
-- Interactive ImportISO/Convert2ISO persist searched FolderPath history; copy/move only recall it; CLI never modifies interactive history.
+- Interactive ImportISO and Convert2ISO save shared folder history. Copy/move prompts only recall it. Keep filter history separate. CLI commands never modify either history.
+- A zero history limit disables prompt recall and saving while preserving the saved file. Automatic imports and manual refreshes can still read saved folders.
 - Preserve destination creation, permissions, overwrite protection, conflict reporting and same-device moves. Use filesystem paths.
 
 ### Concurrency and terminal

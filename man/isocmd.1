@@ -63,7 +63,7 @@ links, including broken links and loops. Explicit directory links are scanned.
 Explicit symbolic links to files are rejected. A regular image reached
 through a linked parent directory is accepted.
 Duplicate normalized paths are ignored. The command leaves folder history unchanged and does not
-prune missing paths. The usual 1 MiB database limit still applies.
+prune missing paths. The configured database limit applies (default 1 MiB).
 The summary shows how many distinct eligible paths were found (Found)
 and how many were newly added to the database (New).
 Valid discoveries are saved even when another path fails, with exit
@@ -281,12 +281,14 @@ Conversion is intended for archival use; disc-specific data needed by
 emulators may not be preserved.
 .TP
 .B ImportISO
-Create and update the local ISO database, limited to 1 MiB.
+Create and update the local ISO database, limited by
+.B database_limit
+(default 1 MiB).
 .TP
 .B Settings
 Edit configuration values, themes, display modes and thread limits.
 Most settings, including the global thread pool limit, take effect
-immediately. Automatic database updates are a startup setting.
+immediately. Automatic import takes effect at the next interactive launch.
 .TP
 .B Exit
 Close the interactive application.
@@ -318,7 +320,7 @@ Toggle full and compact display modes.
 Toggle filename-only display where supported (not in the unmount list).
 .TP
 .B R
-Refresh the ISO list from shared ImportISO and Convert2ISO folder path
+Refresh the ISO list from shared ImportISO and Convert2ISO folder
 history in supported ISO lists. If a reload changes the sorted ISO list,
 unfinished numeric input is cleared to prevent selecting a different file.
 Re-enter the selection using the updated indices. Staged selections track paths.
@@ -482,7 +484,7 @@ Configuration file.
 ISO database.
 .TP
 .I ~/.local/share/isocmd/database/iso_commander_path_database.txt
-Persistent folder path history, populated only by ImportISO and Convert2ISO
+Persistent folder history, populated only by ImportISO and Convert2ISO
 searches.
 Copy/move destination prompts may recall these paths but do not save new paths
 or edits. Existing entries are retained on upgrade.

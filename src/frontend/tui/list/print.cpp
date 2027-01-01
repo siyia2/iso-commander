@@ -139,8 +139,8 @@ namespace {
 			}
 		} else {
 			syncLine.append(disablePagination
-					? "[No FolderPath history — nothing to sync]\n\n"
-					: "\n\n[No FolderPath history — nothing to sync]");
+					? "[No folder history — nothing to sync]\n\n"
+					: "\n\n[No folder history — nothing to sync]");
 		}
 		syncLine.append(UI::Palette::BoldReset);
 		return syncLine;

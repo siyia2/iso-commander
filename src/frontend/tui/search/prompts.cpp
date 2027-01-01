@@ -97,7 +97,7 @@ namespace {
 		 * @brief Read a folder query, retaining the original line for resize repaints.
 		 */
 		EditorLine read(const std::string& prompt) {
-			loadHistory(HistoryKind::FolderPath);
+			loadHistory(HistoryKind::Folder);
 			restoreLineEditorBuffer();
 			header = promptHeaderForRepaint(prompt);
 			auto line = editLineWithResize(prompt, [&] {
@@ -267,7 +267,7 @@ namespace {
 			GlobalState::g_operationCancelled.store(false);
 		} else {
 			std::cout << "\n";
-			saveHistory(HistoryKind::FolderPath);
+			saveHistory(HistoryKind::Folder);
 		}
 		DatabaseRefreshResult result{files, scan.roots, scan.invalid, scan.errors, scan.total, found, start};
 		std::signal(posix::kSIGINT, posix::ignoreSignal());
@@ -379,7 +379,7 @@ void promptImageSearch(const ImageFormatInfo& format, std::shared_ptr<RefreshSta
 		if (!scan.roots.empty()) {
 			try {
 				editorAddHistory(scan.history);
-				saveHistory(HistoryKind::FolderPath);
+				saveHistory(HistoryKind::Folder);
 			} catch (const std::exception& e) {
 				std::cerr << "\n\n"
 				          << dt.red << "Unable to access local database: " << e.what() << dt.reset

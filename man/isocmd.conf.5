@@ -15,8 +15,8 @@ integers without signs, decimal points or leading zeros, within the
 ranges below. Missing or invalid settings are replaced with defaults.
 .PP
 Most settings, including the global thread pool limit, take effect immediately
-when changed in the interactive settings editor. Automatic database updates
-are a startup setting.
+when changed in the interactive settings editor. Automatic import takes effect
+at the next interactive launch.
 .PP
 Select categories by number or range, then select settings using continuous
 indices or ranges across the selected categories. Escape returns to the category menu, where r resets all settings. Within selected categories, r resets only their settings.
@@ -24,14 +24,18 @@ Both reset operations require confirmation.
 .SH CONFIGURATION
 .SS General
 .TP
-.B auto_update
-Refresh the ISO database on startup using shared ImportISO and Convert2ISO
-folder path history.
+.B auto_import
+Import ISOs in the background at interactive startup using the shared
+ImportISO and Convert2ISO folder history.
+The legacy auto_update key migrates automatically. An explicit auto_import
+value takes precedence.
 Values: on, off. Default: off.
 .TP
-.B pagination
-Items per page (0 disables pagination).
-Range: 0\-1000. Default: 25.
+.B database_limit
+Maximum serialized ISO database size in MiB, including newline separators.
+Each database rewrite keeps the newest complete entries that fit.
+Lowering the limit leaves the existing file intact until the next rewrite.
+Range: 1\-64. Default: 1.
 .SS Appearance
 .TP
 .B base
@@ -71,14 +75,22 @@ USB writing. Default: compact.
 .TP
 .B convert2iso_lists
 Image conversion. Default: compact.
+.TP
+.B pagination
+Items per page (0 disables pagination).
+Range: 0\-1000. Default: 25.
 .SS History
+A zero limit disables prompt recall and saving for that history and leaves
+existing entries on disk. Automatic imports and manual refreshes can still
+scan saved folders. Use !clr_paths or !clr_filter to clear saved entries.
 .TP
 .B folder_path_history_lines
-Maximum unique searched folder path entries to persist (0 disables history).
+Shown as folder in the editor. Maximum number of unique folder searches to save.
+A search containing several folders counts as one entry.
 Range: 0\-5000. Default: 30.
 .TP
 .B filter_history_lines
-Maximum unique filters to persist (0 disables history).
+Shown as filter in the editor. Maximum number of unique filters to save.
 Range: 0\-1000. Default: 15.
 .SS Write2USB
 .TP

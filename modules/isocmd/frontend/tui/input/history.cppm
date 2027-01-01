@@ -11,7 +11,7 @@ import std;
 
 export {
 	/** @brief Choose the shared folder history or the separate filter history. */
-	enum class HistoryKind { FolderPath, FilterTerm };
+	enum class HistoryKind { Folder, Filter };
 
 	/**
 	 * @brief Loads history from a file into the native line editor buffer.
@@ -27,7 +27,7 @@ export {
 	 * Validation for history state
 	 */
 	/**
-	 * @brief Validates whether a folder-path history file is effectively empty.
+	 * @brief Check whether folder history lacks a line starting with a slash.
 	 */
 	bool isHistoryFileEmpty(const std::string& filePath);
 }

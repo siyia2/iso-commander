@@ -13,7 +13,7 @@ import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.config.paths;
 
 /**
- * @brief Validates whether a folder-path history file is effectively empty.
+ * @brief Check whether folder history lacks a line starting with a slash.
  *
  * A file is considered empty if it is missing (stat fails), has zero size,
  * contains only whitespace, or contains no line whose first character is a
@@ -43,10 +43,10 @@ bool isHistoryFileEmpty(const std::string& filePath) {
 }
 
 namespace {
-	/** @brief Select the history file and its configured entry limit as a pair. */
+	/** @brief Pair folder or filter history with its own file and entry limit. */
 	auto historySettings(HistoryKind kind) {
 		using namespace GlobalState;
-		if (kind == HistoryKind::FolderPath) {
+		if (kind == HistoryKind::Folder) {
 			return std::tie(historyFilePath, MAX_HISTORY_LINES);
 		}
 		return std::tie(filterHistoryFilePath, MAX_HISTORY_PATTERN_LINES);
@@ -96,8 +96,8 @@ namespace {
  * @brief Loads history from a file into the native line editor buffer.
  *
  * Always calls editorClearHistory() on entry, so the in-memory list is reset
- * regardless of the max-lines setting. Selects the path-history or
- * filter-history file based on @p kind and reads it under a shared
+ * regardless of the max-lines setting. Selects the folder or
+ * filter history file based on @p kind and reads it under a shared
  * advisory lock (flock). If the configured max lines for this history type
  * is 0, history is disabled: the (already cleared) in-memory list is left
  * empty and the file on disk is not touched. If the file does not exist,
@@ -106,7 +106,7 @@ namespace {
  * Lines longer than 4095 bytes are effectively split across multiple
  * editorAddHistory() calls because fgets() reads at most sizeof(buf)-1 bytes.
  *
- * @param kind Selects folder-path or filter-term history.
+ * @param kind Selects folder or filter history.
  */
 void loadHistory(HistoryKind kind) {
 	editorClearHistory();
@@ -137,7 +137,7 @@ void loadHistory(HistoryKind kind) {
  *
  * Repeated path separators are collapsed before deduplication for folder history.
  *
- * @param kind Selects folder-path or filter-term history.
+ * @param kind Selects folder or filter history.
  * @param maxLines Maximum number of unique history entries to retain.
  * @return Vector of history lines ordered from oldest to newest.
  */
@@ -155,7 +155,7 @@ static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std:
 			continue;
 		}
 
-		if (kind == HistoryKind::FolderPath) {
+		if (kind == HistoryKind::Folder) {
 			line.erase(std::unique(line.begin(), line.end(), [](char a, char b) {
 				return a == '/' && b == '/';
 			}), line.end());
@@ -176,7 +176,7 @@ static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std:
 /**
  * @brief Saves the current line-editor history to a persistent file.
  *
- * Selects the path-history or filter-history file based on @p kind.
+ * Selects the folder or filter history file based on @p kind.
  * If the configured max lines for this history type is 0, history is
  * disabled: the in-memory list is cleared and the file on disk is left
  * untouched. Otherwise creates the parent directory if absent, opens the
@@ -191,7 +191,7 @@ static std::vector<std::string> collectUniqueHistoryLines(HistoryKind kind, std:
  * A rejected privileged path clears the in-memory history and skips the save.
  * An open or lock failure prevents truncation of existing history.
  *
- * @param kind Selects folder-path or filter-term history.
+ * @param kind Selects folder or filter history.
  */
 void saveHistory(HistoryKind kind) {
 	const auto [path, limit] = historySettings(kind);

@@ -104,9 +104,9 @@ std::string trim(std::string str) {
  * Key, default, help, section, permitted values or numeric bounds.
  */
 extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
-	{"auto_update", "off", "Refresh ISO DB on startup using FolderPath history", "General",
+	{"auto_import", "off", "Import ISOs from folder history at startup", "General",
 		&ConfigValues::onOff},
-	{"pagination", "25", "Items per page in list view (0 to disable)", "", nullptr, 0, 1000},
+	{"database_limit", "1", "Maximum ISO database size in MiB (oldest entries removed first)", "", nullptr, 1, 64},
 
 	{"base", "white", "Default state and input color (Tab-complete)", "Appearance",
 		&ConfigValues::base},
@@ -119,11 +119,12 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 	{"cp_mv_rm_list", "full", "Display mode for file operations", "", &ConfigValues::display},
 	{"write2usb_list", "compact", "Display mode for write2usb operations", "", &ConfigValues::display},
 	{"convert2iso_lists", "compact", "Display mode for convert2iso operations", "", &ConfigValues::display},
+	{"pagination", "25", "Items per page in list view (0 to disable)", "", nullptr, 0, 1000},
 
 	{"folder_path_history_lines", "30",
-		"Max unique searched FolderPaths to persist in history (0 to disable)", "History", nullptr, 0,
+		"Max unique folder searches to save (0 disables prompt history)", "History", nullptr, 0,
 		5000},
-	{"filter_history_lines", "15", "Max unique FilterTerms to persist in history (0 to disable)", "", nullptr,
+	{"filter_history_lines", "15", "Max unique filters to save (0 disables prompt history)", "", nullptr,
 		0, 1000},
 
 	{"checksum_verification", "off", "Verify USB write integrity (CRC-64)", "Write2USB",
@@ -216,6 +217,16 @@ bool writeConfig(const std::string& configPath, const std::map<std::string, std:
 /** @brief Restore defaults for missing or invalid settings. */
 static bool repairSettings(std::map<std::string, std::string>& config) {
 	bool repaired = false;
+	auto migrate = [&](const char* oldKey, const char* newKey) {
+		if (auto legacy = config.find(oldKey); legacy != config.end()) {
+			config.try_emplace(newKey, legacy->second);
+			config.erase(legacy);
+			repaired = true;
+		}
+	};
+	migrate("startup_import", "auto_import");
+	migrate("auto_update", "auto_import");
+	migrate("database_limit_mib", "database_limit");
 	for (const auto& entry : CONFIG_ORDERED_DEFAULTS) {
 		auto it = config.find(entry.key);
 		if (it != config.end() && entry.validate(it->second)) {
@@ -266,6 +277,14 @@ void syncCache(const std::string& filePath) {
 	}
 }
 
+void applyDatabaseLimit(const std::map<std::string, std::string>& cache) {
+	const auto it = cache.find("database_limit");
+	const auto* entry = findConfigEntry("database_limit");
+	const auto mib = it != cache.end() && entry && entry->validate(it->second)
+		? *decimal<std::size_t>(it->second) : 1;
+	GlobalState::maxDatabaseSize.store(mib * 1024 * 1024, std::memory_order_relaxed);
+}
+
 bool applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& configMap, bool resizePool) {
 	auto getVal = [&](const std::string& key, std::size_t defaultVal) -> std::size_t {
 		auto it = configMap.find(key);
@@ -302,7 +321,7 @@ bool applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& c
 
 bool readUserConfigUpdates(const std::string& filePath) {
 	syncCache(filePath);
-	auto it = ConfigCache::values().find("auto_update");
+	auto it = ConfigCache::values().find("auto_import");
 	return (it != ConfigCache::values().end() && it->second == "on");
 }
 
@@ -338,5 +357,6 @@ void readUserConfigLists(const std::string& filePath) {
 
 	// Existing configuration mappings
 	applyDisplaySettings(ConfigCache::values(), {});
+	applyDatabaseLimit(ConfigCache::values());
 	applyThreadCapsAndHistoryLimits(ConfigCache::values(), false);
 }

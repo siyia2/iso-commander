@@ -297,9 +297,9 @@ database. Paths are derived from `HOME` and declared in
 
 - Database: `~/.local/share/isocmd/database/iso_commander_database.txt`
 - Configuration: `~/.config/isocmd/config`
-- Scan-path history and filter history reside in the database directory.
+- Folder history and filter history reside in the database directory.
   ImportISO and Convert2ISO searches persist entries in a single shared
-  FolderPath history. Copy/move destination prompts load that history for
+  folder history. Copy/move destination prompts load that history for
   recall without saving paths or edits. Explicit history clearing remains
   available. Existing entries are retained across upgrades.
 
@@ -314,6 +314,15 @@ outside this transaction; only database mutations are serialized. All concurrent
 writers must use this protocol. Database directory initialization accepts creation
 by another process before acquiring the writer lock; filesystem errors abort
 the registration.
+
+General settings include `auto_import` (formerly `auto_update`) and
+`database_limit` (1–64 MiB, default 1). CLI and interactive writers
+read the atomic byte limit once per rewrite and retain the newest complete
+rows that fit, including newline separators. Changing the limit alone leaves
+the database untouched. Pagination belongs to Display. History shows
+`folder_path_history_lines` as `folder` and `filter_history_lines` as `filter`.
+A zero limit disables prompt recall and saving for that history while preserving
+its file. Automatic imports and manual refreshes can still scan saved folders.
 
 Imports and cleanup read complete snapshots, retrying short and interrupted reads.
 An identical ordered batch skips the merge table after the locked snapshot
@@ -371,7 +380,7 @@ clearing is delegated to the persistence backend.
 
 [`isocmd.backend.database.bgImport`](modules/isocmd/backend/database/bgImport.cppm)
 exports `backgroundDatabaseImport()`. Startup and interactive selection launch it
-on a worker to scan saved FolderPaths, including those from conversion searches.
+on a worker to scan saved folders, including those from conversion searches.
 The [implementation](src/backend/database/bgImport.cpp) imports
 `isocmd.backend.database.storage` for path normalization and persistence.
 Distinct saved paths sharing their first three components trigger one recursive

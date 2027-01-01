@@ -165,7 +165,7 @@ export {
 	 */
 	bool readUserConfigUpdates(const std::string& filePath);
 
-	/** @brief Populate the startup cache and apply display, worker and history settings. */
+	/** @brief Populate the startup cache and apply display settings and runtime limits. */
 	void readUserConfigLists(const std::string& filePath);
 
 	/**
@@ -181,3 +181,6 @@ export {
  * @brief Apply the requested display setting or refresh all display preferences.
  */
 void applyDisplaySettings(const std::map<std::string, std::string>& cache, const std::string& onlyKey);
+
+/** @brief Publish the validated MiB setting for subsequent database writes. */
+void applyDatabaseLimit(const std::map<std::string, std::string>& cache);

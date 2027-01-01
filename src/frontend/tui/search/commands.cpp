@@ -149,9 +149,9 @@ static void displayStatistics(
 				          << "/" << limit << reset << "\n"
 				          << label << "Location: " << data << "'" << file << "'" << reset << "\n";
 			};
-			printHistory("FolderPath", GlobalState::historyFilePath, GlobalState::MAX_HISTORY_LINES);
+			printHistory("Folder", GlobalState::historyFilePath, GlobalState::MAX_HISTORY_LINES);
 			std::cout << "\n";
-			printHistory("FilterTerm", GlobalState::filterHistoryFilePath, GlobalState::MAX_HISTORY_PATTERN_LINES);
+			printHistory("Filter", GlobalState::filterHistoryFilePath, GlobalState::MAX_HISTORY_PATTERN_LINES);
 
 			printHeading("Cached Entries");
 			const auto strings = GlobalCaches::transformationCache.size() + GlobalCaches::cachedParsesForUmount.size();
@@ -183,13 +183,23 @@ static void prepareIsoDatabaseCommand() {
 	disable_ctrl_d();
 }
 
+/** @brief Name the cleared data at the start of a message or after "Error clearing". */
+static std::string_view clearTargetName(DatabaseKind kind, bool sentenceStart) {
+	if (kind == DatabaseKind::Iso) {
+		return "ISO database";
+	}
+	if (kind == DatabaseKind::Folder) {
+		return sentenceStart ? "Folder history" : "folder history";
+	}
+	return sentenceStart ? "Filter history" : "filter history";
+}
+
 /** @brief Clear once and replay the same result on terminal resize. */
 static void clearDatabaseCommand(DatabaseKind kind, const std::function<void()>& repaintHeader) {
 	prepareIsoDatabaseCommand();
 	const auto db = resolveDatabaseTheme();
 	const auto result = clearDatabase(kind);
-	const auto name = kind == DatabaseKind::Iso ? "ISO" :
-		kind == DatabaseKind::FolderPath ? "FolderPath" : "FilterTerm";
+	const auto name = clearTargetName(kind, result == ClearResult::Cleared);
 	if (result != ClearResult::Inaccessible && kind != DatabaseKind::Iso) {
 		editorClearHistory();
 	}
@@ -201,10 +211,10 @@ static void clearDatabaseCommand(DatabaseKind kind, const std::function<void()>&
 		}
 		firstDraw = false;
 		if (result == ClearResult::Cleared) {
-			std::cout << "\n" << db.highlight << name << " database cleared successfully.\033[J" << std::endl;
+			std::cout << "\n" << db.highlight << name << " cleared successfully.\033[J" << std::endl;
 		} else {
 			const auto reason = result == ClearResult::AlreadyEmpty ? "Already Empty" : "File Inaccessible";
-			std::cerr << "\n" << db.error << "Error clearing " << name << " database: "
+			std::cerr << "\n" << db.error << "Error clearing " << name << ": "
 			          << db.warning << reason << db.error << ".\033[J" << std::endl;
 		}
 	});
@@ -231,7 +241,7 @@ static bool dispatchSharedSearchCommand(const std::string& input, bool ImportISO
 		return true;
 	}
 	if (input == "!clr_paths" || input == "!clr_filter") {
-		clearDatabaseCommand(input == "!clr_paths" ? DatabaseKind::FolderPath : DatabaseKind::FilterTerm,
+		clearDatabaseCommand(input == "!clr_paths" ? DatabaseKind::Folder : DatabaseKind::Filter,
 			repaintHeader);
 		return true;
 	}

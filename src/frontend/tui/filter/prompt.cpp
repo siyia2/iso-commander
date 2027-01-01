@@ -87,7 +87,7 @@ void runFilterPrompt(FilterPrompt ctx) {
 	reset_custom_keybindingsForSelect(); // history navigation and Escape
 	const auto theme = getFilterTheme("", false);
 	const auto prompt = theme.filter + "Filter: " + theme.reset;
-	loadHistory(HistoryKind::FilterTerm);
+	loadHistory(HistoryKind::Filter);
 	LivePreviewLineEditorGuard guard;
 	const auto& source = ctx.commit.sourceOverride ? *ctx.commit.sourceOverride : ctx.commit.files;
 	const bool mounted = ctx.preview.listType == "MOUNTED_ISOS";
@@ -115,7 +115,7 @@ void runFilterPrompt(FilterPrompt ctx) {
 			continue;
 		}
 		editorAddHistory(*query);
-		saveHistory(HistoryKind::FilterTerm);
+		saveHistory(HistoryKind::Filter);
 		if (ctx.sortAfterCommit) {
 			*ctx.sortAfterCommit = true;
 		}

@@ -311,4 +311,4 @@ RSS summary. Device caches can still affect direct I/O measurements.
 
 The cleanup fixture uses shortened paths under the shared run directory. Both revisions use the same fixture path; for revisions with the same database byte limit, the row count is identical. Long checkout paths may reduce the row count.
 
-The PTY fixtures use compact paths under the shared run directory and fit up to 10,000 serialized rows within 1 MiB. Pagination assertions use the actual row count. Reduced counts are reported on stderr. Both revisions use the same fixture path and count for the current 1 MiB database policy. At least 50 rows are required for two full pages.
+The PTY fixtures use compact paths under the shared run directory and fit up to 10,000 serialized rows within 1 MiB. Pagination assertions use the actual row count. Reduced counts are reported on stderr. Both revisions use the same fixture path and count for the default 1 MiB database limit. At least 50 rows are required for two full pages.
