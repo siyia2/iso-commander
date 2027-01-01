@@ -67,7 +67,7 @@ Mount ISOs, convert images, write bootable USB drives — done right
 | Windows < 10     | Unsupported       | ✗    | ✗    | ✗      |
 | Windows 10/11    | GPT + FAT32 + NTFS | ✗    | ✓    | ◇      |
 | Windows 10/11 PE | GPT + FAT32       | ✗    | ✓    | ◇      |
-| Hybrid           | Raw Sector Copy   | ✓ *  | ✓ *  | ◇      |
+| Hybrid           | Raw Sector Copy   | &nbsp;&nbsp;✓ *  | &nbsp;&nbsp;✓ *  | ◇      |
 
 > \* Boot compatibility depends on the source ISO\
 > ◇ Optional readback verification
