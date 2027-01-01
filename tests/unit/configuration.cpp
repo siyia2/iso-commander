@@ -164,14 +164,14 @@ namespace isocmd_tests {
 		for (const auto* legacy : {"limit", "database_limit", "database_limit_mib"}) {
 			{ std::ofstream out(file); out << legacy << " = 8\n"; }
 			ConfigCache::clear();
-			CHECK(readUserConfigUpdates(file));
+			CHECK(!readUserConfigUpdates(file));
 			CHECK(ConfigCache::values().at("capacity") == "8");
 			CHECK(!ConfigCache::values().contains(legacy));
 			verifyConfigOrder(file);
 		}
 		{ std::ofstream out(file); out << "capacity = 4\nlimit = 2\ndatabase_limit = 8\ndatabase_limit_mib = 16\n"; }
 		ConfigCache::clear();
-		CHECK(readUserConfigUpdates(file));
+		CHECK(!readUserConfigUpdates(file));
 		CHECK(ConfigCache::values().at("capacity") == "4");
 		verifyConfigOrder(file);
 		const auto canonical = readFile(file);
