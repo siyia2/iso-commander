@@ -440,7 +440,6 @@ static ThreadPool& sharedPool(std::optional<std::size_t> initial = std::nullopt)
 	return instance;
 }
 
-/** @brief Return the stable process-wide pool, valid until program exit. */
 ThreadPool& getStaticThreadPool() {
 	return sharedPool();
 }

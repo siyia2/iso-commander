@@ -72,10 +72,8 @@ namespace {
 
 		// Generous reserves for future lists.
 		isoListStore.reserve(1000);
-		using Kind = ImageFormat;
-		for (const auto kind : {Kind::Ccd, Kind::Mdf, Kind::Nrg, Kind::Daa,
-		         Kind::Uif, Kind::B5i, Kind::Cdi, Kind::Pdi}) {
-			imageCaches.entry(kind).files.reserve(1000);
+		for (std::size_t i = 0; i < std::size(imageFormats); ++i) {
+			imageCaches.entry(static_cast<ImageFormat>(i)).files.reserve(1000);
 		}
 
 		setupLineEditorToIgnoreCtrlC();

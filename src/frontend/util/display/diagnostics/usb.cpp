@@ -76,48 +76,18 @@ std::string formatUsbValidationDiagnostic(const UsbValidationRecord& record) {
 }
 
 namespace UsbDiagnosticPresentation {
-	/**
-	 * @brief Builds a themed error message that has no associated path.
-	 *
-	 * - @p wt  Active write theme.
-	 * - @p msg Message text (e.g. "Root privileges are required").
-	 * @return The message prefixed with the error label colour and terminated
-	 *         with a colour reset.
-	 */
 	std::string plainErr(const WriteTheme& wt, const std::string& msg) {
 		std::string result;
 		appendText(result, {wt.errLabel, msg, wt.editorResetCol});
 		return result;
 	}
 
-	/**
-	 * @brief Builds a themed error message of the form "'<path>' <message>".
-	 *
-	 * The path is rendered in the theme's path colour and the message in the
-	 * error label colour.
-	 *
-	 * - @p wt   Active write theme.
-	 * - @p path Path to display, quoted, at the start of the message.
-	 * - @p msg  Message text; include a leading space (e.g. " is not an ISO file").
-	 * @return The fully coloured message string.
-	 */
 	std::string pathErr(const WriteTheme& wt, const std::string& path, const std::string& msg) {
 		std::string s;
 		appendText(s, {wt.errPath, "'", terminalText(path), "'", wt.editorResetCol, wt.errLabel, msg, wt.editorResetCol});
 		return s;
 	}
 
-	/**
-	 * @brief Prints a themed "Validation errors:" block to stderr.
-	 *
-	 * Each entry is printed as an indented bullet. Entries are expected to be
-	 * already themed (see plainErr and pathErr). Single-line CLI diagnostics
-	 * receive a terminating period; interactive messages and multiline
-	 * capacity details retain their original presentation.
-	 *
-	 * - @p wt   Active write theme.
-	 * - @p errs Pre-formatted error messages.
-	 */
 	void printValidationErrors(const WriteTheme& wt, const std::vector<std::string>& errs) {
 		std::cerr << "\n" << wt.errLabel << "Validation errors:" << wt.editorResetCol << wt.bold << "\n";
 		const bool nonInteractive = GlobalState::isNonInteractive.load();

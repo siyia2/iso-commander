@@ -12,7 +12,6 @@ import std;
 import isocmd.backend.converters.shared.imageFormat;
 import isocmd.frontend.util.editor.lineEditor;
 import isocmd.backend.infra.cancellation;
-import isocmd.backend.search.images.cache;
 import isocmd.backend.database.storage;
 import isocmd.frontend.tui.input.history;
 import isocmd.frontend.util.terminal.control;
@@ -55,9 +54,6 @@ SearchLineEditorGuard::~SearchLineEditorGuard() {
 	reset_custom_keybindingsForSearches();
 }
 
-/**
- * @brief Restore the search heading and submitted text above a report.
- */
 void printRepaintedCallerPrompt(const std::string& header, const std::string& typedLine,
 	const std::string& resetColor) {
 	std::cout << header;
@@ -303,9 +299,6 @@ static std::string buildSearchPrompt(const VerboseAndDatabaseTheme& dt, const st
 	return prompt;
 }
 
-/**
- * @brief Run the interactive folder search and database import loop.
- */
 void refreshForDatabase() {
 	PendingLineEditorTextClearGuard pendingTextGuard;
 	bool found = false;
@@ -334,30 +327,12 @@ void refreshForDatabase() {
 	}
 }
 
-/**
- * @brief Collect search roots, populate the image cache and offer the discovered files for conversion.
- */
-void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state) {
+void promptImageSearch(const ImageFormatInfo& format, std::shared_ptr<RefreshState> state) {
 	PendingLineEditorTextClearGuard pendingTextGuard;
 
-	const auto* info = imageInfoForKey(fileTypeChoice);
-	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
-
-	if (!info) {
-		std::cout
-			<< dt.red
-			<< "Invalid file type choice. Supported types: BIN/IMG, MDF, NRG, DAA/GBI, UIF, B5I/BWI, CDI, PDI"
-			<< dt.reset << "\n";
-		return;
-	}
-
-	const std::string& fileType = fileTypeChoice;
-	const std::string fileExtension(info->extensions);
-	const auto kind = ImageCacheStore::kindFor(fileType);
-	if (!kind) {
-		return;
-	}
-	const std::string formatLabel(info->label);
+	const auto dt = getDatabaseTheme();
+	const std::string fileExtension(format.extensions);
+	const std::string formatLabel(format.label);
 
 	std::vector<std::string> files;
 	files.reserve(1000);
@@ -375,7 +350,7 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 			continue;
 		}
 		bool list = false;
-		if (dispatchImageSearchCommand(*input, *kind, formatLabel, fileExtension, files, fileType, list,
+		if (dispatchImageSearchCommand(*input, format, files, list,
 				state, prompt)) {
 			continue;
 		}
@@ -391,7 +366,7 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 		{
 			InputBlock block;
 			auto discover = [&] {
-				files = discoverAndCacheImageFiles(scan.roots, discovered, previous, *kind, callbacks,
+				files = discoverAndCacheImageFiles(scan.roots, discovered, previous, format.format, callbacks,
 					scan.total);
 			};
 			if (scan.roots.empty()) {
@@ -417,7 +392,7 @@ void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<Refres
 			previous,      scan.total, start};
 		verboseImageSearchResults(report, prompt);
 		if (found && !files.empty() && !GlobalState::g_operationCancelled.load()) {
-			selectForImageFiles(fileType, files, list, state);
+			selectForImageFiles(format, files, list, state);
 		}
 	}
 }

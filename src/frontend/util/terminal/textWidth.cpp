@@ -68,48 +68,18 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Estimates visible width from a byte offset, ignoring ANSI CSI escapes.
- *
- * Skips CSI sequences through their final byte or the end of the string
- * if incomplete. Counts non-continuation UTF-8 bytes as one column each.
- * Other escape sequence types are not parsed.
- *
- * - @p s Input string, possibly containing ANSI CSI escapes.
- * - @p from Starting byte offset.
- * @return Approximate visible width of the suffix, or zero past the end.
- */
 std::size_t visibleWidth(
 	std::string_view s,
 	std::size_t from) {
 	return measure(s, from, s.npos).first;
 }
 
-/**
- * @brief Counts UTF-8 code points as an approximate column width.
- *
- * Counts non-continuation bytes without validating the encoding or
- * interpreting ANSI escape sequences.
- *
- * - @p s Plain UTF-8 string.
- * @return Number of code points, assuming valid UTF-8 input.
- */
 std::size_t utf8Cols(std::string_view s) noexcept {
 	return std::ranges::count_if(s, [](unsigned char byte) {
 		return (byte & 0xC0) != 0x80;
 	});
 }
 
-/**
- * @brief Returns a suffix containing up to the requested UTF-8 code points.
- *
- * Scans backward over continuation bytes to avoid splitting a valid
- * multi-byte character. Returns the entire view if it is short enough.
- *
- * - @p s Plain UTF-8 string.
- * - @p cols Maximum number of trailing code points to retain.
- * @return A view into the original string, or an empty view if cols is zero.
- */
 std::string_view tailColumns(
 	std::string_view s,
 	std::size_t cols) noexcept {
@@ -131,19 +101,6 @@ std::string_view tailColumns(
 	return s;
 }
 
-/**
- * @brief Truncates an overlong row in place and appends an ellipsis.
- *
- * Measures the suffix from the supplied byte offset, ignoring ANSI CSI
- * escapes and counting each UTF-8 code point as one column. Preserves
- * the prefix and any escape sequences before the cut without splitting
- * a valid UTF-8 character. Does not add an ANSI reset sequence.
- * Leaves the string unchanged if it fits or if maxCols is less than two.
- *
- * @param out Output string containing the row to fit.
- * @param from Byte offset marking the start of the row.
- * @param maxCols Approximate column budget, including the ellipsis.
- */
 void fitRowToWidth(
 	std::string& out,
 	std::size_t from,
@@ -159,9 +116,6 @@ void fitRowToWidth(
 	}
 }
 
-/**
- * @brief Clips one line to maxCols visible columns, keeping ANSI escapes intact.
- */
 ClippedLine clippedPrefix(std::string_view s, std::size_t maxCols) {
 	std::size_t i = 0, width = 0;
 	while (i < s.size()) {
@@ -186,10 +140,6 @@ std::string clipToWidth(std::string_view s, std::size_t maxCols) {
 	return std::string(clippedPrefix(s, maxCols).text);
 }
 
-/**
- * @brief Fit a directory before a slash and reserved row text. A shorter view
- * needs a leading ellipsis. Omit the directory and slash for an empty optional.
- */
 std::optional<std::string_view> fitListDirectory(
 	std::string_view directory, std::size_t reservedCols, std::size_t usableCols) {
 	if (!usableCols) {

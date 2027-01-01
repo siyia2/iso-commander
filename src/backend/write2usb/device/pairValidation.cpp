@@ -117,16 +117,6 @@ namespace WriteValidation {
 		return checkDeviceWithSnapshot(device, shown, size, paths, nullptr, std::nullopt);
 	}
 
-	/**
-	 * @brief Checks that an ISO fits on a device.
-	 *
-	 * - @p iso        ISO to be written.
-	 * - @p device     Device path, used for the message and to look up the
-	 *                   drive name.
-	 * - @p deviceSize Device capacity in bytes (as returned by checkDevice).
-	 * @return A structured validation error with aligned size details (filename,
-	 *         device path, drive name), or std::nullopt if the ISO fits.
-	 */
 	std::optional<UsbValidationRecord> checkCapacity(const IsoInfo& iso,
 		const std::string& device, std::uint64_t deviceSize) {
 		if (iso.size <= deviceSize) {
@@ -228,7 +218,6 @@ std::vector<std::pair<IsoInfo, std::string>> validateDevices(
 	return validateDeviceBatch(deviceMap, selectedIsos, noPermissions, validationErrors, nullptr);
 }
 
-/** @brief Reuse fresh confirmed capacities and one mount snapshot; stop at the first failure. */
 std::vector<std::pair<IsoInfo, std::string>> validateConfirmedDevices(
 	const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
 	const std::vector<IsoInfo>& selectedIsos, bool noPermissions,
@@ -237,39 +226,8 @@ std::vector<std::pair<IsoInfo, std::string>> validateConfirmedDevices(
 }
 
 /**
- * @brief Parses a semicolon-delimited mapping string into (index, device) pairs.
- *
- * Expected format: "1>/dev/sdb;2>/dev/sdc", where each token is
- * INDEX>DEVICE_PATH. Whitespace around the index and the device path is
- * ignored (e.g. "1 > /dev/sdb"). Enforced:
- *  - Valid INDEX>DEVICE format per token.
- *  - Decimal digits only, with an index within [1, isoCount].
- *  - Device path starts with /dev/ and exists.
- *  - No device used more than once, compared after symlink resolution (e.g.
- *    /dev/sdb and its /dev/disk/by-id/usb-... alias count as the same device).
- *  - Every selected ISO index has at least one mapping.
- *
- * @par Symlink resolution
- * Each device path is resolved with std::filesystem::canonical(), so the
- * returned paths are always the real device nodes (e.g. /dev/sdb), never the
- * alias the user typed. Callers must use the returned path for every later
- * check and for the write itself. Messages that show a device afterwards
- * therefore display the resolved path.
- *
- * Errors are appended to @p errors; the caller inspects this vector to
- * decide whether to re-prompt. Error messages for a rejected token show the
- * path as the user typed it, except for the duplicate-device error, which
- * shows the resolved path.
- *
- * This parser checks path existence and mapping uniqueness only. It does
- * not verify that a device is removable, unmounted, or large enough; those
- * checks are performed later by validateDevices().
- *
- * @param pairString   Raw input containing semicolon-separated mappings.
- * @param isoCount Number of selected images, used to bound valid indices.
- * @param[out] errors  Cleared, then populated with structured validation
- *                     records.
- * @return Vector of valid (1-based index, canonical device path) pairs.
+ * @brief Parse all assignments before accepting the set. Keep mapping errors separate from
+ * device validation and the subsequent confirmation step.
  */
 std::vector<std::pair<std::size_t, std::string>> parseDeviceMappings(const std::string& pairString,
 	std::size_t isoCount, std::vector<UsbValidationRecord>& errors) {

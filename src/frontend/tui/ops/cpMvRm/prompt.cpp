@@ -331,9 +331,6 @@ static bool chooseDestination(const Entries& entries, const std::string& prompt,
 	}
 }
 
-/**
- * @brief Share selection display and editor cleanup across file operations.
- */
 bool promptForFileOperation(FileOperationOptions& options, const std::vector<std::vector<int>>& chunks,
 	bool& resetFilter, bool& filterHistory) {
 	PendingLineEditorTextClearGuard pending;

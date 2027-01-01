@@ -295,7 +295,6 @@ static void sortFileChunks(std::vector<std::string>& files, SortRound runRound, 
 	}
 }
 
-/** @brief Specialize full-path comparisons while retaining the original filename comparator. */
 void sortFileList(std::vector<std::string>& files, SortRound runRound) {
 	if (files.empty()) {
 		return;
@@ -328,9 +327,6 @@ void sortFileList(std::vector<std::string>& files, SortRound runRound) {
 	sortFileChunks(files, runRound, comparator);
 }
 
-/**
- * @brief Apply the shared sorting limit to ordinary lists in either display mode.
- */
 void sortFilesCaseInsensitive(std::vector<std::string>& files) {
 	sortFileList(files, runSortJobs);
 }

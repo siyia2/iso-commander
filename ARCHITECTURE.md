@@ -359,7 +359,7 @@ Both searches normalize roots at the prompt with `normalizeIsoSearchPath()`,
 then group and traverse them in `backend/search/traversal.cpp`.
 Directory scans skip all nested links, including broken links and loops.
 Explicit directory roots and parent directory components may be links.
-For `import`, `mount` and `c2iso`, `imageOperandStatus()` checks the final
+For `import`, `mount` and `c2iso`, `pathOperandStatus()` checks the final
 entry before canonicalization. Only directory links qualify as explicit
 roots. File links are rejected even when the target is a regular image.
 USB writing applies this policy to the source image only. USB device
@@ -440,7 +440,8 @@ searches retain worker-based traversal.
 
 [`isocmd.backend.search.images.cache`](modules/isocmd/backend/search/images/cache.cppm) owns
 `ImageCacheStore`, with eight typed cache entries, each containing a file vector
-and its mutex. `kindFor()` maps search modes to cache kinds. Consumers import
+and its mutex. The menu passes its `ImageFormatInfo` through search and selection,
+so cache access and conversion use the same typed format. Consumers import
 `isocmd.backend.search.images.cache` directly and access the corresponding entry through
 `imageCaches.entry(kind)` on the UI thread after workers join, or while holding the
 entry mutex.
@@ -652,7 +653,8 @@ conversion and permitted file operations do not inherently require root.
 
 [`isocmd.backend.ops.convert`](modules/isocmd/backend/ops/convert.cppm) exports the common
 conversion interface, including `convertToISO()`, `ConversionBatchData`,
-and `runConvertWorkers()`. The dispatcher and size estimator import
+and `runConvertWorkers()`. Each batch borrows one `OperationBatchResults` and a
+mutex-protected output vector. The dispatcher and size estimator import
 [`isocmd.backend.converters.api`](modules/isocmd/backend/converters/api.cppm) for six backend
 entry points and five format-specific size estimators. The `ImageFormat` enumeration
 is exported by [`isocmd.backend.converters.shared.imageFormat`](modules/isocmd/backend/converters/shared/imageFormat.cppm)

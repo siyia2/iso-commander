@@ -319,15 +319,15 @@ namespace isocmd_tests {
 		cache = {ordered[2], ordered[0], ordered[1]};
 		auto files = cache;
 		bool sort = true;
-		loadAndDisplayImageFiles(files, "bin", sort, false, false, context);
+		loadAndDisplayImageFiles(files, ImageFormat::Ccd, sort, false, false, context);
 		CHECK(!sort && files == ordered && cache == ordered);
 		files = {ordered[2], ordered[0]};
 		sort = true;
-		loadAndDisplayImageFiles(files, "bin", sort, true, false, context);
+		loadAndDisplayImageFiles(files, ImageFormat::Ccd, sort, true, false, context);
 		CHECK(!sort && files == std::vector<std::string>({ordered[0], ordered[2]}));
 		CHECK(cache == ordered);
 		std::reverse(cache.begin(), cache.end());
-		loadAndDisplayImageFiles(files, "bin", sort, false, true, context);
+		loadAndDisplayImageFiles(files, ImageFormat::Ccd, sort, false, true, context);
 		CHECK(sort && files == cache && files.front() == ordered[2]);
 	}
 

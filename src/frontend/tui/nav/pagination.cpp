@@ -46,9 +46,6 @@ static PageAction jumpToPage(std::string_view command, std::size_t total, std::s
 	return PageAction::Selected;
 }
 
-/**
- * @brief Move within the page bounds or delegate a direct jump to the parser.
- */
 PageAction navigatePage(std::string_view command, std::size_t total, std::size_t& page, bool signedJump) {
 	if (command == "PgUp") {
 		if (!page) {
@@ -88,7 +85,7 @@ namespace {
 			return;
 		}
 		if (conversion) {
-			auto& entry = imageCaches.entry(*ImageCacheStore::kindFor(conversion->key));
+			auto& entry = imageCaches.entry(conversion->format);
 			std::lock_guard lock(entry.mutex);
 			refreshFilteredSourceIndices(entry.files, activeFilter, files);
 		} else {
@@ -139,25 +136,7 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Processes standard navigation and help commands for the main application loop.
- *
- * Handles 'PgDn' (next page), 'PgUp' (prev page), 'g<num>' (go to page),
- * '//' (no-op guard), '?' (help), '*' (filename-only toggle), and '~'
- * (full-path toggle).
- *
- * @param filteringIndicator Shared flag indicating an active filter interaction.
- * @param command The command string entered by the user.
- * @param position References to total pages and current page.
- * @param isFiltered Flag indicating if the file list is currently filtered.
- * @param needsScreenClear Flag set to true if the screen requires a refresh/clear.
- * @param operation The current operation context (e.g., "mount", "umount", "write2usb").
- * @param needsSorting Flag set to true if re-sorting is required after a toggle.
- * @param isAtISOList Pointer to an atomic boolean tracking ISO list state.
- * @param filteredFiles Vector containing filtered filenames.
- * @return true if the command was handled (caller should usually continue the loop);
- *         false if it was not recognized.
- */
+/** @brief Keep the current list active during help so deferred refreshes survive the overlay. */
 bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosition position,
 	bool& isFiltered, bool& needsScreenClear, const std::string& operation,
 	bool& needsSorting, std::atomic<bool>* isAtISOList,
@@ -286,26 +265,7 @@ static void drawPaginatedPage(const std::vector<std::string>& entries,
 	}
 }
 
-/**
- * @brief Paginated display loop used by secondary prompts (e.g. confirming
- * files for Copy/Move/Delete).
- *
- * Draws the current page, reads a line, and handles in-loop navigation
- * ('PgDn' / 'PgUp' / 'g<num>'); anything else is returned to the caller.
- *
- * Optionally disables line editor Tab completion for the duration of input,
- * preventing completion matches from being displayed. The previous Tab
- * binding and completion callback are restored automatically afterward.
- *
- * @param entries              Sorted, unclipped ISO display paths.
- * @param finalPrompt Complete prompt, including the blank line above it.
- * @param setupEnvironmentFn Receives whether a valid navigation request preceded this draw.
- * @param currentPage          Current page index (0-based). Persists across calls
- *                             to avoid resetting on re-entry.
- * @param disableTabCompletion Set to true to disable Tab completion temporarily;
- *                             defaults to false.
- * @return std::string         The user's non-navigation input string, or "EOF_SIGNAL" on Ctrl+D.
- */
+/** @brief Fit the selected paths to the available width before drawing the prompt. */
 std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
 	const std::string& finalPrompt,
 	const std::function<void(bool)>& setupEnvironmentFn,

@@ -3,6 +3,13 @@
 /**
  * @file cdi2iso.cpp
  * @brief DiscJuggler CDI track discovery and ISO payload extraction.
+ *
+ * Estimation and conversion share detectCdiLayout(). The mkdcdisc audio/data
+ * layout needs separate physical and logical offsets. Audio occupies bytes
+ * in the source, while ISO directory records refer to absolute disc sectors.
+ * The shared extractor preserves those addresses without copying audio.
+ *
+ * @see isocmd_legacy_sector::LegacySectorLayout
  */
 // Modified for ISO Commander; modified version dated 2026-12-01.
 // Copyright (C) 2004 Salvatore Santagati (CDI2ISO 0.1).
@@ -18,10 +25,8 @@ import isocmd.backend.converters.decoding.legacySector;
 namespace {
 	using namespace isocmd_legacy_sector;
 
-
-
 	/**
-	 * @brief Decodes a little-endian 32-bit CDI footer field.
+	 * @brief Decode four little-endian bytes from a footer or track record.
 	 */
 	std::uint32_t legacyLe32(const unsigned char* bytes) {
 		std::uint32_t value = 0;
@@ -31,14 +36,19 @@ namespace {
 		return value;
 	}
 
-	/** @brief Track the end of image data and whether a CDI footer was found. */
+	/** @brief Exclusive byte limit for the single-track probe and its source. */
 	struct CdiDataRange {
 		std::uint64_t end;
 		bool hasFooter;
 	};
 
 	/**
-	 * @brief Locates known CDI track boundaries; unknown footers require volume-bounded extraction.
+	 * @brief Locate the single-session, single-track header before the eight-byte footer.
+	 *
+	 * Tags 0x80000004 and 0x80000005 store absolute offsets. Tag 0x80000006 counts back
+	 * from EOF. A recognized footer must point to a matching session header.
+	 * @return The header offset on success, the file length with hasFooter
+	 * false for an unknown version, or no range on a bad read or invalid header.
 	 */
 	std::optional<CdiDataRange> cdiDataEnd(std::ifstream& input, std::uint64_t bytes) {
 		if (bytes < 8) {
@@ -67,8 +77,14 @@ namespace {
 		return CdiDataRange{end, true};
 	}
 
-	// Recognize the CDI v3.5 two-session audio/data layout emitted by mkdcdisc.
-	// Other metadata layouts remain on the existing conservative path.
+	/**
+	 * @brief Read the CDI v3.5 metadata for a possible mkdcdisc audio/data image.
+	 *
+	 * The end-relative size includes the footer. Check the 320–65536 byte
+	 * range before allocating, then require two sessions and one track in
+	 * the first session. Track records still need independent validation.
+	 * @return The complete metadata including the footer, or no candidate.
+	 */
 	std::optional<std::vector<unsigned char>> readCdiAudioDataMetadata(std::ifstream& input, std::uint64_t bytes) {
 		if (bytes < 8) return {};
 		std::array<unsigned char, 8> footer{};
@@ -84,6 +100,13 @@ namespace {
 		return metadata;
 	}
 
+	/**
+	 * @brief Locate the second track record relative to the metadata start.
+	 *
+	 * The first marker must start at byte 8. The second must leave room
+	 * for the 157-byte record prefix before the footer.
+	 * @return Byte offset of the second marker, or no offset on mismatch.
+	 */
 	std::optional<std::size_t> findCdiDataTrack(const std::vector<unsigned char>& metadata) {
 		constexpr std::string_view marker("\x00\x00\x01\x00\x00\x00\xff\xff\xff\xff\x00\x00\x01\x00\x00\x00\xff\xff\xff\xff", 20);
 		const std::string_view view(reinterpret_cast<const char*>(metadata.data()), metadata.size());
@@ -94,10 +117,26 @@ namespace {
 		return second;
 	}
 
+	/**
+	 * @brief Physical track lengths and the logical origin of the data session.
+	 *
+	 * @c count excludes the pregap but may include padding beyond the ISO.
+	 * @c lba is the absolute address of the first data sector. @c audioSectors
+	 * counts the preceding 2352-byte audio sectors.
+	 */
 	struct CdiAudioDataFields {
 		std::uint32_t count, lba, audioSectors;
 	};
 
+	/**
+	 * @brief Cross-check the audio and Mode 2 records before using their lengths.
+	 *
+	 * @pre @p second is the offset returned by findCdiDataTrack() for @p metadata.
+	 *
+	 * The data LBA must equal the audio length plus 11250 sectors. Both
+	 * recorded data totals must include the same 150-sector pregap.
+	 * @return Geometry for the supported record pair, or no value on mismatch.
+	 */
 	std::optional<CdiAudioDataFields> readCdiTrackFields(const std::vector<unsigned char>& metadata, std::size_t second) {
 		const auto field = [&](std::size_t offset) { return legacyLe32(metadata.data() + second + offset); };
 		const auto count = field(94), lba = field(120);
@@ -108,6 +147,19 @@ namespace {
 		return CdiAudioDataFields{count, lba, audioSectors};
 	}
 
+	/**
+	 * @brief Reconcile physical track boundaries with the ISO volume size.
+	 *
+	 * @param input Seekable CDI stream used to probe the volume descriptors.
+	 * @param end Byte offset of the metadata immediately after the data track.
+	 * @param fields Track lengths and absolute data LBA from readCdiTrackFields().
+	 * @return A layout limited to the declared volume, or no layout if the
+	 * tracks do not fit exactly, the output size overflows or the volume is invalid.
+	 *
+	 * The 150 pregap sectors use the data stride of 2336 bytes. Each payload
+	 * starts after an eight-byte subheader. Keep the LBA as an output prefix
+	 * so the physical pregap and any trailing padding stay out of the copy.
+	 */
 	std::optional<LegacySectorLayout> cdiAudioDataLayout(std::ifstream& input, std::uint64_t end, CdiAudioDataFields fields) {
 		const auto [count, lba, audioSectors] = fields;
 		const auto trackBytes = std::uint64_t(count) * 2336;
@@ -119,6 +171,14 @@ namespace {
 		return layout;
 	}
 
+	/**
+	 * @brief Check the descriptor sequence to copy into the logical prefix.
+	 *
+	 * Scan track sectors 16 through 63 at most. Require a primary descriptor
+	 * with 2048-byte blocks and an absolute root extent inside the data volume.
+	 * @return The layout with descriptorCount including the terminator, or no
+	 * layout if the sequence is incomplete, unreadable or unsupported.
+	 */
 	std::optional<LegacySectorLayout> validateCdiDescriptors(std::ifstream& input, LegacySectorLayout layout) {
 		std::array<unsigned char, 2048> descriptor{};
 		bool primary = false;
@@ -140,6 +200,12 @@ namespace {
 		return {};
 	}
 
+	/**
+	 * @brief Probe the two-session layout before trying single-track detection.
+	 *
+	 * Metadata, track geometry and ISO descriptors must agree. Extraction
+	 * checks individual Mode 2 subheaders as it reads the selected volume.
+	 */
 	std::optional<LegacySectorLayout> detectCdiAudioData(std::ifstream& input, std::uint64_t bytes) {
 		const auto metadata = readCdiAudioDataMetadata(input, bytes);
 		if (!metadata) return {};
@@ -153,7 +219,12 @@ namespace {
 	}
 
 	/**
-	 * @brief Selects CDI2ISO's cooked or raw sector layout with its 150-sector pregap.
+	 * @brief Select the CDI layout used by both estimation and extraction.
+	 *
+	 * After the audio/data probe, clear stream errors before testing a
+	 * single track with a 150-sector pregap. A leading sync pattern selects
+	 * raw probing. Otherwise try cooked sectors. An unknown footer requires
+	 * a primary ISO descriptor to bound the copy.
 	 */
 	std::optional<LegacySectorLayout> detectCdiLayout(std::ifstream& input) {
 		const auto length = legacyLength(input);
@@ -177,14 +248,8 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Estimates the extracted ISO size of a CDI image, or zero on rejection.
- */
 std::size_t estimateCdiIsoBytes(const std::string& path) { return isocmd_legacy_sector::legacyEstimate(path, detectCdiLayout); }
 
-/**
- * @brief Converts a supported DiscJuggler data image into ISO.
- */
 bool convertCdiToIso(const std::string& path, const std::string& destination,
 	std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
 	return isocmd_legacy_sector::legacyConvert(path, destination, detectCdiLayout, completed, cancelled);

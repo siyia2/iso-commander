@@ -96,9 +96,6 @@ static void repaintConfirmation(const ConfirmationPainter& paint,
 	redisplayPrompt();
 }
 
-/**
- * @brief Keep the repaint state and borrowed editor hooks scoped to this read.
- */
 std::optional<std::string> readWriteConfirmation(const std::string& prompt,
 	ConfirmationPainter paint, std::size_t drawnCols, std::vector<std::size_t> drawnWidths) {
 	if (!ConfirmWake::start()) {
@@ -946,25 +943,16 @@ private:
 /**
  * Opaque WriteScreen interface declared in the write2usb.ui.screen module.
  */
-/**
- * @brief Construct the shared USB progress display for a batch.
- */
 std::shared_ptr<WriteScreen> createWriteScreen(
 	std::shared_ptr<std::vector<ProgressInfo>> progressData,
 	std::shared_ptr<WriteSync> sync, WriteTheme theme) {
 	return std::make_shared<WriteScreen>(std::move(progressData), std::move(sync), std::move(theme));
 }
 
-/**
- * @brief Start rendering progress and monitoring terminal events.
- */
 void startWriteScreen(WriteScreen& screen) {
 	screen.start();
 }
 
-/**
- * @brief Show the final USB results and return whether every write succeeded.
- */
 bool finishWriteScreen(WriteScreen& screen, std::chrono::steady_clock::duration elapsed) {
 	return screen.finish(elapsed);
 }
@@ -974,23 +962,14 @@ bool finishWriteScreen(WriteScreen& screen, std::chrono::steady_clock::duration 
  */
 bool writeScreenCancelWakeable(const WriteScreen& screen) { return screen.cancelWakeable(); }
 
-/**
- * @brief Set the prompt to redraw below the final USB results.
- */
 void setWriteScreenPrompt(WriteScreen& screen, std::string prompt) {
 	screen.setPrompt(std::move(prompt));
 }
 
-/**
- * @brief Redraw the USB display at the current terminal size.
- */
 void repaintWriteScreen(WriteScreen& screen) {
 	screen.repaint();
 }
 
-/**
- * @brief Stop the USB display and release its terminal resources.
- */
 void stopWriteScreen(WriteScreen& screen) {
 	screen.stop();
 }

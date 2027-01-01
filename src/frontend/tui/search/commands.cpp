@@ -161,9 +161,7 @@ static void displayStatistics(
 			std::cout << "\n";
 
 			for (const auto& info : imageFormats) {
-				if (const auto kind = ImageCacheStore::kindFor(info.key)) {
-					printCache(info.label, path, imageCaches.entry(*kind).files.size());
-				}
+				printCache(info.label, path, imageCaches.entry(info.format).files.size());
 			}
 		} catch (const std::filesystem::filesystem_error& e) {
 			std::cerr
@@ -240,9 +238,6 @@ static bool dispatchSharedSearchCommand(const std::string& input, bool ImportISO
 	return false;
 }
 
-/**
- * @brief Handle a database command and report whether it consumed the submitted line.
- */
 bool dispatchIsoSearchCommand(const std::string& input,
 	const std::function<void()>& repaintHeader) {
 	if (dispatchSharedSearchCommand(input, true, repaintHeader)) {
@@ -276,7 +271,7 @@ bool dispatchIsoSearchCommand(const std::string& input,
  */
 static void ramCacheList(std::vector<std::string>& files,
 	bool list,
-	const std::string& fileExtension,
+	std::string_view fileExtension,
 	ImageFormat kind,
 	const std::function<void()>& repaintHeader) {
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
@@ -359,31 +354,8 @@ static void clearRamCache(ImageFormat kind, std::string_view cacheType,
 	clearScrollBuffer();
 }
 
-/**
- * @brief Handles special commands in the disc-image search interface.
- *
- * Dispatches database statistics, history clearing, help, cache clearing, and
- * cache listing commands. Listing may proceed to the interactive file
- * selection interface.
- *
- * @param input         Raw user input to test against the special-command set.
- * @param kind          Active cache kind.
- * @param formatLabel   Display label for the format.
- * @param fileExtension Format label used for listing and messages.
- * @param files         Receives cached files when @c ls is handled.
- * @param fileType      Format category forwarded to file selection.
- * @param list          Set to true when the @c ls command is handled.
- * @param state         Shared refresh state forwarded to file selection.
- * @param repaintHeader Optional callback that repaints the caller's prompt on
- *                      resize.
- * @return true if @p input was handled, false otherwise.
- */
 bool dispatchImageSearchCommand(const std::string& input,
-	ImageFormat kind,
-	std::string_view formatLabel,
-	const std::string& fileExtension,
-	std::vector<std::string>& files,
-	const std::string& fileType,
+	const ImageFormatInfo& format, std::vector<std::string>& files,
 	bool& list,
 	std::shared_ptr<RefreshState> state,
 	const std::function<void()>& repaintHeader) {
@@ -391,14 +363,14 @@ bool dispatchImageSearchCommand(const std::string& input,
 		return true;
 	}
 	if (input == "!clr") {
-		clearRamCache(kind, formatLabel, repaintHeader);
+		clearRamCache(format.format, format.label, repaintHeader);
 		return true;
 	}
 	if (input == "ls") {
 		list = true;
-		ramCacheList(files, list, fileExtension, kind, repaintHeader);
+		ramCacheList(files, list, format.extensions, format.format, repaintHeader);
 		if (!files.empty()) {
-			selectForImageFiles(fileType, files, list, state);
+			selectForImageFiles(format, files, list, state);
 		}
 		return true;
 	}

@@ -23,6 +23,9 @@ namespace isocmd_tests {
 
 	/** @brief Cancel each converter while it is writing. */
 	void conversionCancellation();
+
+	/** @brief Exercise shared counters in the production worker loop. */
+	void conversionWorkers();
 } // namespace isocmd_tests
 
 /**
@@ -35,5 +38,6 @@ int main() {
 		{"conversion size estimation", conversionSizeEstimation},
 		{"shared decoder boundaries", decoderBranches},
 		{"output failure, repeated cancellation and retry across formats", conversionCancellation},
+		{"worker outcomes and alias labels", conversionWorkers},
 	});
 }

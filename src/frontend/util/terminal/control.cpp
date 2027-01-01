@@ -39,9 +39,6 @@ void enable_ctrl_d() {
 	}
 }
 
-/**
- * @brief Discards any unread data in the terminal input buffer.
- */
 void flushStdin() {
 	editorDiscardPendingInput();
 	posix::tcflush(posix::kSTDIN_FILENO, posix::kTCIFLUSH);
@@ -60,9 +57,6 @@ void disableInput() {
 	}
 }
 
-/**
- * @brief Restores standard canonical input and echoing.
- */
 void restoreInput() {
 	posix::termios term;
 	if (posix::tcgetattr(posix::kSTDIN_FILENO, &term) == 0) {

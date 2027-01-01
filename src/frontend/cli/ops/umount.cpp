@@ -186,20 +186,6 @@ static CollectionResult collectMountPoints(const ParsedArgs& args) {
 	return res;
 }
 
-/**
- * @brief Top-level control handler for unmounting ISO mount points supplied via command-line
- * arguments.
- *
- * @details Performs necessary privilege verification (`geteuid() == 0`), delegates path collection
- * and boundary validation to `collectMountPoints()`, and hands off validated targets to `executeMountBatch()`
- * for concurrent processing.
- *
- * - @p args Parsed command-line arguments structure containing input paths and execution flags.
- * @return int Exit status code:
- *             - `0` on complete success (including when no targets were found and no errors occurred).
- *             - `1` if root privileges are missing, path validation fails, unmount operations error out,
- *               or the task is cancelled by the user.
- */
 int handleUmount(const ParsedArgs& args) {
 	if (posix::geteuid() != 0) {
 		errMsg("Root privileges required for unmounting ISOs.");

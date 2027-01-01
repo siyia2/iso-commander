@@ -20,8 +20,6 @@ import isocmd.backend.database.storage;
 import isocmd.backend.ops.convert;
 import isocmd.backend.threadpool.threadpool;
 
-namespace fs = std::filesystem;
-
 using namespace IsoCli;
 
 /**
@@ -96,9 +94,7 @@ int handleConvert(const ParsedArgs& args) {
 		return 0;
 	}
 
-	if (collectInputs(
-			args, images, hasErrors, [](const fs::path& p) { return classifyImagePath(p.native()).has_value(); },
-			"is not a supported image (bin/img/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping.", &noScanDir)) {
+	if (collectInputs(args, images, hasErrors, noScanDir)) {
 		return 1;
 	}
 

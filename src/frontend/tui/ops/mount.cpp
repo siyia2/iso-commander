@@ -6,10 +6,6 @@
  *        coordinating execution, progress and result collection.
  */
 
-/**
- * Resolves selected rows for mounting or unmounting and dispatches the operation.
- */
-
 module isocmd.frontend.tui.ops.mount;
 
 import std;
@@ -46,7 +42,7 @@ static std::vector<int> resolveSelectedIndices(const std::string& input,
 			indicesToProcess.insert(i);
 		}
 	} else {
-		tokenizeInput(input, files, indicesToProcess);
+		tokenizeInput(input, files.size(), indicesToProcess);
 	}
 
 	return {indicesToProcess.begin(), indicesToProcess.end()};
@@ -82,28 +78,7 @@ static void runWorkerChunks(ThreadPool& pool, const std::vector<int>& indices,
 	jobs.wait();
 }
 
-/**
- * @brief Orchestrates the mounting or unmounting of ISO files using a static
- *        thread pool and progress tracking.
- *
- * Schedules round-robin chunks of at most 100 indices, one job per chunk
- * on the shared static pool, and drives a live progress bar on a dedicated
- * thread. Blocks until every worker finishes and the progress thread has been
- * joined. On unmount, sets @p resetFilterAfterOperation to false if no task completed,
- * so the caller's loop can react. Removes /mnt/ISOs after processing if it
- * has become empty.
- *
- * @param input           Raw user input string (comma/space separated indices
- *                        or "00" for all).
- * @param files           The master list of available ISO file paths.
- * @param resetFilterAfterOperation [out] Set to `false` when the selection is empty or
- *                        when an unmount operation completes zero tasks, so the
- *                        caller's execution loop can react.
- * @param verbose         Toggle for detailed per-file progress output; forwarded
- *                        to the progress-display thread, which may update it
- *                        based on a user prompt.
- * @param isUnmount       Set to true for unmounting, false for mounting.
- */
+/** @brief Keep the UI chunk scheduling policy separate from the CLI worker loop. */
 void processInputForMountOrUmount(const std::string& input,
 	const std::vector<std::string>& files,
 	bool& resetFilterAfterOperation,

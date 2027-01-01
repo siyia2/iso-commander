@@ -299,9 +299,6 @@ namespace {
 	LivePreview preview;
 } // namespace
 
-/**
- * @brief Check whether a preview frame has replaced the original list.
- */
 bool livePreviewWasRepainted() {
 	return preview.painted;
 }
@@ -316,9 +313,6 @@ FilterProjection configureLivePreview(const FilterPreviewContext& context, const
 	return {files, preview.labels, preview.lower, namesOnly, unmountKey};
 }
 
-/**
- * @brief Update the list on resize even if the query has not changed.
- */
 bool repaintLivePreviewOnResizeIfConfigured() {
 	if (!preview.enabled()) {
 		return false;
@@ -327,9 +321,6 @@ bool repaintLivePreviewOnResizeIfConfigured() {
 	return true;
 }
 
-/**
- * @brief Reuse the precomputed labels while starting a fresh prompt.
- */
 void resetLivePreviewIteration() {
 	preview.previous.clear();
 	preview.matches.reset();
@@ -342,9 +333,6 @@ void resetLivePreviewIteration() {
 	preview.active = true;
 }
 
-/**
- * @brief Stop accepting editor callbacks while the filter is committed.
- */
 void deactivateLivePreview() {
 	preview.active = false;
 }

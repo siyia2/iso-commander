@@ -16,7 +16,9 @@ import std;
 import isocmd.backend.infra.cancellation;
 
 export namespace isocmd_legacy_sector {
+	/** @brief Bytes retained per ISO sector regardless of the physical stride. */
 	inline constexpr std::size_t legacyPayload = 2048;
+	/** @brief Physical sectors skipped for B5I and single-track CDI images. */
 	inline constexpr std::uint64_t legacyPregap = 150;
 
 	/**
@@ -25,7 +27,11 @@ export namespace isocmd_legacy_sector {
 	inline constexpr std::string_view legacySync("\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00", 12);
 
 	/**
-	 * @brief Validated input geometry and number of output sectors.
+	 * @brief Map physical input sectors to 2048-byte logical output blocks.
+	 *
+	 * Input sector @c i starts at <tt>base + (skip + i) * stride</tt>.
+	 * Its payload begins @c offset bytes later and occupies output block
+	 * <tt>logicalPrefix + i</tt> for each of the @c count selected sectors.
 	 */
 	struct LegacySectorLayout {
 		std::uint64_t skip, count;
@@ -35,7 +41,9 @@ export namespace isocmd_legacy_sector {
 		 * @brief Byte offset before the first physical sector.
 		 */
 		std::uint64_t base = 0;
+		/** @brief Output blocks reserved before the data track to preserve absolute LBAs. */
 		std::uint64_t logicalPrefix = 0;
+		/** @brief Number of descriptors to mirror at block 16, including the terminator. */
 		std::uint64_t descriptorCount = 0;
 
 		/**
@@ -43,7 +51,14 @@ export namespace isocmd_legacy_sector {
 		 */
 		std::uint64_t outputBytes() const { return (count + logicalPrefix) * legacyPayload; }
 
-		/** @brief Validate raw sectors and copy their payloads to separate output storage. */
+		/**
+		 * @brief Count consecutive valid sectors and unpack raw payloads.
+		 *
+		 * Cooked batches remain in place. Mode 1 requires sync and a mode byte.
+		 * The 2336-byte Mode 2 layout requires matching subheader copies and
+		 * a clear Form 2 bit. Stop at the first invalid sector.
+		 * @return Complete sectors available for writing, excluding any partial tail.
+		 */
 		std::size_t pack(std::span<const char> batch, char* payload) const {
 			const auto available = batch.size() / stride;
 			if (!offset) {
@@ -64,7 +79,7 @@ export namespace isocmd_legacy_sector {
 	};
 
 	/**
-	 * @brief Reads an exact signature at a fixed byte offset without retaining stream errors.
+	 * @brief Clear prior stream errors and compare a signature at a fixed byte offset.
 	 */
 	inline bool legacyMatches(std::ifstream& input, std::uint64_t position, std::string_view signature) {
 		std::array<char, 16> bytes{};
@@ -170,8 +185,11 @@ export namespace isocmd_legacy_sector {
 	}
 
 	/**
-	 * @brief Validates physical geometry and the declared volume; optionally bounds data with an
-	 * unknown track end.
+	 * @brief Check track geometry and validate the filesystem before extraction.
+	 *
+	 * @p bytes is the exclusive input limit measured from the start of the file.
+	 * With @p boundToVolume set, require an ISO volume size and discard trailing
+	 * sectors. Otherwise retain all complete sectors after the skipped prefix.
 	 */
 	inline std::optional<LegacySectorLayout> legacyLayout(std::ifstream& input, std::uint64_t bytes,
 		std::uint64_t skip, std::size_t stride, std::uint64_t base = 0,
@@ -195,6 +213,7 @@ export namespace isocmd_legacy_sector {
 		return layout;
 	}
 
+	/** @brief Probe a seekable stream for a layout shared by estimation and extraction. */
 	using LegacyDetector = std::optional<LegacySectorLayout>(*)(std::ifstream&);
 
 	/**
@@ -246,7 +265,12 @@ export namespace isocmd_legacy_sector {
 	}
 
 	/**
-	 * @brief Runs a legacy sector extraction and removes incomplete output on failure.
+	 * @brief Extract a detected layout and attempt to remove incomplete output on failure.
+	 *
+	 * For a prefixed CDI volume, mirror the descriptor sequence at block 16
+	 * and update both byte orders of the primary and supplementary volume
+	 * sizes in those copies. Seek to the absolute data LBA before copying
+	 * the original track. Progress counts the prefix once, including holes.
 	 */
 	inline bool legacyConvert(const std::string& path, const std::string& destination, LegacyDetector detect,
 		std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {

@@ -30,11 +30,16 @@ namespace isocmd_tests {
 		CHECK(std::size(imageFormats) == std::size(keys));
 		for (std::size_t i = 0; i < std::size(keys); ++i) {
 			CHECK(imageFormats[i].key == keys[i]);
-			CHECK(imageFormatForKey(keys[i]) == expected[i]);
+			CHECK(imageInfoForKey(keys[i]) == &imageFormats[i]);
+			CHECK(imageFormats[i].format == expected[i]);
 			CHECK(conversionFormat(keys[i]) == expected[i]);
 			CHECK(imageInfo(expected[i]).key == keys[i]);
 		}
 		CHECK(!conversionFormat("ccd"));
+		CHECK(imageSuffixFormat("iMg") == ImageFormat::Ccd);
+		CHECK(imageSuffixFormat("BwI") == ImageFormat::B5i);
+		CHECK(imageSuffixFormat("GBI") == ImageFormat::Daa);
+		CHECK(!imageSuffixFormat(".img"));
 		CHECK(conversionFormat("img") == ImageFormat::Ccd);
 		CHECK(conversionFormat("bwi") == ImageFormat::B5i);
 		CHECK(conversionFormat("gbi") == ImageFormat::Daa);
@@ -58,7 +63,7 @@ namespace isocmd_tests {
 		}};
 		for (std::size_t i = 0; i < mappings.size(); ++i) {
 			const auto [mode, kind] = mappings[i];
-			CHECK(ImageCacheStore::kindFor(mode) == kind);
+			CHECK(imageInfoForKey(mode) == &imageInfo(kind));
 			auto& entry = imageCaches.entry(kind);
 			for (std::size_t j = 0; j < i; ++j) {
 				auto& other = imageCaches.entry(mappings[j].second);
@@ -67,7 +72,7 @@ namespace isocmd_tests {
 			}
 		}
 		for (const std::string_view mode : {"", "img", "gbi", "bwi", "iso", "unknown"}) {
-			CHECK(!ImageCacheStore::kindFor(mode));
+			CHECK(!imageInfoForKey(mode));
 		}
 	}
 

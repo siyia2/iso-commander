@@ -1075,9 +1075,6 @@ namespace native_editor {
 
 using namespace native_editor;
 
-/**
- * @brief Clears stored history and resets the active session's history navigation state.
- */
 void editorClearHistory() {
 	history.clear();
 	if (current) {
@@ -1088,22 +1085,12 @@ void editorClearHistory() {
 	}
 }
 
-/**
- * @brief Appends a nonempty entry to the in-memory history.
- *
- * @param s Entry to store.
- */
 void editorAddHistory(string_view s) {
 	if (!s.empty()) {
 		history.emplace_back(s);
 	}
 }
 
-/**
- * @brief Exposes the in-memory history for reading.
- *
- * @return Const reference to the stored entries in insertion order.
- */
 const std::vector<string>& editorHistoryList() { return history; }
 
 /**
@@ -1124,13 +1111,6 @@ void editorInitializeLocale() {
 	}
 }
 
-/**
- * @brief Sets or clears a single-byte keybinding.
- *
- * @param key Byte value in the range 0–255.
- * @param fn Command handler, or nullptr to unbind.
- * @return Zero on success, or -1 for an invalid byte value.
- */
 int editorBindKey(int key, EditorCommand* fn) {
 	if (key < 0 || key > 255) {
 		return - 1;
@@ -1158,35 +1138,16 @@ int editorBindKeySequence(string_view key, EditorCommand* fn) {
 	return 0;
 }
 
-/**
- * @brief Looks up the handler for a byte or terminal key sequence.
- *
- * @param key Key sequence to look up.
- * @return Bound command, or nullptr if no active binding exists.
- */
 EditorCommand* editorKeySequenceHandler(string_view key) {
 	auto slot = binding(key);
 	return slot ? *slot : nullptr;
 }
 
-/**
- * @brief Reads one byte from the supplied stream descriptor, retrying on EINTR.
- *
- * @param stream Input stream whose file descriptor is read.
- * @return Unsigned byte value, or @c EOF on end of input or read failure.
- */
 int editorReadByte(std::FILE* stream) {
 	unsigned char c;
 	return readInput(posix::fileno(stream), &c, 1) == 1 ? c : posix::kEOF;
 }
 
-/**
- * @brief Inserts repeated copies of a nonzero byte.
- *
- * @param count Number of copies; nonpositive values are ignored.
- * @param key Byte value in the range 1–255.
- * @return Zero, following the editor command convention.
- */
 int editorInsertKey(int count, int key) {
 	if (count > 0 && key > 0 && key <= 255) {
 		insert(string(static_cast<std::size_t>(count), static_cast<char>(key)));
@@ -1194,22 +1155,10 @@ int editorInsertKey(int count, int key) {
 	return 0;
 }
 
-/**
- * @brief Inserts text at the cursor.
- *
- * @param text Text to insert.
- */
 void editorInsertText(string_view text) {
 	insert(text);
 }
 
-/**
- * @brief Replaces the entire active input buffer.
- *
- * Preserves the previous cursor offset, clamped to the new buffer length.
- *
- * @param text New buffer contents.
- */
 void editorReplaceLine(string_view text) {
 	if (!current) {
 		return;
@@ -1219,13 +1168,6 @@ void editorReplaceLine(string_view text) {
 	editorCursor = std::min(point, editorBufferEnd);
 }
 
-/**
- * @brief Copies a clamped byte range from the active input buffer.
- *
- * @param a Inclusive starting byte offset.
- * @param b Exclusive ending byte offset.
- * @return Owning copy of the range, or an empty string without an active session.
- */
 string editorCopyText(int a, int b) {
 	if (!current) {
 		return {};
@@ -1235,20 +1177,11 @@ string editorCopyText(int a, int b) {
 	return current->text.substr(a, b - a);
 }
 
-/**
- * @brief Marks the active input session as complete.
- */
 int editorSubmit(int, int) {
 	editorDone = 1;
 	return 0;
 }
 
-/**
- * @brief Navigates backward through history, preserving edits and the current draft.
- *
- * @param count Number of entries to move backward; nonpositive values do not move.
- * @return Zero, following the editor command convention.
- */
 int editorPreviousHistory(int count, int) {
 	if (!current || count <= 0) {
 		return 0;
@@ -1267,12 +1200,6 @@ int editorPreviousHistory(int count, int) {
 	return 0;
 }
 
-/**
- * @brief Navigates forward through history, retaining edits and restoring the draft at the end.
- *
- * @param count Number of entries to move forward; nonpositive values do not move.
- * @return Zero, following the editor command convention.
- */
 int editorNextHistory(int count, int) {
 	if (!current || count <= 0) {
 		return 0;
@@ -1291,11 +1218,6 @@ int editorNextHistory(int count, int) {
 	return 0;
 }
 
-/**
- * @brief Stores the prompt and updates the exposed prompt pointer.
- *
- * @param prompt Prompt text to copy into editor-owned storage.
- */
 void editorSetPrompt(string_view prompt) {
 	promptStorage = prompt;
 	editorPrompt = promptStorage.c_str();
@@ -1304,12 +1226,6 @@ void editorSetPrompt(string_view prompt) {
  * Resize watchers synchronize the cached dimensions; the renderer queries the actual dimensions.
  */
 
-/**
- * @brief Synchronizes the cached terminal dimensions with the resize watcher.
- *
- * @param rows Terminal height in rows.
- * @param cols Terminal width in columns.
- */
 void editorSetScreenSize(int rows, int cols) {
 	if (current) {
 		current->size.ws_row = static_cast<unsigned short>(rows);
@@ -1317,12 +1233,6 @@ void editorSetScreenSize(int rows, int cols) {
 	}
 }
 
-/**
- * @brief Renders the prompt and buffer using the fallback redisplay implementation.
- *
- * Strips prompt marker bytes, renders control bytes visibly, and repositions the cursor using
- * byte offsets. Production interactive prompts use the custom FixedPrompt renderer.
- */
 void editorRedisplay() {
 	if (!current) {
 		return;
@@ -1344,11 +1254,6 @@ void editorRedisplay() {
 	std::fflush(out);
 }
 
-/**
- * @brief Requests an immediate redraw through the configured redisplay hook.
- *
- * @return Zero.
- */
 int editorForcedUpdateDisplay() {
 	redraw();
 	return 0;
@@ -1372,15 +1277,6 @@ std::vector<string> editorCompletionMatches(std::vector<string> values) {
 	return values;
 }
 
-/**
- * @brief Completes the token preceding the cursor using the configured completion hook.
- *
- * Uses filesystem completion when the hook returns no candidates without marking completion
- * handled.
- *
- * @param mode Completion mode: ? for listing only, ! for insertion and listing, or another value for insertion only.
- * @return Zero, following the editor command convention.
- */
 int editorCompleteInternal(int mode) {
 	if (!current) {
 		return 0;
@@ -1409,25 +1305,11 @@ int editorCompleteInternal(int mode) {
 	return 0;
 }
 
-/**
- * @brief Completes the current token or displays matches on a repeated Tab press.
- */
 int editorComplete(int, int) {
 	editorCompletionAppendCharacter = ' ';
 	return editorCompleteInternal(editorLastCommand == static_cast<EditorCommand*>(editorComplete) ? '?' : '\t');
 }
 
-/**
- * @brief Runs a synchronous native line-editing session.
- *
- * Installs a terminal guard, invokes startup and redisplay hooks, processes input until
- * completion, and restores terminal and exposed session state on scope exit. Nested sessions
- * are rejected with EBUSY.
- *
- * - @p prompt Prompt text displayed for the session.
- * - @p afterInitialDraw Optional callback invoked before waiting for input.
- * @return Submitted text (including an empty string), or @c std::nullopt on EOF without text or when another session is active.
- */
 std::optional<string> editLine(string_view prompt, void (*afterInitialDraw)()) {
 #ifdef ISOCMD_TEST_TERMINAL_SYNC
 	isocmd_tests::terminal_sync::lineEditorStarted();
@@ -1536,18 +1418,10 @@ int editorQueryCursorRow() {
 	return row;
 }
 
-/**
- * @brief Discards all queued typeahead bytes.
- */
 void editorDiscardPendingInput() noexcept {
 	queued.clear();
 }
 
-/**
- * @brief Removes the oldest queued typeahead byte.
- *
- * @return Unsigned byte value, or -1 when the queue is empty.
- */
 int editorTakePendingInput() noexcept {
 	if (queued.empty()) {
 		return - 1;

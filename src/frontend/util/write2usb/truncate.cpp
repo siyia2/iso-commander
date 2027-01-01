@@ -10,18 +10,6 @@ module isocmd.frontend.util.write2usb.truncate;
 import std;
 import isocmd.frontend.util.terminal.textWidth;
 
-/**
- * @brief Shortens an ISO filename using an ellipsis and preserves its extension.
- *
- * Returns names that fit unchanged. Otherwise, a case-insensitive .iso suffix
- * is separated from the stem and restored with its original case after clipping.
- * At least four stem code points are retained, so the result may exceed the
- * requested width. If the stem needs no clipping, the original name is returned.
- *
- * - @p name UTF-8 filename, with or without an ISO extension.
- * - @p maxCols Approximate column budget, subject to the minimum stem length.
- * @return Original filename or a shortened name containing an ellipsis.
- */
 std::string truncateIsoName(const std::string& name, std::size_t maxCols) {
 	if (utf8Cols(name) <= maxCols) {
 		return name;

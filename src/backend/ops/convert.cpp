@@ -47,30 +47,19 @@ namespace {
 		}
 	}
 
-	/**
-	 * @brief Maps a filename's extension to its uppercase image type.
-	 *
-	 * @param fileNameOnly Filename (including extension) to inspect.
-	 * @return A view into static storage, or "Image" for an unknown extension.
-	 */
-	std::string_view getFileType(std::string_view fileNameOnly) {
-		const auto dotPos = fileNameOnly.find_last_of('.');
-		if (dotPos == std::string_view::npos) {
+	/** @brief Preserve the actual suffix in diagnostics, including IMG, BWI and GBI aliases. */
+	std::string getFileType(std::string_view name) {
+		const auto dot = name.find_last_of('.');
+		char key[3];
+		if (dot == std::string_view::npos || !conversionFormat(imageSuffixKey(name.substr(dot + 1), key))) {
 			return "Image";
 		}
-		const auto ext = fileNameOnly.substr(dotPos + 1);
-		static constexpr std::pair<std::string_view, std::string_view> types[] = {
-			{"bin", "BIN"}, {"img", "IMG"}, {"mdf", "MDF"}, {"nrg", "NRG"},
-			{"daa", "DAA"}, {"gbi", "GBI"}, {"uif", "UIF"}, {"b5i", "B5I"},
-			{"bwi", "BWI"}, {"cdi", "CDI"}, {"pdi", "PDI"}
-		};
-		const auto matches = [ext](std::string_view type) {
-			return std::ranges::equal(ext, type, [](char a, char b) {
-				return std::tolower(static_cast<unsigned char>(a)) == b;
-			});
-		};
-		const auto it = std::ranges::find_if(types, matches, &std::pair<std::string_view, std::string_view>::first);
-		return it != std::end(types) ? it->second : std::string_view{"Image"};
+		for (char& ch : key) {
+			if (ch >= 'a' && ch <= 'z') {
+				ch -= 'a' - 'A';
+			}
+		}
+		return {key, sizeof(key)};
 	}
 
 	/**
@@ -203,7 +192,7 @@ namespace {
 
 			std::atomic<bool> cancelled{false};
 			if (convertStaged(input, output, cancelled)) {
-				return success(output, batch.silentMode ? std::string_view{} : getFileType(name));
+				return success(output, batch.silentMode ? std::string{} : getFileType(name));
 			}
 
 			if (cancelled.load(std::memory_order_relaxed)) {
@@ -245,7 +234,7 @@ namespace {
 				return false;
 			}
 			const auto path = "/proc/self/fd/" + std::to_string(stage.dir) + "/image.iso";
-			if (!backend.convert(input, path, batch.completedBytes, &cancelled)) {
+			if (!backend.convert(input, path, &batch.results.completedBytes, &cancelled)) {
 				return false;
 			}
 			const int fd = posix::openat(stage.dir, "image.iso", posix::kO_RDONLY |
@@ -268,22 +257,19 @@ namespace {
 		 * @brief Register a successful output or an existing regular ISO for import.
 		 */
 		void collect(const std::string& output) const {
-			if (!batch.importableOutputPaths || !batch.outPathsMutex) {
-				return;
-			}
-			std::lock_guard lock(*batch.outPathsMutex);
-			batch.importableOutputPaths->push_back(output);
+			std::lock_guard lock(batch.outPathsMutex);
+			batch.importableOutputPaths.push_back(output);
 		}
 
 		/** @brief Buffer one semantic result and update the corresponding task count. */
 		void record(diagnostics::ConversionOutcome outcome, diagnostics::Error error,
-			std::string_view path, std::atomic<std::size_t>* counter, std::string_view type = {}) {
+			std::string_view path, std::atomic<std::size_t>& counter, std::string_view type = {}) {
 			if (batch.silentMode) {
-				counter->fetch_add(1, std::memory_order_acq_rel);
+				counter.fetch_add(1, std::memory_order_acq_rel);
 				return;
 			}
 			records.push_back({outcome, error, std::string(path), std::string(type)});
-			counter->fetch_add(1, std::memory_order_acq_rel);
+			counter.fetch_add(1, std::memory_order_acq_rel);
 			if (++categoryCounts[static_cast<std::size_t>(outcome)] >= 50) {
 				flush();
 			}
@@ -291,16 +277,14 @@ namespace {
 
 		/** @brief Report a source, destination or backend failure. */
 		void fail(std::string_view path, diagnostics::Error error) {
-			record(diagnostics::ConversionOutcome::Failed, error, path, batch.failedTasks);
+			record(diagnostics::ConversionOutcome::Failed, error, path, batch.results.failedTasks);
 		}
 
 		/**
 		 * @brief Count observed cancellations as a subset of failures.
 		 */
 		void cancel(std::string_view path) {
-			if (batch.cancelledTasks) {
-				batch.cancelledTasks->fetch_add(1, std::memory_order_relaxed);
-			}
+			batch.results.cancelledTasks.fetch_add(1, std::memory_order_relaxed);
 			fail(path, diagnostics::Error::Cancelled);
 		}
 
@@ -308,7 +292,7 @@ namespace {
 		 * @brief Report a destination conflict without replacing the entry.
 		 */
 		void skip(std::string_view path) {
-			record(diagnostics::ConversionOutcome::Skipped, diagnostics::Error::Exists, path, batch.skippedTasks);
+			record(diagnostics::ConversionOutcome::Skipped, diagnostics::Error::Exists, path, batch.results.skippedTasks);
 		}
 
 		/**
@@ -316,15 +300,12 @@ namespace {
 		 */
 		void success(const std::string& output, std::string_view type) {
 			collect(output);
-			record(diagnostics::ConversionOutcome::Completed, diagnostics::Error::None, output, batch.completedTasks, type);
+			record(diagnostics::ConversionOutcome::Completed, diagnostics::Error::None, output, batch.results.completedTasks, type);
 		}
 	};
 } // namespace
 
-/**
- * @brief Borrow the input paths for the duration of a batch, including single-file jobs.
- */
-static void convertToISO(std::span<const std::string> paths, ImageFormat mode,
+void convertToISO(const std::vector<std::string>& paths, ImageFormat mode,
 	const ConversionBatchData& data) {
 	ConversionBatch batch(data, mode);
 	for (const auto& input : paths) {
@@ -333,60 +314,11 @@ static void convertToISO(std::span<const std::string> paths, ImageFormat mode,
 	batch.flush();
 }
 
-/**
- * @brief Convert a batch of source images using one selected backend.
- *
- * Iterates over @p imageFiles, performing per-file validation (existence and
- * basic readability), skipping jobs whose destination ISO already exists,
- * dispatching to the backend selected by @p mode, and aggregating
- * success/failure/skip messages in a thread-safe manner. New and existing regular ISO output
- * paths are optionally collected for downstream database indexing.
- *
- * The iteration is cooperative with cancellation: when
- * `GlobalState::g_operationCancelled` is set, remaining jobs are recorded as
- * cancelled without starting conversion, then buffered messages are flushed.
- *
- * - @p imageFiles              Source image paths to convert.
- * - @p mode                    Selects the conversion backend through @c ImageFormat.
- * - @p batchData               Caller-owned counters and optional output collection:
- *                                - @c completedBytes: optional; may be @c nullptr.
- *                                - @c completedTasks: incremented per success; must
- *                                  be non-null.
- *                                - @c skippedTasks: incremented per skip; must
- *                                  be non-null.
- *                                - @c failedTasks: incremented per failure; must
- *                                  be non-null.
- *                                - @c cancelledTasks: optional count of cancelled failures.
- *                                - @c importableOutputPaths: optional sink for
- *                                  new or existing regular ISO paths; when non-null,
- *                                  @c outPathsMutex must also be non-null.
- *                                - @c outPathsMutex: guards @c importableOutputPaths.
- *
- * @warning Every pointer in @p batchData must reference objects whose lifetime
- *          exceeds this call. Null pointers for the required atomics are
- *          undefined behavior.
- *
- * @note Safe to invoke concurrently for distinct batches provided the shared
- *       counters/mutex semantics are respected; the global verbose sets are
- *       internally locked.
- */
-void convertToISO(
-	const std::vector<std::string>& imageFiles,
-	ImageFormat mode,
-	const ConversionBatchData& batchData) {
-	convertToISO(std::span{imageFiles}, mode, batchData);
-}
-
-/**
- * @brief Distribute planned conversions across the configured worker limit.
- */
 void runConvertWorkers(const std::vector<ConversionTask>& tasks, std::size_t workers,
 	OperationBatchResults& r, std::vector<std::string>& outputs, bool silentMode) {
 	auto& pool = getStaticThreadPool();
 	std::mutex mutex;
-	const ConversionBatchData data{&r.completedBytes, &r.completedTasks, &r.failedTasks,
-		&r.skippedTasks,   &outputs,          &mutex,
-		&r.cancelledTasks, silentMode};
+	const ConversionBatchData data{r, outputs, mutex, silentMode};
 	std::atomic<std::size_t> next{0};
 	WorkerGroup<void> jobs(pool, workers);
 	for (std::size_t t = 0; t < workers; ++t) {
@@ -398,7 +330,9 @@ void runConvertWorkers(const std::vector<ConversionTask>& tasks, std::size_t wor
 					break;
 				}
 				const auto& task = tasks[i];
-				convertToISO(std::span{&task.path, 1}, task.kind, data);
+				ConversionBatch batch(data, task.kind);
+				batch.process(task.path);
+				batch.flush();
 			}
 		});
 	}

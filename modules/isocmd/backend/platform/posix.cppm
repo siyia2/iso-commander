@@ -320,6 +320,22 @@ export namespace posix {
 	 */
 	inline int& error() noexcept { return errno; }
 
+	/** @brief Complete a buffered write, retrying interruptions and short transfers. */
+	inline bool writeAll(int fd, const char* data, std::size_t size) {
+		while (size) {
+			const auto n = write(fd, data, size);
+			if (n < 0 && error() == kEINTR) {
+				continue;
+			}
+			if (n <= 0) {
+				return false;
+			}
+			data += n;
+			size -= n;
+		}
+		return true;
+	}
+
 	/**
 	 * @brief Return the standard input stream.
 	 */

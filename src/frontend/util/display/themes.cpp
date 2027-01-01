@@ -5,13 +5,10 @@
  * @brief Terminal color palettes and theme selection.
  */
 
-/**
- * Defines terminal color palettes and resolves theme-specific UI rendering colors.
- */
-
 module isocmd.frontend.util.display.themes;
 
 import std;
+import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.text.strings;
 
 
@@ -101,11 +98,6 @@ void UI::Palette::updateDefaultColors() {
 	PromptBoldAlt = std::move(marked);
 }
 
-/**
- * @brief Resolves the configured skin and updates the active skin color.
- *
- * @return ANSI color sequence for the selected skin, or Reset if unrecognized.
- */
 std::string_view updateSkinColor() {
 	using namespace UI::Palette;
 	static constexpr std::pair<std::string_view, std::string_view> skinMap[] = {
@@ -122,11 +114,6 @@ std::string_view updateSkinColor() {
 	return color;
 }
 
-/**
- * @brief Looks up the configured main theme by name.
- *
- * @return Pointer to the matching static theme, or OriginalTheme if unrecognized.
- */
 const UI::MainTheme* getActiveTheme() {
 	static constexpr std::pair<std::string_view, const UI::MainTheme*> themeTable[] = {
 		{"classic",       &ClassicTheme},
@@ -152,24 +139,18 @@ const UI::MainTheme* getActiveTheme() {
  * Interactive Prompts & Input
  */
 
-/**
- * @brief Selects a fixed operation label color independently of the active theme.
- *
- * @param operation Operation name or supported alias.
- * @return ANSI color sequence, or the default bold color for an unmatched name.
- */
 std::string_view getOperationColor(std::string_view operation) {
 	using namespace UI::Palette;
 
 	static constexpr std::pair<std::string_view, std::string_view> colors[] = {
 		{"mount", Green}, {"cp", Green}, {"umount", Yellow}, {"mv", Yellow},
-		{"write2usb", Yellow}, {"w2usb", Yellow}, {"rm", Red}, {"c2iso", Orange},
-		{"ccd2iso", Orange}, {"mdf2iso", Orange}, {"nrg2iso", Orange},
-		{"daa2iso", Orange}, {"uif2iso", Orange}, {"b5i2iso", Orange},
-		{"cdi2iso", Orange}, {"pdi2iso", Orange}
+		{"write2usb", Yellow}, {"w2usb", Yellow}, {"rm", Red}, {"c2iso", Orange}
 	};
 	const auto it = std::ranges::find(colors, operation, &std::pair<std::string_view, std::string_view>::first);
-	return it != std::end(colors) ? it->second : std::string_view{BoldReset};
+	if (it != std::end(colors)) {
+		return it->second;
+	}
+	return std::ranges::contains(imageFormats, operation, &ImageFormatInfo::operation) ? Orange : std::string_view{BoldReset};
 }
 
 /**
@@ -181,9 +162,6 @@ static std::string promptColor(std::string_view code) {
 	return marked;
 }
 
-/**
- * @brief Resolve the active colors for ordinary input prompts.
- */
 LineEditorAndPromptTheme getPromptTheme() {
 	using namespace UI::Palette;
 	const auto primary = globalTheme == "original" ? Blue : getActiveTheme()->muted;
@@ -191,9 +169,6 @@ LineEditorAndPromptTheme getPromptTheme() {
 		promptColor(BoldReset), promptColor(Green), promptColor(Green)};
 }
 
-/**
- * @brief Resolve the filter prompt colors for the selected operation.
- */
 LineEditorAndPromptTheme getFilterTheme(std::string_view operationColor, bool includeIso) {
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
@@ -207,9 +182,6 @@ LineEditorAndPromptTheme getFilterTheme(std::string_view operationColor, bool in
 		std::string(orig ? Brown : t.muted)};
 }
 
-/**
- * @brief Resolve colors for completion headings, files and directory entries.
- */
 LineEditorColors resolveLineEditorTheme() {
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
@@ -221,11 +193,6 @@ LineEditorColors resolveLineEditorTheme() {
 		Reset.data(),   t.warning.data(), t.accent.data()};
 }
 
-/**
- * @brief Resolves colors for image lists and navigation elements.
- *
- * @return List rendering colors derived from the active theme or original palette.
- */
 PrintListTheme getListColors() {
 	using namespace UI::Palette;
 	if (globalTheme == "original") {
@@ -241,11 +208,6 @@ PrintListTheme getListColors() {
  * File Operations
  */
 
-/**
- * @brief Resolves colors for copy, move and delete operations.
- *
- * @return Color sequences for paths, status labels and interactive prompts.
- */
 CpMvRmColors getCpMvRmColors() {
 	using namespace UI::Palette;
 	if (globalTheme == "original") {
@@ -257,11 +219,6 @@ CpMvRmColors getCpMvRmColors() {
 		t.primary, t.accent, t.warning, t.accent, t.muted};
 }
 
-/**
- * @brief Resolves colors for image conversion results.
- *
- * @return Color sequences for error, missing, successful and skipped results.
- */
 ConversionThemeStrings getConversionThemeStrings() {
 	using namespace UI::Palette;
 	if (globalTheme == "original") {
@@ -271,14 +228,6 @@ ConversionThemeStrings getConversionThemeStrings() {
 	return {t.secondary, t.warning, t.secondary, t.muted, t.primary, t.warning, t.primary};
 }
 
-/**
- * @brief Resolves colors for the USB writing interface.
- *
- * Includes device mapping, progress rows, status messages and editor prompts.
- * Editor color sequences are wrapped in non-printing markers.
- *
- * @return USB writing and prompt color configuration.
- */
 WriteTheme getWriteTheme() {
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
@@ -323,19 +272,10 @@ static VerboseAndDatabaseTheme messageColors(bool database) {
 	return colors;
 }
 
-/**
- * @brief Return the colors used by database and search messages.
- */
 VerboseAndDatabaseTheme getDatabaseTheme() { return messageColors(true); }
 
-/**
- * @brief Return the colors used to display grouped operation results.
- */
 VerboseAndDatabaseTheme getVerboseTheme() { return messageColors(false); }
 
-/**
- * @brief Resolve the semantic colors used by the settings editor.
- */
 SemanticUIColors resolveOptionsTheme() {
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
@@ -345,9 +285,6 @@ SemanticUIColors resolveOptionsTheme() {
 	return {t.muted, t.accent, t.warning, t.secondary, BoldReset, t.muted, t.accent, t.accent, t.muted};
 }
 
-/**
- * @brief Resolve the semantic colors used in database screens.
- */
 SemanticUIColors resolveDatabaseTheme() {
 	using namespace UI::Palette;
 	auto colors = resolveOptionsTheme();
@@ -359,9 +296,6 @@ SemanticUIColors resolveDatabaseTheme() {
 	return colors;
 }
 
-/**
- * @brief Resolve status and path colors for verbose result lines.
- */
 SemanticUIColors resolveVerboseTheme() {
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();
@@ -371,9 +305,6 @@ SemanticUIColors resolveVerboseTheme() {
 	return {t.muted, {}, t.warning, t.secondary, BoldReset, t.primary, t.accent, {}, {}};
 }
 
-/**
- * @brief Resolve the colors of progress bars and completion statuses.
- */
 ProgressBarColors resolveProgressTheme() {
 	using namespace UI::Palette;
 	const auto& t = *getActiveTheme();

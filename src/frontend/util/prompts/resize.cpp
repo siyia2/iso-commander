@@ -407,9 +407,6 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Redraws the fixed prompt when active, otherwise delegates to the native editor.
- */
 void redisplayPrompt() {
 	if (activePrompt) {
 		activePrompt->draw();
@@ -419,43 +416,8 @@ void redisplayPrompt() {
 }
 
 /**
- * @brief Wraps @c editLine() with an optional @ref ListResizeWatcher and
- *        temporary Tab-completion control.
- *
- * Runs @p repaint (on the calling thread, from the line editor's resize hook) whenever
- * the terminal size changes while the prompt waits. The watcher is stopped
- * and the previous @c editorResizeHook restored before this returns.
- *
- * The native editor's own resize handling (@c editorCatchSigwinch) is
- * disabled for the watcher's lifetime to avoid duplicate prompt redraws.
- * The previous value is restored on every exit path, including exceptions
- * from the watcher constructor.
- *
- * The ordinary prompt stays fixed while its editable input scrolls horizontally.
- * The full line-editor buffer is retained. The live Filter preview retains its
- * own redisplay hook and delegates the input row to the same renderer.
- *
- * Optionally disables Tab completion for the duration of the line editor call.
- * When Tab completion is disabled, Tab does not invoke completion or display
- * matching entries.
- * The previous Tab key binding and @c editorCompletionHook are
- * saved and automatically restored afterward, leaving other line-editor prompts
- * unaffected.
- *
- * If @p repaint is empty, no list resize watcher is installed. The native
- * editor handles ordinary prompt-only resizes through its own event-driven
- * mechanism (with fallback polling) unless another watcher owns them.
- * Tab-completion control is still applied when requested.
- *
- * - @p prompt               Prompt passed to @c editLine() (may contain
- *                             \001/\002 markers).
- * - @p repaint              Repaint callback (see @ref ListResizeWatcher
- *                             for the contract). Empty means no resize watcher.
- * - @p disableTabCompletion Set to true to temporarily disable Tab completion;
- *                             defaults to false.
- *
- * @return The submitted line, or no value on EOF
- *         (Ctrl+D).
+ * @brief The editor thread owns all repaint work. Restore the previous wake descriptor,
+ * resize hooks and signal handling when leaving the prompt.
  */
 EditorLine editLineWithResize(
 	const std::string& prompt,

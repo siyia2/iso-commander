@@ -54,21 +54,7 @@ static std::vector<std::string> matchingValues(std::string_view text, const auto
 	return editorCompletionMatches(std::move(matches));
 }
 
-/**
- * @brief Collects matching special commands when a trigger is present.
- *
- * Trigger characters are @c '!' and @c '*' at the start of the current word.
- * This entry point deliberately does @b not set
- * @c editorCompletionHandled; when no trigger is present it returns
- * an empty vector. Any empty result allows filename completion, including
- * an unmatched command prefix. An active, nonempty settings list suppresses
- * this fallback in @c completeSettingValue().
- *
- * The callback ignores both line-buffer offsets.
- *
- * @param text The partial text.
- * @return Vector of matches (empty if no match).
- */
+/** @brief Offer search commands only where the current token allows them. */
 std::vector<std::string> completeSpecialCommands(std::string_view text, int, int) {
 	static constexpr std::string_view commands[]{"!clr", "!clr_paths", "!clr_filter", "*stats"};
 	if (text.empty() || (text.front() != '!' && text.front() != '*')) {
@@ -342,9 +328,6 @@ void repaintCompletionListing() {
 	renderListing(*lastCompletion, row > 0 ? row : lastCompletion->cursor);
 }
 
-/**
- * @brief Capture the matches, display the current page and advance the next Tab action.
- */
 void displayCompletionMatches(std::vector<std::string> matches, int count, int) {
 	if (count <= 0 || matches.size() <= static_cast<std::size_t>(count)) {
 		return;
@@ -371,22 +354,6 @@ CompleterData g_completerData = {nullptr, nullptr};
  * Settings-Value Tab Completion
  */
 
-/**
- * @brief Completion entry for the Settings Editor.
- *
- * Mirrors @c completeSpecialCommands in shape, but differs in two
- * deliberate ways: it sets @c editorCompletionHandled = 1 (so the line editor
- * does not fall back to filename completion on this prompt) and forces the
- * append character to a single space. When matches exist, the line editor hands the
- * list to @c displayCompletionMatches (installed as
- * @c editorCompletionDisplayHook by @c restoreLineEditor), so pagination,
- * colors, column layout, resize repaints and the Esc handling (first Esc
- * clears the list, second Esc exits) all behave exactly like the search prompt.
- *
- * @note The candidate list @c g_activeSettingValues is populated/cleared by
- *       the Settings Editor (see @c editSetting / the scope guard in
- *       settingsEditor.cpp); this function only consumes it.
- */
 std::vector<std::string> completeSettingValue(std::string_view text, int, int) {
 	if (!g_activeSettingValues || g_activeSettingValues->empty()) {
 		return {};
@@ -567,23 +534,7 @@ static std::vector<std::string> completeUsbDevice(std::string_view text, int sta
 	return mappingMatches(std::move(options), line, start);
 }
 
-/**
- * @brief Callback for the line editor to handle ISO-to-USB mapping completions.
- *
- * Resets pagination state and the completion repaint snapshot via @c resetLineEditorPagination, suppresses the line editor's default
- * filename completion, then dispatches to the ISO-index or USB-device handler
- * depending on whether the current word contains a '>' separator. A unique
- * ISO-index match continues directly into device completion in the same Tab.
- * Empty tokens prefer unmapped ISOs, and devices already assigned elsewhere
- * are excluded. At the end of a complete mapping, Tab appends a separator
- * and the final pair when exactly one ISO and device remain unassigned.
- * Explicit indices may still be mapped to multiple devices.
- *
- * @param text The partial text currently being completed.
- * @param start Start index of the current word in the line buffer.
- * @param end End index of the current word in the line buffer.
- * @return Vector of matches (empty if no match).
- */
+/** @brief Keep index completion separate from device completion after the mapping separator. */
 std::vector<std::string> completeUsbMapping(std::string_view text, int start, int end) {
 	resetLineEditorPagination();
 	editorCompletionHandled = 1;
@@ -627,58 +578,14 @@ int completeMappingPrompt(int, int) {
 	return editorCompleteInternal('\t');
 }
 
-/**
- * @brief Resets the completion-list pagination state and clears the saved repaint snapshot.
- *
- * Clears the current page counter, the cached common prefix used to
- * detect the start of a new completion session, and the saved completion
- * repaint snapshot (@c lastCompletion).
- *
- * This is the callable form of a reset that is also performed inline elsewhere
- * in this file: @c completeUsbMapping resets all three at the start of each
- * completion attempt, @c completePrompt clears the snapshot at the start of each
- * attempt, and @c clearScreenAndBuffer resets the page and prefix (and the
- * snapshot, unless a list was just shown during completion). External callers,
- * such as the Settings Editor's per-setting loop, call this function so a
- * snapshot from a previous prompt can never be repainted on a different screen.
- */
+/** @brief Invalidate the repaint snapshot together with the completion page. */
 void resetLineEditorPagination() {
 	current_page = 0;
 	last_common_prefix.clear();
 	lastCompletion.reset();
 }
 
-/**
- * @brief Clears the terminal screen, redraws the prompt, resets pagination state,
- *        and (usually) clears the saved completion repaint snapshot.
- *
- * If a Settings Editor body-repaint hook is installed
- * (@c SettingsEditorRepaint::g_fn), the editor's own draw lambda is invoked
- * instead of @c clearScrollBuffer so the header/value/description/footer are
- * repainted along with the prompt. Otherwise the scrollback is cleared. Line editor
- * is then asked to redraw, the page counter and cached common prefix are reset,
- * and the default Esc binding is restored via @c restoreDefaultEscapeBinding.
- *
- * The completion snapshot (@c lastCompletion) is cleared only when
- * @c list_shown_during_completion is false. When @c completePrompt calls this
- * function after the line editor inserted a common prefix and also displayed a list,
- * the snapshot is deliberately preserved so the repaint hook can redraw the list
- * and later terminal resizes can repaint it. @c completePrompt re-installs the
- * Esc hijack right after this returns.
- *
- * @note The snapshot is cleared (when it is) only AFTER the repaint hook runs.
- *       A caller that wants a visible completion list dismissed (Esc, or Ctrl+L
- *       in the Settings Editor) must drop the snapshot first; use
- *       @c dismissCompletionListAndClearScreen for that.
- *
- * When @c RetainAndRestoreLineEditorBuffer::g_editorCompletionMode is active, the
- * current input line is captured, the line editor is forced to exit its loop, and the
- * completion mode flag is cleared so a subsequent loop iteration can restore
- * the buffer cleanly.
- *
- * Both key-handler parameters are unused.
- * @return Always 0.
- */
+/** @brief Repaint before invalidating the snapshot so the settings hook can redraw its listing. */
 int clearScreenAndBuffer(int, int) {
 	if (SettingsEditorRepaint::g_fn) {
 		SettingsEditorRepaint::g_fn();
@@ -719,24 +626,6 @@ int clearScreenAndBuffer(int, int) {
 	return 0;
 }
 
-/**
- * @brief Clears the screen and dismisses any visible completion list.
- *
- * Drops the repaint snapshot first, then delegates to
- * @c clearScreenAndBuffer. Without this, the Settings Editor's repaint
- * callback (invoked by @c clearScreenAndBuffer via
- * @c SettingsEditorRepaint::g_fn) would call @c repaintCompletionListing()
- * while the snapshot is still valid and redraw the very list being dismissed.
- *
- * Bound to Esc while a list is shown (see @c installCompletionEscapeBinding) and to
- * Ctrl+L in the Settings Editor's value prompt. The search prompt keeps
- * @c clearScreenAndBuffer on Ctrl+L, since its repaint path never goes
- * through @c g_fn.
- *
- * @param a Unused numeric argument, forwarded.
- * @param b Unused invoking key, forwarded.
- * @return Always 0.
- */
 int dismissCompletionListAndClearScreen(int a, int b) {
 	lastCompletion.reset();
 	return clearScreenAndBuffer(a, b);
@@ -757,37 +646,7 @@ static void finishDirectory() {
 }
 
 /**
- * @brief TAB-completion handler that extends @c editorComplete with directory
- * slash handling, completion-list state management, and screen repaint.
- *
- * The first Tab inserts a unique match or extends the common prefix and
- * lists multiple candidates. Consecutive Tab presses request the list only.
- * Each attempt clears the previous listing snapshot and restores the
- * default Esc binding. After completion, if the input changed and the result is
- * a directory, it appends a trailing slash.
- *
- * It then repaints via @c clearScreenAndBuffer (which uses the Settings
- * Editor's repaint hook when one is installed, and clears the scroll buffer
- * otherwise) in two cases: when the input changed, or when a previously
- * displayed listing needs dismissing because this attempt did not display a new
- * one, even if the input is unchanged. The repaint also resets the page counter
- * and cached common prefix.
- *
- * When a completion list is displayed, Esc is rebound to
- * @c dismissCompletionListAndClearScreen (see @c installCompletionEscapeBinding): the first Esc
- * clears/repaints the list and restores the default binding, and a second Esc
- * exits. This applies to every prompt using this handler, including the
- * Settings Editor value prompt. If a repaint follows a displayed list (e.g. a
- * common prefix was inserted), the completion binding is restored afterwards.
- *
- * @note When @c RetainAndRestoreLineEditorBuffer::g_editorCompletionMode is 1, the
- *       repaint path (@c clearScreenAndBuffer) stashes the current input in
- *       @c g_editorPendingText, clears the buffer and sets @c editorDone so the next
- *       loop iteration can restore the text. This function does not handle that
- *       mode itself.
- *
- * The callback ignores the numeric argument and invoking key.
- * @return Return value of @c editorCompleteInternal.
+ * @brief Repeated Tab requests a listing. Preserve a new listing when redrawing an inserted prefix.
  */
 int completePrompt(int, int) {
 	const bool had_previous_listing = lastCompletion.has_value();
@@ -825,27 +684,7 @@ int completePrompt(int, int) {
 	return ret;
 }
 
-/**
- * @brief Restores line editor key bindings and re-inserts any pending buffer text.
- *
- * Rebinds line editor keys and, if a pending input line was saved in
- * RetainAndRestoreLineEditorBuffer::g_editorPendingText, installs a startup hook
- * that re-inserts it into the line editor buffer before the next prompt is
- * displayed. If no pending text exists, the startup hook is cleared.
- *
- * Key bindings set:
- * - `Ctrl+L` (`\f`): Clears/repaints the screen via @c clearScreenAndBuffer.
- *   The input buffer is only cleared (and stashed for restoration) when
- *   @c g_editorCompletionMode is active.
- * - `Tab`    (`\t`): Invokes custom completion via @c completePrompt.
- *
- * @note The startup hook consumes @c g_editorPendingText exactly once,
- *       clearing it after insertion to prevent repeated re-insertion.
- *
- * @see RetainAndRestoreLineEditorBuffer::g_editorPendingText
- * @see clearScreenAndBuffer()
- * @see completePrompt()
- */
+/** @brief Delay input restoration until the editor startup hook runs. */
 void restoreLineEditorBuffer() {
 	editorBindKey('\f', clearScreenAndBuffer);
 	editorBindKey('\t', completePrompt);

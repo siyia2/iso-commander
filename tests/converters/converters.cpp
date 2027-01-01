@@ -59,8 +59,8 @@ namespace isocmd_tests {
 		sector[15] = 1;
 		std::vector<std::string> files, outputs;
 		std::mutex mutex;
-		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, skipped{0};
-		const ConversionBatchData data{&bytes, &done, &failed, &skipped, &outputs, &mutex};
+		OperationBatchResults counts;
+		const ConversionBatchData data{counts, outputs, mutex};
 
 		clearGlobalVerboseSets();
 		files.push_back((tmp.path / "missing.img").string());
@@ -72,14 +72,15 @@ namespace isocmd_tests {
 		files.push_back(files[1]);
 		convertToISO(files, ImageFormat::Ccd, data);
 
-		CHECK(done == 51 && skipped == 1 && failed == 1);
-		CHECK(bytes == 51 * 2048 && outputs.size() == 52);
+		CHECK(counts.completedTasks == 51 && counts.skippedTasks == 1 && counts.failedTasks == 1);
+		CHECK(counts.completedBytes == 51 * 2048 && outputs.size() == 52);
 		CHECK(outputs.front() == outputs.back());
 		for (const auto& path : outputs) {
 			CHECK(readFile(path) == std::string(2048, 'x'));
 		}
 		const auto& results = verboseResults.view();
 		CHECK(results.conversionRecords.size() == 53);
+		CHECK(results.conversionRecords.at(1).sourceType == "IMG");
 		CHECK(results.operationCompleted.empty() && results.operationFailed.empty() && results.operationSkipped.empty());
 		CHECK(results.conversionRecords.front().error == diagnostics::Error::MissingFile);
 		CHECK(results.conversionRecords.back().outcome == diagnostics::ConversionOutcome::Skipped);
@@ -105,8 +106,7 @@ namespace isocmd_tests {
 		std::vector<std::string> outputs;
 		std::mutex mutex;
 		OperationBatchResults counts;
-		const ConversionBatchData data{&counts.completedBytes, &counts.completedTasks, &counts.failedTasks,
-			&counts.skippedTasks, &outputs, &mutex, &counts.cancelledTasks, true};
+		const ConversionBatchData data{counts, outputs, mutex, true};
 		clearGlobalVerboseSets();
 		convertToISO({input, input, (tmp.path / "missing.img").string()}, ImageFormat::Ccd, data);
 		CHECK(counts.completedTasks == 1 && counts.skippedTasks == 1 && counts.failedTasks == 1);
@@ -328,5 +328,38 @@ namespace isocmd_tests {
 		}
 		writeFile(daa, "short DAA");
 		CHECK(estimateConversionBatchBytes({daa}, ImageFormat::Daa) == 0);
+	}
+
+	/** @brief Run after the fork-based fault tests, since the pool persists until exit. */
+	void conversionWorkers() {
+		TempDir tmp;
+		const auto bin = (tmp.path / "one.BiN").string();
+		const auto img = (tmp.path / "two.iMg").string();
+		std::string sector(2352, 'x');
+		sector[15] = 1;
+		writeFile(bin, sector);
+		writeFile(img, sector);
+		const std::vector<ConversionTask> tasks{{bin, ImageFormat::Ccd}, {img, ImageFormat::Ccd},
+			{(tmp.path / "missing.img").string(), ImageFormat::Ccd}};
+		std::vector<std::string> paths;
+		OperationBatchResults results;
+		clearGlobalVerboseSets();
+		runConvertWorkers(tasks, 2, results, paths);
+		CHECK(results.completedTasks == 2 && results.failedTasks == 1 && results.completedBytes == 4096);
+		CHECK(paths.size() == 2);
+		std::set<std::string> labels;
+		for (const auto& record : verboseResults.view().conversionRecords) {
+			if (record.outcome == diagnostics::ConversionOutcome::Completed) {
+				labels.insert(record.sourceType);
+				CHECK(readFile(record.path) == std::string(2048, 'x'));
+			}
+		}
+		CHECK(labels == std::set<std::string>({"BIN", "IMG"}));
+		clearGlobalVerboseSets();
+		OperationBatchResults retry;
+		paths.clear();
+		runConvertWorkers(tasks, 2, retry, paths, true);
+		CHECK(retry.skippedTasks == 2 && retry.failedTasks == 1 && retry.completedBytes == 0);
+		CHECK(paths.size() == 2 && verboseResults.view().conversionRecords.empty());
 	}
 } // namespace isocmd_tests

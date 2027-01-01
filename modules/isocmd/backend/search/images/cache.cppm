@@ -17,13 +17,22 @@ export {
 		std::mutex mutex;
 	};
 
-	/** @brief Immutable path copies and lookup nodes share one scan-local arena. */
+	/**
+	 * @brief Own an immutable set of path copies for one discovery pass.
+	 *
+	 * Lookup views point into the snapshot arena, independent of the live
+	 * cache. Keep the snapshot alive until every reader has finished.
+	 */
 	class ImageCacheSnapshot {
 	public:
+		/** @brief Start with no cached paths. */
 		ImageCacheSnapshot() = default;
+		/** @brief Copy path bytes while the caller keeps the source list stable. */
 		explicit ImageCacheSnapshot(const std::vector<std::string>& files);
 
+		/** @brief Test the exact path spelling without consulting the live cache. */
 		bool contains(std::string_view path) const { return paths_.contains(path); }
+		/** @brief Count distinct paths in the snapshot. */
 		std::size_t size() const { return paths_.size(); }
 
 	private:
@@ -48,19 +57,8 @@ export {
 		/** @brief Removes all occurrences of a path under the entry mutex. */
 		void erasePath(ImageFormat kind, const std::string& path);
 
-		/**
-		 * @brief Resolves an image format key to its cache category.
-		 * @return The matching category, or std::nullopt for an unknown key.
-		 */
-		static std::optional<ImageFormat> kindFor(std::string_view mode) {
-			if (const auto* info = imageInfoForKey(mode)) {
-				return info->format;
-			}
-			return std::nullopt;
-		}
-
 	private:
-		std::array<ImageCacheEntry, 8> entries_;
+		std::array<ImageCacheEntry, std::size(imageFormats)> entries_;
 	};
 
 	/** @brief Shared image cache store. */

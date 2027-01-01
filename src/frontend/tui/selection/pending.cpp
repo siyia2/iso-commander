@@ -114,12 +114,6 @@ namespace select_shared {
 			return indices;
 		}
 
-		/**
-		 * @brief Compresses consecutive indices into inclusive range tokens.
-		 *
-		 * @param idx Indices in ascending order, normally sorted and deduplicated.
-		 * @return Individual indices or range strings (e.g. 1-3, 5).
-		 */
 		std::vector<std::string> compressRuns(const std::vector<std::size_t> &idx) {
 			std::vector<std::string> out;
 			for (std::size_t i = 0; i < idx.size();) {
@@ -134,12 +128,6 @@ namespace select_shared {
 			return out;
 		}
 
-		/**
-		 * @brief Joins selection tokens using spaces.
-		 *
-		 * @param tokens Selection tokens to append in order.
-		 * @return Joined string; empty if no nonempty tokens are appended.
-		 */
 		std::string joinTokens(const std::vector<std::string> &tokens) {
 			std::string s;
 			for (const auto &t : tokens) {
@@ -151,22 +139,6 @@ namespace select_shared {
 			return s;
 		}
 
-		/**
-		 * @brief Stages valid selections appearing before the first semicolon.
-		 *
-		 * Rejects input without a semicolon or containing a slash. Invalid tokens
-		 * and ranges with out-of-bounds endpoints are ignored. Paths are appended
-		 * in selection order without introducing duplicates into the pending list.
-		 *
-		 * @param inputString Selection input containing a semicolon.
-		 * @param paths Existing pending paths, extended with valid new selections.
-		 * @param hasPendingSelection Set to true when a nonempty pending list remains.
-		 * @param needsScreenClear Set to true when a nonempty pending list remains.
-		 * @param viewList Current visible selection list.
-		 * @param sourceList Source list used for tokens with a trailing caret.
-		 * @return True if staging input is accepted and pending paths remain,
-		 *         even if no new paths were added; false otherwise.
-		 */
 		bool stagePending(const std::string &inputString, std::vector<std::string> &paths,
 			bool &hasPendingSelection, bool &needsScreenClear,
 			const std::vector<std::string> &viewList,

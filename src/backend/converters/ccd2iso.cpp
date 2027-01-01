@@ -132,29 +132,7 @@ namespace {
 	};
 } // namespace
 
-/**
- * @brief Converts a CloneCD (.bin/.img raw sector stream) disc image into a raw ISO image.
- *
- * Reads sequential `CcdSector` records from `ccdPath`, extracts payload data of size
- * `DATA_SIZE` for Mode 1 and Mode 2 sectors, and writes them to `isoPath`. Encountering
- * sector mode `0xE2` ends the stream. At least one complete data sector is required.
- * An incomplete trailing sector after valid data is ignored.
- *
- * The function polls `GlobalState::g_operationCancelled` before and during sector
- * processing. If cancellation is detected after opening the output file, the stream is
- * closed and the partial output file at `isoPath` is removed before returning `false`.
- *
- * - @p ccdPath Path to the source binary sector image file.
- * - @p isoPath Destination path for the generated ISO output file.
- * - @p completedBytes Optional atomic counter incremented by the bytes written
- *             after each successful batch using relaxed memory ordering.
- *             May be `nullptr` if progress tracking is not needed.
- *
- * @return True after writing at least one payload and closing the output successfully.
- *         Cancellation, unsupported sector modes and I/O errors return false.
- *
- * @note Cancellation removes the partial output. The batch caller cleans up other failures.
- */
+/** @brief Cancellation removes the partial output. The batch caller cleans up other failures. */
 bool convertCcdToIso(
 	const std::string& ccdPath,
 	const std::string& isoPath,

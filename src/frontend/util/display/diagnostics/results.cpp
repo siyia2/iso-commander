@@ -194,9 +194,6 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Emit sorted, deduplicated mount messages for the requested result category.
- */
 void forEachMountLine(MountRecKind kind, const std::function<void(std::string_view)>& fn) {
 	const auto tc = resolveVerboseTheme();
 	const auto& records = verboseResults.view().mountRecords;
@@ -300,9 +297,6 @@ static std::string formatDirForDisplay(const std::string& isoDir, VerboseMessage
 	return fmt.format(messageKey, formatDirText(isoDir));
 }
 
-/**
- * @brief Emit sorted unmount messages for the selected outcome.
- */
 void forEachUmountLine(bool completed, const std::function<void(std::string_view)>& fn) {
 	VerboseMessageFormatter formatter;
 	emitSorted(
@@ -336,7 +330,6 @@ namespace {
 	}
 } // namespace
 
-/** @brief Borrow filenames for natural ordering. Only ties and emitted rows need full formatting. */
 void forEachResultLine(std::optional<MountRecKind> kind, const std::function<void(std::string_view)>& emit) {
 	using namespace diagnostics;
 	if (kind == MountRecKind::ContextFailed) {

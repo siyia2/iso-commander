@@ -17,6 +17,7 @@ import isocmd.backend.converters.decoding.legacySector;
 namespace {
 	using namespace isocmd_legacy_sector;
 
+	/** @brief Byte offset of the first sector after the InstantCopy header. */
 	constexpr std::uint64_t legacyPdiHeader = 304;
 
 	/**
@@ -30,7 +31,11 @@ namespace {
 	constexpr std::string_view legacyPdiRaw("\x00\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00\x00\x02\x00\x01", 16);
 
 	/**
-	 * @brief Validates the PDI header and selects the original cooked or Mode 1 layout.
+	 * @brief Select cooked or Mode 1 sectors after the InstantCopy header.
+	 *
+	 * Reject an apparent plain ISO and any raw sync pattern that lacks the
+	 * supported Mode 1 signature. Only unsynchronized data can fall back
+	 * to the 2048-byte cooked layout.
 	 */
 	std::optional<LegacySectorLayout> detectPdiLayout(std::ifstream& input) {
 		const auto bytes = legacyLength(input);
@@ -51,14 +56,8 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Estimates the extracted ISO size of a PDI image, or zero on rejection.
- */
 std::size_t estimatePdiIsoBytes(const std::string& path) { return isocmd_legacy_sector::legacyEstimate(path, detectPdiLayout); }
 
-/**
- * @brief Converts a supported Pinnacle InstantCopy data image into ISO.
- */
 bool convertPdiToIso(const std::string& path, const std::string& destination,
 	std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
 	return isocmd_legacy_sector::legacyConvert(path, destination, detectPdiLayout, completed, cancelled);

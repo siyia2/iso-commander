@@ -43,7 +43,11 @@ namespace {
 	constexpr std::string_view legacySubSync("\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x41\x01\x00\x00", 16);
 
 	/**
-	 * @brief Implements B5I2ISO's BlindWrite markers, lead-in and raw sector selection.
+	 * @brief Select a BlindWrite layout from the marker and next sector boundary.
+	 *
+	 * B5I skips a 150-sector pregap. BWI starts at sector zero. A subchannel
+	 * signature at byte 2352 selects a 2448-byte stride. Otherwise require
+	 * a recognizable sector header there before trying the 2352-byte layout.
 	 */
 	std::optional<LegacySectorLayout> detectB5iLayout(std::ifstream& input) {
 		const auto bytes = legacyLength(input);
@@ -65,14 +69,8 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Estimates the extracted ISO size of a B5I/BWI image, or zero on rejection.
- */
 std::size_t estimateB5iIsoBytes(const std::string& path) { return isocmd_legacy_sector::legacyEstimate(path, detectB5iLayout); }
 
-/**
- * @brief Converts a supported BlindWrite raw data image into ISO.
- */
 bool convertB5iToIso(const std::string& path, const std::string& destination,
 	std::atomic<std::size_t>* completed, std::atomic<bool>* cancelled) {
 	return isocmd_legacy_sector::legacyConvert(path, destination, detectB5iLayout, completed, cancelled);

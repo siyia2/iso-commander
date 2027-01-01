@@ -3,6 +3,7 @@
 #include "../common/testHarness.h"
 
 import isocmd.backend.ops.convert;
+import isocmd.backend.ops.shared.results;
 import isocmd.backend.converters.api;
 import isocmd.backend.infra.cancellation;
 import isocmd.backend.converters.shared.imageFormat;
@@ -455,24 +456,22 @@ namespace isocmd_tests {
 		std::string header(304, '\0');
 		header.replace(0, 16, "TTAFMPVOBCDIMG\x01\x00", 16);
 		writeFile(pdiPath, header + expected);
-		std::atomic<std::size_t> bytes{0}, done{0}, failed{0}, skipped{0};
+		OperationBatchResults counts;
 		std::vector<std::string> paths;
 		std::mutex pathsMutex;
-		const ConversionBatchData data{.completedBytes = &bytes, .completedTasks = &done,
-		                               .failedTasks = &failed, .skippedTasks = &skipped,
-		                               .importableOutputPaths = &paths, .outPathsMutex = &pathsMutex};
+		const ConversionBatchData data{counts, paths, pathsMutex};
 		std::barrier start(3);
 		std::jthread first([&] { start.arrive_and_wait(); convertToISO({bwiPath.string()}, ImageFormat::B5i, data); });
 		std::jthread second([&] { start.arrive_and_wait(); convertToISO({cdiPath.string()}, ImageFormat::Cdi, data); });
 		std::jthread third([&] { start.arrive_and_wait(); convertToISO({pdiPath.string()}, ImageFormat::Pdi, data); });
 		first.join(); second.join(); third.join();
-		CHECK(done == 3 && skipped == 0 && failed == 0 && bytes == 3 * expected.size());
+		CHECK(counts.completedTasks == 3 && counts.skippedTasks == 0 && counts.failedTasks == 0 && counts.completedBytes == 3 * expected.size());
 		CHECK(readFile(bwiOutput) == expected && readFile(cdiOutput) == cdiExpected);
 		CHECK(readFile(pdiOutput) == expected && !fs::exists(dir / "collision.iso"));
 		std::sort(paths.begin(), paths.end());
 		CHECK(paths == (std::vector<std::string>{bwiOutput.string(), pdiOutput.string(), cdiOutput.string()}));
 		convertToISO({cdiPath.string()}, ImageFormat::Cdi, data);
-		CHECK(skipped == 1 && readFile(cdiOutput) == cdiExpected);
+		CHECK(counts.skippedTasks == 1 && readFile(cdiOutput) == cdiExpected);
 		CHECK(paths.size() == 4 && paths.back() == cdiOutput.string());
 		fs::remove(bwiOutput);
 		// Failure cleanup must not remove another format's ISO.
@@ -480,18 +479,18 @@ namespace isocmd_tests {
 		broken[19 * 2352 + 15] = 2;
 		writeFile(bwiPath, broken);
 		convertToISO({bwiPath.string()}, ImageFormat::B5i, data);
-		CHECK(failed == 1 && !fs::exists(bwiOutput));
+		CHECK(counts.failedTasks == 1 && !fs::exists(bwiOutput));
 		CHECK(readFile(cdiOutput) == cdiExpected && readFile(pdiOutput) == expected);
 		fs::remove(cdiOutput);
 		const auto missing = dir / "missing.iso";
 		fs::create_symlink(missing, cdiOutput);
 		convertToISO({cdiPath.string()}, ImageFormat::Cdi, data);
-		CHECK(skipped == 2 && fs::is_symlink(cdiOutput) && !fs::exists(missing));
+		CHECK(counts.skippedTasks == 2 && fs::is_symlink(cdiOutput) && !fs::exists(missing));
 		CHECK(paths.size() == 4);
 		// Case-distinct source extensions must remain distinct on case-sensitive filesystems.
 		const auto upperCdi = dir / "collision.CDI";
 		writeFile(upperCdi, cdi);
 		convertToISO({upperCdi.string()}, ImageFormat::Cdi, data);
-		CHECK(done == 4 && readFile(dir / "collision_CDI.iso") == cdiExpected);
+		CHECK(counts.completedTasks == 4 && readFile(dir / "collision_CDI.iso") == cdiExpected);
 	}
 } // namespace isocmd_tests

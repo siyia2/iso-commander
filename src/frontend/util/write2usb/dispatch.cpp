@@ -373,9 +373,6 @@ std::shared_ptr<WriteScreen> WriteExecution::performWithWriter(
 	return screen;
 }
 
-/**
- * @brief Start the validated USB batch with the production writer and live progress display.
- */
 std::shared_ptr<WriteScreen> performWriteOperation(
 	const std::vector<std::pair<IsoInfo, std::string>>& validPairsIn, bool* allSucceeded, bool verify) {
 	return WriteExecution::performWithWriter(validPairsIn, writeIsoToDevice, allSucceeded, verify);

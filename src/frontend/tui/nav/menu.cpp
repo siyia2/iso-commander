@@ -26,14 +26,7 @@ import isocmd.frontend.util.prompts.resize;
 import isocmd.frontend.util.terminal.syncOutput;
 import isocmd.frontend.util.display.themes;
 
-/**
- * @brief Renders the multi-colored ASCII art banner to the terminal.
- *
- * Writes eight rows of ASCII art to std::cout, one color per row, using
- * 24-bit TrueColor escapes for a vertical flame gradient (near-white heat at
- * the top, burnt maroon at the base). The fixed banner needs no runtime
- * color formatting or string allocations.
- */
+/** @brief The fixed TrueColor gradient needs no runtime formatting. */
 void printAsciiLogo() {
 	std::cout <<
 		"\033[38;2;255;255;240m" R"((   (       )            )    *      *              ) (         ( )" "\n"
@@ -74,39 +67,7 @@ static void runSubmenu(char last, auto drawMenu, auto dispatch, RefreshCoordinat
 	}
 }
 
-/**
- * @brief Displays the ISO management submenu and routes user input to file
- * operations.
- *
- * Renders a fixed six-operation menu (Mount, Umount, Delete, Move, Copy,
- * Write to USB) and dispatches single-digit choices (1-6) to
- * @c selectForIsoFiles with the corresponding operation string ("mount",
- * "umount", "rm", "mv", "cp", "write2usb"). Multi-character input is ignored
- * and the menu redraws.
- *
- * - @c isAtISOList is set to @c false on every iteration before drawing
- *   (default memory ordering).
- * - A null line editor return (Ctrl+D) or Esc breaks the loop.
- * - @c \\f and @c \\t are bound to no-ops each iteration so default line editor
- *   bindings cannot corrupt the menu.
- * - The menu is drawn by a lambda (@c drawMenu) that wraps output in
- *   @c SyncOutput and calls @c clearScrollBuffer() before each draw, so every
- *   draw (including resize repaints) starts from a cleared screen. The same
- *   lambda is passed to @c editLineWithResize(), so it repaints on
- *   terminal-width changes while the prompt waits. The lambda stops one line
- *   short of the blank line before the prompt: the loop body prints that line
- *   itself on the normal path, and the resize watcher prints it after a
- *   repaint.
- * - The prompt is rebuilt from @c getPromptTheme() every iteration, so a
- *   theme change is reflected on the next redraw.
- * - @c clearScrollBuffer() is called before each @c selectForIsoFiles
- *   dispatch.
- *
- * @param refreshState      Shared @c RefreshState forwarded to each
- *                          @c selectForIsoFiles call for import coordination.
- * @param backgroundThreads Forwarded to each @c selectForIsoFiles call for
- *                          background worker lifetime management.
- */
+/** @brief Clear the screen before handing control to the ISO selection session. */
 void showIsoManagementMenu(std::shared_ptr<RefreshState> refreshState,
 	std::vector<std::thread>& backgroundThreads) {
 	// Draws the menu box, ending on the line after it (NOT the blank line
@@ -140,33 +101,7 @@ void showIsoManagementMenu(std::shared_ptr<RefreshState> refreshState,
 	}, refreshState ? &refreshState->refresh : nullptr);
 }
 
-/**
- * @brief Displays the conversion submenu for transforming non-ISO disk images
- * to ISO format.
- *
- * Renders a fixed eight-tool menu (CCD2ISO++, DAA2ISO++, MDF2ISO++,
- * NRG2ISO++, UIF2ISO++, B5I2ISO++, CDI2ISO++, PDI2ISO++) and dispatches single-digit choices (1-8) to
- * @c promptImageSearch with the corresponding format string
- * ("bin", "daa", "mdf", "nrg", "uif", "b5i", "cdi", "pdi"). Multi-character input is ignored and
- * the menu redraws.
- *
- * - A null line editor return (Ctrl+D) or Esc breaks the loop.
- * - @c \\f and @c \\t are bound to no-ops each iteration.
- * - The menu is drawn by a lambda that wraps output in @c SyncOutput and
- *   calls @c clearScrollBuffer() before each draw, and is passed to
- *   @c editLineWithResize(), so it repaints on terminal-width changes while
- *   the prompt waits. The lambda stops one line short of the blank line
- *   before the prompt (the prompt has no leading newline): the loop body
- *   prints that line itself, and the resize watcher prints it after a
- *   repaint.
- * - The prompt is rebuilt from @c getPromptTheme() every iteration.
- * - Unlike @c showIsoManagementMenu, this function does NOT call @c clearScrollBuffer()
- *   before dispatching to @c promptImageSearch; clearing is
- *   left to the callee.
- *
- * @param state Shared @c RefreshState forwarded to each
- *              @c promptImageSearch call; not read directly here.
- */
+/** @brief Draw and dispatch from the same descriptor table. The search prompt clears its own screen. */
 void showConversionMenu(std::shared_ptr<RefreshState> state) {
 	// Same layout rule as showIsoManagementMenu: ends one line short of the blank line.
 	auto drawMenu = [] {
@@ -183,19 +118,11 @@ void showConversionMenu(std::shared_ptr<RefreshState> state) {
 		}
 	};
 
-	runSubmenu('8', drawMenu, [&](std::size_t index) {
-		promptImageSearch(std::string(imageFormats[index].key), state);
+	runSubmenu(static_cast<char>('0' + std::size(imageFormats)), drawMenu, [&](std::size_t index) {
+		promptImageSearch(imageFormats[index], state);
 	});
 }
 
-/**
- * @brief Prints the primary application menu options.
- *
- * Emits a five-option box (ManageISO, Convert2ISO, ImportISO, Settings, Exit)
- * using the global @c color for the box border. Does not clear the screen,
- * does not flush explicitly, and does not add the blank line before the
- * prompt — callers (drawMainMenu and the resize watcher) own that spacing.
- */
 void printMenu() {
 	std::cout << color << "+----------------------+\n"
 	          << "|      Main Menu        |\n"
@@ -300,33 +227,7 @@ RefreshHookScope::~RefreshHookScope() {
 	activeRefreshState = previousState_;
 }
 
-/**
- * @brief Observes background task completion and requests an asynchronous UI
- * refresh.
- *
- * Runs in a background thread and blocks until either the database import
- * finishes or the program signals shutdown (whichever comes first). Waking is
- * not the same as publishing: a refresh is requested only if the import has
- * actually completed, the program is not shutting down, a temporary status
- * message is currently visible, and the user is at the main menu. In that case
- * it publishes @c PendingRefreshKind::MainMenu via
- * @c state->refresh.pendingRefreshKind. On shutdown it wakes and returns
- * without publishing anything.
- *
- * The actual redraw — clearing the "Auto-Update" status line, re-rendering the
- * banner and menu, and restoring the user's input prompt via the line editor's
- * @c redisplayPrompt() — happens later, on the main thread,
- * in @c checkPendingRefresh. This function makes no line-editor calls and writes
- * nothing to the terminal, since the line editor is not thread-safe.
- *
- * @param state         Shared state with the import flag. The wait ends when
- *                      @c isImportRunning becomes false or @c stopSignal is
- *                      set; a refresh is published only in the former case.
- * @param messageActive Flag tracking whether the status message is visible;
- *                      the refresh is published only when this is true.
- * @param stopSignal    Abort monitoring during program exit. When set, the
- *                      function returns without publishing a refresh.
- */
+/** @brief Only request a redraw from this worker. The editor thread owns terminal output. */
 void monitorAndClearMessage(std::shared_ptr<RefreshState> state, std::atomic<bool>& messageActive,
 	std::atomic<bool>& stopSignal) {
 	if (state) {
@@ -344,29 +245,7 @@ void monitorAndClearMessage(std::shared_ptr<RefreshState> state, std::atomic<boo
 	}
 }
 
-/**
- * @brief Threaded worker that requests a status-message clear/redraw after a
- * delay.
- *
- * Sleeps for a given number of 500 ms ticks. After each tick it checks a stop
- * flag and returns early if it is set, so shutdown latency is bounded by one
- * tick (up to ~500 ms) rather than being immediate. If the full timeout
- * elapses without a stop, and no import is running, and a temporary message is
- * visible, and the user is at the main menu, it publishes
- * @c PendingRefreshKind::MainMenu via @c state->refresh.pendingRefreshKind so
- * @c checkPendingRefresh performs the actual redraw on the main thread. If a
- * stop is observed on the final tick, it returns without publishing. Makes no
- * line-editor calls and writes nothing to the terminal itself.
- *
- * @param timeoutTicks  Number of 500 ms ticks to wait before clearing
- *                      (e.g. 2 = 1s, 8 = 4s).
- * @param state         Shared state with the import flag; suppresses the
- *                      clear while an import is running.
- * @param messageActive Flag indicating a temporary message is visible; the
- *                      refresh is published only when this is true.
- * @param stopMessage   Stop flag checked after every 500 ms tick; when set,
- *                      the function returns early without publishing.
- */
+/** @brief Post a deferred redraw so input and editor bindings remain on the UI thread. */
 void clearMessageAfterTimeoutInMain(int timeoutTicks,
 	std::shared_ptr<RefreshState> state,
 	std::atomic<bool>& messageActive,

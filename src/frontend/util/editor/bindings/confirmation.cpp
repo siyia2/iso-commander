@@ -34,9 +34,6 @@ void restoreLineEditor() {
 	editorBindKey('\t', ignoreEditorKeybinding);
 }
 
-/**
- * @brief Disables standard completion and history navigation for confirmation prompts.
- */
 void disableLineEditorForConfirmation() {
 	editorBindKey('\f', ignoreEditorKeybinding);
 	editorBindKey('\t', ignoreEditorKeybinding);

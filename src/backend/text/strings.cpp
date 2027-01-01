@@ -11,11 +11,6 @@ import std;
 import isocmd.backend.text.caches;
 import isocmd.backend.config.display;
 
-/**
- * @brief Converts a string to lowercase in-place.
- *
- * @param str The string to modify.
- */
 void toLowerInPlace(std::string& str) {
 	// LC_CTYPE is selected at startup before worker threads are created and
 	// stays fixed for the lifetime of the application. Lazy initialization
@@ -160,7 +155,6 @@ std::string trimWhitespace(const std::string& str) {
 	return result;
 }
 
-/** @brief Preserve interior empty fields but omit a final empty field. */
 bool nextSemicolonPath(std::string_view& input, std::string_view& path) {
 	if (input.empty()) {
 		return false;

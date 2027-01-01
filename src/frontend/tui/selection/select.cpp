@@ -49,31 +49,20 @@ namespace {
 	 * independently, even when it borrows the same refresh notifications.
 	 */
 
-	/** @brief Own conversion view state while borrowing the working list and format key. */
+	/** @brief Keep the working view tied to the format chosen in the menu. */
 	struct ImageList : SelectionViewState {
-		const std::string& key;
+		ImageFormat kind;
 		Paths& files;
 		bool& list;
-		const Paths* cache = nullptr;
+		const Paths& cache;
 		bool sort = true;
 		std::string operation;
 
-		/**
-		 * @brief Bind the conversion list to its cache and format metadata.
-		 */
-		ImageList(const std::string& key, Paths& files, bool& list) : key(key), files(files), list(list) {
-			if (auto kind = ImageCacheStore::kindFor(key)) {
-				cache = &imageCaches.entry(*kind).files;
-			}
-			if (auto info = imageInfoForKey(key)) {
-				operation = info->operation;
-			}
-		}
+		ImageList(const ImageFormatInfo& format, Paths& files, bool& list)
+			: kind(format.format), files(files), list(list), cache(imageCaches.entry(kind).files),
+			  operation(format.operation) {}
 
-		/**
-		 * @brief Return the unfiltered source used to resolve staged image paths.
-		 */
-		const Paths& source() const { return isFiltered && cache ? *cache : files; }
+		const Paths& source() const { return isFiltered ? cache : files; }
 	};
 
 	/** @brief Borrow the ISO operation, directory list and session threads for selection. */
@@ -180,8 +169,8 @@ namespace {
 		 */
 		void resetFilter(bool escape) {
 			if constexpr (!iso) {
-				if (escape && list.cache) {
-					list.files = *list.cache;
+				if (escape) {
+					list.files = list.cache;
 				}
 				list.sort = false;
 			}
@@ -208,7 +197,7 @@ namespace {
 					pending::compressRuns(pending::resolveIndices(v.isoPending.paths, list.source(), false));
 				v.hasPendingSelection = !v.pendingIndices.empty();
 				const PrintListContext context{v.pendingIndices, v.hasPendingSelection, v.currentPage, state};
-				loadAndDisplayImageFiles(list.files, list.key, repaint ? noSort : list.sort, v.isFiltered,
+				loadAndDisplayImageFiles(list.files, list.kind, repaint ? noSort : list.sort, v.isFiltered,
 					list.list, context);
 				return true;
 			}
@@ -384,7 +373,7 @@ namespace {
 				ctx.preview.listType = list.unmount ? "MOUNTED_ISOS" : "ISO_FILES";
 				ctx.preview.listSubType = list.unmount ? "" : v.listSubtype;
 			} else {
-				ctx.commit.sourceOverride = list.cache ? list.cache : &list.files;
+				ctx.commit.sourceOverride = &list.cache;
 				ctx.sortAfterCommit = &list.sort;
 			}
 			if (input == "/") {
@@ -455,10 +444,10 @@ namespace {
 		void runImage(const std::string& input)
 			requires(!iso) {
 			const bool staged = input == "P";
-			const bool useCache = staged && v.isFiltered && list.cache;
+			const bool useCache = staged && v.isFiltered;
 			Paths snapshot;
 			if (useCache) {
-				snapshot = *list.cache;
+				snapshot = list.cache;
 			}
 			auto& files = useCache ? snapshot : list.files;
 			std::string batch;
@@ -468,10 +457,10 @@ namespace {
 					return clearPending();
 				}
 			}
-			const auto cacheSize = list.cache ? list.cache->size() : 0;
+			const auto cacheSize = list.cache.size();
 			ScopedVerboseResults batchResults;
 			bool verbose = false;
-			processInputForConversions(staged ? batch : input, files, imageFormatForKey(list.key), verbose);
+			processInputForConversions(staged ? batch : input, files, list.kind, verbose);
 			auto restore = [&] {
 				keys.restore();
 				clearPending();
@@ -486,8 +475,8 @@ namespace {
 				restore();
 			}
 			// Conversion workers have joined; evictions must also update the working view.
-			if (list.cache && list.cache->size() != cacheSize) {
-				list.files = *list.cache;
+			if (list.cache.size() != cacheSize) {
+				list.files = list.cache;
 				resetFilter(false);
 				v.currentPage = 0;
 			}
@@ -598,9 +587,6 @@ namespace {
 	};
 } // namespace
 
-/**
- * @brief Open a selection session for an ISO operation using shared refresh state.
- */
 void selectForIsoFiles(const std::string& operation, std::vector<std::thread>& threads,
 	std::shared_ptr<RefreshState> state) {
 	static Paths dirs;
@@ -621,11 +607,8 @@ void selectForIsoFiles(const std::string& operation, std::vector<std::thread>& t
 	session.run();
 }
 
-/**
- * @brief Open a conversion selection session for one image format.
- */
-void selectForImageFiles(const std::string& fileType, Paths& files, bool& showList,
+void selectForImageFiles(const ImageFormatInfo& format, Paths& files, bool& showList,
 	std::shared_ptr<RefreshState> state) {
-	ImageList list(fileType, files, showList);
+	ImageList list(format, files, showList);
 	Selection<ImageList>(list, list, state).run();
 }

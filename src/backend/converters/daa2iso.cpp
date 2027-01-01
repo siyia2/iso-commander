@@ -68,9 +68,6 @@ namespace {
 	enum { TYPE_DAA, TYPE_GBI };
 } // namespace
 
-/**
- * @brief Byte-swap all multi-byte fields of a daa_t header
- */
 void swap_daa_if_be(daa_t *d, int endian) {
 	if (!endian) {
 		return;
@@ -712,36 +709,8 @@ static void validateDaaBufferSizes(const daa_t& daa, const VersionLayout& layout
 }
 
 /**
- * @brief Converts a DAA/GBI archive image file into a raw ISO image.
- *
- * @details Opens @p inputFile for reading and @p outputFile for writing,
- *          validates the DAA/GBI header and version, decodes the chunk index
- *          table (decompressing it if the v1.10 header indicates a compressed
- *          index), applies any vendor-specific index scrambling filters, and
- *          then decompresses every chunk to produce the reconstructed ISO image.
- *
- *          Cancellation is handled silently: if the global cancellation flag is
- *          observed, the function returns @c false via @c daa_fail without
- *          writing an error banner to stderr, preserving the terminal state of
- *          any progress renderer driven by @p completedBytes.
- *
- * - @p inputFile       Path to the source DAA (or GBI) file. Multi-part
- *                        archives must be opened via their first volume.
- * - @p outputFile      Path to the destination ISO file. Truncated if it
- *                        already exists.
- * - @p completedBytes  Optional pointer to an atomic counter that is
- *                        incremented by the number of output bytes produced
- *                        after each chunk. May be @c nullptr if progress
- *                        reporting is not required.
- *
- * @return @c true if the conversion completed successfully and the output size
- *         matched @c daa.isosize.
- * @return @c false if the input could not be opened, the output could not be
- *         created, the operation was cancelled, or a recoverable error was
- *         reported through the @c DaaError handler.
- *
- * @note Decoder and allocation failures after opening the output are handled
- *       via @c daa_fail before returning @c false.
+ * @brief Keep all decoder state per invocation. Split archives may cross physical files,
+ * so only single-volume inputs can use the current stream length as a hard bound.
  */
 bool convertDaaToIso(const std::string &inputFile,
 	const std::string &outputFile,

@@ -615,75 +615,12 @@ namespace {
 } // namespace
 
 /**
- * @brief Displays a multi-line progress bar with byte tracking, task counts,
- *        and elapsed time.
- *
- * @par Terminal width
- * The bar width is configured per operation (41 / 46 / 47 columns while
- * running, 30 in the final layout) but is shrunk whenever the terminal
- * is too narrow for the widest line. The fit is computed from worst-case text
- * widths (3-digit percentage, task-count digits, a 5-character time,
- * "1024.00 MiB"-style sizes), so the bar width stays stable instead of
- * jittering as the numbers grow. The bar never goes below 10 columns; if the
- * terminal is narrower than that allows, lines are clipped (ANSI-escape and
- * UTF-8 aware) instead of wrapping. The last column is always kept free so a
- * line can never trigger auto-wrap. If the terminal size cannot be determined
- * (stdout is not a tty), 80x24 is assumed; if a later query fails
- * transiently, the last known good size is kept so it is not mistaken for a
- * resize.
- *
- * @par Terminal resize
- * A ProgressBarResizeWatcher installs a SIGWINCH handler (chained to the
- * previously installed one) that writes to a self-pipe polled together with
- * stdin, so a resize is repainted immediately and no polling thread is
- * needed. The loop polls for up to 100 ms between live updates. The
- * watcher only reports sizes; all drawing happens on the calling thread.
- * Redrawing relies on moving the cursor up over the previous frame, which
- * cannot be trusted after a resize: the terminal may have reflowed the old
- * lines or pushed them into scrollback, where cursor movement cannot reach.
- * When the size changes, the screen and scrollback are wiped, the
- * caller-supplied @c context.header ("Processing ... (Ctrl+c:cancel)") is reprinted,
- * and the block is redrawn below it, so the header line that the final
- * "Status:" report overwrites is preserved. The same check runs once more
- * when the operation completes, so a resize between the last frame and the
- * final report is handled.
- *
- * @par Skipped tasks
- * Skips advance task progress without increasing the successful count. The
- * skip count is not displayed in the progress bar. When skips occur, the
- * final byte and speed lines use the recorded byte counter.
- * An all-skipped batch reports SKIPPED; mixed success and skips report COMPLETED.
- * With failures, PARTIAL requires at least one successful or skipped task;
- * otherwise the status is FAILED. Actual cancellation takes priority.
- *
- * @par Cancellation
- * Without a cancelled-task counter, the last visible percentage and byte/speed
- * counters are retained during cancellation. Once workers finish, the displayed
- * successful-task count reflects their actual final count. With a cancelled-task
- * counter, final task progress instead excludes exactly those cancelled entries;
- * a late signal without cancelled entries does not change the final status.
- * Elapsed time still includes cleanup.
- *
- * @par Resize at the verbose prompt
- * The watcher keeps running while the "Display verbose output?" prompt waits.
- * The line editor waits on the watcher's self-pipe alongside stdin and invokes
- * editorResizeHook on notification and periodically to catch missed signals.
- * The hook compares the watcher's size with the last painted one and, on a change,
- * wipes the screen, repaints the final report (header, status, bar, with the
- * elapsed time and counters frozen at completion) and then calls
- * editorForcedUpdateDisplay() to restore the prompt and partial answer.
- * Below eight columns only the input row is updated. The full report
- * returns when space permits. The line editor's own
- * SIGWINCH handling is disabled for that call (editorCatchSigwinch = 0), so the
- * watcher's handler is the only one involved.
- *
- * @par Structure
- * The work is done by ProgressBarSession (anonymous namespace above): a
- * small class whose methods each handle one concern (progress maths, bar
- * layout, line building, final report, verbose prompt). This function only
- * forwards its arguments and runs the session.
- *
- * @param context Progress counters, totals, flags and owned display text.
+ * @brief ProgressBarSession reserves the last column and sizes the bar for worst-case counters.
+ * On resize, reflow invalidates relative cursor movement, so repaint the header and frame.
+ * Check dimensions again on completion. Freeze the final counters and elapsed time before
+ * the verbose prompt, whose resize hook restores the partial answer after each repaint.
+ * If cancelled counts are available, a late signal alone cannot change the final status.
+ * Otherwise cancellation preserves the last live percentage and byte counters.
  */
 void displayProgressBarWithSize(const ProgressBarContext& context) {
 	ProgressBarSession session(context);
@@ -692,9 +629,6 @@ void displayProgressBarWithSize(const ProgressBarContext& context) {
 
 /**
  * Keep the std::thread constructor instantiation in a single translation unit.
- */
-/**
- * @brief Start the progress renderer with its own copy of the batch context.
  */
 std::thread launchProgressBar(ProgressBarContext context) {
 	return std::thread(displayProgressBarWithSize, std::move(context));

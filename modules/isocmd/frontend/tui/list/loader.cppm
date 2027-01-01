@@ -8,6 +8,7 @@
 export module isocmd.frontend.tui.list.loader;
 
 import std;
+import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.infra.refreshState;
 
 import isocmd.frontend.tui.list.print;
@@ -26,6 +27,6 @@ export {
 	/**
 	 * @brief Restore unfiltered images from cache and sort when requested.
 	 */
-	void loadAndDisplayImageFiles(std::vector<std::string>& files, const std::string& key,
+	void loadAndDisplayImageFiles(std::vector<std::string>& files, ImageFormat kind,
 		bool& needsSorting, bool filtered, bool list, const PrintListContext& context);
 }

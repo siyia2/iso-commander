@@ -8,7 +8,6 @@ module isocmd.frontend.util.display.appearance;
 import std;
 import isocmd.frontend.util.display.themes;
 
-/** @brief Apply all appearance preferences or a single selected key. */
 void applyAppearanceSettings(const std::map<std::string, std::string>& cache, const std::string& onlyKey) {
 	auto value = [&](const char* key) -> const std::string* {
 		if (!onlyKey.empty() && onlyKey != key) {

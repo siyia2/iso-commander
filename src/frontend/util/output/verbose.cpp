@@ -122,11 +122,6 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
 	});
 }
 
-/**
- * @brief Prints and clears any unique error messages from tokenization.
- *
- * Used to surface verbose input errors produced by dry-runs (cp/mv/rm).
- */
 void displayErrors() {
 	auto& errors = verboseResults.view().uniqueErrorTokenMessages;
 	if (errors.empty()) {
@@ -155,11 +150,7 @@ static bool hasNoValidInput() {
 		verboseResults.view().conversionRecords.empty();
 }
 
-/**
- * @brief Clears the scroll buffer, prints the "No valid input provided."
- *        notice, and waits for the user to press Enter before repainting.
- */
-static void renderNoValidInputNotice() {
+void renderNoValidInputNotice() {
 	const auto c = getVerboseTheme();
 
 	pressEnterToReturnWithRepaint([&] {
@@ -187,29 +178,7 @@ static bool shouldClearLineEditorHistory(std::string_view operation,
 	return isFiltered && resetFilterAfterOperation && std::ranges::contains(destructive, operation);
 }
 
-/**
- * @brief Reports the results of an ISO file-selection operation.
- *
- * Examines the result store: prints a "no valid input" notice, or delegates to
- * verbosePrint when @p verbose is set.
- *
- * - **"No valid input" check:** when hasNoValidInput() finds only input
- *   errors, clears the scroll buffer, prints the notice and waits for Enter.
- * - **Verbose output:** if @p verbose is true, clears the scroll buffer and
- *   calls verbosePrint. The mount layout includes the skipped group.
- * - **History clear:** after a destructive operation (mv, rm, umount), if
- *   @p isFiltered and @p resetFilterAfterOperation are both true, line-editor history is
- *   cleared so stale indices cannot be re-run.
- *
- * @param operation       Action string ("mount", "mv", "rm", "umount", ...);
- *                        drives the verbosePrint layout mode and the
- *                        history-clear gate.
- * @param verbose         If true, triggers the detailed results screen.
- * @param isFiltered      Whether a search filter is active; gates the
- *                        history-clear path with @p resetFilterAfterOperation.
- * @param resetFilterAfterOperation True after a destructive operation; triggers the
- *                        history clear on the next results pass.
- */
+/** @brief Keep filter history and post-operation reset decisions on the interactive path. */
 void handleSelectIsoFilesResults(std::string_view operation, bool& verbose,
 	bool& isFiltered, bool& resetFilterAfterOperation) {
 	if (hasNoValidInput()) {
@@ -328,9 +297,6 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Render the completed import statistics and any path errors.
- */
 void displayDatabaseRefreshReport(const DatabaseRefreshReport& report,
 	const VerboseAndDatabaseTheme& vt,
 	const std::function<void()>& repaintCallerHeader) {
@@ -415,9 +381,6 @@ static void printDiscoveryStatusBlocks(const ImageSearchReportContext& req,
 	}
 }
 
-/**
- * @brief Snapshot the search results once and replay the summary on resize.
- */
 void verboseImageSearchResults(ImageSearchReportContext& req,
 	const std::function<void()>& repaintCallerHeader) {
 	std::signal(posix::kSIGINT, posix::ignoreSignal());

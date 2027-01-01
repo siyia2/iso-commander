@@ -40,7 +40,7 @@ void sortAfterFilenamesOnlyFlag() {
 	};
 
 	std::vector<std::jthread> workers;
-	workers.reserve(9);
+	workers.reserve(1 + std::size(imageFormats));
 
 	// Inspect each cache under its own mutex before creating a worker.
 	auto launchSort = [&](std::vector<std::string>& list, std::mutex& mtx) {
@@ -60,10 +60,8 @@ void sortAfterFilenamesOnlyFlag() {
 			});
 		}
 	}
-	using Kind = ImageFormat;
-	for (const auto kind : {Kind::Ccd, Kind::Mdf, Kind::Nrg, Kind::Daa,
-	         Kind::Uif, Kind::B5i, Kind::Cdi, Kind::Pdi}) {
-		auto& entry = imageCaches.entry(kind);
+	for (std::size_t i = 0; i < std::size(imageFormats); ++i) {
+		auto& entry = imageCaches.entry(static_cast<ImageFormat>(i));
 		launchSort(entry.files, entry.mutex);
 	}
 

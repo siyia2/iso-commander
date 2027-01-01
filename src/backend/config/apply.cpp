@@ -18,9 +18,6 @@ import isocmd.backend.config.display;
 /**
  * Shared by initial configuration loading and incremental settings changes.
  */
-/**
- * @brief Apply the requested display setting or refresh all display preferences.
- */
 void applyDisplaySettings(const std::map<std::string, std::string>& cache, const std::string& onlyKey) {
 	auto value = [&](const char* key) -> const std::string* {
 		if (!onlyKey.empty() && onlyKey != key) {
@@ -42,7 +39,6 @@ void applyDisplaySettings(const std::map<std::string, std::string>& cache, const
 	toggle("filenames_only", displayConfig::toggleNamesOnly, "on");
 }
 
-/** @brief Persist cached settings and return a diagnostic on failure. */
 std::optional<ConfigDiagnostic> flushCache(const std::string& configPath) {
 	if (writeConfig(configPath, ConfigCache::values())) {
 		return std::nullopt;
@@ -50,13 +46,6 @@ std::optional<ConfigDiagnostic> flushCache(const std::string& configPath) {
 	return ConfigDiagnostic{ConfigError::AccessFailed, configPath};
 }
 
-/**
- * @brief Propagates cached configuration values to live runtime state and UI settings.
- *
- * @param cache Configuration key-value map to read values from.
- * @param onlyKey Optional setting key to apply selectively; empty applies all settings.
- * @return False if the live pool could not be resized; no effects are applied.
- */
 bool applyConfigEffects(const std::map<std::string, std::string>& cache,
 	const std::string& onlyKey) {
 	static constexpr std::string_view nonThreadKeys[] = {
@@ -82,12 +71,6 @@ bool applyConfigEffects(const std::map<std::string, std::string>& cache,
 	return true;
 }
 
-/**
- * @brief Finds the default metadata entry matching a configuration key.
- *
- * @param key Configuration key name to look up.
- * @return Pointer to the matching `ConfigEntry` in `CONFIG_ORDERED_DEFAULTS`, or `nullptr` if not found.
- */
 const ConfigEntry* findConfigEntry(std::string_view key) {
 	for (const auto& e : CONFIG_ORDERED_DEFAULTS) {
 		if (e.key == key) {

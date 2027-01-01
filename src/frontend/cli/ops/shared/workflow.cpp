@@ -14,6 +14,7 @@ import std;
 import isocmd.backend.search.reporting;
 import isocmd.backend.search.images.discovery;
 import isocmd.backend.text.sort;
+import isocmd.backend.database.storage;
 import isocmd.backend.text.strings;
 import isocmd.frontend.util.output.bar.progress;
 import isocmd.backend.ops.mounts.paths;
@@ -114,8 +115,8 @@ void IsoCli::errMsg(std::string_view msg) {
 	std::cerr << c.indexA << "\n" << "Error: " << msg << UI::Palette::Reset << "\n\n";
 }
 
-/** @brief Inspect the final entry before canonicalization can hide a file link. */
-fs::file_status IsoCli::imageOperandStatus(const fs::path& path) {
+/** @brief Follow an explicit directory link but keep file and broken links identifiable. */
+static fs::file_status pathOperandStatus(const fs::path& path) {
 	const auto entry = fs::symlink_status(path);
 	if (fs::is_symlink(entry)) {
 		std::error_code ec;
@@ -129,7 +130,7 @@ fs::file_status IsoCli::imageOperandStatus(const fs::path& path) {
 
 /** @brief Recursion skips all links below the explicit directory root. */
 static void scanDirectory(const fs::path& dir, const ParsedArgs& args, int depth, InputSet& files,
-	bool& hasErrors, bool (*accept)(const fs::path&)) {
+	bool& hasErrors) {
 	try {
 		for (const auto& entry : fs::directory_iterator(dir)) {
 			if (GlobalState::g_operationCancelled.load()) {
@@ -139,11 +140,11 @@ static void scanDirectory(const fs::path& dir, const ParsedArgs& args, int depth
 				continue;
 			}
 			if (entry.is_regular_file()) {
-				if (accept(entry.path())) {
+				if (matchesExtension(filenameExtension(entry.path().native()), ".iso")) {
 					files.insert(fs::canonical(entry.path()).string());
 				}
 			} else if (entry.is_directory() && (args.maxDepth == -1 || depth < args.maxDepth)) {
-				scanDirectory(entry.path(), args, depth + 1, files, hasErrors, accept);
+				scanDirectory(entry.path(), args, depth + 1, files, hasErrors);
 			}
 		}
 	} catch (const fs::filesystem_error& e) {
@@ -219,15 +220,18 @@ static void collectConversionImages(const ParsedArgs& args, InputSet& files, boo
 }
 
 /**
- * @brief Collect distinct eligible input paths and report invalid operands separately.
+ * @brief Visit eligible paths once per distinct argument spelling.
+ *
+ * Directories pass through to the caller. Conversion accepts supported image
+ * suffixes while import and mount require ISO files. Invalid operands set
+ * @p hasErrors and processing continues even when warnings are silent.
+ * @return True only when cancellation interrupts the operand loop.
  */
-bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErrors,
-	bool (*accept)(const fs::path&), std::string_view invalid, bool* noScanDir) {
-	std::vector<std::string> conversionRoots;
+static bool visitPathOperands(const ParsedArgs& args, bool& hasErrors, auto visit) {
+	const bool convert = args.action == CliAction::Convert;
 	std::unordered_set<std::string_view> seen;
 	for (const auto& raw : args.paths) {
 		if (GlobalState::g_operationCancelled.load()) {
-			verboseWarn(args.silentMode, "Operation cancelled by user.");
 			return true;
 		}
 		if (!seen.insert(raw).second) {
@@ -235,36 +239,61 @@ bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErr
 		}
 		fs::path path(raw);
 		try {
-			const auto status = imageOperandStatus(path);
+			const auto status = pathOperandStatus(path);
 			if (fs::is_symlink(status)) {
 				warnMsg(args.silentMode, "is a symbolic link, skipping.", raw);
 			} else if (!fs::exists(status)) {
 				warnMsg(args.silentMode, "does not exist, skipping.", raw);
-			} else if (fs::is_regular_file(status)) {
-				if (accept(path)) {
-					files.insert(fs::canonical(path).string());
-					continue;
-				}
-				warnMsg(args.silentMode, invalid, raw);
-			} else if (fs::is_directory(status)) {
-				if (args.action == CliAction::Convert) {
-					conversionRoots.push_back(fs::canonical(path).string());
-				} else {
-					disableInput();
-					announceScan(args, path.native());
-					scanDirectory(path, args, 0, files, hasErrors, accept);
-				}
-				if (noScanDir) {
-					*noScanDir = false;
-				}
-				continue;
-			} else {
+			} else if (!fs::is_directory(status) && !fs::is_regular_file(status)) {
 				warnMsg(args.silentMode, "is not a valid file or directory, skipping.", raw);
+			} else if (fs::is_regular_file(status) && !(convert ? classifyImagePath(raw).has_value()
+			                                                   : matchesExtension(filenameExtension(raw), ".iso"))) {
+				warnMsg(args.silentMode, convert
+					? "is not a supported image (bin/img/mdf/nrg/daa/gbi/uif/b5i/bwi/cdi/pdi), skipping."
+					: "is not an ISO file, skipping.", raw);
+			} else {
+				visit(path, fs::is_directory(status));
+				continue;
 			}
 		} catch (const fs::filesystem_error& e) {
 			warnFilesystemError(args.silentMode, "Error processing path: ", e, raw);
 		}
 		hasErrors = true;
+	}
+	return false;
+}
+
+void IsoCli::collectImportInputs(const ParsedArgs& args, std::vector<std::string>& roots,
+	std::vector<std::string>& files, bool& hasErrors) {
+	visitPathOperands(args, hasErrors, [&](const fs::path& path, bool directory) {
+		if (auto normalized = normalizeIsoSearchPath(fs::absolute(path).native())) {
+			(directory ? roots : files).push_back(std::move(*normalized));
+		} else {
+			warnMsg(args.silentMode, "could not be resolved, skipping.", path.native());
+			hasErrors = true;
+		}
+	});
+}
+
+bool IsoCli::collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErrors, bool& noScanDir) {
+	std::vector<std::string> conversionRoots;
+	const bool interrupted = visitPathOperands(args, hasErrors, [&](const fs::path& path, bool directory) {
+		if (!directory) {
+			files.insert(fs::canonical(path).string());
+			return;
+		}
+		if (args.action == CliAction::Convert) {
+			conversionRoots.push_back(fs::canonical(path).string());
+		} else {
+			disableInput();
+			announceScan(args, path.native());
+			scanDirectory(path, args, 0, files, hasErrors);
+		}
+		noScanDir = false;
+	});
+	if (interrupted) {
+		verboseWarn(args.silentMode, "Operation cancelled by user.");
+		return true;
 	}
 	if (args.action == CliAction::Convert) {
 		collectConversionImages(args, files, hasErrors, conversionRoots);

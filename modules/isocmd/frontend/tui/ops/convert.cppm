@@ -15,6 +15,6 @@ export {
 	/**
 	 * @brief Processes a user selection for converting images to ISO.
 	 */
-	void processInputForConversions(const std::string& input, std::vector<std::string>& fileList,
+	void processInputForConversions(const std::string& input, const std::vector<std::string>& fileList,
 		ImageFormat mode, bool& verbose);
 }

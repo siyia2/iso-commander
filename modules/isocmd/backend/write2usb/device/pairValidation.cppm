@@ -30,7 +30,8 @@ export {
 	};
 
 	/**
-	 * @brief Validates parsed ISO-to-device mappings and returns viable pairs.
+	 * @brief Check live mappings and collect diagnostics for rejected pairs.
+	 * @return All passing pairs, or an empty list when permissions are missing.
 	 */
 	std::vector<std::pair<IsoInfo, std::string>> validateDevices(
 		const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
@@ -38,7 +39,13 @@ export {
 		bool noPermissions,
 		std::vector<UsbValidationRecord>& validationErrors);
 
-	/** @brief Repeat validation using capacities freshly checked after confirmation. */
+	/**
+	 * @brief Recheck the confirmed batch against one mount snapshot.
+	 *
+	 * Match freshly confirmed capacities by device path. A changed mapping
+	 * or failed check records an error and discards all pairs for this batch.
+	 * @pre ISO indices are one-based and within the selected list.
+	 */
 	std::vector<std::pair<IsoInfo, std::string>> validateConfirmedDevices(
 		const std::vector<std::pair<std::size_t, std::string>>& deviceMap,
 		const std::vector<IsoInfo>& selectedIsos, bool noPermissions,
@@ -52,18 +59,7 @@ export {
 		const std::string& pairString,
 		std::size_t isoCount, std::vector<UsbValidationRecord>& errors);
 
-	/**
-	 * Shared validation helpers (pairValidation.cpp)
-	 */
-
-	/**
-	 * @brief Shared validation helpers used by the interactive write2usb UI and
-	 *
-	 * @namespace WriteValidation
-	 *        the non-interactive CLI writer.
-	 *
-	 * Defined in pairValidation.cpp alongside validateDevices().
-	 */
+	/** @brief Device and capacity checks shared by the interactive and CLI USB writers. */
 	namespace WriteValidation {
 		/**
 		 * @brief Returns true if the device has write I/O in flight.

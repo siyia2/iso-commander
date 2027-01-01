@@ -475,9 +475,6 @@ namespace {
 		}
 } // namespace
 
-/**
- * @brief Return matching indices for the complete list of owned paths.
- */
 Indices filterFilesIndices(const std::vector<std::string>& files, const std::string& query,
 	const LowerCache* cache) {
 	return filterRange(files, query, cache, files.size(), std::identity{});

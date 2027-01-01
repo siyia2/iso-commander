@@ -392,15 +392,6 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Estimates the reconstructed ISO size from the validated block index.
- *
- * Uses the highest written byte extent, including sparse holes and excluding
- * final-sector padding, without decompressing the image's data blocks.
- *
- * @param[in] path Filesystem path to the source UIF image.
- * @return Estimated output size in bytes, or zero on failure.
- */
 std::size_t estimateUifIsoBytes(const std::string& path) {
 	try {
 		std::ifstream input(path, std::ios::binary);
@@ -425,58 +416,16 @@ std::size_t estimateUifIsoBytes(const std::string& path) {
 	}
 }
 
-/**
- * @brief Converts an unencrypted ISO-type UIF image into an ISO file.
- *
- * Validates the footer and index before opening the destination, rejects
- * source/destination aliasing, and observes cancellation during extraction.
- * After successful destination creation, failed or cancelled output is removed.
- * Existing destinations are truncated; overwrite policy belongs to the caller.
- *
- * @param[in] path Filesystem path to the source UIF image.
- * @param[in] destination Filesystem path to the output ISO.
- * @param[in,out] completedBytes Optional atomic logical output-byte counter.
- * @param[in,out] cancelled Optional per-operation cancellation latch.
- * @return true if extraction and output close succeed without cancellation.
- */
 bool convertUifToIso(const std::string& path, const std::string& destination,
 	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
-	if (GlobalState::observeCancellation(cancelled)) {
-		return false;
-	}
-	std::error_code ec;
-	if (std::filesystem::equivalent(path, destination, ec)) {
-		return false;
-	}
-	bool created = false;
-	try {
-		std::ifstream input(path, std::ios::binary);
-		if (!input) {
-			return false;
-		}
+	return conversion_detail::extractValidated(path, destination, cancelled, [&](std::ifstream& input, auto write) {
 		const auto h = readUifHeader(input);
 		if (!h || h->outputSize() > std::numeric_limits<std::size_t>::max()) {
 			return false;
 		}
 		const auto blocks = readUifIndex(input, *h);
-		if (!blocks || GlobalState::observeCancellation(cancelled)) {
-			return false;
-		}
-		std::ofstream output(destination, std::ios::binary | std::ios::trunc);
-		if (!output) {
-			return false;
-		}
-		created = true;
-		const bool ok = unpackUif(input, output, *h, *blocks, completedBytes, cancelled);
-		output.close();
-		if (ok && output && !GlobalState::observeCancellation(cancelled)) {
-			return true;
-		}
-	} catch (const std::exception&) {
-		// Report failures through the existing conversion progress/status path.
-	}
-	if (created) {
-		std::filesystem::remove(destination, ec);
-	}
-	return false;
+		return blocks && write([&](std::ofstream& output) {
+			return unpackUif(input, output, *h, *blocks, completedBytes, cancelled);
+		});
+	});
 }

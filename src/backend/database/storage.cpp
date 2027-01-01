@@ -19,9 +19,6 @@ import isocmd.backend.config.paths;
 import isocmd.backend.threadpool.threadCaps;
 import isocmd.backend.threadpool.workerGroup;
 
-/**
- * @brief Return whether the supplied path resolves to a directory.
- */
 bool isValidDirectory(const std::string& path) {
 	std::error_code ec;
 	return std::filesystem::is_directory(path, ec);
@@ -191,17 +188,7 @@ namespace {
 			return posix::write(fd, data.data(), data.size()) == static_cast<posix::ssize_t>(data.size());
 		}
 
-		while (!data.empty()) {
-			const auto n = posix::write(fd, data.data(), data.size());
-			if (n < 0 && posix::error() == posix::kEINTR) {
-				continue;
-			}
-			if (n <= 0) {
-				return false;
-			}
-			data.remove_prefix(n);
-		}
-		return true;
+		return posix::writeAll(fd, data.data(), data.size());
 	}
 
 	/**
@@ -248,6 +235,7 @@ namespace {
 		return mode == DatabaseWrite::Prune || syncDirectory(parent);
 	}
 
+	/** @brief Only Missing allows an import to start from an absent database. */
 	enum class SnapshotStatus { Loaded, Missing, Failed };
 
 	/**
@@ -317,9 +305,6 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Prune on disk and defer publication of the live list until filter reconciliation.
- */
 void removeNonExistentPathsFromDatabase(DatabaseRows* retainedRows) {
 	DatabaseRows retained;
 	{
@@ -518,9 +503,6 @@ ClearResult clearDatabase(DatabaseKind kind) {
 	return result;
 }
 
-/**
- * @brief Clear the in-memory ISO list under its synchronization policy.
- */
 void clearIsoDatabaseList() {
 	isoListStore.release();
 }

@@ -89,13 +89,15 @@ export {
 	std::string trim(std::string str);
 
 	/**
-	 * CONFIGURATION DEFINITIONS
-	 * Static list of all supported settings, defaults, and sections.
+	 * @brief Canonical setting order, defaults and section headings used for serialization.
 	 */
 	extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS;
 
 	/**
-	 * @brief CONFIGURATION EFFECTS & PERSISTENCE (apply.cpp, setup.cpp)
+	 * @brief Write known settings in canonical order, filling missing keys from defaults.
+	 *
+	 * Preserve the owner and access bits of an existing writable target.
+	 * @return True only after the temporary file is synced, closed and renamed.
 	 */
 	bool writeConfig(const std::string& configPath, const std::map<std::string, std::string>& config);
 
@@ -112,13 +114,19 @@ export {
 	std::optional<ConfigDiagnostic> flushCache(const std::string& configPath);
 
 	/**
-	 * @brief Propagates cached configuration values to live runtime state and UI settings.
+	 * @brief Apply runtime settings from the cache without writing the file.
+	 *
+	 * An empty @p onlyKey refreshes all settings. A display-only change
+	 * bypasses pool resizing. A failed resize stops the update before
+	 * display and pagination changes are applied.
 	 */
 	bool applyConfigEffects(const std::map<std::string, std::string>& cache,
 		const std::string& onlyKey = {});
 
 	/**
-	 * @brief Load worker limits and history capacities; optionally resize the live pool before applying.
+	 * @brief Apply worker limits and history capacities from the supplied settings.
+	 * @return False if a requested pool resize fails. In that case the
+	 * published limits and history capacities retain their previous values.
 	 */
 	bool applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& configMap,
 		bool resizePool);

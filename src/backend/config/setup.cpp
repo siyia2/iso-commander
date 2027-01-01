@@ -76,9 +76,6 @@ template <class Integer> static std::optional<Integer> decimal(std::string_view 
 	return n;
 }
 
-/**
- * @brief Check that a decimal value lies within the inclusive setting bounds.
- */
 bool isNum(const std::string& v, int min, int max) {
 	const auto n = decimal<int>(v);
 	return n && *n >= min && *n <= max;
@@ -91,9 +88,6 @@ bool ConfigEntry::validate(const std::string& value) const {
 	return values ? std::ranges::contains(*values, value) : isNum(value, minValue, maxValue);
 }
 
-/**
- * @brief Remove spaces and tabs from both ends of a configuration field.
- */
 std::string trim(std::string str) {
 	if (str.empty()) {
 		return str;
@@ -156,19 +150,10 @@ extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
 };
 
 namespace {
-	/** @brief Write every byte and detect deferred I/O failures before publication. */
-	bool writeConfigBytes(int fd, std::string_view bytes) {
-		while (!bytes.empty()) {
-			const auto count = posix::write(fd, bytes.data(), bytes.size());
-			if (count < 0 && posix::error() == posix::kEINTR) {
-				continue;
-			}
-			if (count <= 0) {
-				return false;
-			}
-			bytes.remove_prefix(count);
-		}
-		return posix::fsync(fd) == 0;
+	/** @brief Read the metadata to preserve only for a writable regular file. */
+	bool readWritableConfigMetadata(const fs::path& target, posix::Stat& info) {
+		return posix::stat(target.c_str(), &info) == 0 && posix::isRegular(info.st_mode) &&
+			posix::access(target.c_str(), posix::kW_OK) == 0;
 	}
 
 	/**
@@ -187,8 +172,7 @@ namespace {
 		const bool existing = !ec;
 		posix::Stat info{};
 		if (existing) {
-			if (posix::stat(target.c_str(), &info) != 0 || !posix::isRegular(info.st_mode) ||
-				posix::access(target.c_str(), posix::kW_OK) != 0) {
+			if (!readWritableConfigMetadata(target, info)) {
 				return false;
 			}
 		} else {
@@ -205,7 +189,7 @@ namespace {
 		}
 		const bool ready = !existing ||
 			(posix::fchown(fd, info.st_uid, info.st_gid) == 0 && posix::fchmod(fd, info.st_mode & 0777) == 0);
-		const bool written = ready && writeConfigBytes(fd, bytes);
+		const bool written = ready && posix::writeAll(fd, bytes.data(), bytes.size()) && posix::fsync(fd) == 0;
 		const bool closed = posix::close(fd) == 0;
 		if (!written || !closed || std::rename(temp.c_str(), target.c_str()) != 0) {
 			posix::unlink(temp.c_str());
@@ -282,9 +266,6 @@ void syncCache(const std::string& filePath) {
 	}
 }
 
-/**
- * @brief Load worker limits and history capacities with defaults for missing or invalid fields.
- */
 bool applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& configMap, bool resizePool) {
 	auto getVal = [&](const std::string& key, std::size_t defaultVal) -> std::size_t {
 		auto it = configMap.find(key);
@@ -319,34 +300,22 @@ bool applyThreadCapsAndHistoryLimits(const std::map<std::string, std::string>& c
  * Read-only accessors
  */
 
-/**
- * @brief Optimized: Checks if auto_update is enabled using cache.
- */
 bool readUserConfigUpdates(const std::string& filePath) {
 	syncCache(filePath);
 	auto it = ConfigCache::values().find("auto_update");
 	return (it != ConfigCache::values().end() && it->second == "on");
 }
 
-/**
- * @brief Returns the current interactive USB checksum verification setting.
- */
 bool write2usbChecksumEnabled() {
 	const auto it = ConfigCache::values().find("checksum_verification");
 	return it != ConfigCache::values().end() && it->second == "on";
 }
 
-/**
- * @brief Returns whether Windows USB writes should use the kernel page cache (default: on).
- */
 bool write2usbBufferedEnabled() {
 	const auto it = ConfigCache::values().find("buffered_writes");
 	return it == ConfigCache::values().end() || it->second != "off";
 }
 
-/**
- * @brief Optimized: Loads pagination setting into the global ITEMS_PER_PAGE via cache.
- */
 bool paginationSet(const std::string& filePath) {
 	syncCache(filePath);
 	const auto* entry = findConfigEntry("pagination");
@@ -358,10 +327,6 @@ bool paginationSet(const std::string& filePath) {
 	return true;
 }
 
-/**
- * @brief Main entry point for loading all config settings at app startup.
- * Performs the initial population of the memory cache.
- */
 void readUserConfigLists(const std::string& filePath) {
 	fs::path configFilePath(filePath);
 	if (GlobalState::safeStatePath(configFilePath) && !configFilePath.parent_path().empty() &&

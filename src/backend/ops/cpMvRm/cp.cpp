@@ -159,22 +159,6 @@ namespace {
 		return {};
 	}
 
-	/** @brief Write a complete chunk, retrying interruptions and short writes. */
-	bool writeCopyChunk(int fd, const char* buffer, std::size_t bytes) {
-		while (bytes) {
-			const auto n = posix::write(fd, buffer, bytes);
-			if (n < 0 && posix::error() == posix::kEINTR) {
-				continue;
-			}
-			if (n <= 0) {
-				return false;
-			}
-			buffer += n;
-			bytes -= n;
-		}
-		return true;
-	}
-
 	/**
 	 * @brief Reject read errors and verify the expected byte count when available.
 	 */
@@ -191,7 +175,7 @@ namespace {
 			if (!bytes) {
 				break;
 			}
-			if (!writeCopyChunk(output, buffer, bytes)) {
+			if (!posix::writeAll(output, buffer, bytes)) {
 				return ioError;
 			}
 			copied += bytes;

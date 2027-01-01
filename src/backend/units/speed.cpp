@@ -9,15 +9,7 @@ module isocmd.backend.units.speed;
 
 import std;
 
-/**
- * @brief Formats a transfer speed as a human-readable string.
- *
- * Returns kB/s below 0.1 MB/s, GB/s above 999 MB/s, and MB/s
- * otherwise, using decimal scaling and one decimal place.
- *
- * @param mibPerSec Transfer speed in mebibytes per second.
- * @return Formatted string such as @c "45.3 MB/s" or @c "98.4 kB/s".
- */
+/** @brief Select units using unrounded values to avoid changing units at display rounding boundaries. */
 std::string formatSpeed(double mibPerSec) {
 	const double mbPerSec = mibPerSec * (1048576.0 / 1000000.0);
 

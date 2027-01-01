@@ -8,6 +8,7 @@
 module isocmd.frontend.tui.list.loader;
 
 import std;
+import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.platform.posix;
 import isocmd.backend.text.caches;
 import isocmd.backend.search.images.cache;
@@ -272,9 +273,6 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Refresh the mounted-directory cache, retaining the current page on filter reset.
- */
 bool loadAndDisplayMountedISOs(Paths& isoDirs, const std::shared_ptr<RefreshState>& state) {
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
@@ -305,28 +303,25 @@ bool loadAndDisplayMountedISOs(Paths& isoDirs, const std::shared_ptr<RefreshStat
 /**
  * @brief Restore the format cache only when unfiltered. A list-only request skips sorting.
  */
-void loadAndDisplayImageFiles(Paths& files, const std::string& fileType, bool& needsSorting,
+void loadAndDisplayImageFiles(Paths& files, ImageFormat kind, bool& needsSorting,
 	bool isFiltered, bool list, const PrintListContext& context) {
-	const auto kind = ImageCacheStore::kindFor(fileType);
-	auto* entry = kind ? &imageCaches.entry(*kind) : nullptr;
+	auto& entry = imageCaches.entry(kind);
 	// Discovery has joined. A nonempty cache is authoritative for the unfiltered view.
-	const bool useCache = !isFiltered && entry && !entry->files.empty();
-	if (useCache && (list || !needsSorting) && files != entry->files) {
+	const bool useCache = !isFiltered && !entry.files.empty();
+	if (useCache && (list || !needsSorting) && files != entry.files) {
 		needsSorting = true;
 		if (list) {
-			files = entry->files;
+			files = entry.files;
 		}
 	}
 	if (!list && needsSorting) {
 		if (!useCache) {
 			sortFilesCaseInsensitive(files);
 		}
-		if (entry) {
-			std::lock_guard lock(entry->mutex);
-			sortFilesCaseInsensitive(entry->files);
-			if (useCache) {
-				files = entry->files;
-			}
+		std::lock_guard lock(entry.mutex);
+		sortFilesCaseInsensitive(entry.files);
+		if (useCache) {
+			files = entry.files;
 		}
 		needsSorting = false;
 	}

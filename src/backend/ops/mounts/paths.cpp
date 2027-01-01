@@ -63,9 +63,6 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief "/mnt/ISOs/<stem>~<suffix>"
- */
 std::string buildMountPoint(const std::string& isoFile) {
 	std::string mountPoint;
 	mountPoint.reserve(256); // Typical path length

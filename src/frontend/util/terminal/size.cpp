@@ -10,9 +10,6 @@ module isocmd.frontend.util.terminal.size;
 import std;
 import isocmd.backend.platform.posix;
 
-/**
- * @brief Return an unknown size if stdout has no usable terminal dimensions.
- */
 TermSize queryTerminalSize() {
 	posix::winsize ws{};
 	if (posix::ioctl(posix::kSTDOUT_FILENO, posix::kTIOCGWINSZ, &ws) != 0) {
@@ -36,15 +33,6 @@ TermSize terminalSize() {
 	return {static_cast<std::size_t>(packed >> 32), static_cast<std::size_t>(packed & 0xFFFFFFFFu)};
 }
 
-/**
- * @brief Extracts the prompt header for repainting after a resize.
- *
- * Copies everything before the final newline, omitting the line editor's
- * invisible-text markers (\001 and \002) while retaining ANSI sequences.
- *
- * - @p prompt Full line editor prompt.
- * @return Header without its final newline, or empty if no newline exists.
- */
 std::string promptHeaderForRepaint(std::string_view prompt) {
 	const std::size_t nl = prompt.rfind('\n');
 

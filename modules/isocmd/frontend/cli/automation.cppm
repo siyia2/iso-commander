@@ -123,8 +123,9 @@ int handleWriteUsb(const ParsedArgs& args);
 export int handleCliOps(int argc, char* argv[]);
 
 namespace IsoCli {
-	/** @brief Follow explicit directory roots, but never treat a final file link as an image. */
-	std::filesystem::file_status imageOperandStatus(const std::filesystem::path& path);
+	/** @brief Retain normalized import paths, including explicitly selected directory links. */
+	void collectImportInputs(const ParsedArgs& args, std::vector<std::string>& roots,
+		std::vector<std::string>& files, bool& hasErrors);
 
 	/** @brief Print grouped diagnostics and final counts after the batch drains. */
 	void printSummary(std::string_view operation, const OperationResultCounts& counts);
@@ -138,9 +139,7 @@ namespace IsoCli {
 	/**
 	 * @brief Collect distinct eligible input paths and report invalid operands separately.
 	 */
-	bool collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErrors,
-		bool (*accept)(const std::filesystem::path&), std::string_view invalid,
-		bool* noScanDir = nullptr);
+	bool collectInputs(const ParsedArgs& args, InputSet& files, bool& hasErrors, bool& noScanDir);
 
 	/**
 	 * @brief Report the number of inputs and the requested action.

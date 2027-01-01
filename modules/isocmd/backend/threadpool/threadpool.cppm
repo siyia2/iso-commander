@@ -67,6 +67,11 @@ export {
 		std::mutex workerMutex;
 		/** @brief Serialize owner calls without blocking workers that need to retire. */
 		std::mutex lifecycleMutex;
+		/**
+		 * @brief Join retired workers and return the number of handles collected.
+		 * @pre The caller holds lifecycleMutex and leaves workerMutex unlocked.
+		 * The join releases the slot lock so other workers can retire.
+		 */
 		std::size_t reapRetiredLocked();
 		std::vector<Worker> workers;
 

@@ -13,9 +13,6 @@ import isocmd.backend.infra.cancellation;
 import isocmd.backend.search.isoTraversal;
 import isocmd.backend.search.reporting;
 import isocmd.backend.text.sort;
-import isocmd.backend.text.strings;
-
-namespace fs = std::filesystem;
 
 using namespace IsoCli;
 
@@ -25,44 +22,6 @@ namespace {
 		std::vector<std::string> roots;
 		std::vector<std::string> files;
 		bool hasErrors = false;
-
-		/** @brief Accept regular images and explicit directory roots, including linked directories. */
-		void addOperand(const std::string& raw, bool silent) {
-			try {
-				const auto status = imageOperandStatus(raw);
-				if (fs::is_symlink(status)) {
-					warnMsg(silent, "is a symbolic link, skipping.", raw);
-				} else if (!fs::exists(status)) {
-					warnMsg(silent, "does not exist, skipping.", raw);
-				} else if (!fs::is_regular_file(status) && !fs::is_directory(status)) {
-					warnMsg(silent, "is not a valid file or directory, skipping.", raw);
-				} else if (fs::is_regular_file(status) && !matchesExtension(filenameExtension(raw), ".iso")) {
-					warnMsg(silent, "is not an ISO file, skipping.", raw);
-				} else if (auto path = normalizeIsoSearchPath(fs::absolute(raw).native())) {
-					auto& destination = fs::is_directory(status) ? roots : files;
-					destination.push_back(std::move(*path));
-					return;
-				} else {
-					warnMsg(silent, "could not be resolved, skipping.", raw);
-				}
-			} catch (const fs::filesystem_error& e) {
-				warnFilesystemError(silent, "Error processing path: ", e, raw);
-			}
-			hasErrors = true;
-		}
-
-		/** @brief Validate each operand once and retain each normalized root once. */
-		void collect(const ParsedArgs& args) {
-			std::unordered_set<std::string_view> seen;
-			for (const auto& raw : args.paths) {
-				if (GlobalState::g_operationCancelled.load()) {
-					return;
-				}
-				if (seen.insert(raw).second) {
-					addOperand(raw, args.silentMode);
-				}
-			}
-		}
 
 		/** @brief Use the same parallel ISO discovery as the interactive command. */
 		void scan(const ParsedArgs& args) {
@@ -88,7 +47,6 @@ namespace {
 	};
 } // namespace
 
-/** @brief Merge valid discoveries once, reporting partial scan failures to scripts. */
 int handleImport(const ParsedArgs& args) {
 	if (args.paths.empty()) {
 		errMsg("import requires at least one path.");
@@ -97,7 +55,7 @@ int handleImport(const ParsedArgs& args) {
 
 	ImportBatch batch;
 	const auto& cancelled = GlobalState::g_operationCancelled;
-	batch.collect(args);
+	collectImportInputs(args, batch.roots, batch.files, batch.hasErrors);
 	batch.scan(args);
 	if (!cancelled.load()) {
 		batch.prepareRows(args.silentMode);

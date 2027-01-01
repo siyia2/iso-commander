@@ -55,9 +55,6 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Run discovery while updating the terminal progress display and handling resize events.
- */
 void runSearchWithProgress(const std::function<void()>& operation,
 	const std::atomic<std::size_t>& totalFiles,
 	const std::function<void()>& repaintPrompt) {

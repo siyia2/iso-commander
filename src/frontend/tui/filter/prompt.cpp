@@ -79,9 +79,6 @@ static void repaintOnResize(FilterPrompt& ctx, const std::vector<std::string>& p
 	}
 }
 
-/**
- * @brief Read filter expressions with live preview and save accepted queries to history.
- */
 void runFilterPrompt(FilterPrompt ctx) {
 	std::optional<AtomicFlagGuard> suppress;
 	if (ctx.preview.state) {

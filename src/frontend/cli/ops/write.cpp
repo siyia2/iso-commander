@@ -189,21 +189,7 @@ static bool checkWriteJobsFitThreadPool(const WriteTheme& wt,
 	return false;
 }
 
-/**
- * @brief Non-interactive ISO -> USB writer orchestration function.
- *
- * Arguments starting with `/dev/` are treated as target devices; all others are treated as ISOs.
- * A single ISO can be written to multiple devices, or ISO and device counts must match
- * and are paired in argument order.
- *
- * Every validation error is collected and reported (using the write2usb UI theme) before
- * any hardware is touched. Per device, this includes checks in @c WriteValidation::checkDevice
- * and capacity checks in @c WriteValidation::checkCapacity.
- *
- * @param args Parsed command-line arguments containing target devices, ISO paths, and execution flags.
- * @return int Returns `0` if all write operations completed successfully; `1` on validation failure,
- *             write failure, thread pool capacity overflow, or user cancellation.
- */
+/** @brief Check the pool limit against actual write pairs after expanding broadcast mappings. */
 int handleWriteUsb(const ParsedArgs& args) {
 	using namespace WriteValidation;
 	const WriteTheme wt = getWriteTheme();

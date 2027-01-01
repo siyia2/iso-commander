@@ -13,7 +13,6 @@ import isocmd.backend.converters.daa2iso;
 import isocmd.backend.converters.mdf2iso;
 import isocmd.backend.converters.api;
 import isocmd.backend.converters.shared.imageFormat;
-import isocmd.backend.text.strings;
 
 /**
  * @brief Get the uncompressed ISO size from a DAA file
@@ -120,45 +119,16 @@ static std::size_t estimateBinBytes(const std::string& file) {
 	return (static_cast<std::size_t>(pos) / sizeof(CcdSector)) * DATA_SIZE;
 }
 
-/**
- * @brief Extract the lowercase file extension from a file path.
- *
- * Returns an empty string if the path contains no dot separator.
- *
- * @param filePath Path or filename to inspect.
- * @return Lowercase extension without a leading dot, or an empty string if none exists.
- */
-static std::string extractLowerExtension(const std::string& filePath) {
-	std::string_view filename(filePath);
-	const auto slashPos = filename.find_last_of('/');
-	if (slashPos != std::string_view::npos) {
-		filename.remove_prefix(slashPos + 1);
-	}
-
-	const auto dotPos = filename.find_last_of('.');
-	if (dotPos == std::string_view::npos) {
-		return {};
-	}
-
-	std::string ext(filename.substr(dotPos + 1));
-	toLowerInPlace(ext);
-	return ext;
-}
-
-/**
- * @brief Function pointer signature for disc image byte estimators.
- *
- * @param file Absolute path to the disc image file.
- * @return Estimated output size in bytes for the disc image.
- */
 using FormatEstimatorFn = std::size_t (*)(const std::string& file);
 
 /**
  * @brief Select the byte estimator for a conversion format.
  */
-static FormatEstimatorFn resolveFormatEstimator(std::string_view ext,
+static FormatEstimatorFn resolveFormatEstimator(std::string_view path,
 	std::initializer_list<ImageFormat> formats) {
-	const auto kind = conversionFormat(ext);
+	// Estimation also accepts explicit dotfiles, unlike discovery.
+	const auto dot = path.find_last_of('.');
+	const auto kind = dot == std::string_view::npos ? std::nullopt : imageSuffixFormat(path.substr(dot + 1));
 	if (!kind || std::find(formats.begin(), formats.end(), *kind) == formats.end()) {
 		return nullptr;
 	}
@@ -176,7 +146,7 @@ std::size_t estimateConversionBatchBytes(const std::vector<std::string>& files,
 	std::initializer_list<ImageFormat> formats) {
 	std::size_t totalBytes = 0;
 	for (const auto& file : files) {
-		const auto estimator = resolveFormatEstimator(extractLowerExtension(file), formats);
+		const auto estimator = resolveFormatEstimator(file, formats);
 		std::error_code ec;
 		if (estimator && std::filesystem::is_regular_file(std::filesystem::symlink_status(file, ec))) {
 			totalBytes += estimator(file);

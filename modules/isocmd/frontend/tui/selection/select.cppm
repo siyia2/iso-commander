@@ -8,6 +8,7 @@
 export module isocmd.frontend.tui.selection.select;
 
 import std;
+import isocmd.backend.converters.shared.imageFormat;
 import isocmd.backend.infra.refreshState;
 
 export {
@@ -21,6 +22,6 @@ export {
 	/**
 	 * @brief Opens the interactive image selection screen for conversion.
 	 */
-	void selectForImageFiles(const std::string& fileType, std::vector<std::string>& files,
+	void selectForImageFiles(const ImageFormatInfo& format, std::vector<std::string>& files,
 		bool& list, std::shared_ptr<RefreshState> state);
 }

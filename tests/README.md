@@ -57,7 +57,8 @@ preview does not change the raw bytes used by assertions.
 ### Image converters
 
 `make test-converters` runs the byte-exact converter regression tests and the
-`c2iso` CLI dispatch tests in a private sandbox. Discovery cases cover grouped
+`c2iso` CLI dispatch tests in a private sandbox. The worker test checks mixed-case BIN and IMG labels, output bytes, shared counters and silent retries.
+Discovery cases cover grouped
 root errors, explicit descendants, depth limits and symlink exclusion. These tests are not run by
 `make test-unit`, which covers CLI parsing, permissions and the `import` command.
 Import cases exercise depth, deduplication, rejected file links, explicit directory links, skipped nested links, silent mode, partial

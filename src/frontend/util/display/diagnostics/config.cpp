@@ -12,7 +12,6 @@ import isocmd.backend.config.settings;
 import isocmd.frontend.util.display.themes;
 import isocmd.backend.text.strings;
 
-/** @brief Render a configuration persistence diagnostic. */
 std::string formatConfigDiagnostic(const ConfigDiagnostic& record) {
 	auto [label, accent, warning, error, reset, path, highlight, data, str] = resolveOptionsTheme();
 	std::string message;

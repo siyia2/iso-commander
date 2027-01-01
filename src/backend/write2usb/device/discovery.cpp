@@ -263,7 +263,6 @@ bool isDeviceMounted(const std::string& device, const DeviceDiscoveryPaths& path
 	return false;
 }
 
-/** @brief Read the source column of the mount table for a single batch. */
 std::vector<std::string> readMountSources(const DeviceDiscoveryPaths& paths) {
 	std::ifstream mountsFile(paths.mounts);
 	std::vector<std::string> sources;

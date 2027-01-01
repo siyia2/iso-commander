@@ -29,25 +29,28 @@ export {
 	std::optional<std::string> normalizeIsoSearchPath(std::string_view path);
 
 	/**
-	 * Database Synchronization
-	 */
-
-	/**
 	 * @brief Loads ISO paths from the database into an output list.
 	 *
-	 * @param globalIsoFileList Vector to receive the loaded ISO paths.
+	 * @param globalIsoFileList Replaced only after a complete read. A missing or
+	 * unreadable file leaves the previous list intact.
 	 */
 	void loadFromDatabase(std::vector<std::string>& globalIsoFileList);
 
-	/** @brief Result of one locked merge, counting unique new paths retained after eviction. */
+	/** @brief Distinguish a failed merge from a successful no-op or replacement. */
 	enum class DatabaseSaveStatus { Failed, Unchanged, Updated };
 
+	/** @brief Merge outcome and number of unique new paths retained after eviction. */
 	struct DatabaseSaveResult {
 		DatabaseSaveStatus status = DatabaseSaveStatus::Failed;
 		std::size_t added = 0;
 	};
 
-	/** @brief Merge under the sidecar lock, retaining the newest complete rows within 1 MiB. Optional cancellation applies until replacement. */
+	/**
+	 * @brief Merge discovered paths under the sidecar lock.
+	 *
+	 * Keep the newest complete rows within 1 MiB. Cancellation can stop
+	 * publication up to replacement. A failed read cannot seed a new file.
+	 */
 	DatabaseSaveResult saveToDatabase(const std::vector<std::string>& discoveredISO,
 		const std::atomic<bool>* cancelled = nullptr);
 
@@ -63,7 +66,9 @@ export {
 	 */
 	void removeNonExistentPathsFromDatabase(std::vector<std::string>* retainedRows = nullptr);
 
+	/** @brief Choose the ISO database, folder history or filter history for clearing. */
 	enum class DatabaseKind { Iso, FolderPath, FilterTerm };
+	/** @brief A missing file counts as AlreadyEmpty. An unsafe or failed access is Inaccessible. */
 	enum class ClearResult { Cleared, AlreadyEmpty, Inaccessible };
 
 	/** @brief Clear an existing locked database without creating missing data files. */

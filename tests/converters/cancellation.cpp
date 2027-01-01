@@ -103,8 +103,7 @@ namespace isocmd_tests {
 			std::vector<std::string> outputs;
 			std::mutex mutex;
 			OperationBatchResults counts;
-			const ConversionBatchData data{&counts.completedBytes, &counts.completedTasks, &counts.failedTasks,
-				&counts.skippedTasks, &outputs, &mutex, &counts.cancelledTasks, true};
+			const ConversionBatchData data{counts, outputs, mutex, true};
 			convertToISO({input.string()}, *format, data);
 			return limitHit && counts.failedTasks == 1 && !counts.completedTasks && !counts.cancelledTasks &&
 				!counts.skippedTasks && outputs.empty();

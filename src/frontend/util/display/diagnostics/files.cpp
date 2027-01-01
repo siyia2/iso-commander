@@ -106,7 +106,6 @@ std::string formatTransferDiagnostic(const diagnostics::TransferRecord& r) {
 	return msg;
 }
 
-/** @brief Preserve the conversion-specific palette, tokens and output path convention. */
 std::string formatConversionDiagnostic(const diagnostics::ConversionRecord& r) {
 	using diagnostics::ConversionOutcome;
 	const auto themes = getConversionThemeStrings();

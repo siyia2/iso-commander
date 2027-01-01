@@ -20,24 +20,7 @@ import isocmd.frontend.tui.write2usb.mapping;
 import isocmd.frontend.util.write2usb.dispatch;
 import isocmd.backend.write2usb.state.task;
 
-/**
- * @brief Entry point for the write-to-USB workflow.
- *
- * Orchestrates the full flashing process:
- * 1. Parses the raw @p input string into unique ISO indices.
- * 2. Resolves filesystem metadata (size, name) for each selected ISO,
- *    skipping any files that are inaccessible or no longer present.
- * 3. Prompts the user for target device mappings via collectDeviceMappings.
- * 4. Clears staged pending indices and paths upon successful confirmation.
- * 5. Executes the flashing process via performWriteOperation, which returns
- *    the live WriteScreen.
- * 6. Keeps that screen alive while waiting for the user to press Enter, so
- *    the result screen still re-truncates and re-wraps when the terminal is
- *    resized, then stops it.
- *
- * @param input          Raw selection string from the main menu (e.g. "1 3-5").
- * @param isoFiles       Full ordered list of available ISO paths.
- */
+/** @brief Keep the screen alive through the confirmation pause so the final report can repaint on resize. */
 void writeToUsb(const std::string& input, const std::vector<std::string>& isoFiles) {
 	clearScrollBuffer();
 	std::unordered_set<int> indicesToProcess;
@@ -45,7 +28,7 @@ void writeToUsb(const std::string& input, const std::vector<std::string>& isoFil
 	setupSignalHandlerCancellations();
 	GlobalState::g_operationCancelled.store(false);
 
-	tokenizeInput(input, isoFiles, indicesToProcess);
+	tokenizeInput(input, isoFiles.size(), indicesToProcess);
 	if (indicesToProcess.empty()) {
 		return;
 	}

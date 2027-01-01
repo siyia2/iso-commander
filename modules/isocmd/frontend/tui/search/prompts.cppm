@@ -9,7 +9,6 @@ export module isocmd.frontend.tui.search.prompts;
 
 import std;
 import isocmd.backend.infra.refreshState;
-import isocmd.backend.search.images.cache;
 import isocmd.backend.converters.shared.imageFormat;
 
 export {
@@ -95,11 +94,7 @@ export {
 	 * @return True when the input was handled; false for ordinary path input.
 	 */
 	bool dispatchImageSearchCommand(const std::string& input,
-		ImageFormat kind,
-		std::string_view formatLabel,
-		const std::string& fileExtension,
-		std::vector<std::string>& files,
-		const std::string& fileType,
+		const ImageFormatInfo& format, std::vector<std::string>& files,
 		bool& list,
 		std::shared_ptr<RefreshState> state,
 		const std::function<void()>& repaintHeader);
@@ -107,5 +102,5 @@ export {
 	/**
 	 * @brief Collect search roots, populate the image cache and offer the discovered files for conversion.
 	 */
-	void promptImageSearch(const std::string& fileTypeChoice, std::shared_ptr<RefreshState> state);
+	void promptImageSearch(const ImageFormatInfo& format, std::shared_ptr<RefreshState> state);
 }

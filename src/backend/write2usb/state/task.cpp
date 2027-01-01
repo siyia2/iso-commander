@@ -27,29 +27,16 @@ bool TargetSnapshot::matches(int fd, std::uint64_t minimum) const {
 	return !sequence || (posix::ioctl(fd, posix::kBLKGETDISKSEQ, &current) == 0 && current == *sequence);
 }
 
-/** @brief Combine the source path and byte count with their display forms. */
 IsoInfo makeIsoInfo(const std::string& path, const std::filesystem::path& fsPath, std::uint64_t size) {
 	return {path, fsPath.filename().string(), size, formatFileSize(size)};
 }
 
-/**
- * @brief Checks whether immediate or latched USB write cancellation is requested.
- * - @p token Batch stop token; an empty token leaves only the global flag check.
- * @return true if either cancellation source requests a stop.
- */
 bool isUsbWriteCancelled(const std::stop_token& token) noexcept {
 	// Read the UI flag first: observing its reset must not be followed by
 	// a stale pre-latch token check.
 	return GlobalState::g_operationCancelled.load() || token.stop_requested();
 }
 
-/**
- * @brief Records a cancellation request actually observed by the worker.
- *
- * @param token Batch stop token.
- * @param observed Optional flag recording observed cancellation.
- * @return true if cancellation is requested, otherwise false.
- */
 bool observeUsbWriteCancellation(const std::stop_token& token, std::atomic<bool>* observed) noexcept {
 	if (!isUsbWriteCancelled(token)) {
 		return false;

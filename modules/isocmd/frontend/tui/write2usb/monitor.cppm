@@ -103,13 +103,18 @@ export namespace WriteDeviceMonitor {
 		}
 
 	public:
+		/** @brief Skip the tick, refresh existing rows or rescan devices and their status. */
 		enum class Action { None, Status, Discover };
 
 		/** @brief Start both deadlines after the initial device snapshot. */
 		RefreshSchedule(Clock::time_point now, bool active)
 			: nextProbe(now + interval(active)), nextStatus(now + statusInterval) {}
 
-		/** @brief A scan includes status. Use socket availability after draining notifications. */
+		/** @brief Choose one refresh action after draining notifications.
+		 *
+		 * Device changes and probe deadlines take priority over mount changes.
+		 * Either refresh resets the status deadline. Only discovery resets the
+		 * probe deadline, using the current notification socket availability. */
 		Action tick(Clock::time_point now, Monitor::Changes changes, bool active, bool haveDevices) {
 			const bool scan = changes.devices || now >= nextProbe;
 			if (scan) {

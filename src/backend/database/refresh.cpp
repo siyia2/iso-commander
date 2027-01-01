@@ -12,9 +12,6 @@ import isocmd.backend.database.storage;
 import isocmd.backend.database.isoList;
 import isocmd.backend.infra.cancellation;
 
-/**
- * @brief Reconcile scan results with the database and prepare the refresh report.
- */
 DatabaseRefreshReport finalizeDatabaseRefresh(DatabaseRefreshResult& result) {
 	if (result.newISOFound) {
 		loadFromDatabase(isoListStore.mutableView());

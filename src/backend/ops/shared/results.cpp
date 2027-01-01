@@ -60,7 +60,6 @@ void VerboseResultStore::clear() {
 	std::vector<diagnostics::ConversionRecord>().swap(sets_.conversionRecords);
 }
 
-/** @brief Reset the shared result store between batches. */
 void clearGlobalVerboseSets() { verboseResults.clear(); }
 
 /**

@@ -695,13 +695,9 @@ namespace {
 			}
 		}
 
-		/**
-		 * @brief Parses setting indices/ranges from @p input and launches batch editing.
-		 *
-		 * @param screen Active settings screen state.
-		 * @param input Trimmed user selection string.
-		 */
-		void handleSelection(const view::SettingsScreen& screen, const std::string& input) {
+		/** @brief Resolve either menu in display order, retaining errors alongside valid selections. */
+		void handleSelection(view::SettingsScreen& screen, const std::string& input) {
+			const bool categories = screen.selectedCategories.empty();
 			std::vector<int> indices;
 			for (auto category : screen.selectedCategories) {
 				const auto& group = screen.categories[category];
@@ -709,31 +705,29 @@ namespace {
 					indices.push_back(static_cast<int>(i + 1));
 				}
 			}
-			std::vector<std::string> slots(indices.size());
 			std::unordered_set<int> choices;
-
-			tokenizeInput(input, slots, choices);
-
-			const std::vector<std::string> inputErrors(
-				verboseResults.view().uniqueErrorTokenMessages.begin(),
-				verboseResults.view().uniqueErrorTokenMessages.end());
-
+			tokenizeInput(input, categories ? screen.categories.size() : indices.size(), choices);
+			const auto& errors = verboseResults.view().uniqueErrorTokenMessages;
 			if (choices.empty()) {
-				if (!inputErrors.empty()) {
+				if (categories || !errors.empty()) {
 					view::reportNoValidInput(screen.tc);
 				}
 				return;
 			}
 
-			std::vector<int> ordered;
-			ordered.reserve(choices.size());
-			for (std::size_t i = 0; i < slots.size(); ++i) {
-				const auto index = static_cast<int>(i + 1);
-				if (choices.contains(index)) {
-					ordered.push_back(indices[i]);
+			std::vector<int> ordered(choices.begin(), choices.end());
+			std::ranges::sort(ordered);
+			if (categories) {
+				screen.categoryErrors.assign(errors.begin(), errors.end());
+				for (int index : ordered) {
+					screen.selectedCategories.push_back(index - 1);
 				}
+			} else {
+				for (int& index : ordered) {
+					index = indices[index - 1];
+				}
+				runMultiEdit(screen.configPath, std::move(ordered), {errors.begin(), errors.end()});
 			}
-			runMultiEdit(screen.configPath, std::move(ordered), inputErrors);
 		}
 
 		/**
@@ -751,25 +745,8 @@ namespace {
 				handleReset(screen);
 				return;
 			}
-			if (!screen.selectedCategories.empty()) {
+			if (!input.empty() || !screen.selectedCategories.empty()) {
 				handleSelection(screen, input);
-				return;
-			}
-			if (input.empty()) {
-				return;
-			}
-			std::unordered_set<int> choices;
-			tokenizeInput(input, std::vector<std::string>(screen.categories.size()), choices);
-			if (choices.empty()) {
-				view::reportNoValidInput(screen.tc);
-				return;
-			}
-			const auto& errors = verboseResults.view().uniqueErrorTokenMessages;
-			screen.categoryErrors.assign(errors.begin(), errors.end());
-			for (std::size_t i = 0; i < screen.categories.size(); ++i) {
-				if (choices.contains(static_cast<int>(i + 1))) {
-					screen.selectedCategories.push_back(i);
-				}
 			}
 		}
 	} // namespace flow
@@ -847,57 +824,10 @@ static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
 }
 
 /**
- * @brief Runs the interactive configuration editor.
- *
- * Displays a category menu derived from configuration sections, then lets the
- * user edit continuously numbered entries across selected categories. Escape returns to categories; reset applies to selected categories or all settings from the category menu.
- *
- * - **Input:** the native line editor accepts individual selections and tokenized
- *   multi-selections; per-setting validation is handled by @c editSetting.
- * - **Multi-selection navigation:** when several settings are selected, they
- *   are edited one screen at a time. A blank Enter skips the current setting
- *   and a valid value (even one equal to the current value) is saved; either
- *   way the setting is removed from the loop. The loop ends on Esc / Ctrl+D
- *   or once every selected setting has been updated or skipped. PgDn / PgUp
- *   move to the next / previous selected setting without wrapping: at either
- *   end the key is ignored and the matching footer hint is hidden.
- * - **Handled settings leave the loop:** once a setting has been updated
- *   or skipped it is removed from
- *   the selection, so the "(n/total)" indicator, PgUp / PgDn navigation and
- *   "g#" numbering only cover the settings that have not been handled yet.
- *   After either result the loop continues with the setting that followed
- *   the removed one (wrapping to the first remaining one) and ends only when
- *   no setting is left. Settings reached only by navigation (PgUp / PgDn /
- *   g#) stay in the loop.
- * - **Input errors:** token errors from a multi-selection are passed to the
- *   first @c editSetting call and printed above its "Edit Setting" header.
- *   Mixed category selections display the same token errors above the selected settings.
- *   If the input produced only errors and no valid selection, the errors are
- *   listed followed by "No valid input provided", and the editor returns to
- *   the main prompt.
- * - **Persistence:** edits update the in-memory cache and runtime state, then
- *   attempt to write the configuration file. Resetting settings follows
- *   the same sequence after confirmation.
- * - **Terminal cleanup:** a local scope guard restores the settings-editor
- *   keybindings on every exit path.
- * - **Signals:** SIGINT is set to @c SIG_IGN for the duration of the editor.
- *   The previous disposition is @b not restored on exit; this matches the
- *   program-wide policy of ignoring Ctrl+C once the interactive UI is up.
- * - **Resize handling:** every screen shares @c view::SettingsScreen::paintBody,
- *   so a resize repaints the full settings view rather than just the last
- *   message. @c view::SettingsScreen::draw is the repaint callback for both the
- *   main prompt and the reset confirmation, and @c view::paintResetStatus serves
- *   the post-reset status screen while @c view::reportNoValidInput serves the
- *   "No valid input provided" screen. Once a reset is requested, the screen
- *   is repainted without the main prompt line, and neither that line nor the
- *   confirmation line is re-echoed afterwards.
- * - **Clear handling:** <kbd>Ctrl+L</kbd> is bound only on the per-setting
- *   value prompt in @c editSetting, where it dismisses any completion list and
- *   repaints the edit screen via @c term::editLineWithRepaint. The binding is
- *   released when @c editSetting returns, so it is not active on the main
- *   settings prompt or the reset confirmation.
- *
- * @param configPath Configuration file used to load and save settings.
+ * @brief The category and setting menus share one input loop. Escape backs out one level.
+ * Batch navigation keeps unhandled entries in display order. Saving or skipping removes
+ * the current entry, while page movement alone retains it. Keep mixed-selection errors
+ * for the first edit. Restore bindings on every exit and leave SIGINT ignored in the UI.
  */
 void interactiveConfigEditor(const std::string& configPath) {
 	PendingLineEditorTextClearGuard pendingTextGuard;

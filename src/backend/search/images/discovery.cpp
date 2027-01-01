@@ -19,7 +19,6 @@ import isocmd.backend.converters.shared.imageFormat;
 
 namespace fs = std::filesystem;
 
-/** @brief Normalize a three-byte conversion key once for both CLI filters and format lookup. */
 std::optional<ImageFormat> classifyImagePath(std::string_view path,
 	const std::unordered_set<std::string>* extensions, std::optional<ImageFormat> kind) {
 	const auto suffix = filenameExtension(path);
@@ -27,10 +26,7 @@ std::optional<ImageFormat> classifyImagePath(std::string_view path,
 		return std::nullopt;
 	}
 	char key[3];
-	for (std::size_t i = 0; i < sizeof(key); ++i) {
-		key[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(suffix[i + 1])));
-	}
-	const std::string_view normalized(key, sizeof(key));
+	const auto normalized = imageSuffixKey(suffix.substr(1), key);
 	if (extensions && !extensions->empty() && std::ranges::find(*extensions, normalized) == extensions->end()) {
 		return std::nullopt;
 	}
@@ -41,7 +37,6 @@ std::optional<ImageFormat> classifyImagePath(std::string_view path,
 	return conversionFormat(normalized);
 }
 
-/** @brief Take the whole table when empty, otherwise merge unique nodes. */
 void mergeImagePaths(std::unordered_set<std::string>& destination, std::unordered_set<std::string>&& found) {
 	if (destination.empty()) {
 		destination = std::move(found);
@@ -131,9 +126,6 @@ static void updateImageSearchCache(std::vector<std::string>& currentCache,
 	}
 }
 
-/**
- * @brief Merge completed discoveries into the format cache and return its current entries.
- */
 std::vector<std::string> discoverAndCacheImageFiles(const std::vector<std::string>& inputPaths,
 	std::unordered_set<std::string>& discoveredImagePaths,
 	int& previousCacheSize, ImageFormat kind,

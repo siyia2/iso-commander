@@ -12,6 +12,9 @@ import isocmd.backend.database.refresh;
 import isocmd.frontend.util.display.themes;
 
 export {
+	/** @brief Show the resize-aware empty-selection notice and wait for Enter. */
+	void renderNoValidInputNotice();
+
 	/**
 	 * @brief Inserts the fixed IDX operation label and themed colon after a result status.
 	 * Adds a failure status to input-validation messages that have none.

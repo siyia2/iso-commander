@@ -6,10 +6,6 @@
  *        coordinating execution, progress and result collection.
  */
 
-/**
- * Turns a selection of ISO rows into file-operation tasks and coordinates progress reporting.
- */
-
 module isocmd.frontend.tui.ops.cpMvRm.workflow;
 
 import std;
@@ -145,25 +141,8 @@ namespace {
 } // namespace
 
 /**
- * @brief Handles bulk copy, move, or remove operations with threading and progress visualization.
- *
- * Orchestrates the lifecycle of filesystem operations (`cp`, `mv`, `rm`) on selected
- * image files, from user confirmation and destination selection through multi-threaded
- * execution and database synchronization.
- *
- * @par Workflow
- * 1. **Input parsing:** Tokenizes the user string to map selections onto the master ISO list.
- * 2. **Pre-processing & validation:** Determines thread caps and triggers destination selection/confirmation.
- * 3. **Progress estimation:** Computes total byte size and task counts, scaling by destination count if needed.
- * 4. **Execution:** Spawns a progress bar thread and distributes workloads into the thread pool.
- * 5. **Post-processing & cleanup:** Cleans up signals, joins threads, and triggers database sync if required.
- *
- * @param[in]     input           Raw user input string (indices, ranges, or keywords).
- * @param[in]     isoFiles        Master list of files used for index mapping.
- * @param[in]     process         Operation type string: "cp", "mv", or "rm".
- * @param[out]    resetFilterAfterOperation Set to false if no tasks were successfully processed.
- * @param[in,out] filterHistory   Indicates if the current file list is a filtered view.
- * @param[out]    verbose         Toggle for detailed per-file progress output; receives user prompt answers.
+ * @brief Prepare the destination list before computing total work. Wait for all chunks before
+ * collecting results and updating the database.
  */
 void processInputForCpMvRm(const std::string& input,
 	const std::vector<std::string>& isoFiles,
@@ -177,7 +156,7 @@ void processInputForCpMvRm(const std::string& input,
 		process == "mv" ? FileOperation::Move : FileOperation::Copy;
 
 	std::unordered_set<int> processedIndices;
-	tokenizeInput(input, isoFiles, processedIndices);
+	tokenizeInput(input, isoFiles.size(), processedIndices);
 
 	if (processedIndices.empty()) {
 		resetFilterAfterOperation = false;

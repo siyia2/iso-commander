@@ -11,8 +11,6 @@ module isocmd.backend.converters.api;
 import std;
 import isocmd.backend.infra.cancellation;
 
-namespace fs = std::filesystem;
-
 /**
  * Special thanks to Grégory Kokanosky (nrg2iso).
  */
@@ -230,9 +228,6 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Estimate the ISO payload length from the NRG track boundaries.
- */
 std::size_t estimateNrgIsoBytes(const std::string& path) {
 	std::ifstream in(path, std::ios::binary);
 	if (!in) {
@@ -243,44 +238,15 @@ std::size_t estimateNrgIsoBytes(const std::string& path) {
 		? static_cast<std::size_t>(track->size) : 0;
 }
 
-/**
- * @brief Extract the selected NRG track into an ISO file.
- */
 bool convertNrgToIso(const std::string& inputFile, const std::string& outputFile,
 	std::atomic<std::size_t>* completedBytes, std::atomic<bool>* cancelled) {
-	if (GlobalState::observeCancellation(cancelled)) {
-		return false;
-	}
-	std::error_code ec;
-	if (fs::equivalent(inputFile, outputFile, ec)) {
-		return false;
-	}
-	bool created = false;
-	try {
-		std::ifstream in(inputFile, std::ios::binary);
-		if (!in) {
+	return conversion_detail::extractValidated(inputFile, outputFile, cancelled, [&](std::ifstream& input, auto write) {
+		const auto track = nrgRange(input);
+		if (!track || track->size > std::numeric_limits<std::size_t>::max()) {
 			return false;
 		}
-		const auto track = nrgRange(in);
-		if (!track || track->size > std::numeric_limits<std::size_t>::max() ||
-			GlobalState::observeCancellation(cancelled)) {
-			return false;
-		}
-		std::ofstream out(outputFile, std::ios::binary | std::ios::trunc);
-		if (!out) {
-			return false;
-		}
-		created = true;
-		const bool ok = copyNrg(in, out, *track, completedBytes, cancelled);
-		out.close();
-		if (ok && out && !GlobalState::observeCancellation(cancelled)) {
-			return true;
-		}
-	} catch (const std::exception&) {
-		// Use the existing conversion status reporting path.
-	}
-	if (created) {
-		fs::remove(outputFile, ec);
-	}
-	return false;
+		return write([&](std::ofstream& output) {
+			return copyNrg(input, output, *track, completedBytes, cancelled);
+		});
+	});
 }

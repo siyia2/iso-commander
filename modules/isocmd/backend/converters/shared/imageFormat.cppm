@@ -70,11 +70,20 @@ export {
 		return std::nullopt;
 	}
 
-	/**
-	 * @brief Translate a format key to its converter identifier.
-	 */
-	inline ImageFormat imageFormatForKey(std::string_view key) {
-		const auto* info = imageInfoForKey(key);
-		return info ? info->format : ImageFormat::Ccd;
+	/** @brief Normalize a three-byte extension into caller-owned storage. */
+	inline std::string_view imageSuffixKey(std::string_view suffix, char (&key)[3]) {
+		if (suffix.size() != sizeof(key)) {
+			return {};
+		}
+		for (std::size_t i = 0; i < sizeof(key); ++i) {
+			key[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(suffix[i])));
+		}
+		return {key, sizeof(key)};
+	}
+
+	/** @brief Resolve a source suffix without allocating a temporary string. */
+	inline std::optional<ImageFormat> imageSuffixFormat(std::string_view suffix) {
+		char key[3];
+		return conversionFormat(imageSuffixKey(suffix, key));
 	}
 }

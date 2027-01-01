@@ -37,18 +37,8 @@ namespace {
 	}
 } // namespace
 
-/**
- * @brief Parses user input strings into a set of unique file indices.
- * @details Supports individual indices (e.g., "5"), ranges (e.g., "1-10"),
- * and reverse ranges (e.g., "10-1"). Performs extensive validation against
- * the current file list size and handles various formatting errors.
- *
- * - @p input The raw input string from the user.
- * - @p isoFiles The vector of available files to validate indices against.
- * - @p processedIndices Set to store the successfully parsed unique indices.
- */
 void tokenizeInput(const std::string& input,
-	const std::vector<std::string>& isoFiles,
+	std::size_t itemCount,
 	std::unordered_set<int>& processedIndices) {
 	std::istringstream iss(input);
 	std::string token;
@@ -58,7 +48,7 @@ void tokenizeInput(const std::string& input,
 	while (iss >> token) {
 		int lo = 0, hi = 0;
 		const auto result = parseIndexRange(token, lo, hi);
-		if (result == ParseResult::Ok && static_cast<std::size_t>(hi) <= isoFiles.size()) {
+		if (result == ParseResult::Ok && static_cast<std::size_t>(hi) <= itemCount) {
 			for (auto i = lo; i < hi; ++i) {
 				processedIndices.insert(i);
 			}
