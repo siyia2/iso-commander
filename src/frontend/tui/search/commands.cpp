@@ -118,17 +118,18 @@ static void displayStatistics(
 			const auto fileSizeInBytes =
 				std::filesystem::file_size(databaseFilePath);
 
-			const double usagePercentage =
-				(fileSizeInBytes * 100.0) / maxDatabaseSize;
-
 			constexpr int isoLabelWidth = 10;
 
 			printLabel("Capacity:", isoLabelWidth);
-			std::cout << formatDatabaseSize(fileSizeInBytes) << " / "
-			          << formatDatabaseSize(maxDatabaseSize) << " ("
-			          << std::fixed << std::setprecision(1)
-			          << usagePercentage << "%)"
-			          << tc.reset << "\n";
+			std::cout << formatDatabaseSize(fileSizeInBytes) << " / ";
+			if (maxDatabaseSize) {
+				const double usagePercentage = (fileSizeInBytes * 100.0) / maxDatabaseSize;
+				std::cout << formatDatabaseSize(maxDatabaseSize) << " ("
+				          << std::fixed << std::setprecision(1) << usagePercentage << "%)";
+			} else {
+				std::cout << "(N/A)";
+			}
+			std::cout << tc.reset << "\n";
 
 			printLabel("Entries:", isoLabelWidth);
 			std::cout << countNonEmptyLines(databaseFilePath)

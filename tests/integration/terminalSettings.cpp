@@ -16,6 +16,38 @@ namespace isocmd_tests {
 			"\nSize:    " + std::to_string(size) + "\n"));
 	}
 
+	/** @brief Unreadable settings must not imply a known or editable database limit. */
+	static void checkUnavailableLimit(const char* binary, const fs::path& config) {
+		const auto original = readFile(config);
+		const auto db = workflowHome()/".local/share/isocmd/database/iso_commander_database.txt";
+		fs::create_directories(db.parent_path());
+		writeFile(db, "");
+		fs::permissions(config, fs::perms::none);
+		runMenuWorkflow(binary, [&](TerminalSession& term) {
+			step(term, "4\n", selectionPrompt);
+			step(term, "1\n", selectionPrompt);
+			expectStep(term, "2\n", valuePrompt, "Current: N/A");
+			const auto edit = step(term, "4\n", continuePrompt);
+			CHECK(has(edit, "Database limit not applied."));
+			CHECK(!has(edit, "memory-only"));
+			step(term, "\n", selectionPrompt);
+			step(term, "r", inputPrompt);
+			expectStep(term, "y\n", continuePrompt, "Database limit not applied.");
+			step(term, "\n", selectionPrompt);
+			step(term, "\x1b", selectionPrompt);
+			step(term, "\x1b", mainPrompt);
+			step(term, "3\n", inputPrompt);
+			expectStep(term, "*stats\n", returnPrompt, "0 B / (N/A)");
+			step(term, "\n", inputPrompt);
+			writeFile(db, "/one.iso\n");
+			expectStep(term, "*stats\n", returnPrompt, "9 B / (N/A)");
+			step(term, "\n", inputPrompt);
+			step(term, "\x1b", mainPrompt);
+		});
+		fs::permissions(config, fs::perms::owner_all);
+		CHECK_EQ(readFile(config), original);
+	}
+
 	/**
 	 * @brief Drive the pseudo-terminal scenario for settings validation and persistence.
 	 */
@@ -221,6 +253,7 @@ namespace isocmd_tests {
 				step(term, "\x1b", selectionPrompt);
 				step(term, "\x1b", mainPrompt);
 			});
+			checkUnavailableLimit(binary, config);
 			std::cout << "PASS: interactive settings, validation and persistence\n";
 			return 0;
 		} catch (const std::exception& e) {

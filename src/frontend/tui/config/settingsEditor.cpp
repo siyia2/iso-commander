@@ -8,6 +8,7 @@
 module isocmd.frontend.tui.config.settingsEditor;
 
 import isocmd.backend.config.settings;
+import isocmd.backend.config.paths;
 import isocmd.backend.threadpool.threadpool;
 import isocmd.frontend.util.display.appearance;
 import isocmd.frontend.util.display.diagnostics;
@@ -42,6 +43,14 @@ static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
  * Helpers local to the settings editor.
  */
 namespace settings_ops {
+	constexpr std::string_view limitNotice =
+		"Database limit not applied. Restore config access and restart.";
+
+	/** @brief A failed config read leaves the effective database limit unknown. */
+	bool limitUnavailable(std::string_view key) {
+		return key == "database_limit" && GlobalState::maxDatabaseSize.load(std::memory_order_relaxed) == 0;
+	}
+
 	/**
 	 * @brief Check the proposed value and let the user retry an invalid entry.
 	 */
@@ -67,6 +76,15 @@ namespace settings_ops {
 	bool commitSetting(const std::string& configPath, const std::string& key,
 		const std::string& newVal, UI::Theme& tc,
 		std::string& current, const std::function<void()>& drawEditCallback) {
+		if (limitUnavailable(key)) {
+			auto render = [&] {
+				SyncOutput sync;
+				drawEditCallback();
+				std::cout << "\n" << tc.warning << limitNotice << tc.reset << "\n";
+			};
+			pressEnterToContinueWithRepaint(render);
+			return true;
+		}
 		const bool capChanged = key == "combined_thread_cap" && current != newVal;
 		ConfigCache::set(key, newVal);
 		if (!applyConfigEffects(ConfigCache::values(), key)) {
@@ -290,6 +308,9 @@ namespace {
 			 * @return Current value string.
 			 */
 			static std::string currentValue(const auto& entry) {
+				if (settings_ops::limitUnavailable(entry.key)) {
+					return "N/A";
+				}
 				return ConfigCache::values().count(entry.key)
 					? ConfigCache::values().at(entry.key)
 					: entry.defaultValue;
@@ -422,15 +443,20 @@ namespace {
 		 *
 		 * @param screen Settings screen state and theme.
 		 * @param saved `true` if flushing default values to disk succeeded.
+		 * @param skippedLimit Whether the requested reset excluded an unavailable limit.
 		 */
-		void paintResetStatus(const SettingsScreen& screen, bool saved) {
+		void paintResetStatus(const SettingsScreen& screen, bool saved, bool skippedLimit) {
 			const auto& tc = screen.tc;
 			SyncOutput sync;
 			clearScrollBuffer();
 			screen.paintBody();
 			std::cout << color << "\n" << resetQuestion(screen) << "\n" << UI::Palette::BoldReset;
 
-			std::cout << "\n" << tc.label << "[+] Defaults applied\n" << tc.reset;
+			if (skippedLimit) {
+				std::cout << "\n" << tc.warning << settings_ops::limitNotice << tc.reset << "\n";
+			} else {
+				std::cout << "\n" << tc.label << "[+] Defaults applied\n" << tc.reset;
+			}
 			if (saved) {
 				std::cout << tc.action << "[✔] Saved to disk\n" << tc.reset;
 			} else {
@@ -560,7 +586,7 @@ namespace {
 					const auto size = getStaticThreadPool().threadCount();
 					std::cout << tc.action << size;
 				} catch (const std::exception&) {
-					std::cout << tc.warning << "Unavailable";
+					std::cout << tc.warning << "N/A";
 				}
 				std::cout << tc.reset << "\n";
 			}
@@ -590,9 +616,14 @@ namespace {
 		 */
 		void applyDefaultsAndReport(view::SettingsScreen& screen) {
 			auto previous = ConfigCache::values();
-			auto resetGroup = [](const SettingsCategory& group) {
+			bool skippedLimit = false;
+			auto resetGroup = [&skippedLimit](const SettingsCategory& group) {
 				for (auto i = group.begin; i < group.end; ++i) {
 					const auto& e = CONFIG_ORDERED_DEFAULTS[i];
+					if (settings_ops::limitUnavailable(e.key)) {
+						skippedLimit = true;
+						continue;
+					}
 					ConfigCache::set(e.key, e.defaultValue);
 				}
 			};
@@ -629,7 +660,7 @@ namespace {
 				saved = !failure;
 			}
 
-			auto render = [&] { view::paintResetStatus(screen, saved); };
+			auto render = [&] { view::paintResetStatus(screen, saved, skippedLimit); };
 			pressEnterToContinueWithRepaint(render);
 			if (previous.at("combined_thread_cap") != ConfigCache::values().at("combined_thread_cap")) {
 				getStaticThreadPool().reapRetiredWorkers();
