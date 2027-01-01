@@ -172,18 +172,18 @@ bool processPaginationHelpAndDisplay(const std::string& command, PaginationPosit
  * @brief Fit a copy, move or delete preview to the current terminal width.
  * Keep the arrow and filename visible before allocating space to the directory.
  */
-static std::string selectedPathRow(std::string_view path, std::size_t usableCols, const CpMvRmColors& colors) {
+static std::string selectedPathRow(std::string_view path, std::size_t usableCols, const UI::Theme& colors) {
 	const auto slash = path.rfind('/');
 	const auto name = slash == path.npos ? path : path.substr(slash + 1);
 	std::string row;
 	row.reserve(path.size() + 64);
-	appendText(row, {colors.arrow, "-> "});
+	appendText(row, {colors.reset, "-> "});
 
 	if (slash != path.npos) {
 		const auto dir = path.substr(0, slash);
 		const auto reserved = visibleWidth(row) + utf8Cols(name);
 		if (auto shown = fitListDirectory(dir, reserved, usableCols)) {
-			row += colors.dir;
+			row += colors.label;
 			if (shown->size() < dir.size()) {
 				row += "…";
 			}
@@ -191,7 +191,7 @@ static std::string selectedPathRow(std::string_view path, std::size_t usableCols
 		}
 	}
 
-	appendText(row, {colors.iso, name});
+	appendText(row, {colors.file, name});
 	if (usableCols) {
 		fitRowToWidth(row, 0, usableCols);
 	}
@@ -216,7 +216,7 @@ static void drawPaginatedPage(const std::vector<std::string>& entries,
 	std::size_t currentPage,
 	bool disablePagination,
 	std::size_t totalPages,
-	const PrintListTheme& c,
+	const UI::Theme& c,
 	bool withErrors) {
 	const std::size_t totalEntries = entries.size();
 	const std::size_t start = disablePagination ? 0 : (currentPage * GlobalState::ITEMS_PER_PAGE);
@@ -234,27 +234,26 @@ static void drawPaginatedPage(const std::vector<std::string>& entries,
 
 	// 2. Pagination header (only if enabled)
 	if (!disablePagination) {
-		std::cout << c.head << "Page "
-		          << c.accent << (currentPage + 1)
-		          << c.head << "/" << c.num << totalPages
-		          << c.head << " (Items ("
-		          << c.accent << (start + 1) << "-" << end
-		          << c.head << ")/" << c.num << totalEntries
-		          << c.head << ")"
+		std::cout << c.heading << "Page "
+		          << c.page << (currentPage + 1)
+		          << c.heading << "/" << c.warning << totalPages
+		          << c.heading << " (Items ("
+		          << c.page << (start + 1) << "-" << end
+		          << c.heading << ")/" << c.warning << totalEntries
+		          << c.heading << ")"
 		          << UI::Palette::BoldReset << "\n\n";
 	}
 
 	// 3. Refit only the visible page, without changing its order.
 	const auto cols = terminalSize().cols;
 	const auto usableCols = cols > 1 ? cols - 1 : 0;
-	const auto colors = getCpMvRmColors();
 	for (std::size_t i = start; i < end; ++i) {
-		std::cout << selectedPathRow(entries[i], usableCols, colors);
+		std::cout << selectedPathRow(entries[i], usableCols, c);
 	}
 
 	// 4. Pagination footer (only if enabled and more than one page)
 	if (!disablePagination && totalPages > 1) {
-		std::cout << "\n" << c.head;
+		std::cout << "\n" << c.heading;
 		if (currentPage > 0) {
 			std::cout << "[PgUp] Prev | ";
 		}
@@ -271,7 +270,7 @@ std::string handlePaginatedDisplay(const std::vector<std::string>& entries,
 	const std::function<void(bool)>& setupEnvironmentFn,
 	std::size_t& currentPage,
 	bool disableTabCompletion) {
-	const PrintListTheme c = getListColors();
+	const auto c = getTheme();
 
 	bool disablePagination = (GlobalState::ITEMS_PER_PAGE <= 0 || entries.size() <= GlobalState::ITEMS_PER_PAGE);
 	std::size_t totalEntries = entries.size();

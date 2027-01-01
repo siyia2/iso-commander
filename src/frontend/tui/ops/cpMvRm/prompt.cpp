@@ -51,21 +51,20 @@ namespace {
 	 * @brief Format editor-safe colors for the two confirmation prompts.
 	 */
 	std::string operationPrompt(FileOperation op) {
-		const auto colors = getCpMvRmColors();
-		std::string green, blue;
-		appendText(green, {"\001", colors.prompt_green, "\002"});
-		appendText(blue, {"\001", colors.prompt_blue, "\002"});
+		const auto colors = getTheme();
+		const auto action = promptColor(colors.action);
+		const auto prompt = promptColor(colors.prompt);
 		std::string text("\n");
 		if (op == FileOperation::Remove) {
-			appendText(text, {blue, "The selected ", green, "ISO", blue, " will be ", "\001", UI::Palette::Red,
-			                  "\002*PERMANENTLY DELETED*", blue, ". Proceed? (y/n): "});
+			appendText(text, {prompt, "The selected ", action, "ISO", prompt, " will be ", "\001", UI::Palette::Red,
+			                  "\002*PERMANENTLY DELETED*", prompt, ". Proceed? (y/n): "});
 		} else {
 			const bool copy = op == FileOperation::Copy;
-			appendText(text, {green, "FolderPaths", blue, " ↵ for selected ", green, "ISO", blue, " to be ",
+			appendText(text, {action, "FolderPaths", prompt, " ↵ for selected ", action, "ISO", prompt, " to be ",
 			                  copy ? UI::Palette::Green : UI::Palette::Yellow, copy ? "*COPIED*" : "*MOVED*",
-			                  blue, " into, ? for help:\n"});
+			                  prompt, " into, ? for help:\n"});
 		}
-		appendText(text, {"\001", UI::Palette::BoldReset, "\002"});
+		text += UI::Palette::PromptBoldAlt;
 		return text;
 	}
 
@@ -99,10 +98,10 @@ namespace {
  * @brief Use identical path quoting and prompt colors for validation and creation errors.
  */
 static std::string destinationError(std::string_view path, std::string_view prefix, std::string_view suffix) {
-	const auto colors = getCpMvRmColors();
+	const auto colors = getTheme();
 	std::string message;
-	appendText(message, {colors.error_label, "Error: ", prefix, colors.error_path, "'", path, "'",
-	                     colors.error_label, suffix, UI::Palette::PromptBoldAlt});
+	appendText(message, {colors.failure, "Error: ", prefix, colors.warning, "'", path, "'",
+	                     colors.failure, suffix, UI::Palette::PromptBoldAlt});
 	return message;
 }
 

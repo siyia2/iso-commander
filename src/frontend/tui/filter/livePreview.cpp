@@ -226,7 +226,7 @@ namespace {
 				return;
 			}
 			const auto text = !offset ? "[PgDn] ↓" : down ? "[PgUp] ↑ | [PgDn] ↓" : "[PgUp] ↑";
-			std::cout << "\r\033[K" << getListColors().head << "\n" << text << "\n";
+			std::cout << "\r\033[K" << getTheme().heading << "\n" << text << "\n";
 		}
 
 		/**

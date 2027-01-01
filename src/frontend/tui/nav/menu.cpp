@@ -54,9 +54,9 @@ static void runSubmenu(char last, auto drawMenu, auto dispatch, RefreshCoordinat
 		SyncOutput promptFrame;
 		drawMenu();
 		std::cout << "\n";
-		const auto theme = getPromptTheme();
+		const auto primary = promptColor(getTheme().prompt);
 		std::string prompt;
-		appendText(prompt, {theme.primary, "Enter choice [1-", std::string_view(&last, 1), "]: ", theme.reset});
+		appendText(prompt, {primary, "Enter choice [1-", std::string_view(&last, 1), "]: ", UI::Palette::PromptBoldAlt});
 		const auto input = editLineWithResize(prompt, drawMenu);
 		if (!input || (*input)[0] == 27) {
 			return;

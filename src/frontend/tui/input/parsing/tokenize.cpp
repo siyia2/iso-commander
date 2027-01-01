@@ -19,12 +19,12 @@ namespace {
 	/**
 	 * @brief Emit one diagnostic per nonempty category, preserving token order within the set.
 	 */
-	void reportInvalid(const SemanticUIColors& colors, const InvalidTokens& tokens,
+	void reportInvalid(const UI::Theme& colors, const InvalidTokens& tokens,
 		std::string_view singular, std::string_view plural) {
 		if (tokens.empty()) {
 			return;
 		}
-		std::string message(colors.error);
+		std::string message(colors.failure);
 		message.append(tokens.size() == 1 ? singular : plural).append(": '");
 		for (auto it = tokens.begin(); it != tokens.end(); ++it) {
 			if (it != tokens.begin()) {
@@ -62,7 +62,7 @@ void tokenizeInput(const std::string& input,
 		}
 	}
 
-	const auto colors = resolveVerboseTheme();
+	const auto colors = getTheme();
 	reportInvalid(colors, inputs, "Invalid input", "Invalid inputs");
 	reportInvalid(colors, indices, "Invalid index", "Invalid indices");
 	reportInvalid(colors, ranges, "Invalid range", "Invalid ranges");

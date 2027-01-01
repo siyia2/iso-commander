@@ -284,7 +284,7 @@ namespace {
 		 * @brief Read a selection command while preserving the active view during resizing.
 		 */
 		EditorLine prompt() {
-			const auto pt = getPromptTheme();
+			const auto primary = promptColor(getTheme().prompt);
 			setup_custom_keybindingsForSelect();
 			if constexpr (iso) {
 				if (list.unmount) {
@@ -295,8 +295,8 @@ namespace {
 				editorBindKeySequence("R", editorInsertKey);
 			}
 			std::string text(UI::Palette::PromptIndexGreen);
-			appendText(text, {"IDX", pt.primary, " ↵ for \001", getOperationColor(list.operation), "\002",
-			                  list.operation, pt.primary, ", ? for help: ", pt.reset});
+			appendText(text, {"IDX", primary, " ↵ for \001", getOperationColor(list.operation), "\002",
+			                  list.operation, primary, ", ? for help: ", UI::Palette::PromptBoldAlt});
 			armPendingInputRestore();
 			auto input = editLineWithResize(text, [this] { draw(true); });
 			editorStartupHook = nullptr;

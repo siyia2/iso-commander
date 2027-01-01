@@ -106,9 +106,9 @@ namespace MappingPrompt {
 	 */
 	std::string buildIdxPrompt(const WriteTheme& wt) {
 		std::string prompt("\n");
-		appendText(prompt, {UI::Palette::PromptIndexGreen, "IDX>DEVICE", wt.editorPrimaryCol, " ↵ for ",
-							UI::Palette::PromptYellow, "write2usb", wt.editorPrimaryCol,
-							", ? for help: ", wt.editorResetCol});
+		appendText(prompt, {UI::Palette::PromptIndexGreen, "IDX>DEVICE", wt.editorPrompt, " ↵ for ",
+							UI::Palette::PromptYellow, "write2usb", wt.editorPrompt,
+							", ? for help: ", wt.editorReset});
 		return prompt;
 	}
 
@@ -129,12 +129,12 @@ namespace MappingPrompt {
 			SyncOutput sync;
 			clearScrollBuffer();
 			std::cout << "\n"
-			          << wt.colorFailure << "Error: "
+			          << wt.failure << "Error: "
 			          << UI::Palette::Yellow << "write2usb"
-			          << wt.colorFailure << " selection limit" << wt.colorFailure << " is "
-			          << wt.colorWarning << limit
-			          << wt.colorFailure << " (thread pool size)."
-			          << wt.speedCol << "\n";
+			          << wt.failure << " selection limit" << wt.failure << " is "
+			          << wt.warning << limit
+			          << wt.failure << " (thread pool size)."
+			          << wt.reset << "\n";
 		};
 		pressEnterToTryWithRepaint(render);
 		return true;
@@ -176,11 +176,11 @@ namespace MappingPrompt {
 		const auto label = terminalText(iso.path);
 		const auto [dir, name] = extractDirectoryAndFilename(label, "write2usb");
 		std::string row;
-		appendText(row, {wt.indexCol, " ", std::to_string(index), "> "});
+		appendText(row, {wt.warning, " ", std::to_string(index), "> "});
 		const auto fixed = visibleWidth(row) + utf8Cols(iso.sizeStr) + 3; // " (size)"
 		if (!displayConfig::toggleNamesOnly) {
 			if (auto shown = fitListDirectory(dir, fixed + utf8Cols(name), usableCols)) {
-				row += wt.pathCol;
+				row += wt.label;
 				if (shown->size() < dir.size()) {
 					row += "…";
 				}
@@ -188,11 +188,11 @@ namespace MappingPrompt {
 			}
 		}
 		const auto nameStart = row.size();
-		appendText(row, {wt.fileCol, name});
+		appendText(row, {wt.file, name});
 		if (usableCols > fixed + 1) {
 			fitRowToWidth(row, nameStart, usableCols - fixed);
 		}
-		appendText(row, {" ", UI::Palette::DimGray, "(", wt.sizeCol, iso.sizeStr, UI::Palette::DimGray, ")"});
+		appendText(row, {" ", UI::Palette::DimGray, "(", wt.size, iso.sizeStr, UI::Palette::DimGray, ")"});
 		if (usableCols && usableCols <= fixed + 1) {
 			fitRowToWidth(row, 0, usableCols);
 		}
@@ -219,28 +219,28 @@ namespace MappingPrompt {
 	std::string DevicePrompt::render(std::size_t cols) const {
 		const auto usableCols = cols > 1 ? cols - 1 : 0;
 		std::string text;
-		appendText(text, {"\n", color, "Selected ", wt.fileCol, "ISO", color, ":\n\n"});
+		appendText(text, {"\n", color, "Selected ", wt.file, "ISO", color, ":\n\n"});
 
 		for (std::size_t i = 0; i < sortedIsos.size(); ++i) {
 			appendText(text, {selectedIsoRow(sortedIsos[i], i + 1, usableCols, wt), "\n"});
 		}
 
-		appendText(text, {"\n", color, "Removable USB Block Devices:", wt.editorResetCol, "\n\n"});
+		appendText(text, {"\n", color, "Removable USB Block Devices:", wt.editorReset, "\n\n"});
 		if (deviceInfos.empty()) {
-			appendText(text, {" ", wt.colorFailure, "No devices detected!", wt.editorResetCol, "\n"});
+			appendText(text, {" ", wt.failure, "No devices detected!", wt.editorReset, "\n"});
 		} else {
 			// One mount table snapshot for all rows of this render.
 			const DeviceDiscoveryPaths paths{};
 			const auto mountSources = readMountSources(paths);
 			for (const auto& dev : deviceInfos) {
 				if (dev.error) {
-					appendText(text, {" ", wt.colorFailure, terminalText(dev.path), " (error)", wt.editorResetCol, "\n"});
+					appendText(text, {" ", wt.failure, terminalText(dev.path), " (error)", wt.editorReset, "\n"});
 				} else {
-					appendText(text, {wt.deviceCol, " ", terminalText(dev.path), wt.infoLabel, " <", terminalText(dev.driveName),
-						"> ", UI::Palette::DimGray, "(", wt.sizeCol, dev.sizeStr, UI::Palette::DimGray, ")"});
+					appendText(text, {wt.warning, " ", terminalText(dev.path), wt.success, " <", terminalText(dev.driveName),
+						"> ", UI::Palette::DimGray, "(", wt.size, dev.sizeStr, UI::Palette::DimGray, ")"});
 					const auto status = WriteValidation::deviceStatusLabel(dev.path, paths, mountSources);
 					if (!status.empty()) {
-						appendText(text, {wt.colorFailure, " ", status, wt.editorResetCol});
+						appendText(text, {wt.failure, " ", status, wt.editorReset});
 					}
 					text += '\n';
 				}
@@ -297,9 +297,9 @@ namespace MappingPrompt {
 			widths.push_back(0);
 		}
 
-		std::cout << wt.colorWarning << "WARNING: This will "
+		std::cout << wt.warning << "WARNING: This will "
 		          << UI::Palette::Red << "*ERASE ALL DATA*"
-		          << wt.colorWarning << " on:" << wt.editorResetCol << "\n\n";
+		          << wt.warning << " on:" << wt.editorReset << "\n\n";
 		widths.push_back(0);
 		widths.push_back(utf8Cols("WARNING: This will *ERASE ALL DATA* on:"));
 		widths.push_back(0);
@@ -311,11 +311,11 @@ namespace MappingPrompt {
 			const std::string shownName = truncateIsoName(terminalText(r.iso.filename), availForName);
 
 			std::string row;
-			appendText(row, {UI::Palette::DimGray, " {", wt.deviceCol, terminalText(r.device),
-				" ", wt.infoLabel, "<", terminalText(r.driveName), ">", UI::Palette::DimGray, " (",
-				wt.sizeCol, r.deviceSizeStr, UI::Palette::DimGray, ")} ", color, "←",
-				UI::Palette::DimGray, " {", wt.fileCol, shownName, UI::Palette::DimGray, " (",
-				wt.sizeCol, r.iso.sizeStr, UI::Palette::DimGray, ")}"});
+			appendText(row, {UI::Palette::DimGray, " {", wt.warning, terminalText(r.device),
+				" ", wt.success, "<", terminalText(r.driveName), ">", UI::Palette::DimGray, " (",
+				wt.size, r.deviceSizeStr, UI::Palette::DimGray, ")} ", color, "←",
+				UI::Palette::DimGray, " {", wt.file, shownName, UI::Palette::DimGray, " (",
+				wt.size, r.iso.sizeStr, UI::Palette::DimGray, ")}"});
 
 			const auto clipped = clippedPrefix(row, usableCols);
 			std::cout << clipped.text << "\n";
@@ -345,7 +345,7 @@ namespace MappingPrompt {
 		SyncOutput promptFrame;
 		auto drawnWidths = renderConfirmRows(drawnCols, true, devicePrompt, mainInputString, warnRows, wt);
 		std::string confirmPrompt("\001");
-		appendText(confirmPrompt, {color, "\002", "Proceed? (y/n): ", wt.editorResetCol});
+		appendText(confirmPrompt, {color, "\002", "Proceed? (y/n): ", wt.editorReset});
 
 		ConfirmationModeGuard confirmGuard;
 		auto repaint = [&](std::size_t cols) {
@@ -396,7 +396,7 @@ namespace {
 			clearScrollBuffer();
 			std::cout << promptHeaderForRepaint(devicePrompt.render(terminalSize().cols));
 			std::cout << MappingPrompt::buildIdxPrompt(wt) << terminalText(rawInput) << "\n";
-			std::cerr << "\n" << wt.editorErrorCol << "Errors:" << wt.editorResetCol << "\n";
+			std::cerr << "\n" << wt.editorError << "Errors:" << wt.editorReset << "\n";
 			std::ranges::for_each(messages, [](const auto& error) {
 				std::cerr << color << " • " << error << "\n";
 			});

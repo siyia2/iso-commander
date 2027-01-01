@@ -36,9 +36,11 @@ namespace isocmd_tests {
 	static void checkOperationColors() {
 		CHECK_EQ(terminalText("β\x1b[2J\n\x7f"), "β\\x1B[2J\\x0A\\x7F");
 		using namespace UI::Palette;
-		// Result separators use the same label color as the operation prefix.
-		CHECK(getConversionThemeStrings().okLabel == resolveVerboseTheme().label);
-		CHECK(getCpMvRmColors().success_label == resolveVerboseTheme().label);
+		const auto c = getTheme();
+		const auto& palette = *getActiveTheme();
+		CHECK(c.label == (globalTheme == "original" ? BoldReset : palette.muted));
+		CHECK(c.success == (globalTheme == "original" ? Green : palette.primary));
+		CHECK(c.action == (globalTheme == "original" ? Green : palette.accent));
 		constexpr std::pair<std::string_view, std::string_view> expected[] = {
 			{"mount", Green}, {"cp", Green}, {"umount", Yellow}, {"mv", Yellow},
 			{"rm", Red}, {"write2usb", Yellow}, {"w2usb", Yellow}, {"c2iso", Orange},
@@ -47,18 +49,18 @@ namespace isocmd_tests {
 		};
 		for (const auto& [operation, color] : expected) {
 			CHECK(getOperationColor(operation) == color);
-			const auto theme = resolveVerboseTheme();
+			const auto theme = getTheme();
 			const auto label = std::string(color) + std::string(operation) + std::string(theme.label) + ": ";
 			for (const auto& [status, statusColor] : std::initializer_list<std::pair<std::string_view, std::string_view>>{
-				{"✓ ", theme.path}, {"– ", theme.warning}, {"✗ ", theme.error}}) {
+				{"✓ ", theme.success}, {"– ", theme.warning}, {"✗ ", theme.failure}}) {
 				const auto prefix = std::string(statusColor) + std::string(status);
-				const auto body = std::string(theme.highlight) + "image.iso\n  Diagnostic" + std::string(theme.reset);
+				const auto body = std::string(theme.accent) + "image.iso\n  Diagnostic" + std::string(theme.reset);
 				CHECK(formatVerboseLine(operation, prefix + body) ==
 					prefix + label + std::string(statusColor) + body);
 			}
-			const auto diagnostic = std::string(theme.error) + "Invalid index: '9'" + std::string(theme.reset);
+			const auto diagnostic = std::string(theme.failure) + "Invalid index: '9'" + std::string(theme.reset);
 			CHECK(formatVerboseLine(operation, diagnostic) ==
-				std::string(theme.error) + "✗ " + label + std::string(theme.error) + diagnostic);
+				std::string(theme.failure) + "✗ " + label + std::string(theme.failure) + diagnostic);
 		}
 		CHECK(getOperationColor("unknown") == BoldReset);
 		CHECK(formatVerboseLine("mount", "").empty());
@@ -231,11 +233,13 @@ namespace isocmd_tests {
 			for (const auto& theme : ConfigValues::theme) {
 				globalTheme = theme;
 				checkOperationColors();
-				const auto p = getPromptTheme();
-				CHECK(p.reset == PromptBoldAlt);
-				CHECK(p.primary.front() == '\001' && p.primary.back() == '\002');
-				CHECK(getFilterTheme("", false).iso.empty());
-				CHECK(!getFilterTheme("", true).iso.empty());
+				const auto c = getTheme();
+				const auto usb = getWriteTheme();
+				CHECK(promptColor(c.reset) == PromptBoldAlt);
+				CHECK(usb.editorReset == PromptBoldAlt);
+				CHECK(usb.editorPrompt == "\001" + std::string(c.prompt) + "\002");
+				CHECK(usb.editorError == promptColor(c.failure));
+				CHECK(promptColor(Cyan) == "\001" + std::string(Cyan) + "\002");
 				for (const auto& s : ConfigValues::skin) { skin = s; CHECK(updateSkinColor() != Reset); }
 			}
 		}

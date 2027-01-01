@@ -97,16 +97,15 @@ namespace isocmd_tests {
 			{std::errc::no_space_on_device, "NoSpace"},
 			{std::errc::io_error, "Failed"}
 		};
-		const auto colors = getCpMvRmColors();
-		const auto themes = getConversionThemeStrings();
+		const auto colors = getTheme();
 		for (const auto& [code, status] : cases) {
 			logOperationResult(ctx, {{}, {}, "test", "source.iso", "test/", "dest.iso"},
 			                   false, std::make_error_code(code));
 			for (const auto& record : records) {
 				(record.outcome == diagnostics::Outcome::Completed ? successes : errors).insert(formatTransferDiagnostic(record));
 			}
-			const auto suffix = std::string(colors.success_label) + ": " +
-				std::string(status == "MissingFile" ? themes.missingLabel : colors.error_label) +
+			const auto suffix = std::string(colors.label) + ": " +
+				std::string(status == "MissingFile" ? colors.missing : colors.failure) +
 				std::string(status) + std::string(UI::Palette::BoldReset);
 			CHECK(std::any_of(errors.begin(), errors.end(), [&](const auto& msg) {
 				return msg.ends_with(suffix) && !msg.contains('\n');
@@ -251,8 +250,8 @@ namespace isocmd_tests {
 			(record.outcome == diagnostics::Outcome::Completed ? successes : errors).insert(formatTransferDiagnostic(record));
 		}
 		CHECK(successes.size() == 3 && errors.size() == 1);
-		CHECK(errors.begin()->contains(std::string(resolveVerboseTheme().label) + ": " +
-		          std::string(getConversionThemeStrings().missingLabel) + "MissingFile") && !errors.begin()->contains('\n'));
+		CHECK(errors.begin()->contains(std::string(getTheme().label) + ": " +
+		          std::string(getTheme().missing) + "MissingFile") && !errors.begin()->contains('\n'));
 		checkCopyFailures(tmp.path, src, dst, payload, bytes);
 		checkTransferBatches();
 		checkCompactTransferErrors();

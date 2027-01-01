@@ -45,9 +45,8 @@ namespace settings_ops {
 	/**
 	 * @brief Check the proposed value and let the user retry an invalid entry.
 	 */
-	template <typename ThemeType>
 	bool validate(const ConfigEntry* entry, const std::string& newVal,
-		const ThemeType& tc, const std::function<void()>& drawEdit) {
+		const UI::Theme& tc, const std::function<void()>& drawEdit) {
 		if (entry->validate(newVal)) {
 			return true;
 		}
@@ -55,7 +54,7 @@ namespace settings_ops {
 		auto render = [&] {
 			SyncOutput sync;
 			drawEdit();
-			std::cout << "\n" << tc.error << "Invalid value: "
+			std::cout << "\n" << tc.failure << "Invalid value: "
 			          << tc.warning << "'" << newVal << "'" << tc.reset << "\n";
 		};
 		pressEnterToTryWithRepaint(render);
@@ -65,9 +64,8 @@ namespace settings_ops {
 	/**
 	 * @brief Apply a validated value; return false to retry if the pool could not grow.
 	 */
-	template <typename ThemeT>
 	bool commitSetting(const std::string& configPath, const std::string& key,
-		const std::string& newVal, ThemeT& tc,
+		const std::string& newVal, UI::Theme& tc,
 		std::string& current, const std::function<void()>& drawEditCallback) {
 		const bool capChanged = key == "combined_thread_cap" && current != newVal;
 		ConfigCache::set(key, newVal);
@@ -76,7 +74,7 @@ namespace settings_ops {
 			auto render = [&] {
 				SyncOutput sync;
 				drawEditCallback();
-				std::cout << "\n" << tc.error << "Unable to resize thread pool; setting unchanged."
+				std::cout << "\n" << tc.failure << "Unable to resize thread pool; setting unchanged."
 				          << tc.reset << "\n";
 			};
 			pressEnterToTryWithRepaint(render);
@@ -91,17 +89,17 @@ namespace settings_ops {
 		}
 		bool saved = !failure;
 
-		tc = resolveOptionsTheme();
+		tc = getTheme();
 
 		auto render = [&] {
 			SyncOutput sync;
 			drawEditCallback();
 			if (saved) {
 				std::string message("\n");
-				appendText(message, {tc.path, "✓ Updated and saved to: ", tc.reset, configPath, "\n"});
+				appendText(message, {tc.prompt, "✓ Updated and saved to: ", tc.reset, configPath, "\n"});
 				std::cout << message;
 			} else {
-				std::cout << tc.warning << "\nWarning: " << tc.error
+				std::cout << tc.warning << "\nWarning: " << tc.failure
 				          << "Setting update is memory-only (Disk write failed)."
 				          << tc.reset << "\n";
 			}
@@ -226,8 +224,6 @@ namespace {
 	}
 
 	namespace view {
-		using ThemeColors = decltype(resolveOptionsTheme());
-
 		/** @brief Shorten presentation labels without changing configuration keys. */
 		std::string_view displayName(std::string_view key) {
 			if (key == "folder_path_history_lines") {
@@ -282,7 +278,7 @@ namespace {
 			/**
 			 * @brief Resolved theme color palette.
 			 */
-			ThemeColors tc;
+			UI::Theme tc;
 			const std::vector<SettingsCategory>& categories;
 			std::vector<std::size_t> selectedCategories;
 			std::vector<std::string> categoryErrors;
@@ -395,26 +391,24 @@ namespace {
 		 * @param tc Active theme color palette.
 		 * @return Formatted prompt string.
 		 */
-		std::string buildMainPrompt(const ThemeColors& tc) {
+		std::string buildMainPrompt(const UI::Theme& tc) {
 			std::string prompt("\n");
-			appendText(prompt, {UI::Palette::PromptIndexGreen, "IDX\001", tc.path, "\002 ↵ for ",
-								UI::Palette::PromptYellow, "editor\001", tc.path, "\002, ? for help: \001",
+			appendText(prompt, {UI::Palette::PromptIndexGreen, "IDX\001", tc.prompt, "\002 ↵ for ",
+								UI::Palette::PromptYellow, "editor\001", tc.prompt, "\002, ? for help: \001",
 								tc.reset, "\002"});
 			return prompt;
 		}
 
 		/**
 		 * @brief Builds the value-entry prompt for editing an individual setting.
-		 * @tparam ThemeT Resolved theme color struct type.
 		 * @param tc Active theme color palette.
 		 * @return Formatted value prompt string.
 		 */
-		template <typename ThemeT>
-		std::string buildValuePrompt(const ThemeT& tc) {
+		std::string buildValuePrompt(const UI::Theme& tc) {
 			std::string prompt("\001");
 			appendText(prompt,
-				{UI::Palette::idxGreen, "\002Value \001", tc.path, "\002↵ | ↵ \001",
-					UI::Palette::Yellow, "\002Skip\001", tc.path, "\002: \001", tc.reset, "\002"});
+				{UI::Palette::idxGreen, "\002Value \001", tc.prompt, "\002↵ | ↵ \001",
+					UI::Palette::Yellow, "\002Skip\001", tc.prompt, "\002: \001", tc.reset, "\002"});
 			return prompt;
 		}
 
@@ -438,9 +432,9 @@ namespace {
 
 			std::cout << "\n" << tc.label << "[+] Defaults applied\n" << tc.reset;
 			if (saved) {
-				std::cout << tc.highlight << "[✔] Saved to disk\n" << tc.reset;
+				std::cout << tc.action << "[✔] Saved to disk\n" << tc.reset;
 			} else {
-				std::cout << tc.error << "[✗] Save failed\n" << tc.reset;
+				std::cout << tc.failure << "[✗] Save failed\n" << tc.reset;
 			}
 		}
 
@@ -449,11 +443,11 @@ namespace {
 		 *
 		 * @param tc Active theme color palette.
 		 */
-		void reportNoValidInput(const ThemeColors& tc) {
+		void reportNoValidInput(const UI::Theme& tc) {
 			auto render = [&] {
 				SyncOutput sync;
 				clearScrollBuffer();
-				std::cout << "\n" << tc.error << "No valid input provided"
+				std::cout << "\n" << tc.failure << "No valid input provided"
 				          << tc.reset << "\n";
 			};
 			pressEnterToContinueWithRepaint(render);
@@ -494,8 +488,8 @@ namespace {
 		/**
 		 * @brief Show the configured range or choices, wrapping after the seventh theme.
 		 */
-		void drawValidValuesSection(const ConfigEntry& entry, const ThemeColors& tc) {
-			std::cout << tc.str << "Valid values: " << tc.reset;
+		void drawValidValuesSection(const ConfigEntry& entry, const UI::Theme& tc) {
+			std::cout << tc.heading << "Valid values: " << tc.reset;
 			if (!entry.values) {
 				std::cout << "numeric value (min - max: " << entry.minValue << " - " << entry.maxValue << ")\n";
 				return;
@@ -512,18 +506,16 @@ namespace {
 
 		/**
 		 * @brief Prints batch navigation controls when editing multiple settings.
-		 * @tparam ThemeT Resolved theme color struct type.
 		 * @param tc Active theme color palette.
 		 * @param pos Current 1-based position in the batch.
 		 * @param total Total items in the batch.
 		 */
-		template <typename ThemeT>
-		void drawBatchNavigationFooter(const ThemeT& tc, std::size_t pos, std::size_t total) {
+		void drawBatchNavigationFooter(const UI::Theme& tc, std::size_t pos, std::size_t total) {
 			if (total <= 1) {
 				return;
 			}
 
-			std::cout << "\n" << tc.str;
+			std::cout << "\n" << tc.heading;
 			if (pos > 1) {
 				std::cout << "[PgUp] Prev | ";
 			}
@@ -536,7 +528,7 @@ namespace {
 		/**
 		 * @brief Render a single setting and consume any initial selection errors.
 		 */
-		void drawEditScreen(const ConfigEntry& entry, const std::string& current, const ThemeColors& tc,
+		void drawEditScreen(const ConfigEntry& entry, const std::string& current, const UI::Theme& tc,
 			std::size_t pos, std::size_t total, std::vector<std::string>& pendingErrors) {
 			const auto& key = entry.key;
 
@@ -545,28 +537,28 @@ namespace {
 
 			const auto currentColor = (key == "base") ? tc.reset
 				: (key == "skin") ? color
-			                                          : tc.highlight;
+			                                          : tc.action;
 
-			std::cout << "\n" << tc.str << "=== Edit Setting ===";
+			std::cout << "\n" << tc.heading << "=== Edit Setting ===";
 			if (total > 1) {
-				const auto batchBadgeColor = (globalTheme == "original") ? UI::Palette::DarkCyan : tc.highlight;
+				const auto batchBadgeColor = tc.page;
 				std::cout << "  (" << batchBadgeColor
-				          << pos << tc.str << "/" << tc.warning << total << tc.str << ")";
+				          << pos << tc.heading << "/" << tc.warning << total << tc.heading << ")";
 			}
 			std::cout << "\n\n" << tc.reset;
 
-			std::cout << tc.str << "Setting: " << tc.reset << tc.warning;
+			std::cout << tc.heading << "Setting: " << tc.reset << tc.warning;
 			const auto label = displayName(key);
 			if (label != key) {
 				std::cout << settingSection(entry) << " / ";
 			}
 			std::cout << label << tc.reset << "\n";
-			std::cout << tc.str << "Current: " << tc.reset << currentColor << current << tc.reset << "\n";
+			std::cout << tc.heading << "Current: " << tc.reset << currentColor << current << tc.reset << "\n";
 			if (key == "combined_thread_cap") {
-				std::cout << tc.str << "Size:    " << tc.reset;
+				std::cout << tc.heading << "Size:    " << tc.reset;
 				try {
 					const auto size = getStaticThreadPool().threadCount();
-					std::cout << tc.highlight << size;
+					std::cout << tc.action << size;
 				} catch (const std::exception&) {
 					std::cout << tc.warning << "Unavailable";
 				}
@@ -618,14 +610,14 @@ namespace {
 				auto render = [&] {
 					SyncOutput sync;
 					screen.draw();
-					std::cout << "\n" << screen.tc.error << "Unable to resize thread pool; settings unchanged."
+					std::cout << "\n" << screen.tc.failure << "Unable to resize thread pool; settings unchanged."
 					          << screen.tc.reset << "\n";
 				};
 				pressEnterToContinueWithRepaint(render);
 				return;
 			}
 			applyAppearanceSettings(ConfigCache::values());
-			screen.tc = resolveOptionsTheme();
+			screen.tc = getTheme();
 
 			bool saved = false;
 			{
@@ -764,7 +756,7 @@ namespace {
  */
 static bool editSetting(const std::string& configPath, const ConfigEntry& entry,
 	std::vector<std::string>& pendingErrors, std::size_t& cursor, std::size_t total) {
-	auto tc = resolveOptionsTheme();
+	auto tc = getTheme();
 	const auto& key = entry.key;
 	const auto pos = cursor + 1;
 
@@ -851,7 +843,7 @@ void interactiveConfigEditor(const std::string& configPath) {
 
 	while (true) {
 		verboseResults.clearInputErrors();
-		view::SettingsScreen screen{configPath, resolveOptionsTheme(), categories, selectedCategories, std::move(categoryErrors)};
+		view::SettingsScreen screen{configPath, getTheme(), categories, selectedCategories, std::move(categoryErrors)};
 
 		auto drawSettings = [&] { screen.draw(); };
 		SyncOutput promptFrame;

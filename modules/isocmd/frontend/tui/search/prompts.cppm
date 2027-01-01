@@ -68,7 +68,7 @@ export {
 	 */
 	void printRepaintedCallerPrompt(const std::string& header,
 		const std::string& typedLine,
-		const std::string& resetColor);
+		std::string_view resetColor);
 
 	/**
 	 * @brief Runs a search coordinator while the calling UI thread renders progress.

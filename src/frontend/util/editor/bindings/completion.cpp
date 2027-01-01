@@ -169,10 +169,10 @@ namespace {
 		/**
 		 * @brief Print a fitted completion cell with its color, suffix and optional column padding.
 		 */
-		void print(int width, bool pad, const LineEditorColors& rc) const {
+		void print(int width, bool pad) const {
 			const bool slash = directory && width >= 2;
 			const auto text = truncateMatch(name, width - slash);
-			std::printf("%s%s%s%s", color, text.c_str(), slash ? "/" : "", rc.reset);
+			std::printf("%s%s%s%s", color, text.c_str(), slash ? "/" : "", UI::Palette::Reset.data());
 			if (pad) {
 				std::printf("%*s", width + 4 - static_cast<int>(text.size()) - slash, "");
 			}
@@ -182,18 +182,18 @@ namespace {
 	/**
 	 * @brief Resolve one completion's relative name, color and directory status for this frame.
 	 */
-	Cell cellFor(const CompletionSnapshot& view, int index, const LineEditorColors& rc) {
+	Cell cellFor(const CompletionSnapshot& view, int index, const UI::Theme& rc) {
 		const auto& match = view.matches[index];
 		if (view.kind == CompletionKind::SettingValue) {
 			return {match, UI::Palette::BoldReset.c_str()};
 		}
 		if (view.kind == CompletionKind::Special) {
 			const bool special = !match.empty() && std::string_view("!?*").contains(match.front());
-			return {match, !special ? rc.reset : match.front() == '!' ? rc.warning : rc.accent};
+			return {match, !special ? UI::Palette::Reset.data() : match.front() == '!' ? rc.warning.data() : rc.completionAction.data()};
 		}
 		posix::Stat st;
 		const bool dir = posix::stat(match.c_str(), &st) == 0 && posix::isDirectory(st.st_mode);
-		return {std::string_view(match).substr(std::min(view.base, match.size())), dir ? rc.dir : rc.file,
+		return {std::string_view(match).substr(std::min(view.base, match.size())), dir ? rc.accent.data() : UI::Palette::DimGray.data(),
 			dir};
 	}
 
@@ -251,17 +251,17 @@ namespace {
 	/**
 	 * @brief Print the completion heading when it fits and report whether it consumed space.
 	 */
-	bool printHeader(const CompletionSnapshot& view, const Page& page, const LineEditorColors& rc,
+	bool printHeader(const CompletionSnapshot& view, const Page& page, const UI::Theme& rc,
 		int space) {
 		const bool header = view.count > 1 && space >= 3;
 		if (header) {
 			constexpr const char* labels[] = {"CMD Completion Matches", "Value Completion Matches",
 				"Tab Completion Matches"};
-			std::printf("\n%s%s", rc.label, labels[static_cast<int>(view.kind)]);
+			std::printf("\n%s%s", rc.heading.data(), labels[static_cast<int>(view.kind)]);
 			if (page.pages > 1) {
-				std::printf(" [page %d/%d%s]", view.page + 1, page.pages, rc.label);
+				std::printf(" [page %d/%d%s]", view.page + 1, page.pages, rc.heading.data());
 			}
-			std::printf(":%s\n\n", rc.reset);
+			std::printf(":%s\n\n", UI::Palette::Reset.data());
 		}
 		return header;
 	}
@@ -277,7 +277,7 @@ namespace {
 			std::fflush(posix::outputStream());
 			return page.pages;
 		}
-		const auto rc = resolveLineEditorTheme();
+		const auto rc = getTheme();
 		std::vector<Cell> cells;
 		cells.reserve(page.count);
 		int desired = 8;
@@ -303,13 +303,13 @@ namespace {
 		const int visible = std::min(page.count, rows * columns);
 		for (int row = 0; row < rows; ++row) {
 			for (int i = row; i < visible; i += rows) {
-				cells[i].print(width, i + rows < rows * columns && i < visible - 1, rc);
+				cells[i].print(width, i + rows < rows * columns && i < visible - 1);
 			}
 			std::printf("\033[0m\r\n");
 		}
 		if (page.pages > 1 && space - (header ? 3 : 0) - rows >= 2) {
-			std::printf("\n%s[%d/%d matches — press %sTab%s for next page]%s\n", rc.label,
-				page.first + page.count - 1, view.count, rc.hint, rc.label, rc.reset);
+			std::printf("\n%s[%d/%d matches — press %sTab%s for next page]%s\n", rc.heading.data(),
+				page.first + page.count - 1, view.count, rc.completionHint.data(), rc.heading.data(), UI::Palette::Reset.data());
 		}
 		std::printf("\033[u");
 		std::fflush(posix::outputStream());

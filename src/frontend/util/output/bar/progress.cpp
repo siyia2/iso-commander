@@ -121,7 +121,7 @@ namespace {
 		 * @brief Bind the batch counters and initialize terminal state for progress reporting.
 		 */
 		explicit ProgressBarSession(const ProgressBarContext& context)
-			: pc_(resolveProgressTheme()), job_(context),
+			: pc_(getTheme()), job_(context),
 			  processingBarWidth_(processingBarWidthFor(context.operation)),
 			  totalBytesFormatted_(job_.completedBytes ? formatFileSize(context.totalBytes) : ""),
 			  lastSize_(watcher_.get()) {}
@@ -581,7 +581,7 @@ namespace {
 		 * data
 		 */
 
-		ProgressBarColors pc_;
+		UI::Theme pc_;
 		std::optional<InputBlocker> inputBlocker_{std::in_place};
 
 		const ProgressBarContext& job_;

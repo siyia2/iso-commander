@@ -55,7 +55,7 @@ SearchLineEditorGuard::~SearchLineEditorGuard() {
 }
 
 void printRepaintedCallerPrompt(const std::string& header, const std::string& typedLine,
-	const std::string& resetColor) {
+	std::string_view resetColor) {
 	std::cout << header;
 
 	// Make sure the typed line starts on a new line: find the last
@@ -90,7 +90,7 @@ namespace {
 
 	/** @brief Retain prompt text and colors across search repaints. */
 	struct SearchPrompt {
-		const VerboseAndDatabaseTheme& theme;
+		const UI::Theme& theme;
 		std::string header, typed;
 
 		/**
@@ -213,19 +213,19 @@ namespace {
 		/**
 		 * @brief Build synchronized traversal error and cancellation callbacks for this scan.
 		 */
-		SearchCallbacks callbacks(const VerboseAndDatabaseTheme& dt, const std::string& label = {}) {
+		SearchCallbacks callbacks(const UI::Theme& dt, const std::string& label = {}) {
 			std::string prefix, message;
 			if (label.empty()) {
-				appendText(prefix, {"\n", dt.red, "Error traversing path: "});
-				appendText(message, {"\n", dt.yellow, "ISO search interrupted by user", dt.reset});
+				appendText(prefix, {"\n", dt.failure, "Error traversing path: "});
+				appendText(message, {"\n", dt.warning, "ISO search interrupted by user", dt.reset});
 			} else {
-				appendText(prefix, {dt.red, "Error traversing path: "});
-				appendText(message, {dt.yellow, label, " search interrupted by user\n\n", dt.reset});
+				appendText(prefix, {dt.failure, "Error traversing path: "});
+				appendText(message, {dt.warning, label, " search interrupted by user\n\n", dt.reset});
 			}
 			return {
 				.error =
 					[this, prefix = std::move(prefix),
-						reset = dt.reset](std::string_view path, std::string_view detail) {
+						reset = std::string(dt.reset)](std::string_view path, std::string_view detail) {
 						std::lock_guard lock(errorMutex);
 						std::string message;
 						appendText(message, {prefix, path, " - ", detail, reset});
@@ -272,7 +272,7 @@ namespace {
 		DatabaseRefreshResult result{files, scan.roots, scan.invalid, scan.errors, scan.total, found, start};
 		std::signal(posix::kSIGINT, posix::ignoreSignal());
 		disable_ctrl_d();
-		const auto theme = getVerboseTheme();
+		const auto theme = getTheme();
 		displayDatabaseRefreshReport(finalizeDatabaseRefresh(result), theme, prompt);
 	}
 } // namespace
@@ -280,22 +280,22 @@ namespace {
 /**
  * @brief Build the themed prompt for importing ISO paths into the database.
  */
-static std::string constructDatabasePrompt(const VerboseAndDatabaseTheme& dt) {
+static std::string constructDatabasePrompt(const UI::Theme& dt) {
 	std::string prompt("\001");
-	appendText(prompt, {dt.green, "\002FolderPaths\001", dt.blue, "\002 ↵ to search for ", dt.green,
-						"\002.iso\001", dt.blue, "\002 entries and import into \001", dt.green,
-						"\002local\001", dt.blue, "\002 DB, ? for help:\n\001", dt.reset, "\002"});
+	appendText(prompt, {dt.action, "\002FolderPaths\001", dt.prompt, "\002 ↵ to search for ", dt.action,
+						"\002.iso\001", dt.prompt, "\002 entries and import into \001", dt.action,
+						"\002local\001", dt.prompt, "\002 DB, ? for help:\n\001", dt.reset, "\002"});
 	return prompt;
 }
 
 /**
  * @brief Build the folder prompt for caching the selected image format in memory.
  */
-static std::string buildSearchPrompt(const VerboseAndDatabaseTheme& dt, const std::string& fileExtension) {
+static std::string buildSearchPrompt(const UI::Theme& dt, const std::string& fileExtension) {
 	std::string prompt("\001");
-	appendText(prompt, {dt.green, "\002FolderPaths\001", dt.blue, "\002 ↵ to search for \001", dt.orange,
-						"\002", fileExtension, "\001", dt.blue, "\002 entries and cache in \001", dt.yellow,
-						"\002RAM\001", dt.blue, "\002, ? for help:\n\001", dt.reset, "\002"});
+	appendText(prompt, {dt.action, "\002FolderPaths\001", dt.prompt, "\002 ↵ to search for \001", dt.image,
+						"\002", fileExtension, "\001", dt.prompt, "\002 entries and cache in \001", dt.warning,
+						"\002RAM\001", dt.prompt, "\002, ? for help:\n\001", dt.reset, "\002"});
 	return prompt;
 }
 
@@ -307,7 +307,7 @@ void refreshForDatabase() {
 		prepareSearch();
 		SearchLineEditorGuard guard;
 		try {
-			const auto dt = getDatabaseTheme();
+			const auto dt = getTheme();
 			SearchPrompt prompt{dt, {}, {}};
 			auto input = prompt.read(constructDatabasePrompt(dt));
 			if (!input) {
@@ -317,11 +317,11 @@ void refreshForDatabase() {
 				importFolders(*input, prompt, found);
 			}
 		} catch (const std::exception& e) {
-			const auto dt = getDatabaseTheme();
+			const auto dt = getTheme();
 			pressEnterToContinueWithRepaint([&] {
 				SyncOutput sync;
 				std::cerr << "\n"
-				          << dt.red << "Unable to access ISO database: " << e.what() << dt.reset << std::endl;
+				          << dt.failure << "Unable to access ISO database: " << e.what() << dt.reset << std::endl;
 			});
 		}
 	}
@@ -330,7 +330,7 @@ void refreshForDatabase() {
 void promptImageSearch(const ImageFormatInfo& format, std::shared_ptr<RefreshState> state) {
 	PendingLineEditorTextClearGuard pendingTextGuard;
 
-	const auto dt = getDatabaseTheme();
+	const auto dt = getTheme();
 	const std::string fileExtension(format.extensions);
 	const std::string formatLabel(format.label);
 
@@ -382,7 +382,7 @@ void promptImageSearch(const ImageFormatInfo& format, std::shared_ptr<RefreshSta
 				saveHistory(HistoryKind::Folder);
 			} catch (const std::exception& e) {
 				std::cerr << "\n\n"
-				          << dt.red << "Unable to access local database: " << e.what() << dt.reset
+				          << dt.failure << "Unable to access local database: " << e.what() << dt.reset
 				          << std::endl;
 			}
 		}

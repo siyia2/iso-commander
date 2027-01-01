@@ -121,11 +121,11 @@ namespace {
 	 */
 	void handleEmptyIsoDatabase() {
 		auto render = [] {
-			const PrintListTheme c = getListColors();
+			const auto c = getTheme();
 			SyncOutput sync;
 			clearScrollBuffer();
-			std::cout << c.num << "\nISO database is empty. Choose 'ImportISO' from the Main Menu."
-			          << c.dir << "\n";
+			std::cout << c.warning << "\nISO database is empty. Choose 'ImportISO' from the Main Menu."
+			          << c.label << "\n";
 		};
 
 		pressEnterToReturnWithRepaint(render);
@@ -247,16 +247,14 @@ namespace {
 	 *
 	 * @note This path emits to @c std::cerr (contrast with handleEmptyIsoDatabase,
 	 *       which uses @c std::cout). The "original" theme uses Yellow; other
-	 *       themes use @c theme->warning.
+	 *       themes use the active warning color.
 	 *
 	 * @param[in,out] lastSortedDirs Static cached directory list to swap-clear.
 	 */
 	void handleEmptyMountedIsos(std::vector<std::string>& lastSortedDirs) {
-		const MainTheme* theme = getActiveTheme();
-		const bool isOriginal = (globalTheme == "original");
-
-		const std::string_view warnColor = isOriginal ? UI::Palette::Yellow : theme->warning;
-		const std::string_view reset = UI::Palette::BoldReset;
+		const auto colors = getTheme();
+		const auto warnColor = colors.warning;
+		const auto reset = colors.reset;
 
 		auto render = [&] {
 			SyncOutput sync;

@@ -40,8 +40,8 @@ namespace isocmd_tests {
 		}
 		CHECK(errors.size() == 2 && successes.empty());
 		for (const auto& error : errors) {
-			CHECK(error.contains(std::string(resolveVerboseTheme().label) + ": " +
-			          std::string(getCpMvRmColors().error_label) + "Cancelled") && !error.contains('\n'));
+			CHECK(error.contains(std::string(getTheme().label) + ": " +
+			          std::string(getTheme().failure) + "Cancelled") && !error.contains('\n'));
 		}
 	}
 

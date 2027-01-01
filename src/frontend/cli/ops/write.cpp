@@ -180,12 +180,12 @@ static bool checkWriteJobsFitThreadPool(const WriteTheme& wt,
 		return true;
 	}
 
-	std::cerr << "\n" << wt.colorFailure << "Error: "
+	std::cerr << "\n" << wt.failure << "Error: "
 	          << UI::Palette::Yellow << "write2usb"
-	          << wt.colorFailure << " selection limit is "
-	          << wt.colorWarning << pool.threadCount()
-	          << wt.colorFailure << " (thread pool size)."
-	          << wt.editorResetCol << "\n\n";
+	          << wt.failure << " selection limit is "
+	          << wt.warning << pool.threadCount()
+	          << wt.failure << " (thread pool size)."
+	          << wt.editorReset << "\n\n";
 	return false;
 }
 

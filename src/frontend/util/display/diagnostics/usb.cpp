@@ -29,23 +29,23 @@ namespace {
 			default: return {};
 		}
 		std::string message;
-		appendText(message, {wt.warnLabel, label, "'", wt.errLabel, terminalText(record.value), wt.warnLabel, "'", suffix});
+		appendText(message, {wt.warning, label, "'", wt.failure, terminalText(record.value), wt.warning, "'", suffix});
 		return message;
 	}
 
 	/** @brief Render capacity details with the existing alignment and palette. */
 	std::string formatUsbCapacity(const WriteTheme& wt, const UsbValidationRecord& record) {
 		std::string message;
-		appendText(message, {wt.errLabel, "ISO exceeds target device capacity:\n"});
+		appendText(message, {wt.failure, "ISO exceeds target device capacity:\n"});
 		auto sizeLabel = [&](std::string_view label, std::string_view size) {
-			appendText(message, {wt.errLabel, label, wt.sizeCol, size, " ", wt.editorResetCol,
+			appendText(message, {wt.failure, label, wt.size, size, " ", wt.editorReset,
 				UI::Palette::DimGray, "("});
 		};
 		sizeLabel("    ISO    = ", formatFileSize(record.isoSize));
-		appendText(message, {wt.fileCol, terminalText(record.isoFilename), UI::Palette::DimGray, ")\n"});
+		appendText(message, {wt.file, terminalText(record.isoFilename), UI::Palette::DimGray, ")\n"});
 		sizeLabel("    Device = ", formatFileSize(record.deviceSize));
-		appendText(message, {wt.warnLabel, terminalText(record.value), wt.infoLabel, " <", terminalText(record.driveName), ">",
-			UI::Palette::DimGray, ")", wt.editorResetCol});
+		appendText(message, {wt.warning, terminalText(record.value), wt.success, " <", terminalText(record.driveName), ">",
+			UI::Palette::DimGray, ")", wt.editorReset});
 		return message;
 	}
 } // namespace
@@ -57,7 +57,7 @@ std::string formatUsbValidationDiagnostic(const UsbValidationRecord& record) {
 	std::string_view suffix;
 	switch (record.error) {
 		case UsbValidationError::RootRequired:
-			appendText(message, {wt.errLabel, "Root privileges are required", wt.editorResetCol});
+			appendText(message, {wt.failure, "Root privileges are required", wt.editorReset});
 			return message;
 		case UsbValidationError::IdentityChanged: return "Device validation failed";
 		case UsbValidationError::MappingsChanged: return "Device mappings changed; select the devices again";
@@ -66,48 +66,48 @@ std::string formatUsbValidationDiagnostic(const UsbValidationRecord& record) {
 		case UsbValidationError::Mounted: suffix = " or its partitions are mounted"; break;
 		case UsbValidationError::Busy: suffix = " has pending kernel-level tasks"; break;
 		case UsbValidationError::SizeUnavailable:
-			appendText(message, {wt.errLabel, "Failed to get size for ", wt.errPath, "'", terminalText(record.value), "'", wt.editorResetCol});
+			appendText(message, {wt.failure, "Failed to get size for ", wt.warning, "'", terminalText(record.value), "'", wt.editorReset});
 			return message;
 		case UsbValidationError::CapacityExceeded: return formatUsbCapacity(wt, record);
 		default: return formatUsbMappingError(wt, record);
 	}
-	appendText(message, {wt.errPath, "'", terminalText(record.value), "'", wt.editorResetCol, wt.errLabel, suffix, wt.editorResetCol});
+	appendText(message, {wt.warning, "'", terminalText(record.value), "'", wt.editorReset, wt.failure, suffix, wt.editorReset});
 	return message;
 }
 
 namespace UsbDiagnosticPresentation {
 	std::string plainErr(const WriteTheme& wt, const std::string& msg) {
 		std::string result;
-		appendText(result, {wt.errLabel, msg, wt.editorResetCol});
+		appendText(result, {wt.failure, msg, wt.editorReset});
 		return result;
 	}
 
 	std::string pathErr(const WriteTheme& wt, const std::string& path, const std::string& msg) {
 		std::string s;
-		appendText(s, {wt.errPath, "'", terminalText(path), "'", wt.editorResetCol, wt.errLabel, msg, wt.editorResetCol});
+		appendText(s, {wt.warning, "'", terminalText(path), "'", wt.editorReset, wt.failure, msg, wt.editorReset});
 		return s;
 	}
 
 	void printValidationErrors(const WriteTheme& wt, const std::vector<std::string>& errs) {
-		std::cerr << "\n" << wt.errLabel << "Validation errors:" << wt.editorResetCol << wt.bold << "\n";
+		std::cerr << "\n" << wt.failure << "Validation errors:" << wt.editorReset << wt.reset << "\n";
 		const bool nonInteractive = GlobalState::isNonInteractive.load();
 		for (const auto& e : errs) {
 			std::cerr << " \u2022 ";
 			// Insert punctuation before the trailing palette reset, not after it.
 			std::string_view message = e;
 			if (nonInteractive && message.find('\n') == std::string_view::npos &&
-				message.ends_with(wt.editorResetCol)) {
-				message.remove_suffix(wt.editorResetCol.size());
+				message.ends_with(wt.editorReset)) {
+				message.remove_suffix(wt.editorReset.size());
 				std::cerr << message;
 				if (!message.empty() && message.back() != '.') {
 					std::cerr << '.';
 				}
-				std::cerr << wt.editorResetCol;
+				std::cerr << wt.editorReset;
 			} else {
 				std::cerr << e;
 			}
-			std::cerr << wt.bold << "\n";
+			std::cerr << wt.reset << "\n";
 		}
-		std::cerr << wt.editorResetCol << (nonInteractive ? "\n" : "");
+		std::cerr << wt.editorReset << (nonInteractive ? "\n" : "");
 	}
 } // namespace UsbDiagnosticPresentation

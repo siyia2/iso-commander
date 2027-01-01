@@ -68,8 +68,8 @@ void IsoCli::verboseWarn(bool silentMode, std::string_view msg, bool afterOutput
 	if (silentMode) {
 		return;
 	}
-	const PrintListTheme c = getListColors();
-	std::cout << c.num << (afterOutput ? "\n\n" : "\n") << msg << UI::Palette::Reset << "\n\n";
+	const auto c = getTheme();
+	std::cout << c.warning << (afterOutput ? "\n\n" : "\n") << msg << UI::Palette::Reset << "\n\n";
 }
 
 /**
@@ -83,10 +83,10 @@ void IsoCli::warnMsg(bool silentMode, std::string_view reason, std::string_view 
 	if (silentMode) {
 		return;
 	}
-	const PrintListTheme c = getListColors();
-	std::cerr << c.num << "\n" << "Warning: ";
+	const auto c = getTheme();
+	std::cerr << c.warning << "\n" << "Warning: ";
 	if (!path.empty()) {
-		std::cerr << "'" << c.indexA << terminalText(path) << c.num << "' ";
+		std::cerr << "'" << c.index << terminalText(path) << c.warning << "' ";
 	}
 	std::cerr << reason;
 	if (!reason.empty() && reason.back() != '.') {
@@ -111,8 +111,8 @@ void IsoCli::warnFilesystemError(bool silentMode, std::string_view prefix,
  *        Always shown regardless of silentMode.
  */
 void IsoCli::errMsg(std::string_view msg) {
-	const PrintListTheme c = getListColors();
-	std::cerr << c.indexA << "\n" << "Error: " << msg << UI::Palette::Reset << "\n\n";
+	const auto c = getTheme();
+	std::cerr << c.index << "\n" << "Error: " << msg << UI::Palette::Reset << "\n\n";
 }
 
 /** @brief Follow an explicit directory link but keep file and broken links identifiable. */
@@ -195,9 +195,9 @@ void IsoCli::scanRoots(const ParsedArgs& args, std::vector<std::string>& roots, 
 	};
 	search(callbacks);
 	if (!errors.empty() && !GlobalState::g_operationCancelled.load()) {
-		const auto theme = getDatabaseTheme();
+		const auto theme = getTheme();
 		for (const auto& message : errors) {
-			std::cerr << "\n\n" << theme.red << message << theme.reset;
+			std::cerr << "\n\n" << theme.failure << message << theme.reset;
 		}
 	}
 }

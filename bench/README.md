@@ -122,8 +122,8 @@ and task results.
 
 | Row | Work measured per sample |
 | --- | --- |
-| print_list_10k | Render all 10,000 ISO paths in one unpaginated frame |
-| print_list_100k | Render all 100,000 ISO paths in one unpaginated frame |
+| print_list_10k | Render all 10,000 ISO paths in one unpaginated frame and check original theme colors after timing |
+| print_list_100k | Render all 100,000 ISO paths in one unpaginated frame and check original theme colors after timing |
 | import_repaint | Publish cancelled import completion during a 100,000-row repaint |
 | pending_selection | Resolve 1,000 staged paths against a reversed 100,000-path list ten times |
 | image_cache_merge_40k | Merge 20,000 overlapping and 20,000 new paths into a 100,000-entry image cache, including snapshot and return-copy costs |

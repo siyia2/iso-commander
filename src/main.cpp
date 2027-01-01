@@ -113,7 +113,7 @@ namespace {
 	}
 
 	/** @brief Lock the instance file until shutdown without requiring write access. */
-	bool acquireSingleInstanceLock(int& lockFd, const PrintListTheme& c, const char* lockFile) {
+	bool acquireSingleInstanceLock(int& lockFd, const UI::Theme& c, const char* lockFile) {
 		const int fd = openInstanceLock(lockFile);
 		posix::Stat info{};
 		// The read lock also conflicts with older versions' POSIX write locks.
@@ -124,7 +124,7 @@ namespace {
 			if (fd >= 0) {
 				posix::close(fd);
 			}
-			std::cerr << c.indexA << "error: " << c.num
+			std::cerr << c.index << "error: " << c.warning
 			          << "failed to start interactive session (unable to acquire instance lock)\n "
 			          << UI::Palette::BoldReset << "if you're sure isocmd isn't already running, you can remove '" << lockFile << "'\n"
 			          << UI::Palette::Reset;
@@ -287,7 +287,7 @@ int main(int argc, char* argv[]) {
 	initializeEnvironment();
 
 	// Only interactive sessions take the instance lock.
-	const PrintListTheme c = getListColors();
+	const auto c = getTheme();
 #ifdef ISOCMD_TEST_PRIVATE_LOCK
 	const char* sandbox = std::getenv("ISOCMD_TEST_SANDBOX");
 	const char* home = std::getenv("HOME");
@@ -350,9 +350,9 @@ int main(int argc, char* argv[]) {
 
 		editorClearHistory();
 
-		const LineEditorAndPromptTheme pt = getPromptTheme();
+		const auto primary = promptColor(getTheme().prompt);
 		std::string prompt;
-		appendText(prompt, {pt.primary, "Enter choice [1-5]: ", pt.reset});
+		appendText(prompt, {primary, "Enter choice [1-5]: ", UI::Palette::PromptBoldAlt});
 		EditorLine input = editLineWithResize(prompt, drawMain);
 
 		// EOF (Ctrl+D)

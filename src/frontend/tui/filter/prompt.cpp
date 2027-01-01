@@ -85,8 +85,7 @@ void runFilterPrompt(FilterPrompt ctx) {
 		suppress.emplace(ctx.preview.state->refresh.suppressPendingRefresh);
 	}
 	reset_custom_keybindingsForSelect(); // history navigation and Escape
-	const auto theme = getFilterTheme("", false);
-	const auto prompt = theme.filter + "Filter: " + theme.reset;
+	const auto prompt = promptColor(UI::Palette::Cyan) + "Filter: " + UI::Palette::PromptBoldAlt;
 	loadHistory(HistoryKind::Filter);
 	LivePreviewLineEditorGuard guard;
 	const auto& source = ctx.commit.sourceOverride ? *ctx.commit.sourceOverride : ctx.commit.files;

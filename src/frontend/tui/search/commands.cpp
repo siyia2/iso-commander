@@ -77,21 +77,18 @@ static void displayStatistics(
 		SyncOutput sync;
 		clearScrollBuffer();
 
-		auto [label, accent, warning, error, reset, path,
-			highlight, data, str] = resolveDatabaseTheme();
-
-		(void)highlight;
+		const auto tc = getTheme();
 
 		auto printHeading = [&](std::string_view heading) {
-			std::cout << "\n" << accent << "=== "
+			std::cout << "\n" << tc.accent << "=== "
 			          << heading << " ==="
-			          << reset << "\n\n";
+			          << tc.reset << "\n\n";
 		};
 
 		auto printLabel = [&](std::string_view name, int width) {
-			std::cout << label
+			std::cout << tc.databaseLabel
 			          << std::left << std::setw(width) << name
-			          << std::right << data;
+			          << std::right << tc.data;
 		};
 
 		auto printCache = [&](std::string_view name,
@@ -101,7 +98,7 @@ static void displayStatistics(
 			std::cout << color
 			          << std::left << std::setw(width) << name
 			          << std::right << " : "
-			          << data << count << reset << "\n";
+			          << tc.data << count << tc.reset << "\n";
 		};
 
 		try {
@@ -131,23 +128,23 @@ static void displayStatistics(
 			          << formatDatabaseSize(maxDatabaseSize) << " ("
 			          << std::fixed << std::setprecision(1)
 			          << usagePercentage << "%)"
-			          << reset << "\n";
+			          << tc.reset << "\n";
 
 			printLabel("Entries:", isoLabelWidth);
 			std::cout << countNonEmptyLines(databaseFilePath)
-			          << reset << "\n";
+			          << tc.reset << "\n";
 
 			printLabel("Location:", isoLabelWidth);
 			std::cout << "'" << databaseFilePath << "'"
-			          << reset << "\n";
+			          << tc.reset << "\n";
 
 			// History database
 			printHeading("History Database");
 
 			auto printHistory = [&](std::string_view name, const std::string& file, auto limit) {
-				std::cout << label << name << " Entries: " << data << countNonEmptyLines(file)
-				          << "/" << limit << reset << "\n"
-				          << label << "Location: " << data << "'" << file << "'" << reset << "\n";
+				std::cout << tc.databaseLabel << name << " Entries: " << tc.data << countNonEmptyLines(file)
+				          << "/" << limit << tc.reset << "\n"
+				          << tc.databaseLabel << "Location: " << tc.data << "'" << file << "'" << tc.reset << "\n";
 			};
 			printHistory("Folder", GlobalState::historyFilePath, GlobalState::MAX_HISTORY_LINES);
 			std::cout << "\n";
@@ -155,20 +152,20 @@ static void displayStatistics(
 
 			printHeading("Cached Entries");
 			const auto strings = GlobalCaches::transformationCache.size() + GlobalCaches::cachedParsesForUmount.size();
-			printCache("STR", str, strings, 3);
+			printCache("STR", tc.stringCache, strings, 3);
 			std::cout << "\n";
-			printCache("ISO", label, isoListStore.view().size(), 3);
+			printCache("ISO", tc.databaseLabel, isoListStore.view().size(), 3);
 			std::cout << "\n";
 
 			for (const auto& info : imageFormats) {
-				printCache(info.label, path, imageCaches.entry(info.format).files.size());
+				printCache(info.label, tc.databasePath, imageCaches.entry(info.format).files.size());
 			}
 		} catch (const std::filesystem::filesystem_error& e) {
 			std::cerr
-				<< "\n" << error
+				<< "\n" << tc.failure
 				<< "Error: Unable to access database file: "
-				<< warning << "'" << e.path1().string() << "'"
-				<< error << ".\n" << reset;
+				<< tc.warning << "'" << e.path1().string() << "'"
+				<< tc.failure << ".\n" << tc.reset;
 		}
 	};
 
@@ -197,7 +194,7 @@ static std::string_view clearTargetName(DatabaseKind kind, bool sentenceStart) {
 /** @brief Clear once and replay the same result on terminal resize. */
 static void clearDatabaseCommand(DatabaseKind kind, const std::function<void()>& repaintHeader) {
 	prepareIsoDatabaseCommand();
-	const auto db = resolveDatabaseTheme();
+	const auto db = getTheme();
 	const auto result = clearDatabase(kind);
 	const auto name = clearTargetName(kind, result == ClearResult::Cleared);
 	if (result != ClearResult::Inaccessible && kind != DatabaseKind::Iso) {
@@ -211,11 +208,11 @@ static void clearDatabaseCommand(DatabaseKind kind, const std::function<void()>&
 		}
 		firstDraw = false;
 		if (result == ClearResult::Cleared) {
-			std::cout << "\n" << db.highlight << name << " cleared successfully.\033[J" << std::endl;
+			std::cout << "\n" << db.action << name << " cleared successfully.\033[J" << std::endl;
 		} else {
 			const auto reason = result == ClearResult::AlreadyEmpty ? "Already Empty" : "File Inaccessible";
-			std::cerr << "\n" << db.error << "Error clearing " << name << ": "
-			          << db.warning << reason << db.error << ".\033[J" << std::endl;
+			std::cerr << "\n" << db.failure << "Error clearing " << name << ": "
+			          << db.warning << reason << db.failure << ".\033[J" << std::endl;
 		}
 	});
 	if (kind == DatabaseKind::Iso && result != ClearResult::Inaccessible) {
@@ -287,7 +284,7 @@ static void ramCacheList(std::vector<std::string>& files,
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
-	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
+	const UI::Theme dt = getTheme();
 	const auto& activeCache = imageCaches.entry(kind).files;
 
 	if (!list) {
@@ -305,7 +302,7 @@ static void ramCacheList(std::vector<std::string>& files,
 			}
 			firstDraw = false;
 
-			std::cout << "\n" << dt.yellow << "No cached " << fileExtension
+			std::cout << "\n" << dt.warning << "No cached " << fileExtension
 			          << " entries to display.\033[J"
 			          << dt.reset << "\n";
 		};
@@ -331,7 +328,7 @@ static void clearRamCache(ImageFormat kind, std::string_view cacheType,
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
-	const VerboseAndDatabaseTheme dt = getDatabaseTheme();
+	const UI::Theme dt = getTheme();
 	auto& cache = imageCaches.entry(kind).files;
 	const bool cacheIsEmpty = cache.empty();
 	if (!cacheIsEmpty) {
@@ -349,11 +346,11 @@ static void clearRamCache(ImageFormat kind, std::string_view cacheType,
 		firstDraw = false;
 
 		if (cacheIsEmpty) {
-			std::cout << "\n" << dt.yellow << cacheType
+			std::cout << "\n" << dt.warning << cacheType
 			          << " cache is empty. Nothing to clear.\033[J"
 			          << dt.reset << "\n";
 		} else {
-			std::cout << "\n" << dt.green << cacheType
+			std::cout << "\n" << dt.action << cacheType
 			          << " cache cleared.\033[J"
 			          << dt.reset << "\n";
 		}

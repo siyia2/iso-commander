@@ -154,7 +154,7 @@ export {
 	 * @brief Displays a prepared refresh report and waits for Enter with resize repaint.
 	 */
 	void displayDatabaseRefreshReport(const DatabaseRefreshReport& report,
-		const VerboseAndDatabaseTheme& theme,
+		const UI::Theme& theme,
 		const std::function<void()>& repaintCallerHeader = {});
 
 	/**

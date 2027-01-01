@@ -44,7 +44,7 @@ std::string formatVerboseLine(std::string_view operation, std::string_view line)
 		offset = end + 1;
 	}
 
-	const auto theme = resolveVerboseTheme();
+	const auto theme = getTheme();
 	const auto operationColor = getOperationColor(operation);
 	std::string result;
 	result.reserve(line.size() + operationColor.size() + operation.size() +
@@ -64,7 +64,7 @@ std::string formatVerboseLine(std::string_view operation, std::string_view line)
 	}
 
 	// Token and destination validation messages have no preexisting status.
-	appendText(result, {theme.error, "✗ ", operationColor, operation, theme.label, ": ", theme.error, line});
+	appendText(result, {theme.failure, "✗ ", operationColor, operation, theme.label, ": ", theme.failure, line});
 	if (!offset) {
 		result.append(theme.reset);
 	}
@@ -80,7 +80,7 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
 	disable_ctrl_d();
 
 	pressEnterToContinueWithRepaint([&] {
-		const auto vt = getVerboseTheme();
+		const auto vt = getTheme();
 		SyncOutput sync;
 		clearScrollBuffer();
 		std::cout << "\n";
@@ -97,7 +97,7 @@ void verbosePrint(std::string_view operation, VerboseLayout layout) {
 				printed = true;
 				const auto line = formatVerboseLine(operation, message);
 				if (error) {
-					std::cerr << vt.red << line << vt.reset << "\n";
+					std::cerr << vt.failure << line << vt.reset << "\n";
 				} else {
 					std::cout << line << "\n";
 				}
@@ -151,12 +151,12 @@ static bool hasNoValidInput() {
 }
 
 void renderNoValidInputNotice() {
-	const auto c = getVerboseTheme();
+	const auto c = getTheme();
 
 	pressEnterToReturnWithRepaint([&] {
 		SyncOutput sync;
 		clearScrollBuffer();
-		std::cout << "\n" << c.red << "No valid input provided." << UI::Palette::BoldReset << "\n";
+		std::cout << "\n" << c.failure << "No valid input provided." << UI::Palette::BoldReset << "\n";
 	});
 }
 
@@ -196,8 +196,8 @@ void handleSelectIsoFilesResults(std::string_view operation, bool& verbose,
 namespace {
 	/** @brief Format the same path diagnostics for image and ISO searches. */
 	void appendInvalidPaths(std::string& output, const std::unordered_set<std::string>& paths,
-		const VerboseAndDatabaseTheme& vt) {
-		appendText(output, {color, "Invalid paths omitted from search: ", vt.red});
+		const UI::Theme& vt) {
+		appendText(output, {color, "Invalid paths omitted from search: ", vt.failure});
 		for (auto it = paths.begin(); it != paths.end(); ++it) {
 			if (it != paths.begin()) {
 				output += ' ';
@@ -234,24 +234,24 @@ namespace {
 	 * @param vt Colors for the report.
 	 */
 	void printDatabaseRefreshOutcome(const DatabaseRefreshReport& report,
-		const VerboseAndDatabaseTheme& vt, bool cancelled) {
+		const UI::Theme& vt, bool cancelled) {
 		if (cancelled) {
-			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.yellow << "Cancelled" << vt.green << "]" << vt.bold << "\n";
+			std::cout << "\n" << vt.success << "Database Refresh: [" << vt.warning << "Cancelled" << vt.success << "]" << vt.label << "\n";
 		} else if (report.saveFailed) {
-			std::cout << "\n" << vt.red << "Database Refresh failed: [" << vt.yellow << "Unable to access the database file" << vt.red << "]" << vt.bold << "\n";
+			std::cout << "\n" << vt.failure << "Database Refresh failed: [" << vt.warning << "Unable to access the database file" << vt.failure << "]" << vt.label << "\n";
 		} else if (!report.hasValidPaths) {
-			std::cout << "\n" << vt.red << "Database refresh failed: [" << vt.yellow << "Lack of valid paths" << vt.red << "]" << vt.bold << "\n";
+			std::cout << "\n" << vt.failure << "Database refresh failed: [" << vt.warning << "Lack of valid paths" << vt.failure << "]" << vt.label << "\n";
 		} else if (report.hasIsoFiles && !report.newISOFound && !report.saveSuccess) {
-			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.yellow << "No new ISO found" << vt.green << "]" << vt.bold << "\n";
+			std::cout << "\n" << vt.success << "Database Refresh: [" << vt.warning << "No new ISO found" << vt.success << "]" << vt.label << "\n";
 		} else if (!report.hasIsoFiles) {
-			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.yellow << "No ISO found" << vt.green << "]" << vt.bold << "\n";
+			std::cout << "\n" << vt.success << "Database Refresh: [" << vt.warning << "No ISO found" << vt.success << "]" << vt.label << "\n";
 		} else if (report.hasIsoFiles && report.saveSuccess && report.newISOFound) {
-			std::cout << "\n" << vt.green << "Database Refresh: [" << vt.magenta << report.deltaCount << " ISO imported" << vt.green << "]" << vt.bold << "\n";
+			std::cout << "\n" << vt.success << "Database Refresh: [" << vt.imported << report.deltaCount << " ISO imported" << vt.success << "]" << vt.label << "\n";
 		}
 	}
 
 	/** @brief Show the zero total only for an all-invalid search with no processed files. */
-	void printScanTotals(const DatabaseRefreshReport& report, const VerboseAndDatabaseTheme& vt) {
+	void printScanTotals(const DatabaseRefreshReport& report, const UI::Theme& vt) {
 		if (report.hasValidPaths) {
 			std::cout << "\r" << color << "Total files processed: " << report.totalProcessed << "\n";
 		}
@@ -278,7 +278,7 @@ namespace {
 	 * @param repaintCallerHeader Optional callback to reprint caller screen header on resize.
 	 */
 	void renderDatabaseRefreshReport(const DatabaseRefreshReport& report,
-		const VerboseAndDatabaseTheme& vt, bool cancelled,
+		const UI::Theme& vt, bool cancelled,
 		const std::function<void()>& repaintCallerHeader = {}) {
 		SyncOutput sync;
 		clearScrollBuffer();
@@ -298,7 +298,7 @@ namespace {
 } // namespace
 
 void displayDatabaseRefreshReport(const DatabaseRefreshReport& report,
-	const VerboseAndDatabaseTheme& vt,
+	const UI::Theme& vt,
 	const std::function<void()>& repaintCallerHeader) {
 	pressEnterToContinueWithRepaint([&] {
 		renderDatabaseRefreshReport(report, vt, GlobalState::g_operationCancelled.load(), repaintCallerHeader);
@@ -309,7 +309,7 @@ void displayDatabaseRefreshReport(const DatabaseRefreshReport& report,
  * @brief Consume the search diagnostics once and retain their text for resize replay.
  */
 static std::string formatSearchDiagnostics(ImageSearchReportContext& req,
-	const VerboseAndDatabaseTheme& vt) {
+	const UI::Theme& vt) {
 	std::string output("\n");
 	const auto& invalid = req.invalidDirectoryPaths;
 	if (req.directoryPaths.empty() && !invalid.empty()) {
@@ -341,7 +341,7 @@ static std::string formatSearchDiagnostics(ImageSearchReportContext& req,
  * @param hasFindContent Whether the diagnostics contain more than the initial newline.
  */
 static void printDiscoveryStatusBlocks(const ImageSearchReportContext& req,
-	const VerboseAndDatabaseTheme& vt,
+	const UI::Theme& vt,
 	const bool hasFindContent) {
 	if (GlobalState::g_operationCancelled.load()) {
 		return;
@@ -351,33 +351,33 @@ static void printDiscoveryStatusBlocks(const ImageSearchReportContext& req,
 
 	if (!req.discoveredImagePaths.empty()) {
 		std::cout << sectionPrefix
-		          << vt.green << req.discoveredImagePaths.size() << " "
-		          << vt.orange << "{" << req.fileExtension << "} "
-		          << vt.green << "files found" << vt.yellow << "\n"
+		          << vt.success << req.discoveredImagePaths.size() << " "
+		          << vt.image << "{" << req.fileExtension << "} "
+		          << vt.success << "files found" << vt.warning << "\n"
 		          << req.previousCacheSize << " "
-		          << vt.orange << "{" << req.fileExtension << "} "
-		          << vt.yellow << "cached entries" << vt.reset << vt.bold << "\n\n";
+		          << vt.image << "{" << req.fileExtension << "} "
+		          << vt.warning << "cached entries" << vt.reset << vt.label << "\n\n";
 	}
 
 	if (!req.newFilesFound && !req.files.empty() && !req.list) {
 		std::cout << sectionPrefix
-		          << vt.red << "0 "
-		          << vt.orange << "{" << req.fileExtension << "} "
-		          << vt.red << "files found " << vt.yellow << "\n"
+		          << vt.failure << "0 "
+		          << vt.image << "{" << req.fileExtension << "} "
+		          << vt.failure << "files found " << vt.warning << "\n"
 		          << req.files.size() << " "
-		          << vt.orange << "{" << req.fileExtension << "} "
-		          << vt.yellow << "cached entries | "
-		          << vt.blue << "ls "
-		          << vt.yellow << "↵ to list" << vt.reset << vt.bold << "\n\n";
+		          << vt.image << "{" << req.fileExtension << "} "
+		          << vt.warning << "cached entries | "
+		          << vt.command << "ls "
+		          << vt.warning << "↵ to list" << vt.reset << vt.label << "\n\n";
 	}
 
 	if (req.files.empty() && !req.list) {
 		std::cout << sectionPrefix
-		          << vt.red << "0" << vt.orange << " {" << req.fileExtension << "} "
-		          << vt.red << "files found\n"
-		          << vt.yellow << "0" << vt.orange << " {" << req.fileExtension << "} "
-		          << vt.yellow << "cached entries\n"
-		          << vt.reset << vt.bold << "\n";
+		          << vt.failure << "0" << vt.image << " {" << req.fileExtension << "} "
+		          << vt.failure << "files found\n"
+		          << vt.warning << "0" << vt.image << " {" << req.fileExtension << "} "
+		          << vt.warning << "cached entries\n"
+		          << vt.reset << vt.label << "\n";
 	}
 }
 
@@ -386,7 +386,7 @@ void verboseImageSearchResults(ImageSearchReportContext& req,
 	std::signal(posix::kSIGINT, posix::ignoreSignal());
 	disable_ctrl_d();
 
-	const auto vt = getVerboseTheme();
+	const auto vt = getTheme();
 	const bool hadDirectories = !req.directoryPaths.empty();
 	const auto diagnostics = formatSearchDiagnostics(req, vt);
 	const auto totalProcessed = req.totalFiles.load();
@@ -404,7 +404,7 @@ void verboseImageSearchResults(ImageSearchReportContext& req,
 		std::cout << diagnostics;
 		printDiscoveryStatusBlocks(req, vt, diagnostics.size() > 1);
 		std::cout << color << "Time Elapsed: " << std::fixed << std::setprecision(1)
-		          << elapsed << "s" << vt.bold << "\n";
+		          << elapsed << "s" << vt.label << "\n";
 	});
 	clearScrollBuffer();
 }

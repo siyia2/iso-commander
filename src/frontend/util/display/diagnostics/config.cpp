@@ -13,12 +13,12 @@ import isocmd.frontend.util.display.themes;
 import isocmd.backend.text.strings;
 
 std::string formatConfigDiagnostic(const ConfigDiagnostic& record) {
-	auto [label, accent, warning, error, reset, path, highlight, data, str] = resolveOptionsTheme();
+	const auto c = getTheme();
 	std::string message;
 	switch (record.error) {
 		case ConfigError::AccessFailed:
-			appendText(message, {"\n", error, "Error: Unable to access configuration file: ",
-				warning, "'", terminalText(record.path), "'", error, ".\033[J\n", reset});
+			appendText(message, {"\n", c.failure, "Error: Unable to access configuration file: ",
+				c.warning, "'", terminalText(record.path), "'", c.failure, ".\033[J\n", c.reset});
 			break;
 	}
 	return message;

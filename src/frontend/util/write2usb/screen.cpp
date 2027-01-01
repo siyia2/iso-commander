@@ -292,14 +292,14 @@ public:
 		const auto word = resultLabel(completed, failed);
 		statusLine_.clear();
 		appendText(statusLine_, {color, "Status: ", UI::Palette::Yellow, "write2usb",
-			wt_.editorResetCol, color, " → ", word, wt_.editorResetCol});
+			wt_.editorReset, color, " → ", word, wt_.editorReset});
 
 		const double secs = std::chrono::duration<double>(elapsed).count();
 
 		std::ostringstream sm;
 		sm << std::fixed << std::setprecision(1);
 		const auto count = [&](std::size_t value) {
-			sm << wt_.colorSuccess << value << color << "/" << wt_.colorWarning << finalRows_.size();
+			sm << wt_.success << value << color << "/" << wt_.warning << finalRows_.size();
 		};
 		sm << "\n" << color << "Written: ";
 		count(written);
@@ -309,7 +309,7 @@ public:
 		}
 		sm << color << " | Time Elapsed: "
 		   << color << secs << "s"
-		   << wt_.colorStatus << UI::Palette::Reset << "\n";
+		   << wt_.label << UI::Palette::Reset << "\n";
 		summaryText_ = sm.str();
 
 		phase_ = Phase::Finished;
@@ -373,12 +373,12 @@ private:
 	/** @brief Select the final status in cancellation, failure, success order. */
 	std::string resultLabel(std::size_t completed, std::size_t failed) const {
 		if (finalCancelled_) {
-			return wt_.colorWarning + "INTERRUPTED";
+			return wt_.warning + "INTERRUPTED";
 		}
 		if (!failed) {
-			return wt_.colorSuccess + "COMPLETED";
+			return wt_.success + "COMPLETED";
 		}
-		return completed ? wt_.colorWarning + "PARTIAL" : wt_.colorFailure + "FAILED";
+		return completed ? wt_.warning + "PARTIAL" : wt_.failure + "FAILED";
 	}
 
 	/** @brief Distinguish live progress from the final screen retained for repainting. */
@@ -745,11 +745,11 @@ private:
 	 */
 	void appendRowStatus(std::string& row, const RowSpeed& speed) {
 		if (speed.completed) {
-			row.append(wt_.colorSuccess);
+			row.append(wt_.success);
 		} else if (speed.failed) {
-			row.append(wt_.colorFailure);
+			row.append(wt_.failure);
 		} else if (speed.cancelled) {
-			row.append(wt_.colorWarning);
+			row.append(wt_.warning);
 		} else {
 			row.append(color);
 		}
@@ -801,7 +801,7 @@ private:
 	void buildRowString(std::string& row, std::size_t i, const ProgressInfo& prog, const std::string& shortFile, const RowSpeed& speed,
 		std::size_t maxFilenameWidth, std::size_t maxStatusSpeedWidth) {
 		row.clear();
-		row.append(wt_.fileCol).append(shortFile);
+		row.append(wt_.file).append(shortFile);
 		row.append(maxFilenameWidth - utf8Cols(shortFile), ' ');
 
 		const std::string paddedDevice = padRight(terminalText(prog.device), maxDeviceLen_);
@@ -810,11 +810,11 @@ private:
 
 		const auto [bar, empty] = buildProgressBar(speed.pct, speed.showReadback);
 
-		appendText(row, {color, " → ", wt_.deviceCol, paddedDevice,
-			color, " ", wt_.infoLabel, "<", name, ">"});
+		appendText(row, {color, " → ", wt_.warning, paddedDevice,
+			color, " ", wt_.success, "<", name, ">"});
 		row.append(maxNameWidth_ - utf8Cols(name), ' ');
 		appendText(row, {color, " [", bar,
-			wt_.speedCol, empty, color, "] "});
+			wt_.reset, empty, color, "] "});
 		appendRowStatus(row, speed);
 		row.append(color);
 		row.append(maxStatusSpeedWidth - speed.status.size() - utf8Cols(speed.text), ' ');

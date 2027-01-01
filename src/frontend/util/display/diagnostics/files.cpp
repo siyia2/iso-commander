@@ -38,32 +38,29 @@ namespace {
 
 	/** @brief Preserve the validation-specific palette and full-path SameFile exception. */
 	std::string formatValidation(const TransferRecord& r, std::string_view source, std::string_view directory) {
-		const auto vt = getVerboseTheme();
-		const auto label = resolveVerboseTheme().label;
+		const auto vt = getTheme();
+		const auto label = vt.label;
 		std::string msg;
-		appendText(msg, {vt.red, "✗ ", vt.yellow});
+		appendText(msg, {vt.failure, "✗ ", vt.warning});
 		if (r.error == Error::SameFile) {
 			appendText(msg, {terminalText(directory), "/", terminalText(r.sourceFile)});
 		} else {
 			msg.append(source);
 		}
 		if (r.error == Error::SourceCollision || r.error == Error::Exists) {
-			appendText(msg, {label, " → ", vt.yellow, terminalText(r.destinationDir), terminalText(r.sourceFile)});
+			appendText(msg, {label, " → ", vt.warning, terminalText(r.destinationDir), terminalText(r.sourceFile)});
 		}
-		appendText(msg, {label, ": ", r.error == Error::MissingFile ? vt.purple : vt.red,
+		appendText(msg, {label, ": ", r.error == Error::MissingFile ? vt.missing : vt.failure,
 			errorToken(r.error), vt.reset});
 		return msg;
 	}
 
 	/** @brief Preserve the distinct retained-source failure palette. */
 	std::string formatRetainedSource(std::string_view source) {
-		const auto* theme = getActiveTheme();
-		const bool original = globalTheme == "original";
-		const auto label = original ? UI::Palette::Red : theme->secondary;
-		const auto path = original ? UI::Palette::Yellow : theme->warning;
+		const auto c = getTheme();
 		std::string msg;
-		appendText(msg, {label, "✗ ", path, source, resolveVerboseTheme().label, ": ", label,
-			"RemoveSrcFailed", UI::Palette::BoldReset});
+		appendText(msg, {c.failure, "✗ ", c.warning, source, c.label, ": ", c.failure,
+			"RemoveSrcFailed", c.reset});
 		return msg;
 	}
 } // namespace
@@ -83,24 +80,24 @@ std::string formatTransferDiagnostic(const diagnostics::TransferRecord& r) {
 	if (r.kind == Kind::RetainedSource) {
 		return formatRetainedSource(source);
 	}
-	const auto colors = getCpMvRmColors();
+	const auto colors = getTheme();
 	const bool success = r.outcome == Outcome::Completed;
 	std::string msg;
 	msg.reserve(160 + source.size() + r.destinationDir.size() + r.destinationFile.size());
 	if (success) {
-		appendText(msg, {colors.success_path, "✓ ", source});
+		appendText(msg, {colors.success, "✓ ", source});
 	} else {
-		appendText(msg, {colors.error_label, "✗ ", colors.error_path, source});
+		appendText(msg, {colors.failure, "✗ ", colors.warning, source});
 	}
 	if (r.kind == Kind::Transfer) {
-		appendText(msg, {colors.success_label, " → ", success ? colors.dest_path : colors.error_path,
+		appendText(msg, {colors.label, " → ", success ? colors.accent : colors.warning,
 			terminalText(r.destinationDir), terminalText(r.destinationFile)});
 	}
 	if (!success) {
-		appendText(msg, {colors.success_label, ": ", r.error == Error::MissingFile ?
-			getConversionThemeStrings().missingLabel : colors.error_label, errorToken(r.error)});
+		appendText(msg, {colors.label, ": ", r.error == Error::MissingFile ?
+			colors.missing : colors.failure, errorToken(r.error)});
 	} else if (r.kind == Kind::Removal) {
-		appendText(msg, {colors.success_label, ": Deleted"});
+		appendText(msg, {colors.label, ": Deleted"});
 	}
 	msg.append(UI::Palette::BoldReset);
 	return msg;
@@ -108,18 +105,18 @@ std::string formatTransferDiagnostic(const diagnostics::TransferRecord& r) {
 
 std::string formatConversionDiagnostic(const diagnostics::ConversionRecord& r) {
 	using diagnostics::ConversionOutcome;
-	const auto themes = getConversionThemeStrings();
+	const auto themes = getTheme();
 	std::string msg;
 	if (r.outcome == ConversionOutcome::Completed) {
-		appendText(msg, {themes.okPath, "✓ ", themes.okPath, terminalText(r.path), themes.okLabel, ": ", r.sourceType, " → ISO"});
+		appendText(msg, {themes.success, "✓ ", themes.success, terminalText(r.path), themes.label, ": ", r.sourceType, " → ISO"});
 	} else {
 		const auto [dir, name] = extractDirectoryAndFilename(r.path, "conversions");
 		const auto path = buildDisplaySrc(dir, name);
 		if (r.outcome == ConversionOutcome::Skipped) {
-			appendText(msg, {themes.skipLabel, "– ", themes.skipPath, path, themes.okLabel, ": ", themes.skipLabel, "ISOalrExists"});
+			appendText(msg, {themes.warning, "– ", themes.success, path, themes.label, ": ", themes.warning, "ISOalrExists"});
 		} else {
-			appendText(msg, {themes.errLabel, "✗ ", themes.errPath, path, themes.okLabel, ": ",
-				r.error == Error::MissingFile ? themes.missingLabel : themes.errLabel, errorToken(r.error)});
+			appendText(msg, {themes.failure, "✗ ", themes.warning, path, themes.label, ": ",
+				r.error == Error::MissingFile ? themes.missing : themes.failure, errorToken(r.error)});
 		}
 	}
 	msg.append(UI::Palette::BoldReset);

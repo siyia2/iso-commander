@@ -122,7 +122,7 @@ namespace {
 #ifdef BENCH_PRINT_LIST
 	/** @brief Validate every index, path, color and frame delimiter outside the timer. */
 	void checkPrintedList(const Rows& files, std::string_view output) {
-		const auto colors = getListColors();
+		// Check the default palette independently of the theme API in each build.
 		const auto digits = std::to_string(files.size()).size();
 		const auto take = [&](std::string_view part) {
 			require(output.starts_with(part), "unexpected printList output");
@@ -134,16 +134,16 @@ namespace {
 			const std::string_view path = files[i];
 			const auto slash = path.rfind('/');
 			const auto index = std::to_string(i + 1);
-			take(i % 2 ? colors.indexB : colors.indexA);
+			take(i % 2 ? UI::Palette::Green : UI::Palette::Red);
 			take(std::string(digits - index.size(), ' '));
 			take(index);
 			take(". ");
 			take(UI::Palette::BoldReset);
-			take(colors.dir);
+			take(UI::Palette::BoldReset);
 			take(path.substr(0, slash));
 			take(UI::Palette::BoldReset);
 			take("/");
-			take(colors.iso);
+			take(UI::Palette::Magenta);
 			take(path.substr(slash + 1));
 			take(UI::Palette::Reset);
 			take(UI::Palette::BoldReset);

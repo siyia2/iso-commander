@@ -166,24 +166,24 @@ namespace {
 	/**
 	 * @brief Builds the printed line for one record (formatted only when displayed).
 	 */
-	std::string formatMountLine(const SemanticUIColors& tc, const MountRecord& r) {
+	std::string formatMountLine(const UI::Theme& tc, const MountRecord& r) {
 		std::string line;
 		line.reserve(512);
 		const auto path = displayedPathKey(r.isoPath);
 		std::string_view code = r.code ? r.code : "";
 
 		if (r.kind == MountRecKind::Failed) {
-			appendText(line, {tc.error, "✗ ", tc.warning, path});
+			appendText(line, {tc.failure, "✗ ", tc.warning, path});
 		} else {
 			const auto mountPoint = buildMountPoint(r.isoPath);
 			const auto [dir, name] = extractDirectoryAndFilename(mountPoint, "mount");
 			if (r.kind == MountRecKind::Skipped) {
-				appendText(line, {tc.warning, "– ", tc.path});
+				appendText(line, {tc.warning, "– ", tc.success});
 				code = "alrMounted";
 			} else {
-				appendText(line, {tc.path, "✓ "});
+				appendText(line, {tc.success, "✓ "});
 			}
-			appendText(line, {path, tc.label, " → ", tc.highlight, terminalText(dir), "/", terminalText(name)});
+			appendText(line, {path, tc.label, " → ", tc.accent, terminalText(dir), "/", terminalText(name)});
 		}
 
 		if (!code.empty() || r.kind == MountRecKind::Failed) {
@@ -195,7 +195,7 @@ namespace {
 } // namespace
 
 void forEachMountLine(MountRecKind kind, const std::function<void(std::string_view)>& fn) {
-	const auto tc = resolveVerboseTheme();
+	const auto tc = getTheme();
 	const auto& records = verboseResults.view().mountRecords;
 	if (kind == MountRecKind::ContextFailed) {
 		return;
@@ -204,7 +204,7 @@ void forEachMountLine(MountRecKind kind, const std::function<void(std::string_vi
 		return r.kind == MountRecKind::ContextFailed;
 	})) {
 		std::string line;
-		appendText(line, {tc.error, "✗ Failed to create mount context", tc.reset});
+		appendText(line, {tc.failure, "✗ Failed to create mount context", tc.reset});
 		fn(line);
 	}
 	emitSorted(
@@ -221,12 +221,12 @@ namespace {
 	 * and minimal heap allocations during batch processing.
 	 */
 	struct VerboseMessageFormatter {
-		const SemanticUIColors tc;
+		const UI::Theme tc;
 
 		/**
 		 * @brief Resolve the colors used to format unmount results.
 		 */
-		VerboseMessageFormatter() : tc(resolveVerboseTheme()) {}
+		VerboseMessageFormatter() : tc(getTheme()) {}
 
 		/**
 		 * Change parameters to std::string_view to avoid caller-side allocations
@@ -240,12 +240,12 @@ namespace {
 			buf.reserve(128 + path.size());
 
 			auto appendError = [&](std::string_view tag) {
-				appendText(buf, {tc.error, "✗ ", tc.warning, path, tc.label, " {", tag, "}", tc.reset});
+				appendText(buf, {tc.failure, "✗ ", tc.warning, path, tc.label, " {", tag, "}", tc.reset});
 			};
 
 			// Compare mount paths without allocating strings.
 			if (messageType == "success") {
-				appendText(buf, {tc.path, "✓ ", path, tc.reset});
+				appendText(buf, {tc.success, "✓ ", path, tc.reset});
 			} else if (messageType == "root_error") {
 				appendError("needsRoot");
 			} else if (messageType == "error") {

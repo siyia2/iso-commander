@@ -406,7 +406,7 @@ namespace isocmd_tests {
 			CHECK_EQ(formatUsbValidationDiagnostic({E::Mounted, "x", {}, {}, 0, 0}),
 				UsbDiagnosticPresentation::pathErr(wt, "x", " or its partitions are mounted"));
 			CHECK_EQ(formatUsbValidationDiagnostic({E::InvalidPair, "x", {}, {}, 0, 0}),
-				wt.warnLabel + "Invalid pair format: '" + wt.errLabel + "x" + wt.warnLabel + "'");
+				wt.warning + "Invalid pair format: '" + wt.failure + "x" + wt.warning + "'");
 			const UsbValidationRecord capacity{E::CapacityExceeded, "/dev/test", "image.iso", "Test drive", 2048, 1024};
 			CHECK_EQ(plainResult(formatUsbValidationDiagnostic(capacity)),
 				"ISO exceeds target device capacity:\n    ISO    = " + formatFileSize(2048) +

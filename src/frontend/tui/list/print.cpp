@@ -160,7 +160,7 @@ namespace {
 		const bool image = type == "IMAGE_FILES";
 		const bool mounted = type == "MOUNTED_ISOS";
 		const bool noResults = items.empty() && (!iso || !isoListStore.view().empty());
-		const PrintListTheme c = getListColors();
+		const UI::Theme c = getTheme();
 		const std::size_t columns = terminalColumns();
 		const std::size_t usable = columns > 1 ? columns - 1 : 0;
 		const std::size_t limit = ctx.unpaginated ? 0 : GlobalState::ITEMS_PER_PAGE;
@@ -183,12 +183,12 @@ namespace {
 			}
 			// Include the active color sequences so large frames need only one allocation.
 			const auto reset = UI::Palette::BoldReset.size();
-			auto overhead = std::max(c.indexA.size(), c.indexB.size()) + digits + 3
-				+ 2 * reset + UI::Palette::Reset.size() + (image ? c.img : c.iso).size();
+			auto overhead = std::max(c.index.size(), c.alternateIndex.size()) + digits + 3
+				+ 2 * reset + UI::Palette::Reset.size() + (image ? c.image : c.file).size();
 			if (mounted && displayConfig::toggleFullListUmount) {
-				overhead += c.mnt.size() + UI::Palette::Reset.size() + reset + c.square.size();
+				overhead += c.mount.size() + UI::Palette::Reset.size() + reset + UI::Palette::DimGray.size();
 			} else if ((iso || image) && !displayConfig::toggleNamesOnly) {
-				overhead += c.dir.size() + reset + 1;
+				overhead += c.label.size() + reset + 1;
 			}
 			std::size_t capacity = 1024 + (end - start) * overhead;
 			for (auto i = start; i < end; ++i) {
@@ -199,7 +199,7 @@ namespace {
 			}
 
 			if (originalDigits) {
-				capacity += (std::min(end, original.size()) - start) * (reset + c.square.size() + originalDigits + 1);
+				capacity += (std::min(end, original.size()) - start) * (reset + UI::Palette::DimGray.size() + originalDigits + 1);
 			}
 			out.clear();
 			out.reserve(std::min(capacity, kMaxRetainedCapacity));
@@ -208,7 +208,7 @@ namespace {
 			}
 			out += '\n';
 			if (noResults) {
-				appendText(out, {c.num, "No filter results", UI::Palette::Reset, UI::Palette::BoldReset, "\n"});
+				appendText(out, {c.warning, "No filter results", UI::Palette::Reset, UI::Palette::BoldReset, "\n"});
 			}
 		}
 
@@ -219,17 +219,17 @@ namespace {
 			if (!paged) {
 				return out.size();
 			}
-			appendText(out, {c.head, "Page ", c.accent});
+			appendText(out, {c.heading, "Page ", c.page});
 			appendNum(out, page + 1);
-			appendText(out, {c.head, "/", c.num});
+			appendText(out, {c.heading, "/", c.warning});
 			appendNum(out, pages);
-			appendText(out, {c.head, " (Items (", c.accent});
+			appendText(out, {c.heading, " (Items (", c.page});
 			appendNum(out, start + 1);
 			out += '-';
 			appendNum(out, end);
-			appendText(out, {c.head, ")/", c.num});
+			appendText(out, {c.heading, ")/", c.warning});
 			appendNum(out, items.size());
-			out.append(c.head).append(")");
+			out.append(c.heading).append(")");
 			const auto position = out.size();
 			out.append(UI::Palette::BoldReset).append("\n\n");
 			return position;
@@ -240,11 +240,11 @@ namespace {
 		 */
 		void prefix(std::size_t i) {
 			const auto index = ctx.displayIndexOffset + i;
-			out += index % 2 ? c.indexB : c.indexA;
+			out += index % 2 ? c.alternateIndex : c.index;
 			appendNum(out, index + 1, digits);
 			if (i < original.size()) {
 				const auto number = original[i] + 1;
-				appendText(out, {":", UI::Palette::BoldReset, c.square});
+				appendText(out, {":", UI::Palette::BoldReset, UI::Palette::DimGray});
 				appendNum(out, number);
 				out += '^';
 				out.append(originalDigits - digitCount(number) + 1, ' ');
@@ -263,21 +263,21 @@ namespace {
 			if (!displayConfig::toggleNamesOnly) {
 				// With no width limit, or enough room even counting bytes, no clipping is needed.
 				if (!usable || (!badge && digits + 3 + dir.size() + name.size() <= usable)) {
-					out.append(c.dir).append(dir).append(UI::Palette::BoldReset).append("/");
-					out.append(iso ? c.iso : c.img).append(name);
+					out.append(c.label).append(dir).append(UI::Palette::BoldReset).append("/");
+					out.append(iso ? c.file : c.image).append(name);
 					return true;
 				}
 				const auto reserved = visibleWidth(out, rowStart) + utf8Cols(name);
 				fits = reserved <= usable;
 				if (auto shown = fitListDirectory(dir, reserved, usable)) {
-					out += c.dir;
+					out += c.label;
 					if (shown->size() < dir.size()) {
 						out += "…";
 					}
 					appendText(out, {*shown, UI::Palette::BoldReset, "/"});
 				}
 			}
-			out.append(iso ? c.iso : c.img).append(name);
+			out.append(iso ? c.file : c.image).append(name);
 			return fits;
 		}
 
@@ -287,10 +287,10 @@ namespace {
 		void mountPoint(std::string_view path) {
 			const auto [dir, name, hash] = parseMountPointComponents(path);
 			if (displayConfig::toggleFullListUmount) {
-				appendText(out, {c.mnt, dir, UI::Palette::Reset, UI::Palette::BoldReset,
-				                 c.iso, name, c.square, hash});
+				appendText(out, {c.mount, dir, UI::Palette::Reset, UI::Palette::BoldReset,
+				                 c.file, name, UI::Palette::DimGray, hash});
 			} else {
-				out.append(c.iso).append(name);
+				out.append(c.file).append(name);
 			}
 		}
 
@@ -325,8 +325,8 @@ namespace {
 			if (!ctx.showPendingIndices || !ctx.hasPendingSelection || ctx.pendingIndices.empty()) {
 				return;
 			}
-			appendText(out, {"\n", c.bracketBg, "Pending Indices [", c.procText, "P", UI::Palette::BoldReset,
-			                 c.bracketBg, "]: ", image ? c.img : c.iso});
+			appendText(out, {"\n", c.bracketBg, "Pending Indices [", c.action, "P", UI::Palette::BoldReset,
+			                 c.bracketBg, "]: ", image ? c.image : c.file});
 			for (std::size_t i = 0; i < ctx.pendingIndices.size(); ++i) {
 				if (i) {
 					out += ' ';
@@ -350,7 +350,7 @@ namespace {
 			if (!paged) {
 				return;
 			}
-			out.append("\n").append(c.head);
+			out.append("\n").append(c.heading);
 			if (page) {
 				out += "[PgUp] Prev | ";
 			}
