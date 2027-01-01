@@ -145,7 +145,7 @@ namespace {
 		messageActive = true;
 		if (isHistoryFileEmpty(GlobalState::historyFilePath) || !fs::is_regular_file(GlobalState::historyFilePath)) {
 			appendText(status, {UI::Palette::Dim,
-				"[Auto Import: no saved folders to scan]\n", UI::Palette::Reset});
+				"[Auto Import: no folder history to scan]\n", UI::Palette::Reset});
 			monitor = std::jthread(clearMessageAfterTimeoutInMain, 4,
 				state, std::ref(messageActive), std::ref(stopMessage));
 		} else {

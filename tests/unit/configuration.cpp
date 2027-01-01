@@ -57,13 +57,13 @@ namespace isocmd_tests {
 				usbKeys.push_back(entry.key);
 			}
 			if (entry.key == "database_limit" || entry.key == "auto_import") {
-				CHECK(section == "General");
+				CHECK(section == "Database");
 			}
 			if (entry.key == "pagination" || entry.key == "write2usb_list" || entry.key == "filenames_only") {
 				CHECK(section == "Display");
 			}
 		}
-		CHECK(sections == std::vector<std::string>{"General", "Appearance", "Display", "History", "Write2USB", "Threads"});
+		CHECK(sections == std::vector<std::string>{"Database", "Appearance", "Display", "History", "Write2USB", "Threads"});
 		CHECK(usbKeys == std::vector<std::string>{"checksum_verification", "buffered_writes"});
 	}
 

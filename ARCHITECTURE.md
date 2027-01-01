@@ -315,7 +315,7 @@ writers must use this protocol. Database directory initialization accepts creati
 by another process before acquiring the writer lock; filesystem errors abort
 the registration.
 
-General settings include `auto_import` (formerly `auto_update`) and
+Database settings include `auto_import` (formerly `auto_update`) and
 `database_limit` (1–64 MiB, default 1). CLI and interactive writers
 read the atomic byte limit once per rewrite and retain the newest complete
 rows that fit, including newline separators. Changing the limit alone leaves

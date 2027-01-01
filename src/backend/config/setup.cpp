@@ -104,7 +104,7 @@ std::string trim(std::string str) {
  * Key, default, help, section, permitted values or numeric bounds.
  */
 extern const std::vector<ConfigEntry> CONFIG_ORDERED_DEFAULTS = {
-	{"auto_import", "off", "Import ISOs from folder history at startup", "General",
+	{"auto_import", "off", "Import ISOs from folder history at startup", "Database",
 		&ConfigValues::onOff},
 	{"database_limit", "1", "Maximum ISO database size in MiB (oldest entries removed first)", "", nullptr, 1, 64},
 

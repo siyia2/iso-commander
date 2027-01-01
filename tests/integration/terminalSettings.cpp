@@ -47,7 +47,7 @@ namespace isocmd_tests {
 				step(term, "\x1b", selectionPrompt);
 				// Combined categories retain display order and continuous setting indices.
 				const auto combined = step(term, "5 1 1\n", selectionPrompt);
-				CHECK(has(combined, "--- General ---"));
+				CHECK(has(combined, "--- Database ---"));
 				CHECK(has(combined, "--- Write2USB ---"));
 				CHECK(!has(combined, "--- Appearance ---"));
 				const auto categoryHelp = step(term, "?", returnPrompt);
@@ -66,7 +66,7 @@ namespace isocmd_tests {
 				step(term, "\x1b", selectionPrompt);
 				step(term, "\x1b", selectionPrompt);
 				// Select two settings; navigate without applying anything.
-				expectStep(term, "1 3\n", selectionPrompt, "--- General ---");
+				expectStep(term, "1 3\n", selectionPrompt, "--- Database ---");
 				const auto pagination = step(term, "1 9\n", valuePrompt);
 				CHECK(has(pagination, "Setting: auto_import"));
 				const auto paginationFrame = step(term, "\x1b[6~", valuePrompt);
@@ -104,7 +104,7 @@ namespace isocmd_tests {
 				expectStep(term, "2\n", valuePrompt, "Setting: History / filter");
 				step(term, "\x1b", selectionPrompt);
 				step(term, "\x1b", selectionPrompt);
-				expectStep(term, "1\n", selectionPrompt, "--- General ---");
+				expectStep(term, "1\n", selectionPrompt, "--- Database ---");
 				expectStep(term, "2\n", valuePrompt, "Setting: database_limit");
 				expectStep(term, "0\n", pausePrompt, "Invalid value:");
 				expectStep(term, "\n", valuePrompt, "Current: 1");
