@@ -3,10 +3,11 @@
 /** @file elevation.cpp
  * @brief Interactive selection validation, settings transfer and elevation prompts.
  */
-module isocmd.frontend.tui.ops.shared.elevation;
+module isocmd.frontend.tui.platform.elevation;
 
 import std;
 import isocmd.backend.platform.elevation;
+import isocmd.backend.infra.cancellation;
 import isocmd.backend.text.strings;
 import isocmd.backend.config.settings;
 import isocmd.backend.config.display;
@@ -155,22 +156,33 @@ namespace elevation {
 		}
 	} // namespace
 
+	std::string_view submissionError(int status, bool parentCancelled) {
+		if (status == 0 || status == unchanged) {
+			return {};
+		}
+		// sudo can handle SIGINT and return a normal error code instead of dying by signal.
+		if (status == platform::interrupted || (parentCancelled && (status == 1 || status == 130))) {
+			return "privilege elevation cancelled";
+		}
+		return "privileged operation failed";
+	}
+
 	bool launch(const std::string& action, const Paths& paths) {
 		displayErrors();
 		const platform::Executable program;
 		std::string_view error;
 		if (program.path.empty()) {
-			error = "Cannot resolve /proc/self/exe";
+			error = "cannot resolve /proc/self/exe";
 		} else if (!platform::sudoAvailable()) {
 			error = "sudo unavailable";
 		} else {
 			std::cout << std::flush;
 			const int status = program.submit(action, encode(paths),
 				passwordPrompt(program.localBuild(), action, paths.size()));
-			if (status == 0 || status == unchanged) {
+			error = submissionError(status, GlobalState::g_operationCancelled.load());
+			if (error.empty()) {
 				return status == 0;
 			}
-			error = "failed or cancelled";
 		}
 		pressEnterToReturnWithRepaint([&] {
 			std::cout << '\n' << getTheme().failure << "[✗] " << getOperationColor(action) << action

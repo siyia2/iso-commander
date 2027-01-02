@@ -10,7 +10,7 @@ module isocmd.frontend.tui.ops.mount;
 
 import std;
 import isocmd.backend.platform.posix;
-import isocmd.frontend.tui.ops.shared.elevation;
+import isocmd.frontend.tui.platform.elevation;
 import isocmd.backend.ops.shared.results;
 import isocmd.backend.threadpool.workerGroup;
 

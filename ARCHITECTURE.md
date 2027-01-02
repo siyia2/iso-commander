@@ -85,6 +85,7 @@ Layering rules:
 | [`src/frontend/tui/selection/`](src/frontend/tui/selection/) | Interactive ISO and image selection sessions, staged selections and list state. |
 | [`src/frontend/tui/list/`](src/frontend/tui/list/) | List loading, rendering and sorting. |
 | [`src/frontend/tui/nav/`](src/frontend/tui/nav/) | Menus and page navigation. |
+| [`src/frontend/tui/platform/`](src/frontend/tui/platform/) | Interactive elevation requests, prompts and child settings. |
 | [`src/frontend/tui/ops/`](src/frontend/tui/ops/) | File operation prompts, interactive batch scheduling, progress accounting and follow-up. |
 | [`src/backend/ops/`](src/backend/ops/) | Shared operation results, mounting and unmounting (`mounts/`), file operations (`cpMvRm/`) and conversion dispatch (`convert.cpp`). |
 | [`src/backend/converters/`](src/backend/converters/) | Format-specific native disk-image conversion implementations; shared decoder and sector extraction implementations reside in named modules. |
@@ -168,7 +169,7 @@ resolve selection indices against the current list before requesting privileges.
 An empty selection returns locally. A root session uses the original direct path.
 All other operations stay in the original process.
 
-The [TUI elevation module](src/frontend/tui/ops/shared/elevation.cpp) owns selection and
+The [TUI elevation module](src/frontend/tui/platform/elevation.cpp) owns selection and
 settings encoding, request validation, password prompt formatting and result
 messages. The [platform module](src/backend/platform/elevation.cpp) resolves
 the executable, passes opaque bytes through a sealed memory file, starts and
@@ -206,7 +207,12 @@ The child skips the interactive lock, startup import and configuration file
 loading. The parent retains its session, database and history. Child status 20
 keeps the filtered unmount view when no unmount completed. Status zero means
 the interactive workflow returned normally, including any per-item errors
-shown by its progress and results screens. Other exits never trigger a retry.
+shown by its progress and results screens. The parent reports cancellation when
+SIGINT terminates the process it waits for, or when that process exits with
+code 1 or 130 and the parent observed a cancellation request. Mount, unmount
+and Write2USB clear the cancellation flag before processing a selection.
+Without a parent interrupt, codes 1 and 130 indicate failure. Other signals
+and launch errors also indicate failure. The parent never retries a batch.
 A sudo policy that replaces standard input with a logging pipe cannot carry
 the sealed file and the request is rejected.
 

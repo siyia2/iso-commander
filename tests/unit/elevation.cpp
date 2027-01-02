@@ -3,13 +3,41 @@
 /** @file elevation.cpp
  * @brief Verify batch boundaries without privileges, devices or a subprocess.
  */
+#include <csignal>
+#include <sys/wait.h>
 #include "../common/testHarness.h"
 
 import isocmd.backend.platform.elevation;
-import isocmd.frontend.tui.ops.shared.elevation;
+import isocmd.frontend.tui.platform.elevation;
 import isocmd.backend.config.settings;
 
 namespace isocmd_tests {
+	/** @brief Linux wait statuses distinguish signal death from a numeric exit code. */
+	static void checkSubmissionStatus() {
+		using namespace elevation::platform;
+		CHECK(submissionStatus(SIGINT) == interrupted);
+		CHECK(submissionStatus(SIGTERM) == -1);
+		for (int code : {0, 1, elevation::unchanged, 128 + SIGINT}) {
+			CHECK(submissionStatus(code << 8) == code);
+		}
+	}
+
+	/** @brief A parent interrupt disambiguates only the expected sudo error exits. */
+	static void checkSubmissionErrors() {
+		using namespace elevation;
+		for (bool cancelled : {false, true}) {
+			CHECK(submissionError(0, cancelled).empty());
+			CHECK(submissionError(unchanged, cancelled).empty());
+			CHECK(submissionError(platform::interrupted, cancelled) == "privilege elevation cancelled");
+			CHECK(submissionError(-1, cancelled) == "privileged operation failed");
+			CHECK(submissionError(2, cancelled) == "privileged operation failed");
+		}
+		for (int status : {1, 130}) {
+			CHECK(submissionError(status, false) == "privileged operation failed");
+			CHECK(submissionError(status, true) == "privilege elevation cancelled");
+		}
+	}
+
 	/** @brief Resolve the unit binary and reject missing input without spawning sudo. */
 	static void checkPlatformHandoff() {
 		const elevation::platform::Executable program;
@@ -25,6 +53,8 @@ namespace isocmd_tests {
 	void elevationBatch() {
 		using namespace elevation;
 		checkPlatformHandoff();
+		checkSubmissionStatus();
+		checkSubmissionErrors();
 		const Paths files{"/tmp/-o.iso", "/tmp/quotes '\" $()\nspace.IsO"};
 		auto payload = encode(files);
 		const auto batch = decode("mount", payload);

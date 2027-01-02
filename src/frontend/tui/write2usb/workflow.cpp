@@ -8,7 +8,7 @@
 module isocmd.frontend.tui.write2usb.workflow;
 
 import std;
-import isocmd.frontend.tui.ops.shared.elevation;
+import isocmd.frontend.tui.platform.elevation;
 import isocmd.backend.platform.posix;
 import isocmd.backend.infra.cancellation;
 import isocmd.frontend.util.terminal.control;

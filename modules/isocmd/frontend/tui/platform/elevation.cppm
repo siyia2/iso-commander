@@ -3,7 +3,7 @@
 /** @file elevation.cppm
  * @brief One authenticated interactive operation per child process.
  */
-export module isocmd.frontend.tui.ops.shared.elevation;
+export module isocmd.frontend.tui.platform.elevation;
 
 import std;
 
@@ -23,6 +23,9 @@ export namespace elevation {
 
 	/** @brief Check the entire request before any operation can start. */
 	std::optional<Batch> decode(std::string_view action, std::string_view payload);
+
+	/** @brief Describe a failed submission. Successful and unchanged batches have no error. */
+	std::string_view submissionError(int status, bool parentCancelled);
 
 	/** @brief Wait for the child. False preserves an unchanged unmount filter. */
 	bool launch(const std::string& action, const Paths& paths);

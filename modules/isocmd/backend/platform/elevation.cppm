@@ -13,6 +13,12 @@ export namespace elevation::platform {
 	/** @brief Allow the full 10 MiB database plus framing and preferences. */
 	inline constexpr std::size_t limit = 16 * 1024 * 1024;
 
+	/** @brief A confirmed SIGINT termination, distinct from every normal exit code. */
+	inline constexpr int interrupted = -2;
+
+	/** @brief Translate a completed waitpid status into a submission result. */
+	int submissionStatus(int status);
+
 	/** @brief Resolve only the running executable for the duration of one request. */
 	class Executable {
 	public:
@@ -22,7 +28,7 @@ export namespace elevation::platform {
 		/** @brief Return the local build label, or an empty string for the installed package. */
 		std::string localBuild() const;
 
-		/** @brief Run sudo once with sealed input. Return the exit status or -1 on failure. */
+		/** @brief Run sudo once with sealed input. Return the exit code, interrupted on SIGINT, or -1 on other failures. */
 		int submit(std::string_view action, std::string_view data, std::string prompt) const;
 	};
 

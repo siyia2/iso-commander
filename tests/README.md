@@ -572,6 +572,22 @@ test starts sudo. The unit test also checks that a development build selects
 the numeric parent process executable link. Testing the authentication prompt, PTY
 handoff and successful privileged operations requires a separate disposable
 system with sudo. Test both a local build and a root-owned installation.
+Check the following messages after the operation name. The unit suite
+checks the Linux wait status mapping without running sudo.
+
+| Condition | Message |
+|---|---|
+| SIGINT terminates the process the parent waits for | `privilege elevation cancelled` |
+| Exit 1 or 130 with the parent cancellation flag set | `privilege elevation cancelled` |
+| Exit 1 or 130 without parent cancellation, launch failure or unexpected exit | `privileged operation failed` |
+| Missing or non-executable sudo | `sudo unavailable` |
+| Cannot resolve the running executable | `cannot resolve /proc/self/exe` |
+
+If sudo handles Ctrl+C and returns 1 or 130, check whether the parent also
+received SIGINT. The numeric exit code alone cannot confirm cancellation.
+After cancelling, start another batch and check that the previous interrupt
+does not affect the new result. Success and unchanged unmounts stay silent.
+
 Check denied authentication and Ctrl+C first. When a password is required,
 check the operation label, count and local path (including any literal percent
 signs). With cached authorization, verify that neither the local build line

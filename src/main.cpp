@@ -7,7 +7,7 @@
 
 import std;
 import isocmd.backend.platform.elevation;
-import isocmd.frontend.tui.ops.shared.elevation;
+import isocmd.frontend.tui.platform.elevation;
 import isocmd.frontend.tui.ops.mount;
 import isocmd.frontend.tui.write2usb.workflow;
 import isocmd.frontend.util.output.verbose;

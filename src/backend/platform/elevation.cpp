@@ -78,9 +78,16 @@ namespace elevation::platform {
 					return -1;
 				}
 			}
-			return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+			return submissionStatus(status);
 		}
 	} // namespace
+
+	int submissionStatus(int status) {
+		if (WIFEXITED(status)) {
+			return WEXITSTATUS(status);
+		}
+		return WIFSIGNALED(status) && WTERMSIG(status) == SIGINT ? interrupted : -1;
+	}
 
 	Executable::Executable() : path(resolveExecutable()) {}
 
