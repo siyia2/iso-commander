@@ -36,6 +36,9 @@ export {
 	 */
 	void pressEnterToReturnWithRepaint(const std::function<void()>& repaint);
 
+	/** @brief Wait for return without clearing external output or reprinting the prompt on resize. */
+	void pressEnterToReturnPreservingOutput();
+
 	/**
 	 * @brief Waits for the user to continue, repainting on resize.
 	 *

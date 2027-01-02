@@ -191,6 +191,17 @@ namespace isocmd_tests {
 				const auto workerRepaint = terminal.waitFor("RAII-WORKER-REPAINT", pause);
 				terminal.waitFor(terminal_sync::pause, workerRepaint);
 				terminal.send("\x1b");
+				const auto transcript = terminal.waitFor("RAII-TRANSCRIPT", workerRepaint);
+				const auto failure = terminal.waitFor("privileged operation failed", transcript);
+				const auto ready = terminal.waitFor(terminal_sync::pause, terminal.waitFor("to return...", failure));
+				terminal.resize(18, 54);
+				const auto resized = terminal.waitFor(terminal_sync::pause, ready);
+				terminal.resize(21, 70);
+				const auto restored = terminal.waitFor(terminal_sync::pause, resized);
+				const auto frame = std::string_view(terminal.output).substr(ready, restored - ready);
+				CHECK(!frame.contains("\033[2J") && !frame.contains("\033[3J"));
+				CHECK(!frame.contains("to return...") && !frame.contains("privileged operation failed"));
+				terminal.send("\n");
 				// Open all categories, then exercise enum and numeric settings in one batch.
 				const char* inputs[] = {"1-6\n", "10 23\n", "\x1b[6~", "\x1b", "\x1b", "r", "n\n", "\x1b"};
 				for (std::size_t stage = 0; stage < std::size(inputs); ++stage) {

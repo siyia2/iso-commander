@@ -187,8 +187,16 @@ still apply. There is no retry with the installed package on refusal.
 The parent spawns `/usr/bin/sudo -H` once per batch with the selected
 executable, private protocol version and action. Sudo handles authorization on
 the controlling terminal. The operation notice is part of sudo's `-p` prompt,
-so a cached or passwordless run starts silently. No authentication probe or
-second attempt is needed. Only the child receives the sealed Linux memory file
+so a cached or passwordless run starts silently. On the dedicated operation screen sudo's
+prompt clears stale rows and scrollback on each attempt and redraws from
+home. It spares the preceding row for a one-line retry message when the
+new layout fits. A shorter window can leave room only for the prompt. If selection diagnostics precede the
+prompt, the parent saves the cursor below them instead. Sudo owns input
+during authentication. The terminal handles live reflow, and the parent
+does not repaint over sudo or PAM messages on resize. Prompt spacing is
+chosen at launch. On failure, the return prompt leaves the existing transcript
+in place and lets the terminal reflow it without clearing scrollback. No authentication
+probe is needed. Only the child receives the sealed Linux memory file
 as standard input. The NUL-delimited paths and fixed list of display, worker and
 USB preferences fit in a bounded 16 MiB request, independent of the argv limit.
 A seal prevents changes during authentication. It does not authenticate the

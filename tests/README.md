@@ -590,7 +590,24 @@ does not affect the new result. Success and unchanged unmounts stay silent.
 
 Check denied authentication and Ctrl+C first. When a password is required,
 check the operation label, count and local path (including any literal percent
-signs). With cached authorization, verify that neither the local build line
+signs). On a retry, check that only one notice and password field are visible,
+the cursor returns to the password field, and sudo's diagnostic remains below
+it in the failure color. With a local build, narrow the terminal from 100
+to 38 columns before a retry so the path wraps, then widen it again.
+Also resize after Enter, while authentication is pending. Start in a tall
+window, shrink to five rows during the delay, then expand on the next retry.
+Check that a single prompt remains, without fragments of the old header in
+scrollback. A retry diagnostic may be overwritten if it no longer fits.
+With an unwrapped
+local build path, start at 80 columns by 5 rows to check compact spacing.
+In a taller window, check for a blank line before the password field.
+Allow one extra row for each wrapped line. Check that the header
+appears once and the retry message stays below the field when space permits. Verify that selection
+errors remain above the prompt. Live reflow depends on the terminal.
+At the return prompt following a failed operation, resize twice. The original
+diagnostics and failure should remain available, with one return prompt and
+no screen clear. The editor guard PTY test covers this pause without sudo.
+With cached authorization, verify that neither the local build line
 nor the root access notice flashes before progress or USB mapping. Verify that the parent returns to the same user's list. Test
 mount and unmount only with disposable fixtures and leave USB mapping with Esc
 before confirming anything. Never use a physical USB device for tests.

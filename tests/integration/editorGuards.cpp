@@ -680,6 +680,9 @@ namespace isocmd_tests {
 			pressEnterToReturnWithRepaint([] { std::cout << "RAII-PAUSE" << std::flush; });
 			sameTerminal(before, TerminalSnapshot{});
 			workerResizePrompt();
+			std::cout << "RAII-TRANSCRIPT\n[✗] mount: privileged operation failed\n";
+			pressEnterToReturnPreservingOutput();
+			sameTerminal(before, TerminalSnapshot{});
 			settingsBindings();
 			operationInputIsolation();
 			completionCursorRestore();

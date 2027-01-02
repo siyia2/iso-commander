@@ -8,12 +8,15 @@ module isocmd.frontend.tui.platform.elevation;
 import std;
 import isocmd.backend.platform.elevation;
 import isocmd.backend.infra.cancellation;
+import isocmd.backend.ops.shared.results;
 import isocmd.backend.text.strings;
 import isocmd.backend.config.settings;
 import isocmd.backend.config.display;
 import isocmd.frontend.util.display.appearance;
 import isocmd.frontend.util.display.themes;
 import isocmd.frontend.util.prompts.pause;
+import isocmd.frontend.util.terminal.size;
+import isocmd.frontend.util.terminal.textWidth;
 import isocmd.frontend.util.output.verbose;
 
 namespace elevation {
@@ -186,31 +189,59 @@ namespace elevation {
 		/**
 		 * @brief Build the custom prompt passed to sudo with @c -p.
 		 * @details Keeping the notice inside the prompt leaves cached authorization
-		 * silent. Sudo can repeat the entire notice on a password retry. Literal
-		 * percent signs in the build path are escaped before sudo expands the prompt.
+		 * silent. Sudo emits the same prompt on every attempt. On a dedicated
+		 * screen, clear the old frame and scrollback but spare the preceding
+		 * row for sudo's retry diagnostic. If the screen has shrunk, the new
+		 * prompt may occupy that row. Preserve selection errors separately
+		 * by restoring the cursor saved below them. Spacing is fixed at launch.
+		 * Escape literal percent signs before sudo expands the build path.
 		 * Leave the failure color active for sudo's retry and error messages.
 		 * Reset it on the next prompt, in the child or when control returns.
 		 * @param localBuild Executable label, empty for the installed program.
 		 * @param action Operation displayed to the user.
 		 * @param count Number of selected paths in this batch.
+		 * @param afterErrors Restore the cursor saved after selection diagnostics.
 		 */
-		std::string passwordPrompt(std::string_view localBuild, std::string_view action, std::size_t count) {
+		std::string passwordPrompt(std::string_view localBuild, std::string_view action,
+			std::size_t count, bool afterErrors) {
 			std::string prompt(UI::Palette::Reset);
-			prompt += '\n';
+			if (afterErrors) {
+				prompt += "\033[u";
+			} else {
+				// Clear below the cursor and above the retry row, then redraw from home.
+				prompt += "\033[3J\033[J\033[2F\033[1J\033[2K\033[H";
+			}
+			const auto size = terminalSize();
+			const auto rows = [&](std::size_t width) {
+				return size.cols ? 1 + (width - 1) / size.cols : std::size_t{1};
+			};
+			constexpr std::string_view localLabel = "Local build: ";
+			constexpr std::string_view operationLabel = "Root access required for ";
+			const auto suffix = " (" + std::to_string(count) + ")";
+			const auto build = terminalText(localBuild);
+			const auto buildRows = build.empty() ? 0 : rows(utf8Cols(build) + localLabel.size());
+			// Reserve the password field, a retry diagnostic and its trailing newline.
+			const auto required = buildRows + rows(operationLabel.size() + action.size() + suffix.size()) + 3;
+			if (!size.known() || size.rows >= required + 2) {
+				prompt += "\033[2K\n";
+			}
 			prompt += color;
-			if (!localBuild.empty()) {
-				prompt += "Local build: ";
+			if (!build.empty()) {
+				prompt += localLabel;
 				// Sudo expands percent escapes in -p, including those in literal filenames.
-				for (char ch : terminalText(localBuild)) {
+				for (char ch : build) {
 					if (ch == '%') {
 						prompt += '%';
 					}
 					prompt += ch;
 				}
-				prompt += '\n';
+				prompt += "\033[K\n";
 			}
-			appendText(prompt, {"Root access required for ", getOperationColor(action), action, color,
-				" (", std::to_string(count), ")\n\n[sudo] password for %p: ", UI::Palette::Reset, getTheme().failure});
+			appendText(prompt, {operationLabel, getOperationColor(action), action, color, suffix, "\033[K\n"});
+			if (!size.known() || size.rows > required) {
+				prompt += "\033[2K\n";
+			}
+			appendText(prompt, {"\033[2K[sudo] password for %p: ", UI::Palette::Reset, getTheme().failure});
 			return prompt;
 		}
 	} // namespace
@@ -249,6 +280,7 @@ namespace elevation {
 	 * The unmount caller uses this result to retain the current filter.
 	 */
 	bool launch(const std::string& action, const Paths& paths) {
+		const bool afterErrors = !verboseResults.view().uniqueErrorTokenMessages.empty();
 		displayErrors();
 		const platform::Executable program;
 		std::string_view error;
@@ -257,20 +289,21 @@ namespace elevation {
 		} else if (!platform::sudoAvailable()) {
 			error = "sudo unavailable";
 		} else {
+			if (afterErrors) {
+				std::cout << "\033[s";
+			}
 			std::cout << std::flush;
 			const int status = program.submit(action, encode(paths),
-				passwordPrompt(program.localBuild(), action, paths.size()));
+				passwordPrompt(program.localBuild(), action, paths.size(), afterErrors));
 			std::cout << UI::Palette::Reset << std::flush;
 			error = submissionError(status, GlobalState::g_operationCancelled.load());
 			if (error.empty()) {
 				return status == 0;
 			}
 		}
-		pressEnterToReturnWithRepaint([&] {
-			std::cout << '\n' << getTheme().failure << "[✗] " << getOperationColor(action) << action
-				<< color << ": " << error
-				<< UI::Palette::Reset << '\n';
-		});
+		std::cout << '\n' << getTheme().failure << "[✗] " << getOperationColor(action) << action
+			<< color << ": " << error << UI::Palette::Reset << '\n';
+		pressEnterToReturnPreservingOutput();
 		return false;
 	}
 

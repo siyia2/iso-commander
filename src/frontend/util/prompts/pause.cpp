@@ -182,12 +182,12 @@ namespace {
 	 *
 	 * Switches the terminal to raw mode (disabling canonical buffering and echo)
 	 * so that special keys such as Enter, Esc, and Ctrl+D are caught immediately.
-	 * Resize events trigger a full redraw using escape sequences (\033[H\033[2J\033[3J)
+	 * With a repaint callback, resize events trigger a full redraw using escape sequences (\033[H\033[2J\033[3J)
 	 * wrapped in synchronized updates (SyncOutput) to prevent flicker. SIGWINCH
 	 * signals wake ppoll() through a nonblocking pipe even when delivered to another thread.
 	 *
 	 * @param prompt  Text to display after a leading newline.
-	 * @param repaint Optional callback function to redraw content preceding the prompt. May be empty.
+	 * @param repaint Optional callback function to redraw content preceding the prompt. Leave empty to preserve external output.
 	 */
 	void pressEnterToImpl(std::string_view prompt,
 		const std::function<void()>& repaint) {
@@ -208,7 +208,7 @@ namespace {
 		for (;;) {
 			recoverCoutIfNeeded();
 
-			if (PauseWake::drain()) {
+			if (PauseWake::drain() && repaint) {
 				renderPromptFrame(prompt, repaint, true);
 			}
 
@@ -240,6 +240,10 @@ void pressEnterToTryWithRepaint(const std::function<void()>& repaint) {
  */
 void pressEnterToReturnWithRepaint(const std::function<void()>& repaint) {
 	pressEnterToImpl("\u21B5 to return...", repaint);
+}
+
+void pressEnterToReturnPreservingOutput() {
+	pressEnterToImpl("\u21B5 to return...", {});
 }
 
 /**
